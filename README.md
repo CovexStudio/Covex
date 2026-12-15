@@ -5,6 +5,8 @@
   </picture>
 </p>
 
+<p align="center">The script is the rule.</p>
+
 <p align="center">
   <a href="https://covex.studio">covex.studio</a>
   ·

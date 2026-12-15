@@ -131,7 +131,7 @@ export const SHELL_STYLE_HASHES = Object.freeze([
    signer glue moves; the hash gate says so on the land that moves them. */
 export const TOOL_SCRIPT_HASHES = Object.freeze([
   'sha256-x/YJt6gTToqXp8xHzA5UhcFokh87xyt0+WcReGUcO6Q=',
-  'sha256-9F3lSo3xMUuLP3wRqm67iXl1L0K5ZstEPq9Dr0rpM68=',
+  'sha256-tXXenAukvAPt8Q8ZRkRsnAyMx7APFGfn9oj+udk/Puk=',
   'sha256-FXc3xAOeaMBZEf4YWUq9zb2EGUbmmDmVwL+b88O3Js8=',
 ]);
 

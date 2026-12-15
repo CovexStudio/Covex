@@ -93,8 +93,8 @@
         },
         "server > location ^~ /tools/": {
           "Cache-Control": "public, max-age=0, must-revalidate",
-          "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: 'sha256-AJhV00vQwZ6fc3fUaHbn2ESrbg0vDroNPSY8w7kZl1I=' 'sha256-RdDRELvZ2LHjk4MOfR/otH+BYXbohckpEnsgWrh4Goc=' 'sha256-x/YJt6gTToqXp8xHzA5UhcFokh87xyt0+WcReGUcO6Q=' 'sha256-9F3lSo3xMUuLP3wRqm67iXl1L0K5ZstEPq9Dr0rpM68=' 'sha256-FXc3xAOeaMBZEf4YWUq9zb2EGUbmmDmVwL+b88O3Js8='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.covex.studio https://api.kaspa.org wss://api.kaspa.org wss://kas.fyi; frame-src 'self' blob: https://www.youtube-nocookie.com https://player.vimeo.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'; report-uri /api/csp-report; report-to csp",
-          "Content-Security-Policy-Report-Only": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: 'sha256-x/YJt6gTToqXp8xHzA5UhcFokh87xyt0+WcReGUcO6Q=' 'sha256-9F3lSo3xMUuLP3wRqm67iXl1L0K5ZstEPq9Dr0rpM68=' 'sha256-FXc3xAOeaMBZEf4YWUq9zb2EGUbmmDmVwL+b88O3Js8='; style-src 'self' 'unsafe-inline'; style-src-elem 'self' 'sha256-XFGbIQXdI+ELN1/rAbzYZHN0SJcqMJEUdKNUpKiPGXY=' 'sha256-9p70SgfD3s+67vFl/0kXV6POTzVRj1XzVolyWzQxm3Y=' 'sha256-WsfnaFkE8QYMG8J+V8Sg+JPI1jY7J/xRrZ0PHX12uL0='; style-src-attr 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self' https://api.kaspa.org wss://api.kaspa.org wss://kas.fyi; frame-src 'none'; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'; report-uri /api/csp-report; report-to csp",
+          "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: 'sha256-AJhV00vQwZ6fc3fUaHbn2ESrbg0vDroNPSY8w7kZl1I=' 'sha256-RdDRELvZ2LHjk4MOfR/otH+BYXbohckpEnsgWrh4Goc=' 'sha256-x/YJt6gTToqXp8xHzA5UhcFokh87xyt0+WcReGUcO6Q=' 'sha256-tXXenAukvAPt8Q8ZRkRsnAyMx7APFGfn9oj+udk/Puk=' 'sha256-FXc3xAOeaMBZEf4YWUq9zb2EGUbmmDmVwL+b88O3Js8='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.covex.studio https://api.kaspa.org wss://api.kaspa.org wss://kas.fyi; frame-src 'self' blob: https://www.youtube-nocookie.com https://player.vimeo.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'; report-uri /api/csp-report; report-to csp",
+          "Content-Security-Policy-Report-Only": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: 'sha256-x/YJt6gTToqXp8xHzA5UhcFokh87xyt0+WcReGUcO6Q=' 'sha256-tXXenAukvAPt8Q8ZRkRsnAyMx7APFGfn9oj+udk/Puk=' 'sha256-FXc3xAOeaMBZEf4YWUq9zb2EGUbmmDmVwL+b88O3Js8='; style-src 'self' 'unsafe-inline'; style-src-elem 'self' 'sha256-XFGbIQXdI+ELN1/rAbzYZHN0SJcqMJEUdKNUpKiPGXY=' 'sha256-9p70SgfD3s+67vFl/0kXV6POTzVRj1XzVolyWzQxm3Y=' 'sha256-WsfnaFkE8QYMG8J+V8Sg+JPI1jY7J/xRrZ0PHX12uL0='; style-src-attr 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self' https://api.kaspa.org wss://api.kaspa.org wss://kas.fyi; frame-src 'none'; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'; report-uri /api/csp-report; report-to csp",
           "Permissions-Policy": "accelerometer=(), bluetooth=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), idle-detection=(), magnetometer=(), microphone=(), midi=(), payment=(), publickey-credentials-get=(), screen-wake-lock=(), serial=(), usb=(), xr-spatial-tracking=()",
           "Referrer-Policy": "no-referrer",
           "Reporting-Endpoints": "csp=\"/api/csp-report\"",
@@ -199,8 +199,8 @@
         },
         "server > location ^~ /tools/": {
           "Cache-Control": "public, max-age=0, must-revalidate",
-          "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: 'sha256-AJhV00vQwZ6fc3fUaHbn2ESrbg0vDroNPSY8w7kZl1I=' 'sha256-RdDRELvZ2LHjk4MOfR/otH+BYXbohckpEnsgWrh4Goc=' 'sha256-x/YJt6gTToqXp8xHzA5UhcFokh87xyt0+WcReGUcO6Q=' 'sha256-9F3lSo3xMUuLP3wRqm67iXl1L0K5ZstEPq9Dr0rpM68=' 'sha256-FXc3xAOeaMBZEf4YWUq9zb2EGUbmmDmVwL+b88O3Js8='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.covex.studio https://api.kaspa.org wss://api.kaspa.org wss://kas.fyi; frame-src 'self' blob: https://www.youtube-nocookie.com https://player.vimeo.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'; report-uri /api/csp-report; report-to csp",
-          "Content-Security-Policy-Report-Only": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: 'sha256-x/YJt6gTToqXp8xHzA5UhcFokh87xyt0+WcReGUcO6Q=' 'sha256-9F3lSo3xMUuLP3wRqm67iXl1L0K5ZstEPq9Dr0rpM68=' 'sha256-FXc3xAOeaMBZEf4YWUq9zb2EGUbmmDmVwL+b88O3Js8='; style-src 'self' 'unsafe-inline'; style-src-elem 'self' 'sha256-XFGbIQXdI+ELN1/rAbzYZHN0SJcqMJEUdKNUpKiPGXY=' 'sha256-9p70SgfD3s+67vFl/0kXV6POTzVRj1XzVolyWzQxm3Y=' 'sha256-WsfnaFkE8QYMG8J+V8Sg+JPI1jY7J/xRrZ0PHX12uL0='; style-src-attr 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self' https://api.kaspa.org wss://api.kaspa.org wss://kas.fyi; frame-src 'none'; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'; report-uri /api/csp-report; report-to csp",
+          "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: 'sha256-AJhV00vQwZ6fc3fUaHbn2ESrbg0vDroNPSY8w7kZl1I=' 'sha256-RdDRELvZ2LHjk4MOfR/otH+BYXbohckpEnsgWrh4Goc=' 'sha256-x/YJt6gTToqXp8xHzA5UhcFokh87xyt0+WcReGUcO6Q=' 'sha256-tXXenAukvAPt8Q8ZRkRsnAyMx7APFGfn9oj+udk/Puk=' 'sha256-FXc3xAOeaMBZEf4YWUq9zb2EGUbmmDmVwL+b88O3Js8='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.covex.studio https://api.kaspa.org wss://api.kaspa.org wss://kas.fyi; frame-src 'self' blob: https://www.youtube-nocookie.com https://player.vimeo.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'; report-uri /api/csp-report; report-to csp",
+          "Content-Security-Policy-Report-Only": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: 'sha256-x/YJt6gTToqXp8xHzA5UhcFokh87xyt0+WcReGUcO6Q=' 'sha256-tXXenAukvAPt8Q8ZRkRsnAyMx7APFGfn9oj+udk/Puk=' 'sha256-FXc3xAOeaMBZEf4YWUq9zb2EGUbmmDmVwL+b88O3Js8='; style-src 'self' 'unsafe-inline'; style-src-elem 'self' 'sha256-XFGbIQXdI+ELN1/rAbzYZHN0SJcqMJEUdKNUpKiPGXY=' 'sha256-9p70SgfD3s+67vFl/0kXV6POTzVRj1XzVolyWzQxm3Y=' 'sha256-WsfnaFkE8QYMG8J+V8Sg+JPI1jY7J/xRrZ0PHX12uL0='; style-src-attr 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self' https://api.kaspa.org wss://api.kaspa.org wss://kas.fyi; frame-src 'none'; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'; report-uri /api/csp-report; report-to csp",
           "Permissions-Policy": "accelerometer=(), bluetooth=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), idle-detection=(), magnetometer=(), microphone=(), midi=(), payment=(), publickey-credentials-get=(), screen-wake-lock=(), serial=(), usb=(), xr-spatial-tracking=()",
           "Referrer-Policy": "no-referrer",
           "Reporting-Endpoints": "csp=\"/api/csp-report\"",
@@ -3988,9 +3988,9 @@
           "handler_attributes": [],
           "inline_scripts": [
             {
-              "bytes": 58545,
+              "bytes": 63664,
               "frame": "top",
-              "sha256": "sha256-9F3lSo3xMUuLP3wRqm67iXl1L0K5ZstEPq9Dr0rpM68=",
+              "sha256": "sha256-tXXenAukvAPt8Q8ZRkRsnAyMx7APFGfn9oj+udk/Puk=",
               "type": ""
             },
             {
@@ -5408,9 +5408,9 @@
               "type": "module"
             },
             {
-              "bytes": 58545,
+              "bytes": 63664,
               "executable": true,
-              "sha256": "sha256-9F3lSo3xMUuLP3wRqm67iXl1L0K5ZstEPq9Dr0rpM68=",
+              "sha256": "sha256-tXXenAukvAPt8Q8ZRkRsnAyMx7APFGfn9oj+udk/Puk=",
               "type": ""
             }
           ],
