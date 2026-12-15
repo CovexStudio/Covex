@@ -1,43 +1,28 @@
-<div align="center">
+<p align="center">
+  <picture>
+    <source media="(max-width: 720px)" srcset="assets/readme/hero-narrow.png">
+    <img src="assets/readme/hero.png" alt="Covex. Covenants on Kaspa. The script is the rule." width="1050">
+  </picture>
+</p>
 
-```
- #####   #####  #     # ####### #     #
-#       #     # #     # #        #   #
-#       #     # #     # #####     ###
-#       #     #  #   #  #        #   #
- #####   #####    ###   ####### #     #
-
-        covenants on Kaspa
-        the script is the rule
-```
-
-[covex.studio](https://covex.studio) · [wallet](https://wallet.covex.studio) · [recovery](https://github.com/CovexStudio/covex-recovery) · [what Kaspa is](https://covex.studio/kaspa)
-
-</div>
+<p align="center">
+  <a href="https://covex.studio">covex.studio</a>
+  ·
+  <a href="https://wallet.covex.studio">Wallet</a>
+  ·
+  <a href="https://github.com/CovexStudio/covex-recovery">Recovery</a>
+  ·
+  <a href="https://covex.studio/kaspa">What Kaspa is</a>
+</p>
 
 Covex is an open studio for Kaspa covenants. You write the spend rule, Kaspa checks it, and the page on top of the coin only offers what that rule allows. Covex does not hold the key. The wallet on your device signs. If this website is down, the recovery file still builds the spend from the script you saved.
 
-```
-                         you, on your own device
-                                    |
-                    +---------------+---------------+
-                    |               |               |
-                    v               v               v
-            +---------------+ +-----------+ +----------------+
-            | Covex         | | Wallet    | | Recovery       |
-            | compile       | | hold key  | | one HTML file  |
-            | index         | | sign      | | no Covex server|
-            | publish a page| | broadcast | |                |
-            +-------+-------+ +-----+-----+ +--------+-------+
-                    \               |               /
-                     \              |              /
-                      +-------------+-------------+
-                                    |
-                                    v
-                          a Kaspa covenant coin
-                    every full node runs the script
-                    the spend lands, or the node refuses it
-```
+<p align="center">
+  <picture>
+    <source media="(max-width: 720px)" srcset="assets/readme/flow-narrow.png">
+    <img src="assets/readme/flow.png" alt="You, on your own device. Studio compiles the rule, indexes the coin, and publishes the page. Wallet holds the key, reviews the spend, and signs. Recovery is one HTML file with no Covex server. All three meet a Kaspa covenant coin. Every full node runs the script. The spend lands, or the node refuses it." width="1050">
+  </picture>
+</p>
 
 ## Three public repositories
 
@@ -51,16 +36,12 @@ This repository is the whole product. The other two are the same wallet code and
 
 ## What you can do with it
 
-```
-  1. WRITE          2. COMPILE         3. LOCK
-  SilverScript      pinned silverc     a P2SH coin
-  or script bytes   on Build           the redeem is the rule
-
-  4. PAGE           5. SIGN            6. NODE
-  Studio binds a    Covex Wallet       Kaspa runs the script
-  page to that      signs on device    accept, or refuse
-  coin
-```
+<p align="center">
+  <picture>
+    <source media="(max-width: 720px)" srcset="assets/readme/steps-narrow.png">
+    <img src="assets/readme/steps.png" alt="One, write SilverScript or the script bytes. Two, compile with the pinned silverc on Build. Three, lock a P2SH coin. The redeem is the rule. Four, Studio binds a page to that coin. Five, Covex Wallet signs on the device. Six, Kaspa runs the script." width="1050">
+  </picture>
+</p>
 
 Build is the compiler. Studio is the page. Explore is the index of coins that are already on the chain. The wallet is a different origin on purpose: the browser will not let covex.studio read the vault stored on wallet.covex.studio.
 
@@ -76,21 +57,12 @@ Kaspa is a block DAG. Miners produce blocks in parallel. Each block names severa
 
 [Toccata](https://docs.kaspa.org/toccata) activated on 30 June 2026 at DAA score 474,165,565. From that score on, covenant script is valid on mainnet. SilverScript compiles to it. Covex indexes covenants from that activation forward.
 
-```
-  single chain, proof of work          a leader, then a receipt
-  ---------------------------------    ---------------------------------
-  blocks wait their turn               fast, because someone was elected
-  a covenant spends, then you wait     the receipt is only as good as
-                                       the operator who ordered it
-
-  Kaspa
-  ---------------------------------
-  proof of work
-  blocks in parallel
-  GHOSTDAG orders them
-  ten blocks a second, live
-  the script rides inside the coin
-```
+<p align="center">
+  <picture>
+    <source media="(max-width: 720px)" srcset="assets/readme/kaspa-narrow.png">
+    <img src="assets/readme/kaspa.png" alt="A single proof-of-work chain makes blocks wait their turn. An elected producer is fast because someone was elected, and the receipt is only as good as that operator. Kaspa is proof of work, blocks in parallel, GHOSTDAG, ten blocks a second, and the script inside the coin." width="1050">
+  </picture>
+</p>
 
 A chain that stays a single file of blocks has to slow down to stay decentralized. A chain that goes fast usually does it by electing a block producer, a committee, or a sequencer. Kaspa keeps the miners and raises the rate by letting blocks confirm together. There is no Covex sequencer and no Covex validator. When the site is gone, the coin is still a Kaspa coin. That is why the recovery file exists.
 
