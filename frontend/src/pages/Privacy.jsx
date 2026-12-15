@@ -12,6 +12,12 @@ const Mail = () => (
   </a>
 );
 
+const Issue = () => (
+  <a href="https://github.com/CovexStudio/Covex/issues/new" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center text-kaspa-green light:text-teal-600 hover:underline">
+    open an issue on GitHub
+  </a>
+);
+
 export default function Privacy() {
   return (
     <div className="relative pb-24">
@@ -62,7 +68,9 @@ export default function Privacy() {
             {' '}and the{' '}
             <Link to="/risk" className="inline-flex min-h-11 items-center text-kaspa-green light:text-teal-600 hover:underline">Risk Disclosure</Link>.
             {' '}Questions:{' '}
-            <Mail />.
+            <Mail />
+            {' '}or{' '}
+            <Issue />.
           </p>
         </div>
       </div>

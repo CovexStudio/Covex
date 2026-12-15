@@ -239,8 +239,11 @@ export default function PendingPaymentNotice({
                 be confirmed, or the broadcast may have failed. Check it on the explorer; once
                 it is on chain, the tier and priority placement activate for the payer address
                 automatically, normally within a minute. If the explorer shows the transaction
-                confirmed and this notice persists, the fault is on our side - contact
-                covexstudio@gmail.com with the txid.
+                confirmed and this notice persists, the fault is on our side - contact{' '}
+                <a href="mailto:covexstudio@gmail.com" className="underline underline-offset-2">covexstudio@gmail.com</a>
+                {' '}with the txid, or{' '}
+                <a href="https://github.com/CovexStudio/Covex/issues/new" target="_blank" rel="noreferrer" className="underline underline-offset-2">open an issue on GitHub</a>
+                {' '}and include the txid.
               </>
             ) : (
               <>

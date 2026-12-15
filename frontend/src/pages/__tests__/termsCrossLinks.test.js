@@ -7,7 +7,7 @@ const ROW = 'className="inline-flex min-h-11 items-center text-kaspa-green light
 
 describe('terms cross links', () => {
   it('keeps the in-page cross links at a 44px row', () => {
-    expect(SRC.split(ROW).length - 1).toBe(5);
+    expect(SRC.split(ROW).length - 1).toBe(6);
     expect(SRC.split('className="text-kaspa-green light:text-teal-600 hover:underline"').length - 1).toBe(0);
     expect(SRC).toContain('to="/privacy"');
     expect(SRC).toContain('to="/risk"');

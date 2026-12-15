@@ -11,6 +11,12 @@ const Mail = () => (
   </a>
 );
 
+const Issue = () => (
+  <a href="https://github.com/CovexStudio/Covex/issues/new" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center text-kaspa-green light:text-teal-600 hover:underline">
+    open an issue on GitHub
+  </a>
+);
+
 function H2({ children }) {
   return <h2 className="pt-4 text-[18px] font-semibold text-white light:text-slate-900">{children}</h2>;
 }
@@ -87,7 +93,9 @@ export default function Terms() {
             <Link to="/privacy" className="inline-flex min-h-11 items-center text-kaspa-green light:text-teal-600 hover:underline">Privacy Policy</Link> and{' '}
             <Link to="/readme" className="inline-flex min-h-11 items-center text-kaspa-green light:text-teal-600 hover:underline">How Covex works</Link>.
             {' '}Questions:{' '}
-            <Mail />.
+            <Mail />
+            {' '}or{' '}
+            <Issue />.
           </p>
         </div>
       </div>

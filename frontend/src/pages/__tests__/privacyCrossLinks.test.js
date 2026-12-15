@@ -8,7 +8,7 @@ const ROW = 'className="inline-flex min-h-11 items-center text-kaspa-green light
 describe('privacy cross links', () => {
   it('keeps the closing cross links and mail rows at a 44px row', () => {
     expect(SRC.split('className="text-kaspa-green light:text-teal-600 hover:underline"').length - 1).toBe(0);
-    expect(SRC.split(ROW).length - 1).toBe(3);
+    expect(SRC.split(ROW).length - 1).toBe(4);
     expect(SRC).toContain('to="/terms"');
     expect(SRC).toContain('to="/risk"');
     expect(SRC).toContain('mailto:${EMAIL}');
