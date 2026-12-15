@@ -1,6 +1,7 @@
 //! Public covenant execution for one named entry.
 //! execute_replay is not used. Nothing is broadcast.
 
+use serde::Deserialize;
 use serde_json::{json, Value};
 
 const HOLD_TAG: &str = "04c5350aa3";
@@ -101,6 +102,10 @@ pub struct CovenantExecRequest {
     pub proof_hex: Option<String>,
     #[serde(default)]
     pub extra_inputs: Option<bool>,
+    /// Extra legs when `extra_inputs` is true. The compiled source is input 0.
+    /// Each extra leg may name its own redeem, witness, amount, and covenant id.
+    #[serde(default)]
+    pub inputs: Option<Vec<CovenantInputIn>>,
     /// Touch or see beside the compiled amount-state lock. Not a general second input.
     #[serde(default)]
     pub amount_pair: Option<bool>,
@@ -110,6 +115,10 @@ pub struct CovenantExecRequest {
     pub input_amount: Option<u64>,
     #[serde(default)]
     pub lock_time: Option<u64>,
+    /// Joined runs only. Ask for the signature hash of every input instead of
+    /// running the scripts. The witnesses may be empty on this call.
+    #[serde(default)]
+    pub joined_sighash: Option<bool>,
     #[serde(default)]
     pub tx_version: Option<u16>,
     #[serde(default)]
@@ -128,11 +137,93 @@ pub struct CovenantExecRequest {
     pub outputs: Option<Vec<CovenantOutputIn>>,
 }
 
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, Clone)]
 pub struct CovenantOutputIn {
+    /// Sompi. JSON may send a number or a decimal string.
+    #[serde(deserialize_with = "sompi_from_json")]
     pub amount: u64,
     #[serde(default)]
     pub redeem_hex: Option<String>,
+    /// Optional covenant id binding for this output. Absent means a plain script or key.
+    #[serde(default)]
+    pub covenant_id: Option<String>,
+    /// Optional 32-byte x-only public key. Used when the output is a plain key, not a redeem.
+    #[serde(default)]
+    pub pubkey_hex: Option<String>,
+}
+
+fn sompi_from_json<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    match value {
+        serde_json::Value::Number(number) => number
+            .as_u64()
+            .ok_or_else(|| serde::de::Error::custom("the amount must be a whole number of sompi")),
+        serde_json::Value::String(text) => {
+            let text = text.trim();
+            if text.is_empty() || !text.chars().all(|ch| ch.is_ascii_digit()) {
+                return Err(serde::de::Error::custom("the amount must be a decimal string of sompi"));
+            }
+            text.parse::<u64>()
+                .map_err(|_| serde::de::Error::custom("the amount must be a decimal string of sompi"))
+        }
+        _ => Err(serde::de::Error::custom("the amount must be a decimal string of sompi")),
+    }
+}
+
+fn output_script(output: &CovenantOutputIn, fallback: &str) -> Result<String, String> {
+    if let Some(pubkey) = output.pubkey_hex.as_deref() {
+        let key = clean_hex(pubkey);
+        let bytes = hex::decode(&key).map_err(|_| "A pubkey is not hex.".to_string())?;
+        if bytes.len() != 32 {
+            return Err("A plain-key output needs a 32-byte public key.".to_string());
+        }
+        let mut script = Vec::with_capacity(34);
+        script.push(0x20);
+        script.extend_from_slice(&bytes);
+        script.push(0xac);
+        return Ok(hex_of(&script));
+    }
+    let script = clean_hex(output.redeem_hex.as_deref().unwrap_or(fallback));
+    if hex::decode(&script).is_err() {
+        return Err("An output redeem is not hex.".to_string());
+    }
+    Ok(script)
+}
+
+fn output_plan_rows(pairs: &[(u64, String)], outputs: &[CovenantOutputIn]) -> Vec<serde_json::Value> {
+    pairs
+        .iter()
+        .enumerate()
+        .map(|(index, (amount, script))| {
+            let (covenant_id, pubkey_hex) = outputs
+                .get(index)
+                .map(|output| {
+                    (
+                        output.covenant_id.clone(),
+                        output.pubkey_hex.as_deref().map(|key| clean_hex(key)),
+                    )
+                })
+                .unwrap_or((None, None));
+            json!({
+                "amount": amount.to_string(),
+                "redeem_hex": script,
+                "covenant_id": covenant_id,
+                "pubkey_hex": pubkey_hex,
+            })
+        })
+        .collect()
+}
+
+#[derive(serde::Deserialize, Default, Clone)]
+pub struct CovenantInputIn {
+    #[serde(default)]
+    pub amount: Option<u64>,
+    #[serde(default)]
+    pub redeem_hex: Option<String>,
+    #[serde(default)]
+    pub witness_hex: Option<String>,
+    #[serde(default)]
+    pub covenant_id: Option<String>,
 }
 
 pub fn compiler_busy_refusal() -> Value {
@@ -325,11 +416,10 @@ fn supplied_witness(req: &CovenantExecRequest, entry: &str, source: &str) -> Val
         pairs.push((input_amount, redeem.clone()));
     } else {
         for output in outputs {
-            let script = clean_hex(output.redeem_hex.as_deref().unwrap_or(&redeem));
-            if hex::decode(&script).is_err() {
-                return refusal("An output redeem is not hex.");
+            match output_script(output, &redeem) {
+                Ok(script) => pairs.push((output.amount, script)),
+                Err(err) => return refusal(&err),
             }
-            pairs.push((output.amount, script));
         }
     }
     let covenant_id = match resolve_covenant_id(req.covenant_id.as_deref()) {
@@ -755,6 +845,22 @@ fn run_engine_mode(mode: &str, args: &[&str]) -> Result<String, String> {
     }
 }
 
+fn run_joined_mode(mode: &str, args: &[&str]) -> Result<String, String> {
+    let outcome = crate::toccata_oracle::run_joined_exec(mode, args);
+    match outcome {
+        crate::toccata_oracle::ToccataExecOutcome::Finished(output) if output.status.success() => {
+            Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+        }
+        crate::toccata_oracle::ToccataExecOutcome::Finished(output) => {
+            let err = String::from_utf8_lossy(&output.stderr);
+            let line = err.lines().find(|l| !l.trim().is_empty()).unwrap_or("engine rejected");
+            Err(line.trim().to_string())
+        }
+        crate::toccata_oracle::ToccataExecOutcome::TimedOut => Err("engine timed out".to_string()),
+        crate::toccata_oracle::ToccataExecOutcome::FailedToStart(err) => Err(err),
+    }
+}
+
 fn run_engine(input: &[u8], witness: &[u8], output: &[u8], covenant_id: &str) -> Result<(), String> {
     let outcome = crate::toccata_oracle::run_toccata_exec(
         "covenant",
@@ -803,11 +909,14 @@ pub fn covenant_exec(req: &CovenantExecRequest) -> Value {
             "reason": "This is the hold dispatch tag. It is not an engine accept.",
         });
     }
-    if req.extra_inputs == Some(true) {
-        return refusal("Extra covenant inputs are refused. This route runs one covenant input and one covenant output.");
-    }
     if req.amount_pair == Some(true) {
+        if req.extra_inputs == Some(true) {
+            return refusal("Extra covenant inputs are refused. This pair is only the touch entry or the see entry beside the amount-state lock. This route does not submit.");
+        }
         return amount_pair_spend(req, entry, &source);
+    }
+    if req.extra_inputs == Some(true) {
+        return multi_input_spend(req, entry, &source);
     }
     if entry == "fanout" {
         return fanout_spend(req, &source);
@@ -881,8 +990,236 @@ fn catalog_source(marker: &str) -> String {
     rest[..end].to_string()
 }
 
+/// Two to eight covenant inputs on the public exec route. The script, not
+/// this door, refuses a lone input or an unequal second input. This does
+/// not submit and never sets exec_verified.
+fn multi_input_spend(req: &CovenantExecRequest, entry: &str, source: &str) -> Value {
+    let ctor = req.constructor_args.clone().unwrap_or_else(|| json!([]));
+    let compiled = match crate::compiler::compile_silverscript(source, Some(&ctor)) {
+        Ok(out) => out,
+        Err(err) => return refusal(&err.to_string()),
+    };
+    let redeem = compiled.script_hex.trim().to_string();
+    if hex::decode(&redeem).is_err() {
+        return refusal("the compiler did not return hex");
+    }
+    let default_id = match resolve_covenant_id(req.covenant_id.as_deref()) {
+        Ok(id) => id,
+        Err(err) => return refusal(&err),
+    };
+    let default_witness = clean_hex(req.witness_hex.as_deref().unwrap_or(""));
+    if !default_witness.is_empty() && hex::decode(&default_witness).is_err() {
+        return refusal("The witness is not hex. Covex does not invent one.");
+    }
+    let default_amount = req.input_amount.unwrap_or(1_000);
+    let want_sighash = req.joined_sighash == Some(true);
+    let lock_time = req.lock_time.unwrap_or(0);
+    let extras = req.inputs.as_deref().unwrap_or(&[]);
+    if extras.len() + 1 > 8 {
+        return refusal("This route accepts 2 to 8 covenant inputs.");
+    }
+
+    struct Leg {
+        redeem: String,
+        witness: String,
+        amount: u64,
+        covenant_id: String,
+    }
+    let mut legs: Vec<Leg> = Vec::new();
+    legs.push(Leg {
+        redeem: redeem.clone(),
+        witness: default_witness,
+        amount: default_amount,
+        covenant_id: default_id.clone(),
+    });
+    for inp in extras {
+        let r = clean_hex(inp.redeem_hex.as_deref().unwrap_or(&redeem));
+        if hex::decode(&r).is_err() {
+            return refusal("An input redeem is not hex.");
+        }
+        let w = clean_hex(inp.witness_hex.as_deref().unwrap_or(""));
+        if w.is_empty() && !want_sighash {
+            return refusal("No tested witness for this entry. Covex does not invent one.");
+        }
+        if hex::decode(&w).is_err() {
+            return refusal("The witness is not hex. Covex does not invent one.");
+        }
+        let id = match resolve_covenant_id(inp.covenant_id.as_deref().or(req.covenant_id.as_deref())) {
+            Ok(id) => id,
+            Err(err) => return refusal(&err),
+        };
+        legs.push(Leg {
+            redeem: r,
+            witness: w,
+            amount: inp.amount.unwrap_or(default_amount),
+            covenant_id: id,
+        });
+    }
+    if legs[0].witness.is_empty() && !want_sighash {
+        return refusal("No tested witness for this entry. Covex does not invent one.");
+    }
+
+    let outputs = req.outputs.as_deref().unwrap_or(&[]);
+    if outputs.len() > 8 {
+        return refusal("The witness or the output list is too large.");
+    }
+    let mut pairs: Vec<(u64, String)> = Vec::new();
+    if outputs.is_empty() {
+        let sum: u64 = legs.iter().map(|leg| leg.amount).sum();
+        pairs.push((sum, redeem.clone()));
+    } else {
+        for output in outputs {
+            match output_script(output, &redeem) {
+                Ok(script) => pairs.push((output.amount, script)),
+                Err(err) => return refusal(&err),
+            }
+        }
+    }
+
+    // The joined engine builds the transaction as the node would, with the lock
+    // time on it. Without it a lock time or a signature could not be honoured, so
+    // a joined run that needs either goes there. A plain run keeps the old path.
+    let joined_args = |legs: &[Leg]| -> Vec<String> {
+        let mut args = vec![hex_of(&[legs.len() as u8]), le64(lock_time)];
+        for leg in legs {
+            args.push(leg.redeem.clone());
+            args.push(leg.witness.clone());
+            args.push(le64(leg.amount));
+            args.push(leg.covenant_id.clone());
+        }
+        for (amount, script) in &pairs {
+            args.push(le64(*amount));
+            args.push(script.clone());
+        }
+        args
+    };
+    if want_sighash {
+        if legs.len() < 2 {
+            return refusal("The joined sighash needs at least one extra input.");
+        }
+        let args = joined_args(&legs);
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        return match run_joined_mode("joined-sighash", &refs) {
+            Ok(text) => {
+                let hashes: Vec<String> = text.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
+                if hashes.len() != legs.len() || hashes.iter().any(|h| h.len() != 64 || hex::decode(h).is_err()) {
+                    return refusal("The engine did not return one sighash per input.");
+                }
+                json!({
+                    "success": true,
+                    "entry": entry,
+                    "engineAccepted": false,
+                    "joinedSighash": true,
+                    "inputSighashes": hashes,
+                    "sighashHex": hashes[0],
+                    "exec_verified": false,
+                    "broadcast": false,
+                    "submitted": false,
+                    "indexed": false,
+                    "extra_inputs": true,
+                    "inputCount": legs.len(),
+                    "outputCount": pairs.len(),
+                    "lockTime": lock_time,
+                    "txVersion": 0,
+                    "outputs": output_plan_rows(&pairs, outputs),
+                    "covenantId": default_id,
+                    "simulationCovenantId": default_id.eq_ignore_ascii_case(SIM_ID),
+                    "redeemHex": redeem,
+                    "reason": "One sighash for each input, in input order. Each signature covers the whole transaction: every input, every output and the lock time. Nothing was signed or sent.",
+                })
+            }
+            Err(err) => {
+                let mut body = refusal(&err);
+                body["entry"] = json!(entry);
+                body["extra_inputs"] = json!(true);
+                body["joinedSighash"] = json!(true);
+                body["exec_verified"] = json!(false);
+                body["submitted"] = json!(false);
+                body["broadcast"] = json!(false);
+                body
+            }
+        };
+    }
+
+    let run = if legs.len() == 1 {
+        let mut args = vec![
+            redeem.clone(),
+            legs[0].witness.clone(),
+            default_id.clone(),
+            le64(legs[0].amount),
+            le64(req.lock_time.unwrap_or(0)),
+            le16(req.tx_version.unwrap_or(1)),
+        ];
+        for (amount, script) in &pairs {
+            args.push(le64(*amount));
+            args.push(script.clone());
+        }
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        run_engine_mode("covenant-spend", &refs)
+    } else if lock_time > 0 || crate::toccata_oracle::joined_binary().is_some() {
+        // One engine builds the sighash and checks the signature, so the two
+        // always agree. With no joined engine installed a lock time is refused
+        // here rather than ignored.
+        let args = joined_args(&legs);
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        run_joined_mode("joined-spend", &refs)
+    } else {
+        let mut args = vec![hex_of(&[legs.len() as u8])];
+        for leg in &legs {
+            args.push(leg.redeem.clone());
+            args.push(leg.witness.clone());
+            args.push(le64(leg.amount));
+            args.push(leg.covenant_id.clone());
+        }
+        for (amount, script) in &pairs {
+            args.push(le64(*amount));
+            args.push(script.clone());
+        }
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        run_engine_mode("joined-inputs", &refs)
+    };
+
+    match run {
+        Ok(_) => json!({
+            "success": true,
+            "entry": entry,
+            "engineAccepted": true,
+            "exec_verified": false,
+            "broadcast": false,
+            "submitted": false,
+            "indexed": false,
+            "extra_inputs": true,
+            "inputCount": legs.len(),
+            "outputCount": pairs.len(),
+            "lockTime": lock_time,
+            "lockTimeHonored": true,
+            "outputs": output_plan_rows(&pairs, outputs),
+            "covenantId": default_id,
+            "simulationCovenantId": default_id.eq_ignore_ascii_case(SIM_ID),
+            "redeemHex": redeem,
+            "redeemBytes": hex::decode(&redeem).map(|b| b.len()).unwrap_or(0),
+            "witnessHex": legs[0].witness,
+            "reason": "The local covenant engine accepted this multi-input plan. This call does not broadcast it. This call does not submit.",
+        }),
+        Err(err) => {
+            let mut body = refusal(&err);
+            body["entry"] = json!(entry);
+            body["extra_inputs"] = json!(true);
+            body["inputCount"] = json!(legs.len());
+            body["outputCount"] = json!(pairs.len());
+            body["redeemHex"] = json!(redeem);
+            body["covenantId"] = json!(default_id);
+            body["simulationCovenantId"] = json!(default_id.eq_ignore_ascii_case(SIM_ID));
+            body["exec_verified"] = json!(false);
+            body["submitted"] = json!(false);
+            body["broadcast"] = json!(false);
+            body
+        }
+    }
+}
+
 /// Touch or see as input 1. Input 0 is the compiled amount-state lock.
-/// extra_inputs is already refused. This does not submit.
+/// amount_pair is not a general second input. This does not submit.
 fn amount_pair_spend(req: &CovenantExecRequest, entry: &str, source: &str) -> Value {
     if entry != "touch" && entry != "see" {
         return refusal("This pair is only the touch entry or the see entry. This route does not submit.");
@@ -1055,13 +1392,14 @@ mod tests {
     }
 
     fn req(entry: &str, source: &str) -> CovenantExecRequest {
-        CovenantExecRequest {
+        CovenantExecRequest { joined_sighash: None,
             source: Some(source.to_string()),
             entry: Some(entry.to_string()),
             constructor_args: None,
             script_hex: None,
             proof_hex: None,
             extra_inputs: None,
+            inputs: None,
             amount_pair: None,
             witness_hex: None,
             input_amount: None,
@@ -1129,6 +1467,45 @@ mod tests {
         assert_eq!(same["simulationCovenantId"], true);
         assert_eq!(same["submitted"], false);
         assert_eq!(same["broadcast"], false);
+    }
+
+    #[cfg(covex_private_sources)]
+    #[test]
+    fn claim_accepts_under_the_indexed_covenant_id_without_submitting() {
+        let source = include_str!("../../covenant/chess/ChessTimeout.sil");
+        let pubkey = "4f355bdcb7cc0af728ef3cceb9615d90684bb5b2ca5f859ab0f0b704075871aa";
+        let pubkey_bytes = (0..32)
+            .map(|i| u8::from_str_radix(&pubkey[i * 2..i * 2 + 2], 16).unwrap())
+            .collect::<Vec<_>>();
+        let fee_key = vec![0x22u8; 32];
+        let mut request = req("claim", source);
+        request.constructor_args = Some(serde_json::json!([
+            {"kind":"bytes","value":pubkey_bytes,"data":pubkey_bytes},
+            {"kind":"int","value":100,"data":100},
+            {"kind":"int","value":900,"data":900},
+            {"kind":"int","value":100,"data":100},
+            {"kind":"bytes","value":fee_key,"data":fee_key}
+        ]));
+        request.witness_hex = Some("41db6001a1d0d94ff753b72d23e5fc85f534d255c1c32da46a6dc54ba6d306e8636a92b3552667a41818b26e21abdb02eaa71dfe71b1b55a746be8f1779e2021c40104dd9ab092".into());
+        request.covenant_id = Some("c529b877249a830b9c93b1ba0104e994e39c65302085dd2ae85b127b3026f8f8".into());
+        request.tx_version = Some(0);
+        request.lock_time = Some(474_165_565);
+        request.input_amount = Some(1000);
+        request.outputs = Some(vec![
+            CovenantOutputIn { amount: 900, redeem_hex: None, covenant_id: None, pubkey_hex: None },
+            CovenantOutputIn { amount: 100, redeem_hex: Some("51".into()), covenant_id: None, pubkey_hex: None },
+        ]);
+        let body = covenant_exec(&request);
+        assert_eq!(body["engineAccepted"], true, "{body}");
+        assert_eq!(body["submitted"], false);
+        assert_eq!(body["broadcast"], false);
+        assert_eq!(body["indexed"], false);
+        assert_eq!(body["exec_verified"], false);
+        assert_eq!(body["redeemBytes"], 82);
+        assert_eq!(body["covenantId"], "c529b877249a830b9c93b1ba0104e994e39c65302085dd2ae85b127b3026f8f8");
+        assert_eq!(body["simulationCovenantId"], false);
+        assert!(body["reason"].as_str().unwrap().contains("does not submit"));
+        assert!(body.get("node_url").is_none());
     }
 
     #[test]
@@ -1258,13 +1635,14 @@ mod tests {
         assert_eq!(missing["engineAccepted"], false);
         assert_eq!(missing["witnessHex"], "");
         assert!(missing["reason"].as_str().unwrap().contains("does not invent"));
-        let bare = CovenantExecRequest {
+        let bare = CovenantExecRequest { joined_sighash: None,
             source: None,
             entry: Some("keep".into()),
             constructor_args: None,
             script_hex: Some("00".into()),
             proof_hex: None,
             extra_inputs: None,
+            inputs: None,
             amount_pair: None,
             witness_hex: None,
             input_amount: None,
@@ -1352,7 +1730,7 @@ mod tests {
         same.tx_version = Some(1);
         same.input_amount = Some(1000);
         same.lock_time = Some(0);
-        same.outputs = Some(vec![CovenantOutputIn { amount: 1000, redeem_hex: None }]);
+        same.outputs = Some(vec![CovenantOutputIn { amount: 1000, redeem_hex: None, covenant_id: None, pubkey_hex: None }]);
         same.node_url = None;
         let simulation = covenant_exec(&same);
         assert_eq!(simulation["submitted"], false);
@@ -1400,7 +1778,7 @@ mod tests {
         named.tx_version = Some(1);
         named.input_amount = Some(1000);
         named.lock_time = Some(0);
-        named.outputs = Some(vec![CovenantOutputIn { amount: 1000, redeem_hex: None }]);
+        named.outputs = Some(vec![CovenantOutputIn { amount: 1000, redeem_hex: None, covenant_id: None, pubkey_hex: None }]);
         named.outpoint_hex = Some("05".repeat(32));
         named.covenant_id = Some("aa".repeat(32));
         named.node_url = None;
@@ -1463,5 +1841,106 @@ mod tests {
             ..CovenantPostRequest::default()
         });
         assert!(other["reason"].as_str().unwrap().contains("No engine accept"));
+    }
+
+    // The multi-coin engine ships as its own binary. These tests run it when the
+    // build points COVEX_TOCCATA_JOINED at one; a plain `cargo test` skips them.
+    use super::CovenantInputIn;
+    use serde_json::{json, Value};
+
+    fn joined_engine() -> Option<String> {
+        std::env::var("COVEX_TEST_JOINED").ok().filter(|p| std::path::Path::new(p).is_file())
+    }
+
+    const PAIR_SOURCE: &str = "pragma silverscript ^0.1.0;\ncontract Pair(pubkey owner) {\n    entry spend(sig s) {\n        require(checkSig(s, owner));\n    }\n}\n";
+    const LOCKED_SOURCE: &str = "pragma silverscript ^0.1.0;\ncontract Locked(temporal at) {\n    entry spend() {\n        require(tx.time >= at);\n    }\n}\n";
+
+    fn key_pair(seed: u8) -> (secp256k1::Keypair, Vec<u8>) {
+        let sk = secp256k1::SecretKey::from_slice(&[seed; 32]).unwrap();
+        let kp = secp256k1::Keypair::from_secret_key(secp256k1::SECP256K1, &sk);
+        let x = kp.x_only_public_key().0.serialize().to_vec();
+        (kp, x)
+    }
+
+    fn pair_ctor(x: &[u8]) -> Value {
+        json!([{"kind": "bytes", "value": x.to_vec()}])
+    }
+
+    fn sign_witness(kp: &secp256k1::Keypair, hash_hex: &str) -> String {
+        let msg = secp256k1::Message::from_digest_slice(&hex::decode(hash_hex).unwrap()).unwrap();
+        let sig = kp.sign_schnorr(msg);
+        format!("41{}0104bf4a1660", hex::encode(sig.as_ref()))
+    }
+
+    #[test]
+    fn joined_runs_sign_each_input_and_honour_the_lock_time() {
+        let Some(bin) = joined_engine() else { return };
+        std::env::set_var("COVEX_TOCCATA_JOINED", &bin);
+        let (ka, xa) = key_pair(1);
+        let (kb, xb) = key_pair(2);
+        let redeem_b = crate::compiler::compile_silverscript(PAIR_SOURCE, Some(&pair_ctor(&xb))).unwrap().script_hex.trim().to_string();
+        let build = |wit_a: &str, wit_b: &str, sighash: bool, lock: Option<u64>| {
+            let mut r = req("spend", PAIR_SOURCE);
+            r.constructor_args = Some(pair_ctor(&xa));
+            r.extra_inputs = Some(true);
+            r.covenant_id = Some("c5".repeat(32));
+            r.witness_hex = Some(wit_a.to_string());
+            r.inputs = Some(vec![CovenantInputIn {
+                amount: Some(1_000),
+                redeem_hex: Some(redeem_b.clone()),
+                witness_hex: Some(wit_b.to_string()),
+                covenant_id: None,
+            }]);
+            r.joined_sighash = Some(sighash);
+            r.lock_time = lock;
+            r
+        };
+        // pass 1: placeholder witnesses, one sighash per input
+        let pre = covenant_exec(&build("", "", true, Some(0)));
+        assert_eq!(pre["joinedSighash"], true, "{pre}");
+        let hashes: Vec<String> = pre["inputSighashes"].as_array().unwrap().iter().map(|h| h.as_str().unwrap().to_string()).collect();
+        assert_eq!(hashes.len(), 2);
+        assert_ne!(hashes[0], hashes[1]);
+        assert_eq!(pre["submitted"], false);
+        // pass 2: each input signs its own hash
+        let good = covenant_exec(&build(&sign_witness(&ka, &hashes[0]), &sign_witness(&kb, &hashes[1]), false, Some(0)));
+        assert_eq!(good["engineAccepted"], true, "{good}");
+        assert_eq!(good["inputCount"], 2);
+        // the hashes swapped must fail
+        let bad = covenant_exec(&build(&sign_witness(&ka, &hashes[1]), &sign_witness(&kb, &hashes[0]), false, Some(0)));
+        assert_eq!(bad["engineAccepted"], false, "{bad}");
+        // the lock time is part of what is signed
+        let timed = covenant_exec(&build("", "", true, Some(700)));
+        let timed_hashes: Vec<String> = timed["inputSighashes"].as_array().unwrap().iter().map(|h| h.as_str().unwrap().to_string()).collect();
+        assert_ne!(timed_hashes[0], hashes[0]);
+        assert_eq!(timed["lockTime"], 700);
+        let stale = covenant_exec(&build(&sign_witness(&ka, &hashes[0]), &sign_witness(&kb, &hashes[1]), false, Some(700)));
+        assert_eq!(stale["engineAccepted"], false, "{stale}");
+        let fresh = covenant_exec(&build(&sign_witness(&ka, &timed_hashes[0]), &sign_witness(&kb, &timed_hashes[1]), false, Some(700)));
+        assert_eq!(fresh["engineAccepted"], true, "{fresh}");
+        assert_eq!(fresh["lockTime"], 700);
+    }
+
+    #[test]
+    fn joined_runs_read_a_time_lock_from_the_request() {
+        let Some(bin) = joined_engine() else { return };
+        std::env::set_var("COVEX_TOCCATA_JOINED", &bin);
+        let ctor = json!([{"kind": "int", "value": 500000001000u64, "data": 500000001000u64}]);
+        let build = |lock: Option<u64>| {
+            let mut r = req("spend", LOCKED_SOURCE);
+            r.constructor_args = Some(ctor.clone());
+            r.extra_inputs = Some(true);
+            r.covenant_id = Some("c5".repeat(32));
+            r.witness_hex = Some("0418fef14c".to_string());
+            r.inputs = Some(vec![CovenantInputIn { amount: Some(1_000), redeem_hex: None, witness_hex: Some("0418fef14c".to_string()), covenant_id: None }]);
+            r.lock_time = lock;
+            r
+        };
+        let early = covenant_exec(&build(Some(500_000_000_999)));
+        assert_eq!(early["engineAccepted"], false, "{early}");
+        let on_time = covenant_exec(&build(Some(500_000_001_000)));
+        assert_eq!(on_time["engineAccepted"], true, "{on_time}");
+        let none = covenant_exec(&build(None));
+        assert_eq!(none["engineAccepted"], false, "{none}");
     }
 }

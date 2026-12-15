@@ -33,7 +33,7 @@
 //!   style-src 'self'` is set on every response, so even a value that slipped past [`esc`]
 //!   could not run; nothing does slip past it, because every cell of every table goes through
 //!   it unconditionally.
-//! * ROUTE-LEVEL ACCESS LOG ONLY (owner decision 20). One journal line per request: method,
+//! * ROUTE-LEVEL ACCESS LOG ONLY. One journal line per request: method,
 //!   route TEMPLATE, status, duration, loopback peer port. Never a path value, never a query
 //!   value, never an address, never a transaction id. A test renders a request carrying both
 //! and asserts the line carries neither. There is no query log, by design: a log of what
@@ -2048,7 +2048,7 @@ mod tests {
         }
     }
 
-    /// THE CONTENT TEST (owner decision 20): a request whose path and query both carry an
+    /// THE CONTENT TEST: a request whose path and query both carry an
     /// address and a transaction id produces an access-log line carrying the route template and
     /// neither value. Watched red by logging the request path instead of the template (evidence
     /// archived with the phase report).

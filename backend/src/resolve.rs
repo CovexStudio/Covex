@@ -115,7 +115,7 @@ pub fn kns_net_for(network: &str) -> Result<&'static str, &'static str> {
     }
 }
 
-/// Normalize the optional ?network= param. MAINNET ONLY (owner directive 2026-08-10): every
+/// Normalize the optional ?network= param. MAINNET ONLY: every
 /// label, including the testnet ones this used to pass through, normalizes to mainnet. The
 /// resolve endpoint is a read-only convenience and stays forgiving, and on a product with one
 /// network there is exactly one thing to forgive toward.

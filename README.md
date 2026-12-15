@@ -335,7 +335,7 @@ This repository is the product. The wallet and the recovery file are also publis
 | Path | What lives there |
 |---|---|
 | `frontend/` | The site. React, Vite, Build, Studio, Explore, and the wallet library at `frontend/src/wallet`. |
-| `backend/` | The Rust indexer and API. Compile, catalog, covenant records, Postgres. No signing key. The running API is a later build of this service. Studio publishing (`/platform/` routes) and `/covenant/broadcast`, which the site calls, are served by that build and are not in this directory yet. |
+| `backend/` | The Rust indexer and API. Compile, catalog, covenant records, Postgres. No signing key. This is the source of the running API: all 184 of its routes, Studio publishing (`/platform/`) and `/covenant/broadcast` included. See [backend/README.md](backend/README.md). |
 | `wallet/` | Hosted wallet (`web/`) and browser extension (`extension/`). The same files as `wallet/` in [Covex-Wallet](https://github.com/CovexStudio/Covex-Wallet). |
 | `covenant/` | Checks used when standing a covenant up on a node you run. |
 | `conformance/` | Checks that a build still matches what the site claims. |
@@ -382,7 +382,7 @@ cargo build --locked
 cargo test --locked
 ```
 
-Database tests need `DATABASE_URL` pointing at a Postgres you run. Compiler tests need `silverc`. Copy `.env.example` to `.env` and point `KASPA_WRPC_URL` at a mainnet node you run. The example file has names, not production passwords. The service refuses any network value other than mainnet.
+Database tests need `DATABASE_URL` pointing at a Postgres you run. Compiler tests need `silverc`. A few tests read fixtures that are not in this repository and compile only with `RUSTFLAGS="--cfg covex_private_sources"`. Copy `.env.example` to `.env` and point `KASPA_WRPC_URL` at a mainnet node you run. The example file has names, not production passwords. The service refuses any network value other than mainnet.
 
 ## License
 

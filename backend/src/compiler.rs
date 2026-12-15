@@ -5,7 +5,7 @@
 // via the official silverc compiler.
 //
 // Architecture:
-// Covex DSL text → parse_dsl() → CompileUnit → emit_silverscript() →.sil file → silverc → bytecode
+//   Covex DSL text → parse_dsl() → CompileUnit → emit_silverscript() → .sil file → silverc → bytecode
 //
 // Game-specific translation logic lives in the emit_<game>() functions.
 // The DSL parser is regex-based and tolerant of minor formatting variations.
@@ -516,7 +516,7 @@ fn emit_generic(unit: &CompileUnit) -> String {
 
 // ── Compilation ────────────────────────────────────────────────────────────
 
-/// The operator knob for the compiler location, documented in.env.example as
+/// The operator knob for the compiler location, documented in .env.example as
 /// "Required for the /api/compile endpoint".
 const SILVERC_PATH_ENV: &str = "SILVERC_PATH";
 
@@ -524,12 +524,12 @@ const SILVERC_PATH_ENV: &str = "SILVERC_PATH";
 /// 1. `SILVERC_PATH` - the documented operator knob. It was documented from the start but
 ///    NOTHING READ IT, so setting it did nothing and the only way to place a compiler was to
 ///    get it onto the service's PATH.
-/// A configured path wins OUTRIGHT and is never probed for existence first: if an operator
+///    A configured path wins OUTRIGHT and is never probed for existence first: if an operator
 ///    names a binary, falling back to some other silverc on PATH would silently compile against
 ///    a different toolchain than the one they chose. A wrong value must fail loudly (spawn
 ///    error -> logged cause -> 503), not resolve to a surprise.
 /// 2. /root/.cargo/bin/silverc - a legacy path from when this ran as root. It is dead on
-/// the current deployment: the unit runs `User=covex` with `ProtectHome=true`, so /root
+///    the current deployment: the unit runs `User=covex` with `ProtectHome=true`, so /root
 ///    is not even visible to the process and this probe always misses. Kept only so a
 ///    hand-run of the binary as root behaves as it used to.
 /// 3. "silverc" on PATH.
@@ -537,6 +537,72 @@ fn silverc_path() -> String {
     resolve_silverc_path(std::env::var(SILVERC_PATH_ENV).ok(), |candidate| {
         std::path::Path::new(candidate).exists()
     })
+}
+
+/// SHA-256 of a file this process can read. A missing file is `None`.
+/// The pinned compiler constant is never returned in its place.
+pub fn sha256_hex_of_file(path: &std::path::Path) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    let bytes = std::fs::read(path).ok()?;
+    let mut hasher = Sha256::new();
+    hasher.update(&bytes);
+    Some(hex::encode(hasher.finalize()))
+}
+
+/// The silverc file `Command::new` would spawn, resolved through `PATH` when
+/// the configured value is a bare name. Hashing the name `"silverc"` as a
+/// relative path would miss the binary the shell actually runs.
+fn silverc_file_path() -> Option<std::path::PathBuf> {
+    let raw = silverc_path();
+    let direct = std::path::PathBuf::from(&raw);
+    if direct.is_file() {
+        return Some(direct);
+    }
+    if raw.contains('/') || raw.contains('\\') {
+        return None;
+    }
+    let path_env = std::env::var_os("PATH")?;
+    std::env::split_paths(&path_env)
+        .map(|dir| dir.join(&raw))
+        .find(|candidate| candidate.is_file())
+}
+
+/// Hash of the silverc binary this process would spawn.
+/// Absent when that file cannot be read. Callers must omit the field.
+pub fn silverc_binary_sha256() -> Option<String> {
+    sha256_hex_of_file(&silverc_file_path()?)
+}
+
+/// Forms this silverc refuses, and the form that compiles instead.
+/// The list does not select a different compiler.
+pub fn language_limits() -> serde_json::Value {
+    serde_json::json!([
+        {
+            "id": "checkmultisig",
+            "refused": "checkMultiSig with two arrays does not parse",
+            "working_form": "add checkSig results as int values and require the sum"
+        },
+        {
+            "id": "minmax",
+            "refused": "min, max, and abs are not functions on this compiler",
+            "working_form": "write the comparison as a ternary"
+        },
+        {
+            "id": "array_state",
+            "refused": "validateOutputState does not accept an int array field",
+            "working_form": "keep one int field per total"
+        },
+        {
+            "id": "authorizing_input",
+            "refused": "OpOutputAuthorizingInput is not a function on this compiler",
+            "working_form": "use OpAuthOutputIdx, OpInputCovenantId, and OpCovOutputIdx"
+        },
+        {
+            "id": "return_brace",
+            "refused": "return({ ... }) does not parse",
+            "working_form": "return(State { ... })"
+        }
+    ])
 }
 
 /// Legacy probe list, tried only when `SILVERC_PATH` is unset.
@@ -579,8 +645,8 @@ fn resolve_silverc_path(configured: Option<String>, exists: impl Fn(&str) -> boo
 /// in one document unless the unread one is simply ignored. Verified 2026-09-11 against both
 /// binaries with the same contract:
 ///
-/// installed `{"kind":"int","data":100}` an AST expression node (`value` -> unknown field)
-/// v1.0.0 `{"kind":"int","value":100}` a portable ABI value (`data` -> missing field)
+///   installed   `{"kind":"int","data":100}`    an AST expression node (`value` -> unknown field)
+///   v1.0.0      `{"kind":"int","value":100}`   a portable ABI value    (`data`  -> missing field)
 ///   both keys   compiles on EITHER, byte for byte identical to that compiler's own spelling
 ///
 /// serde's adjacently-tagged representation ignores the field it was not told to read, so the
@@ -616,8 +682,8 @@ const BYTECODE_KEYS: &[&str] = &["bytecode", "script"];
 ///   the installed compiler  {abi, ast, bytecode, compiler_version, contract_name, debug_info,
 ///                            state_layout, without_selector}          <- flat, bytes at the top
 ///   silverc v1.0.0          {schema_version, compiler_version, structs,
-/// contracts: {<Name>: {source_path, runtime_state, entries,
-/// compiled: {bytecode, template_hash,
+///                            contracts: {<Name>: {source_path, runtime_state, entries,
+///                                                 compiled: {bytecode, template_hash,
 ///                                                            state_span}}}}
 ///
 /// So under v1 there is NO top-level `bytecode` and NO `contract_name`. Reading it with the
@@ -895,11 +961,62 @@ fn sanitize_compiler_diagnostic(raw: &str, src_path: &std::path::Path) -> String
 /// Compile SilverScript source EXACTLY as submitted.
 ///
 /// `constructor_args` is the same JSON array silverc's `--constructor-args`
-/// takes (`[{"kind":"int","data":7},...]`). A contract with no constructor
+/// takes (`[{"kind":"int","data":7}, ...]`). A contract with no constructor
 /// parameters needs none.
 pub fn compile_silverscript(
     source: &str,
     constructor_args: Option<&serde_json::Value>,
+) -> Result<CompiledOutput> {
+    compile_silverscript_with(source, constructor_args, None)
+}
+
+/// SilverScript v1.0.2 (commit 7eb04634), installed beside the pinned compiler.
+/// It is only ever used when a caller asks for `silverscript-latest`.
+pub const SILVERC_LATEST_RELEASE: &str = "1.0.2";
+pub const SILVERC_LATEST_SHA256: &str =
+    "2e80d1c48edbaab86b89bddff84844fa5a7d1a394bf6176a4788acc8eef0edbc";
+const SILVERC_LATEST_PATH_ENV: &str = "SILVERC_LATEST_PATH";
+const SILVERC_LATEST_DEFAULT: &str = "/usr/local/bin/silverc-latest";
+
+pub fn silverc_latest_path() -> String {
+    std::env::var(SILVERC_LATEST_PATH_ENV)
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| SILVERC_LATEST_DEFAULT.to_string())
+}
+
+/// Hash of the silverc-latest file, or None when it cannot be read.
+pub fn silverc_latest_sha256() -> Option<String> {
+    sha256_hex_of_file(std::path::Path::new(&silverc_latest_path()))
+}
+
+/// True only when the installed silverc-latest is exactly the v1.0.2 build.
+pub fn silverc_latest_ready() -> bool {
+    silverc_latest_sha256().as_deref() == Some(SILVERC_LATEST_SHA256)
+}
+
+/// Like `compile_source`, but `latest` routes SilverScript source to silverc-latest.
+pub fn compile_source_with(
+    source: &str,
+    constructor_args: Option<&serde_json::Value>,
+    latest: bool,
+) -> Result<CompiledOutput> {
+    if latest && is_silverscript_source(source) {
+        if !silverc_latest_ready() {
+            tracing::error!("silverscript-latest requested but silverc-latest is missing or not the v1.0.2 build");
+            bail!("COMPILER_UNAVAILABLE");
+        }
+        compile_silverscript_with(source, constructor_args, Some(silverc_latest_path()))
+    } else {
+        compile_source(source, constructor_args)
+    }
+}
+
+pub fn compile_silverscript_with(
+    source: &str,
+    constructor_args: Option<&serde_json::Value>,
+    silverc_bin: Option<String>,
 ) -> Result<CompiledOutput> {
     let arity = silverscript_constructor_arity(source);
     let supplied = constructor_args
@@ -934,7 +1051,7 @@ pub fn compile_silverscript(
 
     std::fs::write(&src_path, source).context("Failed to write temporary .sil file")?;
 
-    let resolved = silverc_path();
+    let resolved = silverc_bin.unwrap_or_else(silverc_path);
     let mut cmd = Command::new(&resolved);
     cmd.arg(&src_path).arg("-o").arg(&out_path);
     if supplied > 0 {
@@ -1017,6 +1134,13 @@ pub fn compile_silverscript(
 /// covenant_builder::blake2b256 uses. Duplicated rather than imported because
 /// this module has no `crate::` references at all, which is what lets it be run
 /// standalone against a source file without booting the server.
+pub fn blake2b256_hex(data: &[u8]) -> String {
+    blake2b256_local(data)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
 fn blake2b256_local(data: &[u8]) -> [u8; 32] {
     let digest = blake2b_simd::Params::new()
         .hash_length(32)
@@ -1083,7 +1207,7 @@ mod tests {
 
     // ── silverc path resolution ────────────────────────────────────────────
     //
-    // These pin the knob that was documented in.env.example but never read, which is why
+    // These pin the knob that was documented in .env.example but never read, which is why
     // POST /api/compile answered 503 with a correctly-filled config file on the box.
 
     /// A filesystem probe that says "nothing exists", i.e. a box without the legacy root path.
@@ -1145,6 +1269,207 @@ mod tests {
             resolve_silverc_path(Some(String::new()), no_legacy_binary),
             "silverc"
         );
+    }
+
+    const PINNED_SILVERC: &str =
+        "1548bbdd442ae3bc0c554dcc224384c738ae0fa40fe679b09bd5ac443fa65a2f";
+
+    fn pubkey_arg() -> serde_json::Value {
+        let raw = vec![0x11u8; 32];
+        serde_json::json!({"kind": "bytes", "value": raw, "data": raw})
+    }
+
+    /// silverscript-latest is only used when the installed file is exactly the v1.0.2 build,
+    /// and it compiles the same single-entry contract the pinned compiler does.
+    #[test]
+    fn silverscript_latest_matches_pinned_on_a_simple_contract() {
+        if !silverc_available() || !silverc_latest_ready() {
+            eprintln!("skipping silverscript-latest: compiler not installed");
+            return;
+        }
+        let src = "pragma silverscript ^0.1.0;\ncontract Pay(pubkey owner) {\n    entry spend(sig s) {\n        require(checkSig(s, owner));\n    }\n}\n";
+        let args = serde_json::json!([pubkey_arg()]);
+        let a = compile_source_with(src, Some(&args), false).expect("pinned");
+        let b = compile_source_with(src, Some(&args), true).expect("latest");
+        assert_eq!(a.script_hex, b.script_hex);
+    }
+
+    fn int_arg(value: i64) -> serde_json::Value {
+        serde_json::json!({"kind": "int", "value": value, "data": value})
+    }
+
+    /// The five refused forms stay refused on the pinned binary, and each
+    /// working form compiles. A different compiler hash fails the test.
+    #[test]
+    fn pinned_compiler_refuses_five_forms_and_accepts_the_working_ones() {
+        let Some(sha) = silverc_binary_sha256() else {
+            eprintln!("skipping language limits: silverc file cannot be read");
+            return;
+        };
+        assert_eq!(sha, PINNED_SILVERC, "this test ran a compiler other than the pinned silverc");
+        let limits = language_limits();
+        let rows = limits.as_array().expect("limits");
+        assert_eq!(rows.len(), 5);
+        assert_eq!(rows[0]["id"], "checkmultisig");
+        assert_eq!(rows[1]["id"], "minmax");
+        assert_eq!(rows[2]["id"], "array_state");
+        assert_eq!(rows[3]["id"], "authorizing_input");
+        assert_eq!(rows[4]["id"], "return_brace");
+
+        let keys = serde_json::json!([pubkey_arg(), pubkey_arg(), pubkey_arg()]);
+        let one = serde_json::json!([int_arg(7)]);
+        let two = serde_json::json!([int_arg(1), int_arg(4)]);
+        let three = serde_json::json!([int_arg(1), int_arg(2), int_arg(3)]);
+        let array = serde_json::json!([{
+            "kind": "array",
+            "value": [int_arg(1), int_arg(2), int_arg(3)],
+            "data": [int_arg(1), int_arg(2), int_arg(3)]
+        }]);
+
+        let refused = [
+            (
+                "expected unary",
+                r#"pragma silverscript ^0.1.0;
+contract F03(pubkey a, pubkey b, pubkey c) {
+    entry two(sig s1, sig s2) {
+        require(checkMultiSig([s1, s2], [a, b, c]));
+    }
+}
+"#,
+                &keys,
+            ),
+            (
+                "function 'min' not found",
+                r#"pragma silverscript ^0.1.0;
+contract F27(int cap) {
+    entry check(int a, int b) {
+        require(min(a, b) <= cap);
+    }
+}
+"#,
+                &one,
+            ),
+            (
+                "does not support field type int[]",
+                r#"pragma silverscript ^0.1.0;
+contract F37(int[] init) {
+    int[] totals = init;
+    entry keep(int amt) {
+        require(totals.length == 3);
+        validateOutputState(0, State { totals: totals });
+    }
+}
+"#,
+                &array,
+            ),
+            (
+                "function 'OpOutputAuthorizingInput' not found",
+                r#"pragma silverscript ^0.1.0;
+contract F22(int marker) {
+    int tag = marker;
+    entry keep() {
+        require(OpOutputAuthorizingInput(0) == 0);
+    }
+}
+"#,
+                &one,
+            ),
+            (
+                "expected unary",
+                r#"pragma silverscript ^0.1.0;
+contract F10(int init_count, int max_step) {
+    int count = init_count;
+    #[covenant.singleton(mode = transition)]
+    function increment(State prev_state, int step) : (State) {
+        require(step > 0);
+        require(step <= max_step);
+        return({ count: prev_state.count + step });
+    }
+}
+"#,
+                &two,
+            ),
+        ];
+        for (needle, source, args) in refused {
+            let err = compile_silverscript(source, Some(args)).expect_err(needle);
+            let message = err.to_string();
+            assert!(message.contains(needle), "{message}");
+        }
+
+        let accepted = [
+            (
+                r#"pragma silverscript ^0.1.0;
+contract F03b(pubkey a, pubkey b, pubkey c) {
+    entry two(sig s1, sig s2, sig s3) {
+        int n = (checkSig(s1, a) as int) + (checkSig(s2, b) as int) + (checkSig(s3, c) as int);
+        require(n >= 2);
+    }
+}
+"#,
+                &keys,
+            ),
+            (
+                r#"pragma silverscript ^0.1.0;
+contract F27(int cap) {
+    entry check(int a, int b) {
+        int lo = a < b ? a : b;
+        int hi = a < b ? b : a;
+        int ab = a < 0 ? 0 - a : a;
+        require(lo <= cap);
+        require(hi >= 0);
+        require(ab >= 0);
+    }
+}
+"#,
+                &one,
+            ),
+            (
+                r#"pragma silverscript ^0.1.0;
+contract F37b(int a, int b, int c) {
+    int x = a;
+    int y = b;
+    int z = c;
+    entry keep() {
+        require(x + y + z >= 0);
+        validateOutputState(0, State { x: x, y: y, z: z });
+    }
+}
+"#,
+                &three,
+            ),
+            (
+                r#"pragma silverscript ^0.1.0;
+contract F22b(int marker) {
+    int tag = marker;
+    entry keep() {
+        int k = OpAuthOutputIdx(this.activeInputIndex, 0);
+        byte[32] id = OpInputCovenantId(this.activeInputIndex);
+        require(k == OpCovOutputIdx(id, 0));
+    }
+}
+"#,
+                &one,
+            ),
+            (
+                r#"pragma silverscript ^0.1.0;
+contract F10(int init_count, int max_step) {
+    int count = init_count;
+    #[covenant.singleton(mode = transition)]
+    function increment(State prev_state, int step) : (State) {
+        require(step > 0);
+        require(step <= max_step);
+        return(State { count: prev_state.count + step });
+    }
+}
+"#,
+                &two,
+            ),
+        ];
+        for (source, args) in accepted {
+            let out = compile_silverscript(source, Some(args)).expect("working form");
+            assert!(!out.script_hex.is_empty());
+            assert!(out.bytecode.len() <= 520);
+        }
     }
 
     /// Unset falls through to PATH - the pre-existing production behaviour, unchanged.
@@ -1909,6 +2234,21 @@ Covenant BlackjackCovenant {
     }
 
     #[test]
+    fn a_file_hash_is_the_file_and_not_the_pinned_constant() {
+        let path = std::env::temp_dir().join(format!("covex_sha_probe_{}", std::process::id()));
+        std::fs::write(&path, b"covex-silverc-hash-probe").unwrap();
+        let got = sha256_hex_of_file(&path).expect("the probe file is readable");
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(got.len(), 64);
+        assert!(got.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(
+            got,
+            "1548bbdd442ae3bc0c554dcc224384c738ae0fa40fe679b09bd5ac443fa65a2f"
+        );
+        assert!(sha256_hex_of_file(std::path::Path::new("/no/such/silverc-covex")).is_none());
+    }
+
+    #[test]
     fn a_diagnostic_is_capped() {
         let raw = "x".repeat(9000);
         let cleaned = sanitize_compiler_diagnostic(&raw, std::path::Path::new("/tmp/whatever.sil"));
@@ -1933,7 +2273,9 @@ Covenant BlackjackCovenant {
         assert_eq!(out.contract_name, "MinimalPassthrough");
         assert!(!out.bytecode.is_empty());
 
-        let abi = serde_json::to_string(&out.abi_json["abi"]).unwrap();
+        // v1 silverc has no top-level `abi` array. The entry name lives on
+        // the portable document, so the whole artifact is the place to look.
+        let abi = serde_json::to_string(&out.abi_json).unwrap();
         assert!(
             abi.contains("release"),
             "the author's entry name is missing: {abi}"
@@ -2015,7 +2357,7 @@ Covenant BlackjackCovenant {
         let out = compile_source(DSL_SOURCE, None).expect("DSL compile failed");
         assert_eq!(out.language, LANGUAGE_COVEX_DSL);
         assert!(out.p2sh_script_hex.is_none());
-        let abi = serde_json::to_string(&out.abi_json["abi"]).unwrap();
+        let abi = serde_json::to_string(&out.abi_json).unwrap();
         assert!(
             abi.contains("stakeAmount"),
             "the emitted template is expected here: {abi}"

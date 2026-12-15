@@ -191,7 +191,7 @@ Both are inside `ON CONFLICT ... DO UPDATE` on `crawler_state`. In Postgres `MAX
 an aggregate with no 2-arg scalar form, so these would FAIL LOUDLY at runtime (not
 silently) until changed. No 2-arg `MIN` exists in the crate.
 
-### 3d. Dynamic `IN (?, ?,...)` lists -> `= ANY($1)`
+### 3d. Dynamic `IN (?, ?, ...)` lists -> `= ANY($1)`
 
 - **735-744** `reconcile_reorgs`: builds `block_hash IN ({placeholders})` from
   `removed_block_hashes` via `format!` + positional binds. Port to

@@ -4416,6 +4416,40 @@ async fn ingest_attestation(db: &Db, id: &str) -> Result<AttestationState, Strin
     }
 }
 
+/// Repeats of the same relayer warning for the same market are logged once, then again after an hour
+/// or as soon as the text changes. The relayer itself still runs every pass.
+struct RelayerWarnThrottle {
+    last: std::collections::HashMap<String, (String, std::time::Instant)>,
+}
+
+impl RelayerWarnThrottle {
+    const REPEAT_AFTER: std::time::Duration = std::time::Duration::from_secs(3600);
+
+    fn new() -> Self {
+        Self { last: std::collections::HashMap::new() }
+    }
+
+    fn should_log(&mut self, key: &str, text: &str, now: std::time::Instant) -> bool {
+        if let Some((prev, at)) = self.last.get(key) {
+            if prev == text && now.saturating_duration_since(*at) < Self::REPEAT_AFTER {
+                return false;
+            }
+        }
+        self.last.insert(key.to_string(), (text.to_string(), now));
+        true
+    }
+
+    fn clear(&mut self, key: &str) {
+        self.last.remove(key);
+    }
+}
+
+/// An invalid or quarantined attestor result with no settlement outbox has nothing to settle, so the
+/// relayer skips the settlement attempt (ingestion still runs every pass and can recover the market).
+fn settlement_paused_for_attestation(state: &AttestationState, has_outbox: bool) -> bool {
+    matches!(state, AttestationState::Invalid(_) | AttestationState::Quarantined(_)) && !has_outbox
+}
+
 fn settlement_not_ready(error: &str) -> bool {
     let text = error.to_ascii_lowercase();
     text.contains("not revealed")
@@ -4429,6 +4463,11 @@ fn settlement_not_ready(error: &str) -> bool {
 
 pub fn spawn_relayer(db: Db) {
     tokio::spawn(async move {
+        // Markets whose attestor result is invalid or quarantined and that have no settlement outbox:
+        // ingestion keeps running every pass (a valid attestation still recovers the market), but the
+        // settlement attempt is skipped and the pause is logged once, not every 20 seconds. The same
+        // goes for an unchanged ingestion or settlement error on one market.
+        let mut throttle = RelayerWarnThrottle::new();
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(20)).await;
             if let Err(error) = reconcile_market_ticket_spends(&db, None).await {
@@ -4461,9 +4500,37 @@ pub fn spawn_relayer(db: Db) {
             };
             for r in rows {
                 let id: String = r.get(0);
-                if let Err(error) = ingest_attestation(&db, &id).await {
-                    warn!(market = %id, error = %error, "parimutuel attestor ingestion failed");
-                    continue;
+                let attestation = match ingest_attestation(&db, &id).await {
+                    Ok(state) => state,
+                    Err(error) => {
+                        if throttle.should_log(&format!("ingest:{id}"), &error, std::time::Instant::now()) {
+                            warn!(market = %id, error = %error, "parimutuel attestor ingestion failed (repeats of this message are not logged again for an hour)");
+                        }
+                        continue;
+                    }
+                };
+                throttle.clear(&format!("ingest:{id}"));
+                if let AttestationState::Invalid(reason) | AttestationState::Quarantined(reason) =
+                    &attestation
+                {
+                    let reason = reason.clone();
+                    // Nothing to settle: the result is unusable. A market that already holds a
+                    // settlement outbox still goes through settle_market for recovery.
+                    let has_outbox = sqlx::query_scalar::<_, bool>(
+                        "SELECT EXISTS(SELECT 1 FROM app.market_settlement_outbox WHERE market_id=$1)",
+                    )
+                    .bind(&id)
+                    .fetch_one(&db)
+                    .await
+                    .unwrap_or(true);
+                    if settlement_paused_for_attestation(&attestation, has_outbox) {
+                        if throttle.should_log(&format!("paused:{id}"), &reason, std::time::Instant::now()) {
+                            warn!(market = %id, reason = %reason, "parimutuel settlement paused: the attestor result is invalid or quarantined; ingestion keeps checking every pass and settlement resumes if a valid result arrives");
+                        }
+                        continue;
+                    }
+                } else {
+                    throttle.clear(&format!("paused:{id}"));
                 }
                 if !settlement_broadcast_enabled() {
                     continue;
@@ -4485,7 +4552,9 @@ pub fn spawn_relayer(db: Db) {
                     Ok(_) => info!(market = %id, "parimutuel settlement submitted"),
                     Err(error) if settlement_not_ready(&error) => {}
                     Err(error) => {
-                        warn!(market = %id, error = %error, "parimutuel settlement attempt failed")
+                        if throttle.should_log(&format!("settle:{id}"), &error, std::time::Instant::now()) {
+                            warn!(market = %id, error = %error, "parimutuel settlement attempt failed (repeats of this message are not logged again for an hour)")
+                        }
                     }
                 }
             }
@@ -4496,6 +4565,38 @@ pub fn spawn_relayer(db: Db) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn relayer_warning_throttle_logs_once_then_on_change_or_after_an_hour() {
+        let mut t = RelayerWarnThrottle::new();
+        let t0 = std::time::Instant::now();
+        assert!(t.should_log("m1", "unavailable", t0));
+        assert!(!t.should_log("m1", "unavailable", t0 + std::time::Duration::from_secs(20)));
+        assert!(!t.should_log("m1", "unavailable", t0 + std::time::Duration::from_secs(3599)));
+        // another market is independent, a changed text logs again, an hour later it repeats
+        assert!(t.should_log("m2", "unavailable", t0));
+        assert!(t.should_log("m1", "invalid", t0 + std::time::Duration::from_secs(40)));
+        assert!(t.should_log("m1", "invalid", t0 + std::time::Duration::from_secs(40 + 3600)));
+        // clearing (the market recovered) makes the next failure log again
+        t.clear("m2");
+        assert!(t.should_log("m2", "unavailable", t0 + std::time::Duration::from_secs(60)));
+    }
+
+    #[test]
+    fn relayer_pauses_settlement_only_for_unusable_results_without_an_outbox() {
+        let invalid = AttestationState::Invalid("bad".into());
+        let quarantined = AttestationState::Quarantined("held".into());
+        assert!(settlement_paused_for_attestation(&invalid, false));
+        assert!(settlement_paused_for_attestation(&quarantined, false));
+        // a market that already holds a settlement outbox keeps going for recovery
+        assert!(!settlement_paused_for_attestation(&invalid, true));
+        assert!(!settlement_paused_for_attestation(&quarantined, true));
+        // a usable, pending or closed result never pauses here
+        let usable = AttestationState::Usable { side: 0, secret: "s".into() };
+        assert!(!settlement_paused_for_attestation(&usable, false));
+        assert!(!settlement_paused_for_attestation(&AttestationState::Pending, false));
+        assert!(!settlement_paused_for_attestation(&AttestationState::ClosedUnusable, false));
+    }
 
     #[test]
     fn named_settlement_stays_parked_until_the_owner_clock() {

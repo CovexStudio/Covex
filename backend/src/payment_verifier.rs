@@ -51,7 +51,7 @@ pub fn is_payment_final(confirmations: u64) -> bool {
 ///     the upgrade to `from_address == creator_addr`, so a WRONG address never upgrades a covenant
 ///     it did not create);
 ///   * the payer is not the treasury itself (`treasury_address`) -- a treasury self-spend, or a
-/// payer misattributed AS the treasury, is REJECTED. This axis is the 2026-08-17 incident pin:
+///     payer misattributed AS the treasury, is REJECTED. This axis is the 2026-08-17 incident pin:
 ///     the loop once read the UTXO's owning address as the payer, and every sale on mainnet
 ///     upgraded the treasury's own account while the paying customer stayed FREE.
 ///
@@ -345,6 +345,8 @@ pub async fn run_payment_verifier(
     // below-finality payment must not sit out a backoff waiting to be re-asked, and a
     // confirmed one must never be asked about again (treasury UTXOs are never swept).
     let mut attributed: HashMap<String, String> = HashMap::new();
+    // tx_id -> the payload the index reported with the payer.
+    let mut tx_payloads: HashMap<String, Option<String>> = HashMap::new();
     // Failed attribution attempts: when the last one was, and how many there have been, so the
     // wait before the next can escalate (payer_resolver::resolve_backoff). A brand new payment
     // whose funding tx the public index has not served yet is the COMMON first failure and is
@@ -464,6 +466,7 @@ pub async fn run_payment_verifier(
                             .await;
                             settled.insert(seen_key);
                             attributed.remove(&tx_id);
+                            tx_payloads.remove(&tx_id);
                             resolve_failed.remove(&tx_id);
                             continue;
                         }
@@ -507,9 +510,10 @@ pub async fn run_payment_verifier(
                                     continue;
                                 }
                             }
-                            match payer_resolver::resolve_payer(&http, &resolver_base, &tx_id).await
+                            match payer_resolver::resolve_payer_and_payload(&http, &resolver_base, &tx_id).await
                             {
-                                Ok(payer) => {
+                                Ok((payer, payload)) => {
+                                    tx_payloads.insert(tx_id.clone(), payload);
                                     info!(
                                         "Payment Verifier: payment {} attributed to payer {} via {}",
                                         &tx_id[..16],
@@ -537,6 +541,42 @@ pub async fn run_payment_verifier(
                                 }
                             }
                         };
+
+                        // PAY FOR ANY ADDRESS (tier_intent.rs). First a payment note in the tx
+                        // payload naming a valid
+                        // address for exactly the tier this amount buys; then a permanent amount
+                        // tag. Neither: the sender, as always.
+                        let payload = tx_payloads.get(&tx_id).cloned().flatten();
+                        let noted = match payload.as_deref() {
+                            Some(hex) => crate::tier_intent::beneficiary_from_note(
+                                &db,
+                                &network,
+                                &tx_id,
+                                hex,
+                                amount_sompi,
+                                block_daa,
+                                tier,
+                                &from_address,
+                                confirmations,
+                            )
+                            .await,
+                            None => None,
+                        };
+                        let tagged = match noted {
+                            Some(b) => Some(b),
+                            None => crate::tier_intent::beneficiary_for(
+                                &db,
+                                &network,
+                                &tx_id,
+                                amount_sompi,
+                                block_daa,
+                                tier,
+                                &from_address,
+                                confirmations,
+                            )
+                            .await,
+                        };
+                        let from_address = tagged.unwrap_or(from_address);
 
                         // MATCH payment to covenant by payer == creator_addr
                         let matched_covenant =
@@ -591,6 +631,7 @@ pub async fn run_payment_verifier(
                         .await;
 
                         if outcome == CreditOutcome::Credited {
+                            crate::tier_intent::mark_paid(&db, &tx_id, confirmations).await;
                             // The matched covenant (when one exists) was upgraded inside
                             // the same committed transaction above.
                             if let Some(ref cid) = covenant_id {

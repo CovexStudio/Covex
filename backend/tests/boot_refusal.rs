@@ -160,7 +160,7 @@ fn a_missing_node_url_refuses_the_boot_and_names_itself() {
     );
 }
 
-// ─── Mainnet only (owner directive 2026-08-10) ──────────────────────────────
+// ─── Mainnet only ──────────────────────────────
 //
 // One network exists for this product. A process asked to be a testnet service must refuse
 // before it touches anything, and the refusal must not be mistakable for a different failure.

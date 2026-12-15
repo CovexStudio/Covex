@@ -1629,7 +1629,7 @@ async fn middleware_rate_limiter_trips_after_capacity(
     let mut limited = 0;
     let mut first_status = None;
     // Body captured from the FIRST throttled response, checked after the burst. Grabbing it
-    // inside the loop (rather than with a trailing extra request) keeps the assertion off
+    // inside the loop keeps the assertion off
     // the token-bucket refill clock, so slow/contended CI can never let the bucket top back
     // up before we inspect a 429.
     let mut throttled_body = None;

@@ -1,0 +1,364 @@
+//! GET /explore/removed-pages: the pages Covex no longer shows.
+//!
+//! a covenant that is fully spent shows no cover and no event anywhere on Covex,
+//! Studio publishes included. only events published through Studio may exist on Covex,
+//! so a coin or event page that is not a Studio publish is removed too, unless its coin still holds
+//! KAS; then its page stays up with an honest note about why the KAS is there and when it can leave.
+//!
+//! Everything is decided on every request from the stored records and the node's own unspent set,
+//! so an event drops out by itself when its last coin is spent. A node that cannot be read never
+//! removes anything (fail open for the page, so a live coin is never lost from sight).
+//!
+//! Read only. Nothing here signs, submits or moves KAS.
+
+use axum::http::{header, StatusCode};
+use axum::response::IntoResponse;
+use axum::routing::get;
+use axum::{Extension, Json, Router};
+use kaspa_wrpc_client::KaspaRpcClient;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
+
+use crate::chess_tables::{ChessChain, NodeChain};
+use crate::db::Db;
+
+const PLATFORM_DIR_DEFAULT: &str = "/srv/covex/data/platform";
+
+fn platform_dir() -> String {
+    std::env::var("COVEX_PLATFORM_DIR").unwrap_or_else(|_| PLATFORM_DIR_DEFAULT.to_string())
+}
+
+fn load_platform(name: &str) -> BTreeMap<String, Value> {
+    std::fs::read(format!("{}/{name}.json", platform_dir()))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+fn low(v: &str) -> String {
+    v.trim().split(':').next().unwrap_or("").to_ascii_lowercase()
+}
+
+/// Honest notes for coins that are not Studio publishes and still hold KAS. Shown on their page.
+/// Plain English, no dashes. `daa` deadlines are the covenant's own.
+pub const NOTES: &[(&str, &str)] = &[
+    (
+        "725ffa30",
+        "This lock still holds 1 KAS. It can only be opened with its secret preimage together with the signature of the named key. Without the preimage the KAS stays here, and there is no date when that changes.",
+    ),
+    (
+        "9a0d6c32",
+        "This tic tac toe opening still holds 0.2 KAS and nobody joined it. The join deadline has passed. The wallet that opened it can cancel it and take the 0.2 KAS back, and the covenant's keyless refund pays that same wallet.",
+    ),
+    (
+        "bc167854",
+        "This coin still holds 1.36 KAS for the closest guess. Paying the closest guess has to leave a small covenant coin behind, and the node refuses that transaction because of its storage mass. No other entry of this covenant applies now, so the KAS stays here until a transaction the node accepts is found.",
+    ),
+    (
+        "49811928",
+        "This finished price event still holds 0.06783973 KAS. The creator fee was already taken. What is left is the part the covenant's own rules keep in the coin, and the node does not accept a transaction that takes it out. It stays here.",
+    ),
+    (
+        "23098fe9",
+        "This finished pool event still holds 0.06911901 KAS. The creator fee was already taken. What is left is the part the covenant's own rules keep in the coin, and the node does not accept a transaction that takes it out. It stays here.",
+    ),
+    (
+        "23fe7068",
+        "This raffle still holds 0.5 KAS, the creator seed, and it has no tickets. From DAA 633309413 (about 31 Dec 2026, 21:20 UTC) it can be sealed, and then anyone can sweep it to the fee vault by the covenant's own rules.",
+    ),
+    (
+        "cd35851a",
+        "This older price event still holds 3 KAS: a 1 KAS deposit from one participant and the creator seed. It can be closed from DAA 632542584 (about 31 Dec 2026, 18:13 UTC), and the payout follows after 2 Jan 2027, by the covenant's own rules.",
+    ),
+];
+
+pub fn note_for(id: &str) -> Option<&'static str> {
+    let id = low(id);
+    NOTES.iter().find(|(p, _)| id.starts_with(p)).map(|(_, n)| *n)
+}
+
+/// One candidate page: the ids that open it, and whether its coin is still unspent on the node.
+#[derive(Clone, Debug, Default)]
+pub struct Candidate {
+    pub ids: Vec<String>,
+    /// Some(true) unspent, Some(false) spent, None the node could not be read.
+    pub unspent: Option<bool>,
+    pub kind: &'static str,
+}
+
+/// Ids of every Studio publish (project ids, and the covenant ids and coin txids of its coins).
+pub fn studio_ids(projects: &BTreeMap<String, Value>, coins: &BTreeMap<String, Value>) -> HashSet<String> {
+    let mut studio_projects = HashSet::new();
+    let mut out = HashSet::new();
+    for p in projects.values() {
+        if crate::platform::studio_publish_record(p) {
+            if let Some(id) = p["id"].as_str() {
+                studio_projects.insert(low(id));
+                out.insert(low(id));
+            }
+        }
+    }
+    for c in coins.values() {
+        let pid = low(c["project_id"].as_str().unwrap_or(""));
+        if !studio_projects.contains(&pid) {
+            continue;
+        }
+        for k in ["covenant_id", "txid", "genesis_txid"] {
+            if let Some(v) = c[k].as_str() {
+                if !v.is_empty() {
+                    out.insert(low(v));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Coin ids of one project (its id included) when it has recorded coins and every one of them is
+/// proven spent on the node. None when it has no coin records, a coin is unspent, or a read failed.
+fn coin_ids_if_all_spent(pid: &str, coins: &BTreeMap<String, Value>, live: &dyn Fn(&Value) -> Option<bool>) -> Option<Vec<String>> {
+    let mine: Vec<&Value> = coins.values().filter(|c| low(c["project_id"].as_str().unwrap_or("")) == pid).collect();
+    if mine.is_empty() {
+        return None;
+    }
+    let mut ids = vec![pid.to_string()];
+    for c in &mine {
+        if live(c) != Some(false) {
+            return None;
+        }
+        for k in ["covenant_id", "txid", "genesis_txid"] {
+            if let Some(v) = c[k].as_str() {
+                if !v.is_empty() {
+                    ids.push(low(v));
+                }
+            }
+        }
+    }
+    ids.sort();
+    ids.dedup();
+    Some(ids)
+}
+
+/// Studio projects whose coins are all spent: (project id, all coin ids). `live` says for each coin
+/// record whether the node shows it unspent; None when the node failed for that address.
+pub fn studio_spent_projects(
+    projects: &BTreeMap<String, Value>,
+    coins: &BTreeMap<String, Value>,
+    live: &dyn Fn(&Value) -> Option<bool>,
+) -> Vec<(String, Vec<String>)> {
+    let mut out = Vec::new();
+    for p in projects.values() {
+        if !crate::platform::studio_publish_record(p) {
+            continue;
+        }
+        let pid = low(p["id"].as_str().unwrap_or(""));
+        if let Some(ids) = coin_ids_if_all_spent(&pid, coins, live) {
+            out.push((pid, ids));
+        }
+    }
+    out
+}
+
+/// Non Studio candidates that are proven spent.
+pub fn spent_non_studio(cands: &[Candidate], studio: &HashSet<String>) -> Vec<Candidate> {
+    cands
+        .iter()
+        .filter(|c| c.unspent == Some(false))
+        .filter(|c| !c.ids.iter().any(|i| studio.contains(&low(i))))
+        .cloned()
+        .collect()
+}
+
+async fn unspent_at(chain: &dyn ChessChain, address: &str, tx: &str, index: u32) -> Option<bool> {
+    if address.is_empty() {
+        return None;
+    }
+    let list = chain.utxos(address).await.ok()?;
+    Some(list.iter().any(|u| u.tx_id.eq_ignore_ascii_case(tx) && u.index == index))
+}
+
+async fn studio_live_map(chain: &dyn ChessChain, coins: &BTreeMap<String, Value>) -> std::collections::HashMap<String, Option<bool>> {
+    let mut by_addr: std::collections::HashMap<String, Option<Vec<crate::chess_tables::Utxo>>> = Default::default();
+    let mut out = std::collections::HashMap::new();
+    for (k, c) in coins {
+        let a = c["address"].as_str().unwrap_or("").to_string();
+        if !by_addr.contains_key(&a) {
+            by_addr.insert(a.clone(), chain.utxos(&a).await.ok());
+        }
+        let tx = c["txid"].as_str().unwrap_or("").to_ascii_lowercase();
+        let idx = c["index"].as_u64().unwrap_or(0) as u32;
+        let live = by_addr.get(&a).and_then(|o| o.as_ref()).map(|l| l.iter().any(|u| u.tx_id.eq_ignore_ascii_case(&tx) && u.index == idx));
+        out.insert(k.clone(), live);
+    }
+    out
+}
+
+/// Non Studio pages from the deploy record pages (the puck locks), the event template instances and
+/// the chess table games, each with the node's answer about its coin.
+async fn other_candidates(db: &Db, chain: &dyn ChessChain) -> Vec<Candidate> {
+    let mut out = Vec::new();
+    // Deploy record pages with a page published by the deployer (the pucks).
+    if let Ok(rows) = sqlx::query_as::<_, (String, String, i64, Option<String>)>(
+        "SELECT DISTINCT c.tx_id, p.p2sh_address, p.outpoint_index, p.spent_tx_id
+           FROM app.covenants c
+           JOIN app.generated_uis g ON (g.covenant_id = c.tx_id OR g.covenant_id = split_part(c.tx_id, ':', 1))
+           JOIN app.p2sh_covenants p ON p.tx_id = split_part(c.tx_id, ':', 1)
+          WHERE c.classification_source = 'deploy-record'
+            AND g.tier = 'TERMINAL' AND g.is_published = 1
+            AND g.owner_address = c.creator_addr AND c.creator_addr <> ''",
+    )
+    .fetch_all(db)
+    .await
+    {
+        for (tx, addr, idx, _spent) in rows {
+            let bare = low(&tx);
+            let unspent = unspent_at(chain, &addr, &bare, idx.max(0) as u32).await;
+            out.push(Candidate { ids: vec![bare], unspent, kind: "deploy_page" });
+        }
+    }
+    // Event template instances (tic tac toe openings, price, pool, guess, raffle).
+    if let Ok(rows) = sqlx::query_as::<_, (String, String, String, i32, Option<String>, Option<i32>, Option<String>)>(
+        "SELECT covenant_id, genesis_tx_id, redeem_hex, outpoint_index, last_tx_id, last_index, last_redeem_hex
+           FROM app.event_template_instances",
+    )
+    .fetch_all(db)
+    .await
+    {
+        for (cid, gtx, redeem, gidx, ltx, lidx, lredeem) in rows {
+            let redeem_hex = lredeem.unwrap_or(redeem);
+            let addr = hex::decode(&redeem_hex).map(|r| crate::chess_tables::p2sh_address(&r)).unwrap_or_default();
+            let tx = ltx.unwrap_or(gtx.clone());
+            let idx = lidx.unwrap_or(gidx).max(0) as u32;
+            let unspent = unspent_at(chain, &addr, &tx, idx).await;
+            out.push(Candidate { ids: vec![low(&cid), low(&gtx)], unspent, kind: "event_template" });
+        }
+    }
+    // Chess table games.
+    if let Ok(rows) = sqlx::query_as::<_, (String, String, String, i32, Option<String>, Option<i32>, Option<String>)>(
+        "SELECT covenant_id, genesis_tx_id, redeem_hex, outpoint_index, last_tx_id, last_index, last_redeem_hex
+           FROM app.chess_table_games",
+    )
+    .fetch_all(db)
+    .await
+    {
+        for (cid, gtx, redeem, gidx, ltx, lidx, lredeem) in rows {
+            let redeem_hex = lredeem.unwrap_or(redeem);
+            let addr = hex::decode(&redeem_hex).map(|r| crate::chess_tables::p2sh_address(&r)).unwrap_or_default();
+            let tx = ltx.unwrap_or(gtx.clone());
+            let idx = lidx.unwrap_or(gidx).max(0) as u32;
+            let unspent = unspent_at(chain, &addr, &tx, idx).await;
+            out.push(Candidate { ids: vec![low(&cid), low(&gtx)], unspent, kind: "chess_game" });
+        }
+    }
+    out
+}
+
+async fn handler(Extension(db): Extension<Db>, Extension(client): Extension<Arc<KaspaRpcClient>>) -> impl IntoResponse {
+    let no_store = [(header::CACHE_CONTROL, "no-store")];
+    let chain = NodeChain(client);
+    let projects = load_platform("projects");
+    let coins = load_platform("coins");
+    let live = studio_live_map(&chain, &coins).await;
+    let live_of = |c: &Value| -> Option<bool> {
+        let key = low(c["covenant_id"].as_str().unwrap_or(""));
+        live.get(&key).copied().flatten()
+    };
+    let studio = studio_ids(&projects, &coins);
+    let mut removed: Vec<Value> = Vec::new();
+    for (pid, ids) in studio_spent_projects(&projects, &coins, &live_of) {
+        removed.push(json!({ "id": pid, "ids": ids, "source": "studio" }));
+    }
+    let cands = other_candidates(&db, &chain).await;
+    for c in spent_non_studio(&cands, &studio) {
+        removed.push(json!({ "id": c.ids.first().cloned().unwrap_or_default(), "ids": c.ids, "source": c.kind }));
+    }
+    // Notes: only for coins that are not removed and still hold KAS.
+    let removed_ids: HashSet<String> = removed.iter().flat_map(|r| r["ids"].as_array().cloned().unwrap_or_default()).filter_map(|v| v.as_str().map(low)).collect();
+    let notes: Vec<Value> = NOTES
+        .iter()
+        .filter(|(p, _)| !removed_ids.iter().any(|i| i.starts_with(p)))
+        .map(|(p, n)| json!({ "id": p, "note": n }))
+        .collect();
+    (
+        StatusCode::OK,
+        no_store,
+        Json(json!({
+            "success": true,
+            "rule": "a fully spent covenant shows no cover and no event anywhere; a page that is not a Studio publish is removed once its coin is spent",
+            "removed": removed,
+            "notes": notes,
+        })),
+    )
+}
+
+pub fn routes() -> Router {
+    Router::new().route("/explore/removed-pages", get(handler))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn notes_are_plain_english_without_dashes() {
+        for (_, n) in NOTES {
+            assert!(!n.contains('\u{2014}') && !n.contains('\u{2013}'), "{n}");
+        }
+        assert!(note_for("725ffa3076d999dcf5521e2934f612b17a6be8ad09fafe6c86ddd2f9a33e9f2e").is_some());
+        assert!(note_for("ffff").is_none());
+    }
+
+    #[test]
+    fn spent_non_studio_drops_only_proven_spent_and_never_studio() {
+        let studio: HashSet<String> = ["aa".repeat(32)].into_iter().collect();
+        let c = |id: &str, u: Option<bool>| Candidate { ids: vec![id.to_string()], unspent: u, kind: "deploy_page" };
+        let cands = vec![c(&"bb".repeat(32), Some(false)), c(&"cc".repeat(32), Some(true)), c(&"dd".repeat(32), None), c(&"aa".repeat(32), Some(false))];
+        let out = spent_non_studio(&cands, &studio);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].ids[0], "bb".repeat(32));
+    }
+
+    fn coins_of(pid: &str, covs: &[&str]) -> BTreeMap<String, Value> {
+        covs.iter().map(|c| (c.to_string(), json!({ "project_id": pid, "covenant_id": c, "txid": format!("g{c}") }))).collect()
+    }
+
+    #[test]
+    fn studio_event_is_removed_only_when_every_coin_is_proven_spent() {
+        let pid = "11".repeat(32);
+        let (a, b) = ("aa".repeat(32), "bb".repeat(32));
+        let coins = coins_of(&pid, &[&a, &b]);
+        // one coin still unspent: the event stays
+        assert!(coin_ids_if_all_spent(&pid, &coins, &|c| Some(c["covenant_id"] == json!(a))).is_none());
+        // node unreadable for a coin: the event stays (fail open)
+        assert!(coin_ids_if_all_spent(&pid, &coins, &|_| None).is_none());
+        // every coin spent: removed, with the project id and all coin ids for the route gate
+        let ids = coin_ids_if_all_spent(&pid, &coins, &|_| Some(false)).expect("all spent");
+        assert!(ids.contains(&pid) && ids.contains(&a) && ids.contains(&b));
+        // no recorded coins: not treated as spent
+        assert!(coin_ids_if_all_spent(&pid, &BTreeMap::new(), &|_| Some(false)).is_none());
+    }
+
+    #[test]
+    fn removed_studio_event_coins_are_studio_ids_so_the_non_studio_rule_leaves_them() {
+        let pid = "22".repeat(32);
+        let a = "cc".repeat(32);
+        let coins = coins_of(&pid, &[&a]);
+        let studio: HashSet<String> = [pid.clone(), a.clone()].into_iter().collect();
+        let cands = vec![Candidate { ids: vec![a], unspent: Some(false), kind: "event_template" }];
+        assert!(spent_non_studio(&cands, &studio).is_empty());
+    }
+}
+
+
+/// Studio project ids whose recorded coins are all proven spent on the node.
+pub async fn spent_studio_project_ids(chain: &dyn ChessChain) -> HashSet<String> {
+    let projects = load_platform("projects");
+    let coins = load_platform("coins");
+    let live = studio_live_map(chain, &coins).await;
+    let live_of = |c: &Value| -> Option<bool> {
+        let key = low(c["covenant_id"].as_str().unwrap_or(""));
+        live.get(&key).copied().flatten()
+    };
+    studio_spent_projects(&projects, &coins, &live_of).into_iter().map(|(pid, _)| pid).collect()
+}

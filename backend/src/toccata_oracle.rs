@@ -48,7 +48,68 @@ fn toccata_command() -> Command {
 
 /// Run `toccata-exec <mode> <hex args...>`. Nothing is broadcast.
 pub fn run_toccata_exec(mode: &str, hex_args: &[&str]) -> ToccataExecOutcome {
-    let mut cmd = toccata_command();
+    run_engine_command(toccata_command(), mode, hex_args)
+}
+
+/// The version 1 replay engine. The live toccata-exec has modes whose source
+/// is not on the server, so replay2 ships as its own binary beside it:
+/// COVEX_TOCCATA_REPLAY2 when set, else `toccata-replay2` in the directory of
+/// COVEX_TOCCATA_EXEC. No binary means no verdict (Unavailable), never an accept.
+pub fn replay2_binary() -> Option<std::path::PathBuf> {
+    if let Ok(bin) = std::env::var("COVEX_TOCCATA_REPLAY2") {
+        let bin = bin.trim();
+        if !bin.is_empty() {
+            return Some(std::path::PathBuf::from(bin));
+        }
+    }
+    let exec = std::env::var("COVEX_TOCCATA_EXEC").ok()?;
+    let exec = exec.trim();
+    if exec.is_empty() {
+        return None;
+    }
+    let dir = std::path::Path::new(exec).parent()?;
+    let path = dir.join("toccata-replay2");
+    path.is_file().then_some(path)
+}
+
+pub fn run_replay2_exec(hex_args: &[&str]) -> ToccataExecOutcome {
+    match replay2_binary() {
+        Some(bin) => run_engine_command(Command::new(bin), "replay2", hex_args),
+        None => ToccataExecOutcome::FailedToStart("the version 1 replay engine (toccata-replay2) is not installed".to_string()),
+    }
+}
+
+/// The multi-coin engine with signatures and a lock time. The live
+/// toccata-exec has a joined-inputs mode whose source is not on the server, so
+/// this ships as its own binary beside it: COVEX_TOCCATA_JOINED when set, else
+/// `toccata-joined` in the directory of COVEX_TOCCATA_EXEC. No binary means no
+/// verdict, never an accept.
+pub fn joined_binary() -> Option<std::path::PathBuf> {
+    if let Ok(bin) = std::env::var("COVEX_TOCCATA_JOINED") {
+        let bin = bin.trim();
+        if !bin.is_empty() {
+            return Some(std::path::PathBuf::from(bin));
+        }
+    }
+    let exec = std::env::var("COVEX_TOCCATA_EXEC").ok()?;
+    let exec = exec.trim();
+    if exec.is_empty() {
+        return None;
+    }
+    let dir = std::path::Path::new(exec).parent()?;
+    let path = dir.join("toccata-joined");
+    path.is_file().then_some(path)
+}
+
+/// Run `toccata-joined <mode> <hex args...>`. Nothing is broadcast.
+pub fn run_joined_exec(mode: &str, hex_args: &[&str]) -> ToccataExecOutcome {
+    match joined_binary() {
+        Some(bin) => run_engine_command(Command::new(bin), mode, hex_args),
+        None => ToccataExecOutcome::FailedToStart("the multi-coin signature engine (toccata-joined) is not installed".to_string()),
+    }
+}
+
+fn run_engine_command(mut cmd: Command, mode: &str, hex_args: &[&str]) -> ToccataExecOutcome {
     cmd.arg(mode);
     for arg in hex_args {
         cmd.arg(*arg);
@@ -1366,6 +1427,30 @@ pub async fn preflight_signed_spend_async(
     }
 }
 
+/// Run toccata-exec replay on one signed input of this populated transaction.
+/// This does not read COVEX_TOCCATA_PREFLIGHT. A missing or failed oracle is
+/// not an accept. Used by the covenant node-submit route, which must not
+/// treat an unrun engine as a pass.
+pub fn engine_replay_signed_spend(
+    signable: &kaspa_consensus_core::tx::SignableTransaction,
+    execute_index: usize,
+) -> Preflight {
+    replay_verdict(signable, execute_index)
+}
+
+/// Same replay as `engine_replay_signed_spend`, with the oracle process off
+/// the async worker. This still does not read the preflight flag.
+pub async fn engine_replay_signed_spend_async(
+    signable: &kaspa_consensus_core::tx::SignableTransaction,
+    execute_index: usize,
+) -> Preflight {
+    let owned = signable.clone();
+    match tokio::task::spawn_blocking(move || replay_verdict(&owned, execute_index)).await {
+        Ok(verdict) => verdict,
+        Err(_) => Preflight::Unavailable("The execution oracle did not finish.".to_string()),
+    }
+}
+
 /// `None` means submit may proceed. `Off` is how the live server runs: the
 /// oracle is not started, and spends that already work still broadcast.
 pub fn spend_broadcast_block(verdict: &Preflight) -> Option<String> {
@@ -1378,6 +1463,292 @@ pub fn spend_broadcast_block(verdict: &Preflight) -> Option<String> {
         Preflight::Unavailable(reason) => Some(format!(
             "toccata-exec did not accept this spend. It was not broadcast: {reason}"
         )),
+    }
+}
+
+// ── Kaspa version 1 replay (toccata-exec mode replay2) ────────────────────────
+//
+// The vendored consensus types predate version 1, so the fields the node uses
+// for a version 1 spend ride beside the SignableTransaction: the compute budget
+// of every input, the covenant id of every spent coin, and the covenant binding
+// of every output. None of these may be guessed; the gate refuses when one is
+// missing on a version 1 spend.
+
+/// Side data for a version 1 replay, one slot per input or output.
+#[derive(Debug, Clone, Default)]
+pub struct V1ReplayExtras {
+    pub budgets: Vec<Option<u16>>,
+    pub coin_covenant_ids: Vec<Option<[u8; 32]>>,
+    pub bindings: Vec<Option<(u16, [u8; 32])>>,
+}
+
+/// Blob for toccata-exec replay2. Layout documented in the engine's
+/// `execute_replay_v2`.
+pub fn replay_blob_v2(
+    signable: &kaspa_consensus_core::tx::SignableTransaction,
+    extras: &V1ReplayExtras,
+    execute_index: usize,
+) -> Result<Vec<u8>, String> {
+    let tx = &signable.tx;
+    if execute_index >= tx.inputs.len() {
+        return Err("execute index is outside the inputs".to_string());
+    }
+    if tx.inputs.len() != signable.entries.len() {
+        return Err("utxo entries do not match the inputs".to_string());
+    }
+    if extras.budgets.len() != tx.inputs.len() || extras.coin_covenant_ids.len() != tx.inputs.len() {
+        return Err("version 1 input data does not match the inputs".to_string());
+    }
+    if extras.bindings.len() != tx.outputs.len() {
+        return Err("version 1 output data does not match the outputs".to_string());
+    }
+    let mut out = Vec::new();
+    push_u16(&mut out, tx.version);
+    push_u64(&mut out, tx.lock_time);
+    let payload_len = u32::try_from(tx.payload.len()).map_err(|_| "payload is too large".to_string())?;
+    push_u32(&mut out, payload_len);
+    out.extend_from_slice(&tx.payload);
+    let input_count = u16::try_from(tx.inputs.len()).map_err(|_| "too many inputs".to_string())?;
+    push_u16(&mut out, input_count);
+    for (i, (inp, entry)) in tx.inputs.iter().zip(signable.entries.iter()).enumerate() {
+        let entry = entry.as_ref().ok_or_else(|| "missing utxo entry".to_string())?;
+        out.extend_from_slice(&inp.previous_outpoint.transaction_id.as_bytes());
+        push_u32(&mut out, inp.previous_outpoint.index);
+        push_u64(&mut out, inp.sequence);
+        out.push(inp.sig_op_count);
+        match extras.budgets[i] {
+            Some(b) => {
+                out.push(1);
+                push_u16(&mut out, b);
+            }
+            None => out.push(0),
+        }
+        let sig_len = u32::try_from(inp.signature_script.len()).map_err(|_| "signature script is too large".to_string())?;
+        push_u32(&mut out, sig_len);
+        out.extend_from_slice(&inp.signature_script);
+        push_u64(&mut out, entry.amount);
+        push_u16(&mut out, entry.script_public_key.version());
+        let script = entry.script_public_key.script();
+        let spk_len = u32::try_from(script.len()).map_err(|_| "locking script is too large".to_string())?;
+        push_u32(&mut out, spk_len);
+        out.extend_from_slice(script);
+        push_u64(&mut out, entry.block_daa_score);
+        out.push(u8::from(entry.is_coinbase));
+        match &extras.coin_covenant_ids[i] {
+            Some(id) => {
+                out.push(1);
+                out.extend_from_slice(id);
+            }
+            None => out.push(0),
+        }
+    }
+    let output_count = u16::try_from(tx.outputs.len()).map_err(|_| "too many outputs".to_string())?;
+    push_u16(&mut out, output_count);
+    for (o, output) in tx.outputs.iter().enumerate() {
+        push_u64(&mut out, output.value);
+        push_u16(&mut out, output.script_public_key.version());
+        let script = output.script_public_key.script();
+        let spk_len = u32::try_from(script.len()).map_err(|_| "output script is too large".to_string())?;
+        push_u32(&mut out, spk_len);
+        out.extend_from_slice(script);
+        match &extras.bindings[o] {
+            Some((auth, id)) => {
+                out.push(1);
+                push_u16(&mut out, *auth);
+                out.extend_from_slice(id);
+            }
+            None => out.push(0),
+        }
+    }
+    let index = u16::try_from(execute_index).map_err(|_| "execute index does not fit".to_string())?;
+    push_u16(&mut out, index);
+    Ok(out)
+}
+
+fn replay_v2_verdict(
+    signable: &kaspa_consensus_core::tx::SignableTransaction,
+    extras: &V1ReplayExtras,
+    execute_index: usize,
+) -> Preflight {
+    let blob = match replay_blob_v2(signable, extras, execute_index) {
+        Ok(blob) => blob,
+        Err(err) => return Preflight::Unavailable(err),
+    };
+    let encoded = hex::encode(blob);
+    preflight_from_outcome(run_replay2_exec(&[&encoded]))
+}
+
+/// Engine replay of one input of a version 1 spend with its compute budgets,
+/// coin covenant ids and output bindings. Does not read the preflight flag;
+/// a missing or failed oracle is not an accept.
+pub async fn engine_replay_v1_spend_async(
+    signable: &kaspa_consensus_core::tx::SignableTransaction,
+    extras: &V1ReplayExtras,
+    execute_index: usize,
+) -> Preflight {
+    let owned = signable.clone();
+    let extras = extras.clone();
+    match tokio::task::spawn_blocking(move || replay_v2_verdict(&owned, &extras, execute_index)).await {
+        Ok(verdict) => verdict,
+        Err(_) => Preflight::Unavailable("The execution oracle did not finish.".to_string()),
+    }
+}
+
+// ── Compute budget for prepared version 1 inputs ──────────────────────────────
+//
+// Same rule as rusty-kaspa 2.0.1 `estimate_script_units_upper_bound`: every
+// signature opcode the redeem (or a plain locking script) can reach costs
+// 100000 script units, plus 100 units per byte of signature script and locking
+// script. One budget unit is 10000 script units on top of 9999 free units per
+// input. The budget is not covered by the signature, it only adds mass.
+
+pub const SCRIPT_UNITS_PER_SIGOP: u64 = 100_000;
+pub const SCRIPT_UNITS_PER_BUDGET_UNIT: u64 = 10_000;
+pub const FREE_SCRIPT_UNITS_PER_INPUT: u64 = 9_999;
+const MAX_MULTISIG_KEYS: u64 = 20;
+
+fn parse_ops(script: &[u8]) -> Option<Vec<(u8, &[u8])>> {
+    let mut ops = Vec::new();
+    let mut i = 0usize;
+    while i < script.len() {
+        let op = script[i];
+        i += 1;
+        let n = match op {
+            0x01..=0x4b => op as usize,
+            0x4c => {
+                let n = *script.get(i)? as usize;
+                i += 1;
+                n
+            }
+            0x4d => {
+                let b = script.get(i..i + 2)?;
+                i += 2;
+                u16::from_le_bytes([b[0], b[1]]) as usize
+            }
+            0x4e => {
+                let b = script.get(i..i + 4)?;
+                i += 4;
+                u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize
+            }
+            _ => 0,
+        };
+        let data = script.get(i..i + n)?;
+        i += n;
+        ops.push((op, data));
+    }
+    Some(ops)
+}
+
+fn small_int(data: &[u8]) -> Option<u64> {
+    if data.is_empty() || data.len() > 2 {
+        return None;
+    }
+    let mut v: i64 = 0;
+    for (k, b) in data.iter().enumerate() {
+        v |= (*b as i64) << (8 * k);
+    }
+    let sign_bit = 0x80i64 << (8 * (data.len() - 1));
+    if v & sign_bit != 0 {
+        return None;
+    }
+    Some(v as u64).filter(|c| (1..=MAX_MULTISIG_KEYS).contains(c))
+}
+
+/// Upper bound of signature checks in a script, post-Toccata counting.
+pub fn sigops_upper_bound(script: &[u8]) -> Option<u64> {
+    let ops = parse_ops(script)?;
+    let mut sigops = 0u64;
+    let mut prev_count: Option<u64> = None;
+    for (op, data) in ops {
+        let count = prev_count.take();
+        match op {
+            0xab | 0xac | 0xad | 0xd7 | 0xd8 => sigops += 1,
+            0xa9 | 0xae | 0xaf => sigops += count.unwrap_or(MAX_MULTISIG_KEYS),
+            0x51..=0x60 => prev_count = Some((op - 0x50) as u64),
+            0x00..=0x4e => prev_count = small_int(data),
+            _ => {}
+        }
+    }
+    Some(sigops)
+}
+
+/// Script units upper bound for one input. `spk` is the coin's locking script.
+pub fn script_units_upper_bound(signature_script: &[u8], spk: &[u8]) -> Option<u64> {
+    let is_p2sh = spk.len() == 35 && spk[0] == 0xaa && spk[1] == 0x20 && spk[34] == 0x87;
+    let sigops = if is_p2sh {
+        let ops = parse_ops(signature_script)?;
+        let (_, redeem) = ops.last()?;
+        sigops_upper_bound(redeem)?
+    } else {
+        sigops_upper_bound(spk)?
+    };
+    let len = (signature_script.len() + spk.len()) as u64;
+    Some(sigops * SCRIPT_UNITS_PER_SIGOP + len * 100)
+}
+
+/// Compute budget that covers `script_units_upper_bound`.
+pub fn compute_budget_for(signature_script: &[u8], spk: &[u8]) -> Option<u16> {
+    let units = script_units_upper_bound(signature_script, spk)?;
+    let over = units.saturating_sub(FREE_SCRIPT_UNITS_PER_INPUT);
+    let budget = over.div_ceil(SCRIPT_UNITS_PER_BUDGET_UNIT);
+    u16::try_from(budget).ok()
+}
+
+/// Budget for a P2SH covenant coin spent with `signature_script` (the last
+/// push is the redeem).
+pub fn compute_budget_p2sh(signature_script: &[u8]) -> Option<u16> {
+    let ops = parse_ops(signature_script)?;
+    let (_, redeem) = ops.last()?;
+    let hash = blake2b_simd::Params::new().hash_length(32).hash(redeem);
+    let mut spk = Vec::with_capacity(35);
+    spk.push(0xaa);
+    spk.push(0x20);
+    spk.extend_from_slice(hash.as_bytes());
+    spk.push(0x87);
+    compute_budget_for(signature_script, &spk)
+}
+
+/// Budget for a wallet coin (Schnorr P2PK, 34-byte locking script) with a
+/// 66-byte signature push.
+pub const P2PK_COMPUTE_BUDGET: u16 = 11;
+
+/// Mark a successful genesis plan with the compute budget of its one funding
+/// input (a wallet P2PK coin), so a wallet that builds the version 1 spend
+/// itself commits the same budget the engine used for the sighash plan.
+pub fn add_funding_budget(plan: &mut serde_json::Value) {
+    if plan.get("success") == Some(&serde_json::Value::Bool(true)) {
+        plan["compute_budget"] = serde_json::json!(P2PK_COMPUTE_BUDGET);
+        plan["inputs_compute_budget"] = serde_json::json!([P2PK_COMPUTE_BUDGET]);
+    }
+}
+
+#[cfg(test)]
+mod budget_tests {
+    use super::*;
+
+    #[test]
+    fn p2pk_budget_matches_constant() {
+        let mut spk = vec![0x20];
+        spk.extend_from_slice(&[7u8; 32]);
+        spk.push(0xac);
+        let mut sig = vec![0x41];
+        sig.extend_from_slice(&[0u8; 65]);
+        assert_eq!(compute_budget_for(&sig, &spk), Some(P2PK_COMPUTE_BUDGET));
+    }
+
+    #[test]
+    fn multisig_counts_keys() {
+        // 2-of-3 multisig: OP_2 <3 keys> OP_3 OP_CHECKMULTISIG counts 3.
+        let mut s = vec![0x52];
+        for _ in 0..3 {
+            s.push(0x20);
+            s.extend_from_slice(&[1u8; 32]);
+        }
+        s.push(0x53);
+        s.push(0xae);
+        assert_eq!(sigops_upper_bound(&s), Some(3));
+        assert_eq!(sigops_upper_bound(&[0xae]), Some(20));
+        assert_eq!(sigops_upper_bound(&[0x4c]), None);
     }
 }
 

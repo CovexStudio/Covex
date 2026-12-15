@@ -3,15 +3,15 @@
 //! Ported from the original SQLite/rusqlite layer (see backend/migrations/
 //! MIGRATION-PLAN.md for the file-anchored translation record). Design points:
 //!
-//! * `Db` IS a `sqlx::PgPool` (cheaply cloneable, internally pooled). The old
-//! r2d2 `lock()`/`conn()`/`conn_or_log()`/`blocking()` shims are gone: sqlx
+//!   * `Db` IS a `sqlx::PgPool` (cheaply cloneable, internally pooled). The old
+//!     r2d2 `lock()`/`conn()`/`conn_or_log()`/`blocking()` shims are gone: sqlx
 //!     queries are async and non-blocking, so callers `.await` directly and a
-//! pool-exhaustion error surfaces as `sqlx::Error::PoolTimedOut` from the
+//!     pool-exhaustion error surfaces as `sqlx::Error::PoolTimedOut` from the
 //!     acquire timeout (read handlers degrade to empty results, money gates fail
 //!     CLOSED - same degrade contract as before, one mechanism instead of three).
 //!   * The schema lives in `backend/migrations/0001_schema.sql` (schema `app`),
-//! applied via `sqlx::migrate!` at startup. `open_db` no longer owns any DDL.
-//! * LOAD-BEARING: every query below uses UNQUALIFIED table names. They resolve
+//!     applied via `sqlx::migrate!` at startup. `open_db` no longer owns any DDL.
+//!   * LOAD-BEARING: every query below uses UNQUALIFIED table names. They resolve
 //!     into schema `app` because the pool sets `search_path=app,public` on every
 //!     connection at connect time (see `open_db`). Do not remove that option.
 //!   * All INTEGER-as-bool columns are `smallint` in Postgres; queries keep the
@@ -35,7 +35,7 @@ pub async fn open_db(database_url: &str) -> anyhow::Result<Db> {
     let connect_opts = database_url
         .parse::<sqlx::postgres::PgConnectOptions>()?
         // LOAD-BEARING: the Rust code queries UNQUALIFIED table names
-        // (`FROM covenants`,...). This sends `-c search_path=app,public` in the
+        // (`FROM covenants`, ...). This sends `-c search_path=app,public` in the
         // startup packet of EVERY pooled connection, so those names resolve to
         // app.<table> no matter which connection serves the query. Removing this
         // breaks every query in this file at runtime.
@@ -181,7 +181,7 @@ pub const DISPLAY_NAME_KEY_COLLISION_REFUSAL: &str =
 /// display-name key.
 ///
 /// WHAT GOES WRONG WITHOUT IT (hostile critic, 2026-09-07, B1). `0013_display_name_unique.sql`
-/// creates a UNIQUE index over `translate(lower(display_name), '._-', '')`. sqlx applies it at
+/// creates a UNIQUE index over `translate(lower(display_name), ' ._-', '')`. sqlx applies it at
 /// boot, and `CREATE UNIQUE INDEX` fails if two rows already share that key. The owner runs a
 /// pre-check before landing, but the check and the deploy are not one act: an anonymous stranger
 /// with two wallets can set `Alice` on one and `alice` on the other in the window between them,
@@ -409,7 +409,7 @@ async fn insert_covenant_inner(
            -- ambiguous and errors at runtime (SQLite resolved it to the existing row;
            -- Postgres refuses). Re-discovery never downgrades a paid covenant, so its
            -- rank must not drop to the incoming FREE crawl value either.
-           tier_rank = CASE covenants.verified_tier WHEN 'MAX' THEN 100 WHEN 'PRO' THEN 50 WHEN 'BUILDER' THEN 10 ELSE 0 END
+           tier_rank = CASE covenants.verified_tier WHEN 'MAX' THEN 100 WHEN 'PRO' THEN 50 ELSE 0 END
            -- verified_tier, verified_payment_tx, descriptions and custom metadata
            -- are intentionally preserved: re-discovery must never downgrade a paid
            -- covenant or erase creator edits.",
@@ -964,8 +964,8 @@ fn covenant_sort_order(sort: Option<&str>) -> &'static str {
         }
         Some("newest") => "timestamp DESC, tx_id ASC",
         Some("oldest") => "timestamp ASC, tx_id ASC",
-        // Default preserved byte-for-byte: tier first, then TVL, then recency.
-        _ => "tier_rank DESC, COALESCE(current_balance_kas, amount_kaspa) DESC, timestamp DESC",
+        // Default: MAX, then PRO, then everyone else; inside a tier, live TVL, then newest.
+        _ => "tier_rank DESC, COALESCE(current_balance_kas, amount_kaspa) DESC, timestamp DESC, tx_id ASC",
     }
 }
 
@@ -984,7 +984,7 @@ fn covenant_sort_order(sort: Option<&str>) -> &'static str {
 ///
 ///   funded  - the chain says there is value there right now
 ///   spent   - we LOOKED and it was empty (checked_at > 0), not merely "archived"
-/// listed - still in the explorer's default view: not archived, not reorged (the old 'active')
+///   listed  - still in the explorer's default view: not archived, not reorged (the old 'active')
 ///   all     - no clause
 fn covenant_state_filter(state: Option<&str>) -> Option<&'static str> {
     match state {
@@ -1572,7 +1572,7 @@ pub async fn platform_stats(db: &Db, network: Option<&str>) -> anyhow::Result<se
 
     // ── Daily activity timeline over the retained event window ──
     // One row per (day, event_type); the frontend pivots into stacked series.
-    // date(timestamp,'unixepoch') -> to_char(to_timestamp(...) AT TIME ZONE 'UTC',...)
+    // date(timestamp,'unixepoch') -> to_char(to_timestamp(...) AT TIME ZONE 'UTC', ...)
     // (plan 3e): SQLite yielded a UTC YYYY-MM-DD string; AT TIME ZONE 'UTC' preserves
     // that exact day boundary. GROUP BY on the output alias is valid Postgres.
     let timeline: Vec<serde_json::Value> = {
@@ -1839,7 +1839,7 @@ pub async fn get_custom_ui_id_set_cached(
 /// The `p2sh_covenants` key for a covenant id, and the ONE copy of that rule.
 ///
 /// `covenants.tx_id` carries a DUAL convention: the builder deploy paths store
-/// "<txid>:<outpoint_index>" (see the `format!("{}:0",...)` sites in covenant_builder.rs)
+/// "<txid>:<outpoint_index>" (see the `format!("{}:0", ...)` sites in covenant_builder.rs)
 /// while the crawler, the indexer and the signer store the bare txid. `p2sh_covenants` is
 /// keyed by the bare txid ONLY (it is the primary key), so every lookup against it must strip
 /// a ":N" suffix first. The covenant detail handler in main.rs calls this too, so the rule
@@ -1861,10 +1861,10 @@ pub fn p2sh_key_for(covenant_id: &str) -> &str {
 ///
 ///   interactive - a `p2sh_covenants` row exists AND its `spent_tx_id` is NULL. The redeem
 ///                 script is known to us and the covenant has not been spent through us, so it
-/// can genuinely be acted on: prepare-spend builds against it, the claim handler
+///                 can genuinely be acted on: prepare-spend builds against it, the claim handler
 ///                 creates it after a hash match, and a real UI can be shown.
-/// indexed - no such row: either nothing was ever recorded (a plain UTXO lock our node
-/// observed and labeled) or the covenant has been spent. DISPLAY ONLY:
+///   indexed     - no such row: either nothing was ever recorded (a plain UTXO lock our node
+///                 observed and labeled) or the covenant has been spent. DISPLAY ONLY:
 ///                 not claimable, not spendable through us, and no surface may imply it is.
 ///
 /// The `spent_tx_id IS NULL` half is not optional and must stay in lockstep with
@@ -1895,7 +1895,7 @@ pub async fn get_redeemable_id_set(db: &Db) -> anyhow::Result<std::collections::
 ///   after a spend             - a spent covenant still reads `interactive` for up to 15
 ///                               seconds. This one OVERSTATES, so a list-driven affordance can
 ///                               offer a claim that prepare-spend immediately refuses with
-/// "covenant already spent in tx...".
+///                               "covenant already spent in tx ...".
 ///
 /// The overstating window is bounded, self-healing, and NOT a money gate: every spend path does
 /// its own live `get_p2sh_covenant` and still requires the real redeem script, and the detail
@@ -2043,12 +2043,12 @@ pub async fn reconcile_placement_with_paid_window(
     // and the list ORDER BY already agree on. Written out here because it has to run inside
     // the statement, over rows this function never loads.
     let restored = sqlx::query(
-        "UPDATE covenants SET tier_rank = CASE a.tier WHEN 'MAX' THEN 100 WHEN 'PRO' THEN 50 WHEN 'BUILDER' THEN 10 ELSE 0 END \
+        "UPDATE covenants SET tier_rank = CASE a.tier WHEN 'MAX' THEN 100 WHEN 'PRO' THEN 50 ELSE 0 END \
          FROM accounts a \
          WHERE a.address = covenants.creator_addr AND a.network = covenants.network \
            AND a.is_active = 1 AND a.tier <> $1 \
            AND COALESCE(a.expires_at, a.paid_at + $2, a.created_at + $2) >= $3 \
-           AND covenants.tier_rank <> CASE a.tier WHEN 'MAX' THEN 100 WHEN 'PRO' THEN 50 WHEN 'BUILDER' THEN 10 ELSE 0 END",
+           AND covenants.tier_rank <> CASE a.tier WHEN 'MAX' THEN 100 WHEN 'PRO' THEN 50 ELSE 0 END",
     )
     .bind(FREE_TIER)
     .bind(PAID_TIER_VALIDITY_SECS)
@@ -2063,13 +2063,13 @@ pub async fn reconcile_placement_with_paid_window(
 
 /// Sort weight for a verified tier. The SINGLE source of truth for the `tier_rank`
 /// column: `insert_covenant`, `upgrade_covenant_record`, and the list ORDER BY all agree
-/// on these exact values (MAX=100, PRO=50, BUILDER=10, else 0), which are identical to
-/// the old `CASE verified_tier...` expression so the returned ordering is unchanged.
+/// on these exact values (MAX=100, PRO=50, else 0 including BUILDER). 
+/// the old `CASE verified_tier ...` expression so the returned ordering is unchanged.
 pub fn tier_rank_for(verified_tier: &str) -> i64 {
     match verified_tier {
         "MAX" => 100,
         "PRO" => 50,
-        "BUILDER" => 10,
+        "BUILDER" => 0,
         _ => 0,
     }
 }
@@ -2359,6 +2359,40 @@ pub async fn stalest_unchecked_covenants(
     Ok(rows)
 }
 
+/// Fresh deploys whose balance answer is still provisional: created within `window_secs`, already
+/// checked at least once, last checked more than `min_gap_secs` ago, and either holding zero or
+/// last checked within `early_secs` of creation. A first lookup seconds after deploy can see the
+/// address before the funding output is indexed; without this follow-up that zero would stand for
+/// a whole stalest-first cycle (~27 h at 2026-11-23 corpus size). Uses idx_covenants_timestamp.
+pub async fn young_provisional_covenants(
+    db: &Db,
+    network: &str,
+    now: i64,
+    window_secs: i64,
+    early_secs: i64,
+    min_gap_secs: i64,
+    limit: i64,
+) -> anyhow::Result<Vec<(String, String)>> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT tx_id, address FROM covenants \
+         WHERE network = $1 AND address <> '' \
+           AND \"timestamp\" >= $2 - $3 \
+           AND balance_checked_at > 0 AND balance_checked_at < $2 - $5 \
+           AND (COALESCE(current_balance_kas, 0) = 0 OR balance_checked_at - \"timestamp\" < $4) \
+         ORDER BY balance_checked_at ASC \
+         LIMIT $6",
+    )
+    .bind(network)
+    .bind(now)
+    .bind(window_secs)
+    .bind(early_secs)
+    .bind(min_gap_secs)
+    .bind(limit)
+    .fetch_all(db)
+    .await?;
+    Ok(rows)
+}
+
 /// Record what the chain says one covenant's address holds right now.
 ///
 /// Deliberately does NOT touch `amount_kaspa` (deploy-time value, which /stats reports honestly as
@@ -2443,7 +2477,7 @@ where
         // Keep tier_rank in lockstep with verified_tier ($2) so the indexed list sort
         // reflects the upgraded tier. Derived from the same value being written; pure
         // ordering metadata, no fund flow.
-        "UPDATE covenants SET verified_tier = $2, tier_rank = CASE $2 WHEN 'MAX' THEN 100 WHEN 'PRO' THEN 50 WHEN 'BUILDER' THEN 10 ELSE 0 END, verified_payment_tx = $3, verified_at = extract(epoch from now())::bigint, custom_ui_enabled = 1, full_logic_summary = $4, receiving_addresses = $5 WHERE tx_id = $1 AND (verified_payment_tx IS NULL OR verified_payment_tx != $3)",
+        "UPDATE covenants SET verified_tier = $2, tier_rank = CASE $2 WHEN 'MAX' THEN 100 WHEN 'PRO' THEN 50 ELSE 0 END, verified_payment_tx = $3, verified_at = extract(epoch from now())::bigint, custom_ui_enabled = 1, full_logic_summary = $4, receiving_addresses = $5 WHERE tx_id = $1 AND (verified_payment_tx IS NULL OR verified_payment_tx != $3)",
     )
     .bind(covenant_id)
     .bind(verified_tier)
@@ -2789,9 +2823,9 @@ pub async fn get_highest_paid_tier_for_address(
 ///   Lapsed   - nothing resolves now, but this address DID pay; `tier`/`expired_at` say what and
 ///              when. Distinct from Free, and the difference is the customer-facing message.
 ///   Free     - this address has no paid tier on this network and never had one.
-/// (the fourth, "we could not read the database", is NOT in this type on purpose: it is the
+///   (the fourth, "we could not read the database", is NOT in this type on purpose: it is the
 ///   `Err` arm, so a caller physically cannot collapse an outage into Free. See
-/// `paid_status_handler`, which maps it to `status: "unavailable"`.)
+///   `paid_status_handler`, which maps it to `status: "unavailable"`.)
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PaidTierStatus {
     /// A paid tier is in force. `paid_at` is the timestamp the window was measured from and
@@ -3628,7 +3662,7 @@ pub async fn insert_p2sh_covenant(
 ///   * `spent_tx_id` is absent from the SET list, so an existing marker is preserved, never
 ///     cleared;
 ///   * the DO UPDATE carries `WHERE p2sh_covenants.spent_tx_id IS NULL`, so a spent row is not
-/// touched AT ALL. That is the backstop for the handler's own spent check: a claim that
+///     touched AT ALL. That is the backstop for the handler's own spent check: a claim that
 ///     raced between the read and the write still cannot land.
 ///
 /// `created_at` is preserved for the same reason: a claim does not re-date the deploy.
@@ -3708,6 +3742,50 @@ pub async fn set_claimed_metadata(
     .execute(db)
     .await?;
     Ok(())
+}
+
+/// Claim rows whose `owner_addr` is this address. An empty owner matches nothing.
+/// The amount is the stored deploy amount. This is not a node read.
+pub async fn list_p2sh_by_owner(
+    db: &Db,
+    owner_addr: &str,
+    limit: i64,
+) -> anyhow::Result<Vec<P2shCovenant>> {
+    let limit = limit.clamp(1, 100);
+    let rows = sqlx::query(
+        "SELECT tx_id, network, p2sh_address, redeem_script_hex, redeem_kind, amount_sompi, outpoint_index, owner_addr, spent_tx_id
+         FROM p2sh_covenants
+         WHERE owner_addr = $1 AND owner_addr <> ''
+         ORDER BY created_at DESC
+         LIMIT $2",
+    )
+    .bind(owner_addr)
+    .bind(limit)
+    .fetch_all(db)
+    .await?;
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        let Some(tx_id) = row.try_get::<String, _>(0).ok() else { continue };
+        let Some(network) = row.try_get::<String, _>(1).ok() else { continue };
+        let Some(p2sh_address) = row.try_get::<String, _>(2).ok() else { continue };
+        let Some(redeem_script_hex) = row.try_get::<String, _>(3).ok() else { continue };
+        let Some(redeem_kind) = row.try_get::<String, _>(4).ok() else { continue };
+        let Some(amount_sompi) = row.try_get::<i64, _>(5).ok() else { continue };
+        let Some(outpoint_index) = row.try_get::<i64, _>(6).ok() else { continue };
+        let Some(owner) = row.try_get::<String, _>(7).ok() else { continue };
+        out.push(P2shCovenant {
+            tx_id,
+            network,
+            p2sh_address,
+            redeem_script_hex,
+            redeem_kind,
+            amount_sompi: amount_sompi as u64,
+            outpoint_index: outpoint_index as u32,
+            owner_addr: owner,
+            spent_tx_id: row.try_get(8).ok(),
+        });
+    }
+    Ok(out)
 }
 
 pub async fn get_p2sh_covenant(db: &Db, tx_id: &str) -> Option<P2shCovenant> {
@@ -4162,7 +4240,7 @@ pub fn is_name_collision(e: &anyhow::Error) -> bool {
         })
 }
 
-/// Record which.kas domain an address claims. One row per address: claiming again replaces the
+/// Record which .kas domain an address claims. One row per address: claiming again replaces the
 /// claim rather than accumulating, because an address represents itself with one name.
 ///
 /// This stores a POINTER, not a name. Nothing that reads it may render the value as an attested
@@ -4568,7 +4646,7 @@ mod address_attestation_tests {
     }
 
     /// Clearing one kind of name must leave the other alone. This is the case a person hits when
-    /// they remove a display name and expect their.kas domain to survive it.
+    /// they remove a display name and expect their .kas domain to survive it.
     #[sqlx::test(migrations = false)]
     async fn clearing_one_kind_of_name_leaves_the_other(
         pool_opts: sqlx::postgres::PgPoolOptions,
@@ -4687,7 +4765,7 @@ mod perf_sort_tests {
     fn tier_rank_matches_legacy_case_values() {
         assert_eq!(tier_rank_for("MAX"), 100);
         assert_eq!(tier_rank_for("PRO"), 50);
-        assert_eq!(tier_rank_for("BUILDER"), 10);
+        assert_eq!(tier_rank_for("BUILDER"), 0);
         assert_eq!(tier_rank_for("FREE"), 0);
         assert_eq!(tier_rank_for("EXPLORER"), 0);
         assert_eq!(tier_rank_for(""), 0);
@@ -4761,7 +4839,7 @@ mod perf_sort_tests {
         let legacy = order(
             &pool,
             "SELECT tx_id FROM covenants WHERE is_active = 1 \
-             ORDER BY CASE verified_tier WHEN 'MAX' THEN 100 WHEN 'PRO' THEN 50 WHEN 'BUILDER' THEN 10 ELSE 0 END DESC, \
+             ORDER BY CASE verified_tier WHEN 'MAX' THEN 100 WHEN 'PRO' THEN 50 ELSE 0 END DESC, \
              amount_kaspa DESC, timestamp DESC",
         )
         .await;
@@ -4777,7 +4855,7 @@ mod perf_sort_tests {
             "indexed tier_rank sort must reproduce the legacy CASE-expression order exactly"
         );
 
-        // Sanity: the documented tier-then-amount-then-timestamp order.
+        // Sanity: MAX, then PRO, then everyone else (including BUILDER) by amount then time.
         assert_eq!(
             indexed,
             vec![
@@ -4786,10 +4864,10 @@ mod perf_sort_tests {
                 "c_pro_hi",   // PRO 900
                 "d_pro_tieA", // PRO 100 ts40 (newer wins tie)
                 "e_pro_tieB", // PRO 100 ts35
-                "f_builder",  // BUILDER 300
-                // rank-0 group sorted by amount DESC then timestamp DESC:
+                // rank-0 group, BUILDER included, sorted by amount DESC then timestamp DESC:
                 "i_explorer", // EXPLORER(=0) 800 ts65 (amount tie w/ g, newer ts wins)
                 "g_free_hi",  // FREE(=0) 800 ts60
+                "f_builder",  // BUILDER(=0) 300
                 "h_free_lo",  // FREE(=0) 50
             ]
         );
@@ -4890,9 +4968,9 @@ mod list_sort_state_tests {
         let pool = seed_pool(pool_opts, conn_opts).await;
         seed_mixed(&pool).await;
 
-        // Default (no sort): tier_rank DESC, amount DESC, timestamp DESC - and
+        // Default (no sort): MAX then PRO then everyone else, amount, timestamp - and
         // ONLY active rows (both historical behaviors preserved at once).
-        let default_order = vec!["s1_max_old", "s4_builder", "s2_free_rich", "s3_free_new"];
+        let default_order = vec!["s1_max_old", "s2_free_rich", "s4_builder", "s3_free_new"];
         assert_eq!(ids(&pool, None, None).await, default_order);
         // 'tier' names today's default explicitly.
         assert_eq!(ids(&pool, Some("tier"), None).await, default_order);
@@ -4934,7 +5012,7 @@ mod list_sort_state_tests {
 
         // Preserved default: the query has always hard-coded is_active = 1, so
         // both None and an unknown value must return active rows only.
-        let active_only = vec!["s1_max_old", "s4_builder", "s2_free_rich", "s3_free_new"];
+        let active_only = vec!["s1_max_old", "s2_free_rich", "s4_builder", "s3_free_new"];
         assert_eq!(ids(&pool, None, Some("active")).await, active_only);
         assert_eq!(
             ids(&pool, None, Some("definitely-not-a-state")).await,
@@ -6069,7 +6147,7 @@ mod covenant_class_tests {
     //   interactive - an UNSPENT p2sh_covenants row exists for the covenant's txid, so the
     //                 redeem script is on record and the covenant can be authorized, verified
     //                 against this database, and claimed.
-    // indexed - no such row: either a UTXO lock our node merely observed, or a covenant we
+    //   indexed     - no such row: either a UTXO lock our node merely observed, or a covenant we
     //                 did hold the script for that has since been spent. Display only. NOT
     //                 claimable.
     //
@@ -6948,7 +7026,7 @@ mod paid_tier_window_tests {
     /// discarded all of it against the Toccata floor. Serving rows the product can never show
     /// also made `total` overstate the catalogue. The floor now lives in the query.
     /// THE SILENT PRODUCTION FAILURE THIS PINS. From the Postgres migration (2026-07-24) until
-    /// 2026-08-16, every crawler_state upsert failed at PLAN time with "column reference... is
+    /// 2026-08-16, every crawler_state upsert failed at PLAN time with "column reference ... is
     /// ambiguous" (unqualified GREATEST over a column that exists on both the target and
     /// `excluded`), and every caller was `let _ =`, so nothing logged. Production consequences,
     /// all observed on the box: no mainnet row was ever created; the forward watermark read 0 on
@@ -7511,7 +7589,7 @@ mod paid_tier_window_tests {
         );
 
         // (3) TESTNET IS NEVER SERVED, under any filter combination this endpoint accepts.
-        // expect_mainnet carries the positive control for each case: without it, a query
+        //     expect_mainnet carries the positive control for each case: without it, a query
         //     that returned nothing at all would satisfy the testnet assertion vacuously, which
         //     is the exact shape of gate rot this repository keeps finding.
         #[allow(clippy::type_complexity)]
@@ -9251,7 +9329,7 @@ mod renewal_prompt_tests {
         );
     }
 
-    /// THE EXACT SECOND, because the grace period is ZERO (owner decision, accounts phase 4).
+    /// THE EXACT SECOND, because the grace period is ZERO.
     ///
     /// A window that ends at T is in force AT T and lapsed at T plus one second. There is no
     /// tolerance, no rounding to a day, and nothing anywhere that keeps an account working past
@@ -9260,7 +9338,7 @@ mod renewal_prompt_tests {
     ///
     /// The reads compute their own clock, so the first half brackets one read between two clock
     /// samples and grades ONLY an observation that provably happened inside second T. A run that
-    // / never lands one fails loudly instead of passing on silence (the check rule): a boundary
+    /// never lands one fails loudly instead of passing on silence: a boundary
     /// case that quietly graded nothing is the exact shape of a gate that rots into decoration.
     #[sqlx::test(migrations = false)]
     async fn a_window_is_in_force_at_its_last_second_and_lapsed_one_second_later(

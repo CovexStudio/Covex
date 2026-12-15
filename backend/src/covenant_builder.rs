@@ -68,7 +68,7 @@ pub const SPEND_MARKER_PAYLOAD: &[u8] = b"covex-p2sh-spend";
 /// change smaller than what it costs to spend is not worth a UTXO (and could trip the
 /// node's dust relay rule). Deliberately NOT tied to the mass-based fee: folding change
 /// up to a ~0.003 KAS fee would silently eat real money as "dust".
-const DUST_THRESHOLD: u64 = TX_FEE;
+pub(crate) const DUST_THRESHOLD: u64 = TX_FEE;
 
 // ── Mass-based minimum fees ──────────────────────────────────────────────────────────────
 //
@@ -81,10 +81,10 @@ const DUST_THRESHOLD: u64 = TX_FEE;
 // The arithmetic below is the vendored consensus calculator's, restated over the SHAPE of a
 // transaction (byte lengths and sig-op counts) so a fee can be priced before signatures
 // exist. Two facts pin it to reality rather than to hope, both enforced in tests:
-// - fee_mass_matches_vendored_calculator: this arithmetic equals
-// MassCalculator::calc_tx_compute_mass on a constructed transaction, so it cannot drift
+//   - fee_mass_matches_vendored_calculator: this arithmetic equals
+//     MassCalculator::calc_tx_compute_mass on a constructed transaction, so it cannot drift
 //     from the consensus copy silently;
-// - fee_reproduces_the_rejected_deploy: the rejected deploy's shape prices to EXACTLY
+//   - fee_reproduces_the_rejected_deploy: the rejected deploy's shape prices to EXACTLY
 //     mass 2115 - the node's own number - and its minimum fee covers the node's 211500.
 //
 // The RATE is how many sompi this node demands per gram: 211500 / 2115 = 100, read straight
@@ -468,7 +468,7 @@ pub fn push_p2pk_spk(out: &mut Vec<u8>, xonly: &[u8; 32]) -> BResult<()> {
     push_data_raw(out, &spk)
 }
 
-fn p2sh_sigscript(redeem: Vec<u8>, satisfier: Vec<u8>) -> Result<Vec<u8>, String> {
+pub(crate) fn p2sh_sigscript(redeem: Vec<u8>, satisfier: Vec<u8>) -> Result<Vec<u8>, String> {
     match kaspa_txscript::pay_to_script_hash_signature_script(redeem.clone(), satisfier.clone()) {
         Ok(v) => Ok(v),
         Err(_) => {
@@ -743,7 +743,7 @@ pub enum SpendKind {
         total: u8,
     },
     OracleEscrow,
-    /// `deadman:N` - dead-man's-switch (owner IF branch; heir ELSE branch after lock_daa N).
+    /// `deadman:N` - dead-man's-switch.
     Deadman {
         lock_daa: u64,
     },
@@ -1094,7 +1094,7 @@ fn push_i64_raw(out: &mut Vec<u8>, n: i64) -> BResult<()> {
 
 pub const OP_ADD_BYTE: u8 = 0x93;
 
-/// Two-ticket pool redeem. IF claim (win hash + owner + fee-sink + 2-in/1-out bind to owner)
+/// Two-ticket pool redeem. IF claim
 /// ELSE IF concede (lose hash which is the winning preimage + fee-sink + 2-in/1-out amount)
 /// ELSE CSV refund to owner.
 pub fn redeem_conditional_pool(
@@ -1308,8 +1308,8 @@ pub(crate) fn script_number_of(op: u8, payload: Option<&[u8]>) -> Option<i64> {
 }
 
 /// Parse every KIP-10 output-binding block out of a bound redeem, in script order. Each block is
-/// the exact choreography emit_output_binding writes: `... OpTxInputAmount PUSH(fee) OpSub...
-/// OpTxOutputSpk PUSH36(000020<recipient>ac)...`. Returns one (baked fee, bound recipient) per
+/// the exact choreography emit_output_binding writes: `... OpTxInputAmount PUSH(fee) OpSub ...
+/// OpTxOutputSpk PUSH36(000020<recipient>ac) ...`. Returns one (baked fee, bound recipient) per
 /// block: winner_bound has 1; escrow_bound has 2, branch A first. The spend path MUST build the
 /// transaction from these values - the redeem commits them, so a different fee or destination
 /// signs a spend consensus is guaranteed to reject (critic F4). Fails closed on any structural
@@ -1433,7 +1433,7 @@ pub fn redeem_escrow_bound(
 }
 
 /// Redeem script for an N-of-M multisig, built by kaspa-txscript:
-/// `OP_required <pk1>.. <pkM> OP_M OpCheckMultiSig`. To spend, the satisfier must
+/// `OP_required <pk1> .. <pkM> OP_M OpCheckMultiSig`. To spend, the satisfier must
 /// push exactly `required` signatures in the same relative order as their pubkeys.
 pub fn redeem_multisig(pubkeys: &[[u8; 32]], required: usize) -> BResult<Vec<u8>> {
     kaspa_txscript::multisig_redeem_script(pubkeys.iter(), required)
@@ -1722,7 +1722,7 @@ pub fn redeem_cancelable_payment(
 /// Build the input `idx` signature_script for a ladder spend (timedecay or inheritance).
 /// `rung` 0 = the anytime branch, 1 = the mid branch (spend tx lock_time >= its CLTV),
 /// 2 = the deepest branch. `keypairs` are the signers IN PUBKEY ORDER for that rung's
-/// multisig (or the single owner/executor key).
+/// multisig.
 // Family A builder: reached from the covenant kit tests only until wallet exposure
 // (expansion phase 5), so it reads as dead code in the non-test build - by design.
 #[allow(dead_code)]
@@ -2255,9 +2255,9 @@ pub enum BinarySelectBranch {
 /// Build the input `idx` signature_script that spends a `BinaryOracleSelect` covenant.
 /// The witness selectors mirror the nested IF/ELSE - the OUTER condition is consumed first
 /// so it sits on TOP of the stack (pushed last). Stack order bottom->top:
-/// RevealA: <sig_a> <preimage_a> OP_TRUE (outer IF taken; inner never runs)
-/// RevealB: <sig_b> <preimage_b> OP_TRUE OP_FALSE (inner TRUE, outer FALSE on top)
-/// Refund: <sig_refund> OP_FALSE OP_FALSE (spend input.sequence must be >= min_sequence)
+///   RevealA: <sig_a> <preimage_a> OP_TRUE                  (outer IF taken; inner never runs)
+///   RevealB: <sig_b> <preimage_b> OP_TRUE OP_FALSE         (inner TRUE, outer FALSE on top)
+///   Refund:  <sig_refund> OP_FALSE OP_FALSE                (spend input.sequence must be >= min_sequence)
 /// `keypair` is winner_a (RevealA), winner_b (RevealB), or the refund key (Refund); the
 /// preimage is required for the two reveal branches and ignored for the refund.
 pub fn build_binary_oracle_select_signature_script(
@@ -2332,7 +2332,7 @@ pub fn redeem_deadman(owner: &[u8; 32], heir: &[u8; 32], lock_daa: u64) -> BResu
 }
 
 /// Build the input `idx` signature_script that spends a dead-man's-switch.
-/// `owner_branch`=true takes the IF branch (owner spends anytime: satisfier sig, OP_TRUE).
+/// `owner_branch`=true takes the IF branch.
 /// `owner_branch`=false takes the ELSE branch (heir claims after the timelock: satisfier
 /// sig, OP_FALSE) - the spend tx must then set lock_time >= lock_daa and a non-final
 /// sequence. `keypair` is the owner (IF) or the heir (ELSE) key.
@@ -2480,8 +2480,9 @@ pub fn select_utxos_for<T>(
 /// was worth. Bounds used, all provably covering the funding shapes this builder emits:
 /// every funding input is the deployer's own P2PK (66-byte schnorr sigscript, 1 sig-op);
 /// every output script is at most 35 bytes (P2SH aa20..87, or 34-byte P2PK change); the
-/// payload (marker + redeem) is bounded at 10034 bytes: aa20 + blake2b256(redeem) plus
-/// the silverscript cap of 10000 bytes. Erring HIGH is a smaller change output; LOW is a dead tx.
+/// payload (marker + redeem) is bounded at 20000 bytes. That price covers
+/// `aa20`, the 32-byte script hash, and a redeem of 19966 bytes. Erring HIGH
+/// is a smaller change output; LOW is a dead tx.
 fn scaled_fee(num_inputs: usize, num_outputs: usize) -> u64 {
     let inputs: Vec<(u64, u64)> = (0..num_inputs.max(1))
         .map(|_| (P2PK_SIGSCRIPT_BYTES, 1))
@@ -2546,7 +2547,7 @@ pub fn p2sh_script_pubkey(redeem: &[u8]) -> ScriptPublicKey {
     kaspa_txscript::pay_to_script_hash_script(redeem)
 }
 
-/// The kaspa P2SH address (`kaspa:` / `kaspatest:`...) for a redeem script.
+/// The kaspa P2SH address (`kaspa:` / `kaspatest:` ...) for a redeem script.
 pub fn p2sh_address(redeem: &[u8], prefix: Prefix) -> BResult<Address> {
     kaspa_txscript::extract_script_pub_key_address(&p2sh_script_pubkey(redeem), prefix)
         .map_err(|e| format!("p2sh address: {e}"))
@@ -2697,7 +2698,7 @@ pub(crate) fn push65(sig: &[u8; 64]) -> Vec<u8> {
 /// IDENTICAL to the custodial build_* satisfiers - only the signatures' provenance differs.
 ///
 /// - `members`: pubkeys parsed from the redeem in SCRIPT order (multisig: [pk1..pkn];
-/// channel: [p1, p2, p1]; htlc: [receiver, sender]).
+///   channel: [p1, p2, p1]; htlc: [receiver, sender]).
 /// - `sigs`: signer x-only pubkey hex -> 64-byte signature, as each wallet produced it.
 /// - `solo`: the single signature for one-signer kinds (singlesig/hashlock/timelock and the
 ///   single-signer HTLC/channel branches), when the caller passed `signature_hex`.
@@ -3058,9 +3059,9 @@ fn assemble_noncustodial_satisfier(
         }
         // ── KIP-10 output-bound 2-party escrow (spec section 3). IF/IF/ELSE choreography identical
         // to binary_oracle_select; each payout branch is output-bound by introspection in the redeem.
-        // branch A (winner_is_a, !refund): <sig_a> OP_TRUE
-        // branch B (!winner_is_a, !refund): <sig_b> OP_TRUE OP_FALSE (OP_FALSE on top = outer ELSE)
-        // refund (branch_refund): <sig_refund> OP_FALSE OP_FALSE
+        //   branch A (winner_is_a, !refund): <sig_a> OP_TRUE
+        //   branch B (!winner_is_a, !refund): <sig_b> OP_TRUE OP_FALSE  (OP_FALSE on top = outer ELSE)
+        //   refund (branch_refund):           <sig_refund> OP_FALSE OP_FALSE
         // No oracle_sig is ever consumed (the key difference vs the oracle_escrow arm). ──
         "escrow_bound" => {
             let s = solo
@@ -3159,7 +3160,7 @@ fn script_pub_key_from_address(addr_str: &str) -> BResult<ScriptPublicKey> {
 // client path and cannot drift on network routing rules.
 pub(crate) async fn client_for_network(network: &str) -> BResult<Arc<KaspaRpcClient>> {
     // crate::wrpc::url_for_network: REFUSES every non-mainnet label (mainnet-only,
-    // owner directive 2026-08-10) and reads explicit env only, no port defaults and
+    // -08-10) and reads explicit env only, no port defaults and
     // no cross-network fallback. A refused or unconfigured network is a clear error
     // naming the rule or the variable, never a client aimed at a guessed localhost port.
     let wrpc = crate::wrpc::url_for_network(network)?;
@@ -3333,7 +3334,7 @@ pub struct RedeemSpec {
     #[serde(default)]
     pub fee_bps: Option<u16>,
     /// Frozen ticket list. Accepts either `{yes:[], no:[]}` (Markets freeze shape)
-    /// or a flat `[{side, xonly_hex, stake_sompi},...]`.
+    /// or a flat `[{side, xonly_hex, stake_sompi}, ...]`.
     #[serde(default)]
     pub participants: Option<serde_json::Value>,
     #[serde(default)]
@@ -3346,6 +3347,93 @@ pub struct RedeemSpec {
     /// (language=silverscript). Funded as-is; the P2SH is blake2b256 of these bytes.
     #[serde(default)]
     pub redeem_script_hex: Option<String>,
+}
+
+/// Entries and hashes for a prepare answer. Null when the caller omits them.
+/// This does not build a transaction and does not set exec_verified.
+pub fn deploy_author_fields(
+    redeem: &[u8],
+    abi: Option<&serde_json::Value>,
+    source: Option<&str>,
+) -> serde_json::Value {
+    const MAX_BYTES: usize = 64 * 1024;
+    let mut refused: Option<String> = None;
+    let note = |refused: &mut Option<String>, text: &str| {
+        *refused = Some(match refused.take() {
+            Some(prev) => format!("{prev}; {text}"),
+            None => text.to_string(),
+        });
+    };
+    let source_sha256 = match source {
+        Some(raw) if !raw.trim().is_empty() => {
+            if raw.len() > MAX_BYTES {
+                note(&mut refused, "source is too large");
+                serde_json::Value::Null
+            } else {
+                serde_json::Value::String(sha256_hex(raw.as_bytes()))
+            }
+        }
+        _ => serde_json::Value::Null,
+    };
+    let abi = abi.filter(|value| !value.is_null());
+    let (compiled_entries, abi_sha256) = match abi {
+        None => (serde_json::Value::Null, serde_json::Value::Null),
+        Some(value) => {
+            let bytes = serde_json::to_vec(value).unwrap_or_default();
+            if bytes.len() > MAX_BYTES {
+                note(&mut refused, "abi is too large");
+                (serde_json::Value::Null, serde_json::Value::Null)
+            } else if !value.is_object() {
+                note(&mut refused, "abi must be an object");
+                (serde_json::Value::Null, serde_json::Value::Null)
+            } else {
+                let name = abi_contract_name(value);
+                let hash = blake2b256(redeem);
+                let mut lock = vec![0xaa, 0x20];
+                lock.extend_from_slice(&hash);
+                lock.push(0x87);
+                let lock_hex = hex::encode(lock);
+                let contract = crate::contract_abi::stable_contract(
+                    crate::compiler::LANGUAGE_SILVERSCRIPT,
+                    name,
+                    redeem,
+                    value,
+                    Some(&lock_hex),
+                );
+                let abi_sha256 = serde_json::Value::String(sha256_hex(&bytes));
+                if let Some(reason) = contract.get("refused").and_then(|item| item.as_str()) {
+                    note(&mut refused, reason);
+                    (serde_json::Value::Null, abi_sha256)
+                } else {
+                    let entries = contract
+                        .get("entries")
+                        .cloned()
+                        .unwrap_or(serde_json::Value::Null);
+                    (entries, abi_sha256)
+                }
+            }
+        }
+    };
+    serde_json::json!({
+        "compiled_entries": compiled_entries,
+        "source_sha256": source_sha256,
+        "abi_sha256": abi_sha256,
+        "author_refused": refused,
+    })
+}
+
+fn abi_contract_name(abi: &serde_json::Value) -> &str {
+    abi.get("contracts")
+        .and_then(|value| value.as_object())
+        .filter(|map| map.len() == 1)
+        .and_then(|map| map.keys().next())
+        .map(String::as_str)
+        .unwrap_or("Contract")
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    hex::encode(Sha256::digest(bytes))
 }
 
 /// The two testnet dev-wallet secret keys for a network (used as default multisig
@@ -3405,7 +3493,7 @@ pub struct P2shDeployRequest {
 }
 
 /// GAP 3 (single source of truth for the deployable redeem-kind set): the ONE parser both deploy
-/// handlers call to turn a `RedeemSpec` (the request's `redeem` field) into a `RedeemKind` enum
+/// handlers call to turn a `RedeemSpec` into a `RedeemKind` enum
 /// value. Before this, the custodial dev path (`p2sh_deploy_handler`) and the non-custodial wallet
 /// path (`build_redeem_from_spec`) had DISJOINT, hand-maintained match statements, so a kind could
 /// be deployable on one path and unknown on the other, and the catalog advertised oracle_*_refundable
@@ -3415,7 +3503,7 @@ pub struct P2shDeployRequest {
 /// support already exist).
 ///
 /// `owner_xonly` is the deployer's own x-only key (the default single-signer / refund / winner key).
-/// `dev_xonly` is `Some(&[k1, k2,...])` only for the custodial dev-mode path (the two dev wallets'
+/// `dev_xonly` is `Some(&[k1, k2, ...])` only for the custodial dev-mode path (the two dev wallets'
 /// x-only pubkeys, pre-derived); it is `None` for the wallet path, so the dev fallbacks error exactly
 /// as the old wallet builder did when explicit pubkeys were omitted. The parser is network-blind:
 /// the mainnet / activation gates that need the request context (the shared oracle freeze,
@@ -4297,7 +4385,7 @@ pub struct P2shSpendRequest {
     pub signer_keys_hex: Option<Vec<String>>,
     /// htlc only: "claim" (receiver reveals preimage) or "refund" (sender, after the
     /// timelock). Defaults to "claim". The signer key comes from private_key_hex or
-    /// signer_keys_hex[0] (the claimer or refunder, who is not the covenant owner).
+    /// signer_keys_hex[0].
     #[serde(default)]
     pub htlc_mode: Option<String>,
     /// channel only: "cooperative" (both players co-sign the close, default) or "refund"
@@ -4424,8 +4512,8 @@ pub async fn p2sh_spend_handler(
             cov.redeem_kind
         ));
     }
-    // Redeem-kind dispatch: multisig (N keys), timelock (single owner key + lock_time),
-    // singlesig/hashlock (single owner key).
+    // Redeem-kind dispatch: multisig (N keys), timelock,
+    // singlesig/hashlock.
     let is_multisig = cov.redeem_kind.starts_with("multisig");
     let lock_daa: Option<u64> = cov
         .redeem_kind
@@ -5002,6 +5090,40 @@ pub struct WalletPrepareRequest {
     pub covenant_fee_bps: Option<u16>,
     #[serde(default)]
     pub fee_destination_addr: Option<String>,
+    /// Compiled lock only: entry name, dispatch tag, and non-signature arguments.
+    /// The signature slot stays with the wallet. These fields are ignored for
+    /// every other kind.
+    #[serde(default)]
+    pub entry: Option<String>,
+    #[serde(default)]
+    pub dispatch_tag: Option<String>,
+    #[serde(default)]
+    pub args: Option<Vec<crate::silverscript_spend::SilverscriptArg>>,
+    #[serde(default)]
+    pub input_amount: Option<u64>,
+    #[serde(default)]
+    pub output_script_hex: Option<String>,
+    #[serde(default)]
+    pub output_amount: Option<u64>,
+    #[serde(default)]
+    pub sequence: Option<u64>,
+    #[serde(default)]
+    pub lock_time: Option<u64>,
+    #[serde(default)]
+    pub block_daa_score: Option<u64>,
+    #[serde(default)]
+    pub entries: Option<Vec<serde_json::Value>>,
+    #[serde(default)]
+    pub outpoint_hex: Option<String>,
+    #[serde(default)]
+    pub pubkey_hex: Option<String>,
+    #[serde(default)]
+    pub signature_hex: Option<String>,
+    #[serde(default)]
+    pub inputs: Option<Vec<crate::silverscript_spend::InputSignature>>,
+    /// KX2: a signed Koracle round the compiled entry carries as arguments.
+    #[serde(default)]
+    pub koracle: Option<crate::silverscript_spend::KoracleRound>,
 }
 
 /// POST /covenant/p2sh/prepare-spend - build the unsigned spend + return the sighash the
@@ -5093,6 +5215,9 @@ pub async fn prepare_spend_handler(
         return err(format!(
             "'{redeem_kind}' releases only with the external resolver's signature; Covex holds no signing key and has no route that co-signs it. Complete the spend with that resolver (or use the refund branch of a *_refundable kind)"
         ));
+    }
+    if kind_base == "silverscript" || kind_base == "compiled" {
+        return Json(crate::silverscript_spend::prepare_from_wallet_request(&req));
     }
     if !NONCUSTODIAL_WALLET_KINDS.contains(&kind_base.as_str()) {
         return err(format!(
@@ -5801,8 +5926,14 @@ pub async fn prepare_spend_handler(
 /// One member's signature in a multi-party non-custodial submit.
 #[derive(Deserialize)]
 pub struct WalletSigEntry {
-    /// The signer's x-only pubkey (hex), matching a member of the redeem script.
+    /// The signer's x-only pubkey (hex), matching a member of the redeem script. Optional: the wallet
+    /// signer answers {index, signature_hex}, and a single signer spend also sends signature_hex at the top.
+    #[serde(default)]
     pub signer_xonly: String,
+    /// Wallet answers also carry the input index. Ignored here, accepted so the body is not refused.
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub index: Option<u32>,
     /// That signer's 64-byte BIP340 Schnorr signature (hex) over the prepared sighash.
     pub signature_hex: String,
 }
@@ -6075,7 +6206,9 @@ fn build_redeem_from_spec(spec: &RedeemSpec, owner_xonly: &[u8; 32]) -> BResult<
             return Err("redeem_script_hex must be even-length hex".into());
         }
         let redeem = hex::decode(hex).map_err(|e| format!("bad redeem_script_hex: {e}"))?;
-        if redeem.is_empty() || redeem.len() > 10_000 {
+        // 20_000 priced payload bytes, minus aa20 and the 32-byte script hash.
+        const PRICED_REDEEM_BYTES: usize = 19_966;
+        if redeem.is_empty() || redeem.len() > PRICED_REDEEM_BYTES {
             return Err("compiled redeem script is empty or too large to deploy".into());
         }
         return Ok((redeem, "silverscript".into()));
@@ -6093,6 +6226,13 @@ pub struct PrepareDeployRequest {
     pub deployer_addr: String,
     pub stake_kas: f64,
     pub redeem: RedeemSpec,
+    /// Compile abi. When this is an object, the prepare answer includes
+    /// compiled_entries. It does not change the funding transaction.
+    #[serde(default)]
+    pub abi: Option<serde_json::Value>,
+    /// Source text. source_sha256 is the SHA-256 of these exact bytes.
+    #[serde(default)]
+    pub source: Option<String>,
 }
 
 struct PendingDeploy {
@@ -6367,6 +6507,7 @@ pub async fn prepare_deploy_handler(
             },
         );
     }
+    let author = deploy_author_fields(&redeem, req.abi.as_ref(), req.source.as_deref());
     Json(serde_json::json!({
         "success": true,
         "session_id": session_id,
@@ -6379,6 +6520,12 @@ pub async fn prepare_deploy_handler(
         "redeem_kind": redeem_kind,
         "stake_sompi": stake_sompi,
         "locked_kas": stake_sompi as f64 / 100_000_000.0,
+        // Present when the caller sent abi or source. Null fields stay null.
+        // The funding transaction above is unchanged. Nothing here is broadcast.
+        "compiled_entries": author["compiled_entries"],
+        "source_sha256": author["source_sha256"],
+        "abi_sha256": author["abi_sha256"],
+        "author_refused": author["author_refused"],
         // The wallet-signable unsigned funding tx (deploy twin of spend_plan). A wallet rebuilds
         // THIS exact tx, signs each input, and submit-deploy re-verifies. Additive + back-compat:
         // a raw-key client ignores it and signs the `inputs[].sighash` values as before.
@@ -6608,7 +6755,7 @@ pub struct ClaimCovenantInput {
 /// builder resolves a signing key for (`owner_addr`) and rewrites the covenant's public
 /// description, so a re-claim needs BOTH halves and there is no third branch:
 ///   * the record carries a non-empty `owner_addr` (an empty one is refused outright, see the
-/// case (a) comment: there is nothing to bind a signature to, so no signature can prove
+///     case (a) comment: there is nothing to bind a signature to, so no signature can prove
 ///     ownership of such a row); AND
 ///   * a signature over a server-issued single-use challenge verifies for THAT address.
 ///
@@ -6867,6 +7014,10 @@ pub fn p2sh_routes() -> Router {
         .route("/covenant/p2sh/deploy", post(p2sh_deploy_handler))
         .route("/covenant/p2sh/spend", post(p2sh_spend_handler))
         .route("/covenant/p2sh/prepare-spend", post(prepare_spend_handler))
+        .route(
+            "/covenant/p2sh/prepare-silverscript-spend",
+            post(crate::silverscript_spend::prepare_silverscript_spend_handler),
+        )
         .route("/covenant/p2sh/submit-signed", post(submit_signed_handler))
         .route(
             "/covenant/p2sh/prepare-deploy",
@@ -6879,6 +7030,26 @@ pub fn p2sh_routes() -> Router {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn t274_submit_signed_accepts_the_wallet_signature_shape() {
+        // The wallet signer answers {index, signature_hex}; the lock coin spend used to be refused with
+        // 422 "missing field signer_xonly" before the handler ran.
+        let sig = "11".repeat(64);
+        let body = serde_json::json!({
+            "session_id": "s",
+            "signature_hex": sig,
+            "signatures": [{ "index": 0, "signature_hex": sig }],
+        });
+        let req: WalletSubmitRequest = serde_json::from_value(body).expect("wallet shape is accepted");
+        let list = req.signatures.expect("signatures kept");
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].signer_xonly, "");
+        let named: WalletSubmitRequest = serde_json::from_value(serde_json::json!({
+            "session_id": "s", "signatures": [{ "signer_xonly": "ab", "signature_hex": sig }]
+        })).unwrap();
+        assert_eq!(named.signatures.unwrap()[0].signer_xonly, "ab");
+    }
     use kaspa_consensus_core::subnets::SubnetworkId;
     use kaspa_consensus_core::tx::{
         Transaction, TransactionInput, TransactionOutpoint, TransactionOutput, UtxoEntry,
@@ -6892,10 +7063,11 @@ mod tests {
         Keypair::from_seckey_slice(secp256k1::SECP256K1, &sk).unwrap()
     }
 
-    /// The silverscript deploy path refuses an empty redeem and a redeem
-    /// longer than 10_000 bytes. This pins that cap. It does not raise it.
+    /// The silverscript deploy path refuses an empty redeem and a redeem past
+    /// the payload size the funding fee already prices. 10_001 bytes fits.
+    /// 19_967 bytes does not. This does not enable a broadcast.
     #[test]
-    fn phase54_silverscript_redeem_over_10000_bytes_is_refused() {
+    fn phase54_silverscript_redeem_over_the_priced_payload_is_refused() {
         let owner = [0x11u8; 32];
         let spec = |hex_script: &str| -> RedeemSpec {
             serde_json::from_value(serde_json::json!({
@@ -6908,16 +7080,109 @@ mod tests {
         assert_eq!(small.0, vec![0x51]);
         assert_eq!(small.1, "silverscript");
 
-        let at_cap = "ab".repeat(10_000);
-        let capped = build_redeem_from_spec(&spec(&at_cap), &owner).expect("10000 bytes");
-        assert_eq!(capped.0.len(), 10_000);
+        let past_old = "ab".repeat(10_001);
+        let raised = build_redeem_from_spec(&spec(&past_old), &owner).expect("10001 bytes");
+        assert_eq!(raised.0.len(), 10_001);
 
-        let over = "ab".repeat(10_001);
-        let err = build_redeem_from_spec(&spec(&over), &owner).expect_err("10001 bytes");
+        let at_cap = "ab".repeat(19_966);
+        let capped = build_redeem_from_spec(&spec(&at_cap), &owner).expect("19966 bytes");
+        assert_eq!(capped.0.len(), 19_966);
+
+        let over = "ab".repeat(19_967);
+        let err = build_redeem_from_spec(&spec(&over), &owner).expect_err("19967 bytes");
         assert!(
             err.contains("compiled redeem script is empty or too large to deploy"),
             "{err}"
         );
+    }
+
+    /// Prepare can name the compiled entries and hash the source without building
+    /// a funding transaction. An omitted abi stays null. Two contracts are refused.
+    #[test]
+    fn prepare_author_fields_name_entries_and_hash_the_source() {
+        let redeem = vec![
+            118, 4, 240, 199, 98, 111, 135, 99, 117, 118, 130, 89, 159, 105, 117, 118, 1, 100,
+            159, 105, 117, 81, 103, 106, 104,
+        ];
+        let absent = deploy_author_fields(&redeem, None, None);
+        assert!(absent.get("exec_verified").is_none());
+        assert!(absent["compiled_entries"].is_null());
+        assert!(absent["source_sha256"].is_null());
+        assert!(absent["abi_sha256"].is_null());
+        assert!(absent["author_refused"].is_null());
+
+        let source = "contract Limit {}\n";
+        let hashed = deploy_author_fields(&redeem, None, Some(source));
+        assert_eq!(hashed["source_sha256"], sha256_hex(source.as_bytes()));
+        assert_ne!(hashed["source_sha256"], sha256_hex(b"other"));
+        assert!(hashed["compiled_entries"].is_null());
+
+        let too_big = "a".repeat(64 * 1024 + 1);
+        let oversized = deploy_author_fields(&redeem, None, Some(&too_big));
+        assert!(oversized["source_sha256"].is_null());
+        assert_eq!(oversized["author_refused"], "source is too large");
+
+        let abi = serde_json::json!({
+            "contracts": {
+                "Limit": {
+                    "entries": {
+                        "spend": {
+                            "dispatch_tag": "f0c7626f",
+                            "params": [{"name": "amount", "type": {"kind": "int"}}]
+                        }
+                    }
+                }
+            }
+        });
+        let named = deploy_author_fields(&redeem, Some(&abi), Some(source));
+        assert!(named.get("exec_verified").is_none());
+        assert!(named["author_refused"].is_null());
+        assert_eq!(named["compiled_entries"][0]["name"], "spend");
+        assert_eq!(named["compiled_entries"][0]["args"][0]["name"], "amount");
+        assert_eq!(named["compiled_entries"][0]["args"][0]["type"], "int");
+        assert_eq!(named["abi_sha256"], sha256_hex(&serde_json::to_vec(&abi).unwrap()));
+        assert_eq!(named["source_sha256"], sha256_hex(source.as_bytes()));
+
+        let two = serde_json::json!({"contracts": {"A": {}, "B": {}}});
+        let refused = deploy_author_fields(&redeem, Some(&two), None);
+        assert!(refused["compiled_entries"].is_null());
+        assert_eq!(refused["author_refused"], "more than one contract");
+
+        let flat = serde_json::json!({
+            "abi": [
+                {
+                    "name": "spend",
+                    "inputs": [{"name": "amount", "type_name": "int"}]
+                }
+            ]
+        });
+        let flat_named = deploy_author_fields(&redeem, Some(&flat), None);
+        assert!(flat_named.get("exec_verified").is_none());
+        assert!(flat_named["author_refused"].is_null());
+        assert_eq!(flat_named["compiled_entries"][0]["name"], "spend");
+        assert_eq!(flat_named["compiled_entries"][0]["args"][0]["name"], "amount");
+        assert_eq!(flat_named["compiled_entries"][0]["args"][0]["type"], "int");
+
+        let bare: PrepareDeployRequest = serde_json::from_value(serde_json::json!({
+            "network": "testnet-10",
+            "deployer_addr": "kaspatest:q",
+            "stake_kas": 1.0,
+            "redeem": {"kind": "silverscript", "redeem_script_hex": "51"}
+        }))
+        .expect("old prepare body");
+        assert!(bare.abi.is_none());
+        assert!(bare.source.is_none());
+        let with_author: PrepareDeployRequest = serde_json::from_value(serde_json::json!({
+            "network": "testnet-10",
+            "deployer_addr": "kaspatest:q",
+            "stake_kas": 1.0,
+            "redeem": {"kind": "silverscript", "redeem_script_hex": "51"},
+            "abi": {"contracts": {"Limit": {}}},
+            "source": source
+        }))
+        .expect("prepare body with abi");
+        assert!(with_author.abi.is_some());
+        assert_eq!(with_author.source.as_deref(), Some(source));
     }
 
     /// GAP 3 (single source of truth for the deployable set): EVERY covenant_catalog entry whose
@@ -8943,7 +9208,7 @@ mod tests {
             .unwrap()),
             "owner must be able to spend anytime via the IF branch"
         );
-        // The HEIR key on the IF branch fails (OpCheckSig wants the owner key).
+        // The HEIR key on the IF branch fails.
         assert!(
             !run_spend_generic(&redeem, 0, 0, |s| build_deadman_signature_script(
                 s, 0, &heir, &redeem, true
@@ -9193,7 +9458,7 @@ mod tests {
     ///      on-chain behavior is unchanged and only the signature's provenance differs;
     ///  (b) RevealA / RevealB / Refund each pass with the branch's named key + correct selectors;
     ///  (c) the Refund branch needs the input aged >= min_sequence (CSV/BIP68) and fails below it;
-    /// (d) FAIL CLOSED: a signer whose x-only pubkey does not match the branch's named key is
+    ///  (d) FAIL CLOSED: a signer whose x-only pubkey does not match the branch's named key is
     ///      rejected at assembly (a loser cannot reorder branches), AND the engine rejects a
     ///      loser's sig supplied under the named key (anti-redirect via the on-chain OpCheckSig).
     #[test]
@@ -12098,7 +12363,7 @@ mod tests {
 
     /// The P2PK address a secret key ACTUALLY controls, on a given network.
     ///
-    /// This exists because the comment beside the old `let dev_addr =...DEV_WALLET_1_ADDRESS_TN12`
+    /// This exists because the comment beside the old `let dev_addr = ...DEV_WALLET_1_ADDRESS_TN12`
     /// read "Sanity: the key derives the expected dev address (P2PK)" while the code simply
     /// assigned a constant. Nothing derived anything and nothing compared anything. A wrong key in
     /// the environment would build and sign transactions against an address it does not control,
@@ -12115,7 +12380,7 @@ mod tests {
 
     /// M13: Covex must never invent an oracle key.
     ///
-    // / "Covex holds no oracle key" is the product's central claim: it is in the contributor notes, in
+    /// "Covex holds no oracle key" is the product's central claim: it is in
     /// CONTRIBUTING.md, in the catalog copy, and in this function's own doc comment. A hostile
     /// critic replaced the error arm below with `Ok([0x02u8; 32])` on 2026-08-10, so every oracle
     /// covenant deployed without an explicit resolver would have locked to a key baked into the
@@ -13603,6 +13868,10 @@ mod covenant_onchain_suite;
 #[cfg(test)]
 #[path = "../../covenant/onchain_kip10.rs"]
 mod covenant_onchain_kip10;
+
+#[cfg(all(test, covex_private_sources))]
+#[path = "../../covenant/onchain_raffle.rs"]
+mod covenant_onchain_raffle;
 
 // DEPLOY-ONLY operator utility (not a proof): locks a hashlock stake, emits its recovery
 // kit, and deliberately leaves it unclaimed so the operator can exercise the /recover

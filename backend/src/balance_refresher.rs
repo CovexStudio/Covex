@@ -41,13 +41,28 @@ const SOMPI_PER_KAS: f64 = 100_000_000.0;
 /// calls rather than a stampede on a box whose tight resource is RAM, not disk.
 const BATCH: i64 = 200;
 
-/// Gap between ticks. With BATCH=200 this walks ~288,000 rows/day, several times the whole
-/// mainnet corpus, so every covenant is re-verified roughly every 8 hours. Tightened from 300s
-/// on 2026-08-12 (owner directive): the explorer now shows only chain-verified funded
+/// Gap between ticks. With BATCH=200 this walks ~288,000 rows/day. The mainnet corpus is
+/// ~320,000 rows (2026-11-23), so one stalest-first cycle takes ~26-27 hours, not the 8 hours this
+/// comment once claimed. That is why fresh deploys get their own short follow-up schedule
+/// (`FOLLOWUP_*` below): a definite zero recorded seconds after deploy, before the funding output
+/// reached the node's UTXO index, would otherwise stand for a whole cycle. Tightened from 300s
+/// on 2026-08-12: the explorer now shows only chain-verified funded
 /// covenants, so how fast a spend is noticed IS the product's freshness, and a 5-minute tick
 /// left newly indexed rows unverified for too long. Still a short burst of local-node calls
 /// per tick, ~3.3 lookups/second averaged, against our own kaspad on the same box.
 const TICK: Duration = Duration::from_secs(60);
+
+/// Follow-up window for fresh deploys, in seconds after the row's `timestamp`. Inside it a row is
+/// re-checked when its balance is zero, or when its last check landed within
+/// `FOLLOWUP_EARLY_CHECK_SECS` of creation, so an early "empty" answer is never final.
+const FOLLOWUP_WINDOW_SECS: i64 = 2 * 60 * 60;
+/// A check this soon after creation is treated as provisional (the funding output may not be
+/// indexed yet).
+const FOLLOWUP_EARLY_CHECK_SECS: i64 = 10 * 60;
+/// Minimum gap between follow-up checks of the same row.
+const FOLLOWUP_MIN_GAP_SECS: i64 = 120;
+/// Cap on follow-up rows per tick, on top of BATCH, so a deploy burst cannot starve the main walk.
+const FOLLOWUP_BATCH: i64 = 50;
 
 /// Total balance across every UTXO at one address, in KAS.
 ///
@@ -124,11 +139,36 @@ async fn refresh_once(
     client: &kaspa_wrpc_client::KaspaRpcClient,
     network: &str,
 ) -> anyhow::Result<(usize, usize)> {
-    let batch = db::stalest_unchecked_covenants(db, network, BATCH).await?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0);
+    // Fresh deploys first: re-check provisional early answers on a short schedule.
+    let mut batch = match db::young_provisional_covenants(
+        db,
+        network,
+        now,
+        FOLLOWUP_WINDOW_SECS,
+        FOLLOWUP_EARLY_CHECK_SECS,
+        FOLLOWUP_MIN_GAP_SECS,
+        FOLLOWUP_BATCH,
+    )
+    .await
+    {
+        Ok(rows) => rows,
+        Err(e) => {
+            warn!("Balance refresher: follow-up query failed, main walk continues: {e}");
+            Vec::new()
+        }
+    };
+    if !batch.is_empty() {
+        debug!("Balance refresher: {} fresh-deploy follow-up rows", batch.len());
+    }
+    for row in db::stalest_unchecked_covenants(db, network, BATCH).await? {
+        if !batch.iter().any(|(t, _)| *t == row.0) {
+            batch.push(row);
+        }
+    }
 
     let mut checked = 0usize;
     let mut funded = 0usize;

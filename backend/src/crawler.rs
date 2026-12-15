@@ -215,6 +215,8 @@ async fn index_block_covenants(
     total_found: u64,
 ) -> usize {
     let daa = block.header.daa_score;
+    // Deployed events follow their own coins; only coins already in the event store match.
+    crate::platform::observe_block(block).await;
     // Toccata DAA floor (honesty GATE 1.5): covenants are consensus-invalid on mainnet before the
     // activation DAA, so a pre-fork mainnet block can only carry coincidental aa20-aa23 bytes, never
     // a real covenant. Reject the whole block by height so even a full/backfill rescan with a
@@ -234,6 +236,10 @@ async fn index_block_covenants(
     // chosen. crawler_creator_addr's kaspatest: rejection stays as the backstop behind this.
     let prefix = kaspa_addresses::Prefix::Mainnet;
     let mut inserted = 0usize;
+    // Event and game instances from the chain itself (genesis payloads and step payloads).
+    if !covenant_indexing_gated(network, mainnet_covenants_enabled()) {
+        crate::chain_discovery::observe_block(db, block).await;
+    }
 
     // Broad scan for *ALL* covenants: check payload + every output script for opcodes.
     // This captures raw covenants (manual deploys, other tools, experiments) in addition

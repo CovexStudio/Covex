@@ -2669,6 +2669,18 @@ fn blake2b256(data: &[u8]) -> [u8; 32] {
     out
 }
 
+#[cfg(all(test, covex_private_sources))]
+mod chess_clock;
+
+#[cfg(all(test, covex_private_sources))]
+mod chess_open;
+
+#[cfg(all(test, covex_private_sources))]
+mod chess_timeout;
+
+#[cfg(all(test, covex_private_sources))]
+mod chess_fee;
+
 #[cfg(test)]
 mod covenant_encode;
 
