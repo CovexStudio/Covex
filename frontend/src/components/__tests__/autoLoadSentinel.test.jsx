@@ -7,7 +7,7 @@ import AutoLoadSentinel, { STALL_PAGES, StalledRow, stallStep } from "../AutoLoa
 
 const SRC = readFileSync(new URL("../AutoLoadSentinel.jsx", import.meta.url), "utf8");
 
-describe("AutoLoadSentinel (owner t60u)", () => {
+describe("AutoLoadSentinel", () => {
   it("observes about 800px ahead and asks again while still near after a page", () => {
     expect(SRC).toContain("const MARGIN = 800;");
     expect(SRC).toContain("rootMargin: `${MARGIN}px 0px`");

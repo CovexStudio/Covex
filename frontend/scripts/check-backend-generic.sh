@@ -32,7 +32,7 @@ for name in os.listdir(src):
     if name in q["generic_modules"]:
         n = len(TERMS.findall(text))
         if n: problems.append(f"generic module src/{name} mentions an event kind {n} times")
-        if re.search(r"koracle", text, re.I): problems.append(f"generic module src/{name} names an outside data service (owner t221u)")
+        if re.search(r"koracle", text, re.I): problems.append(f"generic module src/{name} names an outside data service")
 for r in sorted(routes):
     if ROUTE.search(r) and r not in q["routes"]: problems.append(f"route names an event kind outside the quarantine: {r}")
 for r in q["routes"]:

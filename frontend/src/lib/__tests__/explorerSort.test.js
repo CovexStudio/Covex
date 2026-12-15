@@ -14,7 +14,7 @@ function row(tx, rank, amount, timestamp) {
   };
 }
 
-describe('explorer rank (owner t73u)', () => {
+describe('explorer rank', () => {
   it('orders MAX, then PRO, then BUILDER, then everyone else', () => {
     const rows = [
       row('free', 0, 99, 9),

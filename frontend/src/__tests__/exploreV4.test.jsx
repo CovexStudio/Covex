@@ -33,7 +33,7 @@ describe("Explore first glance", () => {
     expect(ex).toContain("xl:grid-cols-4 explorer-live-sites");
     expect(ex).toContain("covex-hook-title");
   });
-  it("the Kaspa mark eats only fiat, drawn as vectors (owner t38u)", () => {
+  it("the Kaspa mark eats only fiat, drawn as vectors", () => {
     const eater = read("../components/KaspaDagEater.jsx");
     expect(eater).not.toContain("TX_EVERY");
     expect(eater).not.toContain("kaspa-tx-lit");
@@ -84,7 +84,7 @@ describe("Studio Tools are not listed twice", () => {
   });
 });
 
-describe("Explore cards load together and fresh (owner t23u)", () => {
+describe("Explore cards load together and fresh", () => {
   const ex = read("../pages/Explorer.jsx");
   it("waits for every card read, then renders the grid at once", () => {
     expect(ex).toContain("const cardsAnswered = !loading && !!studioCatalog.settled && placementReady && !templatesLoading && !exploreEvents.loading && !creatorEvents.loading;");

@@ -3,7 +3,7 @@ import { heroCounts, ticBelowMinimum } from '../siteKinds.js';
 
 const tic = (amount, placement) => ({ placement, state: { amount } });
 
-describe('hero Live count (owner t34u)', () => {
+describe('hero Live count', () => {
   it('leaves out the tic tac toe coin below the 1 KAS minimum', () => {
     const rows = [tic(20, 'waiting'), tic(100, 'waiting'), tic(100, 'active'), tic(100, 'finished')];
     expect(ticBelowMinimum('tic_match', rows[0])).toBe(true);

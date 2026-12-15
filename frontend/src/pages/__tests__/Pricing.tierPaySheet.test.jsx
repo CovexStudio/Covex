@@ -47,7 +47,7 @@ const sheet = (props = {}) => renderToStaticMarkup(
   React.createElement(TierPaySheet, { tier: BUILDER, validitySpan: '30 days', onCancel: () => {}, onSendWithNote: async () => ({}), ...props })
 );
 
-describe('first screen: who the placement is for, and one main button (owner t192u)', () => {
+describe('first screen: who the placement is for, and one main button', () => {
   const html = sheet({ connectedAddress: ME, covexConnected: true });
 
   it('shows a compact summary of tier, price and duration', () => {
@@ -111,7 +111,7 @@ describe('first screen: who the placement is for, and one main button (owner t19
   });
 });
 
-describe('after approval: live progress (owner t192u)', () => {
+describe('after approval: live progress', () => {
   const progress = (payment, txid = 'ab'.repeat(32)) => renderToStaticMarkup(
     React.createElement(PaymentProgress, { txid, payment, beneficiary: FRIEND, tierName: 'Builder' })
   );
@@ -181,7 +181,7 @@ describe('the other wallet path', () => {
   });
 });
 
-describe('the amount never expires (owner t182u)', () => {
+describe('the amount never expires', () => {
   const how = text(sheet({ connectedAddress: ME, covexConnected: true }));
   it('shows no deadline, no reserved until, no one hour and no restart', () => {
     const all = `${text(pay())} ${text(pay(INTENT, { canSend: true }))} ${how}`;
@@ -203,7 +203,7 @@ describe('the amount never expires (owner t182u)', () => {
   });
 });
 
-describe('the payment note (owner t184u)', () => {
+describe('the payment note', () => {
   it('is covex:tier:v1:<TIER>:<address>, exactly what the backend parses', () => {
     expect(lib.tierPaymentNote('builder', FRIEND.toUpperCase())).toBe(`covex:tier:v1:BUILDER:${FRIEND}`);
     expect(lib.tierPaymentNote('EXPLORER', FRIEND)).toBe('');

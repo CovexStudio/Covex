@@ -65,7 +65,7 @@ describe('the header never claims a count the grid cannot show', () => {
     expect(EXPLORER).not.toMatch(countLine);
   });
 
-  it('shows no Load more control and no server total (owner t60u)', () => {
+  it('shows no Load more control and no server total', () => {
     // An enabled control whose handler cannot succeed was the defect. There is no
     // control now: the sentinel pages on its own and the misleading total is gone.
     expect(EXPLORER).not.toMatch(/Load more \(\$\{listTotal/);

@@ -154,7 +154,7 @@ describe('home hero doors and CTAs', () => {
   });
 });
 
-describe('Explore catalog is read fresh (owner t23u)', () => {
+describe('Explore catalog is read fresh', () => {
   it('keeps no session snapshot or TTL for Studio pages', () => {
     expect(EXPLORER).not.toContain('sessionStorage');
     expect(EXPLORER).not.toContain('STUDIO_CATALOG_TTL_MS');
@@ -175,7 +175,7 @@ describe('Explore chrome', () => {
     expect(EXPLORER).not.toContain('Interactive is above Indexed. Both counts stay as the index returned them.');
   });
 
-  it('has no Open and Spent list filters (owner t277u) and no Indexed tab', () => {
+  it('has no Open and Spent list filters and no Indexed tab', () => {
     expect(EXPLORER).toContain('Indexed: this output is on record here, but its redeem script is not, so Covex cannot spend it.');
     expect(EXPLORER).not.toContain('covex-mint-control'); // the Open and Spent chips are gone
     expect(EXPLORER).not.toContain('border-[#49eacb] bg-[#49eacb] text-black');
@@ -311,12 +311,12 @@ describe('the share card matches the hero', () => {
     expect(manifest).toContain('"protocol": "web+covex"');
     expect(manifest).toContain('focus-existing');
     expect(manifest).not.toContain('#49EACB');
-    expect(indexHtml).toContain('property="og:image" content="%SITE_ORIGIN%/og/v2/main.png"');
-    expect(indexHtml).toContain('name="twitter:image" content="%SITE_ORIGIN%/og/v2/main.png"');
+    expect(indexHtml).toContain('property="og:image" content="%SITE_ORIGIN%/og/v3/main.png"');
+    expect(indexHtml).toContain('name="twitter:image" content="%SITE_ORIGIN%/og/v3/main.png"');
     expect(indexHtml).toContain('name="twitter:card" content="summary_large_image"');
     expect(indexHtml).toContain('property="og:image:width" content="1200"');
     expect(indexHtml).toContain('property="og:image:height" content="630"');
-    expect(indexHtml).toContain('og/v2/main.png');
+    expect(indexHtml).toContain('og/v3/main.png');
     expect(indexHtml).toContain('summary_large_image');
   });
 });
@@ -343,7 +343,7 @@ describe('event lock lines stay in KAS', () => {
   });
 });
 
-describe("hero Kaspa word has no halo (owner t206u)", () => {
+describe("hero Kaspa word has no halo", () => {
   it("is flat mint, with no drop-shadow, text-shadow, or clipped-gradient glow", () => {
     const ds = read("styles/covex-ds.css");
     const start = ds.indexOf("html .instrument-page .covex-first-screen .covex-hook-kaspa {");

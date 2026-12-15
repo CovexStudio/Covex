@@ -51,7 +51,7 @@ export function checkNoStandalone(root = ROOT) {
   const sandbox = (page.match(/const SANDBOX\s*=\s*'([^']*)'/) || [])[1] || '';
   if (!/sandbox=\{SANDBOX\}/.test(page) || !/^allow-scripts\b/.test(sandbox) || /allow-same-origin|allow-top-navigation|allow-popups-to-escape/.test(sandbox)) problems.push('CreatorEventPage.jsx must frame the creator UI in the sandbox (allow-scripts, no same origin, no top navigation)');
   const app = read('src/App.jsx');
-  if (/<StudioPublish start=|ClaimCovenant|ClaimOrPublish/.test(app)) problems.push('App.jsx still mounts a Claim page; claiming lives in Build (owner t238u)');
+  if (/<StudioPublish start=|ClaimCovenant|ClaimOrPublish/.test(app)) problems.push('App.jsx still mounts a Claim page; claiming lives in Build');
   if (!/<Route path="\/claim" element=\{<ClaimToBuild \/>\} \/>/.test(app)) problems.push('App.jsx: /claim must only redirect to Build\'s claim section');
   if (/<NavLink to="\/claim"/.test(app)) problems.push('App.jsx: the nav still has a Claim item');
   if (existsSync(join(root, 'src/pages/ClaimCovenant.jsx'))) problems.push('src/pages/ClaimCovenant.jsx: the Claim page must be gone');

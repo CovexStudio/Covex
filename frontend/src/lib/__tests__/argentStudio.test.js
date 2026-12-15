@@ -71,7 +71,7 @@ describe('argent request and answer', () => {
 });
 
 describe('argent starters and copy', () => {
-  it('ships no starter code (owner t220u)', () => {
+  it('ships no starter code', () => {
     expect(ARGENT_EXAMPLES).toEqual([]);
   });
   it('the fixture sources have an app block and no premade page wording', () => {

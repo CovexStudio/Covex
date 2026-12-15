@@ -7,7 +7,7 @@ import { lockOf } from '../platform/manageHelpers.js';
 const OPENER = 'f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caeb';
 const body = { templates: [fx.template] };
 
-describe('other open coins on /studio/manage (owner t273u, old chess openings)', () => {
+describe('other open coins on /studio/manage', () => {
   it('lists the unspent opening of the wallet that opened it, and nobody else sees it', () => {
     const mine = openedByMe(body, OPENER);
     expect(mine).toHaveLength(1);

@@ -2404,7 +2404,7 @@ export default function Explorer() {
                         </div>
                         <MotionStaggerGrid
                           className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-3"
-                          prefersReduced /* owner t23u: every card at once, no staggered reveal */
+                          prefersReduced /* every card at once, no staggered reveal */
                           items={awaitingEventCovenants}
                           keyFor={(c, i) => c.tx_id || i}
                           renderItem={(c, i) => (
@@ -2422,7 +2422,7 @@ export default function Explorer() {
                         </div>
                         <MotionStaggerGrid
                           className="grid grid-cols-1 items-stretch gap-4 lg:gap-5 md:grid-cols-3"
-                          prefersReduced /* owner t23u: every card at once, no staggered reveal */
+                          prefersReduced /* every card at once, no staggered reveal */
                           items={recoveryEventCovenants}
                           keyFor={(c, i) => c.tx_id || i}
                           renderItem={(c, i) => (

@@ -9,8 +9,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const EXPLORER = readFileSync(join(root, 'Explorer.jsx'), 'utf8');
 const SENTINEL = readFileSync(join(root, '../components/AutoLoadSentinel.jsx'), 'utf8');
 
-describe('Explorer history strip (owner t8u)', () => {
-  it('has no History of spent covenants (owner t277u replaces t8u)', () => {
+describe('Explorer history strip', () => {
+  it('has no History of spent covenants', () => {
     expect(EXPLORER).not.toContain('data-history-section');
     expect(EXPLORER).not.toMatch(/>\s*History\s*</);
     expect(EXPLORER).not.toContain('Settled history');

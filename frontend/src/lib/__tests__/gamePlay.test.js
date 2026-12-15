@@ -14,7 +14,7 @@ const SK1 = Uint8Array.from(Buffer.from('b7e151628aed2a6abf7158809cf4f3c762e7160
 const PK1 = 'dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659';
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
-describe('game play through the wallet (owner t40u)', () => {
+describe('game play through the wallet', () => {
   it('funding inputs on after the engine gate check (owner t22s1)', () => {
     expect(GAME_FUNDING_INPUTS).toBe(true);
     expect(GAME_CREATE_SIGNING).toBe(true);
@@ -91,7 +91,7 @@ describe('game play through the wallet (owner t40u)', () => {
     expect(ticMoveState(full, 8)).toMatchObject({ phase: 2, winner: 3, moves: 9 });
   });
 
-  it('claims inside the script limits: draw keeps the fee, each pays half (owner t25u)', () => {
+  it('claims inside the script limits: draw keeps the fee, each pays half', () => {
     const UNIT = 1000000, FEE_CAP = 5000000;
     const st = { amount: 100, fee_bps: 200, winner: 3, x_pk: PK0, o_pk: PK1 };
     const c = ticClaimOutputs(st);

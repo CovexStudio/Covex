@@ -392,7 +392,7 @@ describe('the logic phase opens the script step', () => {
   });
 });
 
-describe('Build has no built-in locks (CC-55, owner t220u)', () => {
+describe('Build has no built-in locks', () => {
   it('opens no ready made lock, with or without a kind in the link', () => {
     expect(pageHtml).not.toContain('Or fund a built-in lock');
     expect(pressedLockLabel(pageHtml)).toBe('');

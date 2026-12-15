@@ -4,7 +4,7 @@ import { exploreGames, hasLiveCoin, siteGames } from '../ExploreCovenantGames.js
 const coin = (id) => ({ covenant_id: id, current_coin: { tx_id: id, index: 0, unspent: true } });
 const tpl = (kind, extra = {}, inst = {}) => ({ kind, title: kind, fee: null, instances: { waiting: [], active: [], finished: [], ...inst }, ...extra });
 
-describe('Explore listing of built in kinds (owner t36u, decision t64s336)', () => {
+describe('Explore listing of built in kinds', () => {
   const body = { success: true, templates: [
     tpl('tic_match', { listed: false, moved_to: '/studio/c/abc' }, { waiting: [coin('a')] }),
     tpl('connect4', {}, { waiting: [coin('b')] }),

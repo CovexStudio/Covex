@@ -54,7 +54,7 @@ describe('the explorer filter row survives a 320px phone', () => {
     expect(ROW).not.toMatch(/className="flex-1 /);
   });
 
-  it('has no Open and Spent filter chips (owner t277u: spent covenants are not shown)', () => {
+  it('has no Open and Spent filter chips', () => {
     expect(ROW).not.toContain('covex-mint-control explorer-slot-');
     expect(ROW).not.toContain('aria-label="Funding"');
   });

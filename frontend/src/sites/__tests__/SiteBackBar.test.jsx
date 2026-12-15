@@ -9,7 +9,7 @@ const html = () => renderToStaticMarkup(
   </MemoryRouter>,
 );
 
-describe('SiteBackBar (owner t104u)', () => {
+describe('SiteBackBar', () => {
   it('is an icon-only Back to Explore control with a 44px target and no visible text', () => {
     const out = html();
     expect(out).toContain('aria-label="Back to Explore"');

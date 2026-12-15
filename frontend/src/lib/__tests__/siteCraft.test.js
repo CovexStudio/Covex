@@ -23,7 +23,7 @@ describe('no status dots, bullets or bars before labels', () => {
       expect(t, f).not.toMatch(/content:\s*['"][\u2022\u25cf\u00b7]['"]/);
     }
   });
-  it('shows plain feature rows on Pricing and the Build kicker keeps its SilverScript icon (owner t60u)', () => {
+  it('shows plain feature rows on Pricing and the Build kicker keeps its SilverScript icon', () => {
     const pricing = read('pages/Pricing.jsx');
     expect(pricing).toContain('pricing-feature');
     expect(pricing).not.toMatch(/<Check size=\{14\}/);

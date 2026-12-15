@@ -31,7 +31,7 @@ describe('footer groups', () => {
 
 const CSS = readFileSync(fileURLToPath(new URL('../../styles/covex-ds.css', import.meta.url)), 'utf8');
 
-describe('footer has no lines or back-to-top (owner t57u)', () => {
+describe('footer has no lines or back-to-top', () => {
   const APP_FOOT = APP.slice(APP.indexOf('<footer'), APP.indexOf('</footer>'));
   it('drops the divider, the top hairline and the back-to-top button', () => {
     expect(APP_FOOT).not.toContain('border-t');

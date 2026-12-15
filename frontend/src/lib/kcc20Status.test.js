@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -7,6 +7,9 @@ import { humanizeCovenantType } from './covenantType.js';
 import { KCC20_BYTES_ERROR, KCC20_COMPILER_ERROR, kcc20CompareBodies, kcc20CompareReading, kcc20CompileBody, kcc20CompileReading, kcc20Status } from './kcc20Status.js';
 
 const SOURCE = new URL('./fixtures/kcc20/KCC20.sil', import.meta.url);
+const SILVERC = process.env.COVEX_SILVERC || '/usr/local/bin/silverc';
+// This check runs the pinned compiler. Without it on this machine the compiler half is skipped.
+const HAS_SILVERC = existsSync(SILVERC);
 
 function compile(ctor) {
   const dir = mkdtempSync(join(tmpdir(), 'kcc20-'));
@@ -14,7 +17,7 @@ function compile(ctor) {
   const outPath = join(dir, 'out.json');
   writeFileSync(ctorPath, JSON.stringify(ctor));
   try {
-    execFileSync(process.env.COVEX_SILVERC || '/usr/local/bin/silverc', [
+    execFileSync(SILVERC, [
       SOURCE.pathname,
       '--constructor-args',
       ctorPath,
@@ -28,7 +31,7 @@ function compile(ctor) {
 }
 
 describe('KCC-20 reference', () => {
-  it('records the pinned compiler error and does not offer a token button', () => {
+  it.skipIf(!HAS_SILVERC)('records the pinned compiler error and does not offer a token button', () => {
     const zeros = (n) => ({ kind: 'bytes', value: Array(n).fill(0), data: Array(n).fill(0) });
     const int0 = { kind: 'int', value: 0, data: 0 };
     const asInt = compile([zeros(32), int0, zeros(32), int0, int0, zeros(32), zeros(32)]);

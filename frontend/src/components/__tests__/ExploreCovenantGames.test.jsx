@@ -22,7 +22,7 @@ const BODY = {
   ],
 };
 
-describe('covenant games inside the Explore list (owner t37u)', () => {
+describe('covenant games inside the Explore list', () => {
   it('keeps unlisted tables (chess, O-08) off Explore and lists all 7 open kinds', () => {
     expect(listedGames(BODY).map((g) => g.key)).toEqual(['price_event', 'pool_event', 'guess_cent', 'tic_match', 'connect4', 'checkers', 'dead_switch']);
   });
@@ -32,7 +32,7 @@ describe('covenant games inside the Explore list (owner t37u)', () => {
     expect(items.map((x) => [x.game.key, x.row.placement])).toEqual([['tic_match', 'active']]); // guess_cent rows are Legacy only (v8)
   });
 
-  it('a template card is the site card: artwork, name, tagline and one start action (owner t58u)', () => {
+  it('a template card is the site card: artwork, name, tagline and one start action', () => {
     for (const g of listedGames(BODY)) {
       const html = renderToStaticMarkup(<MemoryRouter><GameTemplateCard game={g} /></MemoryRouter>);
       expect(html).toContain('data-template-card="1"');
@@ -43,7 +43,7 @@ describe('covenant games inside the Explore list (owner t37u)', () => {
     }
   });
 
-  it('site kinds have no per instance card on Explore (owner t62u)', () => {
+  it('site kinds have no per instance card on Explore', () => {
     const [w] = gameInstanceItems(listedGames(BODY));
     expect(renderToStaticMarkup(<MemoryRouter><GameInstanceCard game={w.game} row={w.row} onOpen={() => {}} /></MemoryRouter>)).toBe('');
   });

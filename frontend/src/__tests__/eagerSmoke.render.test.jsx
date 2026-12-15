@@ -282,7 +282,7 @@ const COVERAGE = [
   {
     file: 'components/GamePlay.jsx',
     mode: 'import',
-    why: 'tic tac toe play panel and create signing (owner t40u); rendered inside the game sheet only',
+    why: 'tic tac toe play panel and create signing; rendered inside the game sheet only',
     load: () => import('../components/GamePlay.jsx'),
     verify: (m) => expect(m.TicPlayPanel).toBeTypeOf('function'),
   },
@@ -394,7 +394,7 @@ const COVERAGE = [
   {
     file: 'components/AutoLoadSentinel.jsx',
     mode: 'ssr',
-    note: 'Explore infinite scroll sentinel (owner t60u)',
+    note: 'Explore infinite scroll sentinel',
     load: () => import('../components/AutoLoadSentinel.jsx'),
     element: (m) => e(m.default, { hasMore: true, loading: true, onLoad: () => {} }),
     check: (html) => {
@@ -405,7 +405,7 @@ const COVERAGE = [
   {
     file: 'components/RemovedPageGate.jsx',
     mode: 'ssr',
-    note: 'a spent covenant route shows the not found page (owner t273u, t277u); before the server answers the page shows as before',
+    note: 'a spent covenant route shows the not found page; before the server answers the page shows as before',
     load: () => import('../components/RemovedPageGate.jsx'),
     element: (m) => e(P.router.MemoryRouter, { initialEntries: ['/covenant/' + 'ab'.repeat(32)] },
       e(P.router.Routes, {}, e(P.router.Route, { path: '/covenant/:id', element: e(m.default, { params: ['id'] }, e('p', {}, 'live page')) }))),
@@ -416,7 +416,7 @@ const COVERAGE = [
   {
     file: 'components/CoinNote.jsx',
     mode: 'ssr',
-    note: 'note on a coin that is not a Studio publish and still holds KAS (owner t273u); renders nothing without a server note',
+    note: 'note on a coin that is not a Studio publish and still holds KAS; renders nothing without a server note',
     load: () => import('../components/CoinNote.jsx'),
     element: (m) => e(m.default, { ids: ['ab'.repeat(32)] }),
     check: (html) => {
@@ -553,7 +553,7 @@ const COVERAGE = [
   {
     file: 'components/TierPaySheet.jsx',
     mode: 'ssr',
-    note: 'eager module, rendered through the real providers (gb3tierpay, owner t176u)',
+    note: 'eager module, rendered through the real providers',
     load: () => import('../components/TierPaySheet.jsx'),
     element: (m) => wrapAll(e(m.default, { tier: { id: 'BUILDER', name: 'Builder', price: 50 }, validitySpan: '30 days', onCancel: () => {} })),
     check: (html) => expect(html).toContain('Placement for'),
@@ -625,7 +625,7 @@ const COVERAGE = [
   {
     file: 'components/ExploreCardFacts.jsx',
     mode: 'ssr',
-    note: 'eager module, ExploreCardBadges is a no-op (owner t63u: Covex adds no card badges)',
+    note: 'eager module, ExploreCardBadges is a no-op',
     load: () => import('../components/ExploreCardFacts.jsx'),
     element: (m) => wrapAll(e('div', {}, e(m.ExploreCardBadges, { tier: 'MAX', sompi: 250000000 }))),
     check: (html) => { expect(html).not.toContain('Max'); expect(html).not.toContain('2.5 KAS'); expect(html).not.toContain('cx-xbadge'); },
@@ -775,7 +775,7 @@ const COVERAGE = [
   {
     file: 'sites/CreatorEventCard.jsx',
     mode: 'ssr',
-    note: 'an event deployed from Studio, one card in the one Explore grid (owner t231u)',
+    note: 'an event deployed from Studio, one card in the one Explore grid',
     load: () => import('../sites/CreatorEventCard.jsx'),
     element: (m) => wrapAll(e(m.default, { row: { kind: 'creator_event', project: { id: 'ab'.repeat(32), record: { name: 'Board', summary: 'Two players' } }, counts: { open: 1, live: 0, done: 0 }, sompi: 100000000 } })),
     check: (html) => { expect(html).toContain('cs-xcard'); expect(html).toContain(`/studio/c/${'ab'.repeat(32)}`); expect(html).not.toContain('kaspa:'); },

@@ -10,7 +10,7 @@ import { TicPlayPanel, CreateSign } from '../GamePlay.jsx';
 
 const row = (state) => ({ covenant_id: 'ab'.repeat(32), redeem_hex: '00', current_coin: { tx_id: 'cd'.repeat(32), index: 0, value_sompi: 200000000 }, state: { amount: 100, fee_bps: 200, join_deadline: 5000, play_deadline: 9000, turn: 1, moves: 0, winner: 0, c0: 0, c1: 0, c2: 0, c3: 0, c4: 0, c5: 0, c6: 0, c7: 0, c8: 0, x_pk: PK0, o_pk: '00'.repeat(32), ...state } });
 
-describe('play a tic tac toe coin with the wallet (owner t40u)', () => {
+describe('play a tic tac toe coin with the wallet', () => {
   it('shows the board from chain state with 9 labelled 44px squares', () => {
     const html = renderToStaticMarkup(<TicPlayPanel row={row({ phase: 1, o_pk: PK1, turn: 2, moves: 1, c4: 1 })} daa={1000} />);
     expect((html.match(/role="gridcell"/g) || []).length).toBe(9);

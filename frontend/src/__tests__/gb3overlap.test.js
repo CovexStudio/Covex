@@ -13,7 +13,6 @@ const DASH = /[\u2013\u2014]/;
 
 describe('terminal header never overlaps', () => {
   it('the row wraps and every part can shrink, with the label above the select when short', () => {
-    expect(buildCss).toContain('gb3overlap');
     expect(buildCss).toMatch(/\.term-starter \{[^}]*flex-wrap: wrap[^}]*min-width: 0/);
     expect(buildCss).toMatch(/\.term-starter-select \{[^}]*min-width: 0[^}]*text-overflow: ellipsis/);
     expect(buildCss).toMatch(/\.silver-lane-btn\.silver-lane-btn \{[^}]*height: auto !important/);

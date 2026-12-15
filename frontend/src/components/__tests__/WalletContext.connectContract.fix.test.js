@@ -65,7 +65,7 @@ describe('fix 1: connectWallet result contract (no rethrow)', () => {
     expect(btnSrc).toContain('res?.success');
   });
 
-  it('WalletButton never waits on the wallet to close the menu (owner t32u)', () => {
+  it('WalletButton never waits on the wallet to close the menu', () => {
     const handler = section(btnSrc, 'const handleDisconnect = (e) => {', 'const copyAddr = () => {');
     // The hosted window is only summoned on a desktop pointer, and its result never blocks.
     expect(handler).toContain('(hover: hover) and (pointer: fine)');
@@ -111,7 +111,7 @@ describe('fix 2: accountsChanged subscription lifecycle', () => {
     expect(disconnectSrc).toContain('accountsUnsubRef');
   });
 
-  it('clears the site session at once and only asks the wallet to revoke in the background (owner t32u)', () => {
+  it('clears the site session at once and only asks the wallet to revoke in the background', () => {
     expect(disconnectSrc).not.toContain('await disconnectProvider(');
     expect(disconnectSrc).not.toContain('return { success: false');
     expect(disconnectSrc).toContain('revokeWithin(activeProvider, 4000, { needsAck: needsCovexRevokeAck })');

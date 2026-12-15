@@ -9,7 +9,6 @@ const SRC = (p) => readFileSync(resolve(__dirname, '..', p), 'utf8');
 describe('mobile audit fixes', () => {
   it('mobileFit.css keeps hero facts on one row and route paths, hints and opcode names whole', () => {
     const css = SRC('styles/mobileFit.css');
-    expect(css).toMatch(/CC-AUDIT-MOBILE/);
     expect(css).toMatch(/\.cs-hero-facts \{ gap: 10px 14px; \}/);
     expect(css).toMatch(/\.cs-hero-facts dt \{ letter-spacing: 0\.06em; \}/);
     expect(css).toMatch(/\.api-route \{ white-space: normal;/);

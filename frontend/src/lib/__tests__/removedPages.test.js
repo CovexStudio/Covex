@@ -15,7 +15,7 @@ const body = {
   notes: [{ id: '725ffa30', note: 'This lock still holds 1 KAS.' }],
 };
 
-describe('removed pages (owner t273u, t277u)', () => {
+describe('removed pages', () => {
   it('reads every id of every removed row, with or without an output index', () => {
     const s = parseRemovedPages(body);
     expect(isRemovedPage(s, [SPENT_PUCK + ':0'])).toBe(true);

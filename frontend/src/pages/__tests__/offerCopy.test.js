@@ -7,7 +7,7 @@ const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)),
 const NO_ACCOUNT = 'There is no account.';
 
 describe('visitor copy matches what Covex can offer', () => {
-  it('About, Readme and the whitepaper state the one publish path and who decides (owner t315u)', () => {
+  it('About, Readme and the whitepaper state the one publish path and who decides', () => {
     for (const rel of ['../About.jsx', '../Readme.jsx', '../Whitepaper.jsx']) {
       const src = read(rel);
       expect(src, rel).not.toContain('\u2014');

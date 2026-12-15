@@ -15,7 +15,7 @@ const at = (path) => renderToStaticMarkup(
   </MemoryRouter>,
 );
 
-describe('Studio games picker is removed (owner t80u)', () => {
+describe('Studio games picker is removed', () => {
   it('the list page redirects to Studio and does not render a Start a game picker', () => {
     const html = at('/studio/games');
     expect(html).not.toContain('Start a game');

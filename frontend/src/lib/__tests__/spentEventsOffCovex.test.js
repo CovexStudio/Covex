@@ -6,7 +6,7 @@ import { eventHoldsKas } from '../platform/creatorEvents.js';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
-describe('spent events are off Covex (owner t277u)', () => {
+describe('spent events are off Covex', () => {
   it('lists a Studio event only when a coin of it is unspent, and keeps it when the read failed', () => {
     expect(eventHoldsKas([{ unspent: false }, { unspent: false }])).toBe(false);
     expect(eventHoldsKas([])).toBe(true);

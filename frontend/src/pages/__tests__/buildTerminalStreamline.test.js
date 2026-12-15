@@ -32,7 +32,7 @@ describe('Argent has no (Test) tag and one plain warning', () => {
     expect(ARGENT_WARNING_TEXT.length).toBeLessThan(260);
     expect(argent).toContain('data-testid="argent-test-warning"');
   });
-  it('ships no starter code (CC-55, owner t220u)', () => {
+  it('ships no starter code', () => {
     expect(ARGENT_EXAMPLES).toEqual([]);
   });
 });

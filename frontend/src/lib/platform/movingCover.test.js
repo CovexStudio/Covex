@@ -4,7 +4,7 @@ import { computeCoverValue, coverValuesProblem, customCoverValues, parseCoverVal
 
 const good = `<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1200 630"><defs><linearGradient id="g"><stop offset="0" stop-color="#49eacb"/></linearGradient></defs><style><![CDATA[.a{fill:url(#g);animation:p 2s infinite}@keyframes p{50%{opacity:.4}}]]></style><rect class="a" width="1200" height="630"/><circle r="5"><animate attributeName="r" values="5;9;5" dur="2s" repeatCount="indefinite"/></circle><use href="#g"/><!-- a <note> --><text x="20" y="40">{{pot}} in {{open}} open</text></svg>`;
 
-describe('moving card image (owner t36u)', () => {
+describe('moving card image', () => {
   it('passes a self contained animated SVG and reads its viewBox', () => {
     expect(svgCoverProblem(good)).toBe('');
     expect(svgViewBox(good)).toEqual({ width: 1200, height: 630 });

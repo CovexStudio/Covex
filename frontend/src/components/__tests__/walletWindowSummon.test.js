@@ -58,7 +58,7 @@ function codeOnly(body) {
 
 const SURFACES = [
   {
-    name: 'Pricing: paying for a tier (one tap Covex Wallet, owner t192u)',
+    name: 'Pricing: paying for a tier',
     file: '../../lib/tierPayFlow.js',
     declaration: 'export async function payWithCovexWallet(',
     end: '\n  let payer = covexAddress;',

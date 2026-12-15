@@ -140,7 +140,7 @@ describe('R4-G9 record card fits a phone', () => {
   });
 });
 
-describe("owner t71u: the owner test wallet is an ordinary user", () => {
+describe("the owner test wallet is an ordinary user", () => {
   const OWNER_TEST_WALLET = "kaspa:qrmft2yka0q9h2ajvf3u9q4mhrtjds89gx86wu5c6uyhwv29uh9wkx3aekhwm";
   it("is in no house list and no no-premade denylist", () => {
     expect(JSON.stringify(deny)).not.toContain(OWNER_TEST_WALLET);

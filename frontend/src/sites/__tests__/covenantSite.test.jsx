@@ -26,7 +26,7 @@ describe('site kinds and routes', () => {
     expect(siteKindOf('chess')).toBe('');
     expect(sitePath('connect4', 'ab')).toBe('/studio/c/connect4/ab');
   });
-  it('a game never picks a fee: the only choice is the event fee (owner t77u)', () => {
+  it('a game never picks a fee: the only choice is the event fee', () => {
     for (const k of SITE_KIND_KEYS) {
       expect(feeChoices(k)).toEqual([200]);
       expect(feeRangeText(k)).toBe('2%');

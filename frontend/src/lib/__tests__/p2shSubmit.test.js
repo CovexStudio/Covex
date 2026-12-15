@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { withSignerXonly, readSubmitResponse } from '../p2shSubmit.js';
 
 const X = 'AB'.repeat(32);
-describe('submit-signed helpers (owner t273u, lock coin spend 422)', () => {
+describe('submit-signed helpers', () => {
   it('names the signer on the wallet signature shape {index, signature_hex}', () => {
     const out = withSignerXonly([{ index: 0, signature_hex: '11'.repeat(64) }], `0x${X}`);
     expect(out).toEqual([{ index: 0, signature_hex: '11'.repeat(64), signer_xonly: 'ab'.repeat(32) }]);

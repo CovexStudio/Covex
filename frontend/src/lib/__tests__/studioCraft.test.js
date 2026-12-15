@@ -14,7 +14,7 @@ const DASH = /[\u2013\u2014]/;
 const KEY = '79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798';
 
 describe('starter examples', () => {
-  it('Build ships no starter code (owner t220u)', () => {
+  it('Build ships no starter code', () => {
     expect(STUDIO_EXAMPLES).toEqual([]);
   });
   it('the value helpers work on real sources, none called a template', () => {
