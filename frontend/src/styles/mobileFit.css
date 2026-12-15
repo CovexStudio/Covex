@@ -32,7 +32,7 @@ main,
 .cs-site :is(p, h1, h2, h3, h4, li, dd, dt, label, .cs-panel-lede, .cs-fine, .cg-fine, .cg-note-title, .cs-note-title, .cs-label, .cs-empty),
 .rf-site :is(p, h1, h2, h3, li, .rf-sub),
 .sg-page :is(p, h1, h2, h3, li, .cg-fine, .cg-sheet-lede),
-#root :is(.lede,.h-display,.h-page) {
+#root :is(.lede, .h-display, .h-page) {
   overflow-wrap: anywhere;
   max-width: 100%;
 }

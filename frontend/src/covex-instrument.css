@@ -982,8 +982,8 @@ html.dark .instrument-page .build-page .build-workspace[data-build-stage="fund"]
   min-width: 0;
 }
 .covex-field-grid > * { min-width: 0; }
-#build-editor.editor-notes,
-#build-editor.editor-values { min-width: 0; overflow-wrap: anywhere; }
+#build-editor .editor-notes,
+#build-editor .editor-values { min-width: 0; overflow-wrap: anywhere; }
 main label,
 main legend,
 main dt { overflow-wrap: anywhere; min-width: 0; }

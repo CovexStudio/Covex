@@ -88,7 +88,7 @@
 .sp-fold > summary:hover .sp-fold-title { color: #49eacb; }
 .sp-fold-body { padding: 0 0 18px; display: grid; gap: 8px; min-width: 0; }
 #sp-mine { margin-top: 14px; border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 18px; padding: 0 22px; }
-#sp-mine.sp-fold-body { padding-bottom: 18px; }
+#sp-mine .sp-fold-body { padding-bottom: 18px; }
 
 .sp-cover-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px; }
 .sp-cover-frame { position: relative; display: block; width: 320px; max-width: 100%; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.1); background: #0a0d11; }

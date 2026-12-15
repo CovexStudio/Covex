@@ -63,12 +63,12 @@ html .wallet-connect-back.cx-icon-back.wallet-connect-close:focus-visible { outl
 .wallet-menu-switch:disabled { opacity: 0.5; cursor: not-allowed; }
 .wallet-menu-switch:focus-visible,
 .wallet-menu-disconnect:focus-visible,
-#wallet-account-popover.wallet-menu-links a:focus-visible,
-#wallet-account-popover.cvx-id-copy:focus-visible { outline: 2px solid #49eacb; outline-offset: 2px; box-shadow: none; }
+#wallet-account-popover .wallet-menu-links a:focus-visible,
+#wallet-account-popover .cvx-id-copy:focus-visible { outline: 2px solid #49eacb; outline-offset: 2px; box-shadow: none; }
 @media (max-width: 767px) {
   .wallet-menu-switch { min-height: 48px; margin-top: 12px; border-radius: 14px; }
 }
-#wallet-account-popover.cvx-id-copy {
+#wallet-account-popover .cvx-id-copy {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -86,5 +86,5 @@ html .wallet-connect-back.cx-icon-back.wallet-connect-close:focus-visible { outl
   text-transform: none;
   cursor: pointer;
 }
-#wallet-account-popover.cvx-id-copy:hover { background: rgba(73, 234, 203, 0.08); border-color: rgba(73, 234, 203, 0.5); }
-#wallet-account-popover.wallet-menu-address { display: flex; align-items: center; gap: 8px; }
+#wallet-account-popover .cvx-id-copy:hover { background: rgba(73, 234, 203, 0.08); border-color: rgba(73, 234, 203, 0.5); }
+#wallet-account-popover .wallet-menu-address { display: flex; align-items: center; gap: 8px; }
