@@ -142,13 +142,35 @@ html.dark .instrument-page .build-page [data-testid="witness-plan"] .rounded-2xl
 html body .cl-find {
   position: relative;
   z-index: 1;
-  background: #0c1016;
-  border-radius: 18px;
+  background: #10141c;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 16px;
   padding: 12px 14px 14px;
+  box-sizing: border-box;
+}
+/* Instrument pages square every section nested in a section, then paint every
+   Build section #0c0e14. The finder is that nested section, so the plate above
+   never reached the screen. This selector wins, and it uses the same radius,
+   fill, and edge as the fold cards. */
+html.dark body .instrument-page:not(.learn-page) section.cl-find {
+  background-color: #10141c !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  border-radius: 16px !important;
+  padding: 12px 14px 14px !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-sizing: border-box !important;
 }
 html body .cl-hero-field {
-  background-color: #10161c !important;
+  background-color: #0c1016 !important;
   background-image: none !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
+  border-radius: 999px !important;
+  overflow: hidden;
+}
+html body .cl-find .cl-hero-go {
+  border-radius: 999px !important;
 }
