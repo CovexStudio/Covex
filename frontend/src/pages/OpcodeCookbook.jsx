@@ -312,6 +312,7 @@ function Stat({ value, label, tone = '' }) {
 }
 
 const PAGE_LINKS = [
+  ['#coin-bytes', 'What the coin stores'],
   ['#opcodes', 'Opcode index'],
   ['#compiling-locks', 'Ten compiling locks'],
   ['#closed-compiler', 'Closed on this compiler'],
@@ -579,6 +580,19 @@ export default function OpcodeCookbook() {
     <div className="lx-page opx-root relative pb-24">
       <div className="lx-wrap">
         <OpcodeHero rows={rows} />
+        <section id="coin-bytes" className="lx-block" aria-labelledby="coin-bytes-title">
+          <div className="lx-section-head">
+            <p className="lx-kicker">The coin</p>
+            <h2 id="coin-bytes-title" className="lx-h2">What the coin stores</h2>
+            <p className="lx-section-lede">The output commits to the redeem script. It does not contain the script.</p>
+          </div>
+          <div className="lx-card">
+            <p className="lx-body"><b>Locking script, 35 bytes.</b> aa, then 20, then the 32 byte blake2b of the redeem script, then 87. aa hashes the value on top of the stack. 20 pushes those 32 bytes. 87 checks the two values are equal. Spending reveals the redeem script, and that script has to hash to the commitment already in the output.</p>
+            <p className="lx-body"><b>Signature, 66 bytes.</b> 41, the 64 byte Schnorr signature, and 01. 41 pushes the next 65 bytes. Those 65 bytes are the signature followed by 01, which is SIG_HASH_ALL. The sighash covers the locking script, the 35 byte wrapper, not the redeem script. The wallet rebuilds that digest from the transaction. The page does not hand the wallet a digest to sign.</p>
+            <p className="lx-body"><b>Lock checks.</b> OpCheckLockTimeVerify (b0) and OpCheckSequenceVerify (b1) pop the value they check. OpDrop after either one drops the signature, and the spend fails. The locks on this page do not put a drop there.</p>
+            <p className="lx-body"><b>Size.</b> The consensus element limit since Toccata is 1,000,000. boundedRefund.js and cushionMarket.js still refuse a redeem longer than 520 bytes. That limit is local to those two files.</p>
+          </div>
+        </section>
         <CompilingOpcodeDirectory rows={rows} />
 
         <section id="compiling-locks" className="lx-block" aria-labelledby="compiling-locks-title">

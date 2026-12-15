@@ -100,7 +100,7 @@ export default function Readme() {
               ))}
             </ol>
             <p className={P}>
-              Covex gives the event its address. You never pick a location, and there is no standalone page. Every opcode the compiler knows is on <Link to="/opcodes" className={A}>Opcodes</Link>.
+              Covex gives the event its address. You never pick a location, and there is no standalone page. The coin stores 35 bytes: aa, the 32 byte blake2b of the redeem script, and 87. The wallet signature that spends the coin is 66 bytes. Publishing the page is a different signature and does not spend the coin. Every opcode the compiler knows is on <Link to="/opcodes" className={A}>Opcodes</Link>.
             </p>
           </section>
 
