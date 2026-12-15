@@ -9,9 +9,9 @@
 
 <p align="center">
   <a href="https://covex.studio">covex.studio</a>
-  ·
+  
   <a href="https://wallet.covex.studio">Wallet</a>
-  ·
+  
   <a href="https://github.com/CovexStudio/covex-recovery">Recovery</a>
 </p>
 
