@@ -28,6 +28,27 @@ Four programs do this, and none of them holds the key. The browser edits. The AP
 
 Kaspa is proof of work, ten blocks a second since 5 May 2025, and covenant script has been valid since Toccata on 30 June 2026. The papers are on [What is Kaspa](https://covex.studio/kaspa).
 
+## How the pieces fit
+
+```mermaid
+flowchart LR
+  subgraph B["Your browser"]
+    S["covex.studio<br/>Build, Studio, Explore, event pages<br/>frontend/"]
+    W["Covex Wallet<br/>wallet.covex.studio or the extension<br/>Covex-Wallet"]
+    R["Saved recovery HTML<br/>covex-recovery"]
+  end
+  A["Covex API<br/>api.covex.studio and covex.studio/api<br/>compile, store events, index<br/>backend/"]
+  N["Kaspa node<br/>runs the redeem script"]
+  S -->|"compile, prepare, publish"| A
+  A -->|"redeem script, unsigned transaction"| S
+  S <-->|"covexHosted v1 or covex.page.*"| W
+  S -->|"signed transaction"| A
+  A -->|"submit and index over wRPC"| N
+  R -->|"signed spend, sent by you"| N
+```
+
+The site never sees the seed. The API never holds a key. The wallet signs a transaction it rebuilt itself. The node is the only judge of a spend. The recovery file is the same signing path without the site or the API.
+
 <p align="center">
   <picture>
     <source media="(max-width: 720px)" srcset="assets/readme/opcodes-narrow.png">
@@ -197,6 +218,49 @@ Studio stores the page: the text, the sections, and, once the coin exists, its a
 
 The spend is a later signature, over the transaction that moves the coin. The page can describe the transaction. The wallet rebuilds it. The 16 fields of that hash are in [Covex-Wallet](https://github.com/CovexStudio/Covex-Wallet#what-gets-signed).
 
+```mermaid
+sequenceDiagram
+  autonumber
+  actor C as Creator
+  participant S as covex.studio
+  participant A as Covex API
+  participant W as Covex Wallet
+  participant K as Kaspa node
+  C->>S: Write SilverScript in Build
+  S->>A: POST /compile on the pinned silverc
+  A-->>S: Redeem script, ABI, diagnostics
+  C->>S: Run each entry on the test bench
+  S->>A: POST /covenant/p2sh/prepare-deploy
+  A-->>S: Unsigned funding transaction
+  S->>W: Ask for a signature
+  W->>W: Rebuild the transaction, show it, person approves
+  W-->>S: Signed transaction
+  S->>A: POST /covenant/p2sh/submit-deploy
+  A->>K: Hand the signed transaction to the node
+  C->>S: Build the interface, pages, cover and card in Studio
+  S->>A: POST /platform/digest, then GET /platform/challenge
+  A-->>S: Digest and a one time challenge
+  S->>W: signMessage over the challenge
+  W-->>S: Signature. No coin moves.
+  S->>A: POST /platform/projects with the signed record
+  S->>A: Upload the interface files, cover and card code
+  A-->>S: Event at /studio/c/ and its covenant id
+```
+
+A covenant made elsewhere enters at the claim section of Build (`/sandbox#claim`) and continues in Studio from the same state as one compiled and funded there. Studio is the workspace at `/studio/w/<covenant id>` (`frontend/src/pages/studio-ide/`). The publish client is `deployEvent` and `publishProject` in `frontend/src/lib/platform/api.js`. The signed record declares the interface entry and the size and sha256 of each file, and the files are uploaded after the record is accepted.
+
+Covex assigns the address of the event. The event is listed on Explore by tier and by the KAS its covenant holds, and only while the covenant holds KAS. A creator does not choose where the event appears.
+
+### Details on every event page
+
+Every event page carries the same Details panel, written by Covex from the event record and the chain, in `frontend/src/components/details/EventDetails.jsx`. It shows each contract's SilverScript source with copy and download, the constructor values, the script hash, code hash, address, source sha256 and compiler sha256, how the result is settled, the steps anyone can run, the signed data the event trusts, the creator fee vault, and the root coins.
+
+Two checks run in the visitor's browser. **Compile it again now** sends the shown source and constructor values to the pinned compiler and compares the resulting lock with `aa 20 <script hash> 87` from the record. Each root coin is read from the public Kaspa API and its output script is compared with the lock the event expects.
+
+### Placement tiers
+
+A paid tier is paid in KAS and lasts for a validity period, then lapses. `GET /api/paid-status?address=<address>` reports `validity_secs`. The live service answers 2,592,000 seconds, which is 30 days. `GET /api/tiers` lists the tiers and their prices. On 15 December 2026 it listed Explorer at 0 KAS, Builder at 50 KAS, PRO at 100 KAS and MAX at 250 KAS. A tier payment may come from any Kaspa wallet. Building, signing and spending a covenant go through Covex Wallet.
+
 ### Ask the wallet
 
 Hosted signing uses `postMessage`. The marker is `covexHosted`, version 1, in `frontend/src/wallet/hosted/protocol.js`.
@@ -238,9 +302,24 @@ The indexer records what a node already accepted. It does not accept the spend.
 | Hosted messages | `frontend/src/wallet/hosted/protocol.js` |
 | Extension messages | `frontend/src/wallet/ext/messages.js` |
 | Vault | `frontend/src/wallet/core/keyring.js` |
+| Studio workspace | `frontend/src/pages/studio-ide/` |
+| Publish client | `frontend/src/lib/platform/api.js` |
+| Details panel | `frontend/src/components/details/EventDetails.jsx` |
 | A check you start by hand, against a node you run | `covenant/` |
 
 ## Three repositories
+
+```mermaid
+flowchart TB
+  C["CovexStudio/Covex<br/>site, Studio, API, wallet source, recovery builder"]
+  W["CovexStudio/Covex-Wallet<br/>the wallet slice, same paths"]
+  R["CovexStudio/covex-recovery<br/>the built recovery file"]
+  C -->|"wallet/ and frontend/src/wallet/"| W
+  C -->|"frontend/tools/cold-recovery/ builds"| R
+  C -.->|"public source of"| S1["covex.studio"]
+  W -.->|"public source of"| S2["wallet.covex.studio"]
+  R -.->|"GitHub Pages"| S3["covexstudio.github.io/covex-recovery"]
+```
 
 | Repository | What it is | Open it |
 |---|---|---|
@@ -255,8 +334,8 @@ This repository is the product. The wallet and the recovery file are also publis
 | Path | What lives there |
 |---|---|
 | `frontend/` | The site. React, Vite, Build, Studio, Explore, and the wallet library at `frontend/src/wallet`. |
-| `backend/` | The Rust indexer and API. Compile, catalog, covenant records, Postgres. No signing key. |
-| `wallet/` | Hosted wallet (`web/`) and browser extension (`extension/`). |
+| `backend/` | The Rust indexer and API. Compile, catalog, covenant records, Postgres. No signing key. The running API is a later build of this service. Studio publishing (`/platform/` routes) and `/covenant/broadcast`, which the site calls, are served by that build and are not in this directory yet. |
+| `wallet/` | Hosted wallet (`web/`) and browser extension (`extension/`). The same files as `wallet/` in [Covex-Wallet](https://github.com/CovexStudio/Covex-Wallet). |
 | `covenant/` | Checks used when standing a covenant up on a node you run. |
 | `conformance/` | Checks that a build still matches what the site claims. |
 | `docs/` | Handbook, restore steps, operator runbook, developer guide. |
@@ -269,7 +348,7 @@ Each of those directories has its own `README.md`.
 
 The long runbook is [docs/HANDBOOK.md](docs/HANDBOOK.md). Rebuilding a machine from this tree is [docs/RESTORE-FROM-GITHUB.md](docs/RESTORE-FROM-GITHUB.md).
 
-## Run the site locally
+## Run it locally
 
 ```bash
 git clone https://github.com/CovexStudio/Covex.git
@@ -277,18 +356,32 @@ cd Covex/frontend
 npm ci
 npm test
 npm run build
+npm run build:webwallet
+npm run build:extension
 ```
+
+```mermaid
+flowchart LR
+  ci["npm ci"] --> pre["prebuild<br/>release, atlas data, sandbox check,<br/>cold recovery builder"]
+  pre --> spec["gen-covenant-spec"] --> vite["vite build<br/>frontend/dist/"]
+  ci --> ww["build:webwallet<br/>wallet/web/dist/"]
+  ci --> ext["build:extension<br/>wallet/extension/dist/"]
+  pre --> cold["frontend/public/tools/cold-recovery/<br/>covex-cold-recovery.html"]
+  cold --> chk["check:cold-tool<br/>check:cold-tool-satisfier<br/>check:cold-tool-wasm-glue"]
+```
+
+`npm run build` runs `prebuild` first. That step builds the cold recovery file into `frontend/public/tools/cold-recovery/`. Built from this tree it is byte for byte the published file, sha256 `d95fbbfcf47ab0973dc6dfffbf48d690bd6c14cac286e93ec051223092bf6ceb`, which you can also download from [covex-recovery](https://github.com/CovexStudio/covex-recovery). The file is gitignored here. Three checks read the built file: `npm run check:cold-tool`, `npm run check:cold-tool-satisfier` and `npm run check:cold-tool-wasm-glue`.
+
+The KCC-20 compiler test runs only where the pinned compiler is present at `/usr/local/bin/silverc` or at `COVEX_SILVERC`. Without it that one test is skipped.
 
 The backend is Rust. From `backend/`:
 
 ```bash
-cargo build
-cargo test
+cargo build --locked
+cargo test --locked
 ```
 
-Copy `.env.example` to `.env` and point `KASPA_WRPC_URL` at a mainnet node you run. The example file has names, not production passwords. The service refuses any network value other than mainnet.
-
-The cold-recovery HTML is produced by `frontend` `prebuild` and is gitignored in this repository. The copy you can download without building is [covex-recovery](https://github.com/CovexStudio/covex-recovery).
+Database tests need `DATABASE_URL` pointing at a Postgres you run. Compiler tests need `silverc`. Copy `.env.example` to `.env` and point `KASPA_WRPC_URL` at a mainnet node you run. The example file has names, not production passwords. The service refuses any network value other than mainnet.
 
 ## License
 

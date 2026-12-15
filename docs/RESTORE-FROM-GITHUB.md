@@ -1,60 +1,54 @@
-# Restore covex.studio from GitHub main
+# Rebuild covex.studio from GitHub
 
-This commit is the visitor product: frontend, hosted wallet source, nginx, and
-install scripts. If the box is gone, clone this repo and rebuild. Secrets are
-not in git (`/etc/covex/backend.env`, wallet keys, TLS). Postgres dumps are
-off-site backups, not this tree.
+This tree is the public source of the site, the hosted wallet, the nginx samples and the install scripts. Secrets are not in git: the backend environment file, wallet keys and TLS stay on the host. Postgres dumps are off-site backups, not part of this tree.
 
-## What this tree rebuilds
+```mermaid
+flowchart LR
+  G["git clone Covex"] --> F["frontend/<br/>npm ci, npm run build"]
+  G --> WW["npm run build:webwallet<br/>wallet/web/dist/"]
+  G --> BE["backend/<br/>cargo build --release"]
+  F --> IF["deploy/install-frontend.sh"]
+  WW --> PW["deploy/publish-wallet.sh"]
+  BE --> IB["deploy/install-binary.sh"]
+  IF --> S["covex.studio"]
+  PW --> W["wallet.covex.studio"]
+  IB --> A["api.covex.studio"]
+```
 
-- `frontend/` → covex.studio (Vite SPA)
-- `wallet/web/` → wallet.covex.studio
-- `deploy/nginx-covex-site.conf`, `nginx-covex-wallet.conf`, `nginx-covex-api.conf`
-- `deploy/install-frontend.sh`, `deploy/publish-wallet.sh`, `deploy/install-binary.sh`
-- `backend/` → API binary (live production was still the d094fee8 binary;
-  this tree also carries overlay backend sources)
+## Before you start
 
-## Frontend + wallet (the site you see)
+- The running site is built from the operator tree on the host, not from GitHub alone. Do not publish a GitHub-only build over the running site.
+- The running API is a later build of `backend/`. Studio publishing (`/platform/` routes) and `/covenant/broadcast` are not in this tree yet. Do not install a binary built from this tree over the running API.
+- The wallet has its own origin. `covex.studio/_wallet` answers 404 on purpose (`deploy/nginx-covex-site.conf`), so a vault is never created on the site origin.
 
-Node **20.20.0**. Do not run `npm run build` if you need to skip prebuild
-atlas/cold-tool gates; production overlay builds with Vite directly.
+## Frontend and wallet
 
 ```bash
 git clone https://github.com/CovexStudio/Covex.git
 cd Covex/frontend
-nvm use 20.20.0
 npm ci
-COVEX_COMMIT_SHA=<this-commit-or-live-backend-sha> npx vite build
-# wallet
-cd ../wallet/web && node build.mjs
-# copy wallet/web/dist into frontend/dist/_wallet
-# compact frontend/dist/build-info.json to {"commit":"...","protocol_version":1,...}
-# restore live sw.js + tools/cold-recovery or rebuild the cold tool
-tar -C frontend/dist -czf /tmp/covex-frontend.tar.gz .
-sudo bash deploy/install-frontend.sh /tmp/covex-frontend.tar.gz <sha256> <commit>
+npm run build
+npm run build:webwallet
 ```
 
-`deploy/publish-wallet.sh` must sit next to `install-frontend.sh`.
-Site and wallet `build-info.json` must share `commit` and `protocol_version` 1.
-Wallet `shell_hash` is 12 hex.
+The site is `frontend/dist/`. The hosted wallet is `wallet/web/dist/`. `npm run build` also writes the cold recovery file into `frontend/public/tools/cold-recovery/`. Compare its sha256 with `SHA256SUMS` in [covex-recovery](https://github.com/CovexStudio/covex-recovery) before you serve it.
+
+`deploy/install-frontend.sh` installs a built bundle on the host and checks that the origin serves it with its security headers. `deploy/publish-wallet.sh` puts the built wallet where the wallet host serves from and must sit next to `install-frontend.sh`. Read the header of each script for its arguments.
 
 ## Nginx
 
-Install the three files under `deploy/nginx-covex-*.conf` into
-`/etc/nginx/sites-enabled/` as `covex-site.conf`, `covex-wallet.conf`,
-`covex-api.conf`. Reload nginx. TLS stays in Let’s Encrypt on the box.
+`deploy/nginx-covex-site.conf`, `nginx-covex-wallet.conf` and `nginx-covex-api.conf` are the three server blocks. TLS stays on the host.
 
 ## Backend
 
 ```bash
-sudo bash deploy/install-binary.sh <backend.tar> <sha256> <commit>
+cd backend
+cargo build --release --locked
+sudo bash ../deploy/install-binary.sh <binary> <sha256> <commit>
 ```
 
-Environment is `/etc/covex/backend.env` (not in git). Kaspad and Postgres are
-box services. Do not invent a second network.
+The environment file is not in git. Kaspad and Postgres are host services. The service refuses any network other than mainnet.
 
-## Proof
+## Check
 
-`GET https://covex.studio/build-info.json` and `/api/health` with a browser
-User-Agent. Protocol version 1. The chess hall is `/chess`. Explore, Studio,
-and Wallet must open from the same origin rules as before.
+`GET /api/health` with a browser User-Agent answers `status ok` and `network mainnet`. Open Explore, Build, Studio and the wallet and check that the site and the wallet are still two origins.
