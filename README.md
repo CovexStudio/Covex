@@ -290,14 +290,6 @@ Copy `.env.example` to `.env` and point `KASPA_WRPC_URL` at a mainnet node you r
 
 The cold-recovery HTML is produced by `frontend` `prebuild` and is gitignored in this repository. The copy you can download without building is [covex-recovery](https://github.com/CovexStudio/covex-recovery).
 
-## Not in this repository
-
-Seeds, private keys, the production env file, database dumps, and TLS keys. The backend exits if an oracle or referee key is set. Publishing this tree does not let Covex spend a coin.
-
-Programs for events already on the chain are not here. The studio can still compile a script you write, index a coin, and serve the page. The spend rule of an event that is already live is the script on that coin.
-
-Prompt files, session notes, and server backups are not the product.
-
 ## License
 
 [MIT](LICENSE). Copyright 2026 Covex Studio.
