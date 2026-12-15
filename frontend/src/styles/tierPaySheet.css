@@ -157,7 +157,7 @@
 .tps-status-done { color: #04120e; background: #49eacb; border-color: #49eacb; }
 .tps-status-warn { color: #fde68a; border-color: rgba(251, 191, 36, 0.35); background: rgba(120, 53, 15, 0.25); }
 
-.tps-how { border-top: 1px solid rgba(255, 255, 255, 0.07); padding-top: 0.9rem; }
+.tps-how { margin-top: 1rem; }
 .tps-how summary {
   list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;
   font-size: 0.85rem; font-weight: 600; color: #a9bbb6;

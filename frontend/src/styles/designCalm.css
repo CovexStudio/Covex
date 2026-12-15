@@ -100,3 +100,55 @@ html.dark body .covex-explore-band { border-top-width: 0 !important; }
 
 /* Not found: the search field sits on the page, not in a second box. */
 html body .cx-glass:has(#nf-search) { box-shadow: none !important; background: transparent !important; border: 0 !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; padding-left: 0 !important; padding-right: 0 !important; }
+
+/* 2026-12-15 visual lines. Space separates the pay sheet from How it works.
+   Build and the finder sit on solid plates so the graph does not cross the type. */
+html body .tps-how {
+  border-top: 0 !important;
+  border-top-width: 0 !important;
+  padding-top: 0 !important;
+  margin-top: 1rem;
+}
+
+html.dark body:has(.build-page) .dag-background {
+  visibility: hidden !important;
+}
+
+html body .build-page.build-page.build-page.build-page #build-editor#build-editor .silver-shell.silver-shell {
+  background-color: #080b12 !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html body .build-page.build-page.build-page .build-fold {
+  background-color: #10141c !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html body .build-page [data-testid="compile-detail-fold"] > .build-fold-body > section,
+html body .build-page [data-testid="compile-detail-fold"] > .build-fold-body > div > section,
+html.dark .instrument-page .build-page [data-testid="covenant-site-rail"],
+html.dark .instrument-page .build-page [data-testid="build-lock-panel"],
+html.dark .instrument-page .build-page [data-testid="witness-plan"] .rounded-2xl {
+  background-color: #12181f !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html body .cl-find {
+  position: relative;
+  z-index: 1;
+  background: #0c1016;
+  border-radius: 18px;
+  padding: 12px 14px 14px;
+}
+html body .cl-hero-field {
+  background-color: #10161c !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
