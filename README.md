@@ -20,25 +20,27 @@ Rules written in SilverScript, enforced by Kaspa. Build the event interface arou
 <p align="center">
   <picture>
     <source media="(max-width: 720px)" srcset="assets/readme/path-narrow.png">
-    <img src="assets/readme/path.png" alt="Write SilverScript in the browser. Compile with the pinned silverc. Lock the output as aa 20, the blake2b of the redeem script, 87. Sign on the device: 41, the 64-byte signature, 01, then the redeem script. The node runs that script." width="1050">
+    <img src="assets/readme/path.png" alt="Write SilverScript in the browser. Compile with the pinned silverc. Lock 35 bytes: aa, 20, blake2b256 of the redeem script, 87. Sign on the device: 41, the 64-byte Schnorr signature, 01, then the redeem script. The node runs that script. Publishing the page does not spend the coin." width="1050">
   </picture>
 </p>
 
-Covex holds no signing key. The page offers only what the script allows. If this site is down, the recovery file still builds the spend.
+Four programs do this, and none of them holds the key. The browser edits. The API compiles with the pinned silverc and returns an unsigned funding transaction. The wallet rebuilds that transaction and signs it on the device. A Kaspa node runs the redeem script. The page can offer only an action the script already has. Publishing the page is `covex.page.signMessage` over a challenge the server issued, and that signature does not spend the coin. If this site is down, the recovery file still builds the spend.
 
 Kaspa is proof of work, ten blocks a second since 5 May 2025, and covenant script has been valid since Toccata on 30 June 2026. The papers are on [What is Kaspa](https://covex.studio/kaspa).
 
 <p align="center">
   <picture>
     <source media="(max-width: 720px)" srcset="assets/readme/opcodes-narrow.png">
-    <img src="assets/readme/opcodes.png" alt="The opcode bytes a spend uses, from 0x00 OpFalse through 0xb1 OpCheckSequenceVerify, and what each byte does." width="1050">
+    <img src="assets/readme/opcodes.png" alt="Signature script: 41, the 64-byte Schnorr signature, 01, then the redeem script. Locking script: aa, 20, blake2b256 of the redeem script, 87. 41 pushes 65 bytes. 01 is SIG_HASH_ALL. 87 is OpEqual. Do not put OpDrop after b0 or b1." width="1050">
   </picture>
 </p>
+
+The signature script runs first. It pushes the satisfier, then reveals the redeem script. The locking script is the 35 bytes the coin already committed to. The revealed script has to hash to that commitment. The sighash covers the locking script, not the redeem script.
 
 <p align="center">
   <picture>
     <source media="(max-width: 720px)" srcset="assets/readme/shapes-narrow.png">
-    <img src="assets/readme/shapes.png" alt="Redeem script bytes. P2SH output aa 20 hash 87. Singlesig, hashlock, timelock, relative timelock, deadman, and a hash arm with a refund arm." width="1050">
+    <img src="assets/readme/shapes.png" alt="Scripts the builder emits. P2SH output is aa, 20, the hash, 87. Singlesig, hashlock, timelock, relative timelock, deadman, a hash arm with a refund arm, and multisig. Teal chips are opcodes. Gray chips are data." width="1050">
   </picture>
 </p>
 
