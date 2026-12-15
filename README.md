@@ -60,7 +60,7 @@ Kaspa counts every CheckSig in the redeem script, including both arms of an If. 
 
 OpCheckLockTimeVerify (`b0`) and OpCheckSequenceVerify (`b1`) pop the value they check. OpDrop (`75`) after either one drops the signature, and the spend fails. The scripts below do not put a drop there.
 
-The compiler pin is sha256 `1548bbdd442ae3bc0c554dcc224384c738ae0fa40fe679b09bd5ac443fa65a2f`. The check lives in [conformance/README.md](conformance/README.md).
+The consensus element limit since Toccata is 1,000,000. `SCRIPT_ELEMENT_LIMIT` in `frontend/src/lib/genesisCovenant.js` is that number. `frontend/src/lib/boundedRefund.js` and `frontend/src/lib/cushionMarket.js` still refuse a redeem longer than 520 bytes. That limit is local to those two files.
 
 | Byte | Name | What it does |
 |---|---|---|
@@ -156,118 +156,87 @@ The same file names other bytes that read the transaction being checked. Seven o
 | `0xd9` | OpBlake3 | Blake3. |
 | `0xda` | OpBlake3WithKey | Keyed blake3. |
 
-## From a script to a coin
+## How a coin is made
 
 Four programs do this. None of them holds the key.
 
-| Program | Where it runs | What it is allowed to do |
+| Program | Where it runs | What it may do |
 |---|---|---|
-| The site | covex.studio, in the browser | Edit SilverScript, ask the API to compile it, draw the page, ask the wallet to sign. |
-| The API | The Rust service behind `api.covex.studio` | Compile with the pinned `silverc`, store the page, index coins, build an unsigned funding transaction and its sighash. |
-| The wallet | wallet.covex.studio, or the extension | Hold the vault. Rebuild the transaction. Sign, after a person approves that exact transaction. |
-| A Kaspa node | Any node on mainnet | Run the redeem script. Accept or reject the transaction. |
+| The site | covex.studio | Edit SilverScript, ask for a compile, draw the page, ask the wallet to sign. |
+| The API | `api.covex.studio` | Run the pinned compiler, store the page, index coins, return an unsigned funding transaction and its sighash. |
+| The wallet | wallet.covex.studio, or the extension | Hold the vault. Rebuild the transaction. Sign after a person approves that transaction. |
+| A Kaspa node | Mainnet | Run the redeem script. Accept the transaction or reject it. |
 
-The browser will not let the site read storage that belongs to the wallet. They are different origins. A message from the site carries the origin the browser sets, which the page cannot forge.
+The site and the wallet are different origins. The browser will not let one read the other's storage. A message carries the origin the browser sets. The page cannot write that field.
 
 ### Compile
 
-Build is the editor. The source is SilverScript. The API writes it to a file and runs the pinned compiler.
+Build is `frontend/src/pages/Sandbox.jsx`. The source is SilverScript. `backend/src/compiler.rs` writes it to a file and runs `silverc`.
 
-The pin is sha256 `1548bbdd442ae3bc0c554dcc224384c738ae0fa40fe679b09bd5ac443fa65a2f`. On the host that is `/usr/local/bin/silverc`, or whatever `SILVERC_PATH` names. `backend/src/compiler.rs` refuses to fall through to some other `silverc` on `PATH`. A different binary would compile against a different language and the site would not say so.
+Conformance pins that binary at sha256 `1548bbdd442ae3bc0c554dcc224384c738ae0fa40fe679b09bd5ac443fa65a2f`. On the host it is `/usr/local/bin/silverc`, or the path in `SILVERC_PATH`. When `SILVERC_PATH` is set, `compiler.rs` uses that path and does not search `PATH`. When it is unset, the service falls through to `silverc` on `PATH`. The compile route does not re-hash the binary on each request. [conformance/README.md](conformance/README.md) stops if the hash differs.
 
-The compiler returns the redeem script, the ABI, and the errors with a line and a column. `frontend/src/lib/compileErrors.js` turns that diagnostic into the line the editor marks. The API does not sign the result, and a compiled script is not yet a coin. Funding is a separate transaction the wallet builds.
+What comes back is the redeem script, the ABI, and diagnostics with a line and a column. `frontend/src/lib/compileErrors.js` turns each diagnostic into the line and column the editor marks. The API does not sign. A compiled script is not a coin yet.
 
-The service accepts `mainnet` and refuses every other network value.
+The service accepts the network value `mainnet` and refuses every other value.
 
-### The funding transaction
+### Fund
 
-`POST /covenant/p2sh/prepare-deploy` in `backend/src/covenant_builder.rs` builds the unsigned transaction that pays the P2SH output, and the sighash the deployer must sign. The handler does not take a key. It returns the unsigned transaction, so the wallet can rebuild it rather than trust a digest.
+`POST /covenant/p2sh/prepare-deploy` (`prepare_deploy_handler` in `backend/src/covenant_builder.rs`) builds the unsigned transaction that creates the P2SH output, and the sighash over it. The handler takes no key. It returns the transaction, so the wallet hashes the transaction rather than a digest the page composed.
 
-The prepared session lasts 10 minutes. After that the server forgets it and the wallet must ask again.
+The server keeps that prepared session for 10 minutes. After that it is gone, and the wallet asks again.
 
-Mainnet funding stays behind `COVEX_MAINNET_COVENANTS_ENABLED`. A kind with no tested spend on mainnet is refused, so a person cannot lock coins into a script the wallet cannot later satisfy. The deterministic kinds the builder emits are the ones in the shape table above.
+Mainnet funding requires `COVEX_MAINNET_COVENANTS_ENABLED`. A kind with no tested mainnet spend is refused. The kinds in the shape table above are the ones this builder emits for that path.
 
-Change below the node's dust floor is not left as its own output. `frontend/src/wallet/core/covenantDeploy.js` folds it. The dust floor in that file is 3,000,000 sompi.
+`frontend/src/wallet/core/covenantDeploy.js` will not leave change below 3,000,000 sompi as its own output. That dust is folded into the fee.
 
-### The page
+### Publish the page
 
-Studio stores the page for that script: the text, the sections, the address of the coin once it exists. Publishing the page is one signature. The site asks the wallet for `covex.page.signMessage` over a challenge the server issued. That signature proves the key that deployed the coin is the key publishing the page. It does not spend the coin.
+Studio stores the page: the text, the sections, and, once the coin exists, its address. Publishing the page is `covex.page.signMessage` over a challenge the server issued. That signature shows the deploying key is the key publishing the page. It does not move the coin.
 
-The spend is a second, later signature, over the transaction that moves the coin. The page can describe that transaction. The wallet rebuilds it before it signs.
+The spend is a later signature, over the transaction that moves the coin. The page can describe the transaction. The wallet rebuilds it. The 16 fields of that hash are in [Covex-Wallet](https://github.com/CovexStudio/Covex-Wallet#what-gets-signed).
 
-### What the site may ask the wallet
+### Ask the wallet
 
-The hosted wallet speaks `postMessage`. The marker is `covexHosted`, version 1, in `frontend/src/wallet/hosted/protocol.js`.
+Hosted signing uses `postMessage`. The marker is `covexHosted`, version 1, in `frontend/src/wallet/hosted/protocol.js`.
 
 | Kind | Direction | Meaning |
 |---|---|---|
-| `hello` | Site to wallet | Polled until the wallet is listening. |
-| `ready` | Wallet to site | Sent once, to the origin the browser put on that hello. |
+| `hello` | Site to wallet | Sent until the wallet answers. |
+| `ready` | Wallet to site | Once, to the origin on that hello. |
 | `request` | Site to wallet | One call. |
-| `response` | Wallet to site | The result of that call. |
+| `response` | Wallet to site | The result. |
 | `event` | Wallet to site | Accounts or network changed. |
 
-No message in that protocol is sent with a wildcard target. The wallet answers the origin on the hello it actually received. An empty allowlist refuses every origin. A caller that forgets the list fails closed.
+No message uses a wildcard target. An empty allowlist refuses every origin. Forgetting to pass the list fails closed.
 
-The extension uses a different envelope, the same version number, in `frontend/src/wallet/ext/messages.js`: `{ covex, type, id, payload }`. A page can send only the `covex.page.*` types. Unlock, import, and reveal stay on `covex.popup.*`, and the worker accepts those only from the extension's own origin.
+The extension envelope is `{ covex: 1, type, id, payload }` in `frontend/src/wallet/ext/messages.js`. A page may send only `covex.page.*`. Unlock, import, and reveal are `covex.popup.*`, and the worker takes those only from the extension's own origin. The page types, and what each one returns, are in [Covex-Wallet](https://github.com/CovexStudio/Covex-Wallet#what-a-page-is-allowed-to-send).
 
-| Page type | What it asks |
-|---|---|
-| `covex.page.requestAccounts` | Connect. Shown on the wallet. Nothing is shared before approval. |
-| `covex.page.getAccounts` | The accounts already approved for this origin. |
-| `covex.page.disconnect` | Revoke this origin. The payload is empty. The wallet uses the origin the browser reported. |
-| `covex.page.getNetwork` | The network the wallet is on. |
-| `covex.page.getBalance` | The balance of the connected account. |
-| `covex.page.getPublicKey` | The x-only key. A version-0 Kaspa address is that key, encoded. |
-| `covex.page.getReceiveAddress` | The next receive address. |
-| `covex.page.signMessage` | Sign the challenge that publishes a page. |
-| `covex.page.signPskt` | Sign a transaction. The wallet parses `txJsonString` and rebuilds the sighash. |
-| `covex.page.sendKaspa` | Send KAS. |
-| `covex.page.sendKaspaWithNote` | Send KAS and write a short note into the payload. A wallet that does not know this type refuses it, so a note is never dropped in silence. |
-| `covex.page.cancelRequest` | Drop an in-flight approval. Cancellation is bound to the caller's real origin. |
+`signPskt` carries `txJsonString`. It does not carry a digest. A signature approval waits up to 120 seconds. A connect waits up to 10 minutes. The request times out at 130 seconds in `frontend/src/wallet/hosted/hostedProvider.js`.
 
-`signPskt` does not accept a digest. The fields the wallet hashes are listed in the wallet repository, in the same order `frontend/src/lib/redeemer/spendSighash.js` writes them. For a P2SH coin, the previous script in that hash is the 35-byte lock, `aa 20 <blake2b256 of the redeem> 87`, not the redeem script.
+If the site cannot be reached, [covex-recovery](https://github.com/CovexStudio/covex-recovery) builds the satisfier in the browser from the script and from the key or the preimage you already have.
 
-Approval of a signature waits up to 120 seconds. A connect waits up to 10 minutes. The request itself times out at 130 seconds in `hostedProvider.js`.
+### Index
 
-### The index
+Explore lists coins the indexer has read from mainnet. `amount_kaspa` is the value when the coin was first indexed. `current_balance_kas` is a later reading, and it stays null until a check has been made. The public Kaspa API can answer the same address.
 
-Explore is the list of coins the indexer has read. `amount_kaspa` on a row is the value at the time the coin was first indexed. It is not the live balance. `current_balance_kas` is the later reading, and it stays null until something has checked. Anyone can check a covenant address at the public Kaspa API.
+The indexer records what a node already accepted. It does not accept the spend.
 
-The indexer does not decide a spend. A Kaspa node already did, or has not.
-
-### A spend
-
-The signature script is the satisfier, then the redeem script. The satisfier pushes what the script will consume, in the order the script consumes it.
-
-A Schnorr signature on the wire is 66 bytes: `41`, the 64-byte signature, `01`. `41` is OpData65. `01` is SIG_HASH_ALL. The 65 bytes that land on the stack are the signature plus that type byte. Covenant spends from this builder use Schnorr, `0xac`. `0xab` is OpCheckSigECDSA and is not what these spends push.
-
-The sig-op count declared on the input has to equal the count over the whole redeem script, both arms of an If included. OpCheckMultiSig counts as one per listed key, in every arm. Low or high, the node rejects the spend.
-
-`b0` and `b1` pop the lock they check. A drop after either one drops the signature instead, and the spend fails. The shapes in the table do not put a drop there.
-
-The consensus element limit since Toccata is 1,000,000. `SCRIPT_ELEMENT_LIMIT` in `frontend/src/lib/genesisCovenant.js` is that number. Two older builders still refuse a redeem longer than 520 bytes. Those builders are not the consensus limit.
-
-`0xca` is not named, and the engine rejects it. `0xff` is OpInvalidOpCode.
-
-If covex.studio cannot be reached, the recovery file builds the same satisfier in the browser. It will not invent a signature the script demands from a key you do not hold.
-
-### Where that code lives
+### Where the steps are
 
 | Step | File |
 |---|---|
 | Editor | `frontend/src/pages/Sandbox.jsx` |
-| Compiler spawn and the pin | `backend/src/compiler.rs` |
-| Redeem scripts the builder emits | `backend/src/covenant_builder.rs` |
+| Compiler and the pin | `backend/src/compiler.rs` |
+| Redeem scripts | `backend/src/covenant_builder.rs` |
 | Opcode names | `backend/src/disassembler.rs` |
 | The same bytes in the browser | `frontend/src/lib/redeemer/covenantRedeemer.js` |
 | Sighash | `frontend/src/lib/redeemer/spendSighash.js` |
 | Unsigned funding transaction | `prepare_deploy_handler` in `backend/src/covenant_builder.rs` |
-| Deploy assembly in the wallet | `frontend/src/wallet/core/covenantDeploy.js` |
-| Hosted message contract | `frontend/src/wallet/hosted/protocol.js` |
-| Extension message contract | `frontend/src/wallet/ext/messages.js` |
+| Deploy assembly | `frontend/src/wallet/core/covenantDeploy.js` |
+| Hosted messages | `frontend/src/wallet/hosted/protocol.js` |
+| Extension messages | `frontend/src/wallet/ext/messages.js` |
 | Vault | `frontend/src/wallet/core/keyring.js` |
-| Checks you run by hand against a node | `covenant/` |
+| A check you start by hand, against a node you run | `covenant/` |
 
 ## Three repositories
 
@@ -278,10 +247,6 @@ If covex.studio cannot be reached, the recovery file builds the same satisfier i
 | [covex-recovery](https://github.com/CovexStudio/covex-recovery) | The file you keep when the site cannot be reached. | Save the HTML |
 
 This repository is the product. The wallet and the recovery file are also published on their own, so each can be read without the rest.
-
-## How it runs
-
-The path above is the product. Build compiles. Studio stores the page. Explore lists coins the indexer has read. The wallet signs on its own origin. A Kaspa node runs the script.
 
 ## Layout
 
