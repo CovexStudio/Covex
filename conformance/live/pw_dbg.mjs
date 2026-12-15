@@ -1,0 +1,17 @@
+import { chromium } from 'playwright';
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
+const p = await ctx.newPage();
+ctx.on('page', (np) => console.log('NEW PAGE', np.url()));
+await p.goto('https://covex.studio/claim', { waitUntil: 'load', timeout: 45000 });
+await p.waitForTimeout(1500);
+await p.getByRole('button', { name: 'Dismiss' }).click().catch(() => {});
+await p.getByRole('button', { name: 'Connect wallet' }).first().click();
+await p.waitForTimeout(800);
+console.log((await p.evaluate(() => { const d=document.querySelector('[role=dialog]'); return d? d.outerHTML: document.body.innerText.slice(0,1500); })).slice(0,4000));
+await p.getByText('Open Covex Wallet').first().click();
+await p.waitForTimeout(3000);
+const d = await p.evaluate(() => [...document.querySelectorAll('[role=dialog]')].map((x) => x.innerText).join('\n----\n'));
+console.log(d.slice(0, 2500));
+await p.screenshot({ path: 'shots/after_open_wallet.png' });
+await b.close();

@@ -1,0 +1,9 @@
+[Unit]
+Description=Covex nightly database backup
+# NOTE 2026-07-30: retrieved from the box verbatim. There is deliberately no OnFailure= here yet -
+# no alert handler exists on this box (no covex-alert.sh, no /etc/covex/alert.env), so wiring
+# OnFailure= to a missing unit would add a second silent failure on top of the first. The
+# escalation channel is owner-gated; add OnFailure= in the same commit that lands the handler.
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/covex-backup.sh

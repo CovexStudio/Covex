@@ -1,0 +1,25 @@
+pragma silverscript ^0.1.0;
+
+// A state with several typed fields, two transitions and a terminal exit.
+contract Ledger(int initBalance, byte[32] initRoot, pubkey initController, int initRound) {
+    int balance = initBalance;
+    byte[32] root = initRoot;
+    pubkey controller = initController;
+    int round = initRound;
+
+    entry deposit(sig s, int added) {
+        require(checkSig(s, controller));
+        require(added > 0);
+        require(tx.outputs[0].value == tx.inputs[this.activeInputIndex].value + added);
+        validateOutputState(0, State { balance: balance + added, root: root, controller: controller, round: round + 1 });
+    }
+    entry commit(sig s, byte[32] newRoot) {
+        require(checkSig(s, controller));
+        require(tx.outputs[0].value == tx.inputs[this.activeInputIndex].value);
+        validateOutputState(0, State { balance: balance, root: newRoot, controller: controller, round: round + 1 });
+    }
+    entry close(sig s) {
+        require(checkSig(s, controller));
+        require(round >= 1);
+    }
+}

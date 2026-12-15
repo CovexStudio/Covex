@@ -1,0 +1,17 @@
+pragma silverscript ^0.1.0;
+
+// Outside resolution by revealed value: the resolver publishes one of two preimages.
+contract RevealChoice(pubkey firstKey, pubkey secondKey, byte[32] firstHash, byte[32] secondHash, pubkey fallbackKey) {
+    entry first(sig s, byte[] reveal) {
+        require(blake2b(reveal) == firstHash);
+        require(checkSig(s, firstKey));
+    }
+    entry second(sig s, byte[] reveal) {
+        require(blake2b(reveal) == secondHash);
+        require(checkSig(s, secondKey));
+    }
+    entry fallback(sig s) {
+        require(this.ageDaa >= 1000);
+        require(checkSig(s, fallbackKey));
+    }
+}

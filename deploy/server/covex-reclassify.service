@@ -1,0 +1,36 @@
+[Unit]
+Description=Reclassify covenants from the public archival index (bounded daily pass)
+Documentation=file:/usr/local/sbin/covex-reclassify.sh
+After=network-online.target
+Wants=network-online.target
+# Failing IS reporting, same as covex-offsite.service: a pass that stopped running or
+# started refusing (page cap, retraction cap, lock wedged) must raise a tracked issue,
+# not rot silently. exit 6 (retraction cap) deliberately fails the unit: it is the one
+# verdict a human should read the journal for before anyone trusts the labels again.
+OnFailure=covex-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/covex-reclassify.sh
+# MEASURED 2026-09-05, replacing a number that had quietly expired. The old comment
+# here said "~93 polite fetch pages ... a healthy run is ~10 minutes. 30 minutes is
+# refusal territory". Both halves were pinned to the August corpus AND to the belief
+# that the source honoured a 1000-per-page request. It pages at 200, and the index is
+# now ~208,889 records, so a healthy pass is ~1,045 pages and about 50 minutes wall
+# clock (two full dry runs, timed end to end on this box). On 2026-09-05 at 05:53 the
+# 1800 s timeout therefore killed the first CORRECT pass this unit ever attempted, at
+# minute 30, still fetching. The other claim in that comment held exactly: killing it
+# was safe, the script writes nothing until the fetch is complete, and the database
+# was untouched afterwards. That is why this is an inconvenience and not an incident.
+#
+# SIZED so the script's OWN page cap stays the binding limit. Hitting MAX_PAGES is a
+# loud exit 5 that names itself; a systemd timeout is a SIGTERM that names nothing.
+# The cap is 3000 pages at a 1.5 s throttle, a 75-minute deterministic floor before
+# per-request latency, so 3 h keeps the timeout out of reach of any run the cap would
+# permit, and it is still far inside the daily timer. The selftest beside the script
+# now demands this relationship (timeout >= MAX_PAGES x THROTTLE_SECS, and < 24 h)
+# from the files themselves, so the next time a constant expires it goes red.
+TimeoutStartSec=10800
+# No NoNewPrivileges here: the repo script drops to the postgres OS user via sudo for
+# every psql call (local-socket peer auth), and NoNewPrivileges breaks exactly that.
+PrivateTmp=false

@@ -1,0 +1,1595 @@
+/**
+ * covexPuck.css - theme-aware surfaces for the covenant page builder.
+ *
+ * The Puck <Render> output inherits .light / .dark from <html>, but block render
+ * functions run once and cannot branch on the theme in JS. So every structural
+ * surface (panel bg, border, muted text, divider) is a `.cvx-*` class here with a
+ * matching `.light .cvx-*` override, giving full dark + light parity without any
+ * per-render theme logic. Creator-chosen accent HEX values stay inline (the creator
+ * picked them); only the platform chrome adapts. Mobile-safe at 375px.
+ *
+ * Neon brand mapping mirrors index.css: teal 49EACB -> 0d9488, gold E8AF34 ->
+ * b45309, neutral text lightens/darkens, near-black panels -> off-white.
+ */
+
+/* ---- Root design system ----
+   Page-wide layout and surface tokens are edited from the Studio root inspector. The inner
+   shell keeps the authored background full-bleed while width, gutters and rhythm stay coherent
+   across every freely-composed block. Missing or dump tokens compose to a standard column. */
+.cvx-page { min-height: 100%; }
+.cvx-page-content {
+  width: 100%;
+  max-width: var(--cvx-content-width, 1120px);
+  min-width: 0;
+  margin-inline: auto;
+  padding-inline: var(--cvx-page-gutter, 24px);
+  padding-block: 32px 56px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--cvx-block-rhythm, 16px);
+}
+.cvx-block {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding-inline: 1.25rem;
+  padding-block: 1.25rem 0;
+  box-sizing: border-box;
+}
+@media (min-width: 768px) {
+  .cvx-block { padding-inline: 2rem; }
+}
+.cvx-bleed {
+  max-width: none;
+  padding: 0;
+  margin: 0;
+}
+.cvx-lock-bar {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 1.35rem 1.25rem 2rem;
+  box-sizing: border-box;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+@media (min-width: 768px) {
+  .cvx-lock-bar { padding-inline: 2rem; }
+}
+.cvx-page:has([data-studio-block="cover-stage"]) {
+  background: #07080c !important;
+}
+.cvx-page-content:has([data-names-board]),
+.cvx-page-content:has([data-live-board]),
+.cvx-page-content:has([data-studio-block="cover-stage"]),
+.cvx-page-content:has([data-ticket-board]),
+.cvx-page-content:has([data-switch-board]),
+.cvx-page-content:has([data-outcome-board]),
+.cvx-page-content:has([data-chess-board]),
+.cvx-page-content:has([data-ttt-board]) {
+  max-width: none;
+  padding: 0;
+  gap: 0;
+}
+
+.cvx-page:has([data-chess-board]) .cvx-cover-stage,
+.cvx-page:has([data-chess-board]) .cvx-cover-stage-copy {
+  min-height: 0;
+}
+.cvx-page:has([data-chess-board]) .cvx-cover-stage-copy {
+  padding-top: 5.6rem;
+  padding-bottom: 1.15rem;
+  justify-content: flex-end;
+}
+.cvx-page:has([data-chess-board]) .cvx-cover-stage-title {
+  max-width: none;
+  font-size: clamp(2rem, 5vw, 3rem);
+}
+.cvx-page:has([data-chess-board]) .cvx-cover-stage-veil {
+  background: linear-gradient(180deg, rgba(18, 12, 8, 0.18) 0%, rgba(18, 12, 8, 0.78) 100%);
+}
+.cvx-page:has([data-chess-board]) > img {
+  opacity: 0.4;
+  filter: saturate(0.9) brightness(0.7);
+}
+.cvx-page:has([data-chess-board]) {
+  background: #120c08 !important;
+}
+.cvx-page:has([data-chess-board]) .cvx-block.cvx-chess-pad {
+  padding: 0.75rem 1rem 1.5rem;
+}
+.cvx-page:has([data-chess-board]) .cvx-page-content {
+  padding-top: 5.5rem;
+}
+@media (min-width: 1024px) {
+  .cvx-page:has([data-chess-board]) .cvx-page-content {
+    max-width: 72rem;
+    margin-inline: auto;
+    padding: 5.5rem 1rem 2.5rem;
+  }
+}
+.cvx-action {
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background: rgba(8, 10, 14, 0.46);
+  -webkit-backdrop-filter: blur(36px) saturate(1.45);
+  backdrop-filter: blur(36px) saturate(1.45);
+  padding: 16px 18px;
+}
+.light .cvx-action {
+  border-color: rgba(15, 23, 42, 0.12);
+  background: #ffffff;
+}
+.cvx-page[data-surface="solid"] .cvx-panel {
+  background: rgba(8, 10, 14, 0.46);
+  -webkit-backdrop-filter: blur(36px) saturate(1.45);
+  backdrop-filter: blur(36px) saturate(1.45);
+}
+.light .cvx-page[data-surface="solid"] .cvx-panel { background: #ffffff; }
+.cvx-page[data-surface="outline"] .cvx-panel {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+.cvx-page[data-border="defined"] .cvx-panel { border-color: rgba(255, 255, 255, 0.2); }
+.light .cvx-page[data-border="defined"] .cvx-panel { border-color: rgba(15, 23, 42, 0.22); }
+.cvx-page[data-border="none"] .cvx-panel { border-color: transparent; }
+
+/* ---- Surfaces ---- */
+.cvx-panel {
+  border-radius: var(--cvx-card-radius, 16px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(8, 10, 14, 0.46);
+  box-shadow: var(--cvx-card-shadow, var(--shadow-ambient));
+  -webkit-backdrop-filter: blur(36px) saturate(1.45);
+  backdrop-filter: blur(36px) saturate(1.45);
+}
+.light .cvx-panel {
+  border-color: rgba(13, 148, 136, 0.14);
+  background: #ffffff;
+  box-shadow: var(--cvx-card-shadow-light, 0 1px 3px rgba(15, 23, 42, 0.05));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.cvx-panel-soft {
+  background: rgba(8, 10, 14, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  -webkit-backdrop-filter: blur(28px) saturate(1.35);
+  backdrop-filter: blur(28px) saturate(1.35);
+}
+.light .cvx-panel-soft { background: #f8fafc; border-color: rgba(13, 148, 136, 0.12); }
+
+.cvx-ticket-hall {
+  border-radius: 0;
+  border: 0;
+  background: transparent;
+  padding: 8px 0 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.light .cvx-ticket-hall {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+.cvx-ticket-meter {
+  height: 6px;
+  border-radius: 999px;
+  background: #10131a;
+  overflow: hidden;
+}
+.light .cvx-ticket-meter { background: #e2e8f0; }
+.cvx-ticket-meter > span {
+  display: block;
+  height: 100%;
+  background: #49eacb;
+}
+.light .cvx-ticket-meter > span { background: #0d9488; }
+.cvx-ticket-yours-banner {
+  border-radius: 12px;
+  border: 1px solid #49eacb;
+  outline: 3px solid #49eacb;
+  outline-offset: 0;
+  background: #10131a;
+  color: #f7f8fa;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 12px 14px;
+}
+.light .cvx-ticket-yours-banner {
+  background: #f0fdfa;
+  color: #0f766e;
+  border-color: #0d9488;
+  outline-color: #0d9488;
+}
+.cvx-ticket-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 11px;
+  color: #86868b;
+}
+.cvx-ticket-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+  vertical-align: middle;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #10131a;
+}
+.cvx-ticket-swatch.is-sold { background: #07080c; }
+.cvx-ticket-swatch.is-yours { background: #49eacb; border-color: #49eacb; }
+.cvx-ticket-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 720px) {
+  .cvx-ticket-grid { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+  .cvx-ticket-seat { min-height: 64px; }
+}
+.cvx-ticket-seat {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 52px;
+  padding: 8px 7px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background: #10131a;
+  color: #f7f8fa;
+  text-align: left;
+}
+.cvx-ticket-seat.is-open {
+  border-style: dashed;
+  border-color: rgba(73, 234, 203, 0.35);
+}
+.cvx-ticket-seat.is-open:hover { background: #141821; }
+.cvx-ticket-seat.is-sold {
+  color: #86868b;
+  background: #07080c;
+  cursor: default;
+}
+.cvx-ticket-seat.is-yours {
+  outline: 3px solid #49eacb;
+  outline-offset: 0;
+  color: #f7f8fa;
+  background: #10131a;
+  border-style: solid;
+  border-color: #49eacb;
+}
+.cvx-ticket-num {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.cvx-ticket-seat.is-yours .cvx-ticket-num { color: #49eacb; }
+.cvx-ticket-label {
+  font-size: 11px;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.light .cvx-ticket-seat {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+.light .cvx-ticket-seat.is-open { border-color: rgba(13, 148, 136, 0.45); }
+.light .cvx-ticket-seat.is-open:hover { background: #f8fafc; }
+.light .cvx-ticket-seat.is-sold {
+  background: #f8fafc;
+  color: #64748b;
+}
+.light .cvx-ticket-seat.is-yours {
+  outline-color: #0d9488;
+  border-color: #0d9488;
+  color: #0f172a;
+}
+.light .cvx-ticket-seat.is-yours .cvx-ticket-num { color: #0d9488; }
+
+.cvx-switch-board,
+.cvx-outcome-board,
+.cvx-section-band {
+  border-radius: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.light .cvx-switch-board,
+.light .cvx-outcome-board,
+.light .cvx-section-band {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+.cvx-switch-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #86868b;
+}
+.cvx-switch-input {
+  min-height: 44px;
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #10131a;
+  color: #f7f8fa;
+  padding: 0 12px;
+  font-size: 15px;
+}
+.light .cvx-switch-input {
+  background: #f8fafc;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+/* ---- Text roles ----
+   Dark pages used near-white for title, body, muted, and faint, so every line
+   looked the same. Roles now match Covex chrome: paper, secondary, caption. */
+.cvx-title { color: #f7f8fa; }
+.light .cvx-title { color: #0f172a; }
+.cvx-body { color: #f2f4f7; }
+.light .cvx-body { color: var(--cvp-ink-strong); }
+.cvx-muted { color: #d8dce3; }
+.light .cvx-muted { color: #64748b; }
+.cvx-faint { color: #c5cad3; }
+.light .cvx-faint { color: #94a3b8; }
+.cvx-divider { border-color: rgba(255, 255, 255, 0.08); }
+.light .cvx-divider { border-color: var(--cvp-ink-light); }
+
+/* ---- Brand accent text that flips on light (teal / gold) ----
+   THE PAGE ACCENT IS NOW ACTUALLY WIRED. The Puck Root writes the creator's chosen
+   accent to --page-accent, and for a long time NOTHING read that variable: it was
+   set in one place and consumed nowhere, so the theme picker's "sets the accent
+   color" was inert and picking a theme changed only the background. These rules are
+   the consumer. --page-accent falls back to the brand teal, so a page that never set
+   one (every page published before this, and every block outside a themed root)
+   renders exactly as it did.
+   Gold stays fixed: it marks a specific "now / prestige" semantic in the timeline and
+   pricing blocks, not the page's brand colour, so recolouring it with the theme would
+   erase a distinction rather than apply a theme. */
+.cvx-accent-teal { color: var(--page-accent, var(--color-kaspa-green)); }
+.light .cvx-accent-teal { color: var(--page-accent, var(--cvp-brand-light)); }
+.cvx-accent-gold { color: #E8AF34; }
+.light .cvx-accent-gold { color: #b45309; }
+
+/* ---- Icon chip (replaces the emoji tile) ---- */
+.cvx-icon-chip {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 3rem; height: 3rem; border-radius: 12px;
+  background: rgba(73, 234, 203, 0.1); color: var(--color-kaspa-green);
+}
+.light .cvx-icon-chip { background: rgba(13, 148, 136, 0.1); color: var(--cvp-brand-light); }
+
+/* ---- Hero (image) overlay text stays light over the dark photo overlay in BOTH
+        themes, since the overlay itself is dark; only the no-image fallback flips. */
+.cvx-hero-fallback { background: radial-gradient(120% 130% at 50% 0%, var(--cvx-hero-accent, var(--color-kaspa-green)28) 0%, rgba(5,5,10,0.86) 55%), var(--cvp-surface-dark); }
+/* The light fallback used to run the accent wash straight into pure white at
+   62%, which put a blown-out white plate under the headline. It now settles on
+   the page's own slate-50, so the panel reads as one calm surface. */
+.light .cvx-hero-fallback {
+  background:
+    radial-gradient(120% 130% at 50% 0%, var(--cvx-hero-accent-l, rgba(13,148,136,0.18)) 0%, rgba(248,250,252,0) 58%),
+    linear-gradient(180deg, #eef2f7 0%, #f8fafc 100%);
+}
+.light .cvx-hero-fallback .cvx-hero-sub { color: var(--cvp-ink-strong); }
+
+/* Hero vignette: a dark inset is right over a dark photo overlay and wrong over
+   a near-white fallback, where it framed the panel in grey. */
+.cvx-hero-vignette { box-shadow: inset 0 0 140px 24px rgba(0, 0, 0, 0.35); }
+.light .cvx-hero-fallback .cvx-hero-vignette { box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.07); }
+
+/* Hero headline. Photo and dark heroes use paper so the name reads over the
+   image. Accent stays on the CTA. Light no-image fallback uses deep ink. */
+.cvx-hero-title {
+  color: #f7f8fa;
+  letter-spacing: -0.03em;
+  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.55);
+}
+.light .cvx-hero-fallback .cvx-hero-title {
+  color: #0f172a;
+  text-shadow: none;
+  filter: none;
+}
+
+/* ---- CTA banner gradient surfaces (flip to light tints) ---- */
+.cvx-cta-kaspa { background: linear-gradient(135deg, rgba(73,234,203,0.28) 0%, rgba(73,234,203,0.06) 100%), var(--cvp-surface-dark); }
+.cvx-cta-gold { background: linear-gradient(135deg, rgba(232,175,52,0.24) 0%, rgba(232,175,52,0.05) 100%), var(--cvp-surface-dark); }
+.cvx-cta-purple { background: linear-gradient(135deg, rgba(168,85,247,0.22) 0%, rgba(73,234,203,0.08) 100%), var(--cvp-surface-dark); }
+.cvx-cta-blue { background: linear-gradient(135deg, rgba(59,130,246,0.20) 0%, rgba(73,234,203,0.07) 100%), var(--cvp-surface-dark); }
+.light .cvx-cta-kaspa { background: linear-gradient(135deg, rgba(13,148,136,0.16) 0%, rgba(13,148,136,0.04) 100%), #f0fdfa; }
+.light .cvx-cta-gold { background: linear-gradient(135deg, rgba(180,83,9,0.14) 0%, rgba(180,83,9,0.03) 100%), #fffbeb; }
+.light .cvx-cta-purple { background: linear-gradient(135deg, rgba(126,34,206,0.14) 0%, rgba(13,148,136,0.05) 100%), #faf5ff; }
+.light .cvx-cta-blue { background: linear-gradient(135deg, rgba(37,99,235,0.13) 0%, rgba(13,148,136,0.04) 100%), #eff6ff; }
+.cvx-cta-title { color: white; }
+.light .cvx-cta-title { color: #0f172a; }
+
+/* ---- Big-stat surface ---- */
+.cvx-stat-surface { border: 1px solid rgba(255,255,255,0.08); background: linear-gradient(135deg, rgba(255,255,255,0.05), rgba(255,255,255,0.01)); }
+.light .cvx-stat-surface { border-color: rgba(13,148,136,0.12); background: linear-gradient(135deg, rgba(255,255,255,0.85), rgba(255,255,255,0.65)); }
+
+/* ---- Fee notice (amber) ---- */
+.cvx-fee { border: 1px solid rgba(245,158,11,0.25); background: rgba(245,158,11,0.06); }
+.light .cvx-fee { border-color: rgba(180,83,9,0.25); background: rgba(245,158,11,0.08); }
+.cvx-fee-label { color: #fcd34d; }
+.light .cvx-fee-label { color: #b45309; }
+.cvx-fee-body { color: rgba(254,243,199,0.8); }
+.light .cvx-fee-body { color: #92400e; }
+
+/* ---- Bars / meters track ---- */
+.cvx-track { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); }
+.light .cvx-track { background: rgba(15,23,42,0.06); border-color: rgba(15,23,42,0.1); }
+
+/* ---- Timeline / roadmap ---- */
+.cvx-timeline-rail { background: rgba(255,255,255,0.1); }
+.light .cvx-timeline-rail { background: var(--cvp-ink-light); }
+
+/* ---- Tabs / accordion ---- */
+.cvx-tab { color: #86868b; border-bottom: 2px solid transparent; }
+.cvx-tab[data-active="true"] { color: #f7f8fa; }
+.light .cvx-tab { color: #64748b; }
+.light .cvx-tab[data-active="true"] { color: #0f172a; }
+
+/* ---- Footer ---- */
+.cvx-footer { border-top: 1px solid rgba(255,255,255,0.08); color: #86868b; }
+.light .cvx-footer { border-top-color: var(--cvp-ink-light); color: #64748b; }
+
+/* ---- Social row chips ---- */
+.cvx-social { border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.03); color: #f7f8fa; }
+.cvx-social:hover { border-color: rgba(73,234,203,0.4); color: var(--color-kaspa-green); }
+.light .cvx-social { border-color: var(--cvp-ink-light); background: #f8fafc; color: var(--cvp-ink-strong); }
+.light .cvx-social:hover { border-color: rgba(13,148,136,0.4); color: var(--cvp-brand-light); }
+
+/* ---- RichText prose ---- */
+.cvx-hero-sub { color: #f2f4f7; }
+.cvx-prose { color: #f2f4f7; line-height: 1.7; }
+.light .cvx-prose { color: var(--cvp-ink-strong); }
+.cvx-prose strong { color: white; }
+.light .cvx-prose strong { color: #0f172a; }
+.cvx-prose a { color: var(--color-kaspa-green); text-decoration: underline; text-underline-offset: 2px; }
+.light .cvx-prose a { color: var(--cvp-brand-light); }
+.cvx-prose code { background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 4px; font-family: var(--font-mono, monospace); font-size: 0.85em; }
+.light .cvx-prose code { background: #f1f5f9; }
+.cvx-prose ul, .cvx-prose ol { padding-left: 0; margin: 0.5rem 0; border-top: 1px solid rgba(255,255,255,0.1); }
+.cvx-prose li { margin: 0; list-style: none; border-bottom: 1px solid rgba(255,255,255,0.1); padding: 0.45rem 0; }
+.cvx-prose ol li { list-style: none; }
+.cvx-prose p { margin: 0.5rem 0; }
+
+/* ---- Placeholder (empty image slots) ---- */
+.cvx-placeholder { border: 1px dashed rgba(255,255,255,0.15); color: #63636a; }
+.light .cvx-placeholder { border-color: #cbd5e1; color: #94a3b8; }
+
+/* ---- Golden grid (layout) ----
+   A self-contained copy of the .golden-grid split from index.css so the
+   covenant builder's Golden Grid block renders identically in the Studio
+   editor canvas and the published/embedded covenant page, even if only this
+   stylesheet travels with the block. The gap consumes the shared --gold-sm
+   token when present and falls back to its literal value otherwise; the fr
+   tracks stay literal because CSS cannot append a unit to a var(). These
+   rules are layout only (no color), so they need no light override. phi = 1.618. */
+.cvx-golden {
+  display: grid;
+  gap: var(--gold-sm, 1.618rem);
+  grid-template-columns: 1fr;
+  align-items: start;
+}
+.cvx-golden.cvx-golden-center { align-items: center; }
+@media (min-width: 768px) {
+  .cvx-golden { grid-template-columns: minmax(0, 1.618fr) minmax(0, 1fr); }
+  .cvx-golden.cvx-golden-reverse { grid-template-columns: minmax(0, 1fr) minmax(0, 1.618fr); }
+  .cvx-golden.cvx-golden-even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   Custom Puck fields (ColorField + IconPicker) + studio chrome
+   ═══════════════════════════════════════════════════════════════ */
+.cvx-field { display: flex; flex-direction: column; gap: 6px; }
+.cvx-field-label { font-size: 12px; font-weight: 600; color: var(--puck-color-grey-04, #6b7280); }
+.cvx-color-row { display: flex; align-items: center; gap: 8px; }
+.cvx-color-swatch-btn { width: 44px; height: 44px; border-radius: 12px; border: 1px solid rgba(0,0,0,0.15); cursor: pointer; flex-shrink: 0; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.2); }
+.cvx-color-input { flex: 1; min-width: 0; height: 44px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--puck-color-grey-09, var(--cvp-ink-light)); background: var(--puck-color-white, white); color: var(--puck-color-grey-02, #1e293b); font-family: var(--font-mono, monospace); font-size: 13px; }
+.cvx-color-pop { margin-top: 8px; padding: 10px; border-radius: 12px; border: 1px solid var(--puck-color-grey-09, var(--cvp-ink-light)); background: var(--puck-color-white, white); }
+.cvx-color-pop .react-colorful { width: 100%; height: 150px; }
+.cvx-swatches { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.cvx-swatch { width: 44px; height: 44px; border-radius: 4px; border: 1px solid rgba(0,0,0,0.12); cursor: pointer; }
+
+.cvx-icon-current { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--puck-color-grey-09, var(--cvp-ink-light)); background: var(--puck-color-white, white); color: var(--puck-color-grey-02, #1e293b); cursor: pointer; width: 100%; }
+.cvx-icon-name { font-size: 13px; color: var(--puck-color-grey-04, #6b7280); }
+.cvx-icon-none { color: var(--puck-color-grey-06, #94a3b8); font-size: 12px; }
+.cvx-icon-pop { margin-top: 8px; padding: 10px; border-radius: 12px; border: 1px solid var(--puck-color-grey-09, var(--cvp-ink-light)); background: var(--puck-color-white, white); }
+.cvx-icon-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 8px; max-height: 220px; overflow-y: auto; }
+.cvx-icon-cell { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; border-radius: 12px; border: 1px solid transparent; background: var(--puck-color-grey-11, #f1f5f9); color: var(--puck-color-grey-03, var(--cvp-ink-strong)); cursor: pointer; }
+.cvx-icon-cell:hover { border-color: var(--color-kaspa-green); background: rgba(73,234,203,0.1); color: var(--cvp-brand-light); }
+
+@media (max-width: 640px) {
+  .cvx-icon-grid { grid-template-columns: repeat(5, 1fr); }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   Editor-library chrome, assimilated
+   ═══════════════════════════════════════════════════════════════
+   The page builder library ships ONE palette: light surfaces (white panels,
+   grey-11 canvas gutter) whatever the app theme is. Its controls are styled
+   `color: currentColor`, so in the app's dark theme they inherited the app's
+   white ink and painted white-on-white: the device switcher lost its phone
+   icon, the zoom-out button vanished, and the zoom select read as an empty
+   box with a caret. These rules pin the library's chrome to the library's own
+   committed grey tokens inside the Studio, so the control set is identical and
+   fully visible in BOTH themes rather than depending on inherited ink.
+   `.Puck` is the library's stable (non-hashed) root class; every other hook
+   below is a substring match so a hashed CSS-module suffix cannot silently
+   stop matching. The canvas itself renders in its own frame document, which
+   `.covex-studio` never reaches, so creator pages are untouched.
+   The ramp those tokens resolve to is themed in the block further down, so
+   this pin now reads light ink in the dark theme and dark ink in light,
+   rather than pinning one palette across both. */
+.covex-studio {
+  background: #07080c;
+  /* isolation keeps the editor's own layers together. z-index lifts that
+     group above the site header (z-40). Without it, a fixed drawer is
+     painted under the header and its close control is dead. */
+  isolation: isolate;
+  position: relative;
+  z-index: 50;
+}
+/* grokbot3 CS-30 R2: the /studio open gate has no editor drawers, so it stays under the
+   site header and the Docs menu opens over it. */
+.covex-studio[data-studio-gate] {
+  z-index: auto;
+}
+/* The studio sits under a 76px header and the build rail. The editor
+   library sizes its grid to 100dvh, which then runs off the bottom of the
+   window. This chain gives that grid only the space that is left. */
+html[data-studio-editor="1"] .pt-site-header {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+/* The first-visit notice sits above the editor and pushes it down by its own
+   height. #root becomes a column one window tall, so the editor takes what the
+   notice leaves and its bottom edge stays inside the window. */
+html[data-studio-editor="1"] #root {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+}
+html[data-studio-editor="1"] #root > .pt-site-header {
+  flex: 1 1 auto;
+  height: auto;
+}
+html[data-studio-editor="1"] #main-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+html[data-studio-editor="1"] .covex-studio {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+html[data-studio-editor="1"] .covex-studio > [class*="Puck_"] {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+}
+html[data-studio-editor="1"] .covex-studio [class*="PuckLayout-inner"] {
+  height: 100%;
+}
+.covex-studio .Puck { color: var(--puck-color-grey-01, #181818); }
+
+/* Device switcher + zoom group: one committed surface, one committed ink. */
+.covex-studio [class*="ViewportControls_"] {
+  color: var(--puck-color-grey-04, #5a5a5a);
+  padding-bottom: 10px;
+  gap: 6px;
+}
+.covex-studio [class*="ViewportControls_"] button { color: var(--puck-color-grey-04, #5a5a5a); }
+.covex-studio [class*="ViewportControls_"] button:hover:not(:disabled) { color: var(--cvp-brand-light); }
+.covex-studio [class*="ViewportControls_"] button:disabled { color: var(--puck-color-grey-07, #ababab); }
+.covex-studio [class*="ViewportControls-divider"] { background: var(--puck-color-grey-09, #dcdcdc); }
+/* Active device reads brand teal, not the library's stock blue. */
+.covex-studio [class*="ViewportButton--isActive"] [class*="ViewportButton-inner"] { color: var(--cvp-brand-light); }
+
+/* Zoom select: the library gives it no border, no background and no color, so
+   it disappeared against the light bar. Give it a real field. */
+.covex-studio [class*="ViewportControls-zoomSelect"] {
+  height: 44px;
+  padding: 0 26px 0 10px;
+  border-radius: 12px;
+  border: 1px solid var(--puck-color-grey-09, #dcdcdc) !important;
+  background-color: var(--puck-color-white, white) !important;
+  color: var(--puck-color-grey-02, #292929) !important;
+  font-size: 12px;
+}
+/* Every control in the editor chrome is at least 44px, the same as the page. */
+.covex-studio [class*="ViewportControls_"] button,
+.covex-studio [class*="ViewportButton"] button {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.covex-studio [class*="ComponentList-title"] {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.covex-studio [class*="ViewportControls-zoomSelect"]:hover { border-color: var(--puck-color-grey-07, #ababab) !important; }
+.covex-studio [class*="ViewportControls-zoomSelect"] option { color: var(--puck-color-grey-02, #292929); background: var(--puck-color-white, white); }
+
+/* The Covex toolbar replaces the library header entirely, so it has to claim
+   the header cell of the library's own layout grid. It also restates its own
+   ink, because the rule above deliberately pins everything else inside .Puck to
+   the library's dark-on-light grey and the toolbar is a Covex dark surface. */
+.covex-studio-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+}
+.covex-studio-edit {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+.covex-studio-edit .Puck {
+  height: 100%;
+  min-height: 0;
+}
+/* The library wraps its layout grid in one unclassed div. Without a height on
+   that div and on the grid, the grid grows to its content, the tool list never
+   scrolls on its own, and the last tools sit under the bottom of the window. */
+.covex-studio-edit .Puck > div,
+.covex-studio-edit .Puck [class*="PuckLayout_"] {
+  height: 100%;
+  min-height: 0;
+}
+.covex-studio-live {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  flex-direction: column;
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+  background: #07080c;
+}
+.light .covex-studio-live {
+  border-left-color: #e2e8f0;
+  background: #fff;
+}
+
+/* Own surface. The library sidebar flips with the site theme, so this strip
+   cannot borrow either ink color or it vanishes on one of them. */
+.cvx-button-brief {
+  border-bottom: 1px solid rgba(73, 234, 203, 0.35);
+  background: #0c1214;
+  padding: 12px 12px 4px;
+}
+.cvx-button-brief-title {
+  margin: 0 0 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #49eacb;
+}
+.cvx-button-brief p {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #f7f8fa;
+}
+
+.cvx-studio-toolbar { grid-area: header; position: relative; max-width: 100vw; z-index: 3; color: #e5e7eb; }
+.light .cvx-studio-toolbar { color: var(--cvp-ink-strong); }
+
+/* ---- Sidebar block search (wraps Puck's component list) ---- */
+.cvx-block-search-bar {
+  display: flex; align-items: center; gap: 8px;
+  margin: 0 0 10px; padding: 0 10px; height: 36px;
+  border-radius: 12px;
+  border: 1px solid var(--puck-color-grey-09, var(--cvp-ink-light));
+  background: var(--puck-color-white, white);
+  color: var(--puck-color-grey-05, #64748b);
+}
+.cvx-block-search-bar input {
+  flex: 1; min-width: 0; border: none; outline: none; background: transparent;
+  color: var(--puck-color-grey-02, #1e293b); font-size: 13px;
+}
+/* Light mode paints a border + solid fill on every bare input, which drew a
+   second box inside this field's own rounded wrapper. The field owns the
+   border; the input inside it is just text. */
+.light .cvx-block-search-bar input {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  min-height: 0 !important;
+}
+.light .cvx-block-search-bar input:focus { box-shadow: none !important; border: 0 !important; }
+.cvx-block-search-bar:focus-within { border-color: rgba(13, 148, 136, 0.55); }
+.cvx-block-search-bar input::placeholder { color: var(--puck-color-grey-06, #94a3b8); }
+.cvx-block-search-bar button { display: inline-flex; color: var(--puck-color-grey-06, #94a3b8); cursor: pointer; }
+.cvx-block-search-bar button:hover { color: var(--puck-color-grey-03, var(--cvp-ink-strong)); }
+
+/* The token cheat-sheet summary marker is hidden (we use our own chrome). */
+.cvx-cheatsheet summary::-webkit-details-marker { display: none; }
+/* Docked token sheet: it used to be position:fixed over the sidebar, where it
+   covered the bottom row of the block list. In the sidebar flow it covers
+   nothing. */
+.cvx-cheatsheet-docked {
+  margin-top: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--puck-color-grey-09, var(--cvp-ink-light));
+  background: var(--puck-color-grey-12, #fafafa);
+}
+.cvx-cheatsheet-docked p, .cvx-cheatsheet-docked span { color: var(--puck-color-grey-05, #767676); }
+/* Neon teal was fine on the old floating dark panel; docked, this list sits on
+   the library's light sidebar in BOTH themes, so it takes the deep brand ink
+   that clears AA on white instead of the near-invisible neon. */
+.covex-studio .cvx-cheatsheet-docked summary,
+.covex-studio .cvx-cheatsheet-docked code { color: #0f766e !important; }
+
+/* ---- Read-only scaled thumbnail of a Puck page ----
+   Used by Explorer to show a real, scaled-down <PuckRender> page.
+   The inner .cvx-puck-thumb-page
+   renders at a fixed desktop design width and is scaled to fit via inline
+   transform; the outer clip hides the overflow and disables interaction. The
+   --cvx-thumb-scale var is set inline per call site so one rule serves every size. */
+.cvx-puck-thumb-clip {
+  position: relative;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--cvp-surface-dark);
+}
+.light .cvx-puck-thumb-clip { background: #f8fafc; }
+.cvx-puck-thumb-page {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1024px;
+  transform-origin: top left;
+  transform: scale(var(--cvx-thumb-scale, 0.12));
+  pointer-events: none;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   Editor-library colour ramp, themed
+   ═══════════════════════════════════════════════════════════════
+   The library drives EVERY surface it paints from one set of custom
+   properties declared on :root, and hardcodes none of them:
+     --puck-color-white     right panel, each section title band, fields,
+                            block cards, modals
+     --puck-color-grey-12   left panel
+     --puck-color-grey-11   canvas gutter and the viewport bar
+     --puck-color-grey-09   every hairline and divider
+     --puck-color-grey-01..07  ink, darkest first
+     --puck-color-azure-*   the accent ramp: 01-05 accent ink and fills,
+                            06-08 outlines, 09-12 the pale hover / selected
+                            washes
+   Pinning individual controls (the previous pass) bought legibility by
+   surrendering the theme: the control set read in both themes, and the two
+   290px panels, the viewport bar and the gutter stayed the library's stock
+   white inside a near-black product. Rebinding the ramp itself is the whole
+   fix, because every rule downstream of these tokens is a var() reference.
+
+   Scope and direction, deliberately:
+   - `.covex-studio` only, so nothing outside the editor route sees it;
+   - `:root:not(.light)` rather than `.dark`, because dark is the app default
+     and ThemeProvider stamps the class after first paint, so a `.dark` gate
+     would flash the stock light ramp on every load;
+   - LIGHT is untouched by construction. There is no `.light` rule in this
+     block, so the light theme keeps rendering the library's own committed
+     values and cannot regress from a mistake made here.
+   - the canvas renders in its own frame document, which this selector never
+     reaches, so the creator's page keeps its own theme. */
+:root:not(.light) .covex-studio {
+  /* Surfaces, darkest first: gutter and viewport bar, left panel, right panel.
+     These are the Covex dark-surface tokens the toolbar above them already
+     uses, so the toolbar no longer sits on a hard white seam. */
+  --puck-color-grey-11: #08080c;
+  --puck-color-grey-12: #0c0d12;
+  --puck-color-white: #0a0a0d;
+  /* Hairlines and dividers: the dark-theme equivalent of the 1px greys. */
+  --puck-color-grey-10: #16181e;
+  --puck-color-grey-09: #24262e;
+  --puck-color-grey-08: #33363f;
+  --puck-color-grey-07: #545b66;
+  /* Ink, lightest first (the ramp runs dark to light in stock, so it inverts). */
+  --puck-color-black: #f3f4f6;
+  --puck-color-grey-01: #f5f6f8;
+  --puck-color-grey-02: #e5e7eb;
+  --puck-color-grey-03: #f7f8fa;
+  --puck-color-grey-04: #f3f5f8;
+  --puck-color-grey-05: #eef2f6;
+  --puck-color-grey-06: #e8eef3;
+  /* Accent ramp. Not a straight inversion: on a dark surface the pale washes
+     (09-12) have to darken while the accent ink (01-05) has to lighten, so the
+     whole ramp is restated in the brand teal the rest of the Studio uses. */
+  --puck-color-azure-01: #06231f;
+  --puck-color-azure-02: #08322c;
+  --puck-color-azure-03: #0b4a41;
+  --puck-color-azure-04: #14b8a6;
+  --puck-color-azure-05: #2dd4bf;
+  --puck-color-azure-06: #49eacb;
+  --puck-color-azure-07: #6ff0d8;
+  --puck-color-azure-08: #43c7b2;
+  --puck-color-azure-09: #34a08f;
+  --puck-color-azure-10: #123f39;
+  --puck-color-azure-11: #0e322d;
+  --puck-color-azure-12: #0b2724;
+}
+
+/* The four accents this file states as literals rather than tokens. Each was
+   picked for contrast on the library's white; on the dark ramp above they need
+   the brand's bright teal instead of its deep one. */
+:root:not(.light) .covex-studio [class*="ViewportControls_"] button:hover:not(:disabled),
+:root:not(.light) .covex-studio [class*="ViewportButton--isActive"] [class*="ViewportButton-inner"],
+:root:not(.light) .covex-studio .cvx-icon-cell:hover {
+  color: #49eacb;
+}
+:root:not(.light) .covex-studio .cvx-icon-cell:hover { background: rgba(73, 234, 203, 0.14); }
+:root:not(.light) .covex-studio .cvx-block-search-bar:focus-within { border-color: rgba(73, 234, 203, 0.55); }
+:root:not(.light) .covex-studio .cvx-cheatsheet-docked summary,
+:root:not(.light) .covex-studio .cvx-cheatsheet-docked code { color: #5eead4 !important; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   STUDIO CHROME: the surfaces a creator reads as "the product".
+
+   The editor's own token ramp above makes the library's furniture match the
+   Covex dark surface. This block is the layer on top of that: the toolbar, the
+   drawers and the moments (post-deploy, published). It is deliberately a small
+   vocabulary of four ideas reused everywhere, rather than per-component
+   styling, so the Studio reads as ONE surface:
+
+     1. a glass plate      (blurred, slightly translucent, hairline top edge)
+     2. a gradient hairline (a 1px border that catches light at the top)
+     3. one elevation ramp  (three shadow depths, no ad-hoc box-shadows)
+     4. the brand teal as the ONLY accent, used sparingly enough to mean
+        something when it appears
+
+   Everything here is scoped to .covex-studio or a cvx- class, so nothing
+   outside the editor route is touched, and the creator's own page (which
+   renders in its own frame) never sees any of it.
+
+   Contrast: every ink value below is checked against its own surface, and the
+   light theme states its own values rather than inheriting a dark one. No
+   bg-clip-text anywhere (the design scan bans it outright).
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* One elevation ramp for the whole Studio. */
+  --cvx-elev-1: 0 1px 2px rgba(0, 0, 0, 0.28), 0 1px 1px rgba(0, 0, 0, 0.18);
+  --cvx-elev-2: 0 8px 24px -8px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --cvx-elev-3: 0 24px 64px -16px rgba(0, 0, 0, 0.7), 0 8px 20px -8px rgba(0, 0, 0, 0.45);
+  --cvx-teal: #49eacb;
+  --cvx-teal-ink: #5eead4;
+}
+.light {
+  --cvx-elev-1: 0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 1px rgba(15, 23, 42, 0.04);
+  --cvx-elev-2: 0 8px 24px -8px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
+  --cvx-elev-3: 0 24px 64px -16px rgba(15, 23, 42, 0.2), 0 8px 20px -8px rgba(15, 23, 42, 0.1);
+  --cvx-teal-ink: #0f766e;
+}
+
+/* ---- 1. The toolbar as a glass plate ----
+   It was a flat fill with a single bottom hairline, which read as a browser
+   chrome bar rather than as part of the tool. The blur plus the lit top edge
+   gives it depth without a gradient wash, and it stays legible over whatever
+   the canvas is showing behind it while scrolling. */
+.cvx-studio-toolbar {
+  background: rgba(8, 10, 14, 0.5);
+  -webkit-backdrop-filter: blur(36px) saturate(1.45);
+  backdrop-filter: blur(36px) saturate(1.45);
+  box-shadow: var(--cvx-elev-1);
+}
+/* The lit top edge. A pseudo-element rather than a border so it cannot shift
+   the header cell's height inside the library's layout grid. */
+.cvx-studio-toolbar::before {
+  content: '';
+  position: absolute; inset: 0 0 auto 0; height: 1px;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.1) 22%, rgba(73, 234, 203, 0.35) 50%, rgba(255, 255, 255, 0.1) 78%, transparent 100%);
+  pointer-events: none;
+}
+.light .cvx-studio-toolbar {
+  background: #ffffff;
+}
+.light .cvx-studio-toolbar::before {
+  background: linear-gradient(90deg, transparent 0%, rgba(13, 148, 136, 0.16) 30%, rgba(13, 148, 136, 0.4) 50%, rgba(13, 148, 136, 0.16) 70%, transparent 100%);
+}
+
+/* Toolbar controls: a shared resting/hover/pressed treatment so six buttons
+   built from different Tailwind strings still behave like one control set. */
+.cvx-studio-toolbar button,
+.cvx-studio-toolbar a[aria-label] {
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease;
+}
+.cvx-studio-toolbar button:active:not(:disabled) { transform: translateY(0.5px); }
+/* A visible focus ring on the dark plate. The stock ring is a browser blue that
+   disappears against it, which makes keyboard use guesswork. */
+.cvx-studio-toolbar button:focus-visible,
+.cvx-studio-toolbar a:focus-visible,
+.cvx-block-search-bar input:focus-visible {
+  outline: 2px solid var(--cvx-teal);
+  outline-offset: 2px;
+  border-radius: 12px;
+}
+
+/* ---- 2. Drawer / modal shell ----
+   Applied to every Studio dialog so they share one silhouette: a deep
+   elevation, a hairline that catches light along its top edge, and a slightly
+   cool tint rather than flat black. */
+.cvx-sheet {
+  box-shadow: var(--cvx-elev-3);
+  position: relative;
+}
+/* GATED ON MASK COMPOSITING, deliberately. This pseudo-element is absolutely
+   positioned over the whole sheet and is only a 1px FRAME because the mask punches
+   the middle out. A browser without mask-composite would paint the gradient as a
+   solid wash across the dialog's own content instead, so where the feature is
+   missing the frame is simply not drawn. Positioned children paint above in-flow
+   ones, so this cannot be left to chance. */
+@supports ((-webkit-mask-composite: xor) or (mask-composite: exclude)) {
+  .cvx-sheet::before {
+    content: '';
+    position: absolute; inset: 0; border-radius: inherit; padding: 1px;
+    background: linear-gradient(160deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 34%, transparent 62%);
+    -webkit-mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+  .light .cvx-sheet::before {
+    background: linear-gradient(160deg, rgba(15, 23, 42, 0.1) 0%, rgba(15, 23, 42, 0.03) 34%, transparent 62%);
+  }
+}
+
+/* ---- 3. Selectable cards (templates, themes) ----
+   A card the creator is choosing between should answer three questions without
+   being read: is it hoverable, is it selected, is it locked. */
+.cvx-pick {
+  transition: transform 160ms cubic-bezier(0.2, 0.7, 0.3, 1), box-shadow 160ms ease, border-color 160ms ease;
+  will-change: transform;
+}
+.cvx-pick:hover { transform: translateY(-2px); box-shadow: var(--cvx-elev-2); }
+.cvx-pick:focus-visible { outline: 2px solid var(--cvx-teal); outline-offset: 2px; }
+/* Selection reads as a ring plus a lift that stays, so it survives the mouse
+   moving away. */
+.cvx-pick--on {
+  box-shadow: var(--cvx-elev-2), 0 0 0 1px rgba(73, 234, 203, 0.55) inset;
+}
+.light .cvx-pick--on { box-shadow: var(--cvx-elev-2), 0 0 0 1px rgba(13, 148, 136, 0.5) inset; }
+
+/* ---- 4. The published moment ----
+   The point where a creator's page goes public gets the strongest elevation step and a
+   flat brand tint on its badge. It used to cast a 60px teal halo as well; that was removed
+   by owner decision (2026-09-06) with the rest of the coloured shadows. */
+.cvx-celebrate {
+  box-shadow: var(--cvx-elev-3);
+}
+.cvx-celebrate-badge {
+  background: rgba(73, 234, 203, 0.14);
+}
+
+/* ---- Status dot for unsaved work ----
+   A word plus a dot reads faster than a word alone, and the pulse stops for
+   anyone who has asked the system to reduce motion. */
+.cvx-dot {
+  width: 6px; height: 6px; border-radius: 50%; display: inline-block;
+  background: currentColor; flex: none;
+  animation: cvx-pulse 2s ease-in-out infinite;
+}
+@keyframes cvx-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  .cvx-dot { animation: none; }
+  .cvx-pick { transition: none; }
+  .cvx-pick:hover { transform: none; }
+  .cvx-page[data-motion="gentle"] .cvx-page-content > * { animation: none; }
+}
+
+.cvx-page[data-motion="gentle"] .cvx-page-content > * {
+  animation: cvx-rise 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes cvx-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+.cvx-bento {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1fr;
+}
+@media (min-width: 720px) {
+  .cvx-bento { grid-template-columns: 1fr 1fr; }
+  .cvx-bento-wide { grid-column: 1 / -1; }
+}
+.cvx-split-hero {
+  display: grid;
+  gap: 24px;
+  align-items: center;
+}
+@media (min-width: 800px) {
+  .cvx-split-hero { grid-template-columns: 1.1fr 0.9fr; }
+  .cvx-split-hero--flip { grid-template-columns: 0.9fr 1.1fr; }
+  .cvx-split-hero--flip .cvx-split-hero-media { order: -1; }
+}
+.cvx-split-hero-media {
+  min-height: 220px;
+  border-radius: 24px;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,0.1);
+}
+.cvx-split-hero-fallback {
+  min-height: 220px;
+  height: 100%;
+  background: radial-gradient(80% 80% at 50% 0%, rgba(73,234,203,0.28), rgba(7,8,12,0.2));
+}
+.cvx-gradient-heading {
+  font-size: clamp(40px, 7vw, 72px);
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+  font-weight: 900;
+  background: linear-gradient(120deg, #f7f8fa 10%, #49eacb 55%, #a78bfa 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.light .cvx-gradient-heading {
+  background: linear-gradient(120deg, #0f172a 8%, #0d9488 52%, #6d28d9 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.cvx-stats-band {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 0;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+  border-radius: 0;
+  overflow: hidden;
+  background: #07080c;
+  padding-inline: 1.25rem;
+}
+@media (min-width: 768px) {
+  .cvx-stats-band { padding-inline: 2rem; }
+}
+@media (min-width: 800px) {
+  .cvx-stats-band { grid-template-columns: repeat(4, 1fr); }
+}
+.light .cvx-stats-band { background: rgba(255,255,255,0.8); border-color: rgba(15,23,42,0.12); }
+.cvx-frame-phone {
+  width: min(280px, 100%);
+  aspect-ratio: 9 / 19.5;
+  border-radius: 28px;
+  overflow: hidden;
+  border: 8px solid #16181f;
+  box-shadow: 0 18px 50px rgba(0,0,0,0.35);
+}
+.cvx-frame-laptop {
+  width: min(560px, 100%);
+  aspect-ratio: 16 / 10;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 10px solid #16181f;
+  box-shadow: 0 18px 50px rgba(0,0,0,0.35);
+}
+.cvx-spotlight {
+  border-radius: 28px;
+  padding: 36px 28px;
+  background: radial-gradient(90% 80% at 10% 0%, rgba(73,234,203,0.22), rgba(7,8,12,0.15));
+  border: 1px solid rgba(73,234,203,0.2);
+}
+.light .cvx-spotlight {
+  background: radial-gradient(90% 80% at 10% 0%, rgba(13,148,136,0.12), #fff);
+  border-color: rgba(13,148,136,0.2);
+}
+.cvx-live-frame {
+  margin: 16px auto;
+  background: #05050a;
+  transform-origin: top center;
+}
+.cvx-live-frame[data-device="phone"] { width: 390px; max-width: 100%; border: 8px solid #16181f; border-radius: 28px; min-height: 640px; }
+.cvx-live-frame[data-device="tablet"] { width: 768px; max-width: 100%; border: 8px solid #16181f; border-radius: 20px; min-height: 640px; }
+.cvx-live-frame[data-device="desktop"] { width: 100%; }
+
+/* ---- 5. Notice strips ----
+   The Studio has two full-width strips: the post-deploy welcome (the FIRST thing a
+   creator sees after paying to lock funds) and the unsaved-draft recovery. Both were
+   flat tinted bars, which read as browser-extension chrome rather than as part of the
+   tool. They share one treatment here so they are recognisably the same kind of thing,
+   distinguished only by hue.
+
+   The left edge carries the colour as a 3px rule instead of tinting the whole bar,
+   which keeps the text on a near-neutral surface (better contrast than ink-on-tint)
+   while still reading as green or amber at a glance. */
+.cvx-notice {
+  position: relative;
+  background: linear-gradient(180deg, rgba(22, 24, 32, 0.96) 0%, rgba(12, 13, 18, 0.98) 100%);
+  box-shadow: var(--cvx-elev-1);
+}
+.light .cvx-notice {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(248, 250, 252, 1) 100%);
+}
+.cvx-notice::before {
+  content: '';
+  position: absolute; inset: 0 auto 0 0; width: 3px;
+  background: var(--cvx-notice-accent, var(--cvx-teal));
+  pointer-events: none;
+}
+/* A very low-opacity wash of the accent, so the hue is present without pushing the
+   body text onto a saturated background. */
+.cvx-notice::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(90deg, var(--cvx-notice-wash, rgba(73, 234, 203, 0.09)) 0%, transparent 42%);
+  pointer-events: none;
+}
+.cvx-notice > * { position: relative; z-index: 1; }
+.cvx-notice--warn {
+  --cvx-notice-accent: #f59e0b;
+  --cvx-notice-wash: rgba(245, 158, 11, 0.1);
+}
+.cvx-notice--danger {
+  --cvx-notice-accent: #f43f5e;
+  --cvx-notice-wash: rgba(244, 63, 94, 0.1);
+}
+
+/* ── Code terminal: editor chrome ─────────────────────────────────────────── */
+.cvx-code-terminal {
+  background: #09090c;
+}
+.cvx-code-terminal .cvx-code-gutter {
+  background: #0c0d12;
+  border-color: rgba(255, 255, 255, 0.06);
+}
+.cvx-code-terminal textarea {
+  caret-color: #49eacb;
+  tab-size: 2;
+}
+.cvx-code-terminal textarea::selection {
+  background: rgba(73, 234, 203, 0.22);
+}
+.cvx-code-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+}
+.cvx-code-seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+}
+.cvx-code-seg button[aria-selected="true"] {
+  background: rgba(73, 234, 203, 0.14);
+  color: #5eead4;
+  box-shadow: 0 0 0 1px rgba(73, 234, 203, 0.18);
+}
+
+/* Hosted event pages: quieter marquee, paper stats, switch fields. */
+.ticker-shell {
+  border-radius: 12px;
+  border-color: rgba(255, 255, 255, 0.08);
+  background: #0c0e14;
+  box-shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.85);
+}
+.ticker-badge {
+  background: transparent;
+  border-right-color: rgba(255, 255, 255, 0.08);
+}
+.ticker-badge span {
+  color: #86868b;
+}
+.ticker-item {
+  border-color: rgba(255, 255, 255, 0.06);
+  background: #10131a;
+}
+.ticker-item:hover {
+  transform: none;
+  border-color: rgba(255, 255, 255, 0.12);
+  background: #141821;
+}
+.cvx-switch-input:focus,
+.cvx-switch-input:focus-visible {
+  outline: 3px solid #f7f8fa;
+  outline-offset: 0;
+  border-color: #f7f8fa;
+}
+.cvx-ticket-seat.is-open {
+  background: #0c0e14;
+}
+.cvx-ticket-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.cvx-cover-stage {
+  position: relative;
+  overflow: hidden;
+  min-height: min(70svh, 40rem);
+  border-radius: 0;
+  border: 0;
+  background: #07080c;
+}
+.cvx-cover-stage-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cvx-cover-stage-fallback {
+  background:
+    radial-gradient(ellipse at 20% 0%, rgba(73, 234, 203, 0.22), transparent 55%),
+    linear-gradient(180deg, #10141c 0%, #07080c 100%);
+}
+.cvx-cover-stage-veil {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(5, 7, 11, 0.18) 0%, rgba(5, 7, 11, 0.82) 100%);
+}
+.cvx-cover-stage-copy {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-height: min(70svh, 40rem);
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 1.5rem 1.25rem 1.75rem;
+}
+.cvx-cover-stage-kicker {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #49eacb;
+}
+.cvx-cover-stage-title {
+  margin: 0.45rem 0 0;
+  max-width: 18ch;
+  font-size: clamp(2rem, 6vw, 3.4rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+  color: #f7f8fa;
+}
+.cvx-cover-stage-lead {
+  margin: 0.85rem 0 0;
+  max-width: 38rem;
+  font-size: 15px;
+  line-height: 1.55;
+  color: #d7d8dc;
+}
+.cvx-cover-stage-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-top: 1.15rem;
+}
+.cvx-cover-stage-chips span {
+  flex: 1 1 6.75rem;
+  min-width: min(100%, 6.75rem);
+  padding: 0.55rem 0.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: rgba(7, 8, 12, 0.55);
+}
+.cvx-cover-stage-chips small {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #e7eaef;
+}
+.cvx-cover-stage-chips strong {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 14px;
+  color: #f7f8fa;
+  white-space: nowrap;
+}
+.cvx-cover-stage-chips strong[data-live-status="open"] { color: #49EACB !important; }
+.cvx-cover-stage-chips strong[data-live-status="awaiting"] { color: #E8AF34 !important; }
+.cvx-cover-stage-chips strong[data-live-status="closed"],
+.cvx-cover-stage-chips strong[data-live-status="neutral"] { color: #d8dce3 !important; }
+.cvx-proof-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 0.85rem 1.1rem;
+  padding: 1.1rem 1.2rem;
+  border-radius: var(--cvx-card-radius, 16px);
+  border: 1px solid rgba(73, 234, 203, 0.22);
+  background: #07080c;
+}
+.cvx-proof-bar-qr { flex: 0 0 auto; }
+.cvx-proof-bar > div:not(.cvx-proof-bar-qr) { flex: 1 1 12rem; min-width: 0; }
+.cvx-proof-bar dl { flex: 0 1 10rem; }
+.cvx-proof-bar-kicker {
+  margin: 0;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #49eacb;
+}
+.cvx-proof-bar-addr {
+  margin: 0.35rem 0 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  word-break: break-all;
+  color: #f7f8fa;
+}
+.cvx-proof-bar dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 0;
+}
+.cvx-proof-bar dt {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #e7eaef;
+}
+.cvx-proof-bar dd {
+  margin: 0.15rem 0 0;
+  font-size: 13px;
+  color: #f7f8fa;
+}
+.cvx-proof-bar-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #c5c8ce;
+}
+@media (min-width: 768px) {
+  .cvx-cover-stage,
+  .cvx-cover-stage-copy { min-height: min(78svh, 46rem); }
+  .cvx-page:has([data-chess-board]) .cvx-cover-stage,
+  .cvx-page:has([data-chess-board]) .cvx-cover-stage-copy {
+    min-height: 0;
+  }
+}
+@media (min-width: 720px) {
+  .cvx-cover-stage-copy { padding: 2.4rem 2rem 2.6rem; }
+  .cvx-page:has([data-chess-board]) .cvx-cover-stage-copy {
+    padding-top: 5.6rem;
+    padding-bottom: 1.25rem;
+  }
+}
+.cvx-proof-bar-note { flex: 1 1 100%; }
+
+.cvx-opcode-chips { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+.cvx-opcode-chip {
+  display: inline-flex;
+  min-height: 2rem;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  padding: 0 0.65rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: #f7f8fa;
+  background: transparent;
+}
+.cvx-opcode-chip-go {
+  border-color: rgba(73, 234, 203, 0.5);
+  background: rgba(73, 234, 203, 0.12);
+  cursor: pointer;
+}
+.cvx-opcode-chip-go:focus-visible {
+  outline: 2px solid #49eacb;
+  outline-offset: 2px;
+}
+.light .cvx-opcode-chip { color: #0f172a; border-color: #cbd5e1; }
+.light .cvx-opcode-chip-go { color: #04120e; border-color: #49eacb; background: rgba(73, 234, 203, 0.18); }
+
+/* Near-white roles on a dark page. Muted, faint, gold, and live status stay. */
+html.dark :is(
+  .cvx-title,
+  .cvx-body,
+  .cvx-hero-title,
+  .cvx-hero-sub,
+  .cvx-prose,
+  .cvx-tab[data-active="true"],
+  .cvx-social:not(:hover),
+  .cvx-switch-input,
+  .cvx-ticket-yours-banner,
+  .cvx-ticket-seat:not(.is-sold),
+  .cvx-button-brief p,
+  .cvx-cover-stage-title,
+  .cvx-cover-stage-chips small,
+  .cvx-cover-stage-chips strong,
+  .cvx-proof-bar-addr,
+  .cvx-proof-bar dt,
+  .cvx-proof-bar dd,
+  .cvx-opcode-chip
+) {
+  color: #fff;
+}
+html.dark .cvx-page[data-site-face] :is(.cvx-hero-title, .cvx-hero-sub, .cvx-title, .cvx-body) {
+  color: #fff;
+}
+
+.cvx-shine-cta {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 1.25rem;
+  padding: 1.25rem;
+  border: 1px solid rgba(73, 234, 203, 0.28);
+  background: linear-gradient(180deg, rgba(73, 234, 203, 0.1), rgba(7, 8, 12, 0.55));
+}
+.cvx-shine-cta-beam {
+  pointer-events: none;
+  position: absolute;
+  inset: -50%;
+  background: conic-gradient(from var(--holo-angle, 0deg), transparent 0 68%, rgba(73, 234, 203, 0.55), transparent 78%);
+  animation: holo-rotate 6s linear infinite;
+  opacity: 0.65;
+}
+.cvx-beam-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.25rem;
+  padding: 1.25rem;
+  border: 1px solid rgba(73, 234, 203, 0.22);
+  background: #0c0e14;
+}
+.cvx-beam-card::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: -40%;
+  background: conic-gradient(from var(--holo-angle, 0deg), transparent 42%, rgba(73, 234, 203, 0.7), transparent 58%);
+  animation: holo-rotate 8s linear infinite;
+  opacity: 0.35;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cvx-shine-cta-beam,
+  .cvx-beam-card::before { animation: none; opacity: 0.12; }
+}
+
+/* Studio logic stage. One full-width band per family. Opcodes fill the band. */
+.cvx-logic-stage {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+}
+.cvx-logic-heading {
+  margin: 0;
+  color: #f7f8fa;
+  font-size: 1.25rem;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+.cvx-logic-lede,
+.cvx-logic-foot {
+  margin: 0;
+  max-width: 68ch;
+  color: #d8dce3;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.cvx-logic-groups {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.cvx-logic-group {
+  min-width: 0;
+  padding: 14px;
+  border-radius: 18px;
+  background: #10141c;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.cvx-logic-kicker {
+  margin: 0 0 10px;
+  color: #49eacb;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.cvx-logic-ops {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+.cvx-logic-op {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #07080c;
+  color: #f7f8fa;
+  text-align: left;
+}
+button.cvx-logic-op { cursor: pointer; font: inherit; }
+.cvx-logic-op-go {
+  border-color: rgba(73, 234, 203, 0.55);
+  background: rgba(73, 234, 203, 0.12);
+}
+.cvx-logic-op-go:focus-visible {
+  outline: 2px solid #49eacb;
+  outline-offset: 2px;
+}
+.cvx-logic-op-name {
+  display: block;
+  max-width: 100%;
+  color: #f7f8fa;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.cvx-logic-op-detail {
+  display: block;
+  max-width: 100%;
+  color: #c5cad3;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.cvx-logic-op-go .cvx-logic-op-detail { color: #d7fff6; }
+.light .cvx-logic-heading { color: #0f172a; }
+.light .cvx-logic-lede,
+.light .cvx-logic-foot { color: #334155; }
+.light .cvx-logic-group { background: #fff; border-color: #e2e8f0; }
+.light .cvx-logic-op { background: #f8fafc; border-color: #e2e8f0; }
+.light .cvx-logic-op-name { color: #0f172a; }
+.light .cvx-logic-op-go { background: rgba(73, 234, 203, 0.2); border-color: #0f766e; }
+.light .cvx-logic-op-go .cvx-logic-op-name { color: #04120e; }
+.light .cvx-logic-op-detail { color: #475569; }
+
+/* ---- Studio tools ----
+   The tool blocks read the root tokens (--tok-*). The grid keeps its column count from the
+   block and drops to one column on a phone, so nothing scrolls sideways at 390px. */
+.cvx-tool { min-width: 0; box-sizing: border-box; }
+.cvx-tool-grid { grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); }
+@media (max-width: 639px) {
+  .cvx-tool-grid { grid-template-columns: minmax(0, 1fr); }
+}
+.cvx-tool-row > * { flex: 1 1 200px; min-width: 0; }
+.cvx-page-content > .cvx-tool, .cvx-page-content > * { max-width: 100%; }
+.cvx-tool-image { max-width: 100%; }

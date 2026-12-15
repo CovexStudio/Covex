@@ -1,0 +1,13 @@
+pragma silverscript ^0.1.0;
+
+// Helper functions with return values and a ternary.
+contract Helpers(pubkey owner, int base) {
+    function scaled(int a, int factor) : int {
+        return a * factor;
+    }
+    entry check(sig s, int a, bool doubled) {
+        int factor = doubled ? 2 : 1;
+        require(scaled(a, factor) >= base);
+        require(checkSig(s, owner));
+    }
+}

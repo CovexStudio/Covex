@@ -1,0 +1,15 @@
+# Documented advisory exceptions for cargo-audit. scripts/check-cargo-audit.sh grades every
+# land against this list. An entry needs: the RUSTSEC id, the date it was reviewed, and the
+# EVIDENCE that it does not reach production. No evidence, no exception.
+
+[advisories]
+ignore = [
+    # RUSTSEC-2023-0071 (rsa 0.9.10, Marvin timing sidechannel, medium 5.9, no upstream fix).
+    # Reviewed 2026-08-11. The crate is pinned in Cargo.lock only through the sqlx mysql
+    # closure, and the mysql feature is OFF: `cargo tree -i rsa` prints nothing on the host
+    # target, on x86_64-unknown-linux-gnu (the box), and with --target all. The crate is never
+    # compiled into any build of this backend, and scripts/check-no-mysql.sh independently
+    # asserts sqlx-mysql stays out of the build graph. Re-review if sqlx or the database
+    # backend ever changes.
+    "RUSTSEC-2023-0071",
+]

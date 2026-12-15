@@ -1,0 +1,7 @@
+pragma silverscript ^0.1.0;
+contract F24(int initV, byte[32] otherHash) {
+    int v = initV;
+    entry route(byte[] prefix, byte[] suffix) {
+        validateOutputStateWithTemplate(0, State { v: v }, prefix, suffix, otherHash);
+    }
+}

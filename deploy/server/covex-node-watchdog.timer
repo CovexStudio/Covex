@@ -1,0 +1,23 @@
+[Unit]
+Description=Run the Covex money-path watchdog every 5 minutes
+
+[Timer]
+# Five minutes, and three consecutive bad probes before anyone is told, so a real outage is
+# reported after about fifteen minutes. The reasoning for both numbers is in the header of
+# covex-node-watchdog.sh, measured against this box: a RAM-rescale reboot, an nginx reload and a
+# backend restart all finish well inside fifteen minutes, and the outage this exists for
+# (2026-08-04) lasted hours.
+#
+# Offset from the top of the hour so it does not collide with the backup timers at :00-:05 or
+# with covex-selfcheck at :12/:42.
+OnCalendar=*:03/5
+# Persistent, so a run missed across a reboot happens on the next boot. A box that has just come
+# back up is exactly when the money path is most likely to be half-started.
+Persistent=true
+# Small jitter: the check makes an outbound HTTPS call when it needs to notify, and every timer
+# on this box firing on the same second is a self-inflicted traffic spike.
+RandomizedDelaySec=20
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,16 @@
+pragma silverscript ^0.1.0;
+
+// Several independent entries on one coin.
+contract ThreeWays(pubkey owner, pubkey helper, byte[32] secretHash) {
+    entry ownerRelease(sig s) {
+        require(checkSig(s, owner));
+    }
+    entry helperRelease(sig s, byte[] secret) {
+        require(blake2b(secret) == secretHash);
+        require(checkSig(s, helper));
+    }
+    entry jointRelease(sig a, sig b) {
+        require(checkSig(a, owner));
+        require(checkSig(b, helper));
+    }
+}

@@ -1,0 +1,59 @@
+{
+  "program": "c10_proportional_pools.sil",
+  "contract": "PoolSettlement",
+  "features": [
+    "several pools in one spend",
+    "proportional amounts (multiply, divide)",
+    "rounding remainder to a fixed output (minimizer)",
+    "fee in basis points",
+    "array arguments"
+  ],
+  "compile": true,
+  "ctor": [
+    {
+      "kind": "int",
+      "value": 200
+    },
+    {
+      "kind": "bytes",
+      "hex": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "kind": "bytes",
+      "hex": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+  ],
+  "entries": {
+    "settle": [
+      {
+        "name": "s",
+        "type": "sig"
+      },
+      {
+        "name": "winningPool",
+        "type": "int"
+      },
+      {
+        "name": "poolCount",
+        "type": "int"
+      },
+      {
+        "name": "poolTotals",
+        "type": "dynamic_array"
+      },
+      {
+        "name": "positionAmounts",
+        "type": "dynamic_array"
+      },
+      {
+        "name": "positionPools",
+        "type": "dynamic_array"
+      },
+      {
+        "name": "positionKeys",
+        "type": "dynamic_array"
+      }
+    ]
+  },
+  "multi_input": "B4"
+}

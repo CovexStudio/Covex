@@ -1,0 +1,14 @@
+import { chromium } from 'playwright';
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
+const p = await ctx.newPage();
+ctx.on('page', (np) => console.log('NEW PAGE', np.url()));
+await p.goto('https://covex.studio/claim', { waitUntil: 'load', timeout: 45000 });
+await p.waitForTimeout(2000);
+await p.getByRole('button', { name: 'Dismiss' }).click().catch(() => {});
+await p.getByRole('button', { name: 'Connect wallet' }).first().click();
+await p.waitForTimeout(1500);
+const dlg = await p.evaluate(() => { const d = document.querySelector('[role=dialog]'); return d ? d.innerText : 'no dialog'; });
+console.log(dlg.slice(0, 2000));
+await p.screenshot({ path: 'shots/connect_picker.png' });
+await b.close();

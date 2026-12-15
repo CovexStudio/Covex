@@ -1,0 +1,7 @@
+[Unit]
+Description=Covex weekly restore drill
+[Timer]
+OnCalendar=Sun *-*-* 04:10:00
+Persistent=true
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,12 @@
+# Test secrets are repeated bytes, not a wallet.
+case claim accept 0 0 1
+sig 0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d
+push 61746f6d69632d737761702d736563726574
+push 1e2825ed
+case refund accept 2000000 0 1
+sig 0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c
+push 17a2027b
+case wrong-preimage reject 0 0 1
+sig 0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d
+push 77726f6e672d707265696d616765
+push 1e2825ed

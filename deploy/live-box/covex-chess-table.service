@@ -1,0 +1,16 @@
+# /etc/systemd/system/covex-chess-table.service
+[Unit]
+Description=Covex chess table store
+After=network.target
+
+[Service]
+Type=simple
+User=deploy
+Group=deploy
+ExecStart=/usr/bin/python3 /srv/covex/app/chess-table-store.py
+Restart=always
+RestartSec=1
+Environment=COVEX_CHESS_DIR=/var/lib/covex/chess-tables
+
+[Install]
+WantedBy=multi-user.target

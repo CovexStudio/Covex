@@ -1,0 +1,42 @@
+[Unit]
+Description=Covex money-path watchdog (kaspad, Postgres, backend) with sync-aware stall detection
+Documentation=file:/srv/covex-src/covex/deploy/server/ALERTING.md
+
+# Deliberately NO OnFailure=covex-alert@%n.service.
+#
+# Every other check on this box reports by failing, and systemd turns that into an issue. This one
+# is different: reporting IS its job, and it already does it through covex-notify.sh with a
+# debounce and a re-notify ceiling. Hooking OnFailure as well would put a second, un-debounced
+# alert on the same event and fire it on the very first bad probe, which is precisely the
+# spam-then-mute behaviour the debounce exists to prevent.
+#
+# The failure mode that leaves is "the watchdog itself is broken and nobody knows". That is not
+# left uncovered: covex-selfcheck.sh grades this unit's state file for freshness and grades
+# whether any notification backend exists at all, and covex-selfcheck DOES report by failing.
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/covex-node-watchdog.sh
+TimeoutStartSec=120
+Nice=10
+
+# The state directory carries the debounce counters and the sync-progress metric across reboots.
+# This box has an automatic RAM rescale armed that stops services, powers off, resizes and
+# reboots without warning; state in /tmp would reset the debounce at exactly the moment a real
+# outage is most likely, and would make a rebooting box unable to notice it kept rebooting.
+StateDirectory=covex-node-watchdog covex-notify covex-alert
+StateDirectoryMode=0700
+
+# The Telegram credential and the GitHub alert token both live under /etc/covex and are read by
+# covex-notify.sh as root. ProtectSystem=strict leaves /etc readable, which is all that is needed.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native

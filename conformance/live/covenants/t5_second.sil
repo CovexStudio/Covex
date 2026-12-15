@@ -1,0 +1,13 @@
+pragma silverscript ^0.1.0;
+// Internal live test. Releases only when the first lock is input 0 of the same transaction.
+contract LiveSecond(pubkey owner, byte[] firstSpk, int nonce) {
+    entry pair() {
+        require(tx.inputs[0].scriptPubKey == firstSpk);
+        byte[36] spk = new ScriptPubKeyP2PK(owner);
+        require(tx.outputs[0].scriptPubKey == byte[](spk));
+        require(nonce >= 0);
+    }
+    entry recover(sig s) {
+        require(checkSig(s, owner));
+    }
+}

@@ -1,0 +1,66 @@
+const KEY = 'covex:my-covenants';
+const HEX64 = /^[0-9a-f]{64}$/;
+const local = () => { try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; } };
+
+export function keyOf(c) {
+  return String(c?.covenant_id || c?.txid || '').toLowerCase();
+}
+
+export function listMine(storage = local()) {
+  if (!storage) return [];
+  try {
+    const all = JSON.parse(storage.getItem(KEY) || '[]');
+    return Array.isArray(all) ? all.filter((c) => HEX64.test(keyOf(c))) : [];
+  } catch { return []; }
+}
+
+export function readMine(key, storage = local()) {
+  const k = String(key || '').toLowerCase();
+  return listMine(storage).find((c) => keyOf(c) === k || String(c.txid || '') === k) || null;
+}
+
+export function saveMine(entry, storage = local()) {
+  if (!storage) return false;
+  const e = {
+    covenant_id: HEX64.test(String(entry.covenant_id || '').toLowerCase()) ? String(entry.covenant_id).toLowerCase() : '',
+    txid: HEX64.test(String(entry.txid || '').toLowerCase()) ? String(entry.txid).toLowerCase() : '',
+    index: Number(entry.index) || 0,
+    address: String(entry.address || ''),
+    contract: String(entry.contract || ''),
+    source: String(entry.source || ''),
+    constructor_args: Array.isArray(entry.constructor_args) ? entry.constructor_args : [],
+    artifact: entry.artifact && typeof entry.artifact === 'object' ? entry.artifact : null,
+    sompi: String(entry.sompi || ''),
+    owner: String(entry.owner || ''),
+    claimed: !!entry.claimed,
+    saved_at: Date.now(),
+  };
+  if (!HEX64.test(keyOf(e))) return false;
+  const rest = listMine(storage).filter((c) => keyOf(c) !== keyOf(e));
+  try { storage.setItem(KEY, JSON.stringify([e, ...rest].slice(0, 200))); return true; } catch { return false; }
+}
+
+export function forgetMine(key, storage = local()) {
+  if (!storage) return;
+  const k = String(key || '').toLowerCase();
+  try { storage.setItem(KEY, JSON.stringify(listMine(storage).filter((c) => keyOf(c) !== k))); } catch { /* full */ }
+}
+
+export const studioPathOf = (c) => `/studio/w/${keyOf(c)}`;
+
+export function artifactFrom(result, contract = '') {
+  const script = String(result?.script_hex || '').toLowerCase();
+  if (!script || script.length % 2 || !/^[0-9a-f]+$/.test(script)) return null;
+  return {
+    language: String(result.language || 'silverscript'),
+    contract_name: String(result.contract_name || (typeof result.contract === 'string' ? result.contract : result.contract?.name) || contract || ''),
+    script_hex: script,
+    abi: result.abi && typeof result.abi === 'object' ? result.abi : null,
+    entries: Array.isArray(result.entries) ? result.entries : [],
+    template: !!result.covenant_template,
+  };
+}
+
+export function factsBody(artifact) {
+  return { success: true, contract_name: artifact.contract_name, script_hex: artifact.script_hex, abi: artifact.abi || {}, entries: artifact.entries || [] };
+}

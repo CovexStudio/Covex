@@ -1,0 +1,8 @@
+{
+  "program": "c18_large_program.sil",
+  "contract": "LongCheck",
+  "features": ["program over 10000 bytes (pre-Toccata script size)", "runtime loop bound 600"],
+  "compile": true,
+  "ctor": [{"kind": "bytes", "hex": "1111111111111111111111111111111111111111111111111111111111111111"}, {"kind": "int", "value": 1000}],
+  "entries": {"release": [{"name": "s", "type": "sig"}, {"name": "count", "type": "int"}]}
+}

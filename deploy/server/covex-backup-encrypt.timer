@@ -1,0 +1,9 @@
+[Unit]
+Description=Encrypt Covex backups after the nightly dump and the weekly drill
+[Timer]
+# 06:00 is safe: the dump runs 03:20 (+ up to 10 min jitter) and the drill runs Sun 04:10.
+# The invariant is that encryption runs LAST. Confirmed against the live OnCalendar values.
+OnCalendar=*-*-* 06:00:00 UTC
+Persistent=true
+[Install]
+WantedBy=timers.target

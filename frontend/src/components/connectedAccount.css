@@ -1,0 +1,13 @@
+/* grokbot3 CS-30 R2: which account signs, one quiet row. */
+.cx-account { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
+.cx-account-line { margin: 0; font-size: 13px; color: #cfdcd8; }
+.cx-account-line b { color: #fff; font-weight: 600; }
+.cx-account-addr { flex: 1 1 220px; min-width: 0; display: flex; align-items: center; }
+.cx-account-btn { min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #26333a; background: transparent; color: #fff; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.cx-account-btn:hover { border-color: rgba(73,234,203,0.6); }
+html.light .cx-account-line { color: #334155; }
+html.light .cx-account-line b { color: #0f172a; }
+html.light .cx-account-btn { color: #0f172a; border-color: #cbd5e1; }
+
+.cx-account-k { font-size: 12px; color: #9fb0aa; margin-right: 8px; flex: none; }
+.cx-account-help { margin: 0; font-size: 12px; color: #9fb0aa; flex-basis: 100%; }

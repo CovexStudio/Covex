@@ -1,0 +1,310 @@
+{
+  "_captured": "from the live /api/compile toolchain, neutral two-entrypoint fixture contract; the abi shape is byte-true silverc output, not hand-written",
+  "source": "pragma silverscript ^0.1.0;\n\ncontract NeutralFixture(int alpha, int beta) {\n    entry settle(int amount) {\n        require(alpha == 3);\n        require(amount >= beta);\n    }\n    entry refund(int amount, int delay) {\n        require(beta == 7);\n        require(amount >= 0);\n        require(delay >= beta);\n    }\n}\n",
+  "response_keys": [
+    "abi",
+    "bytecode_len",
+    "contract_name",
+    "language",
+    "p2sh_script_hex",
+    "payload_hex",
+    "script_hex",
+    "success"
+  ],
+  "silverc_doc": {
+    "abi": [
+      {
+        "inputs": [
+          {
+            "name": "amount",
+            "type_name": "int"
+          }
+        ],
+        "name": "settle"
+      },
+      {
+        "inputs": [
+          {
+            "name": "amount",
+            "type_name": "int"
+          },
+          {
+            "name": "delay",
+            "type_name": "int"
+          }
+        ],
+        "name": "refund"
+      }
+    ],
+    "ast": {
+      "constants": [],
+      "functions": [
+        {
+          "body": [
+            {
+              "data": {
+                "expr": {
+                  "data": {
+                    "left": {
+                      "data": "alpha",
+                      "kind": "identifier",
+                      "span": "alpha"
+                    },
+                    "op": "eq",
+                    "right": {
+                      "data": 3,
+                      "kind": "int",
+                      "span": "3"
+                    }
+                  },
+                  "kind": "binary",
+                  "span": "alpha == 3"
+                },
+                "message": null,
+                "message_span": null,
+                "span": "require(alpha == 3);"
+              },
+              "kind": "require"
+            },
+            {
+              "data": {
+                "expr": {
+                  "data": {
+                    "left": {
+                      "data": "amount",
+                      "kind": "identifier",
+                      "span": "amount"
+                    },
+                    "op": "ge",
+                    "right": {
+                      "data": "beta",
+                      "kind": "identifier",
+                      "span": "beta"
+                    }
+                  },
+                  "kind": "binary",
+                  "span": "amount >= beta"
+                },
+                "message": null,
+                "message_span": null,
+                "span": "require(amount >= beta);"
+              },
+              "kind": "require"
+            }
+          ],
+          "body_span": "require(alpha == 3);\n        require(amount >= beta);",
+          "entrypoint": true,
+          "name": "settle",
+          "name_span": "settle",
+          "params": [
+            {
+              "name": "amount",
+              "name_span": "amount",
+              "span": "int amount",
+              "type_ref": {
+                "base": "int"
+              },
+              "type_span": "int "
+            }
+          ],
+          "return_type_spans": [],
+          "return_types": [],
+          "returns_tuple": false,
+          "span": "entry settle(int amount) {\n        require(alpha == 3);\n        require(amount >= beta);\n    }"
+        },
+        {
+          "body": [
+            {
+              "data": {
+                "expr": {
+                  "data": {
+                    "left": {
+                      "data": "beta",
+                      "kind": "identifier",
+                      "span": "beta"
+                    },
+                    "op": "eq",
+                    "right": {
+                      "data": 7,
+                      "kind": "int",
+                      "span": "7"
+                    }
+                  },
+                  "kind": "binary",
+                  "span": "beta == 7"
+                },
+                "message": null,
+                "message_span": null,
+                "span": "require(beta == 7);"
+              },
+              "kind": "require"
+            },
+            {
+              "data": {
+                "expr": {
+                  "data": {
+                    "left": {
+                      "data": "amount",
+                      "kind": "identifier",
+                      "span": "amount"
+                    },
+                    "op": "ge",
+                    "right": {
+                      "data": 0,
+                      "kind": "int",
+                      "span": "0"
+                    }
+                  },
+                  "kind": "binary",
+                  "span": "amount >= 0"
+                },
+                "message": null,
+                "message_span": null,
+                "span": "require(amount >= 0);"
+              },
+              "kind": "require"
+            },
+            {
+              "data": {
+                "expr": {
+                  "data": {
+                    "left": {
+                      "data": "delay",
+                      "kind": "identifier",
+                      "span": "delay"
+                    },
+                    "op": "ge",
+                    "right": {
+                      "data": "beta",
+                      "kind": "identifier",
+                      "span": "beta"
+                    }
+                  },
+                  "kind": "binary",
+                  "span": "delay >= beta"
+                },
+                "message": null,
+                "message_span": null,
+                "span": "require(delay >= beta);"
+              },
+              "kind": "require"
+            }
+          ],
+          "body_span": "require(beta == 7);\n        require(amount >= 0);\n        require(delay >= beta);",
+          "entrypoint": true,
+          "name": "refund",
+          "name_span": "refund",
+          "params": [
+            {
+              "name": "amount",
+              "name_span": "amount",
+              "span": "int amount",
+              "type_ref": {
+                "base": "int"
+              },
+              "type_span": "int "
+            },
+            {
+              "name": "delay",
+              "name_span": "delay",
+              "span": "int delay",
+              "type_ref": {
+                "base": "int"
+              },
+              "type_span": "int "
+            }
+          ],
+          "return_type_spans": [],
+          "return_types": [],
+          "returns_tuple": false,
+          "span": "entry refund(int amount, int delay) {\n        require(beta == 7);\n        require(amount >= 0);\n        require(delay >= beta);\n    }"
+        }
+      ],
+      "name": "NeutralFixture",
+      "name_span": "NeutralFixture",
+      "params": [
+        {
+          "name": "alpha",
+          "name_span": "alpha",
+          "span": "int alpha",
+          "type_ref": {
+            "base": "int"
+          },
+          "type_span": "int "
+        },
+        {
+          "name": "beta",
+          "name_span": "beta",
+          "span": "int beta",
+          "type_ref": {
+            "base": "int"
+          },
+          "type_span": "int "
+        }
+      ],
+      "pragma": {
+        "name": "silverscript",
+        "name_span": "silverscript",
+        "span": "pragma silverscript ^0.1.0;",
+        "value": "^0.1.0",
+        "value_span": "^0.1.0"
+      },
+      "span": "contract NeutralFixture(int alpha, int beta) {\n    entry settle(int amount) {\n        require(alpha == 3);\n        require(amount >= beta);\n    }\n    entry refund(int amount, int delay) {\n        require(beta == 7);\n        require(amount >= 0);\n        require(delay >= beta);\n    }\n}"
+    },
+    "bytecode": [
+      107,
+      108,
+      118,
+      0,
+      156,
+      99,
+      117,
+      83,
+      83,
+      156,
+      105,
+      118,
+      87,
+      162,
+      105,
+      117,
+      81,
+      103,
+      118,
+      81,
+      156,
+      99,
+      117,
+      87,
+      87,
+      156,
+      105,
+      120,
+      0,
+      162,
+      105,
+      118,
+      87,
+      162,
+      105,
+      117,
+      117,
+      81,
+      103,
+      106,
+      104,
+      104
+    ],
+    "compiler_version": "0.1.0",
+    "contract_name": "NeutralFixture",
+    "debug_info": null,
+    "state_layout": {
+      "len": 0,
+      "start": 1
+    },
+    "without_selector": false
+  },
+  "script_hex": "6b6c76009c637553539c697657a26975516776519c637557579c697800a2697657a269757551676a6868",
+  "payload_hex": "aa2029d22505c9c717bfacbe7841e45478ef1247ce9e06b3a248bdc3e933c07f78ca6b6c76009c637553539c697657a26975516776519c637557579c697800a2697657a269757551676a6868",
+  "contract_name": "NeutralFixture"
+}

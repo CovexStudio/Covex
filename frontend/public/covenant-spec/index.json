@@ -1,0 +1,311 @@
+{
+ "schema": "covex-covenant-spec-index/1",
+ "generated_at": "2026-12-14T13:45:52.141Z",
+ "silverc_sha256": "1548bbdd442ae3bc0c554dcc224384c738ae0fa40fe679b09bd5ac443fa65a2f",
+ "kinds": {
+  "tic_match": {
+   "file": "/covenant-spec/tic_match.json",
+   "title": "Tic tac toe match",
+   "contract": "TicMatch",
+   "versions": [
+    {
+     "template_hash": "c9aa601f4bd803156c30733ff08a53f7a3bb53911a6bac782f542aa8b1935bc2",
+     "legacy": false,
+     "verified": true
+    },
+    {
+     "template_hash": "c249ecd6b9e83e6e469760c72d2376c9041508996d89c21d600011ee9ed5fdf0",
+     "legacy": true,
+     "verified": true
+    },
+    {
+     "template_hash": "10d282b21024a4ee69fced50e2328d5e3ee9487ee7d14338939526b1e62fd422",
+     "legacy": true,
+     "verified": true
+    }
+   ]
+  },
+  "price_event": {
+   "file": "/covenant-spec/price_event.json",
+   "title": "KAS price higher or lower",
+   "contract": "PriceEvent",
+   "versions": [
+    {
+     "template_hash": "18e7402b507c430e7e93ebee197dd3839fd44d59f3bee277d51772ac58806829",
+     "legacy": false,
+     "verified": true
+    },
+    {
+     "template_hash": "248f64c0fdd21ef1fec9a7438e1c9d17c186cc0f41060c773d76b9dddbfeb8b6",
+     "legacy": true,
+     "verified": true
+    },
+    {
+     "template_hash": "a375441691eaca9f8390dc92f03e0ad022989a4a0b949fdcdb3000029e423b8d",
+     "legacy": true,
+     "verified": true
+    }
+   ]
+  },
+  "pool_event": {
+   "file": "/covenant-spec/pool_event.json",
+   "title": "KAS price in four ranges",
+   "contract": "PoolEvent",
+   "versions": [
+    {
+     "template_hash": "535eee760148cc79a5fa8fbd45f1bf68de6317cf4022e709a55a700937965cd8",
+     "legacy": false,
+     "verified": true
+    },
+    {
+     "template_hash": "0efdbe2b3f8e694a229873040bbc0a6671fc55e9bb76221bba180e2752969aa4",
+     "legacy": true,
+     "verified": true
+    },
+    {
+     "template_hash": "2015e3c25c061e8939c37ea28b2c58a164981671a93f1bbf1dff7ff724d27bc4",
+     "legacy": true,
+     "verified": true
+    }
+   ]
+  },
+  "guess_cent": {
+   "file": "/covenant-spec/guess_cent.json",
+   "title": "KAS price guess to the cent",
+   "contract": "GuessCent",
+   "versions": [
+    {
+     "template_hash": "90fd87e11d1222b65b71dbf37c0a1534d2c81eaecef710c450f4ca22a3c7456b",
+     "legacy": false,
+     "verified": true
+    },
+    {
+     "template_hash": "b31167f45d9ca08da9427f9528a95dca44188b2164425ac0da349148d40240fa",
+     "legacy": true,
+     "verified": true
+    }
+   ]
+  },
+  "guess_pips": {
+   "file": "/covenant-spec/guess_pips.json",
+   "title": "KAS price guess to 0.0001 USD",
+   "contract": "GuessPips",
+   "versions": [
+    {
+     "template_hash": "77d6949440031cd2635f9c3de767ea7fa279cf4244988ea971e5e83323f54a20",
+     "legacy": false,
+     "verified": true
+    },
+    {
+     "template_hash": "0bed54d6ca1f33870bb4ece57ebc60a021384186438b6bce717f7b66d54f48c9",
+     "legacy": true,
+     "verified": true
+    }
+   ]
+  },
+  "connect4": {
+   "file": "/covenant-spec/connect4.json",
+   "title": "Connect 4",
+   "contract": "Connect4Match",
+   "versions": [
+    {
+     "template_hash": "b198bfc33d46cde44cd86aa74d867f1658eb4d8c384c6d24dc7bfb5bcef92f00",
+     "legacy": false,
+     "verified": true
+    },
+    {
+     "template_hash": "b2516b110a977c3db06351d6ac12e578887ec5386e2b6dc198eb1191e4e245fb",
+     "legacy": true,
+     "verified": true
+    }
+   ]
+  },
+  "checkers": {
+   "file": "/covenant-spec/checkers.json",
+   "title": "Checkers",
+   "contract": "CheckersMatch",
+   "versions": [
+    {
+     "template_hash": "09f0daea3da26f6a54aaefa5aa1f0b60bddccbf2d00fd4b04eee3eaf57b67fdf",
+     "legacy": false,
+     "verified": true
+    },
+    {
+     "template_hash": "2104969707cec947e95249d14bb5eeedc12e60b748de76d22959874dbc06040a",
+     "legacy": true,
+     "verified": true
+    }
+   ]
+  },
+  "dead_switch": {
+   "file": "/covenant-spec/dead_switch.json",
+   "title": "Dead man's switch",
+   "contract": "DeadSwitch",
+   "versions": [
+    {
+     "template_hash": "a03409eb167d7e08950db264b0d0441815845a5c57ffa6ca1ea31203fa94e8df",
+     "legacy": false,
+     "verified": true
+    }
+   ]
+  },
+  "raffle": {
+   "file": "/covenant-spec/raffle.json",
+   "title": "Raffle",
+   "contract": "Raffle",
+   "versions": [
+    {
+     "template_hash": "7554f67254dc9b7533e1167ad805869b978762e7112f040eed480e81d8de18db",
+     "legacy": false,
+     "verified": true
+    },
+    {
+     "template_hash": "5f8b6ea35b619279c7da61b28168c613b7ab036260555dda9d336287792c02fa",
+     "legacy": true,
+     "verified": false
+    }
+   ]
+  },
+  "_listing": {
+   "file": "/covenant-spec/_listing.json",
+   "title": "Event listing",
+   "contract": "EventListing",
+   "versions": [
+    {
+     "verified": true
+    }
+   ]
+  },
+  "_listing_tic_match": {
+   "file": "/covenant-spec/_listing_tic_match.json",
+   "title": "Event listing",
+   "contract": "EventListing",
+   "versions": [
+    {
+     "verified": true
+    }
+   ]
+  },
+  "_listing_price_event": {
+   "file": "/covenant-spec/_listing_price_event.json",
+   "title": "Event listing",
+   "contract": "EventListing",
+   "versions": [
+    {
+     "verified": true
+    }
+   ]
+  },
+  "_listing_pool_event": {
+   "file": "/covenant-spec/_listing_pool_event.json",
+   "title": "Event listing",
+   "contract": "EventListing",
+   "versions": [
+    {
+     "verified": true
+    }
+   ]
+  },
+  "_listing_guess_cent": {
+   "file": "/covenant-spec/_listing_guess_cent.json",
+   "title": "Event listing",
+   "contract": "EventListing",
+   "versions": [
+    {
+     "verified": true
+    }
+   ]
+  },
+  "_listing_guess_pips": {
+   "file": "/covenant-spec/_listing_guess_pips.json",
+   "title": "Event listing",
+   "contract": "EventListing",
+   "versions": [
+    {
+     "verified": true
+    }
+   ]
+  },
+  "_listing_connect4": {
+   "file": "/covenant-spec/_listing_connect4.json",
+   "title": "Event listing",
+   "contract": "EventListing",
+   "versions": [
+    {
+     "verified": true
+    }
+   ]
+  },
+  "_listing_checkers": {
+   "file": "/covenant-spec/_listing_checkers.json",
+   "title": "Event listing",
+   "contract": "EventListing",
+   "versions": [
+    {
+     "verified": true
+    }
+   ]
+  },
+  "_listing_dead_switch": {
+   "file": "/covenant-spec/_listing_dead_switch.json",
+   "title": "Event listing",
+   "contract": "EventListing",
+   "versions": [
+    {
+     "verified": true
+    }
+   ]
+  },
+  "_listing_raffle": {
+   "file": "/covenant-spec/_listing_raffle.json",
+   "title": "Event listing",
+   "contract": "EventListing",
+   "versions": [
+    {
+     "verified": true
+    }
+   ]
+  },
+  "chess": {
+   "file": "/covenant-spec/chess.json",
+   "title": "Kaspa Chess",
+   "contract": "ChessOpen",
+   "versions": [
+    {
+     "template_hash": "b243b4a07ff494c8e58c340c18000b03f4c8d03fbede88d6a139841ab8cb9b56",
+     "legacy": false,
+     "verified": true
+    },
+    {
+     "template_hash": "2d35721e36486497ef6891b5ca9676e8b9f57091b509673106bc4f50c335788a",
+     "legacy": false,
+     "verified": true
+    },
+    {
+     "template_hash": "16b54812d7339e6b2696f57504be76b2af0211cb54246b593f25d27b65abadc9",
+     "legacy": true,
+     "verified": true
+    },
+    {
+     "template_hash": "40d185d246c3d0a214c8b2e6901620c1192918c9bc47353fad887d092f8d31ad",
+     "legacy": true,
+     "verified": true
+    }
+   ]
+  }
+ },
+ "by_template": {
+  "c9aa601f4bd803156c30733ff08a53f7a3bb53911a6bac782f542aa8b1935bc2": "tic_match",
+  "c249ecd6b9e83e6e469760c72d2376c9041508996d89c21d600011ee9ed5fdf0": "tic_match",
+  "10d282b21024a4ee69fced50e2328d5e3ee9487ee7d14338939526b1e62fd422": "tic_match",
+  "b198bfc33d46cde44cd86aa74d867f1658eb4d8c384c6d24dc7bfb5bcef92f00": "connect4",
+  "b2516b110a977c3db06351d6ac12e578887ec5386e2b6dc198eb1191e4e245fb": "connect4",
+  "09f0daea3da26f6a54aaefa5aa1f0b60bddccbf2d00fd4b04eee3eaf57b67fdf": "checkers",
+  "2104969707cec947e95249d14bb5eeedc12e60b748de76d22959874dbc06040a": "checkers",
+  "a03409eb167d7e08950db264b0d0441815845a5c57ffa6ca1ea31203fa94e8df": "dead_switch",
+  "b243b4a07ff494c8e58c340c18000b03f4c8d03fbede88d6a139841ab8cb9b56": "chess",
+  "2d35721e36486497ef6891b5ca9676e8b9f57091b509673106bc4f50c335788a": "chess",
+  "16b54812d7339e6b2696f57504be76b2af0211cb54246b593f25d27b65abadc9": "chess",
+  "40d185d246c3d0a214c8b2e6901620c1192918c9bc47353fad887d092f8d31ad": "chess"
+ }
+}

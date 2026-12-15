@@ -1,0 +1,19 @@
+# Test secrets are repeated bytes, not a wallet.
+case outcome-a accept 0 0 1
+sig 0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b
+push 6f7574636f6d652d412d7365637265742d7631
+push 9663b843
+case outcome-b accept 0 0 1
+sig 0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c
+push 6f7574636f6d652d422d7365637265742d7631
+push c69f7bac
+case bad-attestation reject 0 0 1
+sig 0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b
+push 77726f6e672d707265696d616765
+push 9663b843
+case csv-refund accept 0 144 1
+sig 0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f
+push 17a2027b
+case csv-too-early reject 0 143 1
+sig 0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f
+push 17a2027b

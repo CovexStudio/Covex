@@ -1,0 +1,95 @@
+/* Details panel, one fixed Covex design on every event and every device (owner 2026-12-09 08:38).
+   The sheet renders inside its own shadow root (see DetailsSheet.jsx), so no page stylesheet and no
+   event theme reaches it. This file is the only styling inside that shadow root: a small reset, the
+   Details styles themselves, and the fixed Covex dark palette. */
+:host {
+  all: initial;
+  position: fixed;
+  inset: 0;
+  z-index: 10003;
+  display: block;
+  pointer-events: none;
+  color-scheme: dark;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  color: #e6edf3;
+  text-align: left;
+  -webkit-text-size-adjust: 100%;
+  /* Pin every variable the Details styles read, so an event theme on the page cannot leak in. */
+  --cs-text: #e6edf3;
+  --cs-accent: #49eacb;
+  --cs-muted: #a9b0bd;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --cx-ui-scale: 1;
+}
+*, *::before, *::after { box-sizing: border-box; }
+button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; margin: 0; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+h2, h4, h5, p, dl, dd, ol, ul, pre { margin: 0; }
+ol, ul, li { list-style: none; }
+ol, ul { padding: 0; }
+p, li, dd, dt, h2, h4, h5, a { overflow-wrap: anywhere; }
+summary { list-style: none; }
+summary::-webkit-details-marker { display: none; }
+a { color: #49eacb; }
+code, pre { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+svg { display: inline-block; vertical-align: middle; }
+.cxd-layer, .cxd-sheet, .cxd-scrim { pointer-events: auto; }
+
+/* Fixed palette for everything inside the sheet. */
+.cxd-sheet { background: #07090e; color: #e6edf3; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+.cxd-sheet .ed { --ed-accent: #49eacb; --ed-line: rgba(255, 255, 255, 0.09); --ed-muted: #a9b0bd; color: #e6edf3; }
+.cxd-sheet .cd-wrap { --cd-acc: #49eacb; }
+.cxd-sheet .ps-fine { color: #c3cad2; opacity: 1; }
+.ps-h3 { color: #f7f8fa; font-weight: 700; }
+.cxd-sheet .cs-btn { border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.06); color: #f3f5f8; }
+
+/* Opcode listing (from index.css). */
+/* Build opcode listing (owner t51u). Monospace, dark, its own scroll. */
+.opl { border: 1px solid rgba(73, 234, 203, 0.25); border-radius: 12px; background: #07080c; min-width: 0; max-width: 100%; }
+.opl-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; padding: 8px 14px; cursor: pointer; list-style: none; }
+.opl-summary::-webkit-details-marker { display: none; }
+.opl-summary::before { content: '\203A'; color: #49eacb; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; transition: transform 160ms; }
+.opl[open] > .opl-summary::before { transform: rotate(90deg); }
+.opl-title { font-size: 14px; font-weight: 600; color: #f7f8fa; }
+.opl-count { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #9aa6b2; }
+.opl-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 14px 10px; }
+.opl-copy { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.15); color: #f7f8fa; font-size: 13px; font-weight: 600; background: transparent; }
+.opl-copy:hover { background: rgba(255, 255, 255, 0.05); }
+.opl-copy:focus-visible, .opl-data-toggle:focus-visible, .opl-summary:focus-visible, .opl-scroll:focus-visible { outline: 2px solid #49eacb; outline-offset: 2px; }
+.opl-legend { margin-left: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; display: inline-flex; gap: 10px; }
+.opl-legend i { font-style: normal; }
+.opl-k-op { color: #49eacb; } .opl-k-push { color: #e5c07b; } .opl-k-flow { color: #c792ea; }
+.opl-scroll { max-height: 26rem; overflow: auto; border-top: 1px solid rgba(255, 255, 255, 0.08); padding: 6px 0; overscroll-behavior: contain; }
+.opl-rows { margin: 0; padding: 0; list-style: none; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 1.6; }
+.opl-row { display: grid; grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr); align-items: start; column-gap: 12px; padding: 1px 14px 1px calc(14px + var(--opl-depth, 0) * 14px); min-width: 0; }
+.opl-row:hover { background: rgba(255, 255, 255, 0.03); }
+.opl-branch { grid-column: 1 / -1; margin-top: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #9aa6b2; }
+.opl-off { color: #5d6875; user-select: none; }
+.opl-name { color: #49eacb; white-space: nowrap; }
+.opl-push .opl-name, .opl-const .opl-name { color: #e5c07b; }
+.opl-flow .opl-name { color: #c792ea; font-weight: 700; }
+.opl-data { color: #d7dde4; min-width: 0; overflow-wrap: anywhere; word-break: break-all; }
+.opl-data-toggle { display: inline-flex; align-items: center; min-height: 44px; margin: -11px 0; padding: 0 6px; border-radius: 6px; text-align: left; background: transparent; font: inherit; color: #d7dde4; text-decoration: underline dotted rgba(229, 192, 123, 0.6); text-underline-offset: 3px; }
+.opl-data-toggle[aria-expanded='true'] { text-decoration: none; }
+.opl-note { margin: 6px 14px; font-size: 12px; color: #9aa6b2; }
+@media (max-width: 639px) {
+  .opl-scroll { max-height: 22rem; }
+  .opl-rows { font-size: 12.5px; }
+  .opl-row { column-gap: 8px; padding-right: 10px; padding-left: calc(10px + var(--opl-depth, 0) * 10px); }
+  .opl-legend { margin-left: 0; width: 100%; }
+}
+
+/* Steps and device keys inside Details (from projectSite.css). */
+.ps-h3 { font-size: 1rem; margin: 16px 0 6px; }
+.ps-fine { font-size: 0.9rem; opacity: 0.8; line-height: 1.45; }
+.ps-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.ps-item { padding: 10px 12px; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; display: grid; gap: 4px; min-width: 0; }
+.ps-item-name { font-weight: 600; }
+
+/* Line numbers in the source and byte offsets in the opcode listing reach WCAG AA on the dark
+   code surfaces (they were 2.37:1 and 3.53:1). */
+.ed-ln { color: #8b95a1; }
+.ed-hl-com { color: #9aa6b2; }
+.opl .opl-off, html .opl .opl-off { color: #8b95a1 !important; }

@@ -1,0 +1,44 @@
+pragma silverscript ^0.1.0;
+
+// The same settlement shape as c10 at a wider bound (32 pools, 64 inputs,
+// 64 positions). Used to find size limits that are not protocol limits.
+// Several pools settle in one spend.
+// amount * total / winningTotal, rounded down; the rounding remainder
+// (the minimizer) goes to a fixed remainder output, and a fee comes off the top.
+contract WidePoolSettlement(int feeBps, pubkey remainderKey, pubkey resolver) {
+    entry settle(sig s, int winningPool, int poolCount, int[] poolTotals, int[] positionAmounts, int[] positionPools, pubkey[] positionKeys) {
+        require(checkSig(s, resolver));
+        require(poolCount >= 2);
+        require(poolTotals.length == poolCount);
+        int total = 0;
+        for (p, 0, poolCount, 32) {
+            total = total + poolTotals[p];
+        }
+        require(tx.inputs.length >= 1);
+        int inputSum = 0;
+        for (i, 0, tx.inputs.length, 64) {
+            inputSum = inputSum + tx.inputs[i].value;
+        }
+        require(inputSum == total);
+        int fee = total * feeBps / 10000;
+        int distributable = total - fee;
+        int winningTotal = poolTotals[winningPool];
+        require(winningTotal > 0);
+        int paid = 0;
+        int n = positionAmounts.length;
+        require(positionPools.length == n);
+        require(positionKeys.length == n);
+        for (k, 0, n, 64) {
+            require(positionPools[k] == winningPool);
+            int owed = positionAmounts[k] * distributable / winningTotal;
+            require(tx.outputs[k].value == owed);
+            require(tx.outputs[k].scriptPubKey == byte[](new ScriptPubKeyP2PK(positionKeys[k])));
+            paid = paid + owed;
+        }
+        int remainder = distributable - paid;
+        require(remainder >= 0);
+        require(tx.outputs[n].value == remainder + fee);
+        require(tx.outputs[n].scriptPubKey == byte[](new ScriptPubKeyP2PK(remainderKey)));
+        require(tx.outputs.length == n + 1);
+    }
+}

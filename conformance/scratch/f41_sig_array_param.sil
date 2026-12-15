@@ -1,0 +1,8 @@
+pragma silverscript ^0.1.0;
+contract F41(pubkey a, pubkey b, pubkey c) {
+    entry two(sig[] sigs) {
+        require(sigs.length == 2);
+        require(checkSig(sigs[0], a));
+        require(checkSig(sigs[1], b));
+    }
+}

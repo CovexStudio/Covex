@@ -1,0 +1,15 @@
+{
+  "program": "n01_syntax_error.sil",
+  "contract": "Broken",
+  "features": [
+    "negative control: must not compile"
+  ],
+  "compile": false,
+  "ctor": [
+    {
+      "kind": "bytes",
+      "hex": "1111111111111111111111111111111111111111111111111111111111111111"
+    }
+  ],
+  "entries": {}
+}

@@ -1,0 +1,19 @@
+pragma silverscript ^0.1.0;
+// One coin carrying several pool totals; entry adds to one pool and issues a receipt output.
+contract B01(int t0init, int t1init, int t2init, int t3init, int minIn, int closeDaa) {
+    int t0 = t0init;
+    int t1 = t1init;
+    int t2 = t2init;
+    int t3 = t3init;
+    entry add(int pool, int amt, pubkey holder) {
+        require(amt >= minIn);
+        require(pool >= 0);
+        require(pool < 4);
+        int n0 = pool == 0 ? t0 + amt : t0;
+        int n1 = pool == 1 ? t1 + amt : t1;
+        int n2 = pool == 2 ? t2 + amt : t2;
+        int n3 = pool == 3 ? t3 + amt : t3;
+        validateOutputState(0, State { t0: n0, t1: n1, t2: n2, t3: n3 });
+        require(tx.outputs[0].value == tx.inputs[this.activeInputIndex].value + amt);
+    }
+}

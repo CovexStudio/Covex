@@ -1,0 +1,270 @@
+/* gb3textvis: text must stay readable everywhere. Loaded last. Palette: dark glass, mint #49eacb,
+   filled mint controls use dark ink, outlined controls use mint, secondary text stays at or above 4.5:1. */
+
+/* 1. Filled mint controls inside instrument pages: the page-wide white rule must not win. */
+html.dark .instrument-page :is(a, button, span).cx-btn-mint,
+html.dark .instrument-page :is(a, button, span).cx-btn-mint *,
+html.dark .instrument-page :is(a, button).lx-btn-solid,
+html.dark .instrument-page :is(a, button).lx-btn-solid *,
+html.dark .instrument-page .lx-pill-build,
+html.dark .instrument-page .lx-pill-studio,
+html.dark .instrument-page button.dev-agent-copy,
+html.dark .instrument-page button.uis-btn:not(.uis-btn-ghost) { color: #04120e !important; }
+
+/* 2. Event pages: solid buttons use the theme ink on the theme accent. */
+html.dark .instrument-page .cs-site .cs-btn-solid,
+html.dark .instrument-page .cs-site .cs-tab-on { color: var(--cs-ink-on-accent, #05050a) !important; }
+
+/* 3. Code view in contract details. */
+html .cd-ln { color: #8c9aab; }
+html .cd-hl-com { color: #8c9aab; }
+
+/* 4. Copy control next to ids keeps full strength. */
+html body .cvx-id-copy { opacity: 1; }
+
+/* 5. Buttons that set their mint fill inline keep the dark ink they ask for inline. */
+html.dark .instrument-page :is(a, button)[style*="background: rgb(73"],
+html.dark .instrument-page :is(a, button)[style*="background:rgb(73"],
+html.dark .instrument-page :is(a, button)[style*="background-color: rgb(73"],
+html.dark .instrument-page :is(a, button)[style*="background: #49eacb" i],
+html.dark .instrument-page :is(a, button)[style*="background:#49eacb" i] { color: #04120e !important; }
+
+/* 6. Narrow screens and large text: words wrap instead of running past the edge, and flex or grid
+   children may shrink below their content width. */
+@media (max-width: 700px) {
+  html body :where(h1, h2, h3, h4, p, li, dt, dd, span, a, button, label, summary, code, td, th, figcaption, strong, em, small, b) { overflow-wrap: anywhere; }
+  html body :where(main, section, article, div, ul, ol, dl, dt, dd, li, form, header, nav, aside, label, fieldset, details, summary) { min-width: 0; }
+  html body :where(h1, h2, h3, h4) { max-width: 100%; }
+  html body :where(p, li, dt, dd, td, th, h1, h2, h3, h4).whitespace-nowrap { white-space: normal; }
+}
+
+/* 7. The terms notice under the header: the sentence and Dismiss wrap onto two rows when space runs out. */
+html body .welcome-notice-row { flex-wrap: wrap; }
+html body .welcome-notice-text { flex: 1 1 14rem; min-width: min(100%, 14rem); overflow-wrap: normal; }
+
+/* 8. Event pages. A heading word that asked for the gradient wash must not turn transparent when its
+   heading has no gradient to show through (pool and nearest-cent section titles). */
+html.dark .cs-site.cs-site[data-theme='pool_event'] :is(h2, h3) :is([data-mint-word], .text-kaspa-green),
+html.dark .cs-site.cs-site[data-theme='guess_cent'] :is(h2, h3) :is([data-mint-word], .text-kaspa-green) {
+  color: var(--cs-accent, #49eacb) !important;
+  -webkit-text-fill-color: var(--cs-accent, #49eacb) !important;
+  background: none !important;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+}
+/* Solid buttons on the red switch theme: dark ink on red reads, white does not. */
+html.dark .cs-site.cs-site[data-theme='dead_switch'] :is(.cs-btn-solid, .cgp-btn-solid) { color: #0a0a0a !important; }
+/* Paper theme: the red labels and kickers darken a step so they pass on cream. */
+html .cs-site.cs-site.cs-site[data-theme='tic_match'] :is(.cs-label, .cs-kicker) { color: #b3262e; }
+
+/* 9. Raffle title: the dark text shadow painted over the gold wash and dimmed it. Use a drop shadow behind the glyphs. */
+html body .rf-site .rf-hero .rf-title { text-shadow: none; filter: drop-shadow(0 2px 12px rgba(5, 8, 30, 0.85)); }
+
+/* 10. The copy control is taller than the chip at large text, so only clip sideways. */
+html body .cvx-id { overflow-x: clip; overflow-y: visible; }
+html body .cvx-id-text { overflow-y: visible; }
+
+/* 11. Opcode rows: let the name column shrink so rows stay inside the screen at large text. */
+html body .lx-op, html body .lx-op-hit { min-width: 0; max-width: 100%; box-sizing: border-box; }
+html body .lx-op-top { max-width: 100%; }
+html body .lx-op-top > * { min-width: 0; }
+html body .lx-op-name { max-width: 100%; }
+
+/* 12. Developers endpoint rows: let the path and its label wrap instead of pushing the label off screen. */
+html body .dev-page .api-section li.flex { flex-wrap: wrap; row-gap: 2px; }
+html body .dev-page .api-section li.flex > * { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+
+/* 13. Lobby tile glyph (two arrows) is wider than its tile at large text on phones. */
+@media (max-width: 480px) { html body .cs-lob-glyph { font-size: 17px; white-space: nowrap; } }
+html body .cs-lob-art { overflow: visible; }
+
+/* 14. Header on phones (owner t207u, t208u; keeps CC-39 200% Connect rules):
+   keep the wordmark at least as large as before this residual, pin it left,
+   and pin Pause / wallet / menu flush right at the same page padding. A long
+   connected address must shrink in the middle (CSS middle truncate), not
+   squeeze the logo. The word Connect stays fully visible at 200% root text.
+   Lengths that must stay ~44px after the build turns px into rem use min(px, vw).
+   Logo height uses the same trick so it stays ~34px (30px under 360px). */
+@media (max-width: 767px) {
+  html body nav.site-header > div:first-child {
+    min-width: 0;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    /* Match the first-screen px-4 inset so the menu lines up with Start Building. */
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  html body nav.site-header .site-logo {
+    flex: 0 0 auto !important;
+    flex-shrink: 0 !important;
+    max-width: none;
+    max-height: none;
+    min-width: auto;
+    overflow: visible;
+  }
+  html body nav.site-header .site-logo img {
+    height: auto !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: min(34px, 9.5vw) !important;
+    aspect-ratio: 304 / 79;
+    object-fit: contain;
+  }
+  html body nav.site-header .site-header-tools {
+    display: grid !important;
+    grid-template-columns: min(44px, 11.3vw) minmax(0, max-content) min(44px, 11.3vw) !important;
+    column-gap: min(8px, 2vw) !important;
+    align-items: center;
+    margin-left: auto !important;
+    min-width: 0;
+    flex: 0 1 auto;
+    max-width: none;
+    justify-self: unset;
+  }
+  html body nav.site-header .site-header-tools > span,
+  html body nav.site-header .site-header-tools .site-header-menu,
+  html body nav.site-header .site-header-tools [data-dag-pause-variant="header"] {
+    width: min(44px, 11.3vw) !important;
+    min-width: min(44px, 11.3vw) !important;
+    max-width: min(44px, 11.3vw) !important;
+    height: min(44px, 11.3vw) !important;
+    min-height: min(44px, 11.3vw) !important;
+  }
+  html body nav.site-header .site-header-tools .header-wallet-anchor,
+  html body nav.site-header .site-header-tools > .header-wallet-btn,
+  html body nav.site-header .site-header-tools .header-wallet-anchor .header-wallet-btn {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 180PX !important;
+    height: min(44px, 11.3vw) !important;
+    min-height: min(44px, 11.3vw) !important;
+    box-sizing: border-box;
+  }
+  html body nav.site-header .header-wallet-btn {
+    overflow: hidden;
+    justify-content: center;
+    gap: min(6px, 1.6vw) !important;
+    padding: 0 min(8px, 2vw) !important;
+    font-size: min(13px, 3.4vw) !important;
+    line-height: 1.2 !important;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    white-space: nowrap !important;
+  }
+  html body nav.site-header .header-wallet-btn svg {
+    width: min(15px, 3.8vw) !important;
+    height: min(15px, 3.8vw) !important;
+    flex: 0 0 auto;
+  }
+  html body nav.site-header .header-wallet-btn span,
+  html body nav.site-header .header-wallet-btn .sm\:hidden {
+    font-size: min(13px, 3.4vw) !important;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    overflow: visible;
+    flex: 0 1 auto;
+    width: auto;
+    white-space: nowrap !important;
+  }
+  html body nav.site-header .header-wallet-btn .cvx-id,
+  html body nav.site-header .header-wallet-btn .cvx-id-text,
+  html body nav.site-header .header-wallet-btn .cvx-id-head,
+  html body nav.site-header .header-wallet-btn .header-wallet-id,
+  html body nav.site-header .header-wallet-btn .header-wallet-label {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+  }
+  html body nav.site-header .header-wallet-btn .cvx-id-head {
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+  html body nav.site-header .header-wallet-btn .cvx-id-tail {
+    flex: 0 0 auto;
+    overflow: visible;
+    text-overflow: unset;
+    min-width: auto;
+  }
+  /* Tailwind sm: is rem-based, so at 200% text it thinks a 390px phone is a desktop and shows "Connect wallet". Keep the short word. */
+  html body nav.site-header .header-wallet-btn .sm\:hidden { display: inline !important; }
+  html body nav.site-header .header-wallet-btn .hidden { display: none !important; }
+}
+@media (max-width: 359px) {
+  html body nav.site-header .site-logo img {
+    max-height: min(30px, 9.4vw) !important;
+  }
+}
+
+/* 15. Lobby KAS badges: the cover must not clip the amount at large text. */
+html body .cs-xcard .cx-xcard-badges { overflow: visible; z-index: 4; }
+html body .cs-xcard .cs-xcard-cover { overflow: visible; }
+html body .cs-xcard .cx-xbadge,
+html body .cs-xcard .cx-xbadge-tvl {
+  font-size: min(12px, 3.1vw) !important;
+  line-height: 1.2;
+  height: auto;
+  min-height: min(26px, 6.7vw);
+  max-width: calc(100% - 8PX);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  box-sizing: border-box;
+}
+
+/* 16. Event lobby Copy chip: the control stays inside the row at large text, and the id ink
+   stays light enough to pass 4.5:1 on every dark event theme. */
+html body .cvx-id { max-width: 100%; min-width: 0; }
+html body .cvx-id-copy {
+  min-width: min(40px, 10.3vw) !important;
+  min-height: min(28px, 7.2vw) !important;
+  max-height: none;
+  font-size: min(12px, 3.1vw) !important;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  padding: 0 min(6px, 1.6vw) !important;
+  margin-block: 0;
+}
+html.dark .cs-site .cvx-id,
+html.dark .cs-site .cvx-id-text,
+html.dark .cs-site .cvx-id-head,
+html.dark .cs-site .cvx-id-tail,
+html.dark .cs-site .cvx-id-copy { color: #d7e0e8 !important; }
+
+/* 17. Atlas, Cookbook and Opcodes group titles and counts stay inside the column. */
+html body .lx-group-head,
+html body .lx-group-title { max-width: 100%; min-width: 0; }
+html body .lx-group-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8PX; overflow-wrap: anywhere; }
+html body .lx-group-count { flex: 0 0 auto; max-width: 100%; }
+
+/* 18. Step bar: "Back to the editor" wraps instead of running past the row. */
+html body .build-progress-act { white-space: normal !important; overflow-wrap: anywhere; max-width: 100%; }
+html body .build-progress-line { max-width: 100%; }
+
+/* 19. Pricing Pay buttons: the label stays inside the card at large text. */
+html body .pricing-tier-card button {
+  height: auto !important;
+  min-height: 48PX;
+  overflow: visible !important;
+  white-space: normal !important;
+  line-height: 1.25;
+  padding-block: 12PX;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* 20. Dead switch "Vault" kicker: a slightly lighter red so 12PX type passes 4.5:1. */
+html .cs-site.cs-site[data-theme='dead_switch'] .cs-kicker { color: #ff9b94 !important; }
+
+/* 21. Nearest Cent: keep the gold coin, but sit the kicker and title under the dollar figure. */
+html body .cs-site[data-theme='guess_cent'] .cs-art { height: 46%; top: 0; }
+html body .cs-site[data-theme='guess_cent'] .cs-hero-shade {
+  background: linear-gradient(180deg, rgba(14,11,7,0) 0%, rgba(14,11,7,0.2) 38%, rgba(14,11,7,0.88) 64%, rgba(14,11,7,0.98) 78%, #0E0B07 100%);
+}
+html body .cs-site[data-theme='guess_cent'] .cs-hero-copy { position: relative; z-index: 2; }
+html body .cs-site[data-theme='guess_cent'] .cs-kicker { color: #f3e2b0; }
+
+/* 22. Do not let a wide row create a sideways page scroll. */
+html, body { overflow-x: clip; }

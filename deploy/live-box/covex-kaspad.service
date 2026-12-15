@@ -1,0 +1,146 @@
+# /etc/systemd/system/covex-kaspad.service
+[Unit]
+Description=Kaspa node (mainnet, utxoindex) for Covex
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kaspad
+Group=kaspad
+ExecStart=/usr/local/bin/kaspad --archival --utxoindex --appdir=/srv/kaspa-data/kaspad-mainnet --rpclisten=127.0.0.1:16110 --rpclisten-borsh=127.0.0.1:17110 --nologfiles --ram-scale=0.6
+Restart=on-failure
+RestartSec=30s
+LimitNOFILE=65536
+
+# Sandbox: the node may write ONLY its datadir.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+UMask=0077
+ReadWritePaths=/srv/kaspa-data
+
+# RAM discipline on a 3.7G box sharing backend + Postgres: soft-throttle at 1900M,
+# hard cap 2400M. IBD will lean on swap; slow but bounded.
+MemoryHigh=1900M
+MemoryMax=2400M
+TasksMax=512
+
+[Install]
+WantedBy=multi-user.target
+
+# /etc/systemd/system/covex-kaspad.service.d/memory.conf
+# Drop-in: /etc/systemd/system/covex-kaspad.service.d/memory.conf
+#
+# WHY THIS EXISTS
+# The node was provisioned when this box had 3.7 GB of RAM, and the unit capped it accordingly
+# (MemoryMax 2.4 GB, MemoryHigh 1.9 GB). On 2026-08-08 the box was rescaled to cx43, 15.2 GiB.
+# The cap was not raised with it, and kaspad runs with `--ram-scale=0.6`, which sizes its caches
+# against TOTAL SYSTEM MEMORY. So the node believed it could use about 9 GiB while systemd held it
+# at 2.34 GiB.
+#
+# Measured on the box before this file existed:
+#
+#   memory.max        2.34 GiB
+#   memory.current    1.86 GiB      (pinned right under the cap)
+#   memory.events     high 261128   (throttled at the cap over a quarter of a million times)
+#   memory.swap       1.23 GiB      (swapped out, while 11 GiB of RAM sat free)
+#
+# WHAT THAT COST
+# A block cache that small on an archival node whose datadir lives on NETWORK-ATTACHED storage
+# means almost every lookup becomes a read against that volume. During the 2026-08-08 recovery the
+# volume sat at 907 read IOPS and 84% utilisation for over two hours while kaspad rebuilt. The
+# throttling was not the only cause, but it is the one that was free to fix.
+#
+# WHY THESE TWO NUMBERS
+# MemoryHigh is a SOFT limit: the kernel reclaims and throttles gently. MemoryMax is the hard wall.
+# MemoryMax sits ABOVE what --ram-scale=0.6 targets on this box on purpose, so filling the cache can
+# never walk the process into an OOM kill. An OOM kill is an UNCLEAN stop, and an unclean stop here
+# costs HOURS: it forces a full utxoindex resync, during which node_connected goes false and payment
+# verification is down. Cheap headroom is much cheaper than that.
+#
+# Leaves roughly 4 GiB for Postgres, covex-backend (capped at 1500M), nginx and the OS.
+#
+# APPLYING THIS DOES NOT RESTART THE NODE. cgroup limits are live-adjustable, so
+# `systemctl daemon-reload` is enough. Never restart kaspad to change a memory limit.
+#
+# IF THE BOX IS EVER RESCALED AGAIN, revisit these two numbers in the same session. That is the
+# whole lesson of this file: the cap and the machine drifted apart silently and nothing was red.
+
+[Service]
+# Raised 9G/11G -> 10G/12G on 2026-09-05. Measured on the box: MemoryCurrent 9215 MiB against
+# MemoryHigh 9216 MiB, i.e. 99.96%, so the kernel was reclaiming and throttling the node
+# continuously. 12G hard leaves ~3.3 GiB of the 15.2 GiB box for Postgres, the API (capped
+# 1500M), nginx and the OS in the worst case, ~5.4 GiB normally. Applied by daemon-reload to the
+# running unit; no restart (a restart on a rescale once SIGKILLed the node into a resync).
+MemoryHigh=10G
+MemoryMax=12G
+
+# /etc/systemd/system/covex-kaspad.service.d/no-archival.conf
+# Drop --archival. Covex serves covenants from Postgres + live UTXOs; it does not
+# need historical block bodies. --yes auto-confirms the archival->pruned prompt.
+# Revert: remove this file, daemon-reload, restart (only if you still have the old bodies).
+[Service]
+ExecStart=
+ExecStart=/usr/local/bin/kaspad --utxoindex --yes --appdir=/srv/kaspa-data/kaspad-mainnet --rpclisten=127.0.0.1:16110 --rpclisten-borsh=127.0.0.1:17110 --nologfiles --ram-scale=0.6
+
+# /etc/systemd/system/covex-kaspad.service.d/onfailure.conf
+# Drop-in that makes a unit report its own failure instead of sitting silently failed.
+#
+# Installed as /etc/systemd/system/<unit>.service.d/onfailure.conf for every unit that matters,
+# then `systemctl daemon-reload`. A drop-in rather than an edit of the unit file on purpose: the
+# shipped unit files stay byte-identical to what is in this repository, and adding this needs no
+# restart of the service it is attached to - OnFailure= is read at the moment of failure.
+#
+# %n expands to the full name of the unit that failed, so one template handles all of them.
+[Unit]
+OnFailure=covex-alert@%n.service
+
+# /etc/systemd/system/covex-kaspad.service.d/stop-timeout.conf
+# 2026-08-08: a rescale shutdown SIGKILLed kaspad because the default 90s stop timeout
+# expired while it was closing a 74 GB RocksDB. The kill forced a full utxoindex resync
+# on the next boot, during which node_connected=false and payment verification is DOWN.
+#
+# A node holding this much state needs minutes, not seconds, to flush and close cleanly.
+# 15 minutes is generous on purpose: an orderly shutdown that takes a while is cheap,
+# an unclean one costs a resync and a degraded money path.
+[Service]
+TimeoutStopSec=900
+
+# /etc/systemd/system/covex-kaspad.service.d/tasks.conf
+# covex-kaspad-tasks.conf - systemd drop-in for covex-kaspad.service.
+# Install:  install -o root -g root -m 0644 deploy/server/covex-kaspad-tasks.conf \
+#              /etc/systemd/system/covex-kaspad.service.d/tasks.conf && systemctl daemon-reload
+#
+# WHY. The base unit on the box (not in this repo) carries TasksMax=512, and on 2026-09-05 the
+# node was sitting at exactly TasksCurrent=512. That is a real ceiling, not a coincidence:
+# rusty-kaspa 2.0.1 on this 8-vCPU box starts ~40 fixed threads (8 tokio workers, two rayon pools
+# of 8, 4 pipeline threads, 9 RocksDB background threads) PLUS a tokio blocking pool it never
+# caps, which inherits tokio's default of 512 threads, and every consensus/utxoindex/mempool RPC
+# goes through spawn_blocking. Worst case ~550 > 512.
+#
+# WHAT HITTING IT DOES. The kernel returns EAGAIN from clone(); Rust reports WouldBlock; tokio's
+# blocking pool deliberately swallows that when at least one blocking thread exists, so the task
+# queues behind busy threads. RPC latency rises with NO log line. A silent ceiling on the node the
+# payment verifier reads from.
+#
+# WHY A DROP-IN HERE and not `systemctl set-property`: set-property writes to
+# /etc/systemd/system.control/, which takes precedence over /etc/systemd/system drop-ins and would
+# silently shadow this file and covex-kaspad-memory.conf forever.
+#
+# 2048 is >3x the worst case, still far under the system default of 16846, and still a fork
+# guard. Applies to the RUNNING unit on daemon-reload; verify with
+#   systemctl show covex-kaspad -p TasksMax -p EffectiveTasksMax -p TasksCurrent
+[Service]
+TasksMax=2048

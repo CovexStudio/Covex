@@ -1,0 +1,74 @@
+/* grokbot3 2026-12-09 (owner t275u): the shared shell never overlaps and never leaves a hard edge.
+   1. The mobile header always fits between 320 and 767 wide: the logo keeps its size, the tools take
+      what is left, and a connected address is shortened in the middle in a pill with a ceiling.
+   2. The footer keeps its own side padding on every screen.
+   3. An integrated event page fades into the live graph below its frame instead of ending in a hard
+      edge; no image is drawn, the graph behind the page simply shows through. */
+
+@media (max-width: 767px) {
+  html body nav.site-header > div:first-child {
+    gap: 8PX;
+    padding-left: max(12PX, env(safe-area-inset-left, 0PX));
+    padding-right: max(12PX, env(safe-area-inset-right, 0PX));
+    min-width: 0;
+  }
+  html body nav.site-header .site-header-tools {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    justify-content: end;
+    grid-template-columns: min(44PX, 11.3vw) minmax(0, 136PX) min(44PX, 11.3vw) !important;
+    column-gap: min(6PX, 1.8vw) !important;
+  }
+  html body nav.site-header .site-header-tools .header-wallet-anchor,
+  html body nav.site-header .site-header-tools > .header-wallet-btn,
+  html body nav.site-header .site-header-tools .header-wallet-anchor .header-wallet-btn {
+    max-width: 136PX !important;
+    min-width: 0 !important;
+  }
+  html body nav.site-header .header-wallet-btn {
+    padding: 0 min(7PX, 1.8vw) !important;
+    gap: min(5PX, 1.4vw) !important;
+  }
+  html body nav.site-header .header-wallet-btn span,
+  html body nav.site-header .header-wallet-btn .sm\:hidden {
+    font-size: min(12.5PX, 3.2vw) !important;
+    min-width: 0;
+  }
+}
+/* Under 360 the wallet mark gives way to the address so nothing is squeezed. */
+@media (max-width: 359px) {
+  html body nav.site-header .site-header-tools { grid-template-columns: min(44PX, 11.3vw) minmax(0, 104PX) min(44PX, 11.3vw) !important; }
+  html body nav.site-header .site-header-tools .header-wallet-anchor,
+  html body nav.site-header .site-header-tools .header-wallet-anchor .header-wallet-btn { max-width: 104PX !important; }
+  html body nav.site-header .header-wallet-btn > svg,
+  html body nav.site-header .header-wallet-btn > img { display: none !important; }
+}
+
+html body footer.site-footer > .max-w-6xl {
+  padding-left: max(20PX, env(safe-area-inset-left, 0PX));
+  padding-right: max(20PX, env(safe-area-inset-right, 0PX));
+}
+
+.ps-page[data-layout="integrated"] { background: none; padding-bottom: 0; }
+.ps-page[data-layout="integrated"]::after {
+  content: "";
+  display: block;
+  height: clamp(96PX, 22vh, 180PX);
+  background: var(--ev-bg);
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.62) 32%, rgba(0, 0, 0, 0.22) 68%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.62) 32%, rgba(0, 0, 0, 0.22) 68%, transparent 100%);
+}
+
+/* Scrolled header (owner 2026-12-10): no page content may show through the shared header while the
+   page is scrolled, on any page, including event pages with an integrated site frame. Once scrolled
+   the header fill is the solid page black. At the top of the page the fill is unchanged, so the live
+   DAG stays visible behind the front page hero and nothing is drawn over the covenant call to action. */
+html[data-header-scrolled="1"] nav.site-header::before,
+html[data-header-scrolled="1"] nav.site-header:has(#mobile-nav-drawer)::before,
+html[data-header-scrolled="1"][data-cx-chrome="1"] nav.site-header::before {
+  background: #000 !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}

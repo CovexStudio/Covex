@@ -1,0 +1,71 @@
+# /etc/systemd/system/covex-console.service
+[Unit]
+Description=Covex admin console (loopback only, read-only database role, reached over an SSH tunnel)
+Documentation=file:/srv/covex-src/covex/deploy/CONSOLE-TUNNEL.md
+Documentation=file:/srv/covex-src/covex/deploy/CONSOLE-PROVISIONING.md
+
+# Lives and dies with the backend. PartOf= is one-directional: stopping or restarting
+# covex-backend stops or restarts the console too (so a console is never served across a
+# backend migration), while the console can be restarted on its own without touching the money
+# service. Starting the backend does NOT start the console; the operator enables it separately.
+PartOf=covex-backend.service
+After=covex-backend.service postgresql.service
+
+# OnFailure= is deliberately NOT here. covex-console-install.sh attaches covex-onfailure.conf
+# as a drop-in, the same way every other unit on this box is hooked, so the shipped unit file
+# stays byte-identical to this repository.
+
+[Service]
+Type=simple
+User=covex-console
+Group=covex-console
+# The ONLY environment the console gets. It holds COVEX_CONSOLE_BIND (loopback, refused
+# otherwise) and COVEX_CONSOLE_DATABASE_URL (peer authentication over the socket, no password).
+# The backend's DATABASE_URL must never appear here: the console refuses to boot if it does.
+EnvironmentFile=<redacted-path>
+ExecStart=/srv/covex/bin/covex-backend --console
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+
+# Its own journal namespace, with its own retention (deploy/server/journald@console.conf,
+# installed as /etc/systemd/journald@console.conf): the route-level access log lives there for
+# ninety days and nowhere else.
+LogNamespace=console
+
+# The kernel's opinion of "loopback only", on top of the process's own refusal to bind
+# anywhere else: no packet to or from any address but localhost, and no socket family beyond
+# the three the console needs (the Postgres UNIX socket, and IPv4 or IPv6 loopback).
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+# The sandbox block every scheduled unit on this box carries (covex-selfcheck.service). The
+# console writes nothing anywhere: ProtectSystem=strict makes the whole filesystem read-only
+# for it, and it has no state directory because it keeps no state.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
+
+# /etc/systemd/system/covex-console.service.d/onfailure.conf
+# Drop-in that makes a unit report its own failure instead of sitting silently failed.
+#
+# Installed as /etc/systemd/system/<unit>.service.d/onfailure.conf for every unit that matters,
+# then `systemctl daemon-reload`. A drop-in rather than an edit of the unit file on purpose: the
+# shipped unit files stay byte-identical to what is in this repository, and adding this needs no
+# restart of the service it is attached to - OnFailure= is read at the moment of failure.
+#
+# %n expands to the full name of the unit that failed, so one template handles all of them.
+[Unit]
+OnFailure=covex-alert@%n.service

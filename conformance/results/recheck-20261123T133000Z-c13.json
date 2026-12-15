@@ -1,0 +1,160 @@
+{
+  "suite": "covex-conformance",
+  "started": "2026-11-23T13:33:35.636Z",
+  "host": "CovexStudio",
+  "pinned_silverc": "1548bbdd442ae3bc0c554dcc224384c738ae0fa40fe679b09bd5ac443fa65a2f",
+  "global": [
+    {
+      "id": "pin.silverc_sha256",
+      "status": "PASS",
+      "detail": "/usr/local/bin/silverc 1548bbdd442ae3bc0c554dcc224384c738ae0fa40fe679b09bd5ac443fa65a2f"
+    },
+    {
+      "id": "deploy.build_page_open",
+      "status": "XFAIL",
+      "detail": "Build refuses to fund the compiled choice until the compile response is verified. components/BuildDeploy.jsx deploy(): lockId === 'compiled' returns \"A compiled script on this page does not fund.\" before any request is built.",
+      "task": "B8"
+    },
+    {
+      "id": "limits.script_element",
+      "status": "INFO",
+      "detail": "frontend genesisCovenant.SCRIPT_ELEMENT_LIMIT = 520; post-Toccata consensus MAX_SCRIPT_ELEMENT_SIZE = 1000000 (KIP-17)."
+    },
+    {
+      "id": "site.no_premade",
+      "status": "PASS",
+      "detail": "No mounted pre-made routes, no nav/footer/home/Explorer links to them, sitemap and llms.txt are clean, and the published site does not ship those pages. Old URLs that only redirect, Claim, Recover, and Explorer rows that go to a user-published covenant are allowed. reused slug names from the studio check files (markets, pools, raffle, raffle-king, vault, switch, sealed, gift, agree, predict, zk-market, chess, tictactoe, kaspa-chess-event, checkers) live site /var/www/covex (71 reachable JS files from index.html)"
+    }
+  ],
+  "programs": [
+    {
+      "program": "c13_many_entries.sil",
+      "contract": "ManyDoors",
+      "features": [
+        "ten entries (no cap)",
+        "int, bytes, byte[32], pubkey, bool arguments",
+        "program over 520 bytes"
+      ],
+      "expect_compile": true,
+      "checks": [
+        {
+          "id": "compile.silverc",
+          "status": "PASS",
+          "detail": "compiled 718 bytes, contract ManyDoors"
+        },
+        {
+          "id": "compile.api",
+          "status": "PASS",
+          "detail": "HTTP 200, 718 bytes"
+        },
+        {
+          "id": "abi.entries",
+          "status": "PASS",
+          "detail": "10 entries: door1(sig s); door10(sig s); door2(sig s, int a); door3(sig s, int a, int b); door4(sig s, bytes d); door5(sig s, fixed_bytes h); door6(sig s, pubkey other); door7(sig s, bool flag); door8(sig s, int a, int b, int c); door9(sig s)"
+        },
+        {
+          "id": "abi.dispatch_tags",
+          "status": "PASS",
+          "detail": "every entry has a 4-byte dispatch tag"
+        },
+        {
+          "id": "abi.api_matches_silverc",
+          "status": "PASS",
+          "detail": "API abi entries equal the silverc artifact"
+        },
+        {
+          "id": "api.compiler_identity",
+          "status": "XPASS",
+          "detail": "names 1548bbdd442ae3bc0c554dcc224384c738ae0fa40fe679b09bd5ac443fa65a2f",
+          "task": "B8"
+        },
+        {
+          "id": "api.entry_opcodes",
+          "status": "XPASS",
+          "detail": "per-entry opcodes present",
+          "task": "B1"
+        },
+        {
+          "id": "deploy.record_from_api",
+          "status": "XFAIL",
+          "detail": "acceptScriptDeploy refuses a compile that does not name the pinned compiler revision. This program does not fit one script element. This page does not build that transaction.",
+          "task": "B8"
+        },
+        {
+          "id": "deploy.record_pinned",
+          "status": "XFAIL",
+          "detail": "Frontend element limit is the pre-Toccata 520 bytes (genesisCovenant.js SCRIPT_ELEMENT_LIMIT). This program does not fit one script element. This page does not build that transaction. (redeem is 718 bytes; frontend SCRIPT_ELEMENT_LIMIT is 520, the pre-Toccata element size; post-Toccata it is 1000000)",
+          "task": "R1-G4"
+        },
+        {
+          "id": "deploy.request_shape",
+          "status": "PASS",
+          "detail": "POST body { network, deployer_addr, stake_kas, redeem: { kind: silverscript, redeem_script_hex (718 bytes) } }; P2SH aa203a5d406faa67...; fixture plan verified. Not posted."
+        },
+        {
+          "id": "studio.entries",
+          "status": "PASS",
+          "detail": "10 entries, 20 argument fields"
+        },
+        {
+          "id": "studio.arg_types_complete",
+          "status": "XPASS",
+          "detail": "sized and array types keep their length and item type",
+          "task": "R1-G7"
+        },
+        {
+          "id": "studio.source_fallback",
+          "status": "PASS",
+          "detail": "entryShapes(source) lists the same entries and argument names as the ABI"
+        },
+        {
+          "id": "studio.buttons",
+          "status": "PASS",
+          "detail": "10 entry buttons prepare a request with one field per argument"
+        },
+        {
+          "id": "studio.default_label",
+          "status": "PASS",
+          "detail": "every default button text (the entry name) passes validateButtonLabel"
+        },
+        {
+          "id": "studio.opcodes",
+          "status": "PASS",
+          "detail": "275 opcodes read from the redeem (script-wide)"
+        },
+        {
+          "id": "studio.next_output",
+          "status": "XFAIL",
+          "detail": "next_output is null for these entries; no built next_output plan. 10 of 10 prepared requests have next_output null (no next_output_plan)",
+          "task": "B7"
+        },
+        {
+          "id": "studio.mass_estimate",
+          "status": "INFO",
+          "detail": "estimate 2168 of 100000"
+        },
+        {
+          "id": "studio.sig_args_wallet_filled",
+          "status": "XFAIL",
+          "detail": "sig and datasig render as typed text; the wallet should supply sig. 10 sig/datasig argument(s) render as plain text inputs the visitor must type (door1.s, door10.s, door2.s, door3.s, ...); studioTools.jsx EntryButtonBody has no wallet-filled path",
+          "task": "R1-G7"
+        }
+      ],
+      "redeem_bytes": 718
+    }
+  ],
+  "no_premade_checked": "2026-11-23T13:33:35.971Z",
+  "no_premade_leftovers": [],
+  "finished": "2026-11-23T13:33:40.200Z",
+  "summary": {
+    "programs": 1,
+    "checks": 23,
+    "PASS": 13,
+    "FAIL": 0,
+    "XFAIL": 5,
+    "XPASS": 3,
+    "INFO": 2,
+    "CANNOT": 0
+  },
+  "programs_fully_passing": []
+}

@@ -1,0 +1,50 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+const PAGE = readFileSync(fileURLToPath(new URL('../../components/ChessHall.jsx', import.meta.url)), 'utf8');
+const SITE = readFileSync(fileURLToPath(new URL('../Chess.jsx', import.meta.url)), 'utf8');
+const MACHINE = readFileSync(fileURLToPath(new URL('../../lib/chessMachine.js', import.meta.url)), 'utf8');
+const PACKED = readFileSync(fileURLToPath(new URL('../../lib/chessPacked.js', import.meta.url)), 'utf8');
+const SPEND = readFileSync(fileURLToPath(new URL('../../lib/chessPageSpend.js', import.meta.url)), 'utf8');
+
+describe('chess tables are a live Kaspa machine', () => {
+  it('opens a table, sits, moves, resigns, and flags through Covex Wallet', () => {
+    expect(PAGE).not.toContain('const SEATS_CHECKED = false;');
+    expect(PAGE).not.toContain('const WINNER_PAYABLE = false;');
+    expect(PAGE).toContain('data-chess-tables="open"');
+    expect(PAGE).toContain('planFundSeeking');
+    expect(PAGE).toContain('planJoin');
+    expect(PAGE).toContain('planMove');
+    expect(PAGE).toContain('planPayout');
+    expect(PAGE).toContain('payerFromClick');
+    expect(PAGE).toContain("connect");
+    expect(PAGE).toContain('Approve in your wallet');
+    expect(PAGE).toContain('Claim flag');
+    expect(PAGE).toContain('data-chess-claim="win"');
+    expect(PAGE).toContain('data-chess-lobby="waiting"');
+    expect(PAGE).toContain('planResignHop');
+    expect(PAGE).toContain('Resign');
+    expect(MACHINE).toContain('CheckSigVerify');
+    expect(SPEND).toContain('p2shCheckSigIndex: 0');
+    expect(SPEND).toContain('planResignHop');
+    expect(PAGE).toContain('Copy PGN');
+    expect(PAGE).toContain('CLOCK_DAA');
+    expect(PAGE).toContain('chess-board-frame');
+    expect(PAGE).toContain('chessComPieceAlt');
+    expect(PAGE).toContain('Square ${square}');
+    expect(SITE).toContain('cvx-cover-stage');
+    expect(SITE).toContain('ChessHallLobby');
+    expect(SITE).toContain('ChessHallClaim');
+    expect(SITE).toContain('ChessHallProvider');
+    expect(SITE).toContain('ChessHallBoard');
+    expect(SITE).toContain('cvx-chess-arena-side');
+    expect(SITE).not.toContain('PuckSurface');
+    expect(SITE).not.toContain('buildStudioRecipe');
+    expect(PACKED).toContain('export const CLOCK_DAA = CLOCK_SECONDS * DAA_PER_SEC');
+    expect(PACKED).toContain('18000');
+    expect(PACKED).toContain('FEE_BPS = 200');
+    expect(MACHINE).toContain('98/2');
+    expect(MACHINE).toContain('applyLegalMove');
+  });
+});

@@ -1,0 +1,73 @@
+{
+  "description": "Deterministic wallet-core plain send. Built by sendTx.js from the all-zero-entropy TEST wallet; graded by frontend sendTx.test.js AND backend wallet_send_fixture.rs (vendored sighash + TxScriptEngine). Keys are published test material.",
+  "generated": "2026-08-17",
+  "senderXonlyHex": "1bacea84ca721c95d67ecace19bc499a77c03726bc8739af637bcd89abaaf058",
+  "senderAddress": "kaspa:qqd6e65yefepe9wk0m9vuxdufxd80sphy67gwwd0vdaumzdt4tc9s3qt0lqeh",
+  "toAddress": "kaspa:qp8junh7a32a374wkh7yrac9jl7x3sf4hl5pw3xvlvkpymutt3dus6zzy0xzf",
+  "changeAddress": "kaspa:qqnkyg4hha30lnjystpugz42yh3paurdylxfrsshk3jfstgy95elu2a8l3jcs",
+  "amountSompi": "600000000",
+  "feeSompi": "10000",
+  "changeSompi": "199990000",
+  "prevSpkHex": "201bacea84ca721c95d67ecace19bc499a77c03726bc8739af637bcd89abaaf058ac",
+  "utxos": [
+    {
+      "txid": "1111111111111111111111111111111111111111111111111111111111111111",
+      "index": 0,
+      "amountSompi": "500000000"
+    },
+    {
+      "txid": "2222222222222222222222222222222222222222222222222222222222222222",
+      "index": 1,
+      "amountSompi": "300000000"
+    }
+  ],
+  "utxoOrder": [
+    {
+      "transactionId": "1111111111111111111111111111111111111111111111111111111111111111",
+      "index": 0,
+      "amountSompi": "500000000"
+    },
+    {
+      "transactionId": "2222222222222222222222222222222222222222222222222222222222222222",
+      "index": 1,
+      "amountSompi": "300000000"
+    }
+  ],
+  "sighashes": [
+    "6561259757267f5362cff1744ceb7dfd0760c7a0a381c6df521812f9b8a31414",
+    "00a6f91da18043c5abd80aa802af8e20ce63f5943989233161e3baea04ac1186"
+  ],
+  "tx": {
+    "version": 0,
+    "inputs": [
+      {
+        "transactionId": "1111111111111111111111111111111111111111111111111111111111111111",
+        "index": 0,
+        "signatureScript": "419d4444a424c44992a763ebf76accec4edb1a013982fafa23a74d83f1da544ad1a77dc41f34ade362da7191b02c68b6c200c44eea18cff519e833ac1dc9b0023f01",
+        "sequence": 0,
+        "sigOpCount": 1
+      },
+      {
+        "transactionId": "2222222222222222222222222222222222222222222222222222222222222222",
+        "index": 1,
+        "signatureScript": "4151f8b8437a88ae9a78cce2beedf49fbf6aefd78969d2dc2add1f0186953e85ae309fbd15a0765812621edf76f64d3eb865112ebe1ed4e723230aebc30198305801",
+        "sequence": 0,
+        "sigOpCount": 1
+      }
+    ],
+    "outputs": [
+      {
+        "amount": "600000000",
+        "scriptVersion": 0,
+        "scriptPublicKey": "204f2e4efeec55d8faaeb5fc41f70597fc68c135bfe81744ccfb2c126f8b5c5bc8ac"
+      },
+      {
+        "amount": "199990000",
+        "scriptVersion": 0,
+        "scriptPublicKey": "20276222b7bf62ffce4482c3c40aaa25e21ef06d27cc91c217b464982d042d33feac"
+      }
+    ],
+    "lockTime": 0,
+    "subnetworkIdHex": "0000000000000000000000000000000000000000"
+  }
+}

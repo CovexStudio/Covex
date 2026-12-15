@@ -1,0 +1,27 @@
+/* developersCraft.css (grokbot3 gb3studio2). The agent section on /developers. */
+.dev-agent { margin-top: 28px; }
+.dev-agent-card { position: relative; padding: 22px 24px; border-radius: 20px; border: 1px solid rgba(73, 234, 203, 0.2); background: rgba(7, 11, 15, 0.62); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 24px 60px -36px rgba(0, 0, 0, 0.9); }
+.dev-agent-card::before { content: ''; position: absolute; left: 24px; right: 24px; top: 0; height: 1px; background: linear-gradient(90deg, rgba(73, 234, 203, 0.5), transparent 70%); }
+.dev-agent-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 24px; }
+.dev-agent-kicker { margin: 0; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: #49eacb; font-weight: 700; }
+.dev-agent-title { margin: 6px 0 0; font-size: clamp(22px, 3vw, 30px); line-height: 1.15; font-weight: 800; letter-spacing: -0.025em; color: #fff; }
+.dev-agent-lede { margin: 8px 0 0; max-width: 58ch; font-size: 15px; line-height: 1.55; color: #b7c1cd; }
+.dev-agent-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.dev-agent-copy { min-height: 44px; padding: 0 18px; border-radius: 12px; border: 0; background: #49eacb; color: #04120e; font-size: 15px; font-weight: 700; cursor: pointer; }
+.dev-agent-copy:focus-visible, .dev-agent-link:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.dev-agent-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.16); color: #eef2f6; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; text-decoration: none; }
+.dev-agent-link:hover { border-color: rgba(73, 234, 203, 0.6); }
+.dev-agent-steps { margin: 20px 0 0; padding: 0; list-style: none; display: grid; gap: 0; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.dev-agent-step { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 4px 14px; padding: 14px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.dev-agent-n { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; color: #49eacb; padding-top: 3px; }
+.dev-agent-route { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.dev-agent-method { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; font-weight: 700; color: #49eacb; }
+.dev-agent-path { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 14px; color: #fff; overflow-wrap: anywhere; }
+.dev-agent-name { font-size: 15px; font-weight: 700; color: #eef2f6; }
+.dev-agent-text { grid-column: 2; margin: 0; font-size: 14px; line-height: 1.55; color: #b7c1cd; max-width: 70ch; }
+.dev-agent-rules { margin: 18px 0 0; padding: 0; list-style: none; display: grid; gap: 9px; }
+.dev-agent-rules li { position: relative; padding: 9px 0 0; border-top: 1px solid rgba(255, 255, 255, 0.08); font-size: 14px; line-height: 1.5; color: #d4dbe3; }
+.dev-agent-sub { margin: 22px 0 0; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: #9aa4b2; }
+/* 960x540 and other short wide screens: the global root shrinks to fit the front page. On this page, text stays at 14px or more. */
+@media (min-width: 640px) and (max-height: 620px) { html:has(.dev-page) { font-size: 14pt; } }
+.dev-page .label-xs { font-size: 12px; }

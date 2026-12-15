@@ -1,0 +1,14 @@
+pragma silverscript ^0.1.0;
+// Internal live test. Owner can always recover; a no-signature entry pays the whole coin back to the owner.
+contract LiveProbe(pubkey owner, int fee, int nonce) {
+    entry recover(sig s) {
+        require(checkSig(s, owner));
+    }
+    entry payBack() {
+        byte[36] spk = new ScriptPubKeyP2PK(owner);
+        require(tx.outputs[0].scriptPubKey == byte[](spk));
+        require(tx.outputs[0].value >= tx.inputs[this.activeInputIndex].value - fee);
+        require(tx.outputs.length == 1);
+        require(nonce >= 0);
+    }
+}

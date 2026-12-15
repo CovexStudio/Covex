@@ -1,0 +1,59 @@
+/* siteCraft.css (grokbot3 gb3craft2). One calm surface per reading page, hairline rows inside it,
+   tighter display type, quiet nav states. No dots, no bullets, no bars before labels. */
+
+/* Reading pages: one glass column, sections separated by hairlines instead of a card each. */
+:is(.cx-about, .cx-readme, .cx-paper).cx-about.cx-about, :is(.cx-readme).cx-readme.cx-readme, :is(.cx-paper).cx-paper.cx-paper { --sc2-line: rgba(255, 255, 255, 0.085); }
+html body :is(.cx-about, .cx-readme, .cx-paper) .max-w-\[40rem\] {
+  width: min(100%, 46rem); max-width: 46rem;
+  background: rgba(6, 9, 13, 0.68); -webkit-backdrop-filter: blur(16px) saturate(1.1); backdrop-filter: blur(16px) saturate(1.1);
+  border: 1px solid var(--sc2-line, rgba(255, 255, 255, 0.085)); border-radius: 20px;
+  padding: 6px clamp(20px, 4vw, 44px) 40px; margin-left: 0; margin-right: auto;
+  box-shadow: 0 34px 90px -46px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+html body :is(.cx-about, .cx-readme, .cx-paper) .max-w-\[40rem\] section {
+  background: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+  margin: 0 !important; padding: 44px 0 6px !important; border-top: 1px solid var(--sc2-line, rgba(255, 255, 255, 0.085)) !important;
+}
+html body :is(.cx-about, .cx-readme, .cx-paper) .max-w-\[40rem\] > section:first-child { border-top: 0 !important; padding-top: 34px !important; }
+html body :is(.cx-about, .cx-readme, .cx-paper) .max-w-\[40rem\] 
+html body :is(.cx-about, .cx-readme, .cx-paper) h2.h-page { font-size: clamp(1.7rem, 2.4vw + 0.6rem, 2.3rem); line-height: 1.08; letter-spacing: -0.03em; font-weight: 800; }
+html body :is(.cx-about, .cx-readme, .cx-paper) h3 { letter-spacing: -0.012em; }
+html body :is(.cx-about, .cx-readme, .cx-paper) .max-w-\[40rem\] p { color: #cdd3db; }
+html body :is(.cx-about, .cx-readme, .cx-paper) .max-w-\[40rem\] :is(.cx-tiles, ol, ul) > :is(li, article, div) { border-bottom-color: var(--sc2-line, rgba(255, 255, 255, 0.085)); }
+html body :is(.cx-about, .cx-readme, .cx-paper) :is(.lede) { font-size: clamp(1.05rem, 0.5vw + 0.95rem, 1.2rem); line-height: 1.6; color: #b4bcc7; }
+html body :is(.cx-about, .cx-readme, .cx-paper) header h1 { letter-spacing: -0.04em; line-height: 1; }
+@media (max-width: 640px) {
+  html body :is(.cx-about, .cx-readme, .cx-paper) .max-w-\[40rem\] { border-radius: 16px; padding-left: 18px; padding-right: 18px; }
+}
+
+/* Top bar: active page is plain mint text with a hairline under it. No pill. */
+html body .cx-nav-link { position: relative; border-radius: 8px; background: transparent; letter-spacing: 0.005em; }
+html body .cx-nav-link::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 7px; height: 1px; background: currentColor; opacity: 0; transform: scaleX(0.4); transition: opacity 160ms ease, transform 160ms ease; }
+html body .cx-nav-link:hover::after, html body .cx-nav-link:focus-visible::after { opacity: 0.45; transform: scaleX(1); }
+html body .cx-nav-link[aria-current="page"] { background: transparent !important; }
+html body .cx-nav-link[aria-current="page"]::after { opacity: 0.9; transform: scaleX(1); }
+
+/* Pricing: glass tiers, a hairline in the tier colour on top, features as plain hairline rows. */
+html body .pricing-tier-card { background: linear-gradient(180deg, rgba(14, 18, 24, 0.78), rgba(8, 11, 15, 0.7)); -webkit-backdrop-filter: blur(16px) saturate(1.15); backdrop-filter: blur(16px) saturate(1.15); border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 18px; overflow: hidden; transition: border-color 180ms ease, transform 180ms ease; }
+html body .pricing-tier-card::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 1px; background: linear-gradient(90deg, transparent, var(--cx-tier, rgba(245, 247, 250, 0.4)) 50%, transparent); opacity: 0.9; }
+html body .pricing-tier-card:hover { border-color: color-mix(in srgb, var(--cx-tier, #49eacb) 42%, rgba(255, 255, 255, 0.09)); transform: translateY(-2px); }
+html body .pricing-tier-card .pricing-feature:first-child { border-top: 0; padding-top: 0; }
+html body .pricing-tier-card h3, html body .pricing-tier-card [class*="CardTitle"] { letter-spacing: -0.02em; }
+
+/* Text floor: nothing visible is set under 12px. Short wide screens (a TV at 960x540) raise the root
+   on every page except the front page, so 12px authored text lands at 14px or more there. */
+html body :is(.text-\[9px\], .text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[11\.5px\]),
+html body :is(.label-xs, .body-xs, .caption-xs, .lx-kicker, .lx-filter-count, .lx-pill, .lx-op-hex, .lx-op-alias, .lx-machine-hint, .lx-code-label, .lx-op-chip, .cg-field-label, .cs-kicker, .cs-lob-count, .rf-cd-lab, .cd-label, .cd-copy, .cx-addr-well-tag) { font-size: 12px !important; }
+html body .cs-site :is(dt, th, .cs-label, .cs-fine, .cs-chip-label), html body .rf-site :is(dt, th, em, small) { font-size: 12px !important; }
+html body :is(.cvx-id-copy, .site-footer-heading) { font-size: max(12px, 0.75rem); }
+@media (min-width: 640px) and (max-height: 620px) {
+  html:not(:has(.covex-first-screen)) { font-size: 14pt; }
+}
+
+/* Event heroes keep their colour but let the live DAG through. */
+html body .cs-site:not([data-theme="tic_match"]) :is(.cs-hero-bg, .cs-hero-shade) { opacity: 0.5; }
+
+/* Text floor, second sweep: badges, hero facts, list labels, hex dumps and kickers. */
+html body :is(.cx-xbadge, .cs-hero-facts dt, .cs-label, .cd-hex, .kicker, .cx-eyebrow) { font-size: 12px !important; }
+html body .cx-paper .kicker { font-size: 13px !important; }
+@media (min-width: 640px) and (max-height: 620px) { html body :is(.cx-xbadge, .cs-hero-facts dt, .cs-label, .cd-hex, .kicker, .cx-eyebrow) { font-size: 12px !important; } }

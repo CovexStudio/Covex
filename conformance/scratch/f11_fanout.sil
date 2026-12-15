@@ -1,0 +1,10 @@
+pragma silverscript ^0.1.0;
+contract F11(int init_amount) {
+    int amount = init_amount;
+    #[covenant.fanout(to = 4)]
+    function split(State prev_state, State[] new_states) {
+        int total = 0;
+        for(i, 0, new_states.length, 4) { total = total + new_states[i].amount; }
+        require(total == prev_state.amount);
+    }
+}

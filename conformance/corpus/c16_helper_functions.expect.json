@@ -1,0 +1,36 @@
+{
+  "program": "c16_helper_functions.sil",
+  "contract": "Helpers",
+  "features": [
+    "helper function with return",
+    "ternary",
+    "bool argument"
+  ],
+  "compile": true,
+  "ctor": [
+    {
+      "kind": "bytes",
+      "hex": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "kind": "int",
+      "value": 10
+    }
+  ],
+  "entries": {
+    "check": [
+      {
+        "name": "s",
+        "type": "sig"
+      },
+      {
+        "name": "a",
+        "type": "int"
+      },
+      {
+        "name": "doubled",
+        "type": "bool"
+      }
+    ]
+  }
+}

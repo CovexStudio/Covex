@@ -1,0 +1,45 @@
+-- 0013_display_name_unique.sql
+--
+-- ONE ADDRESS PER NAME. This migration REVERSES a choice written into 0009_address_display_name.sql,
+-- which said, under "what this table deliberately does not carry": "No uniqueness constraint on
+-- display_name. Uniqueness would turn the first write into a land grab and invite squatting on
+-- names that look like this product". Both halves of that worry were answered before this file
+-- was written, and the owner ratified names as PUBLIC BY ADDRESS (profile track, phase 4,
+-- docs/profile/phase-4-report.md):
+--
+--   * squatting on names that look like this product is closed by the reserved list in
+--     backend/src/display_name.rs (the product's own name as a prefix, the usual roles, and a
+--     small digit-for-letter fold), which refuses those names before any write;
+--   * the land grab is the point once names are public: a public name is only worth having if
+--     nobody else can wear a copy of it. The address stays the canonical identifier either way;
+--     a name is still a label and never a destination.
+--
+-- WHAT IS UNIQUE IS THE KEY, NOT THE STRING. Two names that differ only in letter case, spaces,
+-- full stops, hyphens or underscores are the same name to a reader, so they are the same name
+-- here: the index is over translate(lower(display_name), ' ._-', ''), and backend/src/display_name.rs
+-- name_key() is that expression in Rust. A database test compares the two over a corpus so they
+-- cannot drift; change one and the test tells you to change the other. The stored value is still
+-- exactly what the person typed. lower() is safe as an index expression only because the character
+-- policy admits ASCII alone; a non-ASCII name cannot reach this table.
+--
+-- WHAT A COLLISION LOOKS LIKE. An INSERT ... ON CONFLICT (address) DO UPDATE that would give a
+-- second address an existing key fails with SQLSTATE 23505 naming this index, and
+-- backend/src/main.rs set_display_name_handler answers "That name is already held by another
+-- address. Choose a different one." Re-setting your OWN name, in any spelling of it, is not a
+-- collision: the row being updated is the one that holds the key. Clearing a name deletes the row
+-- and frees the key.
+--
+-- BEFORE THIS RUNS ON A DATABASE THAT ALREADY HOLDS NAMES: sqlx applies this file at boot, and
+-- CREATE UNIQUE INDEX fails if two rows already share a key, which would stop the service from
+-- starting. The operator runs the pre-check in docs/profile/phase-4-report.md first:
+--
+--   SELECT translate(lower(display_name), ' ._-', ''), count(*)
+--     FROM app.address_profiles GROUP BY 1 HAVING count(*) > 1;
+--
+-- must print nothing. If it prints rows, one of each pair is taken down with
+-- deploy/takedown-display-name.sh (the owner decides which) and the check is run again.
+--
+-- app.-qualified, as every migration here is (see 0001_schema.sql).
+
+CREATE UNIQUE INDEX IF NOT EXISTS address_profiles_name_key_uidx
+    ON app.address_profiles (translate(lower(display_name), ' ._-', ''));

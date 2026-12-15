@@ -1,0 +1,9 @@
+# Test secrets are repeated bytes, not a wallet.
+case preimage accept 0 0 1
+sig 0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b
+push 636f7665782d7365637265742d707265696d6167652d7631
+push 321656db
+case wrong-preimage reject 0 0 1
+sig 0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b
+push 77726f6e672d707265696d616765
+push 321656db

@@ -1,0 +1,6 @@
+pragma silverscript ^0.1.0;
+contract F03(pubkey a, pubkey b, pubkey c) {
+    entry two(sig s1, sig s2) {
+        require(checkMultiSig([s1, s2], [a, b, c]));
+    }
+}

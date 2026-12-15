@@ -1,0 +1,7 @@
+{
+ "status": 200,
+ "body": {
+  "error": "non-custodial wallet signing does not support 'silverscript'",
+  "success": false
+ }
+}

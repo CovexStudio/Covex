@@ -1,0 +1,15 @@
+pragma silverscript ^0.1.0;
+
+// Two of three members (counted signatures; an unused slot is an empty
+// signature), plus all three on a second entry.
+contract Committee(pubkey m1, pubkey m2, pubkey m3) {
+    entry approveTwo(sig s1, sig s2, sig s3) {
+        int count = (checkSig(s1, m1) ? 1 : 0) + (checkSig(s2, m2) ? 1 : 0) + (checkSig(s3, m3) ? 1 : 0);
+        require(count >= 2);
+    }
+    entry approveAll(sig s1, sig s2, sig s3) {
+        require(checkSig(s1, m1));
+        require(checkSig(s2, m2));
+        require(checkSig(s3, m3));
+    }
+}

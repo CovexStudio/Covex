@@ -1,0 +1,719 @@
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
+import { explorerAddressUrl } from '../lib/explorer';
+import { truncateHash } from '../lib/format.js';
+import { Link } from 'react-router-dom';
+import { useWallet, NETWORK_LABELS, walletCovenantBadge, walletsForDevice, IN_BROWSER_KEY_EVIDENCE } from './WalletContext';
+import { ChainId } from './ChainId.jsx';
+import { isAccepted } from '../lib/legalGate';
+import { Wallet, AlertTriangle, Copy, Check, ExternalLink, RefreshCw, X, Loader2, KeyRound, ShieldCheck, ChevronDown } from '../lib/icons.js';
+import { toast } from './ToastContext';
+import { useDialog } from '../lib/useDialog.js';
+import HeaderTierMark from './HeaderTierMark';
+import { CovexMark } from './CovexLogo';
+import { hostedWalletUsesFullTab } from '../wallet/hosted/hostedProvider.js';
+import '../styles/walletConnectCalm.css';
+import '../styles/walletClose.css';
+
+// One drawer per open request. Exported for the unit test.
+const drawerOpeners = [];
+export function dispatchDrawerOpen() {
+  if (!drawerOpeners.length) return false;
+  const pick = drawerOpeners.find((entry) => {
+    try { return entry.visible(); } catch { return false; }
+  }) || drawerOpeners[drawerOpeners.length - 1];
+  pick.open();
+  return true;
+}
+export function registerDrawerOpener(entry) {
+  drawerOpeners.push(entry);
+  if (drawerOpeners.length === 1 && typeof window !== 'undefined') window.addEventListener('covex:open-wallet-drawer', dispatchDrawerOpen);
+  return () => {
+    const i = drawerOpeners.indexOf(entry);
+    if (i >= 0) drawerOpeners.splice(i, 1);
+    if (!drawerOpeners.length && typeof window !== 'undefined') window.removeEventListener('covex:open-wallet-drawer', dispatchDrawerOpen);
+  };
+}
+
+// Wrong-network warning for the account panel: shown when the connected wallet reports a
+// network that differs from the app's active network (sendPayment blocks the send until they
+// match). Exported so the honest copy is unit-testable without a DOM.
+export function NetworkMismatchNotice({ mismatch }) {
+  if (!mismatch) return null;
+  const label = (n) => NETWORK_LABELS[n] || n;
+  return (
+    <div role="alert" className="mx-3 mt-3 p-2.5 rounded-xl bg-amber-500/[0.08] light:bg-amber-50 border border-amber-500/30 light:border-amber-300 flex items-start gap-2">
+      <AlertTriangle size={13} className="text-amber-400 shrink-0 mt-0.5" />
+      <p className="text-[11px] text-amber-300 light:text-amber-700 leading-snug">
+        Wrong network: your wallet is on <strong>{label(mismatch.wallet)}</strong> but Covex is on{' '}
+        <strong>{label(mismatch.app)}</strong>. Sending is blocked until they match - switch the
+        network in your wallet or in the Covex nav.
+      </p>
+    </div>
+  );
+}
+
+// Wallet icon tile with graceful fallback to a letter avatar if the CDN logo fails.
+function WalletLogo({ wallet }) {
+  return (
+    <div aria-hidden="true" className="wallet-choice-mark">
+      {wallet.logo ? (
+        <img
+          src={wallet.logo}
+          alt=""
+          onError={(e) => {
+            e.target.style.display = 'none';
+            const fb = e.target.nextElementSibling;
+            if (fb) fb.style.display = 'flex';
+          }}
+        />
+      ) : null}
+      <span className={`wallet-choice-mark-fallback ${wallet.logo ? 'hidden' : 'flex'}`}>
+        {wallet.name?.charAt(0) || '?'}
+      </span>
+    </div>
+  );
+}
+
+
+
+// ── The in-browser key, as a first-class row in the mobile wallet list ───────
+// A phone visitor used to be shown one wallet (payments only, badged "cannot sign covenants")
+// and a paragraph pointing at a laptop. The in-browser key signer works on a phone, so the
+// honest list has to contain it, badged for what it really does, ranked ABOVE the wallets
+// that cannot sign here. Anything less made the list say "nothing on this device signs",
+// which was false.
+//
+// Its chip reads "Signs covenants here", and it is the ONE covenant-signing claim in this drawer
+// that needs no hedge: Covex owns both sides of it. It signs with BIP340 Schnorr in this tab and
+// verifies the result itself, so there is no third-party build whose behaviour has to be taken on
+// documentation. Every extension chip is qualified for exactly that reason (see the evidence
+// table in WalletContext); this one is not. What differs from an extension is CUSTODY, not
+// capability, so the custody difference is what the row and the panel behind it lead with.
+// The sentences come from IN_BROWSER_KEY_EVIDENCE, the same table the section below reads.
+// The panel it opens is lazy (LazyInBrowserKeyPanel above). Exported, like
+// NetworkMismatchNotice and CovenantSignerExplainer, so the claim it puts on screen is
+// unit-testable without a DOM: this row is the one place the app tells a phone visitor that
+// something here can sign, and that sentence has to be pinned.
+export function InBrowserKeyRow({ expanded, onToggle }) {
+  return (
+    <button
+      onClick={onToggle}
+      aria-expanded={expanded}
+      className="wallet-choice wallet-choice--local"
+    >
+      <span className="wallet-choice-icon">
+        <KeyRound size={17} className="text-[#49EACB]" />
+      </span>
+      <span className="flex-1 min-w-0">
+        <span className="wallet-choice-title">In-browser key</span>
+        <span
+          title={`Signs locally with BIP340 Schnorr using a key you generate or import. Works in this browser without an extension. Availability depends on browser storage and pop-up policies. ${IN_BROWSER_KEY_EVIDENCE.cannot}`}
+          className="wallet-choice-meta"
+        >
+          Temporary key, erased on reload or close. Signs covenants here without an extension.
+        </span>
+      </span>
+      <ChevronDown size={17} className={`wallet-choice-chevron ${expanded ? 'is-open' : ''}`} aria-hidden="true" />
+    </button>
+  );
+}
+
+// ── "What each wallet can do" ────────────────────────────────────────────────────────────────
+//
+// WHY THIS SECTION IS A SPECIFICATION AND NOT A RECOMMENDATION. It used to be headed "Best
+// wallets for signing covenants" and it listed only the wallets that could sign, with one of two
+// canned sentences under each. So the drawer answered "which is best" while the question a user
+// actually arrives with, and the one the owner asked after a KasWare deploy failed, is "what will
+// this one do, and what will it not". A list that silently omits the wallets that cannot sign
+// also puts the burden of noticing an absence on the reader.
+//
+// Now EVERY wallet on the device gets a row, each with what it CAN do and what it CANNOT, and
+// both sentences come from the evidence table in WalletContext - the same call that produces the
+// chip beside the wallet's name. There is deliberately no second list of wallet names in this
+// file: a hand-maintained copy is exactly what drifts out of agreement with the badge above it,
+// and a drifted claim on this surface reads as a promise.
+//
+// The tier ordering below is by what is PROVEN, not by preference: what Covex signs itself, then
+// wallets that publish the method it drives, then wallets where it can only look and see.
+// Hoisted to module scope so it never remounts on parent re-render, and exported (like
+// NetworkMismatchNotice) so the claims it makes are unit-testable without a DOM.
+const CAPABILITY_TIER_ORDER = { 'in-browser': 0, documented: 1, probed: 2, network: 3, none: 4, unavailable: 5 };
+
+export function CovenantSignerExplainer({ wallets, network }) {
+  const rows = (wallets || [])
+    .map((w) => ({ id: w.id, name: w.name, wallet: w, badge: walletCovenantBadge(w.id, network) }))
+    .sort((a, b) => (CAPABILITY_TIER_ORDER[a.badge.tier] ?? 9) - (CAPABILITY_TIER_ORDER[b.badge.tier] ?? 9));
+  if (rows.length === 0) return null;
+  const anySigner = rows.some((r) => r.badge.canSign);
+
+  return (
+    <div className="mt-5 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] p-4">
+      <div className="flex items-center gap-2 mb-2">
+        <ShieldCheck size={14} className="text-emerald-300 shrink-0" />
+        <span className="text-xs font-bold uppercase tracking-wider text-emerald-300">What each wallet can do</span>
+      </div>
+      <p className="text-[12px] text-gray-300 light:text-slate-600 leading-relaxed">
+        Any Kaspa wallet can hold and send KAS. A covenant needs more: the wallet has to sign one
+        chosen input, with the exact digest the covenant script demands. Here is what each one on
+        this device does on {NETWORK_LABELS[network] || 'Kaspa'}, and what it does not.
+      </p>
+      <ul className="mt-3 space-y-2.5">
+        {/* The in-browser key first, because on a phone it is the only entry here that signs. */}
+        <li className="flex items-start gap-2">
+          <ShieldCheck size={12} className="text-emerald-300 shrink-0 mt-[3px]" />
+          <div className="min-w-0">
+            <span className="block text-[12px] font-semibold text-white light:text-slate-900">
+              {IN_BROWSER_KEY_EVIDENCE.name}{' '}
+              <span className="font-normal text-[10px] uppercase tracking-wider text-emerald-300">Signs covenants here</span>
+            </span>
+            <span className="block text-[11px] text-gray-300 light:text-slate-600 leading-snug">{IN_BROWSER_KEY_EVIDENCE.can}</span>
+            <span className="block text-[11px] text-gray-500 light:text-slate-500 leading-snug mt-0.5">
+              <span className="text-gray-400 light:text-slate-600 font-semibold">Cannot: </span>
+              {IN_BROWSER_KEY_EVIDENCE.cannot}
+            </span>
+          </div>
+        </li>
+        {rows.map(({ id, name, badge }) => (
+          <li key={id} className="flex items-start gap-2">
+            <ShieldCheck size={12} className={`${badge.canSign ? 'text-emerald-300' : 'text-gray-600'} shrink-0 mt-[3px]`} />
+            <div className="min-w-0">
+              <span className="block text-[12px] font-semibold text-white light:text-slate-900">
+                {name}{' '}
+                <span className={`font-normal text-[10px] uppercase tracking-wider ${badge.canSign ? 'text-emerald-300' : 'text-gray-500'}`}>{badge.label}</span>
+              </span>
+              <span className="block text-[11px] text-gray-300 light:text-slate-600 leading-snug">{badge.can}</span>
+              <span className="block text-[11px] text-gray-500 light:text-slate-500 leading-snug mt-0.5">
+                <span className="text-gray-400 light:text-slate-600 font-semibold">Cannot: </span>
+                {badge.cannot}
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-[10px] text-gray-500 leading-relaxed">
+        {anySigner
+          ? 'Covex rebuilds every covenant transaction in your own browser and refuses to submit a signature that does not verify against it, so a wallet that signs the wrong thing is stopped rather than trusted. That is why an extension chip above says what is documented rather than what is guaranteed.'
+          : 'No wallet on this device signs covenants. That is a limit of the wallets, not of this page: the in-browser key above signs both deploy and redeem right here.'}
+      </p>
+    </div>
+  );
+}
+
+
+// on a phone, say plainly what works and give the event link for a
+// computer, instead of a dead end. Covex Wallet opens as a tab and closes itself after you approve,
+// which brings you back to this event.
+function EventLinkHelp() {
+  const [done, setDone] = useState('');
+  const url = typeof window !== 'undefined' ? window.location.href : '';
+  const copy = async () => { try { await navigator.clipboard.writeText(url); setDone('Link copied'); } catch { setDone('Copy failed, select the address bar instead'); } };
+  const share = async () => { try { await navigator.share({ url, title: document.title }); } catch { /* cancelled */ } };
+  return (
+    <div className="wallet-connect-notice" style={{ marginBottom: 12 }}>
+      <p className="text-xs text-gray-300 light:text-slate-600">Covex Wallet opens in a new tab. After you approve, that tab closes and you are back on this event. Browser extension wallets cannot connect from a phone yet. To use one, open this event on a computer.</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button type="button" onClick={copy} className="inline-flex min-h-11 items-center rounded-xl border border-white/15 px-3 text-xs text-white light:text-slate-900">{done || 'Copy event link'}</button>
+        {typeof navigator !== 'undefined' && typeof navigator.share === 'function' ? <button type="button" onClick={share} className="inline-flex min-h-11 items-center rounded-xl border border-white/15 px-3 text-xs text-white light:text-slate-900">Share event link</button> : null}
+      </div>
+    </div>
+  );
+}
+
+export default function WalletButton({ fullLabel = false, prominent = false } = {}) {
+  const { address, balance, balanceLoading, activeWalletId, walletMeta, connecting, error, clearError, wallets, connect, disconnect, refreshBalance, networkMismatch, prepareWalletWindow } = useWallet();
+  // Recompute the roster on this component's late-injection detection ticks. The context's
+  // wallet array does not change merely because an extension injects window.covex/kasware.
+  const currentWallets = walletsForDevice();
+  const [open, setOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [panel, setPanel] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [pendingId, setPendingId] = useState(null);
+  const [disconnecting, setDisconnecting] = useState(false);
+
+  // ── ?connect=<walletId>: land with the connect drawer already open ────────────────────────
+  // The deep link wallet.covex.studio sends people through. Someone who unlocked their wallet
+  // THERE reasonably expects the site to know about it - but the two are separate origins by
+  // design (the site can never reach the wallet's keys), so a connection must start here. The
+  // wallet page explains that and links to this URL; opening the drawer is the most this side
+  // may do, because the popup itself needs a real user gesture - auto-clicking the row would be
+  // popup-blocked, so the one remaining click is the user's, and it is also the browser's
+  // permission to open the wallet window. The param is consumed and removed so a refresh or a
+  // shared link does not re-open the drawer forever.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (!params.get('connect')) return;
+    clearError();
+    // The URL is the external system this effect syncs FROM: it runs once, on the landing
+    // URL, and consumes the param. That is the documented legitimate shape for setState in
+    // an effect; the rule cannot see that the source is the address bar.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot URL param consumer
+    setLeaving(false);
+    setOpen(true);
+    params.delete('connect');
+    const qs = params.toString();
+    window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once, on the landing URL
+  }, []);
+  const [, bumpDetect] = useState(0); // forces re-detect re-render for late-injecting extensions
+  const panelRef = useRef(null);
+  // Track the trigger that opened the account panel / drawer so we can restore focus on close
+  // (a11y: a closing dialog should never drop focus to <body>). The connect button is a stable
+  // node so we keep one ref for it; the address pill uses the same pattern.
+  const connectBtnRef = useRef(null);
+  const accountBtnRef = useRef(null);
+  const quickConnectRef = useRef(null);
+
+
+  // Cross-component open signal: DevWalletModal (and others) dispatch
+  // 'covex:open-wallet-drawer' to ask the connect drawer to open. WalletButton
+  // owns the drawer state, so it listens here and opens it.
+  // Only ONE mounted WalletButton answers: the header renders a
+  // desktop and a mobile button and some pages add their own, and two open drawers each made the
+  // other inert, so neither could be clicked. The visible button wins, else the newest one.
+  useEffect(() => {
+    const entry = {
+      open: () => { if (quickConnectRef.current) quickConnectRef.current(); else { setLeaving(false); setOpen(true); } },
+      visible: () => {
+        const el = connectBtnRef.current || accountBtnRef.current;
+        return !!(el && el.isConnected && el.getClientRects().length > 0);
+      },
+    };
+    return registerDrawerOpener(entry);
+  }, []);
+
+  // Drawer dismiss: play the slide-out, then unmount on animationend. prefers-reduced-motion
+  // skips the keyframes (covex-drawer-out becomes a no-op) so we still need the safety timeout.
+  // Stable identity so effects can list it honestly; setting `leaving` to true when it
+  // already is true is a same-value no-op (React bails out), so the old early-return
+  // guard is preserved implicitly.
+  const closeDrawer = useCallback(() => {
+    setLeaving(true);
+  }, [setLeaving]);
+  const closeDrawerFromDialog = useCallback(() => {
+    const activeDialog = typeof document !== 'undefined' && document.activeElement instanceof Element
+      ? document.activeElement.closest('[role="dialog"]')
+      : null;
+    if (activeDialog && activeDialog.id !== 'wallet-connect-dialog') return;
+    closeDrawer();
+  }, [closeDrawer]);
+  const drawerRef = useDialog({ open, onClose: closeDrawerFromDialog });
+  useEffect(() => {
+    if (!leaving) return undefined;
+    const prefersReduced = typeof window !== 'undefined' && window.matchMedia
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // Belt-and-suspenders timeout in case animationend is missed (tab backgrounded, etc).
+    // Under reduced motion the slide-out keyframes are a no-op, so close on the next tick.
+    const t = setTimeout(() => { setOpen(false); setLeaving(false); }, prefersReduced ? 0 : 260);
+    return () => clearTimeout(t);
+  }, [leaving]);
+
+  useEffect(() => {
+    const onDoc = (e) => { if (panelRef.current && !panelRef.current.contains(e.target)) setPanel(false); };
+    if (panel) document.addEventListener('pointerdown', onDoc);
+    return () => document.removeEventListener('pointerdown', onDoc);
+  }, [panel]);
+
+  // Escape closes the account panel and restores focus to the address-pill trigger so
+  // keyboard users do not get dumped at <body>. The drawer's Escape handler lives in
+  // the disconnected branch because the trigger ref differs.
+  useEffect(() => {
+    if (!panel) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setPanel(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [panel]);
+  // Restore focus to the trigger when the panel transitions from open to closed (not on mount).
+  const panelWasOpen = useRef(false);
+  useEffect(() => {
+    if (panel) { panelWasOpen.current = true; return; }
+    if (panelWasOpen.current && accountBtnRef.current) accountBtnRef.current.focus();
+    panelWasOpen.current = false;
+  }, [panel]);
+
+  // Close the connect drawer the moment a wallet actually connects (covers the deep-link return
+  // case: the in-app browser injects a provider, auto-connect fires, address appears). Applied
+  // as a render-time adjustment: setting `leaving` true makes this condition false, so it
+  // settles in one extra render pass and the slide-out starts on the same paint.
+  if (address && open && !leaving) setLeaving(true);
+
+  // A modal drawer owns focus and prevents the document behind it from scrolling or receiving
+  // pointer and assistive-technology focus. useDialog handles focus entry, Escape, Tab cycling,
+  // and focus restoration; this effect owns the page-level inert and scroll state.
+  useEffect(() => {
+    if (!open || typeof document === 'undefined') return undefined;
+    const body = document.body;
+    const root = document.documentElement;
+    const previousOverflow = body.style.overflow;
+    const previousRootOverflow = root.style.overflow;
+    const portalRoot = drawerRef.current?.parentElement;
+    const siblings = [...body.children]
+      .filter((element) => element !== portalRoot && !element.classList?.contains('wallet-connect-root'))
+      .map((element) => ({
+        element,
+        inert: element.inert,
+        ariaHidden: element.getAttribute('aria-hidden'),
+      }));
+    body.style.overflow = 'hidden';
+    root.style.overflow = 'hidden';
+    for (const state of siblings) {
+      state.element.inert = true;
+      state.element.setAttribute('aria-hidden', 'true');
+    }
+    return () => {
+      body.style.overflow = previousOverflow;
+      root.style.overflow = previousRootOverflow;
+      for (const state of siblings) {
+        state.element.inert = state.inert;
+        if (state.ariaHidden === null) state.element.removeAttribute('aria-hidden');
+        else state.element.setAttribute('aria-hidden', state.ariaHidden);
+      }
+    };
+  }, [open, drawerRef]);
+  const drawerWasOpen = useRef(false);
+  useEffect(() => {
+    if (open) {
+      drawerWasOpen.current = true;
+      return;
+    }
+    if (drawerWasOpen.current) connectBtnRef.current?.focus();
+    drawerWasOpen.current = false;
+  }, [open]);
+
+  // Some wallet extensions inject their provider a beat after page load. Re-check while
+  // the drawer is open so a Covex extension that arrives late can still be restored by id.
+  useEffect(() => {
+    if (!open) return undefined;
+    let n = 0;
+    const id = setInterval(() => { bumpDetect((t) => t + 1); if (++n >= 16) clearInterval(id); }, 400);
+    return () => clearInterval(id);
+  }, [open]);
+
+  // Single source of truth: hand EVERY tap to the unified connect(). It decides one-click
+  // connect (provider present) vs mobile open-app deep-link vs install, and never bounces
+  // straight to download. connect() resolves a result object and never throws; a decline /
+  // deep-link / install path keeps the drawer open so the surfaced `error` message is visible
+  // and the user can retry - only a REAL connection closes it.
+  const handleWalletClick = async (wallet) => {
+    clearError();
+    setPendingId(wallet.id);
+    // The action-triggered legal gate lives in the app root. Keeping this modal drawer open
+    // would leave that root inert, making the visible gate unreachable to pointer, keyboard,
+    // and accessibility APIs. Remove the drawer before the gate renders. If the action is
+    // declined or fails, restore the drawer so its truthful error and retry controls remain.
+    const awaitingLegalGate = !isAccepted();
+    if (awaitingLegalGate) {
+      setLeaving(false);
+      setOpen(false);
+    }
+    try {
+      const res = await connect(wallet.id);
+      // Close only if we actually connected (provider path). Deep-link / install / decline paths
+      // keep the drawer open so the surfaced message is visible and the user can retry after
+      // returning - connect() resolves a result object and never throws (no-throw contract).
+      if (res?.success) closeDrawer();
+      else if (awaitingLegalGate) setOpen(true);
+      return res;
+    } finally {
+      setPendingId(null);
+    }
+  };
+
+  const handleDisconnect = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (disconnecting) return;
+    // disconnect never waits on the wallet. On a
+    // desktop pointer the hosted wallet window is still opened from this click so its
+    // revoke can run (opening it after an await is popup-blocked); on a phone it is not,
+    // because that tab is what kept the menu stuck. The site session ends either way.
+    const desktopPointer = typeof window !== 'undefined' && !!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
+    if (desktopPointer && typeof prepareWalletWindow === 'function') {
+      try { prepareWalletWindow(); } catch { /* the revoke is best effort */ }
+    }
+    setDisconnecting(true);
+    Promise.resolve(disconnect())
+      .catch(() => null)
+      .finally(() => {
+        setDisconnecting(false);
+        setPanel(false);
+      });
+  };
+
+  const copyAddr = () => {
+    const p = navigator.clipboard?.writeText(address);
+    if (!p || !p.then) {
+      toast.error('Copy failed, select and copy manually');
+      return;
+    }
+    p.then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    }).catch(() => {
+      toast.error('Copy failed, select and copy manually');
+    });
+  };
+
+  const meta = wallets?.find((w) => w.id === activeWalletId) || walletMeta;
+
+  // ── Connected: address pill opens the account panel ──
+  if (address) {
+    return (
+      <div className="header-wallet-anchor relative" ref={panelRef}>
+        <button
+          ref={accountBtnRef}
+          onClick={() => setPanel((p) => !p)}
+          aria-controls="wallet-account-popover"
+          aria-expanded={panel}
+          className="header-wallet-btn covex-look-5 btn-transition flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-2 text-sm font-medium whitespace-nowrap text-white hover:border-white/20 sm:justify-start sm:px-4"
+          title="Account"
+        >
+          {activeWalletId === 'CovexWeb' || meta?.hosted
+            ? <CovexMark size={16} decorative />
+            : meta?.logo
+              ? <img src={meta.logo} alt="" className="w-4 h-4 rounded shrink-0" />
+              : null}
+          <span className="header-wallet-label header-wallet-id min-w-0 sm:hidden"><ChainId value={address} kind="address" copy={false} /></span>
+          <span className="header-wallet-id hidden min-w-0 sm:inline-flex" style={{ maxWidth: "11rem" }}><ChainId value={address} kind="address" copy={false} /></span>
+          <HeaderTierMark variant="chip" />
+          {balance !== null ? (
+            <span className="hidden sm:inline text-gray-300 light:text-slate-600 text-xs tabular-nums shrink-0">{(balance / 1e8).toLocaleString(undefined, { maximumFractionDigits: 2 })} KAS</span>
+          ) : null}
+        </button>
+
+        {panel && (
+          <div
+            id="wallet-account-popover"
+            role="region"
+            aria-label="Account"
+            className="wallet-menu-pop absolute right-0 top-[calc(100%+8px)] z-[90] w-[min(21rem,calc(100vw-1.5rem))] overflow-visible"
+          >
+            <div className="wallet-menu">
+              <div className="wallet-menu-head">
+                {activeWalletId === 'CovexWeb' || meta?.hosted
+                  ? <CovexMark size={18} decorative />
+                  : meta?.logo
+                    ? <img src={meta.logo} alt="" className="h-[18px] w-[18px] rounded" />
+                    : null}
+                <span className="wallet-menu-name">{meta?.name || 'Wallet'}</span>
+                <button
+                  type="button"
+                  onClick={() => { refreshBalance && refreshBalance(); }}
+                  className="wallet-menu-refresh"
+                  title="Refresh balance"
+                  aria-label="Refresh balance"
+                >
+                  <RefreshCw size={15} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPanel(false)}
+                  className="wallet-menu-close"
+                  title="Close"
+                  aria-label="Close account menu"
+                  data-testid="wallet-account-close"
+                >
+                  <X size={18} aria-hidden="true" />
+                </button>
+              </div>
+
+              <NetworkMismatchNotice mismatch={networkMismatch} />
+              <HeaderTierMark variant="panel" />
+
+              <div className="wallet-menu-balance" aria-label="Balance">
+                <img src="/kaspa-icon-green.svg" alt="" aria-hidden="true" className="wallet-menu-kas" width="30" height="30" />
+                <span className="wallet-menu-amount tabular-nums">
+                  {balance !== null ? (balance / 1e8).toLocaleString(undefined, { maximumFractionDigits: 4 }) : '\u2026'}
+                </span>
+                <span className="wallet-menu-unit">KAS</span>
+              </div>
+
+              <div className="wallet-menu-address">
+                <ChainId value={address} kind="address" />
+              </div>
+
+              <nav className="wallet-menu-links" aria-label="Account">
+                <Link to={`/address/${encodeURIComponent(address)}`} onClick={() => setPanel(false)}>My portfolio and covenants</Link>
+                <Link to="/treasury" onClick={() => setPanel(false)}>Placement payments</Link>
+                <a href={explorerAddressUrl(address)} target="_blank" rel="noreferrer">View on explorer<ExternalLink size={12} aria-hidden="true" className="wallet-menu-ext" /></a>
+              </nav>
+              <p className="wallet-menu-switch-note">To use another account, open it in your wallet, then tap Use another account and connect again.</p>
+              <button
+                type="button"
+                onClick={(e) => { handleDisconnect(e); setTimeout(() => window.dispatchEvent(new CustomEvent('covex:open-wallet-drawer')), 350); }}
+                disabled={disconnecting}
+                className="wallet-menu-switch"
+                data-testid="wallet-use-another"
+              >
+                Use another account
+              </button>
+              <button
+                type="button"
+                onClick={handleDisconnect}
+                disabled={disconnecting}
+                className="wallet-menu-disconnect"
+              >
+                {disconnecting ? 'Disconnecting...' : 'Disconnect'}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ── Disconnected: connect button + wallet drawer ──
+  // Covex Wallet is the only offered connect path. Other Kaspa wallets hold and send
+  // KAS; a key from them spends on Recover. They are not listed here because none of
+  // them has a proved full covenant path (fund and spend) on Covex.
+  const offered = currentWallets.filter((w) => w.hosted);
+
+  // fewest taps. Covex Wallet is the only offered connect path, so
+  // a Connect tap opens it straight away (same click, so the browser allows the window) instead
+  // of a drawer with one button. The drawer still opens when there is a choice to make, when
+  // already connected, or to show why a connect did not finish.
+  const quickConnect = () => {
+    clearError();
+    const only = !address && offered.length === 1 ? offered[0] : null;
+    if (!only || connecting || pendingId) { setLeaving(false); setOpen(true); return; }
+    void handleWalletClick(only).then((res) => { if (!res?.success && !res?.cancelled) { setLeaving(false); setOpen(true); } });
+  };
+  quickConnectRef.current = quickConnect;
+
+  // Render the drawer through a portal to <body>. The nav that hosts this button has a
+  // backdrop-filter (.glass-panel), which establishes a containing block for fixed-position
+  // descendants - without the portal the "fixed inset-0" drawer was trapped inside the 58px
+  // navbar instead of covering the viewport on mobile.
+  const drawer = open ? (
+        <div className="wallet-connect-root fixed inset-0 z-[99999]">
+          <div
+            className={`wallet-connect-scrim ${leaving ? 'covex-scrim-out' : 'covex-scrim-in'}`}
+            onClick={closeDrawer}
+            aria-hidden="true"
+          />
+          <div
+            id="wallet-connect-dialog"
+            ref={drawerRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Connect Wallet"
+            className={`wallet-connect-drawer ${leaving ? 'covex-drawer-out' : 'covex-drawer-in'}`}
+            onClick={(e) => e.stopPropagation()}
+            onAnimationEnd={(e) => {
+              if (leaving && e.animationName === 'covex-drawer-out') {
+                setOpen(false);
+                setLeaving(false);
+              }
+            }}
+          >
+            <header className="wallet-connect-header">
+              <button
+                type="button"
+                onClick={closeDrawer}
+                className="wallet-connect-back cx-icon-back wallet-connect-close"
+                aria-label="Close"
+                title="Close"
+                data-testid="wallet-connect-close"
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+            </header>
+
+            <div className="wallet-connect-body">
+              <div className="wallet-connect-intro">
+                <span className="wallet-choice-orb" aria-hidden="true">
+                  <CovexMark size={40} decorative />
+                </span>
+                <h2 className="wallet-connect-title">Covex Wallet</h2>
+                <p className="wallet-connect-lede">Your key stays on this device.</p>
+              </div>
+
+              {error && (
+                <div className="wallet-connect-notice wallet-connect-notice--error" role="alert">
+                  <AlertTriangle size={16} className="wallet-connect-notice-icon" aria-hidden="true" />
+                  <div>
+                    <p className="wallet-connect-notice-text">{error}</p>
+                    <button onClick={clearError} className="wallet-connect-notice-dismiss">Dismiss</button>
+                  </div>
+                </div>
+              )}
+
+              {connecting && (
+                <div className="wallet-connect-notice wallet-connect-notice--pending">
+                  <p className="wallet-connect-notice-text wallet-connect-notice-wait" role="status">
+                    <Loader2 size={14} className="animate-spin shrink-0" aria-hidden="true" />
+                    <span>Approve in Covex Wallet</span>
+                  </p>
+                </div>
+              )}
+
+              {hostedWalletUsesFullTab(typeof window !== 'undefined' ? window : null) ? <EventLinkHelp /> : null}
+              <section className="wallet-connect-section" aria-label="Covex Wallet">
+                <div className="wallet-choice-list">
+                  {offered.map((wallet) => {
+                    const isPending = pendingId === wallet.id;
+                    return (
+                      <button
+                        key={wallet.id}
+                        onClick={() => handleWalletClick(wallet)}
+                        disabled={connecting}
+                        aria-busy={isPending}
+                        data-wallet-id={wallet.id}
+                        data-wallet-action="connect"
+                        aria-label="Covex Wallet"
+                        className="wallet-choice wallet-choice--offered"
+                      >
+                        <span className="wallet-choice-go">
+                          {isPending
+                            ? <Loader2 size={16} className="animate-spin shrink-0" aria-hidden="true" />
+                            : null}
+                          <span>{isPending ? 'Opening' : 'Open Covex Wallet'}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="wallet-connect-hint">Opens in a new window. Approve there.</p>
+              </section>
+            </div>
+
+          </div>
+        </div>
+  ) : null;
+
+  return (
+    <>
+      <button
+        ref={connectBtnRef}
+        onClick={() => {
+          // with Covex Wallet as the only offered path this opens
+          // it on the same tap; the drawer appears when there is a choice or an error to show.
+          quickConnect();
+        }}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label="Connect wallet"
+        disabled={connecting || !!pendingId}
+        className={prominent
+          ? 'wallet-connect-cta btn-transition flex w-full min-h-12 items-center justify-center gap-2 px-5 py-3 text-[15px] whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:opacity-70'
+          : 'header-wallet-btn covex-look-5 btn-transition flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border border-white/15 bg-[#12161e] px-3 py-2.5 text-sm font-medium whitespace-nowrap text-white hover:border-[rgba(73,234,203,0.55)] disabled:opacity-70 sm:gap-2 sm:px-5 light:border-slate-300 light:bg-white light:text-slate-900'}
+      >
+        <Wallet size={16} className="text-[#49EACB] shrink-0" />
+        {/* Phones show Connect so the control is a named tap target next to the
+            hamburger. sm+ restores Connect wallet. fullLabel callers (the action
+            rail) and prominent (Studio gate) always show the full sentence. */}
+        <span className={fullLabel || prominent ? 'inline' : 'text-[13px] font-semibold sm:text-sm'}>
+          {fullLabel || prominent ? 'Connect Covex Wallet' : (
+            <>
+              <span className="sm:hidden">Connect</span>
+              <span className="hidden sm:inline">Connect wallet</span>
+            </>
+          )}
+        </span>
+      </button>
+      {typeof document !== 'undefined' && drawer ? createPortal(drawer, document.body) : null}
+    </>
+  );
+}

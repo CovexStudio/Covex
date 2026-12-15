@@ -1,0 +1,6 @@
+pragma silverscript ^0.1.0;
+contract F39(byte[32] image) {
+    entry verify(byte[] a1, byte[] a2, byte[] a3, byte[] a4, byte[] a5, byte[] a6) {
+        r0.succinct.verify(a1, a2, a3, a4, a5, a6, image);
+    }
+}

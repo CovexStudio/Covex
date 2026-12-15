@@ -1,0 +1,14 @@
+{
+  "currency": "EUR",
+  "tiers": {
+    "EXPLORER": 0,
+    "BUILDER": 20,
+    "PRO": 20,
+    "MAX": 20
+  },
+  "list": {
+    "BUILDER": 50,
+    "PRO": 50,
+    "MAX": 50
+  }
+}

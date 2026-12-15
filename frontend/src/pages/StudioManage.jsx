@@ -1,0 +1,239 @@
+// /studio/manage: a creator's own events (CC-54, owner t253u). Two general tools, for any event:
+// 1. Close and withdraw: spend one of your event's coins through any entry its covenant has,
+//    with the arguments and outputs you choose. The covenant on Kaspa decides whether the spend is
+//    allowed; Covex checks it on the engine first and Covex Wallet signs it. Nothing is built for
+//    a particular event: entries, arguments and state come from your compiled contracts.
+// Below the events: "Other open coins" lists coins this wallet opened on Covex tables that are not
+// Studio events (the old chess tables), and spends them through the entries the table's covenant has.
+// Events cannot be unlisted or hidden (owner t271u): every Studio event stays on the list, in Open or Spent.
+//    Its page and Details stay up so every coin can still settle, refund and claim.
+import ConnectedAccount from '../components/ConnectedAccount.jsx';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useWallet } from '../components/WalletContext';
+import { ChainId } from '../components/ChainId.jsx';
+import { apiUrl } from '../lib/apiBase.js';
+import { listProjects, getProject, getInstances, getCoin } from '../lib/platform/api.js';
+import { contractOf, planInput, planOutput, typeText } from '../lib/platform/covenantKit.js';
+import { kasToSompi, lockOf, argsFrom, makeQueue, fetchJson, utcDate, listState, defaultExit, checkBody, CHECK_ONLY_NOTE } from '../lib/platform/manageHelpers.js';
+
+// One queue for every background read on this page, so a creator with many events does not hit 429s.
+const queue = makeQueue(2);
+import { cleanPlan, chooseFunding, summarize, walletRequest, broadcastBody, kas } from '../lib/platform/txSign.js';
+import { fetchWalletCoins } from '../lib/gamePlay.js';
+import { xonlyOfAddress } from '../lib/claim/claimModel.js';
+import { eventPath } from '../lib/platform/creatorEvents.js';
+import { openedByMe, tableContract, openingCoin } from '../lib/tableCoins.js';
+import './deployOnKaspa.css';
+
+/** Every coin of a project that is unspent right now, with its contract and redeem. */
+async function liveCoins(project) {
+  const inst = await queue(() => getInstances(project.id)).catch(() => []);
+  const ids = [...new Set([...(inst || []).map((i) => i.covenant_id), ...((project.record?.roots || []).map((r) => r.covenant_id))].filter(Boolean))];
+  const rows = [];
+  for (const cid of ids.slice(0, 60)) {
+    const r = await queue(() => getCoin(cid)).catch(() => null);
+    const c = r?.coin;
+    if (!c?.address || !c?.redeem_hex) continue;
+    const utxos = await queue(() => fetchJson(apiUrl(`/address/${encodeURIComponent(c.address)}/utxos`), { headers: { accept: 'application/json' }, cache: 'no-store' })).catch(() => []);
+    const hit = (Array.isArray(utxos) ? utxos : []).find((u) => String(u?.outpoint?.transactionId) === c.txid && Number(u?.outpoint?.index ?? 0) === Number(c.index || 0));
+    if (!hit) continue;
+    rows.push({ covenant_id: cid, contract: c.contract, txid: c.txid, index: Number(c.index || 0), value: String(hit.utxoEntry?.amount ?? c.value ?? 0), daa_score: String(hit.utxoEntry?.blockDaaScore ?? 0), redeem_hex: c.redeem_hex, address: c.address });
+  }
+  return rows;
+}
+
+function SpendForm({ project, coin, me, wallet, onDone, contract: given = null }) {
+  const contract = useMemo(() => given || contractOf(project.compiled[coin.contract], coin.contract), [given, project, coin.contract]);
+  const names = Object.keys(contract.entries);
+  // The obvious exit (close, cancel, withdraw) when there is one; otherwise nothing is chosen for the person.
+  const [entry, setEntry] = useState(() => defaultExit(Object.keys(contract.entries)));
+  const [form, setForm] = useState({});
+  const [budget, setBudget] = useState('40');
+  const [outs, setOuts] = useState(() => [{ to: 'me', kas: (Number(BigInt(coin.value) - 2000000n) / 1e8).toFixed(8).replace(/0+$/, '').replace(/\.$/, '') }]);
+  const [state, setState] = useState({ busy: false, note: '', error: '', summary: null, txid: '' });
+  const e = contract.entries[entry];
+
+  const build = useCallback(() => {
+    const args = argsFrom(e, form);
+    const input = planInput(contract, coin, entry, args, { budget: Number(budget), signer: me.xonly });
+    const outputs = outs.map((o) => planOutput(lockOf(o.to, me.xonly), kasToSompi(o.kas)));
+    return cleanPlan({ inputs: [input], outputs }, me.xonly);
+  }, [e, form, contract, coin, entry, budget, outs, me.xonly]);
+
+  const run = async (send) => {
+    setState({ busy: true, note: send ? 'Waiting for Covex Wallet' : 'Covex Wallet will ask for a signature so the engine can test the spend. Nothing is sent.', error: '', summary: null, txid: '' });
+    try {
+      if (!e) throw new Error('Choose an entry first.');
+      const plan = build();
+      // The network fee can be larger than what the coin keeps back (a chess opening is 2260 bytes, about
+      // 0.05 KAS, while the form keeps 0.02), so the wallet coins are always read. chooseFunding adds one
+      // only when the covenant coin does not cover the outputs and the fee.
+      const coins = await fetchWalletCoins(me.address, me.xonly);
+      const funding = chooseFunding(plan, coins);
+      const summary = summarize(plan, funding, me.xonly);
+      const req = walletRequest(plan, funding, me.xonly, { project: project.record?.name || '', ...(send ? {} : { note: CHECK_ONLY_NOTE }) });
+      const signed = req.needsWallet ? await wallet.signTransactionInputs(req.txJsonString, req.options.signInputs.map((s) => s.index), { covexReview: req.options.covexReview }) : null;
+      const built = broadcastBody(plan, req, signed, { walletAddress: me.address, checkOnly: !send });
+      // A check always carries check_only, so the server tests the spend and never submits it.
+      const body = send ? built : checkBody(built);
+      const r = await fetch(apiUrl('/covenant/broadcast'), { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) });
+      const reply = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(reply?.message || reply?.error || `Kaspa refused it (${r.status}).`);
+      const txid = send ? (reply?.tx_id || reply?.transactionId || '') : '';
+      setState({ busy: false, note: send ? 'Sent.' : 'The covenant accepts this spend. Nothing was sent. Press Sign and send when you are ready.', error: '', summary, txid });
+      if (send && onDone) onDone();
+    } catch (err) {
+      setState({ busy: false, note: '', error: String(err?.message || err), summary: null, txid: '' });
+    }
+  };
+
+  return (
+    <div className="dk-card" data-manage-spend={coin.covenant_id}>
+      <label className="dk-line">Entry{' '}
+        <select value={entry} onChange={(ev) => { setEntry(ev.target.value); setForm({}); }}>
+          {entry === '' ? <option value="">Choose an entry</option> : null}
+          {names.map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </label>
+      {e ? e.params.map((p) => (
+        <label key={p.name} className="dk-line">{p.name} ({typeText(p.type)}){' '}
+          {p.type.kind === 'sig' ? <span className="dk-note">signed by your wallet</span> : <input value={form[p.name] ?? ''} onChange={(ev) => setForm((f) => ({ ...f, [p.name]: ev.target.value }))} />}
+        </label>
+      )) : null}
+      <label className="dk-line">Compute budget <input value={budget} onChange={(ev) => setBudget(ev.target.value)} inputMode="numeric" /></label>
+      <p className="dk-line">Outputs, in order. Write me for your wallet, a 32 byte key, or a script public key in hex.</p>
+      {outs.map((o, i) => (
+        <div key={i} className="dk-row">
+          <input aria-label={`Output ${i + 1} goes to`} value={o.to} onChange={(ev) => setOuts((xs) => xs.map((x, j) => (j === i ? { ...x, to: ev.target.value } : x)))} />
+          <input aria-label={`Output ${i + 1} KAS`} value={o.kas} onChange={(ev) => setOuts((xs) => xs.map((x, j) => (j === i ? { ...x, kas: ev.target.value } : x)))} />
+          {outs.length > 1 ? <button type="button" className="cs-btn cs-btn-ghost" onClick={() => setOuts((xs) => xs.filter((_, j) => j !== i))}>Remove</button> : null}
+        </div>
+      ))}
+      <div className="dk-choice">
+        <button type="button" className="cs-btn cs-btn-ghost" onClick={() => setOuts((xs) => [...xs, { to: 'me', kas: '0' }])}>Add output</button>
+        <button type="button" className="cs-btn cs-btn-ghost" disabled={state.busy || !e} onClick={() => run(false)}>Check, nothing is sent</button>
+        <button type="button" className="cs-btn cs-btn-solid dk-primary" disabled={state.busy || !e} onClick={() => run(true)}>Sign and send</button>
+      </div>
+      {state.summary ? <p className="dk-note">Network fee {kas(state.summary.networkFee)}, from your wallet {kas(state.summary.fromWallet)}.</p> : null}
+      {state.note ? <p className="dk-line" role="status">{state.note}</p> : null}
+      {state.txid ? <p className="dk-line">Transaction <ChainId value={state.txid} /></p> : null}
+      {state.error ? <p className="dk-line" role="alert">{state.error}</p> : null}
+    </div>
+  );
+}
+
+function EventBlock({ id, first, me, wallet }) {
+  const [project, setProject] = useState(first || null);
+  const [coins, setCoins] = useState(null);
+  const [open, setOpen] = useState('');
+  const load = useCallback(async () => {
+    const p = first && !project ? first : await queue(() => getProject(id));
+    setProject(p);
+    setCoins(await liveCoins(p));
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load().catch(() => setCoins([])); }, [load]);
+  if (!project) return <li className="dk-line">Reading the event</li>;
+  return (
+    <li>
+      <div className="dk-row">
+        <h2 className="dk-h2" data-title-plain>{project.record?.name || 'Event'}</h2>
+        <Link className="dk-link" to={eventPath(project.id)}>Event page</Link>
+      </div>
+      <dl className="dk-facts" data-testid="manage-event-facts">
+        <div className="dk-fact"><dt>Event id</dt><dd><ChainId value={project.id} /></dd></div>
+        <div className="dk-fact"><dt>On the list</dt><dd data-testid="manage-list-state">{listState(project)}</dd></div>
+        <div className="dk-fact"><dt>Published</dt><dd>{utcDate(project.created_at) || 'Not known'}</dd></div>
+        {Number(project.revision) > 1 && project.updated_at ? <div className="dk-fact"><dt>Last update</dt><dd>{utcDate(project.updated_at)}</dd></div> : null}
+      </dl>
+      {coins === null ? <p className="dk-line">Reading its coins on Kaspa</p> : coins.length === 0 ? <p className="dk-line">No coin of this event holds KAS right now.</p> : (
+        <ul className="dk-mine">
+          {coins.map((c) => (
+            <li key={c.covenant_id}>
+              <dl className="dk-facts">
+                <div className="dk-fact"><dt>{c.contract}</dt><dd>{kas(BigInt(c.value))}</dd></div>
+                <div className="dk-fact"><dt>Covenant id</dt><dd><ChainId value={c.covenant_id} /></dd></div>
+              </dl>
+              {open === c.covenant_id ? <SpendForm project={project} coin={c} me={me} wallet={wallet} onDone={load} /> : (
+                <div className="dk-choice"><button type="button" className="cs-btn cs-btn-solid dk-primary" onClick={() => setOpen(c.covenant_id)}>Close and withdraw</button></div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+/** Coins this wallet opened at a Covex table (chess openings) that nobody joined, spendable by the table's own entries. */
+function OtherOpenCoins({ me, wallet }) {
+  const [rows, setRows] = useState(null);
+  const [open, setOpen] = useState('');
+  const load = useCallback(async () => {
+    const body = await queue(() => fetchJson(apiUrl('/events/templates'), { headers: { accept: 'application/json' }, cache: 'no-store' }));
+    const mine = openedByMe(body, me.xonly);
+    const out = [];
+    const families = {};
+    for (const m of mine) {
+      if (!families[m.template_hash]) {
+        const f = await queue(() => fetchJson(apiUrl(`/chess/table/${m.template_hash}`), { headers: { accept: 'application/json' }, cache: 'no-store' })).catch(() => null);
+        families[m.template_hash] = f?.family?.open ? tableContract(f.family.open) : null;
+      }
+      if (!families[m.template_hash]) continue;
+      const utxos = await queue(() => fetchJson(apiUrl(`/address/${encodeURIComponent(m.coin.address)}/utxos`), { headers: { accept: 'application/json' }, cache: 'no-store' })).catch(() => []);
+      const hit = (Array.isArray(utxos) ? utxos : []).find((u) => String(u?.outpoint?.transactionId) === m.coin.tx_id && Number(u?.outpoint?.index ?? 0) === Number(m.coin.index || 0));
+      if (!hit) continue;
+      out.push({ ...m, contract: families[m.template_hash], coin: openingCoin(m, hit) });
+    }
+    setRows(out);
+  }, [me.xonly]);
+  useEffect(() => { load().catch(() => setRows([])); }, [load]);
+  if (rows === null) return <p className="dk-line">Reading the open coins of this wallet</p>;
+  if (rows.length === 0) return <p className="dk-line">No other open coin of this wallet is waiting.</p>;
+  return (
+    <ul className="dk-mine" data-testid="manage-open-coins">
+      {rows.map((r) => (
+        <li key={r.covenant_id}>
+          <dl className="dk-facts">
+            <div className="dk-fact"><dt>{r.title}</dt><dd>{kas(BigInt(r.coin.value))}</dd></div>
+            <div className="dk-fact"><dt>Covenant id</dt><dd><ChainId value={r.covenant_id} /></dd></div>
+            <div className="dk-fact"><dt>State</dt><dd>Opened by this wallet, nobody has joined</dd></div>
+          </dl>
+          {open === r.covenant_id ? <SpendForm project={{ record: { name: r.title } }} contract={r.contract} coin={r.coin} me={me} wallet={wallet} onDone={load} /> : (
+            <div className="dk-choice"><button type="button" className="cs-btn cs-btn-solid dk-primary" onClick={() => setOpen(r.covenant_id)}>Cancel and take it back</button></div>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export default function StudioManage() {
+  const wallet = useWallet();
+  const address = wallet?.address || '';
+  const me = useMemo(() => ({ address, xonly: address ? xonlyOfAddress(address) : '' }), [address]);
+  const [list, setList] = useState(null);
+  useEffect(() => {
+    if (!address) { setList(null); return; }
+    queue(() => listProjects({ owner: address })).then((ps) => setList([...ps].sort((a, b) => Number(b.created_at || 0) - Number(a.created_at || 0)))).catch(() => setList([]));
+  }, [address]);
+  return (
+    <main className="dk-page" data-testid="studio-manage">
+      <div className="dk-wrap">
+        <h1 className="dk-h1" data-title-plain>My events</h1>
+        <p className="dk-lead">Events deployed from the connected Covex Wallet. Spend any of their coins through an entry of your own covenant. Events cannot be taken off the list. Kaspa checks every spend against your covenant; other people's KAS only moves the way your covenant lets it.</p>
+        <ConnectedAccount />
+        {!address ? <p className="dk-line">Connect the Covex Wallet that deployed your events.</p> : list === null ? <p className="dk-line">Reading your events</p> : list.length === 0 ? <p className="dk-line">This wallet has no listed event.</p> : (
+          <ul className="dk-mine">{list.map((p) => <EventBlock key={p.id} id={p.id} first={p} me={me} wallet={wallet} />)}</ul>
+        )}
+        {address ? (
+          <>
+            <h2 className="dk-h2" data-title-plain>Other open coins</h2>
+            <p className="dk-lead">Coins this wallet opened at a Covex table that nobody joined. Cancel spends the coin through the cancel entry of the table's own covenant and pays this wallet.</p>
+            <OtherOpenCoins me={me} wallet={wallet} />
+          </>
+        ) : null}
+      </div>
+    </main>
+  );
+}

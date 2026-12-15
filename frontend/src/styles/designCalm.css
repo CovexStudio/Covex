@@ -1,0 +1,102 @@
+/* designCalm.css: one calm visual layer for the public pages (owner t84u). Loaded last in main.jsx.
+   Rules live in /workspace/covex-board/design-review/RULES-VISUAL.md. Not used by the Studio IDE or the wallet. */
+:root {
+  --dc-line: rgba(255, 255, 255, 0.07);
+  --dc-line-strong: rgba(255, 255, 255, 0.12);
+  --dc-fill: rgba(255, 255, 255, 0.035);
+  --dc-fill-hover: rgba(255, 255, 255, 0.06);
+  --dc-mint: #49eacb;
+  --dc-eyebrow: #70c7ba;
+  --dc-r-sm: 10px;
+  --dc-r-md: 14px;
+  --dc-r-lg: 20px;
+}
+
+/* Type: tabular digits only in data. Prose keeps natural widths, so "pre-made" has no hyphen gaps. */
+html, html body, html body #root, html body main { font-feature-settings: 'ss01', 'cv11', 'calt' !important; font-variant-numeric: normal !important; }
+html body :is(p, li, dt, dd, h1, h2, h3, h4, a, span, label, figcaption, summary, button):not(:is(code, kbd, pre, samp, .font-mono, .cs-mono, .tabular-nums) *):not(:is(.font-mono, .cs-mono, .tabular-nums, [class*="kas"], [class*="stat"], [class*="tvl"], [class*="amount"], [class*="price"])) { font-variant-numeric: normal; }
+html body :is(code, kbd, pre, samp, .font-mono, .cs-mono, .tabular-nums, [class*="tnum"]) { font-feature-settings: 'tnum', 'cv11' !important; font-variant-numeric: tabular-nums !important; }
+
+/* Never break inside a word in headings and labels. */
+html body :is(h1, h2, h3, h4, h5, h6, .uppercase, [class*="kicker"], [class*="eyebrow"]) { overflow-wrap: normal !important; word-break: normal !important; hyphens: manual !important; }
+
+/* Eyebrows: one style everywhere. */
+html body :is(.dev-agent-kicker, .cs-kicker, .lx-kicker) { font-family: Inter, system-ui, sans-serif !important; font-size: 0.75rem !important; font-weight: 600 !important; letter-spacing: 0.16em !important; color: var(--dc-eyebrow) !important; }
+
+/* Pricing: the rule labels get room, so PLACEMENT never splits. */
+html body section[aria-labelledby="tier-principles-title"] ol > li span.uppercase { letter-spacing: 0.12em !important; font-weight: 600 !important; color: var(--dc-eyebrow) !important; white-space: nowrap; }
+@media (min-width: 640px) {
+  html body section[aria-labelledby="tier-principles-title"] ol > li { grid-template-columns: 9.5rem minmax(0, 1fr) !important; }
+}
+html body section[aria-labelledby="tier-principles-title"] > header { border-bottom: 0 !important; padding-bottom: 0.5rem !important; }
+html body section[aria-labelledby="tier-principles-title"] ol > li { box-shadow: none !important; border: 0 !important; padding-top: 1.25rem !important; padding-bottom: 1.25rem !important; }
+html body section[aria-labelledby="tier-principles-title"] aside { border: 0 !important; }
+html body .pricing-feature { border-top: 0 !important; padding-top: 0.25rem !important; }
+html body .pricing-tier-card p.uppercase { text-transform: none !important; letter-spacing: 0 !important; font-size: 13px !important; font-weight: 600 !important; color: #c5cad3 !important; }
+html.dark body .instrument-page .pricing-tier-card[data-cx-tier]::before,
+html.dark body .instrument-page .pricing-tier-card[data-cx-tier]::after,
+html body .pricing-tier-card.glass-panel::before,
+html body .pricing-tier-card.glass-panel::after { display: none !important; content: none !important; }
+
+/* Text lists (About, How Covex works, Whitepaper, Kaspa): spacing, not hairlines. */
+html body .cx-tiles { row-gap: 0.5rem !important; }
+html body .cx-tiles > :is(li, article, div, p),
+html body .cx-tiles > :is(li, article, div, p):hover { box-shadow: none !important; border-top: 0 !important; border-bottom: 0 !important; background: transparent !important; }
+html body :is(.cx-about, .cx-readme, .cx-paper) section { border-top: 0 !important; }
+html body :is(.cx-about, .cx-readme, .cx-paper) :is(section > div.border-t, section > div.mt-6.border-t) { border-top: 0 !important; }
+html.dark body main.learn-page.learn-page:not(:has(.opx-root)) :is(li[class*="border-b"], div[class*="border-b"], ul[class*="border-t"], ol[class*="border-t"], div[class*="border-t"]) { border-top-width: 0 !important; border-bottom-width: 0 !important; }
+html body .cx-paper-head { padding-left: 0 !important; }
+html body .cx-paper-head::before { display: none !important; content: none !important; }
+
+/* Developers: one panel, no box inside a box, no gradient rule. */
+html body .dev-agent-card { border: 0 !important; background: transparent !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; padding: 0.25rem 0 0 !important; }
+html body .dev-agent-card::before { display: none !important; content: none !important; }
+html body .dev-agent-steps { border-top: 0 !important; gap: 0.25rem !important; margin-top: 1.5rem !important; }
+html body .dev-agent-step { border-bottom: 0 !important; padding: 0.75rem 0 !important; }
+html body .dev-agent-path { overflow-wrap: normal !important; word-break: normal !important; }
+html.dark body .instrument-page section.api-section ol > li { box-shadow: none !important; }
+html.dark body .instrument-page button.api-path { border-color: transparent !important; background: transparent !important; box-shadow: none !important; }
+html.dark body .instrument-page button.api-path:hover { background: var(--dc-fill-hover) !important; }
+html.dark body .instrument-page button.api-path.api-path-on,
+html.dark body .instrument-page button.api-path.api-path-on:hover { background: rgba(73, 234, 203, 0.1) !important; border-color: transparent !important; box-shadow: none !important; }
+
+/* Opcodes: hex and stack labels are plain tinted text, not a box inside a card. */
+html body :is(.lx-op-hex, .lx-op-stack) { box-shadow: none !important; }
+html body .lx-op[data-status="off"] .lx-op-hex { box-shadow: none !important; }
+html body .lx-filters .lx-filter { box-shadow: none !important; }
+html body .lx-filters .lx-filter:hover { background: var(--dc-fill-hover) !important; }
+
+/* Placement payments: no rainbow tier colours, no box inside a box. */
+html body .cx-ladder > li { --cx-rank: var(--dc-mint) !important; box-shadow: none !important; background: var(--dc-fill) !important; }
+html body :is(.cx-addr-well, .cx-stat, .cx-empty) { box-shadow: none !important; background: var(--dc-fill) !important; }
+
+/* Explore cards: the cover meets the body with no seam line. */
+html body .cs-site.cs-site.cs-site.cs-site.cs-site.cs-site .cs-xcard-body { border-top: 0 !important; }
+
+/* Find it: helper text breathes under the field. */
+html body .cl-hero-hint { margin-top: 0.75rem !important; }
+
+/* Disabled buttons read as disabled but stay legible: one tint, full label contrast. */
+html body :is(.cl-hero-go, .cx-btn, .cx-btn-mint, .instrument-page:not(:has(.ide-root)) button):disabled {
+  opacity: 1 !important; filter: none !important; cursor: not-allowed;
+  background: rgba(73, 234, 203, 0.12) !important; border-color: rgba(73, 234, 203, 0.28) !important; box-shadow: none !important;
+}
+html body :is(.cl-hero-go, .cx-btn, .cx-btn-mint, .instrument-page:not(:has(.ide-root)) button):disabled,
+html body :is(.cl-hero-go, .cx-btn, .cx-btn-mint, .instrument-page:not(:has(.ide-root)) button):disabled * { color: #9fe7d9 !important; }
+
+/* Build: inline actions keep a 44px target. */
+html body .build-progress-act { display: inline-flex; align-items: center; min-height: 44px; padding: 0 0.25rem; }
+
+/* Global divider purge (owner t84u, 2026-12-14): no hairlines between list items, rows or sections on platform pages.
+   Space and type separate things. Cards keep their one outer edge; editor chrome and fields keep theirs. */
+html.dark body main.instrument-page:not(:has(.ide-root)) :is(li, div, article, section, p, dl, ol, ul, dt, dd, header, aside, figure, footer, nav)[class*="border-b"]:not(.silver-shell *):not(.silver-title):not(.silver-foot):not(.cs-site *),
+html.dark body main.instrument-page:not(:has(.ide-root)) :is(li, div, article, section, p, dl, ol, ul, dt, dd, header, aside, figure, footer, nav)[class*="border-t"]:not(.silver-shell *):not(.silver-title):not(.silver-foot):not(.cs-site *) { border-top-width: 0 !important; border-bottom-width: 0 !important; }
+html.dark body main.instrument-page:not(:has(.ide-root)) aside[class*="border-l"] { border-left-width: 0 !important; }
+html.dark body main.instrument-page:not(:has(.ide-root)) [class*="divide-"] > * { border-top-width: 0 !important; border-bottom-width: 0 !important; }
+html.dark body main.instrument-page:not(:has(.ide-root)) hr { display: none !important; }
+html.dark body main.instrument-page:not(:has(.ide-root)) :is(ol, ul, dl) > :is(li, div) { box-shadow: none !important; }
+html.dark body main.learn-page :is(ol, ul, dl, div) > :is(li, div, p)[class*="py-"] { box-shadow: none !important; }
+html.dark body .covex-explore-band { border-top-width: 0 !important; }
+
+/* Not found: the search field sits on the page, not in a second box. */
+html body .cx-glass:has(#nf-search) { box-shadow: none !important; background: transparent !important; border: 0 !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; padding-left: 0 !important; padding-right: 0 !important; }

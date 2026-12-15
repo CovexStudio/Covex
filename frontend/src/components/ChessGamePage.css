@@ -1,0 +1,277 @@
+/* ChessGamePage.css - Covex chess board (grokbot3 gb3chessui). Dark Covex tokens, accent #49EACB. */
+.chg-page { padding-bottom: 48px; }
+.chg-wrap { max-width: 1120px; margin: 0 auto; color: var(--tok-text, #F3F5F8); }
+.chg-head { margin: 4px 0 16px; }
+.chg-title { font-size: clamp(24px, 6vw, 36px); font-weight: 800; letter-spacing: -0.02em; line-height: 1.08; margin: 4px 0 6px; }
+.chg-note { color: #F2B84B; font-weight: 700; }
+.chg-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+@media (min-width: 900px) { .chg-grid { grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr); align-items: start; } }
+.chg-board-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.chg-board-frame { position: relative; border-radius: 16px; padding: 6px; background: linear-gradient(145deg, rgba(73, 234, 203, 0.35), rgba(73, 234, 203, 0.05) 40%, rgba(255, 255, 255, 0.06)); box-shadow: 0 24px 60px -24px rgba(73, 234, 203, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.08); }
+.chg-board { display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); aspect-ratio: 1 / 1; width: 100%; border-radius: 11px; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.chg-board-empty { display: grid; place-items: center; background: repeating-conic-gradient(#1a2a2e 0 25%, #0e1619 0 50%) 0 0 / 25% 25%; color: var(--tok-muted, #9AA4B2); padding: 24px; text-align: center; }
+.chg-sq { position: relative; border: 0; padding: 0; margin: 0; aspect-ratio: 1 / 1; display: grid; place-items: center; cursor: pointer; -webkit-tap-highlight-color: transparent; min-width: 0; min-height: 0 !important; height: auto; width: auto; }
+.chg-sq.is-light { background: #d9e6e2; }
+.chg-sq.is-dark { background: #3f7f76; }
+.chg-sq.is-last.is-light { background: #c9e9a6; }
+.chg-sq.is-last.is-dark { background: #7aae6a; }
+.chg-sq.is-selected { box-shadow: inset 0 0 0 4px #49EACB; background: #9ff3e2 !important; }
+.chg-piece { width: 88%; height: 88%; object-fit: contain; pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35)); transition: transform 160ms ease; }
+.chg-sq.is-selected .chg-piece { transform: scale(1.08) translateY(-2px); }
+.chg-hint { position: absolute; width: 28%; height: 28%; border-radius: 50%; background: rgba(5, 5, 10, 0.32); animation: chg-pop 180ms ease-out; }
+.chg-sq.is-capture::after { content: ''; position: absolute; inset: 6%; border-radius: 50%; border: 5px solid rgba(5, 5, 10, 0.32); animation: chg-pop 180ms ease-out; }
+.chg-rank, .chg-file { position: absolute; font: 700 10px/1 'JetBrains Mono', ui-monospace, monospace; color: rgba(5, 5, 10, 0.55); pointer-events: none; }
+.chg-rank { top: 3px; left: 3px; }
+.chg-file { bottom: 3px; right: 4px; }
+@media (min-width: 600px) { .chg-rank, .chg-file { font-size: 12px; } }
+.chg-board[data-disabled='1'] .chg-sq { cursor: default; }
+@keyframes chg-pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.chg-clock { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; align-items: center; gap: 2px 12px; padding: 10px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.10); }
+.chg-clock-side { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; }
+.chg-clock-time { grid-row: 1 / span 2; grid-column: 2; font: 800 28px/1 'JetBrains Mono', ui-monospace, monospace; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.chg-clock-daa { font: 500 11px/1.2 'JetBrains Mono', ui-monospace, monospace; color: var(--tok-muted, #9AA4B2); }
+.chg-clock.is-running { border-color: rgba(73, 234, 203, 0.7); background: rgba(73, 234, 203, 0.10); box-shadow: 0 0 0 3px rgba(73, 234, 203, 0.12); }
+.chg-clock.is-running .chg-clock-time { color: #49EACB; }
+.chg-clock.is-low.is-running .chg-clock-time { color: #ff6b6b; animation: chg-blink 1s steps(2) infinite; }
+@keyframes chg-blink { 50% { opacity: 0.55; } }
+.chg-swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3); }
+.chg-swatch-white { background: #f3f5f8; }
+.chg-swatch-black { background: #101418; }
+.chg-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.chg-panel { padding: 14px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.035); border: 1px solid rgba(255, 255, 255, 0.10); display: flex; flex-direction: column; gap: 10px; }
+.chg-panel-title { font-weight: 800; font-size: 16px; margin: 0; }
+.chg-check { display: flex; gap: 10px; align-items: center; font-size: 14px; min-height: 44px; }
+.chg-check input { width: 20px; height: 20px; accent-color: #49EACB; }
+.chg-resign { border-color: rgba(255, 107, 107, 0.5) !important; color: #ffb3b3 !important; }
+.chg-moves { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow: auto; display: grid; gap: 2px; font: 500 14px/1.6 'JetBrains Mono', ui-monospace, monospace; }
+.chg-moves li { display: grid; grid-template-columns: 3ch 1fr 1fr; gap: 8px; padding: 2px 6px; border-radius: 6px; }
+.chg-moves li:nth-child(odd) { background: rgba(255, 255, 255, 0.03); }
+.chg-move-n { color: var(--tok-muted, #9AA4B2); }
+.chg-run { margin: 0; }
+.chg-promo { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: rgba(5, 5, 10, 0.82); backdrop-filter: blur(4px); border-radius: 16px; z-index: 5; }
+.chg-promo-title { font-weight: 800; font-size: 18px; margin: 0; }
+.chg-promo-row { display: flex; gap: 10px; }
+.chg-promo-btn { width: 64px; height: 64px; border-radius: 14px; border: 1px solid rgba(73, 234, 203, 0.6); background: rgba(73, 234, 203, 0.12); display: grid; place-items: center; cursor: pointer; }
+.chg-promo-btn img { width: 52px; height: 52px; }
+.chg-open-form { display: flex; flex-direction: column; gap: 12px; }
+.chg-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.chg-seg button { min-height: 44px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.04); color: inherit; font-weight: 700; cursor: pointer; }
+.chg-seg button[aria-pressed='true'] { border-color: #49EACB; background: rgba(73, 234, 203, 0.16); color: #49EACB; }
+.chg-waiting { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.chg-waiting li { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.10); background: rgba(255, 255, 255, 0.03); }
+@media (prefers-reduced-motion: reduce) { .chg-hint, .chg-sq.is-capture::after, .chg-clock.is-low.is-running .chg-clock-time { animation: none; } }
+
+/* ===== Chess tournament hall (owner t54u): deep ebony and gold, serif display, walnut and ivory board,
+   brass-rimmed clocks. Scoped to .chg-hall so it never touches the other game sites. ===== */
+.chg-hall {
+  --hall-ebony: #0b0907; --hall-ebony-2: #14100b; --hall-ebony-3: #1c160f;
+  --hall-gold: #c9a45c; --hall-gold-hi: #ecd59a; --hall-gold-lo: #8a6a32;
+  --hall-ivory: #f1e6cc; --hall-muted: #b7a88a;
+  --hall-serif: 'Instrument Serif', 'Cormorant Garamond', 'Didot', Georgia, 'Times New Roman', serif;
+  position: relative; color: var(--hall-ivory);
+  /* The shared Covex tokens (teal accent) are set inline by the page; the hall swaps them for gold. */
+  --tok-accent: #c9a45c !important; --tok-text: #f1e6cc !important; --tok-muted: #b7a88a !important;
+  --tok-head-font: 'Instrument Serif', Georgia, serif !important;
+}
+.chg-hall h1 :is(em, i, span, b, strong), .chg-hall h2 :is(em, i, span) { color: var(--hall-gold-hi) !important; }
+.chg-hall .cg-card-kicker { color: var(--hall-gold) !important; }
+main.chg-hall {
+  background: radial-gradient(1200px 520px at 50% -120px, rgba(201, 164, 92, 0.16), transparent 70%), linear-gradient(180deg, var(--hall-ebony-2), var(--hall-ebony) 60%);
+  box-shadow: 0 0 0 100vmax var(--hall-ebony); clip-path: inset(0 -100vmax);
+}
+.chg-hall .sg-crumbs, .chg-hall .sg-crumb { color: var(--hall-muted); }
+.chg-hall .sg-crumb:first-child, .chg-hall a.sg-crumb { color: var(--hall-gold); }
+.chg-hall .chg-head { text-align: left; padding-top: 4px; border-bottom: 1px solid rgba(201, 164, 92, 0.22); padding-bottom: 14px; }
+.chg-hall .chg-head .cg-card-kicker, .chg-hall .chg-head p:first-child { color: var(--hall-gold); letter-spacing: 0.32em; font-size: 11px; text-transform: uppercase; }
+.chg-hall .chg-title, .chg-hall .cg-sheet-title, .chg-hall .sg-h2 { font-family: var(--hall-serif); font-weight: 400; letter-spacing: -0.005em; color: var(--hall-ivory); }
+.chg-hall .chg-title { font-size: clamp(34px, 9vw, 56px); line-height: 1; }
+.chg-hall .chg-title span, .chg-hall .chg-title em { color: var(--hall-gold-hi); font-style: italic; }
+.chg-hall .chg-note { color: var(--hall-gold-hi); font-style: italic; }
+.chg-hall .cg-fine, .chg-hall .cg-field-hint { color: var(--hall-muted); }
+
+/* Board: ebony frame, gold inlay, walnut and ivory squares (a1 dark, h1 light). */
+.chg-hall .chg-board-frame { padding: 10px; border-radius: 6px; background: linear-gradient(145deg, #241b11, #0e0b07 55%, #1b140c); box-shadow: inset 0 0 0 1px rgba(236, 213, 154, 0.55), inset 0 0 0 4px #0b0907, inset 0 0 0 5px rgba(201, 164, 92, 0.45), 0 30px 70px -30px rgba(0, 0, 0, 0.9), 0 0 60px -20px rgba(201, 164, 92, 0.25); }
+.chg-hall .chg-board { border-radius: 2px; }
+.chg-hall .chg-sq.is-light { background: #ecdcb6; }
+.chg-hall .chg-sq.is-dark { background: #8b6542; }
+.chg-hall .chg-sq.is-last.is-light { background: #f0d58b; }
+.chg-hall .chg-sq.is-last.is-dark { background: #b48a45; }
+.chg-hall .chg-sq.is-selected { box-shadow: inset 0 0 0 3px var(--hall-gold-hi); background: #e9c873 !important; }
+.chg-hall .chg-hint { background: rgba(28, 18, 8, 0.38); }
+.chg-hall .chg-sq.is-capture::after { border-color: rgba(28, 18, 8, 0.42); }
+.chg-hall .chg-rank, .chg-hall .chg-file { font-family: var(--hall-serif); font-style: italic; font-weight: 400; font-size: 12px; }
+.chg-hall .chg-sq.is-light .chg-rank, .chg-hall .chg-sq.is-light .chg-file { color: #8b6542; }
+.chg-hall .chg-sq.is-dark .chg-rank, .chg-hall .chg-sq.is-dark .chg-file { color: #ecdcb6; }
+@media (min-width: 600px) { .chg-hall .chg-rank, .chg-hall .chg-file { font-size: 14px; } }
+
+/* Clocks: ebony plate, brass rim, engraved serif figures. The running clock lights in gold. */
+.chg-hall .chg-clock { border-radius: 10px; padding: 12px 16px; background: linear-gradient(180deg, #17120c, #0c0a07); border: 1px solid rgba(201, 164, 92, 0.28); box-shadow: inset 0 1px 0 rgba(236, 213, 154, 0.08), 0 10px 24px -16px rgba(0, 0, 0, 0.8); }
+.chg-hall .chg-clock-side { font-family: var(--hall-serif); font-weight: 400; font-size: 18px; color: var(--hall-ivory); }
+.chg-hall .chg-clock-time { font-family: var(--hall-serif); font-weight: 400; font-size: clamp(36px, 10vw, 46px); letter-spacing: 0.02em; color: rgba(241, 230, 204, 0.55); font-variant-numeric: tabular-nums lining-nums; }
+.chg-hall .chg-clock-daa { color: var(--hall-muted); letter-spacing: 0.08em; }
+.chg-hall .chg-clock.is-running { border-color: var(--hall-gold); background: linear-gradient(180deg, #221a0f, #100c07); box-shadow: inset 0 0 0 1px rgba(236, 213, 154, 0.25), 0 0 0 3px rgba(201, 164, 92, 0.12), 0 12px 34px -14px rgba(201, 164, 92, 0.45); }
+.chg-hall .chg-clock.is-running .chg-clock-time { color: var(--hall-gold-hi); text-shadow: 0 0 18px rgba(236, 213, 154, 0.25); }
+.chg-hall .chg-clock.is-running .chg-swatch { box-shadow: 0 0 0 2px var(--hall-gold), 0 0 10px var(--hall-gold); }
+.chg-hall .chg-clock.is-low.is-running .chg-clock-time { color: #e0705a; text-shadow: none; }
+.chg-hall .chg-swatch-white { background: var(--hall-ivory); }
+.chg-hall .chg-swatch-black { background: #050403; box-shadow: 0 0 0 1px var(--hall-gold-lo); }
+
+/* Panels, move list, buttons, segmented choices. */
+.chg-hall .chg-panel, .chg-hall.chg-open-form, .chg-hall .chg-waiting li { background: linear-gradient(180deg, rgba(28, 22, 15, 0.92), rgba(12, 10, 7, 0.92)); border: 1px solid rgba(201, 164, 92, 0.22); border-radius: 10px; }
+.chg-hall.chg-open-form { padding: 16px; }
+.chg-hall .chg-panel-title { font-family: var(--hall-serif); font-weight: 400; font-size: 24px; color: var(--hall-ivory); }
+.chg-hall .chg-moves { font-family: var(--hall-serif); font-size: 18px; }
+.chg-hall .chg-moves li:nth-child(odd) { background: rgba(201, 164, 92, 0.06); }
+.chg-hall .chg-move-n { color: var(--hall-gold); font-style: italic; }
+.chg-hall .cg-btn { border-radius: 6px; letter-spacing: 0.02em; }
+.chg-hall .cg-btn-solid { background: linear-gradient(180deg, var(--hall-gold-hi), var(--hall-gold) 55%, var(--hall-gold-lo)); color: #120d06 !important; border: 1px solid rgba(236, 213, 154, 0.7); box-shadow: 0 8px 22px -12px rgba(201, 164, 92, 0.7); }
+.chg-hall .cg-btn-solid:disabled { filter: saturate(0.4) brightness(0.7); }
+.chg-hall .cg-btn-ghost { background: transparent; color: var(--hall-gold-hi) !important; border: 1px solid rgba(201, 164, 92, 0.55); }
+.chg-hall .chg-resign { border-color: rgba(224, 112, 90, 0.6) !important; color: #f0b3a5 !important; }
+.chg-hall .chg-seg button { border-radius: 6px; border-color: rgba(201, 164, 92, 0.3); background: rgba(12, 10, 7, 0.6); font-family: var(--hall-serif); font-weight: 400; font-size: 20px; color: var(--hall-ivory); }
+.chg-hall .chg-seg button[aria-pressed='true'] { border-color: var(--hall-gold); background: rgba(201, 164, 92, 0.16); color: var(--hall-gold-hi); box-shadow: inset 0 0 0 1px rgba(236, 213, 154, 0.3); }
+.chg-hall .cg-input { background: #0c0a07; border-color: rgba(201, 164, 92, 0.35); color: var(--hall-ivory); font-family: var(--hall-serif); font-size: 22px; }
+.chg-hall .cg-input:focus { outline: 2px solid var(--hall-gold); outline-offset: 1px; }
+.chg-hall .cg-field-label { color: var(--hall-gold); letter-spacing: 0.2em; text-transform: uppercase; font-size: 11px; }
+.chg-hall .chg-check input { accent-color: var(--hall-gold); }
+.chg-hall .chg-promo { background: rgba(11, 9, 7, 0.9); }
+.chg-hall .chg-promo-title { font-family: var(--hall-serif); font-weight: 400; font-size: 28px; color: var(--hall-gold-hi); }
+.chg-hall .chg-promo-btn { border-radius: 8px; border-color: var(--hall-gold); background: radial-gradient(circle at 50% 35%, #f3e6c5, #d9c08c); }
+.chg-hall :focus-visible { outline: 2px solid var(--hall-gold-hi); outline-offset: 2px; }
+
+/* Studio chess page (/studio/games/chess) dressed as the same hall. */
+.chg-hall .sg-hero, .chg-hall .cg-feebar, .chg-hall .sg-terminal { border-color: rgba(201, 164, 92, 0.22); }
+.chg-hall .cg-sheet-title { font-size: clamp(44px, 12vw, 72px); line-height: 0.95; }
+.chg-hall .cg-sheet-lede, .chg-hall .cg-rules { color: var(--hall-muted); }
+.chg-hall .cg-rules li::marker { color: var(--hall-gold); }
+.chg-hall .cg-chip-fee { background: rgba(201, 164, 92, 0.16); color: var(--hall-gold-hi); border: 1px solid rgba(201, 164, 92, 0.5); }
+.chg-hall .sg-h2 { font-size: 34px; }
+
+.chg-board-frame { perspective: 1400px; }
+.chg-board-frame.is-turning .chg-board { animation: chg-turn 700ms cubic-bezier(.4, 0, .2, 1) both; }
+@keyframes chg-turn {
+  0% { transform: rotateY(0deg); }
+  49% { transform: rotateY(90deg); }
+  51% { transform: rotateY(-90deg); }
+  100% { transform: rotateY(0deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chg-board-frame.is-turning .chg-board { animation: none; }
+}
+
+/* File and rank labels live outside the board edge (owner t107u). */
+.chg-rails {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) 1.6rem;
+  width: 100%;
+  min-width: 0;
+  column-gap: 6px;
+  row-gap: 4px;
+}
+.chg-rails-ranks, .chg-rails-files {
+  display: grid;
+  margin: 0;
+  font: 700 clamp(13px, 3.3vw, 17px)/1 ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.03em;
+  color: color-mix(in srgb, var(--tok-text, #F3F5F8) 86%, var(--tok-accent, #49EACB));
+  user-select: none;
+}
+.chg-rails-ranks { grid-column: 1; grid-row: 1; grid-template-rows: repeat(8, minmax(0, 1fr)); justify-items: center; align-items: center; }
+.chg-board { grid-column: 2; grid-row: 1; }
+.chg-rails-files { grid-column: 2; grid-row: 2; grid-template-columns: repeat(8, minmax(0, 1fr)); justify-items: center; align-items: center; text-transform: lowercase; }
+.chg-rank, .chg-file { display: none; }
+.chg-hall .chg-rails-ranks, .chg-hall .chg-rails-files {
+  color: var(--hall-gold-hi, #F1E6CC);
+  font-family: var(--hall-serif, Georgia, serif);
+  font-weight: 500;
+  font-style: italic;
+  font-size: clamp(14px, 3.4vw, 18px);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+}
+.chg-clock-id {
+  display: inline-block;
+  margin-left: 8px;
+  font: 500 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0;
+  opacity: 0.8;
+  white-space: nowrap;
+  max-width: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+.chg-clock-utc { font-size: 11px; opacity: 0.75; }
+.chg-wrap.is-play { display: grid; gap: 12px; }
+.chg-wrap.is-play .chg-head { margin: 0; }
+.chg-wrap.is-play .chg-title { font-size: clamp(22px, 5vw, 32px); }
+.chg-wrap.is-play .chg-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+.chg-wrap.is-play .chg-board-col { width: 100%; max-width: min(100%, 720px); margin: 0 auto; }
+@media (min-width: 960px) {
+  .chg-wrap.is-play .chg-grid { grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; }
+  .chg-wrap.is-play .chg-board-col { max-width: min(100%, calc(100vh - 400px)); margin: 0; }
+}
+.chg-clock.is-running { box-shadow: 0 0 0 1px color-mix(in srgb, var(--tok-accent, #49EACB) 55%, transparent), 0 0 24px color-mix(in srgb, var(--tok-accent, #49EACB) 25%, transparent); }
+.chg-clock.is-mine { outline: 1px solid color-mix(in srgb, var(--hall-gold, #C9A45C) 45%, transparent); }
+
+/* Pass 4: keep the covenant id on one truncated line, and fit in-play chess at 390. */
+.chg-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.65rem; min-width: 0; }
+.chg-meta .cvx-id { flex: 1 1 11rem; min-width: 0; max-width: 100%; }
+.chg-clock-id { min-width: 0; max-width: 100%; overflow: hidden; }
+@media (max-width: 600px) {
+  .chg-wrap.is-play .chg-head { margin: 0 0 8px; }
+  .chg-wrap.is-play .chg-title { font-size: 1.35rem; margin: 2px 0 4px; }
+  .chg-wrap.is-play .chg-board-col { gap: 6px; }
+  .chg-hall .chg-clock { padding: 8px 10px; }
+  .chg-hall .chg-clock-time { font-size: clamp(26px, 8vw, 36px); }
+  .chg-wrap.is-play .chg-board-frame { padding: 4px; }
+}
+
+/* CC-13 pass 3 (owner 13:29): live chess fills the screen. In play the board is sized to the
+   screen height so the whole board and both clocks show at once; the clocks are compact. */
+.chg-wrap.is-play .chg-board-col { scroll-margin-top: 72px; max-width: min(100%, calc(100dvh - 250px)); min-width: min(100%, 240px); margin: 0 auto; gap: 6px; }
+.chg-wrap.is-play .chg-clock { padding: 6px 12px; gap: 0 12px; }
+.chg-wrap.is-play .chg-clock-time { font-size: clamp(26px, 4.4vh, 40px); }
+.chg-hall .chg-wrap.is-play .chg-clock { padding: 6px 12px; }
+.chg-hall .chg-wrap.is-play .chg-clock-time { font-size: clamp(26px, 4.4vh, 40px); }
+@media (min-width: 960px) {
+  .chg-wrap.is-play { max-width: 1280px; }
+  .chg-wrap.is-play .chg-grid { grid-template-columns: minmax(0, 1fr) 300px; }
+  .chg-wrap.is-play .chg-board-col { max-width: min(100%, calc(100dvh - 250px)); margin: 0 auto; }
+}
+
+/* CC-13 pass 4 (owner 14:13): phone landscape. The screen is too short for clock, board, clock in
+   one column, so the board sits left and the two clocks stand to its right, opponent on top and
+   the bottom side below, both fully on screen with margin. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .chg-wrap.is-play .chg-grid { grid-template-columns: minmax(0, 1fr); }
+  .chg-wrap.is-play .chg-board-col { display: grid; grid-template-columns: auto minmax(150px, 230px); grid-template-rows: auto 1fr auto; grid-template-areas: "board top" "board ." "board bottom"; column-gap: 12px; row-gap: 8px; width: auto; min-width: 0; max-width: none; margin: 0 auto; justify-content: center; scroll-margin-top: 64px; }
+  .chg-wrap.is-play .chg-board-col > .chg-clock:first-child { grid-area: top; }
+  .chg-wrap.is-play .chg-board-col > .chg-board-frame { grid-area: board; width: calc(100dvh - 100px); max-width: 60vw; }
+  .chg-wrap.is-play .chg-board-col > .chg-clock:last-child { grid-area: bottom; }
+  .chg-wrap.is-play .chg-board-col > .chg-clock { grid-template-columns: minmax(0, 1fr); }
+  .chg-wrap.is-play .chg-board-col > .chg-clock .chg-clock-time { grid-row: auto; grid-column: 1; }
+}
+
+/* covexbot 2026-11-30: a paid game says Paid, as a word in Kaspa teal. */
+.chg-paid { margin: 6px 0 4px; font-weight: 800; font-size: 22px; letter-spacing: -0.01em; color: #70C7BA; }
+
+/* gb3ux (owner pt147u): on a 390px phone the chess board squares were 33px. The hall page pad,
+   the board column pad and the frame pad are tightened so the squares are at least 40px. */
+@media (max-width: 600px) {
+  main.sg-page.chg-hall { padding-left: 12px; padding-right: 12px; }
+  html.dark .instrument-page:not(.learn-page) .chg-hall section.chg-board-col { padding-left: 0; padding-right: 0; }
+  .chg-hall .chg-board-frame { padding: 6px; }
+  .chg-hall .chg-rails { grid-template-columns: 1.2rem minmax(0, 1fr); column-gap: 4px; }
+}
+
+/* CC-POLISH-CHESS (grokbot2): open games keep their buttons readable (no broken words), the board
+   link looks like a button, the start steps sit on the hall surface instead of grey boxes, and on
+   desktop the title and rules stay in view next to the long Create column. Colours unchanged. */
+.chg-waiting-act { display: flex; flex-wrap: wrap; gap: 8px; }
+.chg-waiting .cg-btn { white-space: nowrap; }
+.chg-hall .chg-waiting .cg-btn-ghost { border: 1px solid rgba(201, 164, 92, 0.45); border-radius: 8px; padding: 8px 14px; }
+.chg-hall .sb-flow-steps li { background: #0d0b08; border: 1px solid rgba(201, 164, 92, 0.18); }
+@media (min-width: 1024px) {
+  .chg-hall .sg-detail-art { position: sticky; top: 88px; align-self: start; }
+}

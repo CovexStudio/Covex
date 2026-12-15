@@ -1,0 +1,9 @@
+# Covex, the covenant studio for Kaspa
+# https://covex.studio
+
+User-agent: *
+Allow: /
+# Embed widgets are meant to be iframed on other pages, not indexed standalone.
+Disallow: /embed/
+
+Sitemap: https://covex.studio/sitemap.xml

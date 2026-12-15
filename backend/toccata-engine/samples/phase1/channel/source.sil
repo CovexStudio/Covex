@@ -1,0 +1,12 @@
+pragma silverscript ^0.1.0;
+
+contract Channel(pubkey p1, pubkey p2) {
+    entry coop(sig sa, sig sb) {
+        require(checkSig(sa, p1));
+        require(checkSig(sb, p2));
+    }
+    entry timeout(sig s) {
+        require(tx.daa >= 5000);
+        require(checkSig(s, p1));
+    }
+}

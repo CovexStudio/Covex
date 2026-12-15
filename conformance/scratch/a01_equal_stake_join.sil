@@ -1,0 +1,16 @@
+pragma silverscript ^0.1.0;
+// Two parties, equal amounts, second party joins by adding an input of the same value.
+contract A01(pubkey a, pubkey b, int stake, int fee) {
+    entry join(sig sb) {
+        require(checkSig(sb, b));
+        require(tx.inputs.length == 2);
+        require(tx.inputs[0].value == stake);
+        require(tx.inputs[1].value >= stake);
+        require(tx.outputs[0].value == stake + stake);
+        require(tx.outputs[0].scriptPubKey == this.activeScriptPubKey);
+    }
+    entry cancel(sig sa) {
+        require(checkSig(sa, a));
+        require(tx.inputs.length == 1);
+    }
+}

@@ -1,0 +1,28 @@
+[package]
+name = "covex-toccata-engine"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Own workspace. A parent Cargo.toml must not claim this crate, and it must
+# not share the backend lock: rusty-kaspa v2.0.1 requires js-sys =0.3.77,
+# while covex-backend already locked js-sys 0.3.92.
+[workspace]
+
+[dependencies]
+kaspa-txscript = { git = "https://github.com/kaspanet/rusty-kaspa", tag = "v2.0.1" }
+kaspa-consensus-core = { git = "https://github.com/kaspanet/rusty-kaspa", tag = "v2.0.1" }
+kaspa-rpc-core = { git = "https://github.com/kaspanet/rusty-kaspa", tag = "v2.0.1" }
+kaspa-wrpc-client = { git = "https://github.com/kaspanet/rusty-kaspa", tag = "v2.0.1" }
+secp256k1 = "0.29.0"
+tokio = { version = "1", features = ["rt", "time"] }
+
+[dev-dependencies]
+blake2b_simd = "1"
+ark-bn254 = "=0.6.0"
+ark-ff = "=0.6.0"
+ark-groth16 = "=0.6.0"
+ark-relations = "=0.6.0"
+ark-serialize = "=0.6.0"
+ark-std = "=0.6.0"
+serde_json = "1"

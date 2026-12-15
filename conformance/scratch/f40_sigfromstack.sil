@@ -1,0 +1,6 @@
+pragma silverscript ^0.1.0;
+contract F40(pubkey k) {
+    entry p(datasig s, byte[32] digest) {
+        require(OpCheckSigFromStack(s, digest, k));
+    }
+}

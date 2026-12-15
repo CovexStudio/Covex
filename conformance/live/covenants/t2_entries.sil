@@ -1,0 +1,27 @@
+pragma silverscript ^0.1.0;
+// Internal live test. Several entries on one coin; every path ends at the owner.
+contract LiveEntries(pubkey owner, byte[32] h, int after, int fee, int nonce) {
+    entry recover(sig s) {
+        require(checkSig(s, owner));
+    }
+    entry reveal(sig s, byte[] secret) {
+        require(blake2b(secret) == h);
+        require(checkSig(s, owner));
+    }
+    entry later(sig s) {
+        require(tx.daa >= after);
+        require(checkSig(s, owner));
+    }
+    entry keep() {
+        require(tx.outputs[0].scriptPubKey == this.activeScriptPubKey);
+        require(tx.outputs[0].value >= tx.inputs[this.activeInputIndex].value - fee);
+        require(tx.outputs.length == 1);
+    }
+    entry payBack() {
+        byte[36] spk = new ScriptPubKeyP2PK(owner);
+        require(tx.outputs[0].scriptPubKey == byte[](spk));
+        require(tx.outputs[0].value >= tx.inputs[this.activeInputIndex].value - fee);
+        require(tx.outputs.length == 1);
+        require(nonce >= 0);
+    }
+}

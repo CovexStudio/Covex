@@ -1,0 +1,141 @@
+/* studioCraft.css (grokbot3 gb3studio2). Build page surfaces: one calm translucent layer over the live
+   DAG, mint hairlines, a split workspace on wide screens. Loaded after index.css on purpose. */
+
+.build-page {
+  --sc-line: rgba(73, 234, 203, 0.16);
+  --sc-line-strong: rgba(73, 234, 203, 0.34);
+  --sc-glass: rgba(7, 11, 15, 0.62);
+  --sc-glass-2: rgba(10, 16, 21, 0.72);
+  --sc-text: #eef2f6;
+  --sc-muted: #aab4c0;
+  --sc-mint: #49eacb;
+}
+
+/* head */
+html body .build-page.build-page.build-page .studio-eyebrow { margin: 0; font-family: var(--cs-mono, 'JetBrains Mono', ui-monospace, monospace); font-size: 12px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--sc-mint); }
+html body .build-page.build-page.build-page .studio-for-agents { margin-left: 12px; display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--sc-line); background: rgba(7, 11, 15, 0.45); color: var(--sc-muted); font-size: 13px; font-weight: 600; text-decoration: none; transition: border-color .15s, color .15s; }
+html body .build-page.build-page.build-page .studio-for-agents:hover, html body .build-page.build-page.build-page .studio-for-agents:focus-visible { color: #fff; border-color: var(--sc-line-strong); outline: none; }
+html body .build-page.build-page.build-page .studio-for-agents:focus-visible { box-shadow: 0 0 0 2px rgba(73, 234, 203, 0.5); }
+html body .build-page.build-page.build-page .build-hook-note { max-width: 34ch; font-size: 15px; line-height: 1.45; background: var(--sc-glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+html body .build-page.build-page.build-page .studio-intro { margin: 12px 0 0; max-width: 60ch; font-size: 14px; line-height: 1.5; color: var(--sc-muted); }
+
+/* examples */
+.studio-examples { margin: 0 0 14px; padding: 14px 14px 14px; border-radius: 16px; border: 1px solid var(--sc-line); background: var(--sc-glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); position: relative; }
+.studio-examples::before { content: ''; position: absolute; inset: 0 24px auto 24px; height: 1px; background: linear-gradient(90deg, transparent, var(--sc-line-strong), transparent); }
+.studio-examples-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-bottom: 10px; }
+.studio-examples-title { margin: 0; font-family: var(--cs-mono, 'JetBrains Mono', ui-monospace, monospace); font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--sc-mint); font-weight: 700; }
+.studio-examples-sub { margin: 0; font-size: 13px; color: var(--sc-muted); }
+.studio-examples-row { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 640px) { .studio-examples-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.studio-example { text-align: left; display: grid; gap: 4px; align-content: start; min-height: 64px; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.09); background: rgba(255, 255, 255, 0.025); color: var(--sc-text); cursor: pointer; transition: border-color .15s, background .15s, transform .15s; }
+.studio-example:hover { border-color: var(--sc-line-strong); background: rgba(73, 234, 203, 0.06); }
+.studio-example:focus-visible { outline: 2px solid var(--sc-mint); outline-offset: 2px; }
+.studio-example[aria-pressed="true"] { border-color: var(--sc-mint); background: rgba(73, 234, 203, 0.09); }
+.studio-example-name { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+.studio-example-note { font-size: 13px; line-height: 1.4; color: var(--sc-muted); }
+
+/* split workspace: editor left, details and site preview right */
+.build-pane { min-width: 0; }
+.studio-pane-empty { padding: 18px; border-radius: 16px; border: 1px dashed var(--sc-line); background: var(--sc-glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.studio-pane-kicker { margin: 0 0 6px; font-family: var(--cs-mono, 'JetBrains Mono', ui-monospace, monospace); font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--sc-mint); font-weight: 700; }
+.studio-pane-text { margin: 0; font-size: 14px; line-height: 1.55; color: var(--sc-muted); }
+@media (min-width: 1280px) {
+  .build-workspace[data-build-stage="script"], .build-workspace[data-build-stage="rules"] { grid-template-columns: minmax(0, 1.75fr) minmax(360px, 1fr); column-gap: 24px; }
+  .build-workspace[data-build-stage="script"] > *, .build-workspace[data-build-stage="rules"] > * { grid-column: 1; }
+  .build-workspace[data-build-stage="script"] > .build-pane, .build-workspace[data-build-stage="rules"] > .build-pane { grid-column: 2; grid-row: 1 / span 6; position: sticky; top: 88px; max-height: calc(100vh - 104px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(73, 234, 203, 0.35) transparent; align-self: start; }
+  .build-workspace[data-compiled="0"] [data-editor-empty] { display: none; }
+  .build-pane .bld-grid { grid-template-columns: minmax(0, 1fr); }
+  .build-pane .bld-card { margin-top: 0; }
+}
+
+/* surfaces over the DAG: glass, not black */
+html body .build-page.build-page.build-page .bld-card, html body .build-page.build-page.build-page .studio-spec, html body .build-page.build-page.build-page .build-fold, html body .build-page.build-page.build-page .build-rule-board, html body .build-page.build-page.build-page .build-builtin, html body .build-page.build-page.build-page .build-review {
+  background: var(--sc-glass); border-color: var(--sc-line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-radius: 16px;
+}
+html body .build-page.build-page.build-page .bld-panel { background: rgba(255, 255, 255, 0.035); border-color: rgba(255, 255, 255, 0.08); }
+html body .build-page.build-page.build-page .bld-frame { background: radial-gradient(120% 90% at 85% 0%, rgba(73, 234, 203, 0.16), transparent 62%), rgba(5, 8, 12, 0.7); }
+html body .build-page.build-page.build-page .bld-kicker, html body .build-page.build-page.build-page .bld-label, html body .build-page.build-page.build-page .bld-site-sub { font-size: 12px; }
+html body .build-page.build-page.build-page .bld-h { font-size: 22px; letter-spacing: -0.02em; }
+html body .build-page.build-page.build-page .bld-note { color: var(--sc-muted); }
+html body .build-page.build-page.build-page .studio-spec { margin-top: 14px; padding: 16px 18px; border: 1px solid var(--sc-line); }
+.studio-spec-kicker { margin: 0; font-family: var(--cs-mono, 'JetBrains Mono', ui-monospace, monospace); font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--sc-mint); font-weight: 700; }
+.studio-spec-sub { margin: 4px 0 0; font-size: 14px; color: var(--sc-muted); }
+.studio-spec-list { margin: 12px 0 0; display: grid; gap: 10px; }
+.studio-spec-list > div { display: grid; gap: 3px; min-width: 0; }
+.studio-spec-list dt, .studio-spec-label { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #9aa4b2; }
+.studio-spec-list dd { margin: 0; min-width: 0; }
+.studio-spec-paths { margin-top: 14px; }
+.studio-spec-paths ul { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.studio-spec-path { font-family: var(--cs-mono, 'JetBrains Mono', ui-monospace, monospace); font-size: 14px; font-weight: 600; color: #fff; }
+.studio-spec-args { font-size: 13px; color: var(--sc-muted); }
+
+/* editor chrome */
+html body .build-page.build-page.build-page #build-editor .silver-shell { background: rgba(6, 10, 15, 0.8); border-color: var(--sc-line); border-radius: 16px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 18px 50px -28px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(73, 234, 203, 0.08); }
+html body .build-page.build-page.build-page #build-editor .silver-title { background: rgba(255, 255, 255, 0.025); border-bottom: 1px solid var(--sc-line); }
+html body .build-page.build-page.build-page #build-editor .silver-mode, html body .build-page.build-page.build-page #build-editor .silver-bytes { font-size: 12px; letter-spacing: 0.14em; }
+html body .build-page.build-page.build-page #build-editor .silver-lane-row { margin-bottom: 10px; }
+html body .build-page.build-page.build-page #build-editor .editor-notes { background: var(--sc-glass); border: 1px solid var(--sc-line); border-radius: 16px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+
+/* compile error */
+.studio-error { display: flex; gap: 12px; margin: 12px; padding: 14px 16px; border-radius: 12px; border: 1px solid rgba(255, 122, 144, 0.4); border-left-width: 3px; background: rgba(255, 122, 144, 0.07); color: #fff; }
+.studio-error-icon { margin-top: 2px; flex: 0 0 auto; color: #ff7a90; }
+.studio-error-where { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-family: var(--cs-mono, 'JetBrains Mono', ui-monospace, monospace); font-size: 13px; font-weight: 700; color: #ff9fb0; }
+.studio-error-jump { min-height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.2); background: transparent; color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.studio-error-msg { margin: 6px 0 0; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+.studio-error-hint { margin: 4px 0 0; font-size: 14px; color: var(--sc-muted); }
+.studio-error-raw { margin-top: 10px; }
+.studio-error-raw > summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; font-size: 13px; color: var(--sc-muted); }
+.studio-error-raw pre { margin: 6px 0 0; max-height: 220px; overflow: auto; padding: 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.35); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* compiler output sits behind one disclosure */
+.studio-output { border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.08); background: rgba(255, 255, 255, 0.02); }
+.studio-output > summary { list-style: none; cursor: pointer; min-height: 44px; display: flex; align-items: center; padding: 0 14px; font-size: 14px; font-weight: 600; color: var(--sc-text); }
+.studio-output > summary::-webkit-details-marker { display: none; }
+.studio-output > summary::after { content: '+'; margin-left: auto; font-family: var(--cs-mono, monospace); color: var(--sc-mint); }
+.studio-output[open] > summary::after { content: '\2212'; }
+.studio-output > *:not(summary) { margin: 0 12px 12px; }
+.studio-output > summary:focus-visible { outline: 2px solid var(--sc-mint); outline-offset: -2px; border-radius: 12px; }
+
+/* type floors: nothing under 12px, nothing under 14px on TV sized screens */
+html body .build-page.build-page.build-page .silver-lines, html body .build-page.build-page.build-page .silver-code { font-size: max(13px, 0.8125rem); }
+html body .build-page.build-page.build-page [class*="text-[9px]"], html body .build-page.build-page.build-page [class*="text-[10px]"], html body .build-page.build-page.build-page [class*="text-[11px]"] { font-size: 12px !important; }
+@media (min-width: 1900px), (min-width: 900px) and (max-height: 700px) {
+  html body .build-page.build-page.build-page .studio-eyebrow, html body .build-page.build-page.build-page .studio-examples-title, html body .build-page.build-page.build-page .studio-spec-kicker, html body .build-page.build-page.build-page .studio-spec-list dt, html body .build-page.build-page.build-page .studio-spec-label, html body .build-page.build-page.build-page .bld-kicker, html body .build-page.build-page.build-page .bld-label, html body .build-page.build-page.build-page .studio-pane-kicker, html body .build-page.build-page.build-page .studio-error-raw pre { font-size: 14px; }
+}
+
+/* the app wraps every section in a 32px margin and 20px padding. Reset that for these three. */
+html body .build-page.build-page.build-page section.studio-examples { margin: 0 0 14px; padding: 14px; }
+html body .build-page.build-page.build-page section.studio-pane-empty { margin: 0; padding: 18px; border-radius: 16px; border: 1px dashed var(--sc-line); }
+html body .build-page.build-page.build-page section.studio-spec { margin: 14px 0 0; padding: 16px 18px; border-radius: 16px; border: 1px solid var(--sc-line); }
+html body .build-page.build-page.build-page section.bld-card { margin: 0; padding: 18px; border: 1px solid var(--sc-line-strong); }
+html body .build-page.build-page.build-page .build-workspace[data-compiled="1"] .studio-intro { display: none; }
+
+/* a short source gets a short editor; long sources scroll */
+html body #build-editor#build-editor .silver-editor-floor { min-height: max(15rem, min(30rem, calc(100dvh - 22rem))); }
+@media (max-width: 759px) { html body #build-editor#build-editor .silver-editor-floor { min-height: 14rem; } }
+
+/* tighter head: the editor should start on the first screen */
+html body .build-page.build-page.build-page .build-progress { margin-top: 18px; }
+html body .build-page.build-page.build-page .build-progress-say { margin-top: 12px; }
+html body .build-page.build-page.build-page .build-workspace { margin-top: 14px; }
+html body .build-page.build-page.build-page section.studio-examples { padding: 10px 12px; }
+.studio-examples-head { margin-bottom: 8px; }
+.studio-example { min-height: 56px; padding: 10px 12px; }
+@media (min-width: 1024px) { html body .build-page.build-page.build-page { padding-top: 8px; } }
+/* 960x540 and other short wide screens: the global root shrinks to fit the front page. On this page, text stays at 14px or more. */
+@media (min-width: 640px) and (max-height: 620px) { html:has(.build-page) { font-size: 14pt; } }
+html body .build-page.build-page.build-page #build-editor#build-editor .silver-mode, html body .build-page.build-page.build-page #build-editor#build-editor .silver-bytes { font-size: 12px; letter-spacing: 0.12em; }
+html body .build-page.build-page.build-page #build-editor#build-editor .silver-code.silver-lines { font-size: max(13px, 0.8125rem); }
+html body .build-page.build-page.build-page #build-editor#build-editor .silver-code { font-size: max(13px, 0.8125rem); }
+@media (min-width: 640px) and (max-height: 620px) { html:has(.build-page) .cvx-id-text, html:has(.build-page) .cvx-id-copy { font-size: 13.5px; } }
+html body .build-page.build-page.build-page #build-editor .editor-notes .cx-notes-empty-list li span { font-size: 12px; }
+
+.studio-life { display: inline-flex; align-items: center; margin-left: 10px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 650; line-height: 1.5; vertical-align: middle; box-shadow: inset 0 0 0 1px currentColor; }
+.studio-life-all { color: #7cf0d6; }
+.studio-life-some { color: #ffd479; }
+.studio-life-none { color: #c9d4de; }
+.studio-life-issues { margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.studio-life-issue { display: grid; gap: 4px; padding: 10px 12px; border-radius: 10px; font-size: 14px; line-height: 1.5; color: #e6edf3; box-shadow: inset 0 0 0 1px rgba(255, 212, 121, 0.55); background: rgba(255, 212, 121, 0.06); }
+.studio-life-issue strong { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #ffd479; }
+.studio-life-issue.is-error { box-shadow: inset 0 0 0 1px rgba(255, 128, 128, 0.7); background: rgba(255, 128, 128, 0.07); }
+.studio-life-issue.is-error strong { color: #ff9b9b; }

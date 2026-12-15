@@ -1,0 +1,100 @@
+[Unit]
+Description=Build main from gate-pass-tagged source and install it, if this box is well enough to take it
+Documentation=file:/usr/local/sbin/covex-autodeploy.sh
+
+# Failing IS reporting, same contract as every other unit here. The script exits non-zero only when
+# a deploy was actually attempted and did not end healthy; systemd turns that into an issue, and the
+# body is built from this unit's journal, which holds the installer's own rollback output because
+# the script tees it to stdout. A REFUSAL (node resyncing, backup running, nothing new) exits 0 on
+# purpose: an alarm that fires when the system correctly declines to act is an alarm people mute.
+OnFailure=covex-alert@%n.service
+
+# Do not even try while the network is not up. Without this the first run after a reboot fails on
+# DNS and files an issue about a box that is merely still booting.
+After=network-online.target covex-backend.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+
+# The token is loaded by systemd and decrypted into a private tmpfs for this process only. Unlike
+# covex-alert@.service, failing at the CREDENTIALS step here is CORRECT: this unit's job is to
+# change what production runs, and a unit that cannot authenticate must not proceed quietly.
+# The ID must equal the name the file was encrypted with (--name=covex_alert_token) or systemd
+# refuses to decrypt it.
+LoadCredentialEncrypted=covex_alert_token:/etc/covex/covex-alert-token.cred
+
+ExecStart=/usr/local/sbin/covex-autodeploy.sh
+Environment=COVEX_SITE_ROOT=/var/www/covex
+Environment=COVEX_WALLET_ROOT=/opt/covex-wallet/web/dist
+
+# Longer than the worst case END TO END: a cold on-box build (rust + the frontend bundle) can
+# take 30+ minutes on this 8-core box at nice 19, then the installer waits up to 20 tries x 3s
+# for health, may roll back and wait again. A timeout that fires mid-rollback would leave the
+# binary half-swapped, which is the one state this whole design exists to prevent. Steady-state
+# incremental builds are minutes, not tens of minutes; the ceiling is for the cold case.
+TimeoutStartSec=5400
+Nice=10
+
+StateDirectory=covex-autodeploy
+StateDirectoryMode=0700
+
+# ProtectSystem=strict makes the whole filesystem read-only except the state directory, so every
+# path a deploy legitimately writes is punched through explicitly. /srv/covex/bin holds the
+# binary, its predecessor and last-deploy.txt. /var/www is where install-frontend.sh stages a
+# release directory and swaps the covex symlink. The build itself (checkout, cargo target and
+# registry caches, npm cache) lives inside the StateDirectory, which is already writable; the
+# toolchain at /opt/rustup + /opt/cargo is read-only at runtime, exactly as it should be.
+# /var/log/nginx is here because `nginx -t` (run by install-frontend.sh inside this unit)
+# opens its error log before answering; under strict protection that open failed and read as
+# "config test failed", rolling back a perfectly good bundle on the first live run (2026-08-10).
+#
+# /etc/nginx/sites-{available,enabled} are here for the SAME REASON ONE FILE OVER, found
+# 2026-08-14. install-frontend.sh installs the site config to sites-available, keeps a .prev
+# beside it for the rollback, and points the sites-enabled symlink at it. Under strict
+# protection all three of those writes hit a read-only /etc, so the deploy died with
+#   cp: cannot create '/etc/nginx/sites-available/covex-site.conf.prev': Read-only file system
+#   install: Failed to remove existing file ... ReadOnlyFilesystem
+# This had never been observed because the autodeploy never SET COVEX_SITE_CONF, so the
+# installer always took its "no site config supplied; keeping the one already installed"
+# branch and never attempted the write. Two defects hiding each other: the script did not
+# ship the config, and the unit could not have let it. Fixing only the first turns a silent
+# no-op into a hard failure, which is how this one surfaced.
+#
+# This is not a meaningful widening of what the unit can already do: it installs a backend
+# BINARY under /srv/covex/bin and restarts the money daemon as root. Writing an nginx config
+# that came from a gate-pass-tagged checkout is strictly smaller than that. The two leaf
+# directories are named rather than /etc/nginx as a whole, so the unit still cannot touch
+# nginx.conf, the TLS material under /etc/nginx/tls, or conf.d.
+ProtectSystem=strict
+# The wallet nginx root is normalized once to the stable symlink
+# /opt/covex-wallet/web/dist -> /var/www/covex/_wallet. A deploy therefore writes only under
+# /var/www and one atomic /var/www/covex swap activates both origins. The unit deliberately has
+# no write access to /opt/covex-wallet or /srv/covex-wallet; if that stable indirection drifts,
+# preflight refuses before the backend restarts.
+#
+# /var/cache/nginx carries the same '-' for the same reason, and it needs to be here because
+# ProtectSystem=strict otherwise leaves it read-only. nginx creates its cache directories at
+# CONFIG-PARSE time, so a proxy_cache_path the live config declares fails during `nginx -t` and
+# surfaces as a bogus "config test failed" that names no cache at all: the same misleading shape
+# as the /var/log/nginx incident above. This was fixed by hand on the live box and never in this
+# unit, so every rebuilt box repeats it. NOTE, and it is worth knowing before trusting this line:
+# no config in THIS tree declares a proxy_cache_path or names covex-dag, so the box is running an
+# nginx config the repository does not have. That drift is the same one recorded above for the
+# wallet document root. The '-' keeps this entry harmless on a box that never had the directory.
+ReadWritePaths=/srv/covex/bin /var/www /var/log/nginx -/var/cache/nginx /etc/nginx/sites-available /etc/nginx/sites-enabled
+
+# No NoNewPrivileges here: install-binary.sh drops to the postgres OS user via
+# sudo for the migration checksum snapshot (local-socket peer auth), and
+# NoNewPrivileges breaks exactly that. The first gated install of 4138e0c0
+# rolled back on that sudo and quarantined the commit.
+
+PrivateTmp=true
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native

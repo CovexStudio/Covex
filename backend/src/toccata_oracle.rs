@@ -1,0 +1,1445 @@
+//! The backend cannot link rusty-kaspa v2.0.1 (js-sys pin). The post-Toccata
+//! engine is the standalone `toccata-exec` binary. Phase 1 tests and
+//! `POST /script/exec` both go through `run_toccata_exec`.
+//! `COVEX_TOCCATA_PREFLIGHT` is read here and is off when absent. This file
+//! does not set it.
+
+use std::io::Read;
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
+
+/// How long a warm `cargo run` of the oracle is allowed to take, including a
+/// cold build of the separate toccata-engine workspace. Past this the child
+/// is killed and the caller fails closed.
+const ORACLE_TIMEOUT: Duration = Duration::from_secs(180);
+
+pub enum ToccataExecOutcome {
+    Finished(Output),
+    FailedToStart(String),
+    TimedOut,
+}
+
+fn toccata_command() -> Command {
+    // An explicit binary skips the cargo build. An empty value does not count,
+    // so a blank env file still uses the same cargo path the Phase 1 tests use.
+    if let Ok(bin) = std::env::var("COVEX_TOCCATA_EXEC") {
+        let bin = bin.trim();
+        if !bin.is_empty() {
+            return Command::new(bin);
+        }
+    }
+    let manifest = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("toccata-engine/Cargo.toml");
+    let mut cmd = Command::new("cargo");
+    cmd.arg("run")
+        .arg("--quiet")
+        .arg("--manifest-path")
+        .arg(manifest)
+        .arg("--bin")
+        .arg("toccata-exec")
+        .arg("--");
+    // The parent `cargo test` holds the lock on its target dir. The oracle
+    // build must use a different one. When the parent set CARGO_TARGET_DIR,
+    // the sibling `<that>-toccata` directory is the oracle cache.
+    if let Ok(parent) = std::env::var("CARGO_TARGET_DIR") {
+        cmd.env("CARGO_TARGET_DIR", format!("{parent}-toccata"));
+    }
+    cmd
+}
+
+/// Run `toccata-exec <mode> <hex args...>`. Nothing is broadcast.
+pub fn run_toccata_exec(mode: &str, hex_args: &[&str]) -> ToccataExecOutcome {
+    let mut cmd = toccata_command();
+    cmd.arg(mode);
+    for arg in hex_args {
+        cmd.arg(*arg);
+    }
+    cmd.stdin(Stdio::null());
+    cmd.stdout(Stdio::piped());
+    cmd.stderr(Stdio::piped());
+    let mut child = match cmd.spawn() {
+        Ok(child) => child,
+        Err(e) => return ToccataExecOutcome::FailedToStart(e.to_string()),
+    };
+    let deadline = Instant::now() + ORACLE_TIMEOUT;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let mut stdout = Vec::new();
+                let mut stderr = Vec::new();
+                if let Some(mut out) = child.stdout.take() {
+                    let _ = out.read_to_end(&mut stdout);
+                }
+                if let Some(mut err) = child.stderr.take() {
+                    let _ = err.read_to_end(&mut stderr);
+                }
+                return ToccataExecOutcome::Finished(Output {
+                    status,
+                    stdout,
+                    stderr,
+                });
+            }
+            Ok(None) if Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return ToccataExecOutcome::TimedOut;
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(40)),
+            Err(e) => return ToccataExecOutcome::FailedToStart(e.to_string()),
+        }
+    }
+}
+
+/// Witness shape `toccata-exec` requires, checked before the process starts.
+/// `None` means the arguments are acceptable. A length of `None` inside a mode
+/// is "any even-length hex" (a preimage or a raw satisfier).
+pub fn exec_arg_error(mode: &str, args: &[String]) -> Option<&'static str> {
+    let spec: &[Option<usize>] = match mode {
+        "singlesig" => &[Some(32)],
+        "hashlock" => &[Some(32), None],
+        "timelock" => &[Some(32), Some(8)],
+        "csv" => &[Some(32), Some(8)],
+        "htlc" => &[Some(32), Some(8), Some(1), None],
+        "channel" => &[Some(32), Some(32), Some(8), Some(1)],
+        "deadman" => &[Some(32), Some(8), Some(1)],
+        "binary" => &[Some(32), Some(8), Some(1), None],
+        "keep" => &[Some(32), Some(8), Some(1)],
+        "whitelist" => &[Some(32), Some(8), Some(32), Some(1)],
+        "pari-settle" => &[Some(1), None, None, None],
+        "pari-refund" => &[Some(32), Some(8), Some(8), Some(8), Some(32)],
+        "winner" => &[None, Some(8), Some(32), Some(1)],
+        "escrow" => &[Some(32), Some(8), Some(8), Some(32), Some(1), Some(1)],
+        "p2sh" => &[None],
+        "standalone" => &[],
+        _ => return Some("unknown mode"),
+    };
+    if args.len() != spec.len() {
+        return Some("wrong number of witness arguments for this mode");
+    }
+    for (arg, want) in args.iter().zip(spec.iter()) {
+        if arg.len() > 200_000 {
+            return Some("witness argument is too large");
+        }
+        if arg.len() % 2 != 0 || !arg.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Some("witness arguments must be even-length hex");
+        }
+        if let Some(n) = want {
+            if arg.len() != n * 2 {
+                return Some("witness argument has the wrong length");
+            }
+        }
+    }
+    None
+}
+
+/// Report from the generic satisfier. An unrecognized redeem can be simulated.
+/// The flags below stay false: an engine accept is not a spend and not a deploy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnrecognizedSim {
+    pub recognized: bool,
+    pub deploy_unlock: bool,
+    pub spend_authorized: bool,
+    pub engine_accepted: Option<bool>,
+    pub report: String,
+}
+
+fn unrecognized_report(recognized: bool, engine_accepted: Option<bool>, report: String) -> UnrecognizedSim {
+    UnrecognizedSim {
+        recognized,
+        deploy_unlock: false,
+        spend_authorized: false,
+        engine_accepted,
+        report,
+    }
+}
+
+/// Simulate one witness against a redeem the decompiler does not know.
+/// A known template is not simulated. A missing oracle is not an accept.
+pub fn simulate_unrecognized(redeem: &[u8], satisfier: &[u8]) -> UnrecognizedSim {
+    let decoded = crate::decompiler::decompile(redeem);
+    if decoded.matched {
+        return unrecognized_report(
+            true,
+            None,
+            format!(
+                "This redeem matches a known template ({}). The generic simulation does not run it, does not authorize a spend, and does not open a deploy.",
+                decoded.kind
+            ),
+        );
+    }
+    let redeem_hex = hex::encode(redeem);
+    let sat_hex = hex::encode(satisfier);
+    match run_toccata_exec("p2sh", &[&redeem_hex, &sat_hex]) {
+        ToccataExecOutcome::Finished(out) if out.status.success() => unrecognized_report(
+            false,
+            Some(true),
+            "toccata-exec accepted this unrecognized redeem with the supplied witness. This is a report of that simulation. It is not a spend authorization and it does not open a deploy. The simulation uses the p2sh harness, not a production transaction.".to_string(),
+        ),
+        ToccataExecOutcome::Finished(out) => {
+            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            unrecognized_report(
+                false,
+                Some(false),
+                format!(
+                    "toccata-exec rejected this unrecognized redeem: {err}. This is not a spend and it does not open a deploy."
+                ),
+            )
+        }
+        ToccataExecOutcome::FailedToStart(e) => unrecognized_report(
+            false,
+            None,
+            format!(
+                "toccata-exec did not finish ({e}). The simulation has no result. That is not an accept, not a spend, and not a deploy."
+            ),
+        ),
+        ToccataExecOutcome::TimedOut => unrecognized_report(
+            false,
+            None,
+            "toccata-exec did not finish (oracle timed out). The simulation has no result. That is not an accept, not a spend, and not a deploy.".to_string(),
+        ),
+    }
+}
+
+#[cfg(test)]
+fn cat_redeem(expected: &[u8]) -> Vec<u8> {
+    // Op10, Op11, OpCat, a direct push of `expected`, OpEqual.
+    // Op10 and Op11 are the canonical pushes of the bytes 0x0a and 0x0b.
+    assert!(expected.len() <= 75);
+    let mut script = vec![0x5a, 0x5b, 0x7e, expected.len() as u8];
+    script.extend_from_slice(expected);
+    script.push(0x87);
+    script
+}
+
+#[cfg(test)]
+fn hex(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0xf) as usize] as char);
+    }
+    out
+}
+
+#[cfg(test)]
+fn oracle(mode: &str, script: &[u8], extras: &[&[u8]]) -> Output {
+    let script_hex = hex(script);
+    let extra_hex: Vec<String> = extras.iter().copied().map(hex).collect();
+    let mut args = Vec::with_capacity(1 + extra_hex.len());
+    args.push(script_hex.as_str());
+    for extra in &extra_hex {
+        args.push(extra.as_str());
+    }
+    match run_toccata_exec(mode, &args) {
+        ToccataExecOutcome::Finished(out) => out,
+        ToccataExecOutcome::FailedToStart(e) => panic!("oracle binary failed to start: {e}"),
+        ToccataExecOutcome::TimedOut => panic!("oracle timed out"),
+    }
+}
+
+#[test]
+fn unrecognized_redeem_simulation_reports_on_v2_oracle() {
+    let accept = simulate_unrecognized(&[0x51], &[]);
+    assert!(!accept.recognized);
+    assert!(!accept.deploy_unlock);
+    assert!(!accept.spend_authorized);
+    assert_eq!(accept.engine_accepted, Some(true), "{}", accept.report);
+    assert!(accept.report.contains("not a spend authorization"));
+    assert!(accept.report.contains("does not open a deploy"));
+
+    let reject = simulate_unrecognized(&[0x00], &[]);
+    assert!(!reject.recognized);
+    assert!(!reject.deploy_unlock);
+    assert!(!reject.spend_authorized);
+    assert_eq!(reject.engine_accepted, Some(false), "{}", reject.report);
+    assert!(reject.report.contains("not a spend"));
+
+    let known = crate::covenant_builder::redeem_singlesig(&[0x11u8; 32]).unwrap();
+    let skipped = simulate_unrecognized(&known, &[]);
+    assert!(skipped.recognized);
+    assert!(skipped.engine_accepted.is_none());
+    assert!(!skipped.deploy_unlock);
+    assert!(!skipped.spend_authorized);
+    assert!(skipped.report.contains("does not authorize a spend"));
+    assert!(skipped.report.contains("does not open a deploy"));
+}
+
+/// Production-marker singlesig. Outpoint id byte 14. The redeem key and the
+/// signer are separate so a wrong key can be attached to the owner redeem.
+#[cfg(test)]
+fn production_marker_singlesig(owner_seed: u8, signer_seed: u8) -> kaspa_consensus_core::tx::SignableTransaction {
+    use kaspa_consensus_core::subnets::SubnetworkId;
+    use kaspa_consensus_core::tx::{
+        SignableTransaction, Transaction, TransactionInput, TransactionOutpoint, TransactionOutput,
+        UtxoEntry,
+    };
+    const INPUT: u64 = 100_000_000;
+    let owner_secret = [owner_seed.max(1); 32];
+    let signer_secret = [signer_seed.max(1); 32];
+    let owner = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &owner_secret).unwrap();
+    let signer = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &signer_secret).unwrap();
+    let xonly = owner.x_only_public_key().0.serialize();
+    let redeem = crate::covenant_builder::redeem_singlesig(&xonly).unwrap();
+    let lock = crate::covenant_builder::p2sh_script_pubkey(&redeem);
+    let tx = Transaction::new_non_finalized(
+        0,
+        vec![TransactionInput {
+            previous_outpoint: TransactionOutpoint {
+                transaction_id: kaspa_hashes::Hash::from_bytes([14u8; 32]),
+                index: 0,
+            },
+            signature_script: vec![],
+            sequence: 0,
+            sig_op_count: 1,
+        }],
+        vec![TransactionOutput {
+            value: INPUT - 10_000_000,
+            script_public_key: crate::covenant_builder::p2sh_script_pubkey(&redeem),
+        }],
+        0,
+        SubnetworkId::from_bytes([0u8; 20]),
+        0,
+        crate::covenant_builder::SPEND_MARKER_PAYLOAD.to_vec(),
+    );
+    let unsigned = SignableTransaction::with_entries(
+        tx,
+        vec![UtxoEntry {
+            amount: INPUT,
+            script_public_key: lock,
+            block_daa_score: 1,
+            is_coinbase: false,
+        }],
+    );
+    let sig = crate::covenant_builder::build_p2sh_signature_script(&unsigned, 0, &signer, &redeem, &[])
+        .unwrap();
+    let mut signed = unsigned;
+    signed.tx.inputs[0].signature_script = sig;
+    signed.tx.finalize();
+    signed
+}
+
+#[test]
+fn preflight_signed_spend_on_v2_oracle() {
+    let _guard = preflight_env_guard();
+    assert!(!preflight_enabled());
+    let honest = production_marker_singlesig(11, 11);
+    assert!(matches!(preflight_signed_spend(&honest, 0), Preflight::Off));
+    assert!(spend_broadcast_block(&Preflight::Off).is_none());
+    assert!(spend_broadcast_block(&Preflight::Accepted).is_none());
+    match preflight_from_outcome(ToccataExecOutcome::FailedToStart("missing oracle".into())) {
+        Preflight::Unavailable(err) => assert!(err.contains("missing oracle")),
+        other => panic!("a missing oracle must not be an accept: {other:?}"),
+    }
+    assert!(matches!(
+        preflight_from_outcome(ToccataExecOutcome::TimedOut),
+        Preflight::Unavailable(_)
+    ));
+
+    for value in ["1", "true", "yes", "on", "TRUE", " On ", " 1 "] {
+        std::env::set_var("COVEX_TOCCATA_PREFLIGHT", value);
+        assert!(preflight_enabled(), "{value} must enable the preflight");
+    }
+    for value in ["", "0", "false", "no", "off", "2", "enabled"] {
+        std::env::set_var("COVEX_TOCCATA_PREFLIGHT", value);
+        assert!(!preflight_enabled(), "{value} must leave the preflight off");
+    }
+
+    std::env::set_var("COVEX_TOCCATA_PREFLIGHT", "1");
+    match preflight_signed_spend(&honest, 0) {
+        Preflight::Accepted => {}
+        other => panic!("production marker singlesig must be accepted when the preflight is on: {other:?}"),
+    }
+    let wrong = production_marker_singlesig(11, 99);
+    match preflight_signed_spend(&wrong, 0) {
+        Preflight::Rejected(err) => {
+            let blocked = spend_broadcast_block(&Preflight::Rejected(err)).unwrap();
+            assert!(blocked.contains("was not broadcast"));
+        }
+        other => panic!("the wrong key must be rejected, not accepted: {other:?}"),
+    }
+    match preflight_signed_spend(&honest, 5) {
+        Preflight::Unavailable(err) => assert!(!err.is_empty()),
+        other => panic!("a bad execute index must not be an accept: {other:?}"),
+    }
+
+    std::env::remove_var("COVEX_TOCCATA_PREFLIGHT");
+    assert!(matches!(preflight_signed_spend(&honest, 0), Preflight::Off));
+}
+
+/// An unsigned prepare plan is not a spend. Flag off does not start the oracle.
+/// Flag on may run the script alone and still cannot verify a signature.
+#[test]
+fn phase54_unsigned_prepare_oracle_is_not_a_spend() {
+    let _guard = preflight_env_guard();
+    assert!(!preflight_enabled());
+    let off = unsigned_prepare_oracle_blocking("00");
+    assert!(!off.signed);
+    assert!(!off.broadcast);
+    assert!(!off.exec_verified);
+    assert_eq!(off.preflight, "off");
+    assert_eq!(off.oracle_simulate, "not checked");
+    assert!(!off.oracle_simulate.contains("exec-verified"));
+
+    std::env::set_var("COVEX_TOCCATA_PREFLIGHT", "1");
+    let on = unsigned_prepare_oracle_blocking("00");
+    assert!(!on.signed);
+    assert!(!on.broadcast);
+    assert!(!on.exec_verified);
+    assert_eq!(on.preflight, "on");
+    assert!(
+        on.oracle_simulate == "standalone accept. Not a signed spend."
+            || on.oracle_simulate == "standalone reject. Not a signed spend."
+            || on.oracle_simulate == "oracle unavailable",
+        "unexpected oracle label: {}",
+        on.oracle_simulate
+    );
+    assert!(!on.oracle_simulate.contains("exec-verified"));
+    std::env::remove_var("COVEX_TOCCATA_PREFLIGHT");
+    let again = unsigned_prepare_oracle_blocking("00");
+    assert_eq!(again.preflight, "off");
+    assert_eq!(again.oracle_simulate, "not checked");
+}
+
+/// A corrupted production-marker signature script is not an accept.
+/// Flag off stays Off. Flag on is Rejected. Neither path broadcasts.
+#[test]
+fn phase54_malformed_witness_preflight_never_accepts() {
+    let _guard = preflight_env_guard();
+    assert!(!preflight_enabled());
+    let honest = production_marker_singlesig(11, 11);
+    let original = honest.tx.inputs[0].signature_script.clone();
+    assert!(!original.is_empty());
+
+    let mut flipped = original.clone();
+    let last = flipped.len() - 1;
+    flipped[last] ^= 0xff;
+    let mut truncated = original.clone();
+    truncated.truncate(original.len() / 2);
+    let mut extra = original.clone();
+    extra.push(0xa6);
+    let broken: [Vec<u8>; 5] = [Vec::new(), vec![0x00], flipped, truncated, extra];
+
+    for sig in &broken {
+        let mut tx = production_marker_singlesig(11, 11);
+        tx.tx.inputs[0].signature_script = sig.clone();
+        match preflight_signed_spend(&tx, 0) {
+            Preflight::Off => {}
+            other => panic!("flag off must stay Off, not {other:?}"),
+        }
+        assert!(spend_broadcast_block(&Preflight::Off).is_none());
+    }
+
+    std::env::set_var("COVEX_TOCCATA_PREFLIGHT", "1");
+    match preflight_signed_spend(&honest, 0) {
+        Preflight::Accepted => {}
+        other => panic!("uncorrupted marker must still be accepted when the flag is on: {other:?}"),
+    }
+    for sig in &broken {
+        let mut tx = production_marker_singlesig(11, 11);
+        tx.tx.inputs[0].signature_script = sig.clone();
+        match preflight_signed_spend(&tx, 0) {
+            Preflight::Rejected(err) => {
+                assert!(!err.is_empty());
+                let blocked = spend_broadcast_block(&Preflight::Rejected(err.clone())).unwrap();
+                assert!(blocked.contains("was not broadcast"));
+                assert!(blocked.contains("rejected"));
+            }
+            other => panic!("malformed witness must be Rejected, not {other:?}"),
+        }
+    }
+    std::env::remove_var("COVEX_TOCCATA_PREFLIGHT");
+    assert!(matches!(preflight_signed_spend(&honest, 0), Preflight::Off));
+}
+
+#[test]
+fn backend_invokes_v2_oracle_for_op_cat_p2sh() {
+    let ok = oracle("p2sh", &cat_redeem(&[0x0a, 0x0b]), &[]);
+    assert!(
+        ok.status.success(),
+        "OpCat spend rejected by the v2 oracle: {}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    let bad = oracle("p2sh", &cat_redeem(&[0x0a, 0x0c]), &[]);
+    assert!(!bad.status.success(), "mismatched OpCat must fail");
+}
+
+#[test]
+fn builder_singlesig_spends_on_v2_oracle() {
+    // Same test secret shape as covenant_builder's test_keypair(11): 32 copies of the seed.
+    let secret = [11u8; 32];
+    let kp = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &secret).unwrap();
+    let xonly = kp.x_only_public_key().0.serialize();
+    let redeem = crate::covenant_builder::redeem_singlesig(&xonly).expect("singlesig redeem");
+    let ok = oracle("singlesig", &redeem, &[&secret]);
+    assert!(
+        ok.status.success(),
+        "builder singlesig rejected by the v2 oracle: {}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    let wrong = [99u8; 32];
+    let bad = oracle("singlesig", &redeem, &[&wrong]);
+    assert!(
+        !bad.status.success(),
+        "wrong key must not spend the builder singlesig"
+    );
+}
+
+#[test]
+fn builder_hashlock_spends_on_v2_oracle() {
+    let secret = [22u8; 32];
+    let kp = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &secret).unwrap();
+    let xonly = kp.x_only_public_key().0.serialize();
+    let preimage = b"covex-secret-preimage-v1".as_slice();
+    let hash = crate::covenant_builder::blake2b256(preimage);
+    let redeem = crate::covenant_builder::redeem_hashlock(&hash, &xonly).expect("hashlock redeem");
+    let ok = oracle("hashlock", &redeem, &[&secret, preimage]);
+    assert!(
+        ok.status.success(),
+        "builder hashlock rejected by the v2 oracle: {}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    let bad_preimage = oracle("hashlock", &redeem, &[&secret, b"wrong-preimage"]);
+    assert!(
+        !bad_preimage.status.success(),
+        "wrong preimage must not spend the builder hashlock"
+    );
+    let wrong = [98u8; 32];
+    let bad_key = oracle("hashlock", &redeem, &[&wrong, preimage]);
+    assert!(
+        !bad_key.status.success(),
+        "wrong key must not spend the builder hashlock"
+    );
+}
+
+#[test]
+fn builder_timelock_spends_on_v2_oracle() {
+    let secret = [55u8; 32];
+    let kp = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &secret).unwrap();
+    let xonly = kp.x_only_public_key().0.serialize();
+    let lock_daa = 1_000_000u64;
+    let redeem = crate::covenant_builder::redeem_timelock(lock_daa, &xonly).expect("timelock redeem");
+    let lock_bytes = lock_daa.to_le_bytes();
+    let ok = oracle("timelock", &redeem, &[&secret, &lock_bytes]);
+    assert!(
+        ok.status.success(),
+        "builder timelock rejected by the v2 oracle: {}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    let early = (lock_daa - 1).to_le_bytes();
+    let too_soon = oracle("timelock", &redeem, &[&secret, &early]);
+    assert!(
+        !too_soon.status.success(),
+        "a lock time before the script must not spend"
+    );
+    let wrong = [99u8; 32];
+    let bad_key = oracle("timelock", &redeem, &[&wrong, &lock_bytes]);
+    assert!(
+        !bad_key.status.success(),
+        "wrong key must not spend the builder timelock"
+    );
+}
+
+#[test]
+fn builder_relative_timelock_spends_on_v2_oracle() {
+    let secret = [95u8; 32];
+    let kp = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &secret).unwrap();
+    let xonly = kp.x_only_public_key().0.serialize();
+    let min_seq = 100u64;
+    let redeem = crate::covenant_builder::redeem_relative_timelock(min_seq, &xonly).expect("csv redeem");
+    let seq_bytes = min_seq.to_le_bytes();
+    let ok = oracle("csv", &redeem, &[&secret, &seq_bytes]);
+    assert!(
+        ok.status.success(),
+        "builder relative timelock rejected by the v2 oracle: {}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    let early = (min_seq - 1).to_le_bytes();
+    let too_soon = oracle("csv", &redeem, &[&secret, &early]);
+    assert!(
+        !too_soon.status.success(),
+        "a sequence one below the script must not spend"
+    );
+    let wrong = [96u8; 32];
+    let bad_key = oracle("csv", &redeem, &[&wrong, &seq_bytes]);
+    assert!(
+        !bad_key.status.success(),
+        "wrong key must not spend the builder relative timelock"
+    );
+}
+
+#[test]
+fn builder_htlc_spends_on_v2_oracle() {
+    let receiver = [71u8; 32];
+    let sender = [72u8; 32];
+    let rkp = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &receiver).unwrap();
+    let skp = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &sender).unwrap();
+    let rpk = rkp.x_only_public_key().0.serialize();
+    let spk = skp.x_only_public_key().0.serialize();
+    let preimage = b"atomic-swap-secret".as_slice();
+    let hash = crate::covenant_builder::blake2b256(preimage);
+    let lock_daa = 2_000_000u64;
+    let redeem = crate::covenant_builder::redeem_htlc(&hash, &rpk, lock_daa, &spk).expect("htlc redeem");
+    let lock_bytes = lock_daa.to_le_bytes();
+    let zero_lock = 0u64.to_le_bytes();
+    let claim = [1u8];
+    let refund = [0u8];
+    let ok = oracle("htlc", &redeem, &[&receiver, &zero_lock, &claim, preimage]);
+    assert!(
+        ok.status.success(),
+        "builder htlc claim rejected by the v2 oracle: {}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    let bad_preimage = oracle("htlc", &redeem, &[&receiver, &zero_lock, &claim, b"wrong"]);
+    assert!(
+        !bad_preimage.status.success(),
+        "wrong preimage must not spend the builder htlc"
+    );
+    let refunded = oracle("htlc", &redeem, &[&sender, &lock_bytes, &refund, b""]);
+    assert!(
+        refunded.status.success(),
+        "builder htlc refund rejected by the v2 oracle: {}",
+        String::from_utf8_lossy(&refunded.stderr)
+    );
+    let early = (lock_daa - 1).to_le_bytes();
+    let too_soon = oracle("htlc", &redeem, &[&sender, &early, &refund, b""]);
+    assert!(
+        !too_soon.status.success(),
+        "a refund before the lock must not spend"
+    );
+}
+
+#[test]
+fn builder_channel_spends_on_v2_oracle() {
+    let p1 = [71u8; 32];
+    let p2 = [72u8; 32];
+    let kp1 = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &p1).unwrap();
+    let kp2 = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &p2).unwrap();
+    let p1x = kp1.x_only_public_key().0.serialize();
+    let p2x = kp2.x_only_public_key().0.serialize();
+    let lock_daa = 5_000u64;
+    let redeem = crate::covenant_builder::redeem_channel(&p1x, &p2x, lock_daa).expect("channel redeem");
+    let lock_bytes = lock_daa.to_le_bytes();
+    let zero_lock = 0u64.to_le_bytes();
+    let close = [1u8];
+    let timeout = [0u8];
+    let ok = oracle("channel", &redeem, &[&p1, &p2, &zero_lock, &close]);
+    assert!(
+        ok.status.success(),
+        "builder channel close rejected by the v2 oracle: {}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    let wrong = [99u8; 32];
+    let bad_cosigner = oracle("channel", &redeem, &[&p1, &wrong, &zero_lock, &close]);
+    assert!(
+        !bad_cosigner.status.success(),
+        "a cooperative close with the wrong second key must not spend"
+    );
+    let early = oracle("channel", &redeem, &[&p1, &p2, &zero_lock, &timeout]);
+    assert!(
+        !early.status.success(),
+        "a refund before the timeout must not spend"
+    );
+    let refunded = oracle("channel", &redeem, &[&p1, &p2, &lock_bytes, &timeout]);
+    assert!(
+        refunded.status.success(),
+        "builder channel refund rejected by the v2 oracle: {}",
+        String::from_utf8_lossy(&refunded.stderr)
+    );
+}
+
+#[test]
+fn builder_deadman_spends_on_v2_oracle() {
+    let owner = [91u8; 32];
+    let heir = [92u8; 32];
+    let okp = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &owner).unwrap();
+    let hkp = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &heir).unwrap();
+    let ox = okp.x_only_public_key().0.serialize();
+    let hx = hkp.x_only_public_key().0.serialize();
+    let lock_daa = 3_000_000u64;
+    let redeem = crate::covenant_builder::redeem_deadman(&ox, &hx, lock_daa).expect("deadman redeem");
+    let lock_bytes = lock_daa.to_le_bytes();
+    let zero_lock = 0u64.to_le_bytes();
+    let live = [1u8];
+    let inherit = [0u8];
+    let ok = oracle("deadman", &redeem, &[&owner, &zero_lock, &live]);
+    assert!(
+        ok.status.success(),
+        "builder deadman owner path rejected by the v2 oracle: {}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    let heir_now = oracle("deadman", &redeem, &[&heir, &zero_lock, &live]);
+    assert!(
+        !heir_now.status.success(),
+        "the heir key must not spend the owner branch"
+    );
+    let claimed = oracle("deadman", &redeem, &[&heir, &lock_bytes, &inherit]);
+    assert!(
+        claimed.status.success(),
+        "builder deadman inheritance rejected by the v2 oracle: {}",
+        String::from_utf8_lossy(&claimed.stderr)
+    );
+    let early = (lock_daa - 1).to_le_bytes();
+    let too_soon = oracle("deadman", &redeem, &[&heir, &early, &inherit]);
+    assert!(
+        !too_soon.status.success(),
+        "inheritance before the lock must not spend"
+    );
+}
+
+#[test]
+fn builder_binary_oracle_spends_on_v2_oracle() {
+    let winner_a = [81u8; 32];
+    let winner_b = [82u8; 32];
+    let refund_key = [83u8; 32];
+    let akp = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &winner_a).unwrap();
+    let bkp = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &winner_b).unwrap();
+    let rkp = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &refund_key).unwrap();
+    let ax = akp.x_only_public_key().0.serialize();
+    let bx = bkp.x_only_public_key().0.serialize();
+    let rx = rkp.x_only_public_key().0.serialize();
+    let secret_a = b"outcome-A-secret-v1".as_slice();
+    let secret_b = b"outcome-B-secret-v1".as_slice();
+    let hash_a = crate::covenant_builder::blake2b256(secret_a);
+    let hash_b = crate::covenant_builder::blake2b256(secret_b);
+    let min_seq = 144u64;
+    let redeem = crate::covenant_builder::redeem_binary_oracle_select(&hash_a, &ax, &hash_b, &bx, min_seq, &rx)
+        .expect("binary redeem");
+    let zero = 0u64.to_le_bytes();
+    let aged = min_seq.to_le_bytes();
+    let branch_a = [1u8];
+    let branch_b = [2u8];
+    let branch_refund = [0u8];
+    let outcome_a = oracle("binary", &redeem, &[&winner_a, &zero, &branch_a, secret_a]);
+    assert!(
+        outcome_a.status.success(),
+        "builder outcome A rejected by the v2 oracle: {}",
+        String::from_utf8_lossy(&outcome_a.stderr)
+    );
+    let outcome_b = oracle("binary", &redeem, &[&winner_b, &zero, &branch_b, secret_b]);
+    assert!(
+        outcome_b.status.success(),
+        "builder outcome B rejected by the v2 oracle: {}",
+        String::from_utf8_lossy(&outcome_b.stderr)
+    );
+    let bad = oracle("binary", &redeem, &[&winner_a, &zero, &branch_a, b"nope"]);
+    assert!(
+        !bad.status.success(),
+        "a bad attestation must not spend outcome A"
+    );
+    let refunded = oracle("binary", &redeem, &[&refund_key, &aged, &branch_refund, b""]);
+    assert!(
+        refunded.status.success(),
+        "builder binary refund rejected by the v2 oracle: {}",
+        String::from_utf8_lossy(&refunded.stderr)
+    );
+    let early = (min_seq - 1).to_le_bytes();
+    let too_soon = oracle("binary", &redeem, &[&refund_key, &early, &branch_refund, b""]);
+    assert!(
+        !too_soon.status.success(),
+        "a refund one sequence below the script must not spend"
+    );
+}
+
+#[test]
+fn builder_keep_spends_on_v2_oracle() {
+    let secret = [11u8; 32];
+    let kp = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &secret).unwrap();
+    let owner = kp.x_only_public_key().0.serialize();
+    let fee = crate::continuation::KEEP_FEE_SOMPI;
+    let redeem = crate::continuation::redeem_keep(&owner, fee).expect("keep redeem");
+    let fee_bytes = fee.to_le_bytes();
+    let continuation = [0u8];
+    let redirect = [1u8];
+    let skim = [2u8];
+    let extra = [3u8];
+    let ok = oracle("keep", &redeem, &[&secret, &fee_bytes, &continuation]);
+    assert!(
+        ok.status.success(),
+        "builder keep continuation rejected by the v2 oracle: {}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    let wrong = [99u8; 32];
+    let bad_key = oracle("keep", &redeem, &[&wrong, &fee_bytes, &continuation]);
+    assert!(
+        !bad_key.status.success(),
+        "wrong key must not refresh the lock"
+    );
+    let stolen = oracle("keep", &redeem, &[&secret, &fee_bytes, &redirect]);
+    assert!(
+        !stolen.status.success(),
+        "a redirect must not refresh the lock: {}",
+        String::from_utf8_lossy(&stolen.stderr)
+    );
+    let skimmed = oracle("keep", &redeem, &[&secret, &fee_bytes, &skim]);
+    assert!(
+        !skimmed.status.success(),
+        "a short output must not refresh the lock"
+    );
+    let second = oracle("keep", &redeem, &[&secret, &fee_bytes, &extra]);
+    assert!(
+        !second.status.success(),
+        "a second output must not refresh the lock"
+    );
+}
+
+#[test]
+fn builder_whitelist_spends_on_v2_oracle() {
+    let secret = [11u8; 32];
+    let kp = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &secret).unwrap();
+    let owner = kp.x_only_public_key().0.serialize();
+    let listed_a = [0x22u8; 32];
+    let listed_b = [0x33u8; 32];
+    let stranger = [0x44u8; 32];
+    let fee = crate::continuation::KEEP_FEE_SOMPI;
+    let redeem = crate::continuation::redeem_whitelist(&owner, &[listed_a, listed_b], fee)
+        .expect("whitelist redeem");
+    let fee_bytes = fee.to_le_bytes();
+    let pay = [0u8];
+    let skim = [1u8];
+    let extra = [2u8];
+    let first = oracle("whitelist", &redeem, &[&secret, &fee_bytes, &listed_a, &pay]);
+    assert!(
+        first.status.success(),
+        "builder pay list rejected a listed key: {}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let second = oracle("whitelist", &redeem, &[&secret, &fee_bytes, &listed_b, &pay]);
+    assert!(
+        second.status.success(),
+        "builder pay list rejected the other listed key: {}",
+        String::from_utf8_lossy(&second.stderr)
+    );
+    let stolen = oracle("whitelist", &redeem, &[&secret, &fee_bytes, &stranger, &pay]);
+    assert!(
+        !stolen.status.success(),
+        "an unlisted key must not be paid"
+    );
+    let wrong = [99u8; 32];
+    let bad_key = oracle("whitelist", &redeem, &[&wrong, &fee_bytes, &listed_a, &pay]);
+    assert!(
+        !bad_key.status.success(),
+        "the wrong owner must not spend a pay list"
+    );
+    let skimmed = oracle("whitelist", &redeem, &[&secret, &fee_bytes, &listed_a, &skim]);
+    assert!(
+        !skimmed.status.success(),
+        "a short output must not spend a pay list"
+    );
+    let second_out = oracle("whitelist", &redeem, &[&secret, &fee_bytes, &listed_a, &extra]);
+    assert!(
+        !second_out.status.success(),
+        "a second output must not spend a pay list"
+    );
+}
+
+#[test]
+fn builder_parimutuel_spends_on_v2_oracle() {
+    let secret = [11u8; 32];
+    let kp = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &secret).unwrap();
+    let owner = kp.x_only_public_key().0.serialize();
+    let no_key = [0x22u8; 32];
+    let fee_pk = [0x55u8; 32];
+    let stake = 50_000_000u64;
+    let tx_fee = 1_000_000u64;
+    let preimage_yes = b"yes-outcome-preimage-v1".as_slice();
+    let preimage_no = b"no-outcome-preimage-v1".as_slice();
+    let yes = crate::parimutuel_script::Leg { xonly: owner, stake };
+    let no = crate::parimutuel_script::Leg { xonly: no_key, stake };
+    let yes_params = crate::parimutuel_script::ParimutuelParams {
+        owner,
+        side: 0,
+        stake_sompi: stake,
+        h_a: crate::covenant_builder::blake2b256(preimage_yes),
+        h_b: crate::covenant_builder::blake2b256(preimage_no),
+        yes: vec![yes.clone()],
+        no: vec![no.clone()],
+        fee_bps: 200,
+        tx_fee_sompi: tx_fee,
+        fee_pk,
+        min_sequence: 100,
+    };
+    let mut no_params = yes_params.clone();
+    no_params.owner = no_key;
+    no_params.side = 1;
+    let yes_redeem = crate::parimutuel_script::redeem_parimutuel_bid(&yes_params).expect("yes redeem");
+    let no_redeem = crate::parimutuel_script::redeem_parimutuel_bid(&no_params).expect("no redeem");
+    let (yes_amounts, fee) = crate::parimutuel_script::payouts(&[yes], stake, 200, tx_fee).unwrap();
+    let (no_amounts, no_fee) = crate::parimutuel_script::payouts(&[no], stake, 200, tx_fee).unwrap();
+    assert_eq!(fee, 2_000_000);
+    assert_eq!(no_fee, fee);
+    assert_eq!(yes_amounts, vec![97_000_000]);
+    assert_eq!(no_amounts, yes_amounts);
+    let stakes = {
+        let mut raw = Vec::new();
+        raw.extend_from_slice(&stake.to_le_bytes());
+        raw.extend_from_slice(&stake.to_le_bytes());
+        raw
+    };
+    let yes_outs = output_records(&[(yes_amounts[0], owner), (fee, fee_pk)]);
+    let no_outs = output_records(&[(no_amounts[0], no_key), (fee, fee_pk)]);
+    let at_yes = [0u8];
+    let at_no = [1u8];
+    let settled_yes = oracle("pari-settle", &yes_redeem, &[&at_yes, preimage_yes, &stakes, &yes_outs]);
+    assert!(
+        settled_yes.status.success(),
+        "YES settlement rejected by the v2 oracle: {}",
+        String::from_utf8_lossy(&settled_yes.stderr)
+    );
+    let settled_no_ticket = oracle("pari-settle", &no_redeem, &[&at_no, preimage_yes, &stakes, &yes_outs]);
+    assert!(
+        settled_no_ticket.status.success(),
+        "the NO ticket rejected the same YES settlement: {}",
+        String::from_utf8_lossy(&settled_no_ticket.stderr)
+    );
+    let settled_no = oracle("pari-settle", &yes_redeem, &[&at_yes, preimage_no, &stakes, &no_outs]);
+    assert!(
+        settled_no.status.success(),
+        "NO settlement rejected by the v2 oracle: {}",
+        String::from_utf8_lossy(&settled_no.stderr)
+    );
+    let bad_preimage = oracle("pari-settle", &yes_redeem, &[&at_yes, b"nope", &stakes, &yes_outs]);
+    assert!(!bad_preimage.status.success(), "a bad preimage must not settle");
+    let mut short_stakes = stakes.clone();
+    sub_le64(&mut short_stakes, 8);
+    let bad_stake = oracle("pari-settle", &yes_redeem, &[&at_yes, preimage_yes, &short_stakes, &yes_outs]);
+    assert!(!bad_stake.status.success(), "a short input must not settle");
+    let mut short_out = yes_outs.clone();
+    sub_le64(&mut short_out, 0);
+    let bad_payout = oracle("pari-settle", &yes_redeem, &[&at_yes, preimage_yes, &stakes, &short_out]);
+    assert!(!bad_payout.status.success(), "a short payout must not settle");
+    let sequence = 100u64.to_le_bytes();
+    let early = 99u64.to_le_bytes();
+    let input_amt = stake.to_le_bytes();
+    let refund_amt = (stake - tx_fee).to_le_bytes();
+    let refunded = oracle(
+        "pari-refund",
+        &yes_redeem,
+        &[&secret, &sequence, &input_amt, &refund_amt, &owner],
+    );
+    assert!(
+        refunded.status.success(),
+        "owner refund rejected by the v2 oracle: {}",
+        String::from_utf8_lossy(&refunded.stderr)
+    );
+    let too_soon = oracle(
+        "pari-refund",
+        &yes_redeem,
+        &[&secret, &early, &input_amt, &refund_amt, &owner],
+    );
+    assert!(!too_soon.status.success(), "a refund before the relative lock must not spend");
+    let wrong = [99u8; 32];
+    let bad_owner = oracle(
+        "pari-refund",
+        &yes_redeem,
+        &[&wrong, &sequence, &input_amt, &refund_amt, &owner],
+    );
+    assert!(!bad_owner.status.success(), "the wrong owner must not refund");
+}
+
+#[cfg(test)]
+fn sub_le64(buf: &mut [u8], at: usize) {
+    let mut bytes = [0u8; 8];
+    bytes.copy_from_slice(&buf[at..at + 8]);
+    let next = u64::from_le_bytes(bytes) - 1;
+    buf[at..at + 8].copy_from_slice(&next.to_le_bytes());
+}
+
+#[cfg(test)]
+#[test]
+fn builder_winner_bound_spends_on_v2_oracle() {
+    let secret = [11u8; 32];
+    let kp = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &secret).unwrap();
+    let winner = kp.x_only_public_key().0.serialize();
+    let stranger = [0x44u8; 32];
+    let fee = 100_000u64;
+    let signed = crate::covenant_builder::redeem_winner_takes_all_bound(&winner, fee, true)
+        .expect("signed winner redeem");
+    let open = crate::covenant_builder::redeem_winner_takes_all_bound(&winner, fee, false)
+        .expect("unsigned winner redeem");
+    let fee_bytes = fee.to_le_bytes();
+    let pay = [0u8];
+    let skim = [1u8];
+    let extra = [2u8];
+    let second = [3u8];
+    let none = b"".as_slice();
+    let ok = oracle("winner", &signed, &[&secret, &fee_bytes, &winner, &pay]);
+    assert!(
+        ok.status.success(),
+        "signed winner binding rejected by the v2 oracle: {}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    let stolen = oracle("winner", &signed, &[&secret, &fee_bytes, &stranger, &pay]);
+    assert!(!stolen.status.success(), "a redirect must not spend the signed binding");
+    let skimmed = oracle("winner", &signed, &[&secret, &fee_bytes, &winner, &skim]);
+    assert!(!skimmed.status.success(), "a short output must not spend the signed binding");
+    let second_out = oracle("winner", &signed, &[&secret, &fee_bytes, &winner, &extra]);
+    assert!(!second_out.status.success(), "a second output must not spend the signed binding");
+    let second_in = oracle("winner", &signed, &[&secret, &fee_bytes, &winner, &second]);
+    assert!(!second_in.status.success(), "a second input must not spend the signed binding");
+    let wrong = [99u8; 32];
+    let bad_key = oracle("winner", &signed, &[&wrong, &fee_bytes, &winner, &pay]);
+    assert!(!bad_key.status.success(), "the wrong key must not spend the signed binding");
+    let open_ok = oracle("winner", &open, &[&none, &fee_bytes, &winner, &pay]);
+    assert!(
+        open_ok.status.success(),
+        "unsigned winner binding rejected by the v2 oracle: {}",
+        String::from_utf8_lossy(&open_ok.stderr)
+    );
+    let open_stolen = oracle("winner", &open, &[&none, &fee_bytes, &stranger, &pay]);
+    assert!(!open_stolen.status.success(), "a redirect must not spend the unsigned binding");
+    let open_second = oracle("winner", &open, &[&none, &fee_bytes, &winner, &second]);
+    assert!(!open_second.status.success(), "a second input must not spend the unsigned binding");
+}
+
+#[test]
+fn builder_escrow_bound_spends_on_v2_oracle() {
+    let secret_a = [11u8; 32];
+    let party_a = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &secret_a)
+        .unwrap()
+        .x_only_public_key()
+        .0
+        .serialize();
+    let secret_b = [0x22u8; 32];
+    let party_b = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &secret_b)
+        .unwrap()
+        .x_only_public_key()
+        .0
+        .serialize();
+    let secret_r = [0x33u8; 32];
+    let refund_key = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &secret_r)
+        .unwrap()
+        .x_only_public_key()
+        .0
+        .serialize();
+    let stranger = [0x44u8; 32];
+    let fee = 100_000u64;
+    let redeem = crate::covenant_builder::redeem_escrow_bound(&party_a, &party_b, fee, 100, &refund_key)
+        .expect("escrow redeem");
+    let fee_bytes = fee.to_le_bytes();
+    let now = 0u64.to_le_bytes();
+    let aged = 100u64.to_le_bytes();
+    let early = 99u64.to_le_bytes();
+    let branch_a = [0u8];
+    let branch_b = [1u8];
+    let branch_refund = [2u8];
+    let pay = [0u8];
+    let skim = [1u8];
+    let extra = [2u8];
+    let second = [3u8];
+    let paid_a = oracle(
+        "escrow",
+        &redeem,
+        &[&secret_a, &fee_bytes, &now, &party_a, &branch_a, &pay],
+    );
+    assert!(
+        paid_a.status.success(),
+        "party A payment rejected by the v2 oracle: {}",
+        String::from_utf8_lossy(&paid_a.stderr)
+    );
+    let stolen_a = oracle(
+        "escrow",
+        &redeem,
+        &[&secret_a, &fee_bytes, &now, &stranger, &branch_a, &pay],
+    );
+    assert!(!stolen_a.status.success(), "party A must not redirect the payment");
+    let skimmed = oracle(
+        "escrow",
+        &redeem,
+        &[&secret_a, &fee_bytes, &now, &party_a, &branch_a, &skim],
+    );
+    assert!(!skimmed.status.success(), "a short output must not pay party A");
+    let second_out = oracle(
+        "escrow",
+        &redeem,
+        &[&secret_a, &fee_bytes, &now, &party_a, &branch_a, &extra],
+    );
+    assert!(!second_out.status.success(), "a second output must not pay party A");
+    let second_in = oracle(
+        "escrow",
+        &redeem,
+        &[&secret_a, &fee_bytes, &now, &party_a, &branch_a, &second],
+    );
+    assert!(!second_in.status.success(), "a second input must not pay party A");
+    let wrong_arm = oracle(
+        "escrow",
+        &redeem,
+        &[&secret_b, &fee_bytes, &now, &party_a, &branch_a, &pay],
+    );
+    assert!(!wrong_arm.status.success(), "party B must not spend party A's arm");
+    let paid_b = oracle(
+        "escrow",
+        &redeem,
+        &[&secret_b, &fee_bytes, &now, &party_b, &branch_b, &pay],
+    );
+    assert!(
+        paid_b.status.success(),
+        "party B payment rejected by the v2 oracle: {}",
+        String::from_utf8_lossy(&paid_b.stderr)
+    );
+    let stolen_b = oracle(
+        "escrow",
+        &redeem,
+        &[&secret_b, &fee_bytes, &now, &stranger, &branch_b, &pay],
+    );
+    assert!(!stolen_b.status.success(), "party B must not redirect the payment");
+    let returned = oracle(
+        "escrow",
+        &redeem,
+        &[&secret_r, &fee_bytes, &aged, &refund_key, &branch_refund, &pay],
+    );
+    assert!(
+        returned.status.success(),
+        "funder return rejected by the v2 oracle: {}",
+        String::from_utf8_lossy(&returned.stderr)
+    );
+    let too_soon = oracle(
+        "escrow",
+        &redeem,
+        &[&secret_r, &fee_bytes, &early, &refund_key, &branch_refund, &pay],
+    );
+    assert!(!too_soon.status.success(), "a return before the relative lock must not spend");
+    let wrong = [99u8; 32];
+    let bad_key = oracle(
+        "escrow",
+        &redeem,
+        &[&wrong, &fee_bytes, &aged, &refund_key, &branch_refund, &pay],
+    );
+    assert!(!bad_key.status.success(), "the wrong key must not sign the return");
+    let unbound_dest = oracle(
+        "escrow",
+        &redeem,
+        &[&secret_r, &fee_bytes, &aged, &stranger, &branch_refund, &pay],
+    );
+    assert!(
+        unbound_dest.status.success(),
+        "the return arm binds an output the script does not check: {}",
+        String::from_utf8_lossy(&unbound_dest.stderr)
+    );
+    let unbound_amount = oracle(
+        "escrow",
+        &redeem,
+        &[&secret_r, &fee_bytes, &aged, &refund_key, &branch_refund, &skim],
+    );
+    assert!(
+        unbound_amount.status.success(),
+        "the return arm binds an amount the script does not check: {}",
+        String::from_utf8_lossy(&unbound_amount.stderr)
+    );
+}
+
+#[cfg(test)]
+fn output_records(rows: &[(u64, [u8; 32])]) -> Vec<u8> {
+    let mut raw = Vec::with_capacity(rows.len() * 40);
+    for (amount, key) in rows {
+        raw.extend_from_slice(&amount.to_le_bytes());
+        raw.extend_from_slice(key);
+    }
+    raw
+}
+
+/// Verdict of one input on `toccata-exec replay`. `Unavailable` is not a
+/// script rejection: a missing oracle must not look like a failed spend.
+#[cfg(test)]
+#[derive(Debug)]
+pub enum V2Replay {
+    Accepted,
+    Rejected(String),
+    Unavailable(String),
+}
+
+fn push_u16(out: &mut Vec<u8>, value: u16) {
+    out.extend_from_slice(&value.to_le_bytes());
+}
+
+fn push_u32(out: &mut Vec<u8>, value: u32) {
+    out.extend_from_slice(&value.to_le_bytes());
+}
+
+fn push_u64(out: &mut Vec<u8>, value: u64) {
+    out.extend_from_slice(&value.to_le_bytes());
+}
+
+/// Encode one populated transaction for `execute_replay`. Outputs are copied
+/// without a covenant. The caller chooses which input the oracle executes.
+pub fn replay_blob(
+    signable: &kaspa_consensus_core::tx::SignableTransaction,
+    execute_index: usize,
+) -> Result<Vec<u8>, String> {
+    let tx = &signable.tx;
+    if execute_index >= tx.inputs.len() {
+        return Err("execute index is outside the inputs".to_string());
+    }
+    if tx.inputs.len() != signable.entries.len() {
+        return Err("utxo entries do not match the inputs".to_string());
+    }
+    let mut out = Vec::new();
+    push_u16(&mut out, tx.version);
+    push_u64(&mut out, tx.lock_time);
+    let payload_len = u32::try_from(tx.payload.len()).map_err(|_| "payload is too large".to_string())?;
+    push_u32(&mut out, payload_len);
+    out.extend_from_slice(&tx.payload);
+    let input_count = u16::try_from(tx.inputs.len()).map_err(|_| "too many inputs".to_string())?;
+    push_u16(&mut out, input_count);
+    for (inp, entry) in tx.inputs.iter().zip(signable.entries.iter()) {
+        let entry = entry.as_ref().ok_or_else(|| "missing utxo entry".to_string())?;
+        let txid = inp.previous_outpoint.transaction_id.as_bytes();
+        out.extend_from_slice(&txid);
+        push_u32(&mut out, inp.previous_outpoint.index);
+        push_u64(&mut out, inp.sequence);
+        out.push(inp.sig_op_count);
+        let sig_len = u32::try_from(inp.signature_script.len()).map_err(|_| "signature script is too large".to_string())?;
+        push_u32(&mut out, sig_len);
+        out.extend_from_slice(&inp.signature_script);
+        push_u64(&mut out, entry.amount);
+        push_u16(&mut out, entry.script_public_key.version());
+        let script = entry.script_public_key.script();
+        let spk_len = u32::try_from(script.len()).map_err(|_| "locking script is too large".to_string())?;
+        push_u32(&mut out, spk_len);
+        out.extend_from_slice(script);
+        push_u64(&mut out, entry.block_daa_score);
+        out.push(u8::from(entry.is_coinbase));
+    }
+    let output_count = u16::try_from(tx.outputs.len()).map_err(|_| "too many outputs".to_string())?;
+    push_u16(&mut out, output_count);
+    for output in &tx.outputs {
+        push_u64(&mut out, output.value);
+        push_u16(&mut out, output.script_public_key.version());
+        let script = output.script_public_key.script();
+        let spk_len = u32::try_from(script.len()).map_err(|_| "output script is too large".to_string())?;
+        push_u32(&mut out, spk_len);
+        out.extend_from_slice(script);
+    }
+    let index = u16::try_from(execute_index).map_err(|_| "execute index does not fit".to_string())?;
+    push_u16(&mut out, index);
+    Ok(out)
+}
+
+/// Absent, empty, and every value other than `1`, `true`, `yes`, and `on`
+/// leave the preflight off. This function does not set the variable.
+pub fn preflight_enabled() -> bool {
+    std::env::var("COVEX_TOCCATA_PREFLIGHT")
+        .map(|value| {
+            let value = value.trim().to_ascii_lowercase();
+            value == "1" || value == "true" || value == "yes" || value == "on"
+        })
+        .unwrap_or(false)
+}
+
+/// Disclosure for an unsigned prepare-spend plan. `exec_verified` stays false.
+/// Flag off does not start the oracle. Flag on runs the script alone and that
+/// result is not a signed spend and not a broadcast.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnsignedPrepareOracle {
+    pub signed: bool,
+    pub broadcast: bool,
+    pub exec_verified: bool,
+    pub preflight: &'static str,
+    pub oracle_simulate: String,
+}
+
+fn unsigned_prepare_off() -> UnsignedPrepareOracle {
+    UnsignedPrepareOracle {
+        signed: false,
+        broadcast: false,
+        exec_verified: false,
+        preflight: "off",
+        oracle_simulate: "not checked".to_string(),
+    }
+}
+
+fn unsigned_prepare_unavailable() -> UnsignedPrepareOracle {
+    UnsignedPrepareOracle {
+        signed: false,
+        broadcast: false,
+        exec_verified: false,
+        preflight: "on",
+        oracle_simulate: "oracle unavailable".to_string(),
+    }
+}
+
+fn standalone_spend_label(outcome: ToccataExecOutcome) -> String {
+    match outcome {
+        ToccataExecOutcome::Finished(out) if out.status.success() => {
+            "standalone accept. Not a signed spend.".to_string()
+        }
+        ToccataExecOutcome::Finished(_) => "standalone reject. Not a signed spend.".to_string(),
+        ToccataExecOutcome::FailedToStart(_) | ToccataExecOutcome::TimedOut => {
+            "oracle unavailable".to_string()
+        }
+    }
+}
+
+/// Label an unsigned plan. When the preflight flag is off this does not start
+/// the oracle. When the flag is on it runs `standalone` and still reports the
+/// plan as unsigned.
+pub fn unsigned_prepare_oracle_blocking(script_hex: &str) -> UnsignedPrepareOracle {
+    if !preflight_enabled() {
+        return unsigned_prepare_off();
+    }
+    let label = standalone_spend_label(run_toccata_exec("standalone", &[script_hex]));
+    UnsignedPrepareOracle {
+        signed: false,
+        broadcast: false,
+        exec_verified: false,
+        preflight: "on",
+        oracle_simulate: label,
+    }
+}
+
+/// Same label as `unsigned_prepare_oracle_blocking`, with the oracle process
+/// off the async worker. Flag off still does not start that process.
+pub async fn unsigned_prepare_oracle(script_hex: &str) -> UnsignedPrepareOracle {
+    if !preflight_enabled() {
+        return unsigned_prepare_off();
+    }
+    let owned = script_hex.to_string();
+    match tokio::task::spawn_blocking(move || unsigned_prepare_oracle_blocking(&owned)).await {
+        Ok(note) => note,
+        Err(_) => unsigned_prepare_unavailable(),
+    }
+}
+
+/// Spend-preflight verdict. `Off` means the oracle was not started.
+/// `Unavailable` means it did not return a script verdict. Neither is an accept.
+#[derive(Debug)]
+pub enum Preflight {
+    Off,
+    Accepted,
+    Rejected(String),
+    Unavailable(String),
+}
+
+fn preflight_from_outcome(outcome: ToccataExecOutcome) -> Preflight {
+    match outcome {
+        ToccataExecOutcome::Finished(out) if out.status.success() => Preflight::Accepted,
+        ToccataExecOutcome::Finished(out) => {
+            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            // A blob the oracle could not read is not a script rejection.
+            if err.starts_with("replay ") || err.starts_with("hex length") {
+                Preflight::Unavailable(err)
+            } else {
+                Preflight::Rejected(err)
+            }
+        }
+        ToccataExecOutcome::FailedToStart(err) => Preflight::Unavailable(err),
+        ToccataExecOutcome::TimedOut => Preflight::Unavailable("oracle timed out".to_string()),
+    }
+}
+
+fn replay_verdict(
+    signable: &kaspa_consensus_core::tx::SignableTransaction,
+    execute_index: usize,
+) -> Preflight {
+    let blob = match replay_blob(signable, execute_index) {
+        Ok(blob) => blob,
+        Err(err) => return Preflight::Unavailable(err),
+    };
+    let encoded = hex::encode(blob);
+    preflight_from_outcome(run_toccata_exec("replay", &[&encoded]))
+}
+
+/// Replay one signed input when the preflight is on. When it is off, return
+/// `Off` without starting the oracle.
+pub fn preflight_signed_spend(
+    signable: &kaspa_consensus_core::tx::SignableTransaction,
+    execute_index: usize,
+) -> Preflight {
+    if !preflight_enabled() {
+        return Preflight::Off;
+    }
+    replay_verdict(signable, execute_index)
+}
+
+/// Same gate as `preflight_signed_spend`, with the oracle process off the
+/// async worker. `Off` still does not start that process.
+pub async fn preflight_signed_spend_async(
+    signable: &kaspa_consensus_core::tx::SignableTransaction,
+    execute_index: usize,
+) -> Preflight {
+    if !preflight_enabled() {
+        return Preflight::Off;
+    }
+    let owned = signable.clone();
+    match tokio::task::spawn_blocking(move || replay_verdict(&owned, execute_index)).await {
+        Ok(verdict) => verdict,
+        Err(_) => Preflight::Unavailable("execution oracle unavailable".to_string()),
+    }
+}
+
+/// `None` means submit may proceed. `Off` is how the live server runs: the
+/// oracle is not started, and spends that already work still broadcast.
+pub fn spend_broadcast_block(verdict: &Preflight) -> Option<String> {
+    match verdict {
+        Preflight::Accepted => None,
+        Preflight::Off => None,
+        Preflight::Rejected(reason) => Some(format!(
+            "toccata-exec rejected this spend. It was not broadcast: {reason}"
+        )),
+        Preflight::Unavailable(reason) => Some(format!(
+            "toccata-exec did not accept this spend. It was not broadcast: {reason}"
+        )),
+    }
+}
+
+#[cfg(test)]
+pub static PREFLIGHT_ENV_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(test)]
+pub struct PreflightEnvGuard {
+    _lock: std::sync::MutexGuard<'static, ()>,
+    saved: Option<String>,
+}
+
+#[cfg(test)]
+impl Drop for PreflightEnvGuard {
+    fn drop(&mut self) {
+        match &self.saved {
+            Some(value) => std::env::set_var("COVEX_TOCCATA_PREFLIGHT", value),
+            None => std::env::remove_var("COVEX_TOCCATA_PREFLIGHT"),
+        }
+    }
+}
+
+/// Own `COVEX_TOCCATA_PREFLIGHT` for one test. The variable is cleared on
+/// entry, including a value that arrived from the shell.
+#[cfg(test)]
+pub fn preflight_env_guard() -> PreflightEnvGuard {
+    let lock = PREFLIGHT_ENV_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|err| err.into_inner());
+    let saved = std::env::var("COVEX_TOCCATA_PREFLIGHT").ok();
+    std::env::remove_var("COVEX_TOCCATA_PREFLIGHT");
+    PreflightEnvGuard { _lock: lock, saved }
+}
+
+/// Run one input of this populated transaction on toccata-exec.
+/// This path does not read the preflight flag. Builder goldens stay on it.
+#[cfg(test)]
+pub fn v2_replay(
+    signable: &kaspa_consensus_core::tx::SignableTransaction,
+    execute_index: usize,
+) -> V2Replay {
+    match replay_verdict(signable, execute_index) {
+        Preflight::Accepted => V2Replay::Accepted,
+        Preflight::Rejected(err) => V2Replay::Rejected(err),
+        Preflight::Unavailable(err) => V2Replay::Unavailable(err),
+        Preflight::Off => V2Replay::Unavailable("replay verdict returned off".to_string()),
+    }
+}
+
+/// `accept` is the spend claim. A missing oracle fails the test either way.
+#[cfg(test)]
+pub fn assert_v2(
+    signable: &kaspa_consensus_core::tx::SignableTransaction,
+    execute_index: usize,
+    accept: bool,
+    what: &str,
+) {
+    match v2_replay(signable, execute_index) {
+        V2Replay::Accepted if accept => {}
+        V2Replay::Rejected(_) if !accept => {}
+        V2Replay::Accepted => panic!("{what}: toccata-exec accepted"),
+        V2Replay::Rejected(e) => panic!("{what}: toccata-exec rejected: {e}"),
+        V2Replay::Unavailable(e) => panic!("{what}: toccata-exec unavailable: {e}"),
+    }
+}

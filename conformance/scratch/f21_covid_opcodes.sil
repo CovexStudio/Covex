@@ -1,0 +1,13 @@
+pragma silverscript ^0.1.0;
+contract F21(int marker) {
+    int tag = marker;
+    entry touch() {
+        byte[32] covid = OpInputCovenantId(this.activeInputIndex);
+        int n = OpCovInputCount(covid);
+        int m = OpCovOutputCount(covid);
+        int k = OpAuthOutputCount(this.activeInputIndex);
+        require(n >= 1);
+        require(m >= 1);
+        require(k >= 1);
+    }
+}

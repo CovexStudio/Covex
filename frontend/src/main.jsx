@@ -1,0 +1,88 @@
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+// The self-hosted brand faces, before index.css so the @font-face rules exist by the time the
+// first rule names the family (see fonts.css for the provenance and the regenerate recipe).
+import './fonts.css'
+import './index.css'
+import './styles/mobileFit.css'
+import './covex-instrument.css'
+import './styles/covex-ds.css'
+import './styles/siteCraft.css'
+import './overlapSafe.css'
+import './styles/textVisible.css'
+import './styles/restoreChrome.css' // grokbot3 covexTheme.css is retired, do not reapply (owner t51u)
+import './styles/focusRing.css' // one focus ring for every field (owner t66u)
+import './styles/buttonSystem.css'
+import './styles/welcomeNotice.css' // terms notice card (owner 2026-12-09 09:02)
+import './styles/overlapShell.css' // grokbot3 t275u: header fit, footer padding, event fade
+import './styles/designCalm.css'
+import App from './App.jsx'
+import ErrorBoundary from './components/ErrorBoundary.jsx'
+import { restoreReturnPathOnBoot } from './lib/returnPath.js';
+import { consumeWalletReturn } from './lib/walletReturn.js';
+import { consumeUrlReturn } from './wallet/hosted/hostedProvider.js';
+// owner t35u: a same-tab wallet connect comes back to the page it left with the answer in the
+// address. Read it before anything renders so the page restores as connected.
+consumeWalletReturn();
+consumeUrlReturn();
+// grokbot3 CC-13 (owner t102u): a page that opens inside the wallet window goes back to the event.
+restoreReturnPathOnBoot();
+
+
+// gb3tv: the root font size grows on 1080p and 4K screens (covex-ds.css). Publish the same factor as
+// --cx-ui-scale so the live DAG frame can keep its coverage while its blocks grow with the interface.
+function syncUiScale() {
+  try {
+    const px = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+    document.documentElement.style.setProperty('--cx-ui-scale', String(+(px / 16).toFixed(3)))
+  } catch { /* style only */ }
+}
+syncUiScale()
+let uiScaleFrame = 0
+window.addEventListener('resize', () => {
+  cancelAnimationFrame(uiScaleFrame)
+  uiScaleFrame = requestAnimationFrame(syncUiScale)
+})
+
+// ThemeProvider is mounted ONCE, inside App (App.jsx), which wraps every theme
+// consumer (ThemeToggle, DagBackground, the routed pages). Mounting it here too
+// gave two independent theme states writing the same <html> class + localStorage
+// key - a redundant second source of truth. Keep the single App-level mount.
+createRoot(document.getElementById('root')).render(
+  <StrictMode>
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
+  </StrictMode>,
+)
+
+// Register PWA service worker for offline caching. Auto-apply new deploys: when a
+// freshly-installed SW takes control (it calls skipWaiting + clients.claim), reload
+// once so visitors are never pinned to a stale cached app shell. Guarded against loops.
+//
+// PRODUCTION ONLY. On a dev origin the SW outlives the dev server it was installed
+// from and answers Vite's own requests (/@vite/client, /src/main.jsx) out of cache or
+// with the app shell, which white-screens the dev build for reasons nothing prints:
+// the registration is `.catch(() => {})`, so it gives no signal either. Nothing here
+// needs offline caching while a dev server is running.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  let swReloading = false
+  const hadController = !!navigator.serviceWorker.controller
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (swReloading) return
+    // First visit: skipWaiting + clients.claim fires controllerchange with no
+    // prior controller. Reloading here unloads the page the visitor just opened.
+    if (!hadController) return
+    swReloading = true
+    window.location.reload()
+  })
+  navigator.serviceWorker.register('/sw.js').catch(() => {})
+} else if ('serviceWorker' in navigator) {
+  // Dev: actively evict a worker a previous production build (or `vite preview`)
+  // installed on this same origin. Leaving it registered is what made the guard
+  // above necessary in the first place, and a developer has no way to guess that
+  // a stale worker is why their edits stopped appearing.
+  navigator.serviceWorker.getRegistrations?.()
+    .then((regs) => regs.forEach((r) => r.unregister()))
+    .catch(() => {})
+}

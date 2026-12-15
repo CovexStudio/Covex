@@ -1,0 +1,86 @@
+[package]
+name = "covex-backend"
+version = "1.1.0"
+edition = "2021"
+description = "Covex -- The Stateful Kaspa Covenant Indexer and SaaS Platform"
+
+[dependencies]
+tokio = { version = "1", features = ["full"] }
+axum = { version = "0.7", features = ["macros", "ws"] }
+tower-http = { version = "0.5", features = ["cors", "limit", "set-header"] }
+tower = { version = "0.4", features = ["limit", "util"] }
+kaspa-wrpc-client = "0.15.0"
+kaspa-rpc-core = "0.15.0"
+kaspa-consensus-core = "0.15.0"
+kaspa-addresses = "0.15.0"
+kaspa-hashes = "0.15.0"
+kaspa-txscript = "0.15.0"
+workflow-core = "0.18.0"
+wasm-bindgen = "=0.2.115"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+regex = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+dotenvy = "0.15"
+# ── Postgres persistence (sqlx) ──────────────────────────────────────────────
+# Replaces rusqlite + r2d2 + r2d2_sqlite (SQLite is fully retired; the one-off
+# data copier is deploy/sqlite-to-pg.sh using the sqlite3 CLI, not a Rust dep).
+# Feature choice is deliberate - keep in sync with MIGRATION-PLAN.md section 2:
+#   * runtime-tokio : we already run on tokio (above).
+#   * NO TLS feature ON PURPOSE: DATABASE_URL is loopback-only (127.0.0.1), so a
+#     TLS stack would be dead weight and one more cert surface. Do not add
+#     tls-rustls/tls-native-tls without an operator decision to move PG off-box.
+#   * postgres      : the only backend we ship.
+#   * migrate       : sqlx::migrate!("./migrations") applies 0001_schema.sql at
+#                     startup (db::open_db) and per-test in #[sqlx::test].
+#   * macros        : required by the migrate!/#[sqlx::test] macros themselves.
+#     We use the RUNTIME query API exclusively (sqlx::query / query_as); the
+#     compile-time-checked query!() macros are intentionally NEVER used, so no
+#     DATABASE_URL (and no live database) is needed at build time.
+# Off-chain Groth16 verify for ZK Market (same compressed VK/proof the KIP-16 script bakes).
+# Pinned to ark 0.6 so compressed VK/proof bytes match the live kaspad
+# OpZkPrecompile tag-0x20 verifier (ark-groth16 0.6.0). ark-std's matching
+# release on this line is 0.5.
+ark-groth16 = { version = "0.6.0", default-features = false }
+ark-bn254 = { version = "0.6.0", default-features = false, features = ["curve"] }
+ark-serialize = { version = "0.6.0", default-features = false }
+ark-ff = { version = "0.6.0", default-features = false }
+ark-snark = { version = "0.6.0", default-features = false }
+ark-relations = { version = "0.6.0", default-features = false }
+ark-std = { version = "0.5", default-features = false }
+
+sqlx = { version = "0.8", default-features = false, features = [
+    "runtime-tokio",
+    "postgres",
+    "migrate",
+    "macros",
+    "json",
+] }
+uuid = { version = "1", features = ["v4"] }
+sha2 = "0.10"
+rand = "0.8"
+blake2b_simd = "1"
+hex = "0.4"
+chrono = { version = "0.4", features = ["serde"] }
+workflow-serializer = "0.18.0"
+secp256k1 = { version = "0.29.1", features = ["recovery", "hashes"] }
+shakmaty = "0.27"
+# Outbound HTTP for the read-only KNS .kas resolver (resolve.rs). rustls (not openssl)
+# to keep the build lean; reqwest is already in the lock transitively via workflow-http,
+# so this only promotes it to a direct dependency and adds the json feature.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+
+[dev-dependencies]
+# `test-util` only. It adds tokio's PAUSED CLOCK, which lets the external cross-check's
+# retry/backoff test prove that a tick really makes MAX_ATTEMPTS attempts without spending the
+# real 14 seconds of backoff on every CI run. No new crate enters the lock file - tokio is already
+# a direct dependency above; this turns on one extra feature for test builds only, and nothing in
+# the shipping binary can reach it.
+tokio = { version = "1", features = ["test-util"] }
+
+[patch.crates-io]
+kaspa-consensus-core = { path = "vendor/kaspa-consensus-core" }
+
+[workspace]

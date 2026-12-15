@@ -1,0 +1,32 @@
+{
+  "program": "c06_relative_timelock.sil",
+  "contract": "Aging",
+  "features": [
+    "relative lock (coin age)"
+  ],
+  "compile": true,
+  "ctor": [
+    {
+      "kind": "bytes",
+      "hex": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "kind": "int",
+      "value": 36000
+    }
+  ],
+  "entries": {
+    "afterAge": [
+      {
+        "name": "s",
+        "type": "sig"
+      }
+    ],
+    "fixedAge": [
+      {
+        "name": "s",
+        "type": "sig"
+      }
+    ]
+  }
+}

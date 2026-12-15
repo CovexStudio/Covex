@@ -1,0 +1,62 @@
+{
+  "program": "c14_state_multi_field.sil",
+  "contract": "Ledger",
+  "features": [
+    "multi-field state",
+    "two transitions plus exit",
+    "value growth on deposit"
+  ],
+  "compile": true,
+  "ctor": [
+    {
+      "kind": "int",
+      "value": 0
+    },
+    {
+      "kind": "bytes",
+      "hex": "9999999999999999999999999999999999999999999999999999999999999999"
+    },
+    {
+      "kind": "bytes",
+      "hex": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "kind": "int",
+      "value": 0
+    }
+  ],
+  "entries": {
+    "deposit": [
+      {
+        "name": "s",
+        "type": "sig"
+      },
+      {
+        "name": "added",
+        "type": "int"
+      }
+    ],
+    "commit": [
+      {
+        "name": "s",
+        "type": "sig"
+      },
+      {
+        "name": "newRoot",
+        "type": "fixed_bytes"
+      }
+    ],
+    "close": [
+      {
+        "name": "s",
+        "type": "sig"
+      }
+    ]
+  },
+  "state_fields": [
+    "balance",
+    "root",
+    "controller",
+    "round"
+  ]
+}

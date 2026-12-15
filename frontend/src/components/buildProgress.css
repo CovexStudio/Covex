@@ -1,0 +1,313 @@
+/* Studio step track: Kaspa hex nodes on one mint path.
+   No panel, no scrim, no backdrop. Labels use a light text shadow. */
+
+html body .build-page .build-progress,
+html body .cl-page .build-progress,
+html.dark .instrument-page .build-page div.build-progress.build-progress,
+html.dark .instrument-page .cl-page div.build-progress.build-progress {
+  margin-top: 18px;
+  max-width: 36rem;
+  padding: 8px 2px 4px;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html body .build-page .build-progress-compact,
+html body .cl-page .build-progress-compact {
+  display: none;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin: 0 0 10px;
+  min-width: 0;
+}
+html body .build-page .build-progress-compact-name,
+html body .cl-page .build-progress-compact-name {
+  color: #49eacb;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+html body .build-page .build-progress-compact-count,
+html body .cl-page .build-progress-compact-count {
+  color: #c5cbd4;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  margin-left: auto;
+}
+
+html body .build-page .build-progress-graph,
+html body .cl-page .build-progress-graph {
+  position: relative;
+  min-width: 0;
+}
+
+/* The wire runs through the centres of the five hexes, first to last. */
+html body .build-page .build-progress-path,
+html body .cl-page .build-progress-path {
+  position: absolute;
+  z-index: 0;
+  left: 10%;
+  width: 80%;
+  height: 2px;
+  top: 2.05rem;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.12);
+  pointer-events: none;
+}
+html body .build-page .build-progress-path-fill,
+html body .cl-page .build-progress-path-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, rgba(73, 234, 203, 0.28), #49eacb);
+}
+
+html body .build-page .build-progress-track,
+html body .cl-page .build-progress-track {
+  display: flex !important;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  position: relative;
+  z-index: 1;
+  grid-template-columns: none !important;
+}
+html body .build-page .build-progress-track > li,
+html body .cl-page .build-progress-track > li {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+html body .build-page .build-progress-step,
+html body .cl-page .build-progress-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: center;
+  color: inherit;
+  gap: 0;
+}
+span.build-progress-step { cursor: default; }
+
+html body .build-page .build-progress-num,
+html body .cl-page .build-progress-num {
+  display: block;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  color: #c5cbd4 !important;
+  margin-bottom: 7px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 8px rgba(0, 0, 0, 0.7);
+}
+html body .build-page .build-progress-step.is-done .build-progress-num,
+html body .cl-page .build-progress-step.is-done .build-progress-num { color: #9edfd4 !important; }
+html body .build-page .build-progress-step.is-active .build-progress-num,
+html body .cl-page .build-progress-step.is-active .build-progress-num { color: #49eacb !important; }
+
+html body .build-page .build-progress-node-row,
+html body .cl-page .build-progress-node-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 28px;
+}
+
+html body .build-page .build-progress-node,
+html body .cl-page .build-progress-node {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 25px;
+  flex: none;
+  color: #49eacb;
+}
+html body .build-page .build-progress-hex,
+html body .cl-page .build-progress-hex {
+  width: 22px;
+  height: 25px;
+  display: block;
+  overflow: visible;
+}
+html body .build-page .build-progress-hex polygon,
+html body .cl-page .build-progress-hex polygon {
+  /* Opaque fill so the track cannot show through any hex, current or upcoming. */
+  fill: #0c1118;
+  stroke: rgba(197, 203, 212, 0.55);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+html body .build-page .build-progress-node.is-done .build-progress-hex polygon,
+html body .cl-page .build-progress-node.is-done .build-progress-hex polygon {
+  fill: #0d1f1c;
+  stroke: #49eacb;
+}
+html body .build-page .build-progress-node.is-active .build-progress-hex polygon,
+html body .cl-page .build-progress-node.is-active .build-progress-hex polygon {
+  fill: #102824;
+  stroke: #49eacb;
+  stroke-width: 1.7;
+  filter: drop-shadow(0 0 6px rgba(73, 234, 203, 0.55));
+}
+html body .build-page .build-progress-node.is-active.is-attention .build-progress-hex polygon,
+html body .cl-page .build-progress-node.is-active.is-attention .build-progress-hex polygon {
+  fill: #231c0e;
+  stroke: #f0c96a;
+  filter: drop-shadow(0 0 6px rgba(232, 175, 52, 0.45));
+}
+html body .build-page .build-progress-check,
+html body .cl-page .build-progress-check {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  color: #49eacb;
+  pointer-events: none;
+}
+
+@keyframes build-node-pulse {
+  0%, 100% { filter: drop-shadow(0 0 4px rgba(73, 234, 203, 0.4)); }
+  50% { filter: drop-shadow(0 0 10px rgba(73, 234, 203, 0.8)); }
+}
+html body .build-page .build-progress-node.is-active .build-progress-hex,
+html body .cl-page .build-progress-node.is-active .build-progress-hex {
+  animation: build-node-pulse 2.4s ease-in-out infinite;
+}
+html body .build-page .build-progress-step:hover .build-progress-hex polygon,
+html body .cl-page .build-progress-step:hover .build-progress-hex polygon {
+  stroke: #d7fff6;
+}
+
+html body .build-page .build-progress-name,
+html body .cl-page .build-progress-name {
+  display: block;
+  margin-top: 8px;
+  min-width: 0;
+  max-width: 100%;
+  color: #d5dae1 !important;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 8px rgba(0, 0, 0, 0.7);
+}
+html body .build-page .build-progress-name.is-done { color: #b7e8df !important; }
+html body .cl-page .build-progress-name.is-done { color: #b7e8df !important; }
+html body .build-page .build-progress-name.is-active,
+html body .cl-page .build-progress-name.is-active {
+  color: #49eacb !important;
+  font-weight: 650;
+}
+html body .build-page .build-progress-step.is-attention .build-progress-name.is-active { color: #f0c96a !important; }
+html body .cl-page .build-progress-step.is-attention .build-progress-name.is-active { color: #f0c96a !important; }
+html body .build-page .build-progress-step:hover .build-progress-name.is-todo { color: #e8ecf1; }
+html body .cl-page .build-progress-step:hover .build-progress-name.is-todo { color: #e8ecf1; }
+
+html body .build-page .build-progress-say,
+html body .cl-page .build-progress-say {
+  margin-top: 14px;
+  min-width: 0;
+}
+html body .build-page .build-progress-line,
+html body .cl-page .build-progress-line {
+  margin: 0;
+  color: #e8ecf1 !important;
+  font-size: 14px;
+  line-height: 1.45;
+  max-width: 40rem;
+  overflow-wrap: break-word;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 8px rgba(0, 0, 0, 0.65);
+}
+html body .build-page .build-progress-act,
+html body .cl-page .build-progress-act {
+  display: inline !important;
+  margin: 0;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  min-height: 0 !important;
+  height: auto !important;
+  width: auto !important;
+  line-height: inherit !important;
+  vertical-align: baseline;
+  color: #49eacb !important;
+  font-size: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+  text-decoration-color: rgba(73, 234, 203, 0.7);
+  box-shadow: none !important;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+html body .build-page .build-progress-act:hover,
+html body .cl-page .build-progress-act:hover,
+html body .build-page .build-progress-act:focus-visible,
+html body .cl-page .build-progress-act:focus-visible {
+  color: #b8fff2 !important;
+  text-decoration-color: #49eacb;
+  box-shadow: none !important;
+}
+html body .build-page .build-progress-bar { display: none !important; }
+html body .cl-page .build-progress-bar { display: none !important; }
+
+@media (max-width: 639px) {
+  html body .build-page .build-progress-compact,
+  html body .cl-page .build-progress-compact { display: none !important; }
+  html body .build-page .build-progress-num,
+  html body .cl-page .build-progress-num { display: none; }
+  html body .build-page .build-progress-name,
+  html body .cl-page .build-progress-name {
+    display: block;
+    margin-top: 6px;
+    font-size: 11px;
+    line-height: 1.2;
+    font-weight: 500;
+    max-width: 100%;
+    overflow-wrap: break-word;
+    word-break: normal;
+    text-align: center;
+  }
+  html body .build-page .build-progress-name.is-active,
+  html body .cl-page .build-progress-name.is-active { font-weight: 650; }
+  html body .build-page .build-progress-path { top: 13px; }
+  html body .cl-page .build-progress-path { top: 13px; }
+  html body .build-page .build-progress-graph { padding: 0 2px; }
+  html body .cl-page .build-progress-graph { padding: 0 2px; }
+  html body .build-page .build-progress-step,
+  html body .cl-page .build-progress-step { padding: 0 1px; min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html body .build-page .build-progress-node.is-active .build-progress-hex { animation: none; }
+  html body .cl-page .build-progress-node.is-active .build-progress-hex { animation: none; }
+  html body .build-page .build-progress-line { animation: none; }
+  html body .cl-page .build-progress-line { animation: none; }
+}

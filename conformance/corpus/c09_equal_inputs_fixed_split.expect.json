@@ -1,0 +1,64 @@
+{
+  "program": "c09_equal_inputs_fixed_split.sil",
+  "contract": "EqualShares",
+  "features": [
+    "N inputs of equal value",
+    "fixed output split",
+    "output script binding",
+    "loop over inputs"
+  ],
+  "compile": true,
+  "ctor": [
+    {
+      "kind": "int",
+      "value": 100000000
+    },
+    {
+      "kind": "int",
+      "value": 2
+    },
+    {
+      "kind": "int",
+      "value": 1000000
+    },
+    {
+      "kind": "bytes",
+      "hex": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "kind": "bytes",
+      "hex": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    {
+      "kind": "bytes",
+      "hex": "3333333333333333333333333333333333333333333333333333333333333333"
+    },
+    {
+      "kind": "bytes",
+      "hex": "4444444444444444444444444444444444444444444444444444444444444444"
+    }
+  ],
+  "entries": {
+    "settleFirst": [
+      {
+        "name": "s",
+        "type": "sig"
+      },
+      {
+        "name": "reveal",
+        "type": "bytes"
+      }
+    ],
+    "settleSecond": [
+      {
+        "name": "s",
+        "type": "sig"
+      },
+      {
+        "name": "reveal",
+        "type": "bytes"
+      }
+    ]
+  },
+  "multi_input": "B5"
+}

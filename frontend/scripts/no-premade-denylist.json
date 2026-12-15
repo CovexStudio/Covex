@@ -1,0 +1,80 @@
+{
+  "rule": "Owner rule t55u: Covex's own pre-made pages, events, markets or rooms never return; only user-published covenants appear.",
+  "routes": [
+    "markets",
+    "pools",
+    "raffle",
+    "raffle-king",
+    "vault",
+    "switch",
+    "sealed",
+    "gift",
+    "agree",
+    "predict",
+    "zk-market",
+    "chess",
+    "tictactoe",
+    "kaspa-chess-event",
+    "checkers"
+  ],
+  "components": [
+    "Predict",
+    "PredictRoom",
+    "Pools",
+    "Markets",
+    "MarketPage",
+    "Vault",
+    "Sealed",
+    "Gift",
+    "Agree",
+    "Switch",
+    "SwitchHall",
+    "Chess",
+    "ChessHall",
+    "TicTacToe",
+    "Checkers",
+    "Raffle",
+    "RaffleHall",
+    "LuckyHall",
+    "ZkMarket",
+    "ZkMarketJob",
+    "KaspaChessEvent",
+    "HeldLock",
+    "LockRoom"
+  ],
+  "names": [
+    "Kaspa ATH 2026",
+    "Bitcoin 78k at FOMC",
+    "Bitcoin $78,000 after FOMC",
+    "Ethereum $2,600",
+    "Kaspa 4 cents",
+    "Kaspa Chess",
+    "Kaspa Checkers",
+    "Lucky Kaspian",
+    "Raffle King",
+    "Deadman's Switch",
+    "The Night Reveal",
+    "The Public Lock",
+    "Two Paths",
+    "Courier Seal",
+    "The Year Gate",
+    "Tic-Tac-Toe",
+    "Chess Hall",
+    "Raffle Hall",
+    "Lucky Hall",
+    "Switch Hall",
+    "Market Hall",
+    "Open a prediction"
+  ],
+  "houseCreators": [
+    "kaspa:qzndvzfdmma2q9zce0fszuencaqpjlds5h09xngrhkj0qav92rtzswaygcmk4",
+    "kaspa:qzy92k0zrazjjlahckaqlkt00xavrlr6kmms4fxtwm95adrsphmjv2wd2eszv",
+    "kaspa:qqqjgag2snma4p3fmyw4j009map06e2m2ykzrhyelvfrzxcrvv3s7fl5x9ewh"
+  ],
+  "entryApiDeny": [
+    "/chess-tables"
+  ],
+  "shippedMarkers": [
+    "data-house-record"
+  ]
+}

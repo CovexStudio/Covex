@@ -1,0 +1,344 @@
+/* Covenant site identities (grokbot3, owner t54u). One look per kind on top of covenantSite.css.
+   Fonts are self hosted in /fonts/sites (SIL OFL 1.1, see OFL-NOTICE.txt there). */
+@font-face { font-family: 'CS Bungee'; src: url('/fonts/sites/bungee.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'CS Rubik'; src: url('/fonts/sites/rubik.woff2') format('woff2'); font-weight: 400 800; font-display: swap; }
+@font-face { font-family: 'CS Playfair'; src: url('/fonts/sites/playfair.woff2') format('woff2'); font-weight: 500 800; font-display: swap; }
+@font-face { font-family: 'CS Caveat'; src: url('/fonts/sites/caveat.woff2') format('woff2'); font-weight: 500 700; font-display: swap; }
+@font-face { font-family: 'CS Patrick'; src: url('/fonts/sites/patrick-hand.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'CS Plex Mono'; src: url('/fonts/sites/plex-mono-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'CS Plex Mono'; src: url('/fonts/sites/plex-mono-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'CS Grotesk'; src: url('/fonts/sites/space-grotesk.woff2') format('woff2'); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: 'CS Cinzel'; src: url('/fonts/sites/cinzel.woff2') format('woff2'); font-weight: 500 800; font-display: swap; }
+@font-face { font-family: 'CS Chakra'; src: url('/fonts/sites/chakra-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'CS Chakra'; src: url('/fonts/sites/chakra-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+
+.cs-site { --cs-display: inherit; --cs-ink-on-accent: #05050A; --cs-radius: 20px; }
+.cs-site .cs-title { font-family: var(--cs-display); }
+.cs-site .cs-btn-solid, .cs-site .cs-tab-on { color: var(--cs-ink-on-accent); }
+.cs-site .cs-panel { border-radius: var(--cs-radius); }
+
+/* ===================== Higher or lower: pro trading terminal (green and red) ===================== */
+.cs-site.cs-site.cs-site[data-theme='price_event'] {
+  --cs-bg: #030806; --cs-surface: #06100C; --cs-surface-2: #081510; --cs-line: rgba(0,227,140,0.12); --cs-line-2: rgba(0,227,140,0.24);
+  --cs-muted: #7FA596; --cs-rose: #FF4D5E; --cs-mono: 'CS Plex Mono', 'JetBrains Mono', monospace; --cs-display: 'CS Plex Mono', monospace; --cs-radius: 6px;
+  font-family: 'CS Plex Mono', 'JetBrains Mono', monospace;
+}
+.cs-site.cs-site.cs-site[data-theme='price_event'] .cs-hero-bg { background: radial-gradient(90% 60% at 75% 20%, rgba(0,227,140,0.14), transparent 60%), #030806; }
+.cs-site.cs-site.cs-site[data-theme='price_event'] .cs-hero-grid { background-image: linear-gradient(rgba(0,227,140,0.10) 1px, transparent 1px), linear-gradient(90deg, rgba(0,227,140,0.10) 1px, transparent 1px); transform: none; inset: 0; background-size: 40px 40px; mask-image: linear-gradient(to bottom, #000 30%, transparent 85%); -webkit-mask-image: linear-gradient(to bottom, #000 30%, transparent 85%); animation: none; }
+.cs-site.cs-site.cs-site[data-theme='price_event'] .cs-orb { display: none; }
+.cs-site.cs-site.cs-site[data-theme='price_event'] .cs-hero::after { content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0 1px, transparent 1px 3px); }
+.cs-site.cs-site.cs-site[data-theme='price_event'] .cs-hero-shade { background: linear-gradient(180deg, rgba(3,8,6,0.1), rgba(3,8,6,0.4) 45%, rgba(3,8,6,0.95) 85%, #030806); }
+.cs-site.cs-site.cs-site[data-theme='price_event'] .cs-title { font-weight: 600; letter-spacing: -0.04em; text-transform: uppercase; font-size: clamp(26px, 8.2vw, 84px); background: none; color: #E9FFF5; text-shadow: 0 0 28px rgba(0,227,140,0.35); }
+.cs-site.cs-site.cs-site[data-theme='price_event'] .cs-title::after { content: '_'; color: var(--cs-accent); animation: cs-blink 1s steps(1) infinite; }
+@keyframes cs-blink { 50% { opacity: 0; } }
+.cs-site.cs-site.cs-site[data-theme='price_event'] .cs-chip, .cs-site.cs-site.cs-site[data-theme='price_event'] .cs-btn, .cs-site.cs-site.cs-site[data-theme='price_event'] .cs-tab, .cs-site.cs-site.cs-site[data-theme='price_event'] .cs-stats, .cs-site.cs-site.cs-site[data-theme='price_event'] .cs-deadline { border-radius: 4px; }
+.cs-site.cs-site.cs-site[data-theme='price_event'] .cs-tab { text-transform: uppercase; letter-spacing: 0.08em; font-size: 12.5px; }
+.cs-site.cs-site.cs-site[data-theme='price_event'] .cs-panel { background: #06100C; box-shadow: inset 0 1px 0 rgba(0,227,140,0.08); }
+.cs-site.cs-site.cs-site[data-theme='price_event'] .cs-sides-l { background: #FF4D5E; }
+.cs-site.cs-site.cs-site[data-theme='price_event'] .cs-art-thresh { stroke: #FF4D5E; stroke-opacity: 0.8; }
+
+/* ===================== Price ranges: amber desk terminal with candles ===================== */
+.cs-site.cs-site.cs-site[data-theme='pool_event'] {
+  --cs-bg: #0B0703; --cs-surface: #120C05; --cs-surface-2: #171007; --cs-line: rgba(255,176,32,0.12); --cs-line-2: rgba(255,176,32,0.26);
+  --cs-muted: #B39A74; --cs-rose: #3FD0FF; --cs-mono: 'CS Plex Mono', monospace; --cs-display: 'CS Grotesk', sans-serif; --cs-radius: 10px;
+  font-family: 'CS Grotesk', system-ui, sans-serif;
+}
+.cs-site.cs-site.cs-site[data-theme='pool_event'] .cs-hero-bg { background: radial-gradient(80% 70% at 85% 0%, rgba(255,176,32,0.18), transparent 60%), radial-gradient(60% 50% at 0% 100%, rgba(63,208,255,0.10), transparent 60%), #0B0703; }
+.cs-site.cs-site.cs-site[data-theme='pool_event'] .cs-orb, .cs-site.cs-site.cs-site[data-theme='pool_event'] .cs-hero-grid { display: none; }
+.cs-site.cs-site.cs-site[data-theme='pool_event'] .cs-hero-shade { background: linear-gradient(180deg, rgba(11,7,3,0.05), rgba(11,7,3,0.45) 45%, rgba(11,7,3,0.96) 85%, #0B0703); }
+.cs-site.cs-site.cs-site[data-theme='pool_event'] .cs-title { font-weight: 700; letter-spacing: -0.045em; background: linear-gradient(90deg, #FFE2A8, #FFB020 55%, #FF7A1A); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.cs-site.cs-site.cs-site[data-theme='pool_event'] .cs-art-up line, .cs-site.cs-site.cs-site[data-theme='pool_event'] .cs-art-up rect { stroke: #3FD0FF; fill: #3FD0FF; fill-opacity: 0.85; }
+.cs-site.cs-site.cs-site[data-theme='pool_event'] .cs-art-down line, .cs-site.cs-site.cs-site[data-theme='pool_event'] .cs-art-down rect { stroke: #FFB020; fill: #FFB020; fill-opacity: 0.85; }
+.cs-site.cs-site.cs-site[data-theme='pool_event'] .cs-art-thresh { stroke: rgba(255,226,168,0.45); }
+.cs-site.cs-site.cs-site[data-theme='pool_event'] .cs-panel { background: linear-gradient(180deg, #171007, #100A04); border-color: rgba(255,176,32,0.16); }
+.cs-site.cs-site.cs-site[data-theme='pool_event'] .cs-tab-on { background: linear-gradient(180deg, #FFC24D, #FF9A1A); }
+.cs-site.cs-site.cs-site[data-theme='pool_event'] .cs-pool-fill { background: linear-gradient(90deg, #FF9A1A, #FFD27A); }
+
+/* ===================== Nearest cent: coin minting, engraved gold ===================== */
+.cs-site.cs-site.cs-site[data-theme='guess_cent'] {
+  --cs-bg: #0E0B07; --cs-surface: #15110B; --cs-surface-2: #1C170E; --cs-line: rgba(232,195,106,0.14); --cs-line-2: rgba(232,195,106,0.3);
+  --cs-text: #F7F0E1; --cs-muted: #B8A98A; --cs-gold: #E8C36A; --cs-display: 'CS Cinzel', Georgia, serif; --cs-radius: 22px; --cs-ink-on-accent: #1A1305;
+}
+.cs-site.cs-site.cs-site[data-theme='guess_cent'] .cs-hero-bg { background: radial-gradient(70% 70% at 50% 40%, rgba(232,195,106,0.16), transparent 65%), repeating-radial-gradient(circle at 50% 45%, rgba(232,195,106,0.05) 0 1px, transparent 1px 14px), #0E0B07; }
+.cs-site.cs-site.cs-site[data-theme='guess_cent'] .cs-orb, .cs-site.cs-site.cs-site[data-theme='guess_cent'] .cs-hero-grid { display: none; }
+.cs-site.cs-site.cs-site[data-theme='guess_cent'] .cs-hero-shade { background: linear-gradient(180deg, rgba(14,11,7,0) 0%, rgba(14,11,7,0.35) 45%, rgba(14,11,7,0.95) 82%, #0E0B07); }
+.cs-site.cs-site.cs-site[data-theme='guess_cent'] .cs-title { font-weight: 700; letter-spacing: 0.02em; background: linear-gradient(180deg, #FFF4CC 10%, #E8C36A 50%, #9C7424 95%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 2px 0 rgba(0,0,0,0.5)); }
+.cs-site.cs-site.cs-site[data-theme='guess_cent'] .cs-kicker, .cs-site.cs-site.cs-site[data-theme='guess_cent'] .cs-label { font-family: 'CS Cinzel', Georgia, serif; letter-spacing: 0.24em; }
+.cs-site.cs-site.cs-site[data-theme='guess_cent'] .cs-panel { background: linear-gradient(180deg, #1C170E, #13100A); border-color: rgba(232,195,106,0.22); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.4), inset 0 0 0 4px rgba(232,195,106,0.05); }
+.cs-site.cs-site.cs-site[data-theme='guess_cent'] .cs-btn-solid, .cs-site.cs-site.cs-site[data-theme='guess_cent'] .cs-tab-on { background: linear-gradient(180deg, #FFE7A3, #E8C36A 45%, #B88A2E); box-shadow: inset 0 1px 0 rgba(255,255,255,0.6), 0 8px 24px -10px #E8C36A; }
+.cs-art-coin-edge { fill: #3D2C0C; stroke: #9C7424; stroke-width: 2; }
+.cs-art-coin-rim line { stroke: #C79A3E; stroke-width: 3; }
+.cs-art-coin-rim { animation: cs-spin 60s linear infinite; }
+.cs-art-coin-ring { fill: none; stroke: rgba(94,68,19,0.55); stroke-width: 1.5; }
+.cs-art-guilloche ellipse { fill: none; stroke: rgba(94,68,19,0.35); stroke-width: 1; }
+.cs-art-guilloche { animation: cs-spin 90s linear infinite reverse; }
+.cs-art-mint { font-family: 'CS Cinzel', Georgia, serif; font-size: 128px; font-weight: 800; fill: #5E4413; stroke: rgba(255,244,204,0.55); stroke-width: 1.5; paint-order: stroke; }
+.cs-art-reel-coin { animation: cs-reel-coin 7s cubic-bezier(.6,0,.2,1) infinite; }
+@keyframes cs-reel-coin { 0% { transform: translateY(0); } 70%,100% { transform: translateY(-980px); } }
+.cs-art-coin-glint { animation: cs-glint 5s ease-in-out infinite; }
+@keyframes cs-glint { 0%, 55% { transform: translateX(0) skewX(-18deg); } 85%, 100% { transform: translateX(900px) skewX(-18deg); } }
+@keyframes cs-spin { to { transform: rotate(360deg); } }
+
+/* ===================== Tic tac toe: hand drawn notebook (light paper) ===================== */
+.cs-site.cs-site.cs-site[data-theme='tic_match'] {
+  --cs-bg: #0D1017; --cs-surface: #151A26; --cs-surface-2: #151A26; --cs-line: rgba(47,91,234,0.16); --cs-line-2: rgba(232,235,244,0.22);
+  --cs-text: #E8EBF4; --cs-muted: #A0A6BA; --cs-gold: #E5484D; --cs-rose: #E5484D; --cs-display: 'CS Caveat', 'Comic Sans MS', cursive; --cs-radius: 14px; --cs-ink-on-accent: #FFFFFF;
+  font-family: 'CS Patrick', 'Comic Sans MS', system-ui, sans-serif; font-size: 17px; color-scheme: dark;
+  background: repeating-linear-gradient(180deg, transparent 0 31px, rgba(47,91,234,0.13) 31px 32px), linear-gradient(90deg, transparent 0 46px, rgba(229,72,77,0.35) 46px 48px, transparent 48px), #0D1017;
+}
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-hero { border-bottom: 2px dashed rgba(232,235,244,0.2); }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-hero-bg { background: transparent; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-orb, .cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-hero-grid { display: none; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-hero-shade { background: linear-gradient(180deg, rgba(13,16,23,0) 0%, rgba(13,16,23,0.2) 40%, rgba(13,16,23,0.92) 80%, rgba(13,16,23,0.98)); }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-title { font-weight: 700; letter-spacing: 0; line-height: 0.95; font-size: clamp(36px, 11vw, 140px); max-width: 100%; background: none; color: #E8EBF4; transform: rotate(-1.2deg); transform-origin: left; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-title span, .cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-title em { color: var(--cs-accent); }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-lede { color: #C3C8D8; font-size: 19px; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-kicker, .cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-label { font-family: 'CS Patrick', cursive; letter-spacing: 0.06em; text-transform: none; font-size: 15px; color: #E5484D; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-crumbs, .cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-crumbs a { color: #A0A6BA; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-chip { background: #151A26; border: 2px solid #E8EBF4; color: #E8EBF4; border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px; backdrop-filter: none; box-shadow: 2px 3px 0 rgba(0,0,0,0.15); }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-chip strong { color: #E8EBF4; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-btn { border: 2px solid #E8EBF4; border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px; box-shadow: 3px 4px 0 rgba(232,235,244,0.35); font-family: 'CS Patrick', cursive; font-size: 18px; font-weight: 400; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-btn:active { transform: translate(2px, 3px); box-shadow: 1px 1px 0 rgba(232,235,244,0.35); }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-btn-ghost, .cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-btn-glass { background: #151A26; color: #E8EBF4; backdrop-filter: none; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-tabs { background: rgba(13,16,23,0.94); border-bottom: 2px dashed rgba(232,235,244,0.2); }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-tab { color: #A0A6BA; font-family: 'CS Patrick', cursive; font-size: 17px; font-weight: 400; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-tab-on { background: transparent; color: #E8EBF4; box-shadow: inset 0 -6px 0 rgba(255,214,10,0.65); border-radius: 4px; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-panel { background: #151A26; border: 2px solid #E8EBF4; border-radius: 6px 18px 8px 22px / 20px 8px 22px 6px; box-shadow: 5px 6px 0 rgba(0,0,0,0.12); }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-panel-lede, .cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-fine, .cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-empty { color: #C3C8D8; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-stats { background: rgba(232,235,244,0.18); border-color: rgba(232,235,244,0.25); }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-stats > div { background: #151A26; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-stats dd { color: #E8EBF4; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-deadline { background: rgba(255,214,10,0.18); border: 2px dashed rgba(232,235,244,0.35); }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-wallet { background: #151A26; color: #E8EBF4; border: 2px solid #E8EBF4; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-badge-waiting, .cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-badge { background: rgba(255,214,10,0.35); color: #E8EBF4; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-tic-cell { background: transparent; border: 0; border-radius: 0; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-tic { gap: 0; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-tic-cell:nth-child(3n+1), .cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-tic-cell:nth-child(3n+2) { border-right: 4px solid #E8EBF4; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-tic-cell:nth-child(-n+6) { border-bottom: 4px solid #E8EBF4; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-mark { stroke-width: 7; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-mark-x { stroke: #6E8DFF; } .cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-mark-o { stroke: #E5484D; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-art-grid { stroke: #E8EBF4; stroke-opacity: 0.85; stroke-width: 8; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-art-x { stroke: #6E8DFF; } .cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-art-o { stroke: #E5484D; } .cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-art-win { stroke: #FFD60A; stroke-width: 18; stroke-opacity: 0.7; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-term, .cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-code, .cs-site.cs-site.cs-site[data-theme='tic_match'] pre { color-scheme: dark; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-offer { background: rgba(47,91,234,0.06); border: 2px solid #2F5BEA; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-offer-amt b { color: #E8EBF4; font-family: 'CS Caveat', cursive; font-size: 36px; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-alert { background: rgba(229,72,77,0.08); color: #FFC2C4; border: 2px solid #E5484D; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-alert b { color: #E8EBF4; }
+/* live tic board from the shared panel */
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cg-play, .cs-site.cs-site.cs-site[data-theme='tic_match'] .cg-fine, .cs-site.cs-site.cs-site[data-theme='tic_match'] .cg-note-title { color: #E8EBF4; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cg-board { gap: 0; background: transparent; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cg-cell { background: transparent; border: 0; border-radius: 0; color: #E8EBF4; font-family: 'CS Caveat', cursive; font-size: 54px; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cg-cell:nth-child(3n+1), .cs-site.cs-site.cs-site[data-theme='tic_match'] .cg-cell:nth-child(3n+2) { border-right: 4px solid #E8EBF4; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cg-cell:nth-child(-n+6) { border-bottom: 4px solid #E8EBF4; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cg-btn { border: 2px solid #E8EBF4; color: #E8EBF4; background: #151A26; border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px; box-shadow: 3px 4px 0 rgba(232,235,244,0.35); }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cg-btn-solid { background: #2F5BEA; color: #fff !important; }
+
+/* ===================== Connect 4: bright arcade, chunky 3D discs ===================== */
+.cs-site.cs-site.cs-site[data-theme='connect4'] {
+  --cs-bg: #120A3A; --cs-surface: #1B1158; --cs-surface-2: #22166B; --cs-line: rgba(255,255,255,0.12); --cs-line-2: rgba(255,255,255,0.22);
+  --cs-muted: #B9B3EA; --cs-rose: #FF3B5C; --cs-gold: #FFD23F; --cs-display: 'CS Bungee', 'CS Rubik', Impact, sans-serif; --cs-radius: 24px; --cs-ink-on-accent: #1A0F4F;
+  font-family: 'CS Rubik', system-ui, sans-serif;
+}
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-hero-bg { background: radial-gradient(60% 60% at 80% 10%, rgba(255,59,92,0.35), transparent 60%), radial-gradient(60% 60% at 10% 90%, rgba(45,91,255,0.45), transparent 60%), conic-gradient(from 180deg at 50% 120%, #120A3A, #2A1580, #120A3A); }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-orb-1 { background: #FFD23F; opacity: 0.25; }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-orb-2 { background: #FF3B5C; opacity: 0.3; }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-hero-grid { background-image: radial-gradient(circle, rgba(255,255,255,0.22) 2px, transparent 2.5px); background-size: 28px 28px; }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-hero-shade { background: linear-gradient(180deg, rgba(18,10,58,0) 0%, rgba(18,10,58,0.35) 45%, rgba(18,10,58,0.95) 84%, #120A3A); }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-title { font-weight: 400; letter-spacing: 0.01em; line-height: 0.92; background: none; color: #FFD23F; text-shadow: 0 4px 0 #E8A200, 0 8px 0 #B86B00, 0 14px 24px rgba(0,0,0,0.5); }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-kicker, .cs-site.cs-site.cs-site[data-theme='connect4'] .cs-label { color: #FFD23F; }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-btn { border-radius: 999px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-btn-solid { background: #FFD23F; box-shadow: 0 5px 0 #C99100, 0 12px 24px -8px rgba(255,210,63,0.6); }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-btn-solid:active { transform: translateY(4px); box-shadow: 0 1px 0 #C99100; }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-tab { border-radius: 999px; font-weight: 700; }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-tab-on { background: #FFD23F; box-shadow: 0 3px 0 #C99100; }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-tabs { background: rgba(18,10,58,0.88); }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-panel { background: linear-gradient(180deg, #24187A, #1A105A); border: 2px solid rgba(255,255,255,0.12); box-shadow: 0 8px 0 rgba(0,0,0,0.25); }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-c4, .cs-site.cs-site.cs-site[data-theme='connect4'] .cgp-c4 { background: linear-gradient(180deg, #3D6BFF, #2346D8); border: 0; border-radius: 22px; padding: 12px; box-shadow: inset 0 3px 0 rgba(255,255,255,0.35), inset 0 -6px 0 rgba(0,0,0,0.3), 0 10px 0 #1631A8, 0 22px 40px -10px rgba(0,0,0,0.6); }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-c4-cell, .cs-site.cs-site.cs-site[data-theme='connect4'] .cgp-c4-cell { background: #0E0838; box-shadow: inset 0 5px 8px rgba(0,0,0,0.75), 0 1px 0 rgba(255,255,255,0.25); }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-p1, .cs-site.cs-site.cs-site[data-theme='connect4'] .cgp-p1 { background: radial-gradient(circle at 35% 30%, #FFF6C4 0, #FFD23F 28%, #E39B00 80%, #A96A00 100%); box-shadow: inset 0 -5px 0 rgba(0,0,0,0.22), inset 0 3px 0 rgba(255,255,255,0.4), 0 3px 6px rgba(0,0,0,0.5); }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-p2, .cs-site.cs-site.cs-site[data-theme='connect4'] .cgp-p2 { background: radial-gradient(circle at 35% 30%, #FFC4CE 0, #FF3B5C 28%, #C8143A 80%, #8A0B26 100%); box-shadow: inset 0 -5px 0 rgba(0,0,0,0.22), inset 0 3px 0 rgba(255,255,255,0.35), 0 3px 6px rgba(0,0,0,0.5); }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-c4 .cs-disc { animation: cs-c4-drop 620ms cubic-bezier(.33,0,.66,0) both, cs-c4-bounce 420ms 620ms cubic-bezier(.3,1.6,.6,1) both; }
+@keyframes cs-c4-drop { from { transform: translateY(-640%); } to { transform: translateY(0); } }
+@keyframes cs-c4-bounce { 0% { transform: translateY(0); } 40% { transform: translateY(-14%); } 100% { transform: translateY(0); } }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-art-c4frame { fill: #2F5BFF; stroke: #8EA8FF; stroke-width: 3; filter: drop-shadow(0 14px 0 #1631A8); }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-art-disc-1 { fill: #FFD23F; stroke: #C99100; stroke-width: 5; }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-art-disc-2 { fill: #FF3B5C; stroke: #A50E30; stroke-width: 5; }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-offer { border: 2px solid #FFD23F; background: linear-gradient(135deg, rgba(255,210,63,0.16), transparent 70%); border-radius: 22px; }
+
+/* ===================== Checkers: tournament wooden board ===================== */
+.cs-site.cs-site.cs-site[data-theme='checkers'] {
+  --cs-bg: #140C07; --cs-surface: #1E130B; --cs-surface-2: #26180E; --cs-line: rgba(217,165,91,0.16); --cs-line-2: rgba(217,165,91,0.3);
+  --cs-text: #F6EBDD; --cs-muted: #BFA88C; --cs-rose: #B3262E; --cs-gold: #D9A55B; --cs-display: 'CS Playfair', Georgia, serif; --cs-radius: 12px; --cs-ink-on-accent: #24150A;
+}
+.cs-site.cs-site.cs-site[data-theme='checkers'] .cs-hero-bg { background:
+  radial-gradient(80% 60% at 50% 20%, rgba(217,165,91,0.18), transparent 65%),
+  repeating-linear-gradient(92deg, rgba(0,0,0,0.0) 0 22px, rgba(0,0,0,0.14) 22px 24px, rgba(255,255,255,0.02) 24px 40px),
+  linear-gradient(180deg, #3A2312, #1A0F08 70%); }
+.cs-site.cs-site.cs-site[data-theme='checkers'] .cs-orb, .cs-site.cs-site.cs-site[data-theme='checkers'] .cs-hero-grid { display: none; }
+.cs-site.cs-site.cs-site[data-theme='checkers'] .cs-hero-shade { background: linear-gradient(180deg, rgba(20,12,7,0) 0%, rgba(20,12,7,0.4) 45%, rgba(20,12,7,0.95) 84%, #140C07); }
+.cs-site.cs-site.cs-site[data-theme='checkers'] .cs-title { font-weight: 800; font-style: italic; letter-spacing: -0.02em; background: linear-gradient(180deg, #FFF1D6, #D9A55B 70%, #9E6B2B); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.cs-site.cs-site.cs-site[data-theme='checkers'] .cs-kicker, .cs-site.cs-site.cs-site[data-theme='checkers'] .cs-label { font-family: 'CS Playfair', Georgia, serif; font-style: italic; letter-spacing: 0.12em; text-transform: none; font-size: 14px; }
+.cs-site.cs-site.cs-site[data-theme='checkers'] .cs-lede { font-family: 'CS Playfair', Georgia, serif; color: #E8D8C2; }
+.cs-site.cs-site.cs-site[data-theme='checkers'] .cs-btn-solid, .cs-site.cs-site.cs-site[data-theme='checkers'] .cs-tab-on { background: linear-gradient(180deg, #F1C989, #D9A55B 55%, #A9762F); box-shadow: inset 0 1px 0 rgba(255,255,255,0.5), 0 6px 18px -8px #D9A55B; }
+.cs-site.cs-site.cs-site[data-theme='checkers'] .cs-panel { background: linear-gradient(180deg, #26180E, #1C120A); border: 1px solid rgba(217,165,91,0.28); box-shadow: inset 0 0 0 4px rgba(0,0,0,0.25), inset 0 0 0 5px rgba(217,165,91,0.12); }
+.cs-site.cs-site.cs-site[data-theme='checkers'] .cs-ck, .cs-site.cs-site.cs-site[data-theme='checkers'] .cgp-ck {
+  border: 12px solid transparent; border-radius: 10px;
+  background: linear-gradient(#000,#000) padding-box, linear-gradient(135deg, #6B3E1F, #A86A38 30%, #5A3219 60%, #8C5329) border-box;
+  box-shadow: 0 0 0 1px rgba(0,0,0,0.6), 0 18px 40px -10px rgba(0,0,0,0.8), inset 0 0 0 1px rgba(255,255,255,0.08);
+}
+.cs-site.cs-site.cs-site[data-theme='checkers'] .cs-ck-sq, .cs-site.cs-site.cs-site[data-theme='checkers'] .cgp-sq { background: repeating-linear-gradient(100deg, #E7C795 0 6px, #DDB984 6px 9px, #E9CC9E 9px 15px); }
+.cs-site.cs-site.cs-site[data-theme='checkers'] .cs-ck-dark, .cs-site.cs-site.cs-site[data-theme='checkers'] .cgp-sq.cgp-dark { background: repeating-linear-gradient(80deg, #6B3B1C 0 5px, #5E3216 5px 8px, #73411F 8px 14px); }
+.cs-site.cs-site.cs-site[data-theme='checkers'] .cs-ck-pick:hover { background: repeating-linear-gradient(80deg, #85502A 0 5px, #77461F 5px 8px, #8C5730 8px 14px); }
+.cs-site.cs-site.cs-site[data-theme='checkers'] .cs-piece-1, .cs-site.cs-site.cs-site[data-theme='checkers'] .cgp-p1 { background: radial-gradient(circle at 50% 45%, #FFF8EA 0 30%, #EADCC4 31% 46%, #FBF3E2 47% 62%, #D8C6A6 63%); box-shadow: 0 4px 0 #A8977A, 0 8px 14px rgba(0,0,0,0.55); }
+.cs-site.cs-site.cs-site[data-theme='checkers'] .cs-piece-2, .cs-site.cs-site.cs-site[data-theme='checkers'] .cgp-p2 { background: radial-gradient(circle at 50% 45%, #C2333B 0 30%, #8E1C23 31% 46%, #B3262E 47% 62%, #6E1419 63%); box-shadow: 0 4px 0 #4A0C10, 0 8px 14px rgba(0,0,0,0.55); }
+.cs-site.cs-site.cs-site[data-theme='checkers'] .cs-king, .cs-site.cs-site.cs-site[data-theme='checkers'] .cgp-king { box-shadow: 0 4px 0 rgba(0,0,0,0.45), 0 0 0 3px #D9A55B, 0 8px 16px rgba(0,0,0,0.6); }
+.cs-site.cs-site.cs-site[data-theme='checkers'] .cs-ck-target::after { background: #F1C989; }
+.cs-site.cs-site.cs-site[data-theme='checkers'] .cs-art-sq-d { fill: #6B3B1C; } .cs-site.cs-site.cs-site[data-theme='checkers'] .cs-art-sq-l { fill: #E7C795; fill-opacity: 0.9; }
+.cs-site.cs-site.cs-site[data-theme='checkers'] .cs-art-pc-1 { fill: #FBF3E2; } .cs-site.cs-site.cs-site[data-theme='checkers'] .cs-art-pc-2 { fill: #B3262E; filter: none; }
+.cs-site.cs-site.cs-site[data-theme='checkers'] .cs-art-ck { filter: drop-shadow(0 24px 30px rgba(0,0,0,0.6)); }
+
+/* ===================== Dead man's switch: stark security vault ===================== */
+.cs-site.cs-site.cs-site[data-theme='dead_switch'] {
+  --cs-bg: #060606; --cs-surface: #0C0C0C; --cs-surface-2: #111111; --cs-line: rgba(255,255,255,0.09); --cs-line-2: rgba(255,255,255,0.18);
+  --cs-text: #F2F2F2; --cs-muted: #9A9A9A; --cs-display: 'CS Chakra', 'Arial Narrow', sans-serif; --cs-mono: 'CS Chakra', 'JetBrains Mono', monospace; --cs-radius: 2px; --cs-ink-on-accent: #FFFFFF;
+  font-family: 'CS Chakra', system-ui, sans-serif;
+}
+.cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-hero-bg { background: radial-gradient(50% 55% at 50% 45%, rgba(255,59,48,0.16), transparent 70%), repeating-linear-gradient(90deg, rgba(255,255,255,0.025) 0 1px, transparent 1px 6px), #060606; }
+.cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-orb, .cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-hero-grid { display: none; }
+.cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-hero { border-bottom: 0; }
+.cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-hero::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 10px; background: repeating-linear-gradient(-45deg, #FF3B30 0 14px, #111 14px 28px); opacity: 0.85; }
+.cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-hero-shade { background: linear-gradient(180deg, rgba(6,6,6,0) 0%, rgba(6,6,6,0.4) 45%, rgba(6,6,6,0.95) 84%, #060606); }
+.cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-title { font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; line-height: 1.08; max-width: 100%; overflow-wrap: break-word; background: none; color: #F2F2F2; font-size: clamp(26px, 7.4vw, 92px); }
+.cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-kicker, .cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-label { color: #FF3B30; letter-spacing: 0.3em; }
+.cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-btn, .cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-tab, .cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-chip, .cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-stats, .cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-deadline, .cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-wallet { border-radius: 2px; }
+.cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-btn, .cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-tab { text-transform: uppercase; letter-spacing: 0.12em; font-size: 13px; }
+.cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-btn-solid { background: #FF3B30; box-shadow: 0 0 0 1px #FF3B30, 0 0 28px -6px #FF3B30; }
+.cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-panel { background: #0C0C0C; border: 1px solid rgba(255,255,255,0.12); box-shadow: inset 0 0 0 1px #000; }
+.cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-panel::before, .cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-panel::after { content: ''; position: absolute; width: 12px; height: 12px; border: 2px solid #FF3B30; }
+.cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-panel::before { left: -1px; top: -1px; border-right: 0; border-bottom: 0; }
+.cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-panel::after { right: -1px; bottom: -1px; border-left: 0; border-top: 0; }
+.cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-ring-fill { stroke: #FF3B30; filter: drop-shadow(0 0 10px rgba(255,59,48,0.8)); }
+.cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-ring-pulse { animation: cs-heartbeat 1.2s ease-in-out infinite; }
+@keyframes cs-heartbeat { 0%, 100% { transform: scale(1); opacity: 0.6; } 14% { transform: scale(1.06); opacity: 1; } 28% { transform: scale(1); } 42% { transform: scale(1.04); opacity: 0.9; } }
+.cs-art-vault-door { fill: #101010; stroke: #2A2A2A; stroke-width: 10; }
+.cs-art-bolt { fill: #2C2C2C; stroke: #444; stroke-width: 2; }
+.cs-art-dial { animation: cs-dial 9s cubic-bezier(.6,0,.3,1) infinite; }
+@keyframes cs-dial { 0%, 10% { transform: rotate(0); } 35% { transform: rotate(140deg); } 60% { transform: rotate(40deg); } 85%, 100% { transform: rotate(270deg); } }
+.cs-art-dial-face { fill: #151515; stroke: #333; stroke-width: 3; }
+.cs-art-dial-tick { stroke: #777; stroke-width: 2; }
+.cs-art-dial-hand { fill: #FF3B30; }
+.cs-art-hub { fill: #1E1E1E; stroke: #FF3B30; stroke-width: 3; }
+.cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-art-beat { stroke: #FF3B30; filter: drop-shadow(0 0 8px #FF3B30); }
+.cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-art-ring-run { transform-origin: 0 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cs-art-coin-rim, .cs-art-guilloche, .cs-art-coin-glint, .cs-art-reel-coin, .cs-art-dial, .cs-site .cs-c4 .cs-disc, .cs-site.cs-site.cs-site[data-theme='price_event'] .cs-title::after, .cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-ring-pulse { animation: none !important; }
+}
+
+/* ===================== Layouts: each site has its own arrangement (owner t63u) ===================== */
+/* Higher or lower: dense terminal. Short hero, text left, wide chart column. */
+.cs-site.cs-site.cs-site[data-theme='price_event'] .cs-hero { min-height: min(70svh, 600px); }
+@media (min-width: 1024px) {
+  .cs-site.cs-site.cs-site[data-theme='price_event'] .cs-play-grid { grid-template-columns: minmax(0, 2.2fr) minmax(300px, 1fr); gap: 12px; }
+  .cs-site.cs-site.cs-site[data-theme='price_event'] .cs-body { gap: 12px; max-width: 1440px; }
+  .cs-site.cs-site.cs-site[data-theme='price_event'] .cs-hero-shade { background: linear-gradient(90deg, rgba(3,8,6,0.97) 0%, rgba(3,8,6,0.75) 40%, rgba(3,8,6,0.1) 75%), linear-gradient(180deg, transparent 70%, #030806); }
+}
+/* Price ranges: art left, text right, side column on the left. */
+@media (min-width: 1024px) {
+  .cs-site.cs-site.cs-site[data-theme='pool_event'] .cs-hero-in { display: grid; justify-items: end; text-align: right; }
+  .cs-site.cs-site.cs-site[data-theme='pool_event'] .cs-hero-in > * { max-width: 620px; }
+  .cs-site.cs-site.cs-site[data-theme='pool_event'] .cs-hero-chips, .cs-site.cs-site.cs-site[data-theme='pool_event'] .cs-crumbs { justify-content: flex-end; }
+  .cs-site.cs-site.cs-site[data-theme='pool_event'] .cs-art { left: 0; width: 64%; }
+  .cs-site.cs-site.cs-site[data-theme='pool_event'] .cs-hero-shade { background: linear-gradient(270deg, rgba(11,7,3,0.97) 0%, rgba(11,7,3,0.7) 40%, rgba(11,7,3,0.05) 75%), linear-gradient(180deg, transparent 70%, #0B0703); }
+  .cs-site.cs-site.cs-site[data-theme='pool_event'] .cs-play-grid { grid-template-columns: minmax(320px, 1fr) minmax(0, 1.7fr); }
+  .cs-site.cs-site.cs-site[data-theme='pool_event'] .cs-play-side { order: -1; }
+  .cs-site.cs-site.cs-site[data-theme='pool_event'] .cs-tabs-in { justify-content: flex-end; }
+}
+/* Nearest cent: centred medal layout, single narrow column. */
+.cs-site.cs-site.cs-site[data-theme='guess_cent'] .cs-hero-in { text-align: center; display: grid; justify-items: center; }
+.cs-site.cs-site.cs-site[data-theme='guess_cent'] .cs-hero-chips, .cs-site.cs-site.cs-site[data-theme='guess_cent'] .cs-crumbs { justify-content: center; }
+.cs-site.cs-site.cs-site[data-theme='guess_cent'] .cs-tabs-in { justify-content: safe center; }
+@media (min-width: 1024px) {
+  .cs-site.cs-site.cs-site[data-theme='guess_cent'] .cs-art { left: 0; width: 100%; }
+  .cs-site.cs-site.cs-site[data-theme='guess_cent'] .cs-hero { min-height: min(92vh, 860px); }
+  .cs-site.cs-site.cs-site[data-theme='guess_cent'] .cs-body { max-width: 880px; }
+  .cs-site.cs-site.cs-site[data-theme='guess_cent'] .cs-play-grid, .cs-site.cs-site.cs-site[data-theme='guess_cent'] .cs-create-wrap { grid-template-columns: 1fr; }
+  .cs-site.cs-site.cs-site[data-theme='guess_cent'] .cs-play-side { position: static; }
+}
+/* Tic tac toe: a notebook page. Centred, narrow, tabs like handwritten headings. */
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-hero-in { text-align: center; display: grid; justify-items: center; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-title { transform-origin: center; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-hero-chips, .cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-crumbs { justify-content: center; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-tabs-in { justify-content: safe center; }
+@media (min-width: 1024px) {
+  .cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-art { left: 0; width: 100%; opacity: 0.55; }
+  .cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-body { max-width: 760px; }
+  .cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-play-grid, .cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-create-wrap { grid-template-columns: 1fr; }
+  .cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-play-side { position: static; }
+  .cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-panel:nth-child(odd) { transform: rotate(-0.4deg); }
+  .cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-panel:nth-child(even) { transform: rotate(0.5deg); }
+}
+/* Connect 4: arcade cabinet. Big centred marquee, the board takes the stage, panel below. */
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-hero-in { text-align: center; display: grid; justify-items: center; }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-hero-chips, .cs-site.cs-site.cs-site[data-theme='connect4'] .cs-crumbs { justify-content: center; }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-tabs-in { justify-content: safe center; }
+@media (min-width: 1024px) {
+  .cs-site.cs-site.cs-site[data-theme='connect4'] .cs-art { left: 0; width: 100%; opacity: 0.6; }
+  .cs-site.cs-site.cs-site[data-theme='connect4'] .cs-play-grid { grid-template-columns: minmax(0, 1fr) 340px; max-width: 1120px; margin: 0 auto; width: 100%; }
+}
+/* Checkers: tournament programme. Text left over walnut, board right, serif rules. */
+@media (min-width: 1024px) {
+  .cs-site.cs-site.cs-site[data-theme='checkers'] .cs-hero-shade { background: linear-gradient(90deg, rgba(20,12,7,0.97) 0%, rgba(20,12,7,0.8) 36%, rgba(20,12,7,0.05) 70%), linear-gradient(180deg, transparent 70%, #140C07); }
+  .cs-site.cs-site.cs-site[data-theme='checkers'] .cs-play-grid { grid-template-columns: minmax(0, 1.25fr) minmax(340px, 1fr); gap: 28px; }
+  .cs-site.cs-site.cs-site[data-theme='checkers'] .cs-tabs-in { gap: 18px; }
+}
+.cs-site.cs-site.cs-site[data-theme='checkers'] .cs-tab { border-radius: 0; font-family: 'CS Playfair', Georgia, serif; font-style: italic; font-size: 16px; }
+.cs-site.cs-site.cs-site[data-theme='checkers'] .cs-tab-on { background: transparent; color: #F1C989; box-shadow: inset 0 -2px 0 #D9A55B; }
+/* Dead man's switch: vault console. Centred ring, single column, underline tabs. */
+.cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-hero-in { text-align: center; display: grid; justify-items: center; }
+.cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-hero-chips, .cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-crumbs { justify-content: center; }
+.cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-tabs-in { justify-content: safe center; }
+.cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-tab-on { background: transparent; color: #fff; box-shadow: inset 0 -2px 0 #FF3B30; }
+@media (min-width: 1024px) {
+  .cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-art { left: 0; width: 100%; opacity: 0.7; }
+  .cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-body { max-width: 960px; }
+  .cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-play-grid, .cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-create-wrap { grid-template-columns: 1fr; }
+  .cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-play-side { position: static; }
+}
+@media (min-width: 1024px) {
+  .cs-site.cs-site.cs-site[data-theme='guess_cent'] .cs-hero-shade, .cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-hero-shade, .cs-site.cs-site.cs-site[data-theme='connect4'] .cs-hero-shade, .cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-hero-shade { background: linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--cs-bg) 40%, transparent) 45%, var(--cs-bg) 92%); }
+}
+
+/* Shared game panels take the site palette, not the Covex teal. */
+.cs-site.cs-site.cs-site { --tok-accent: var(--cs-accent); --tok-text: var(--cs-text); }
+.cs-site.cs-site.cs-site .cgp-btn { border-radius: var(--cs-radius, 12px); border-color: var(--cs-line-2); color: var(--cs-text); }
+.cs-site.cs-site.cs-site .cgp-btn-solid { background: var(--cs-accent); color: var(--cs-ink-on-accent); border-color: transparent; font-weight: 700; }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cgp-btn-solid { background: #FFD23F; box-shadow: 0 5px 0 #C99100; font-family: 'CS Rubik', sans-serif; }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cgp-btn-solid:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 1px 0 #C99100; }
+.cs-site.cs-site.cs-site[data-theme='checkers'] .cgp-btn-solid { background: linear-gradient(180deg, #F1C989, #D9A55B 55%, #A9762F); font-family: 'CS Playfair', Georgia, serif; }
+.cs-site.cs-site.cs-site[data-theme='guess_cent'] .cgp-btn-solid { background: linear-gradient(180deg, #FFE7A3, #E8C36A 45%, #B88A2E); }
+.cs-site.cs-site.cs-site[data-theme='dead_switch'] .cgp-btn-solid { background: #FF3B30; }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cgp-btn { border: 2px solid #E8EBF4; }
+
+/* Overflow safety at narrow widths (owner t98u). Keep each theme's look, never clip the title or chips. */
+.cs-site .cs-hero-in, .cs-site .cs-hero-copy { min-width: 0; max-width: 100%; }
+.cs-site .cs-title, .cs-site .cs-lede, .cs-site .cs-kicker { max-width: 100%; overflow-wrap: break-word; }
+@media (max-width: 430px) {
+  .cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-title { letter-spacing: 0.01em; }
+  .cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-title { transform: none; }
+}
+
+/* covexx polish 29 Nov: themed Connect 4 board has no border and a 12px inset; leave room for its 10px lip above the column numbers */
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cgp-c4-rails { --c4-pad: 12px; --c4-bw: 0px; gap: 20px; }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cgp-c4 { padding: var(--c4-pad, 12px); }
+
+/* covexx polish 29 Nov: on centred heroes the facts and buttons sit under the centred title, not pinned to the left edge */
+@media (min-width: 640px) {
+  .cs-site.cs-site.cs-site:is([data-theme='guess_cent'], [data-theme='tic_match'], [data-theme='connect4'], [data-theme='dead_switch']) :is(.cs-hero-facts, .cs-hero-cta) { justify-content: center; }
+}
+@media (min-width: 1024px) {
+  .cs-site.cs-site.cs-site[data-theme='pool_event'] :is(.cs-hero-facts, .cs-hero-cta) { justify-content: flex-end; }
+}
+/* covexx polish 29 Nov: the paper themed tic tac toe lobby showed blank mini boards (white on cream) */
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-mini { background: rgba(232, 235, 244, 0.06); border: 1px solid rgba(232, 235, 244, 0.14); }
+.cs-site.cs-site.cs-site[data-theme='tic_match'] .cs-mini-tic span { background: rgba(232, 235, 244, 0.07); color: var(--cs-accent, #2f5be3); }

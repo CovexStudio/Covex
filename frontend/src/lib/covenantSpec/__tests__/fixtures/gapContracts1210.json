@@ -1,0 +1,242 @@
+{
+ "01_escrow": {
+  "source": "pragma silverscript ^0.1.0;\n// Escrow with an arbiter: buyer and seller agree, or the arbiter decides, or the buyer reclaims after a timeout.\ncontract Escrow(pubkey buyer, pubkey seller, pubkey arbiter, int timeout_daa) {\n    entry release(sig sb, sig ss) {\n        require(checkSig(sb, buyer));\n        require(checkSig(ss, seller));\n    }\n    entry arbitrate(sig sa, bool to_seller) {\n        require(checkSig(sa, arbiter));\n        int v = tx.inputs[this.activeInputIndex].value;\n        byte[36] dest = new ScriptPubKeyP2PK(seller);\n        if (!to_seller) { dest = new ScriptPubKeyP2PK(buyer); }\n        require(tx.outputs[0].scriptPubKey == byte[](dest));\n        require(tx.outputs[0].value >= v - 100000);\n    }\n    entry reclaim(sig sb) {\n        require(checkSig(sb, buyer));\n        require(tx.daa >= timeout_daa);\n    }\n}\n",
+  "compiled": {
+   "script_hex": "7604267810f6876375788201419d75768201419d7578200202020202020202020202020202020202020202020202020202020202020202ac6976200202020202020202020202020202020202020202020202020202020202020202ac69757551677604d5b0bc41876375788201419d757682529f697578200202020202020202020202020202020202020202020202020202020202020202ac69b9be030000202002020202020202020202020202020202020202020202020202020202020202027e01ac7e52799163030000202002020202020202020202020202020202020202020202020202020202020202027e01ac7e776800c378876900c2527903a0860194a269757575755167760435eecca6876375768201419d7576200202020202020202020202020202020202020202020202020202020202020202ac6902e8037600050088526a74a569b07551676a686868",
+   "entries": {
+    "arbitrate": {
+     "dispatch_tag": "d5b0bc41"
+    },
+    "reclaim": {
+     "dispatch_tag": "35eecca6"
+    },
+    "release": {
+     "dispatch_tag": "267810f6"
+    }
+   }
+  }
+ },
+ "02_vesting": {
+  "source": "pragma silverscript ^0.1.0;\n// Linear vesting: the beneficiary may take what has vested so far; the rest stays in the coin.\ncontract Vesting(pubkey beneficiary, int start_daa, int end_daa, int total, int init_taken) {\n    int taken = init_taken;\n    entry claim(sig s, int now_daa, int amount) {\n        require(checkSig(s, beneficiary));\n        require(tx.daa >= now_daa);\n        int elapsed = now_daa - start_daa;\n        if (now_daa > end_daa) { elapsed = end_daa - start_daa; }\n        int vested = total * elapsed / (end_daa - start_daa);\n        require(amount > 0 && taken + amount <= vested);\n        int v = tx.inputs[this.activeInputIndex].value;\n        require(tx.outputs[0].scriptPubKey == byte[](new ScriptPubKeyP2PK(beneficiary)));\n        require(tx.outputs[0].value == amount);\n        if (taken + amount < total) {\n            require(tx.outputs[1].value >= v - amount - 100000);\n            validateOutputState(1, State { taken: taken + amount });\n        }\n    }\n}\n",
+  "compiled": {
+   "script_hex": "6b08e8030000000000006c7604b1fdc1b587637553798201419d75527982599f69757882599f69755379200202020202020202020202020202020202020202020202020202020202020202ac6952797600050088526a74a569b0527902e80394537902e803a06302e80302e80394776802e803789502e80302e8039496537900a053795579935279a19a69b9be00c3030000202002020202020202020202020202020202020202020202020202020202020202027e01ac7e876900c255799c69537955799302e8039f6351c27856799403a0860194a269537955799301087858cd7eb976c902190194765193bc7c7eb976c976020f81937cbc7eaa02000001aa7e01207e7c7e01877e51c38875687575757575757551676a68",
+   "entries": {
+    "claim": {
+     "dispatch_tag": "b1fdc1b5"
+    }
+   }
+  }
+ },
+ "03_subscription": {
+  "source": "pragma silverscript ^0.1.0;\n// Recurring subscription: the provider pulls one payment per period; the subscriber may cancel any time.\ncontract Subscription(pubkey subscriber, pubkey provider, int amount, int period) {\n    entry pull() {\n        require(this.ageDaa >= period);\n        int v = tx.inputs[this.activeInputIndex].value;\n        require(tx.outputs[0].scriptPubKey == byte[](new ScriptPubKeyP2PK(provider)));\n        require(tx.outputs[0].value == amount);\n        require(tx.outputs[1].scriptPubKey == tx.inputs[this.activeInputIndex].scriptPubKey);\n        require(tx.outputs[1].value >= v - amount - 100000);\n    }\n    entry cancel(sig s) {\n        require(checkSig(s, subscriber));\n    }\n}\n",
+  "compiled": {
+   "script_hex": "7604d30a742487637502e8037600050000000001a569b1b9be00c3030000202002020202020202020202020202020202020202020202020202020202020202027e01ac7e876900c202e8039c6951c3b9bf876951c27802e8039403a0860194a2697551677604a0893109876375768201419d7576200202020202020202020202020202020202020202020202020202020202020202ac697551676a6868",
+   "entries": {
+    "cancel": {
+     "dispatch_tag": "a0893109"
+    },
+    "pull": {
+     "dispatch_tag": "d30a7424"
+    }
+   }
+  }
+ },
+ "04_treasury": {
+  "source": "pragma silverscript ^0.1.0;\n// 3 of 5 treasury, written with a bounded loop over a key list.\ncontract Treasury(pubkey[5] keys, int needed) {\n    entry spend(sig[5] sigs) {\n        int ok = 0;\n        for (i, 0, 5, 5) {\n            if (checkSig(sigs[i], keys[i])) { ok = ok + 1; }\n        }\n        require(ok >= needed);\n    }\n}\n",
+  "compiled": {
+   "script_hex": "76047246aa9187637576820245019d750000527978014195760141937f4ca0020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202025279012095760120937fac637851937b757c687551527978014195760141937f4ca0020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202025279012095760120937fac637851937b757c687552527978014195760141937f4ca0020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202025279012095760120937fac637851937b757c687553527978014195760141937f4ca0020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202025279012095760120937fac637851937b757c687554527978014195760141937f4ca0020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202025279012095760120937fac637851937b757c68757602e803a269757551676a68",
+   "entries": {
+    "spend": {
+     "dispatch_tag": "7246aa91"
+    }
+   }
+  }
+ },
+ "05_bracket": {
+  "source": "pragma silverscript ^0.1.0;\n// Tournament bracket root: 8 players, 7 games, the referee key reports each game; the root pays the champion.\ncontract Bracket(byte[32] referee, pubkey[8] players, int init_round, byte[8] init_alive) {\n    int round = init_round;\n    byte[8] alive = init_alive;\n    entry report(datasig rs, int game, int winner_slot) {\n        byte[] msg = byte[](game as byte[2]) + byte[](winner_slot as byte[2]) + byte[](alive);\n        require(checkMsgSig(rs, sha256(msg), pubkey(referee)));\n        require(winner_slot >= 0 && winner_slot < 8);\n        int v = tx.inputs[this.activeInputIndex].value;\n        require(tx.outputs[0].value >= v - 100000);\n        validateOutputState(0, State { round: round + 1, alive: alive });\n    }\n    entry payout(int champion) {\n        require(round == 7);\n        int v = tx.inputs[this.activeInputIndex].value;\n        require(tx.outputs[0].scriptPubKey == byte[](new ScriptPubKeyP2PK(players[champion])));\n        require(tx.outputs[0].value >= v - 100000);\n    }\n}\n",
+  "compiled": {
+   "script_hex": "6b08e8030000000000000801010101010101016c76044545bec987637554798201409d75537982599f6975527982599f6975537952cd537952cd7e787e557978a8200101010101010101010101010101010101010101010101010101010101010101d769537900a25479589f9a69b9be00c27803a0860194a2695379519353790108527958cd7e010852797e7eb976c902040294765193bc7c7eb976c97602f181937cbc7eaa02000001aa7e01207e7c7e01877e00c3887575757575757575755167760478f1afae876375527982599f697578579c69b9be00c3030000204d0001020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202020202025679012095760120937f7e01ac7e876900c27803a0860194a2697575757551676a6868",
+   "entries": {
+    "payout": {
+     "dispatch_tag": "78f1afae"
+    },
+    "report": {
+     "dispatch_tag": "4545bec9"
+    }
+   }
+  }
+ },
+ "06_nft": {
+  "source": "pragma silverscript ^0.1.0;\n// Unique collectible: the covenant id is the token id; only the holder can pass it on, and it must stay one coin.\ncontract Collectible(byte[32] init_owner, byte[32] init_meta) {\n    byte[32] owner = init_owner;\n    byte[32] meta = init_meta;\n    entry transfer(sig s, byte[32] new_owner) {\n        require(checkSig(s, pubkey(owner)));\n        byte[32] cid = OpInputCovenantId(this.activeInputIndex);\n        require(OpCovInputCount(cid) == 1);\n        require(OpAuthOutputCount(this.activeInputIndex) == 1);\n        int out = OpAuthOutputIdx(this.activeInputIndex, 0);\n        require(tx.outputs[out].value == tx.inputs[this.activeInputIndex].value);\n        validateOutputState(out, State { owner: new_owner, meta: meta });\n    }\n    entry burn(sig s) {\n        require(checkSig(s, pubkey(owner)));\n        require(OpAuthOutputCount(this.activeInputIndex) == 0);\n    }\n}\n",
+  "compiled": {
+   "script_hex": "6b2001010101010101010101010101010101010101010101010101010101010101012001010101010101010101010101010101010101010101010101010101010101016c76042af5c5d987637553798201419d7552798201209d7553795279ac69b9cf76d0519c69b9cb519c69b900cc76c2b9be9c6954795379012052797e012052797e7eb976c902dd0094765193bc7c7eb976c976029a80937cbc7eaa02000001aa7e01207e7c7e01877e5379c388757575757575757551677604eef1a02c87637552798201419d7552795279ac69b9cb009c6975757551676a6868",
+   "entries": {
+    "burn": {
+     "dispatch_tag": "eef1a02c"
+    },
+    "transfer": {
+     "dispatch_tag": "2af5c5d9"
+    }
+   }
+  }
+ },
+ "07_crowdfund": {
+  "source": "pragma silverscript ^0.1.0;\n// All or nothing crowdfund: pledges merge into the pot; at the deadline the goal pays the project, else each pledge refunds.\ncontract Crowdfund(pubkey project, int goal, int deadline_daa, int init_raised) {\n    int raised = init_raised;\n    entry pledge(int amount) {\n        require(amount >= 10000000);\n        int v = tx.inputs[this.activeInputIndex].value;\n        require(OpAuthOutputCount(this.activeInputIndex) == 1);\n        int out = OpAuthOutputIdx(this.activeInputIndex, 0);\n        require(tx.outputs[out].value == v + amount);\n        validateOutputState(out, State { raised: raised + amount });\n    }\n    entry success() {\n        require(tx.daa >= deadline_daa);\n        require(raised >= goal);\n        int v = tx.inputs[this.activeInputIndex].value;\n        require(tx.outputs[0].scriptPubKey == byte[](new ScriptPubKeyP2PK(project)));\n        require(tx.outputs[0].value >= v - 100000);\n    }\n}\n",
+  "compiled": {
+   "script_hex": "6b08e8030000000000006c760427bf32e28763757882599f6975780480969800a269b9beb9cb519c69b900cc76c252795579939c69527954799301087858cd7eb976c902cf0094765193bc7c7eb976c97602c580937cbc7eaa02000001aa7e01207e7c7e01877e5279c388757575757551677604b34241f187637502e8037600050088526a74a569b07602e803a269b9be00c3030000202002020202020202020202020202020202020202020202020202020202020202027e01ac7e876900c27803a0860194a269757551676a6868",
+   "entries": {
+    "pledge": {
+     "dispatch_tag": "27bf32e2"
+    },
+    "success": {
+     "dispatch_tag": "b34241f1"
+    }
+   }
+  }
+ },
+ "07b_pledge": {
+  "source": "pragma silverscript ^0.1.0;\n// One pledge coin: refunds its backer after the deadline if the pot did not succeed.\ncontract Pledge(byte[32] pot_template, byte[32] backer, int deadline_daa) {\n    struct PotState { int raised; }\n    entry refund(sig s, int pp, int ps) {\n        require(tx.daa >= deadline_daa);\n        require(checkSig(s, pubkey(backer)));\n    }\n}\n",
+  "compiled": {
+   "script_hex": "76041e91ba5f87637552798201419d757882599f69757682599f697502e8037600050088526a74a569b05279200101010101010101010101010101010101010101010101010101010101010101ac6975757551676a68",
+   "entries": {
+    "refund": {
+     "dispatch_tag": "1e91ba5f"
+    }
+   }
+  }
+ },
+ "08_lottery": {
+  "source": "pragma silverscript ^0.1.0;\n// Commit and reveal lottery: N players commit blake2b(secret); after reveals, the XOR of secrets picks the winner.\ncontract Lottery(int close_daa, int reveal_daa, int init_count, byte[32] init_mix, byte[32] init_commits_root) {\n    int count = init_count;\n    byte[32] mix = init_mix;\n    byte[32] commits_root = init_commits_root;\n    entry reveal(byte[32] secret, byte[32] commit, int idx) {\n        require(blake2b(byte[](secret)) == commit);\n        require(tx.daa >= close_daa);\n        byte[32] m2 = blake2b(byte[](mix) + byte[](secret));\n        int v = tx.inputs[this.activeInputIndex].value;\n        require(tx.outputs[0].value >= v - 100000);\n        validateOutputState(0, State { count: count, mix: m2, commits_root: commits_root });\n    }\n    entry draw(pubkey winner, int winner_idx) {\n        require(tx.daa >= reveal_daa);\n        int pick = (unsigned(mix[0]) * 256 + unsigned(mix[1])) % count;\n        require(pick == winner_idx);\n        require(tx.outputs[0].scriptPubKey == byte[](new ScriptPubKeyP2PK(winner)));\n    }\n}\n",
+  "compiled": {
+   "script_hex": "6b08e8030000000000002001010101010101010101010101010101010101010101010101010101010101012001010101010101010101010101010101010101010101010101010101010101016c760463a315e387637555798201209d7554798201209d75537982599f69755579aa5579876902e8037600050088526a74a569b07856797eaab9be00c27803a0860194a2695479527954790108537958cd7e012053797e012053797e7e7eb976c902430194765193bc7c7eb976c97602f780937cbc7eaa02000001aa7e01207e7c7e01877e00c3887575757575757575757575516776040950f2cc87637554798201209d75537982599f697502e8037600050088526a74a569b0780051957651937f01007e0200019552795151957651937f01007e935379977655799c6900c30300002057797e01ac7e876975757575757551676a6868",
+   "entries": {
+    "draw": {
+     "dispatch_tag": "0950f2cc"
+    },
+    "reveal": {
+     "dispatch_tag": "63a315e3"
+    }
+   }
+  }
+ },
+ "09_english": {
+  "source": "pragma silverscript ^0.1.0;\n// English auction: each bid replaces the coin, refunds the previous bidder, and raises the price.\ncontract English(pubkey seller, int end_daa, int min_step, byte[32] init_bidder, int init_bid) {\n    byte[32] bidder = init_bidder;\n    int bid = init_bid;\n    entry outbid(byte[32] who, int amount) {\n        require(amount >= bid + min_step);\n        require(OpAuthOutputCount(this.activeInputIndex) == 1);\n        require(tx.outputs[0].value == amount);\n        validateOutputState(0, State { bidder: who, bid: amount });\n        if (bid > 0) {\n            require(tx.outputs[1].scriptPubKey == byte[](new ScriptPubKeyP2PK(pubkey(bidder))));\n            require(tx.outputs[1].value == bid);\n        }\n    }\n    entry settle() {\n        require(tx.daa >= end_daa);\n        require(tx.outputs[0].scriptPubKey == byte[](new ScriptPubKeyP2PK(seller)));\n        require(tx.outputs[0].value >= bid - 100000);\n    }\n}\n",
+  "compiled": {
+   "script_hex": "6b20010101010101010101010101010101010101010101010101010101010101010108e8030000000000006c760478fa410187637553798201209d75527982599f697552797802e80393a269b9cb519c6900c253799c6953795379012052797e0108527958cd7e7eb976c902090194765193bc7c7eb976c97602de80937cbc7eaa02000001aa7e01207e7c7e01877e00c388527900a06351c30300002055797e01ac7e876951c253799c6968757575757575516776041315264487637502e8037600050088526a74a569b000c3030000202002020202020202020202020202020202020202020202020202020202020202027e01ac7e876900c27803a0860194a269757551676a6868",
+   "entries": {
+    "outbid": {
+     "dispatch_tag": "78fa4101"
+    },
+    "settle": {
+     "dispatch_tag": "13152644"
+    }
+   }
+  }
+ },
+ "10_sealed": {
+  "source": "pragma silverscript ^0.1.0;\n// Sealed bid deposit: a bidder locks a deposit with blake2b(amount, salt); after the bid window they reveal.\ncontract SealedBid(byte[32] bidder, byte[32] sealed, int reveal_from, int reveal_to, byte[32] auction_template) {\n    entry reveal(sig s, int amount, byte[32] salt) {\n        require(checkSig(s, pubkey(bidder)));\n        require(tx.daa >= reveal_from);\n        require(blake2b(byte[](amount as byte[8]) + byte[](salt)) == sealed);\n        require(tx.inputs[this.activeInputIndex].value >= amount);\n    }\n    entry reclaim(sig s) {\n        require(checkSig(s, pubkey(bidder)));\n        require(tx.daa >= reveal_to);\n    }\n}\n",
+  "compiled": {
+   "script_hex": "76044c80b83787637552798201419d757882599f6975768201209d755279200101010101010101010101010101010101010101010101010101010101010101ac6902e8037600050088526a74a569b07858cd787eaa2001010101010101010101010101010101010101010101010101010101010101018769b9be5279a2697575755167760435eecca6876375768201419d7576200101010101010101010101010101010101010101010101010101010101010101ac6902e8037600050088526a74a569b07551676a6868",
+   "entries": {
+    "reclaim": {
+     "dispatch_tag": "35eecca6"
+    },
+    "reveal": {
+     "dispatch_tag": "4c80b837"
+    }
+   }
+  }
+ },
+ "11_market": {
+  "source": "pragma silverscript ^0.1.0;\n// Multi outcome market, 6 outcomes as six int fields (int arrays cannot be state), 2 of 3 oracle signers resolve.\ncontract Market(byte[32] o1, byte[32] o2, byte[32] o3, int close_daa, int init_p0, int init_p1, int init_p2, int init_p3, int init_p4, int init_p5, int init_result) {\n    int p0 = init_p0; int p1 = init_p1; int p2 = init_p2; int p3 = init_p3; int p4 = init_p4; int p5 = init_p5;\n    int result = init_result;\n    entry bet(int outcome, int amount) {\n        require(outcome >= 0 && outcome < 6 && result < 0);\n        int v = tx.inputs[this.activeInputIndex].value;\n        require(tx.outputs[0].value == v + amount);\n        validateOutputState(0, State { p0: p0 + (outcome == 0 ? amount : 0), p1: p1 + (outcome == 1 ? amount : 0), p2: p2 + (outcome == 2 ? amount : 0), p3: p3 + (outcome == 3 ? amount : 0), p4: p4 + (outcome == 4 ? amount : 0), p5: p5 + (outcome == 5 ? amount : 0), result: result });\n    }\n    entry resolve(int outcome, datasig s1, datasig s2, int a, int b) {\n        require(tx.daa >= close_daa);\n        byte[32] d = sha256(byte[](outcome as byte[2]));\n        byte[32] ka = a == 0 ? o1 : (a == 1 ? o2 : o3);\n        byte[32] kb = b == 0 ? o1 : (b == 1 ? o2 : o3);\n        require(a != b);\n        require(checkMsgSig(s1, d, pubkey(ka)));\n        require(checkMsgSig(s2, d, pubkey(kb)));\n        int v = tx.inputs[this.activeInputIndex].value;\n        require(tx.outputs[0].value >= v - 100000);\n        validateOutputState(0, State { p0: p0, p1: p1, p2: p2, p3: p3, p4: p4, p5: p5, result: outcome });\n    }\n}\n",
+  "compiled": {
+   "script_hex": "6b08e80300000000000008e80300000000000008e80300000000000008e80300000000000008e80300000000000008e80300000000000008e8030000000000006c7604847c06dc876375587982599f6975577982599f6975587900a25979569f9a78009f9a69b9be00c2785a79939c69005a79009c6359797767007768005b79519c635a797767007768005c79529c635b797767007768005d79539c635c797767007768005e79549c635d797767007768005f79559c635e7977670077685d795679935d795679935d795679935d795679935d795679935d795679935d790108577958cd7e0108577958cd7e0108577958cd7e0108577958cd7e0108577958cd7e0108577958cd7e0108577958cd7e7e7e7e7e7e7eb976c902bd0394765193bc7c7eb976c976027d83937cbc7eaa02000001aa7e01207e7c7e01877e00c38875757575757575757575757575757575757575757575755167760480492ec98763755b7982599f69755a798201409d7559798201409d75587982599f6975577982599f697502e8037600050088526a74a569b05b7952cda82000000000000000000000000000000000000000000000000000000000000000005a79009c6320010101010101010101010101010101010101010101010101010101010101010177672000000000000000000000000000000000000000000000000000000000000000005b79519c6320010101010101010101010101010101010101010101010101010101010101010177672001010101010101010101010101010101010101010101010101010101010101017768767b757768762000000000000000000000000000000000000000000000000000000000000000005b79009c6320010101010101010101010101010101010101010101010101010101010101010177672000000000000000000000000000000000000000000000000000000000000000005c79519c6320010101010101010101010101010101010101010101010101010101010101010177672001010101010101010101010101010101010101010101010101010101010101017768767b757768765d795d799e695f7955795479d7695e7955795279d769b9be00c27803a0860194a2695c795c795c795c795c795c790117790108577958cd7e0108577958cd7e0108577958cd7e0108577958cd7e0108577958cd7e0108577958cd7e0108577958cd7e7e7e7e7e7e7eb976c902bd0394765193bc7c7eb976c976027d83937cbc7eaa02000001aa7e01207e7c7e01877e00c3887575757575757575757575757575757575757575757575757551676a6868",
+   "entries": {
+    "bet": {
+     "dispatch_tag": "847c06dc"
+    },
+    "resolve": {
+     "dispatch_tag": "80492ec9"
+    }
+   }
+  }
+ },
+ "12_hidden": {
+  "source": "pragma silverscript ^0.1.0;\n// Battleship style hidden state: each player commits to a board hash; a shot is answered with a reveal of one cell plus a Merkle path.\ncontract Hidden(byte[32] p1, byte[32] p2, byte[32] init_b1, byte[32] init_b2, int init_turn, int init_hits1, int init_hits2) {\n    byte[32] b1 = init_b1;\n    byte[32] b2 = init_b2;\n    int turn = init_turn;\n    int hits1 = init_hits1;\n    int hits2 = init_hits2;\n    entry answer(sig s, int cell, bool hit, byte[32] salt, byte[32][7] path) {\n        byte[32] node = blake2b(byte[](cell as byte[1]) + byte[](hit as int as byte[1]) + byte[](salt));\n        int c = cell;\n        for (i, 0, 7, 7) {\n            if (c % 2 == 1) { node = blake2b(byte[](path[i]) + byte[](node)); } else { node = blake2b(byte[](node) + byte[](path[i])); }\n            c = c / 2;\n        }\n        if (turn == 0) { require(node == b2); require(checkSig(s, pubkey(p2))); } else { require(node == b1); require(checkSig(s, pubkey(p1))); }\n        int v = tx.inputs[this.activeInputIndex].value;\n        require(tx.outputs[0].value == v);\n        validateOutputState(0, State { b1: b1, b2: b2, turn: 1 - turn, hits1: hits1 + (turn == 0 && hit ? 1 : 0), hits2: hits2 + (turn == 1 && hit ? 1 : 0) });\n    }\n}\n",
+  "compiled": {
+   "script_hex": "6b20010101010101010101010101010101010101010101010101010101010101010120010101010101010101010101010101010101010101010101010101010101010108e80300000000000008e80300000000000008e8030000000000006c7604887b9a3687637559798201419d75587982599f6975577982529f697556798201209d7555798202e0009d75587951cd58799251cd7e57797eaa597900785297519c63587978012095760120937f53797eaa537a7567527959795279012095760120937f7eaa537a756852795296537a757b7551785297519c63587978012095760120937f53797eaa537a7567527959795279012095760120937f7eaa537a756852795296537a757b7552785297519c63587978012095760120937f53797eaa537a7567527959795279012095760120937f7eaa537a756852795296537a757b7553785297519c63587978012095760120937f53797eaa537a7567527959795279012095760120937f7eaa537a756852795296537a757b7554785297519c63587978012095760120937f53797eaa537a7567527959795279012095760120937f7eaa537a756852795296537a757b7555785297519c63587978012095760120937f53797eaa537a7567527959795279012095760120937f7eaa537a756852795296537a757b7556785297519c63587978012095760120937f53797eaa537a7567527959795279012095760120937f7eaa537a756852795296537a757b755479009c6378567987695b79200101010101010101010101010101010101010101010101010101010101010101ac696778577987695b79200101010101010101010101010101010101010101010101010101010101010101ac6968b9be00c2789c69005679009c5c799a63517767007768005779519c5d799a6351776700776859795979515a799459795579935979557993012055797e012055797e0108557958cd7e0108557958cd7e0108557958cd7e7e7e7e7eb976c902140394765193bc7c7eb976c97602b682937cbc7eaa02000001aa7e01207e7c7e01877e00c388757575757575757575757575757575757575757551676a68",
+   "entries": {
+    "answer": {
+     "dispatch_tag": "887b9a36"
+    }
+   }
+  }
+ },
+ "13_dao": {
+  "source": "pragma silverscript ^0.1.0;\n// DAO vote: members with a ballot coin vote yes or no on one proposal; after the window the tally can pay the proposal.\ncontract Dao(byte[32] members_root, pubkey payee, int amount, int end_daa, int init_yes, int init_no, byte[32] init_voted) {\n    int yes = init_yes;\n    int no = init_no;\n    byte[32] voted = init_voted;\n    entry vote(sig s, pubkey member, bool approve, byte[32][6] proof, int idx) {\n        require(checkSig(s, member));\n        byte[32] node = blake2b(byte[](member));\n        int c = idx;\n        for (i, 0, 6, 6) {\n            if (c % 2 == 1) { node = blake2b(byte[](proof[i]) + byte[](node)); } else { node = blake2b(byte[](node) + byte[](proof[i])); }\n            c = c / 2;\n        }\n        require(node == members_root);\n        int v = tx.inputs[this.activeInputIndex].value;\n        require(tx.outputs[0].value >= v - 100000);\n        validateOutputState(0, State { yes: yes + (approve ? 1 : 0), no: no + (approve ? 0 : 1), voted: blake2b(byte[](voted) + byte[](member)) });\n    }\n    entry execute() {\n        require(tx.daa >= end_daa);\n        require(yes > no);\n        require(tx.outputs[0].scriptPubKey == byte[](new ScriptPubKeyP2PK(payee)));\n        require(tx.outputs[0].value >= amount);\n    }\n}\n",
+  "compiled": {
+   "script_hex": "6b08e80300000000000008e8030000000000002001010101010101010101010101010101010101010101010101010101010101016c76048ea4a1fd87637557798201419d7556798201209d75557982529f697554798202c0009d75537982599f697557795779ac695679aa547900785297519c63577978012095760120937f53797eaa537a7567527958795279012095760120937f7eaa537a756852795296537a757b7551785297519c63577978012095760120937f53797eaa537a7567527958795279012095760120937f7eaa537a756852795296537a757b7552785297519c63577978012095760120937f53797eaa537a7567527958795279012095760120937f7eaa537a756852795296537a757b7553785297519c63577978012095760120937f53797eaa537a7567527958795279012095760120937f7eaa537a756852795296537a757b7554785297519c63577978012095760120937f53797eaa537a7567527958795279012095760120937f7eaa537a756852795296537a757b7555785297519c63577978012095760120937f53797eaa537a7567527958795279012095760120937f7eaa537a756852795296537a757b75782001010101010101010101010101010101010101010101010101010101010101018769b9be00c27803a0860194a26900597963517767007768005a79630077675177685779527993577952799357795e797eaa0108537958cd7e0108537958cd7e012053797e7e7eb976c902b50294765193bc7c7eb976c976028182937cbc7eaa02000001aa7e01207e7c7e01877e00c3887575757575757575757575757575757551677604f6d0328687637502e8037600050088526a74a569b052795279a06900c3030000202002020202020202020202020202020202020202020202020202020202020202027e01ac7e876900c202e803a26975757551676a6868",
+   "entries": {
+    "execute": {
+     "dispatch_tag": "f6d03286"
+    },
+    "vote": {
+     "dispatch_tag": "8ea4a1fd"
+    }
+   }
+  }
+ },
+ "14_insurance": {
+  "source": "pragma silverscript ^0.1.0;\n// Weather insurance: if the signed rainfall for a day is below the threshold, the farmer gets the cover; else the insurer.\ncontract RainCover(pubkey farmer, pubkey insurer, byte[32] station, int day, int threshold_mm, int expiry_daa) {\n    entry claim(datasig s, int mm) {\n        byte[] msg = byte[](\"rain:\") + byte[](day as byte[4]) + byte[](mm as byte[4]);\n        require(checkMsgSig(s, blake2b(msg), pubkey(station)));\n        int v = tx.inputs[this.activeInputIndex].value;\n        byte[36] to = new ScriptPubKeyP2PK(insurer);\n        if (mm < threshold_mm) { to = new ScriptPubKeyP2PK(farmer); }\n        require(tx.outputs[0].scriptPubKey == byte[](to));\n        require(tx.outputs[0].value >= v - 100000);\n    }\n    entry expire(sig s) {\n        require(checkSig(s, insurer));\n        require(tx.daa >= expiry_daa);\n    }\n}\n",
+  "compiled": {
+   "script_hex": "76042b191cdd876375788201409d757682599f6975057261696e3a02e80354cd7e7854cd7e527978aa200101010101010101010101010101010101010101010101010101010101010101d769b9be030000202002020202020202020202020202020202020202020202020202020202020202027e01ac7e537902e8039f63030000202002020202020202020202020202020202020202020202020202020202020202027e01ac7e776800c378876900c2527903a0860194a26975757575755167760412ddf998876375768201419d7576200202020202020202020202020202020202020202020202020202020202020202ac6902e8037600050088526a74a569b07551676a6868",
+   "entries": {
+    "claim": {
+     "dispatch_tag": "2b191cdd"
+    },
+    "expire": {
+     "dispatch_tag": "12ddf998"
+    }
+   }
+  }
+ },
+ "15_spawner": {
+  "source": "pragma silverscript ^0.1.0;\n// Recursive spawner: each spend makes one copy of itself with depth+1 and one child of the same template, until max depth.\ncontract Spawner(int max_depth, int init_depth) {\n    int depth = init_depth;\n    entry split() {\n        require(depth < max_depth);\n        int v = tx.inputs[this.activeInputIndex].value;\n        require(OpAuthOutputCount(this.activeInputIndex) == 2);\n        int a = OpAuthOutputIdx(this.activeInputIndex, 0);\n        int b = OpAuthOutputIdx(this.activeInputIndex, 1);\n        require(tx.outputs[a].value + tx.outputs[b].value >= v - 100000);\n        validateOutputState(a, State { depth: depth + 1 });\n        validateOutputState(b, State { depth: depth + 1 });\n    }\n}\n",
+  "compiled": {
+   "script_hex": "6b08e8030000000000006c76043a4fd4798763757602e8039f69b9beb9cb529c69b900ccb951cc78c278c293537903a0860194a2695379519301087858cd7eb976c902a90094765193bc7c7eb976c976029f80937cbc7eaa02000001aa7e01207e7c7e01877e5379c3885479519301087858cd7eb976c902a90094765193bc7c7eb976c976029f80937cbc7eaa02000001aa7e01207e7c7e01877e5379c38875757575757551676a68",
+   "entries": {
+    "split": {
+     "dispatch_tag": "3a4fd479"
+    }
+   }
+  }
+ },
+ "16_zk": {
+  "source": "pragma silverscript ^0.1.0;\n// Groth16 proof gate: pays out when a valid proof for the public input is given.\ncontract ZkGate(byte[32] input0, pubkey payee) {\n    entry prove(byte[] vk, byte[] proof) {\n        g16.verify(vk, proof, input0);\n        require(tx.outputs[0].scriptPubKey == byte[](new ScriptPubKeyP2PK(payee)));\n    }\n}\n",
+  "compiled": {
+   "script_hex": "76040927b98a87637578825197009d7576825197009d7520010101010101010101010101010101010101010101010101010101010101010151527954790120a67500c3030000202002020202020202020202020202020202020202020202020202020202020202027e01ac7e8769757551676a68",
+   "entries": {
+    "prove": {
+     "dispatch_tag": "0927b98a"
+    }
+   }
+  }
+ },
+ "18_ecdsa_seq": {
+  "source": "pragma silverscript ^0.1.0;\n// ECDSA key, relative age lock, time lock, sha256 preimage, output count and payload-free checks.\ncontract Mixed(byte[33] ecdsa_pk, byte[32] h, int rel) {\n    entry a(sig s) { require(checkSigEcdsa(s, ecdsa_pk)); require(this.ageDaa >= rel); }\n    entry b(byte[] pre) { require(sha256(pre) == h); require(tx.outputs.length == 1); require(tx.inputs.length <= 3); require(tx.version == 1); }\n    entry c() { require(tx.time >= date(\"2027-01-01T00:00:00\")); require(this.bytecodeSize > 0); }\n}\n",
+  "compiled": {
+   "script_hex": "76040c961020876375768201419d757621010101010101010101010101010101010101010101010101010101010101010101ab6902e8037600050000000001a569b1755167760463ef151987637576825197009d7576a82001010101010101010101010101010101010101010101010101010101010101018769b4519c69b353a169b2519c697551677604e5ec3aeb8763750600d48bcea20176050088526a74a269b002af0000a06951676a686868",
+   "entries": {
+    "a": {
+     "dispatch_tag": "0c961020"
+    },
+    "b": {
+     "dispatch_tag": "63ef1519"
+    },
+    "c": {
+     "dispatch_tag": "e5ec3aeb"
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,3290 @@
+{
+  "_atlas": {
+    "title": "Covex covenant Atlas (generated)",
+    "generated_by": "scripts/generate-covenant-atlas.mjs",
+    "drift_gate": "scripts/check-covenant-atlas-drift.sh",
+    "rule": "Do not edit by hand. Every row is extracted from the sources listed below; the drift gate regenerates and byte-compares on every CI run, so a hand edit or a stale Atlas fails the gate. No timestamps and no commit stamps, so regeneration on an identical tree is byte-identical.",
+    "sources": [
+      "backend/src/disassembler.rs",
+      "backend/Cargo.toml",
+      "backend/toccata-engine/Cargo.toml",
+      "backend/src/compiler.rs",
+      "backend/src/covenant_types.rs",
+      "backend/src/decompiler.rs",
+      "backend/src/covenant_builder.rs",
+      "tests/fixtures/satisfier_golden.json",
+      "frontend/src/lib/multiparty/deployGating.js",
+      "frontend/src/lib/productDeployAvailability.js"
+    ]
+  },
+  "engine": {
+    "dependency": "kaspa-txscript 2.0.1",
+    "source": "backend/toccata-engine/Cargo.toml",
+    "note": "Execution oracle is rusty-kaspa kaspa-txscript at the git tag recorded above, with covenants enabled, matching production kaspad 2.0.1 after Toccata DAA 474165565. The crates.io kaspa-txscript 0.15.0 dependency remains for script construction and the RPC stack. The catalog is every opcode Kaspa names, one row per byte. engine_executable is a status column, not the catalog. The same 256 names are in rusty-kaspa v2.1.0, the latest release checked on 2026-11-16. Bytes the disassembler classifies as reserved-unknown, disabled, or always-illegal stay in the catalog and are not executable. Template spend call sites that still invoke the 0.15.0 engine are listed in GAP.md and are not this pin."
+  },
+  "opcodes": {
+    "count": 256,
+    "sources": [
+      "backend/src/disassembler.rs"
+    ],
+    "catalog_rule": "The catalog is every opcode Kaspa names: one row per byte. engine_executable is a status column, not the catalog. An alias recorded by the disassembler is another name for the same byte, not an extra opcode. A disabled byte, an always-illegal byte, or a reserved-unknown byte stays in the catalog. Kaspa rejects those bytes at execution.",
+    "engine_executable_rule": "engine_executable = not (disabled or always-illegal or reserved-unknown), all three sets extracted from the byte classifiers in the disassembler. The rule mirrors those classifiers only; a byte outside them can still fail at execution under other engine rules. The flag does not decide which opcodes belong in the catalog.",
+    "covenant_era_overlay_rule": "The overlay names are the covenant-era bytes in the disassembler name table, checked against rusty-kaspa v2.0.1 and again against v2.1.0, the latest release as of 2026-11-16. The names match. mainnet_live is true for every named overlay byte: production kaspad 2.0.1 is past Toccata activation DAA 474165565 and those bytes execute when covenants are enabled. Disabled bytes and invalid bytes stay in the catalog and stay fail-closed. They are whatever the disassembler classifiers list.",
+    "table": [
+      {
+        "byte": 0,
+        "hex": "00",
+        "name": "OpFalse",
+        "class": "named",
+        "engine_executable": true,
+        "also_known_as": [
+          "Op0"
+        ]
+      },
+      {
+        "byte": 1,
+        "hex": "01",
+        "name": "OpData1",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 2,
+        "hex": "02",
+        "name": "OpData2",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 3,
+        "hex": "03",
+        "name": "OpData3",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 4,
+        "hex": "04",
+        "name": "OpData4",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 5,
+        "hex": "05",
+        "name": "OpData5",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 6,
+        "hex": "06",
+        "name": "OpData6",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 7,
+        "hex": "07",
+        "name": "OpData7",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 8,
+        "hex": "08",
+        "name": "OpData8",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 9,
+        "hex": "09",
+        "name": "OpData9",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 10,
+        "hex": "0a",
+        "name": "OpData10",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 11,
+        "hex": "0b",
+        "name": "OpData11",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 12,
+        "hex": "0c",
+        "name": "OpData12",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 13,
+        "hex": "0d",
+        "name": "OpData13",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 14,
+        "hex": "0e",
+        "name": "OpData14",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 15,
+        "hex": "0f",
+        "name": "OpData15",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 16,
+        "hex": "10",
+        "name": "OpData16",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 17,
+        "hex": "11",
+        "name": "OpData17",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 18,
+        "hex": "12",
+        "name": "OpData18",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 19,
+        "hex": "13",
+        "name": "OpData19",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 20,
+        "hex": "14",
+        "name": "OpData20",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 21,
+        "hex": "15",
+        "name": "OpData21",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 22,
+        "hex": "16",
+        "name": "OpData22",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 23,
+        "hex": "17",
+        "name": "OpData23",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 24,
+        "hex": "18",
+        "name": "OpData24",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 25,
+        "hex": "19",
+        "name": "OpData25",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 26,
+        "hex": "1a",
+        "name": "OpData26",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 27,
+        "hex": "1b",
+        "name": "OpData27",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 28,
+        "hex": "1c",
+        "name": "OpData28",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 29,
+        "hex": "1d",
+        "name": "OpData29",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 30,
+        "hex": "1e",
+        "name": "OpData30",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 31,
+        "hex": "1f",
+        "name": "OpData31",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 32,
+        "hex": "20",
+        "name": "OpData32",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 33,
+        "hex": "21",
+        "name": "OpData33",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 34,
+        "hex": "22",
+        "name": "OpData34",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 35,
+        "hex": "23",
+        "name": "OpData35",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 36,
+        "hex": "24",
+        "name": "OpData36",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 37,
+        "hex": "25",
+        "name": "OpData37",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 38,
+        "hex": "26",
+        "name": "OpData38",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 39,
+        "hex": "27",
+        "name": "OpData39",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 40,
+        "hex": "28",
+        "name": "OpData40",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 41,
+        "hex": "29",
+        "name": "OpData41",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 42,
+        "hex": "2a",
+        "name": "OpData42",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 43,
+        "hex": "2b",
+        "name": "OpData43",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 44,
+        "hex": "2c",
+        "name": "OpData44",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 45,
+        "hex": "2d",
+        "name": "OpData45",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 46,
+        "hex": "2e",
+        "name": "OpData46",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 47,
+        "hex": "2f",
+        "name": "OpData47",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 48,
+        "hex": "30",
+        "name": "OpData48",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 49,
+        "hex": "31",
+        "name": "OpData49",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 50,
+        "hex": "32",
+        "name": "OpData50",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 51,
+        "hex": "33",
+        "name": "OpData51",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 52,
+        "hex": "34",
+        "name": "OpData52",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 53,
+        "hex": "35",
+        "name": "OpData53",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 54,
+        "hex": "36",
+        "name": "OpData54",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 55,
+        "hex": "37",
+        "name": "OpData55",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 56,
+        "hex": "38",
+        "name": "OpData56",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 57,
+        "hex": "39",
+        "name": "OpData57",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 58,
+        "hex": "3a",
+        "name": "OpData58",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 59,
+        "hex": "3b",
+        "name": "OpData59",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 60,
+        "hex": "3c",
+        "name": "OpData60",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 61,
+        "hex": "3d",
+        "name": "OpData61",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 62,
+        "hex": "3e",
+        "name": "OpData62",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 63,
+        "hex": "3f",
+        "name": "OpData63",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 64,
+        "hex": "40",
+        "name": "OpData64",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 65,
+        "hex": "41",
+        "name": "OpData65",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 66,
+        "hex": "42",
+        "name": "OpData66",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 67,
+        "hex": "43",
+        "name": "OpData67",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 68,
+        "hex": "44",
+        "name": "OpData68",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 69,
+        "hex": "45",
+        "name": "OpData69",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 70,
+        "hex": "46",
+        "name": "OpData70",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 71,
+        "hex": "47",
+        "name": "OpData71",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 72,
+        "hex": "48",
+        "name": "OpData72",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 73,
+        "hex": "49",
+        "name": "OpData73",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 74,
+        "hex": "4a",
+        "name": "OpData74",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 75,
+        "hex": "4b",
+        "name": "OpData75",
+        "class": "data-push-fixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 76,
+        "hex": "4c",
+        "name": "OpPushData1",
+        "class": "data-push-prefixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 77,
+        "hex": "4d",
+        "name": "OpPushData2",
+        "class": "data-push-prefixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 78,
+        "hex": "4e",
+        "name": "OpPushData4",
+        "class": "data-push-prefixed",
+        "engine_executable": true
+      },
+      {
+        "byte": 79,
+        "hex": "4f",
+        "name": "Op1Negate",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 80,
+        "hex": "50",
+        "name": "OpReserved",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 81,
+        "hex": "51",
+        "name": "OpTrue",
+        "class": "named",
+        "engine_executable": true,
+        "also_known_as": [
+          "Op1"
+        ]
+      },
+      {
+        "byte": 82,
+        "hex": "52",
+        "name": "Op2",
+        "class": "small-int-push",
+        "engine_executable": true
+      },
+      {
+        "byte": 83,
+        "hex": "53",
+        "name": "Op3",
+        "class": "small-int-push",
+        "engine_executable": true
+      },
+      {
+        "byte": 84,
+        "hex": "54",
+        "name": "Op4",
+        "class": "small-int-push",
+        "engine_executable": true
+      },
+      {
+        "byte": 85,
+        "hex": "55",
+        "name": "Op5",
+        "class": "small-int-push",
+        "engine_executable": true
+      },
+      {
+        "byte": 86,
+        "hex": "56",
+        "name": "Op6",
+        "class": "small-int-push",
+        "engine_executable": true
+      },
+      {
+        "byte": 87,
+        "hex": "57",
+        "name": "Op7",
+        "class": "small-int-push",
+        "engine_executable": true
+      },
+      {
+        "byte": 88,
+        "hex": "58",
+        "name": "Op8",
+        "class": "small-int-push",
+        "engine_executable": true
+      },
+      {
+        "byte": 89,
+        "hex": "59",
+        "name": "Op9",
+        "class": "small-int-push",
+        "engine_executable": true
+      },
+      {
+        "byte": 90,
+        "hex": "5a",
+        "name": "Op10",
+        "class": "small-int-push",
+        "engine_executable": true
+      },
+      {
+        "byte": 91,
+        "hex": "5b",
+        "name": "Op11",
+        "class": "small-int-push",
+        "engine_executable": true
+      },
+      {
+        "byte": 92,
+        "hex": "5c",
+        "name": "Op12",
+        "class": "small-int-push",
+        "engine_executable": true
+      },
+      {
+        "byte": 93,
+        "hex": "5d",
+        "name": "Op13",
+        "class": "small-int-push",
+        "engine_executable": true
+      },
+      {
+        "byte": 94,
+        "hex": "5e",
+        "name": "Op14",
+        "class": "small-int-push",
+        "engine_executable": true
+      },
+      {
+        "byte": 95,
+        "hex": "5f",
+        "name": "Op15",
+        "class": "small-int-push",
+        "engine_executable": true
+      },
+      {
+        "byte": 96,
+        "hex": "60",
+        "name": "Op16",
+        "class": "small-int-push",
+        "engine_executable": true
+      },
+      {
+        "byte": 97,
+        "hex": "61",
+        "name": "OpNop",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 98,
+        "hex": "62",
+        "name": "OpVer",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 99,
+        "hex": "63",
+        "name": "OpIf",
+        "class": "flow-control",
+        "engine_executable": true
+      },
+      {
+        "byte": 100,
+        "hex": "64",
+        "name": "OpNotIf",
+        "class": "flow-control",
+        "engine_executable": true
+      },
+      {
+        "byte": 101,
+        "hex": "65",
+        "name": "OpVerIf",
+        "class": "always-illegal",
+        "engine_executable": false
+      },
+      {
+        "byte": 102,
+        "hex": "66",
+        "name": "OpVerNotIf",
+        "class": "always-illegal",
+        "engine_executable": false
+      },
+      {
+        "byte": 103,
+        "hex": "67",
+        "name": "OpElse",
+        "class": "flow-control",
+        "engine_executable": true
+      },
+      {
+        "byte": 104,
+        "hex": "68",
+        "name": "OpEndIf",
+        "class": "flow-control",
+        "engine_executable": true
+      },
+      {
+        "byte": 105,
+        "hex": "69",
+        "name": "OpVerify",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 106,
+        "hex": "6a",
+        "name": "OpReturn",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 107,
+        "hex": "6b",
+        "name": "OpToAltStack",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 108,
+        "hex": "6c",
+        "name": "OpFromAltStack",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 109,
+        "hex": "6d",
+        "name": "Op2Drop",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 110,
+        "hex": "6e",
+        "name": "Op2Dup",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 111,
+        "hex": "6f",
+        "name": "Op3Dup",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 112,
+        "hex": "70",
+        "name": "Op2Over",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 113,
+        "hex": "71",
+        "name": "Op2Rot",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 114,
+        "hex": "72",
+        "name": "Op2Swap",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 115,
+        "hex": "73",
+        "name": "OpIfDup",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 116,
+        "hex": "74",
+        "name": "OpDepth",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 117,
+        "hex": "75",
+        "name": "OpDrop",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 118,
+        "hex": "76",
+        "name": "OpDup",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 119,
+        "hex": "77",
+        "name": "OpNip",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 120,
+        "hex": "78",
+        "name": "OpOver",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 121,
+        "hex": "79",
+        "name": "OpPick",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 122,
+        "hex": "7a",
+        "name": "OpRoll",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 123,
+        "hex": "7b",
+        "name": "OpRot",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 124,
+        "hex": "7c",
+        "name": "OpSwap",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 125,
+        "hex": "7d",
+        "name": "OpTuck",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 126,
+        "hex": "7e",
+        "name": "OpCat",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 127,
+        "hex": "7f",
+        "name": "OpSubstr",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 128,
+        "hex": "80",
+        "name": "OpLeft",
+        "class": "disabled",
+        "engine_executable": false
+      },
+      {
+        "byte": 129,
+        "hex": "81",
+        "name": "OpRight",
+        "class": "disabled",
+        "engine_executable": false
+      },
+      {
+        "byte": 130,
+        "hex": "82",
+        "name": "OpSize",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 131,
+        "hex": "83",
+        "name": "OpInvert",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 132,
+        "hex": "84",
+        "name": "OpAnd",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 133,
+        "hex": "85",
+        "name": "OpOr",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 134,
+        "hex": "86",
+        "name": "OpXor",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 135,
+        "hex": "87",
+        "name": "OpEqual",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 136,
+        "hex": "88",
+        "name": "OpEqualVerify",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 137,
+        "hex": "89",
+        "name": "OpReserved1",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 138,
+        "hex": "8a",
+        "name": "OpReserved2",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 139,
+        "hex": "8b",
+        "name": "Op1Add",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 140,
+        "hex": "8c",
+        "name": "Op1Sub",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 141,
+        "hex": "8d",
+        "name": "Op2Mul",
+        "class": "disabled",
+        "engine_executable": false
+      },
+      {
+        "byte": 142,
+        "hex": "8e",
+        "name": "Op2Div",
+        "class": "disabled",
+        "engine_executable": false
+      },
+      {
+        "byte": 143,
+        "hex": "8f",
+        "name": "OpNegate",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 144,
+        "hex": "90",
+        "name": "OpAbs",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 145,
+        "hex": "91",
+        "name": "OpNot",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 146,
+        "hex": "92",
+        "name": "Op0NotEqual",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 147,
+        "hex": "93",
+        "name": "OpAdd",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 148,
+        "hex": "94",
+        "name": "OpSub",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 149,
+        "hex": "95",
+        "name": "OpMul",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 150,
+        "hex": "96",
+        "name": "OpDiv",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 151,
+        "hex": "97",
+        "name": "OpMod",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 152,
+        "hex": "98",
+        "name": "OpLShift",
+        "class": "disabled",
+        "engine_executable": false
+      },
+      {
+        "byte": 153,
+        "hex": "99",
+        "name": "OpRShift",
+        "class": "disabled",
+        "engine_executable": false
+      },
+      {
+        "byte": 154,
+        "hex": "9a",
+        "name": "OpBoolAnd",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 155,
+        "hex": "9b",
+        "name": "OpBoolOr",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 156,
+        "hex": "9c",
+        "name": "OpNumEqual",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 157,
+        "hex": "9d",
+        "name": "OpNumEqualVerify",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 158,
+        "hex": "9e",
+        "name": "OpNumNotEqual",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 159,
+        "hex": "9f",
+        "name": "OpLessThan",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 160,
+        "hex": "a0",
+        "name": "OpGreaterThan",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 161,
+        "hex": "a1",
+        "name": "OpLessThanOrEqual",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 162,
+        "hex": "a2",
+        "name": "OpGreaterThanOrEqual",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 163,
+        "hex": "a3",
+        "name": "OpMin",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 164,
+        "hex": "a4",
+        "name": "OpMax",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 165,
+        "hex": "a5",
+        "name": "OpWithin",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 166,
+        "hex": "a6",
+        "name": "OpUnknown166",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpZkPrecompile",
+          "kip": "KIP-16",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 167,
+        "hex": "a7",
+        "name": "OpUnknown167",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpBlake2bWithKey",
+          "kip": "KIP-17",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 168,
+        "hex": "a8",
+        "name": "OpSHA256",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 169,
+        "hex": "a9",
+        "name": "OpCheckMultiSigECDSA",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 170,
+        "hex": "aa",
+        "name": "OpBlake2b",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 171,
+        "hex": "ab",
+        "name": "OpCheckSigECDSA",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 172,
+        "hex": "ac",
+        "name": "OpCheckSig",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 173,
+        "hex": "ad",
+        "name": "OpCheckSigVerify",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 174,
+        "hex": "ae",
+        "name": "OpCheckMultiSig",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 175,
+        "hex": "af",
+        "name": "OpCheckMultiSigVerify",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 176,
+        "hex": "b0",
+        "name": "OpCheckLockTimeVerify",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 177,
+        "hex": "b1",
+        "name": "OpCheckSequenceVerify",
+        "class": "named",
+        "engine_executable": true
+      },
+      {
+        "byte": 178,
+        "hex": "b2",
+        "name": "OpUnknown178",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpTxVersion",
+          "kip": "KIP-17",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 179,
+        "hex": "b3",
+        "name": "OpUnknown179",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpTxInputCount",
+          "kip": "KIP-10",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 180,
+        "hex": "b4",
+        "name": "OpUnknown180",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpTxOutputCount",
+          "kip": "KIP-10",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 181,
+        "hex": "b5",
+        "name": "OpUnknown181",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpTxLockTime",
+          "kip": "KIP-17",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 182,
+        "hex": "b6",
+        "name": "OpUnknown182",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpTxSubnetId",
+          "kip": "KIP-17",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 183,
+        "hex": "b7",
+        "name": "OpUnknown183",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpTxGas",
+          "kip": "KIP-17",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 184,
+        "hex": "b8",
+        "name": "OpUnknown184",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpTxPayloadSubstr",
+          "kip": "KIP-17",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 185,
+        "hex": "b9",
+        "name": "OpUnknown185",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpTxInputIndex",
+          "kip": "KIP-10",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 186,
+        "hex": "ba",
+        "name": "OpUnknown186",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpOutpointTxId",
+          "kip": "KIP-17",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 187,
+        "hex": "bb",
+        "name": "OpUnknown187",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpOutpointIndex",
+          "kip": "KIP-17",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 188,
+        "hex": "bc",
+        "name": "OpUnknown188",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpTxInputScriptSigSubstr",
+          "kip": "KIP-17",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 189,
+        "hex": "bd",
+        "name": "OpUnknown189",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpTxInputSeq",
+          "kip": "KIP-17",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 190,
+        "hex": "be",
+        "name": "OpUnknown190",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpTxInputAmount",
+          "kip": "KIP-10",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 191,
+        "hex": "bf",
+        "name": "OpUnknown191",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpTxInputSpk",
+          "kip": "KIP-10",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 192,
+        "hex": "c0",
+        "name": "OpUnknown192",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpTxInputDaaScore",
+          "kip": "KIP-17",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 193,
+        "hex": "c1",
+        "name": "OpUnknown193",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpTxInputIsCoinbase",
+          "kip": "KIP-17",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 194,
+        "hex": "c2",
+        "name": "OpUnknown194",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpTxOutputAmount",
+          "kip": "KIP-10",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 195,
+        "hex": "c3",
+        "name": "OpUnknown195",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpTxOutputSpk",
+          "kip": "KIP-10",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 196,
+        "hex": "c4",
+        "name": "OpUnknown196",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpTxPayloadLen",
+          "kip": "KIP-17",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 197,
+        "hex": "c5",
+        "name": "OpUnknown197",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpTxInputSpkLen",
+          "kip": "KIP-17",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 198,
+        "hex": "c6",
+        "name": "OpUnknown198",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpTxInputSpkSubstr",
+          "kip": "KIP-17",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 199,
+        "hex": "c7",
+        "name": "OpUnknown199",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpTxOutputSpkLen",
+          "kip": "KIP-17",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 200,
+        "hex": "c8",
+        "name": "OpUnknown200",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpTxOutputSpkSubstr",
+          "kip": "KIP-17",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 201,
+        "hex": "c9",
+        "name": "OpUnknown201",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpTxInputScriptSigLen",
+          "kip": "KIP-17",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 202,
+        "hex": "ca",
+        "name": "OpUnknown202",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 203,
+        "hex": "cb",
+        "name": "OpUnknown203",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpAuthOutputCount",
+          "kip": "KIP-20",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 204,
+        "hex": "cc",
+        "name": "OpUnknown204",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpAuthOutputIdx",
+          "kip": "KIP-20",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 205,
+        "hex": "cd",
+        "name": "OpUnknown205",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpNum2Bin",
+          "kip": "KIP-20",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 206,
+        "hex": "ce",
+        "name": "OpUnknown206",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpBin2Num",
+          "kip": "KIP-20",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 207,
+        "hex": "cf",
+        "name": "OpUnknown207",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpInputCovenantId",
+          "kip": "KIP-20",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 208,
+        "hex": "d0",
+        "name": "OpUnknown208",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpCovInputCount",
+          "kip": "KIP-20",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 209,
+        "hex": "d1",
+        "name": "OpUnknown209",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpCovInputIdx",
+          "kip": "KIP-20",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 210,
+        "hex": "d2",
+        "name": "OpUnknown210",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpCovOutputCount",
+          "kip": "KIP-20",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 211,
+        "hex": "d3",
+        "name": "OpUnknown211",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpCovOutputIdx",
+          "kip": "KIP-20",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 212,
+        "hex": "d4",
+        "name": "OpUnknown212",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpChainblockSeqCommit",
+          "kip": "KIP-20",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 213,
+        "hex": "d5",
+        "name": "OpUnknown213",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpOutputCovenantId",
+          "kip": "KIP-20",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 214,
+        "hex": "d6",
+        "name": "OpUnknown214",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpOutputAuthorizingInput",
+          "kip": "KIP-20",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 215,
+        "hex": "d7",
+        "name": "OpUnknown215",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpCheckSigFromStack",
+          "kip": "KIP-17",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 216,
+        "hex": "d8",
+        "name": "OpUnknown216",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpCheckSigFromStackECDSA",
+          "kip": "KIP-17",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 217,
+        "hex": "d9",
+        "name": "OpUnknown217",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpBlake3",
+          "kip": "KIP-17",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 218,
+        "hex": "da",
+        "name": "OpUnknown218",
+        "class": "named",
+        "engine_executable": true,
+        "covenant_era_overlay": {
+          "name": "OpBlake3WithKey",
+          "kip": "KIP-17",
+          "mainnet_live": true
+        }
+      },
+      {
+        "byte": 219,
+        "hex": "db",
+        "name": "OpUnknown219",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 220,
+        "hex": "dc",
+        "name": "OpUnknown220",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 221,
+        "hex": "dd",
+        "name": "OpUnknown221",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 222,
+        "hex": "de",
+        "name": "OpUnknown222",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 223,
+        "hex": "df",
+        "name": "OpUnknown223",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 224,
+        "hex": "e0",
+        "name": "OpUnknown224",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 225,
+        "hex": "e1",
+        "name": "OpUnknown225",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 226,
+        "hex": "e2",
+        "name": "OpUnknown226",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 227,
+        "hex": "e3",
+        "name": "OpUnknown227",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 228,
+        "hex": "e4",
+        "name": "OpUnknown228",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 229,
+        "hex": "e5",
+        "name": "OpUnknown229",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 230,
+        "hex": "e6",
+        "name": "OpUnknown230",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 231,
+        "hex": "e7",
+        "name": "OpUnknown231",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 232,
+        "hex": "e8",
+        "name": "OpUnknown232",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 233,
+        "hex": "e9",
+        "name": "OpUnknown233",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 234,
+        "hex": "ea",
+        "name": "OpUnknown234",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 235,
+        "hex": "eb",
+        "name": "OpUnknown235",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 236,
+        "hex": "ec",
+        "name": "OpUnknown236",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 237,
+        "hex": "ed",
+        "name": "OpUnknown237",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 238,
+        "hex": "ee",
+        "name": "OpUnknown238",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 239,
+        "hex": "ef",
+        "name": "OpUnknown239",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 240,
+        "hex": "f0",
+        "name": "OpUnknown240",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 241,
+        "hex": "f1",
+        "name": "OpUnknown241",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 242,
+        "hex": "f2",
+        "name": "OpUnknown242",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 243,
+        "hex": "f3",
+        "name": "OpUnknown243",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 244,
+        "hex": "f4",
+        "name": "OpUnknown244",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 245,
+        "hex": "f5",
+        "name": "OpUnknown245",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 246,
+        "hex": "f6",
+        "name": "OpUnknown246",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 247,
+        "hex": "f7",
+        "name": "OpUnknown247",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 248,
+        "hex": "f8",
+        "name": "OpUnknown248",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 249,
+        "hex": "f9",
+        "name": "OpUnknown249",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 250,
+        "hex": "fa",
+        "name": "OpSmallInteger",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 251,
+        "hex": "fb",
+        "name": "OpPubKeys",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 252,
+        "hex": "fc",
+        "name": "OpUnknown252",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 253,
+        "hex": "fd",
+        "name": "OpPubKeyHash",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 254,
+        "hex": "fe",
+        "name": "OpPubKey",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      },
+      {
+        "byte": 255,
+        "hex": "ff",
+        "name": "OpInvalidOpCode",
+        "class": "reserved-unknown",
+        "engine_executable": false
+      }
+    ]
+  },
+  "payload_grammar": {
+    "deploy_payload": {
+      "prefix_hex": "aa20",
+      "rule": "tx payload = the 2-byte aa20 prefix followed by raw compiled bytecode; script_hex is the bare bytecode with no prefix",
+      "source": "backend/src/compiler.rs"
+    },
+    "p2sh_wrapper": {
+      "starts_with_hex": "aa20",
+      "ends_with_hex": "87",
+      "wrapped_len_range": [
+        34,
+        36
+      ],
+      "opcode_shape": [
+        "OpBlake2b",
+        "data-push(32)",
+        "OpEqual"
+      ],
+      "rule": "The only structure provable from a raw on-chain script is this exact wrapper; the redeem logic behind the hash is opaque until spend. Categories are never derived from wrapper bytes.",
+      "sources": [
+        "backend/src/covenant_types.rs",
+        "backend/src/decompiler.rs"
+      ]
+    },
+    "commitment_check": {
+      "accepted_lengths": [
+        32,
+        35
+      ],
+      "pinned_bytes": [
+        {
+          "index": 0,
+          "byte": "aa"
+        },
+        {
+          "index": 1,
+          "byte": "20"
+        },
+        {
+          "index": 34,
+          "byte": "87"
+        }
+      ],
+      "source": "backend/src/decompiler.rs"
+    }
+  },
+  "compiler_abi": {
+    "source": "backend/src/compiler.rs",
+    "output_schema_keys": [
+      "contract_name",
+      "compiler_version",
+      "bytecode",
+      "ast",
+      "abi",
+      "without_selector",
+      "state_layout",
+      "debug_info"
+    ],
+    "output_schema_excluded_key": "script",
+    "bytecode_keys_accepted": [
+      "bytecode",
+      "script"
+    ],
+    "entry_keyword": "entry",
+    "entrypoints": [
+      {
+        "name": "unlock",
+        "args": [
+          {
+            "type": "int",
+            "name": "outcome"
+          },
+          {
+            "type": "int",
+            "name": "stakeAmount"
+          }
+        ]
+      },
+      {
+        "name": "unlock",
+        "args": [
+          {
+            "type": "int",
+            "name": "stakeAmount"
+          }
+        ]
+      }
+    ],
+    "constructor_shapes": [
+      "int feeBasisPoints, int minLock"
+    ],
+    "constructor_arg_kinds": [
+      "int"
+    ],
+    "abi_arg_types_observed": [
+      "int"
+    ],
+    "decoded_param_types_documented": [
+      "pubkey",
+      "hash32",
+      "daa",
+      "sequence",
+      "int"
+    ],
+    "decoded_param_types_observed": [
+      "bool",
+      "daa",
+      "hash32",
+      "int",
+      "pubkey",
+      "sequence",
+      "u64",
+      "u8"
+    ]
+  },
+  "kind_roster": {
+    "count": 14,
+    "sources": [
+      "backend/src/decompiler.rs",
+      "backend/src/covenant_builder.rs",
+      "tests/fixtures/satisfier_golden.json",
+      "frontend/src/lib/multiparty/deployGating.js"
+    ],
+    "status_column_rules": {
+      "decompile_recognized": "the kind has a fixed template in fixed_specs or a structural detector, so decompile() can reach it and verify by re-emit",
+      "satisfier_goldens_exist": "at least one cross-language satisfier vector in tests/fixtures/satisfier_golden.json names this kind",
+      "engine_executable": "at least one test in backend/src/covenant_builder.rs runs this kind through the real script engine (call-graph fixpoint from the engine constructor); the citing tests are listed in evidence",
+      "mainnet_capable": "the script shape has an API name on the protocol capability pin in frontend/src/lib/multiparty/deployGating.js; current product availability is a separate requirement",
+      "product_deploy_available": "the kind has a currently offered funding and recovery flow in frontend/src/lib/productDeployAvailability.js; runtime checks still apply",
+      "action_descriptor_exists": "an action descriptor for this kind exists at shared/covenant-actions/registry.json (phase 1 deliverable; absent today means no)",
+      "panel_wired": "the derived action panel at frontend/src/components/CovenantActionPanel.jsx names this kind (phase 3 deliverable; absent today means no)"
+    },
+    "status_counts": {
+      "decompile_recognized": {
+        "yes": 14,
+        "no": 0
+      },
+      "satisfier_goldens_exist": {
+        "yes": 12,
+        "no": 2
+      },
+      "engine_executable": {
+        "yes": 13,
+        "no": 1
+      },
+      "mainnet_capable": {
+        "yes": 10,
+        "no": 4
+      },
+      "product_deploy_available": {
+        "yes": 10,
+        "no": 4
+      },
+      "action_descriptor_exists": {
+        "yes": 14,
+        "no": 0
+      },
+      "panel_wired": {
+        "yes": 14,
+        "no": 0
+      }
+    },
+    "kinds": [
+      {
+        "id": "singlesig",
+        "variant": "SingleSig",
+        "aliases": [
+          "singlesig",
+          "single_sig"
+        ],
+        "label": "Single-signature",
+        "kind_id_format": "singlesig",
+        "reality": "on-chain script-enforced (no oracle, no third party)",
+        "variable_arity": false,
+        "matched_by": "fixed template (redeem_singlesig)",
+        "params": [
+          {
+            "role": "xonly_pubkey",
+            "type": "pubkey"
+          }
+        ],
+        "branches": [
+          {
+            "name": "spend",
+            "condition": "Signed by the key holder",
+            "satisfier": "<sig>"
+          }
+        ],
+        "status": {
+          "decompile_recognized": true,
+          "satisfier_goldens_exist": true,
+          "engine_executable": true,
+          "mainnet_capable": true,
+          "product_deploy_available": true,
+          "action_descriptor_exists": true,
+          "panel_wired": true
+        },
+        "evidence": {
+          "engine_tests": [
+            "singlesig_p2sh_spend_valid_and_invalid"
+          ],
+          "satisfier_golden_branches": [
+            "claim"
+          ]
+        }
+      },
+      {
+        "id": "hashlock",
+        "variant": "HashLock",
+        "aliases": [
+          "hashlock",
+          "hash_lock"
+        ],
+        "label": "Hashlock (commit/reveal)",
+        "kind_id_format": "hashlock",
+        "reality": "on-chain script-enforced (no oracle, no third party)",
+        "variable_arity": false,
+        "matched_by": "fixed template (redeem_hashlock)",
+        "params": [
+          {
+            "role": "hash",
+            "type": "hash32"
+          },
+          {
+            "role": "xonly_pubkey",
+            "type": "pubkey"
+          }
+        ],
+        "branches": [
+          {
+            "name": "reveal",
+            "condition": "Reveal preimage P where blake2b256(P) == hash, then sign",
+            "satisfier": "<sig> <preimage>"
+          }
+        ],
+        "status": {
+          "decompile_recognized": true,
+          "satisfier_goldens_exist": true,
+          "engine_executable": true,
+          "mainnet_capable": true,
+          "product_deploy_available": true,
+          "action_descriptor_exists": true,
+          "panel_wired": true
+        },
+        "evidence": {
+          "engine_tests": [
+            "hashlock_p2sh_spend_requires_preimage_and_sig"
+          ],
+          "satisfier_golden_branches": [
+            "claim"
+          ]
+        }
+      },
+      {
+        "id": "timelock",
+        "variant": "Timelock",
+        "aliases": [
+          "timelock"
+        ],
+        "label": "Absolute timelock (CLTV)",
+        "kind_id_format": "timelock:{lock_daa}",
+        "reality": "on-chain script-enforced (no oracle, no third party)",
+        "variable_arity": false,
+        "matched_by": "fixed template (redeem_timelock)",
+        "params": [
+          {
+            "role": "lock_daa",
+            "type": "daa"
+          },
+          {
+            "role": "xonly_pubkey",
+            "type": "pubkey"
+          }
+        ],
+        "branches": [
+          {
+            "name": "spend",
+            "condition": "After chain DAA reaches {lock_daa}, signed by the key holder",
+            "satisfier": "<sig> (tx.lock_time >= lock_daa, non-final input)"
+          }
+        ],
+        "status": {
+          "decompile_recognized": true,
+          "satisfier_goldens_exist": true,
+          "engine_executable": true,
+          "mainnet_capable": true,
+          "product_deploy_available": true,
+          "action_descriptor_exists": true,
+          "panel_wired": true
+        },
+        "evidence": {
+          "engine_tests": [
+            "timelock_p2sh_spend_respects_locktime"
+          ],
+          "satisfier_golden_branches": [
+            "claim"
+          ]
+        }
+      },
+      {
+        "id": "rcsv",
+        "variant": "RelativeTimelock",
+        "aliases": [
+          "rcsv",
+          "relative_timelock"
+        ],
+        "label": "Relative timelock (CSV)",
+        "kind_id_format": "rcsv:{min_sequence}",
+        "reality": "on-chain script-enforced (no oracle, no third party)",
+        "variable_arity": false,
+        "matched_by": "fixed template (redeem_relative_timelock)",
+        "params": [
+          {
+            "role": "min_sequence",
+            "type": "sequence"
+          },
+          {
+            "role": "xonly_pubkey",
+            "type": "pubkey"
+          }
+        ],
+        "branches": [
+          {
+            "name": "spend",
+            "condition": "After the UTXO has aged {min_sequence} (BIP68), signed by the key holder",
+            "satisfier": "<sig> (input.sequence encodes >= min_sequence)"
+          }
+        ],
+        "status": {
+          "decompile_recognized": true,
+          "satisfier_goldens_exist": true,
+          "engine_executable": true,
+          "mainnet_capable": true,
+          "product_deploy_available": true,
+          "action_descriptor_exists": true,
+          "panel_wired": true
+        },
+        "evidence": {
+          "engine_tests": [
+            "relative_timelock_csv_opcode_compares_sequence"
+          ],
+          "satisfier_golden_branches": [
+            "claim"
+          ]
+        }
+      },
+      {
+        "id": "htlc",
+        "variant": "Htlc",
+        "aliases": [
+          "htlc"
+        ],
+        "label": "HTLC (atomic swap)",
+        "kind_id_format": "htlc:{lock_daa}",
+        "reality": "on-chain script-enforced (no oracle, no third party)",
+        "variable_arity": false,
+        "matched_by": "fixed template (redeem_htlc)",
+        "params": [
+          {
+            "role": "hash",
+            "type": "hash32"
+          },
+          {
+            "role": "receiver_pubkey",
+            "type": "pubkey"
+          },
+          {
+            "role": "lock_daa",
+            "type": "daa"
+          },
+          {
+            "role": "sender_pubkey",
+            "type": "pubkey"
+          }
+        ],
+        "branches": [
+          {
+            "name": "claim",
+            "condition": "IF: receiver reveals the preimage and signs",
+            "satisfier": "<receiver_sig> <preimage> OP_TRUE"
+          },
+          {
+            "name": "refund",
+            "condition": "ELSE: sender refunds after DAA {lock_daa}",
+            "satisfier": "<sender_sig> OP_FALSE (tx.lock_time >= lock_daa)"
+          }
+        ],
+        "status": {
+          "decompile_recognized": true,
+          "satisfier_goldens_exist": true,
+          "engine_executable": true,
+          "mainnet_capable": true,
+          "product_deploy_available": true,
+          "action_descriptor_exists": true,
+          "panel_wired": true
+        },
+        "evidence": {
+          "engine_tests": [
+            "htlc_claim_and_refund_branches",
+            "noncustodial_htlc_claim_and_refund"
+          ],
+          "satisfier_golden_branches": [
+            "claim",
+            "refund"
+          ]
+        }
+      },
+      {
+        "id": "channel",
+        "variant": "Channel",
+        "aliases": [
+          "channel"
+        ],
+        "label": "Payment channel",
+        "kind_id_format": "channel:{lock_daa}",
+        "reality": "on-chain script-enforced (no oracle, no third party)",
+        "variable_arity": false,
+        "matched_by": "fixed template (redeem_channel)",
+        "params": [
+          {
+            "role": "p1",
+            "type": "pubkey"
+          },
+          {
+            "role": "p2",
+            "type": "pubkey"
+          },
+          {
+            "role": "lock_daa",
+            "type": "daa"
+          }
+        ],
+        "branches": [
+          {
+            "name": "cooperative_close",
+            "condition": "IF: both p1 and p2 sign (2-of-2)",
+            "satisfier": "<p1_sig> <p2_sig> OP_TRUE"
+          },
+          {
+            "name": "refund",
+            "condition": "ELSE: p1 refunds after DAA {lock_daa}",
+            "satisfier": "<p1_sig> OP_FALSE (tx.lock_time >= lock_daa)"
+          }
+        ],
+        "status": {
+          "decompile_recognized": true,
+          "satisfier_goldens_exist": true,
+          "engine_executable": true,
+          "mainnet_capable": true,
+          "product_deploy_available": true,
+          "action_descriptor_exists": true,
+          "panel_wired": true
+        },
+        "evidence": {
+          "engine_tests": [
+            "channel_cooperative_close_and_timeout_refund",
+            "noncustodial_channel_close_and_refund"
+          ],
+          "satisfier_golden_branches": [
+            "close",
+            "refund"
+          ]
+        }
+      },
+      {
+        "id": "deadman",
+        "variant": "Deadman",
+        "aliases": [
+          "deadman"
+        ],
+        "label": "Dead-man's switch / inheritance",
+        "kind_id_format": "deadman:{lock_daa}",
+        "reality": "on-chain script-enforced (no oracle, no third party)",
+        "variable_arity": false,
+        "matched_by": "fixed template (redeem_deadman)",
+        "params": [
+          {
+            "role": "owner",
+            "type": "pubkey"
+          },
+          {
+            "role": "heir",
+            "type": "pubkey"
+          },
+          {
+            "role": "lock_daa",
+            "type": "daa"
+          }
+        ],
+        "branches": [
+          {
+            "name": "owner",
+            "condition": "IF: the owner spends or refreshes at any time",
+            "satisfier": "<owner_sig> OP_TRUE"
+          },
+          {
+            "name": "heir",
+            "condition": "ELSE: the heir claims after DAA {lock_daa}",
+            "satisfier": "<heir_sig> OP_FALSE (tx.lock_time >= lock_daa)"
+          }
+        ],
+        "status": {
+          "decompile_recognized": true,
+          "satisfier_goldens_exist": true,
+          "engine_executable": true,
+          "mainnet_capable": true,
+          "product_deploy_available": true,
+          "action_descriptor_exists": true,
+          "panel_wired": true
+        },
+        "evidence": {
+          "engine_tests": [
+            "deadman_owner_anytime_heir_after_timelock"
+          ],
+          "satisfier_golden_branches": [
+            "claim",
+            "refund"
+          ]
+        }
+      },
+      {
+        "id": "oracle_escrow",
+        "variant": "OracleEscrow",
+        "aliases": [
+          "oracle_escrow"
+        ],
+        "label": "Oracle-enforced escrow (2-player)",
+        "kind_id_format": "oracle_escrow",
+        "reality": "on-chain custody; the disclosed oracle's co-signature is required to release (hybrid)",
+        "variable_arity": false,
+        "matched_by": "fixed template (redeem_oracle_escrow)",
+        "params": [
+          {
+            "role": "oracle",
+            "type": "pubkey"
+          },
+          {
+            "role": "player_a",
+            "type": "pubkey"
+          },
+          {
+            "role": "player_b",
+            "type": "pubkey"
+          }
+        ],
+        "branches": [
+          {
+            "name": "player_a",
+            "condition": "IF: oracle co-signs and player A signs",
+            "satisfier": "<player_a_sig> OP_TRUE <oracle_sig>"
+          },
+          {
+            "name": "player_b",
+            "condition": "ELSE: oracle co-signs and player B signs",
+            "satisfier": "<player_b_sig> OP_FALSE <oracle_sig>"
+          }
+        ],
+        "status": {
+          "decompile_recognized": true,
+          "satisfier_goldens_exist": true,
+          "engine_executable": true,
+          "mainnet_capable": false,
+          "product_deploy_available": false,
+          "action_descriptor_exists": true,
+          "panel_wired": true
+        },
+        "evidence": {
+          "engine_tests": [
+            "noncustodial_oracle_escrow_cosign"
+          ],
+          "satisfier_golden_branches": [
+            "revealA",
+            "revealB"
+          ]
+        }
+      },
+      {
+        "id": "binary_oracle_select",
+        "variant": "BinaryOracleSelect",
+        "aliases": [
+          "binary_oracle_select"
+        ],
+        "label": "Binary outcome selector (market leg)",
+        "kind_id_format": "binary_oracle_select:{min_sequence}",
+        "reality": "on-chain custody and payouts; which branch wins is set by the secret the disclosed resolver reveals (hybrid)",
+        "variable_arity": false,
+        "matched_by": "fixed template (redeem_binary_oracle_select)",
+        "params": [
+          {
+            "role": "h_a",
+            "type": "hash32"
+          },
+          {
+            "role": "winner_a",
+            "type": "pubkey"
+          },
+          {
+            "role": "h_b",
+            "type": "hash32"
+          },
+          {
+            "role": "winner_b",
+            "type": "pubkey"
+          },
+          {
+            "role": "min_sequence",
+            "type": "sequence"
+          },
+          {
+            "role": "refund",
+            "type": "pubkey"
+          }
+        ],
+        "branches": [
+          {
+            "name": "outcome_a",
+            "condition": "Reveal preimage of h_a, signed by winner_a",
+            "satisfier": "<winner_a_sig> <preimage_a> OP_TRUE"
+          },
+          {
+            "name": "outcome_b",
+            "condition": "Reveal preimage of h_b, signed by winner_b",
+            "satisfier": "<winner_b_sig> <preimage_b> OP_TRUE OP_FALSE"
+          },
+          {
+            "name": "refund",
+            "condition": "Refund key after the UTXO ages {min_sequence}",
+            "satisfier": "<refund_sig> OP_FALSE OP_FALSE (input.sequence >= min_sequence)"
+          }
+        ],
+        "status": {
+          "decompile_recognized": true,
+          "satisfier_goldens_exist": true,
+          "engine_executable": true,
+          "mainnet_capable": true,
+          "product_deploy_available": true,
+          "action_descriptor_exists": true,
+          "panel_wired": true
+        },
+        "evidence": {
+          "engine_tests": [
+            "binary_oracle_select_routes_by_revealed_secret",
+            "noncustodial_binary_oracle_select_winner_only_claim"
+          ],
+          "satisfier_golden_branches": [
+            "revealA",
+            "revealB",
+            "refund"
+          ]
+        }
+      },
+      {
+        "id": "conditional_pool",
+        "variant": "ConditionalPool",
+        "aliases": [
+          "conditional_pool"
+        ],
+        "label": "Conditional pool (two tickets)",
+        "kind_id_format": "conditional_pool:{side}:{min_sequence}",
+        "reality": "on-chain custody and payouts; which branch wins is set by the secret the disclosed resolver reveals (hybrid)",
+        "variable_arity": false,
+        "matched_by": "fixed template (redeem_conditional_pool)",
+        "params": [
+          {
+            "role": "owner",
+            "type": "pubkey"
+          },
+          {
+            "role": "side",
+            "type": "u8"
+          },
+          {
+            "role": "h_a",
+            "type": "hash32"
+          },
+          {
+            "role": "h_b",
+            "type": "hash32"
+          },
+          {
+            "role": "fee_pk",
+            "type": "pubkey"
+          },
+          {
+            "role": "fee_sompi",
+            "type": "u64"
+          },
+          {
+            "role": "min_sequence",
+            "type": "sequence"
+          }
+        ],
+        "branches": [
+          {
+            "name": "claim",
+            "condition": "Winning preimage, owner signature, fee-sink signature; two inputs and one output of (both deposits minus fee) to the owner",
+            "satisfier": "<fee_sig> <owner_sig> <preimage> OP_TRUE"
+          },
+          {
+            "name": "concede",
+            "condition": "Losing ticket: the winning preimage and fee-sink signature, same two-input settlement",
+            "satisfier": "<fee_sig> <preimage> OP_TRUE OP_FALSE"
+          },
+          {
+            "name": "refund",
+            "condition": "Owner refund after the UTXO ages {min_sequence}",
+            "satisfier": "<owner_sig> OP_FALSE OP_FALSE (input.sequence >= min_sequence)"
+          }
+        ],
+        "status": {
+          "decompile_recognized": true,
+          "satisfier_goldens_exist": false,
+          "engine_executable": false,
+          "mainnet_capable": false,
+          "product_deploy_available": false,
+          "action_descriptor_exists": true,
+          "panel_wired": true
+        },
+        "evidence": {
+          "engine_tests": [],
+          "satisfier_golden_branches": []
+        }
+      },
+      {
+        "id": "oracle_escrow_refundable",
+        "variant": "OracleEscrowRefundable",
+        "aliases": [
+          "oracle_escrow_refundable"
+        ],
+        "label": "Oracle-enforced escrow, refundable",
+        "kind_id_format": "oracle_escrow_refundable:{min_sequence}",
+        "reality": "on-chain custody; the disclosed oracle's co-signature is required to release (hybrid)",
+        "variable_arity": false,
+        "matched_by": "fixed template (redeem_oracle_escrow_refundable)",
+        "params": [
+          {
+            "role": "oracle",
+            "type": "pubkey"
+          },
+          {
+            "role": "player_a",
+            "type": "pubkey"
+          },
+          {
+            "role": "player_b",
+            "type": "pubkey"
+          },
+          {
+            "role": "min_sequence",
+            "type": "sequence"
+          },
+          {
+            "role": "refund",
+            "type": "pubkey"
+          }
+        ],
+        "branches": [
+          {
+            "name": "player_a",
+            "condition": "IF then inner IF: oracle co-signs and player A signs",
+            "satisfier": "<player_a_sig> OP_TRUE <oracle_sig> OP_TRUE"
+          },
+          {
+            "name": "player_b",
+            "condition": "IF then inner ELSE: oracle co-signs and player B signs",
+            "satisfier": "<player_b_sig> OP_FALSE <oracle_sig> OP_TRUE"
+          },
+          {
+            "name": "refund",
+            "condition": "ELSE: the refund key spends after the UTXO ages {min_sequence}",
+            "satisfier": "<refund_sig> OP_FALSE (input.sequence >= min_sequence)"
+          }
+        ],
+        "status": {
+          "decompile_recognized": true,
+          "satisfier_goldens_exist": true,
+          "engine_executable": true,
+          "mainnet_capable": false,
+          "product_deploy_available": false,
+          "action_descriptor_exists": true,
+          "panel_wired": true
+        },
+        "evidence": {
+          "engine_tests": [
+            "noncustodial_oracle_escrow_refundable_claim_and_csv_refund"
+          ],
+          "satisfier_golden_branches": [
+            "revealA",
+            "revealB",
+            "refund"
+          ]
+        }
+      },
+      {
+        "id": "oracle_enforced_refundable",
+        "variant": "OracleEnforcedRefundable",
+        "aliases": [
+          "oracle_enforced_refundable"
+        ],
+        "label": "Oracle-enforced payout, refundable",
+        "kind_id_format": "oracle_enforced_refundable:{min_sequence}",
+        "reality": "on-chain custody; the disclosed oracle's co-signature is required to release (hybrid)",
+        "variable_arity": false,
+        "matched_by": "fixed template (redeem_oracle_enforced_refundable)",
+        "params": [
+          {
+            "role": "oracle",
+            "type": "pubkey"
+          },
+          {
+            "role": "winner",
+            "type": "pubkey"
+          },
+          {
+            "role": "min_sequence",
+            "type": "sequence"
+          },
+          {
+            "role": "refund",
+            "type": "pubkey"
+          }
+        ],
+        "branches": [
+          {
+            "name": "payout",
+            "condition": "IF: 2-of-2, the disclosed oracle co-signs the winner",
+            "satisfier": "<...multisig...> OP_TRUE"
+          },
+          {
+            "name": "refund",
+            "condition": "ELSE: the refund key spends after the UTXO ages {min_sequence}",
+            "satisfier": "<refund_sig> OP_FALSE (input.sequence >= min_sequence)"
+          }
+        ],
+        "status": {
+          "decompile_recognized": true,
+          "satisfier_goldens_exist": true,
+          "engine_executable": true,
+          "mainnet_capable": false,
+          "product_deploy_available": false,
+          "action_descriptor_exists": true,
+          "panel_wired": true
+        },
+        "evidence": {
+          "engine_tests": [
+            "noncustodial_oracle_enforced_refundable_claim_and_csv_refund"
+          ],
+          "satisfier_golden_branches": [
+            "claim",
+            "refund"
+          ]
+        }
+      },
+      {
+        "id": "multisig",
+        "variant": "Multisig",
+        "aliases": [
+          "multisig",
+          "oracle_enforced"
+        ],
+        "label": "{required}-of-{} multisig",
+        "kind_id_format": "multisig:{}",
+        "reality": "on-chain script-enforced (no oracle, no third party)",
+        "variable_arity": true,
+        "matched_by": "structural detector (fn try_multisig)",
+        "params": [
+          {
+            "role": "threshold",
+            "type": "int"
+          },
+          {
+            "role_format": "pubkey_{}",
+            "type": "pubkey",
+            "variable_arity": true
+          }
+        ],
+        "branches": [
+          {
+            "name": "spend",
+            "condition": "{required}-of-{} signatures in key order",
+            "satisfier": "<sig_1> .. <sig_required>"
+          }
+        ],
+        "status": {
+          "decompile_recognized": true,
+          "satisfier_goldens_exist": true,
+          "engine_executable": true,
+          "mainnet_capable": true,
+          "product_deploy_available": true,
+          "action_descriptor_exists": true,
+          "panel_wired": true
+        },
+        "evidence": {
+          "engine_tests": [
+            "multisig_2_of_3_requires_two_distinct_sigs",
+            "noncustodial_multisig_2of2",
+            "noncustodial_oracle_enforced_cosign"
+          ],
+          "satisfier_golden_branches": [
+            "claim"
+          ]
+        }
+      },
+      {
+        "id": "timedecay",
+        "variant": "TimeDecay",
+        "aliases": [
+          "timedecay",
+          "time_decay"
+        ],
+        "label": "Time-decaying multisig",
+        "kind_id_format": "timedecay:{}:{req_now}:{req_after}:{lock_daa}",
+        "reality": "on-chain script-enforced (no oracle, no third party)",
+        "variable_arity": true,
+        "matched_by": "structural detector (fn try_timedecay)",
+        "params": [
+          {
+            "role": "req_now",
+            "type": "int"
+          },
+          {
+            "role": "req_after",
+            "type": "int"
+          },
+          {
+            "role": "lock_daa",
+            "type": "daa"
+          },
+          {
+            "role_format": "pubkey_{}",
+            "type": "pubkey",
+            "variable_arity": true
+          }
+        ],
+        "branches": [
+          {
+            "name": "now",
+            "condition": "IF: {req_now} signatures, available at any time",
+            "satisfier": "<sigs..> OP_TRUE"
+          },
+          {
+            "name": "after",
+            "condition": "ELSE: only {req_after} signatures after DAA {lock_daa}",
+            "satisfier": "<sigs..> OP_FALSE (tx.lock_time >= lock_daa)"
+          }
+        ],
+        "status": {
+          "decompile_recognized": true,
+          "satisfier_goldens_exist": false,
+          "engine_executable": true,
+          "mainnet_capable": true,
+          "product_deploy_available": true,
+          "action_descriptor_exists": true,
+          "panel_wired": true
+        },
+        "evidence": {
+          "engine_tests": [
+            "timedecay_multisig_now_and_after_timeout",
+            "timedecay_ladder_three_rungs"
+          ],
+          "satisfier_golden_branches": []
+        }
+      }
+    ]
+  },
+  "builder_variants": {
+    "count": 22,
+    "source": "backend/src/covenant_builder.rs",
+    "note": "Every builder variant by its kind-id format. Variants with decompile_recognized false have no verified decode path, so no interactive surface may derive from them; they appear here so the map is complete, not to imply capability.",
+    "variants": [
+      {
+        "variant": "SingleSig",
+        "kind_id_format": "singlesig",
+        "label": "Single-signature",
+        "reality": "on-chain script-enforced (no oracle, no third party)",
+        "decompile_recognized": true,
+        "roster_id": "singlesig"
+      },
+      {
+        "variant": "HashLock",
+        "kind_id_format": "hashlock",
+        "label": "Hashlock (commit/reveal)",
+        "reality": "on-chain script-enforced (no oracle, no third party)",
+        "decompile_recognized": true,
+        "roster_id": "hashlock"
+      },
+      {
+        "variant": "Timelock",
+        "kind_id_format": "timelock:{lock_daa}",
+        "label": "Absolute timelock (CLTV)",
+        "reality": "on-chain script-enforced (no oracle, no third party)",
+        "decompile_recognized": true,
+        "roster_id": "timelock"
+      },
+      {
+        "variant": "Multisig",
+        "kind_id_format": "multisig:{}",
+        "label": "{required}-of-{} multisig",
+        "reality": "on-chain script-enforced (no oracle, no third party)",
+        "decompile_recognized": true,
+        "roster_id": "multisig"
+      },
+      {
+        "variant": "Htlc",
+        "kind_id_format": "htlc:{lock_daa}",
+        "label": "HTLC (atomic swap)",
+        "reality": "on-chain script-enforced (no oracle, no third party)",
+        "decompile_recognized": true,
+        "roster_id": "htlc"
+      },
+      {
+        "variant": "Channel",
+        "kind_id_format": "channel:{lock_daa}",
+        "label": "Payment channel",
+        "reality": "on-chain script-enforced (no oracle, no third party)",
+        "decompile_recognized": true,
+        "roster_id": "channel"
+      },
+      {
+        "variant": "OracleEnforced",
+        "kind_id_format": "oracle:2",
+        "label": "Oracle-enforced payout (2-of-2)",
+        "reality": "on-chain custody; the disclosed oracle's co-signature is required to release (hybrid)",
+        "decompile_recognized": false,
+        "roster_id": null
+      },
+      {
+        "variant": "OracleEscrow",
+        "kind_id_format": "oracle_escrow",
+        "label": "Oracle-enforced escrow (2-player)",
+        "reality": "on-chain custody; the disclosed oracle's co-signature is required to release (hybrid)",
+        "decompile_recognized": true,
+        "roster_id": "oracle_escrow"
+      },
+      {
+        "variant": "Deadman",
+        "kind_id_format": "deadman:{lock_daa}",
+        "label": "Dead-man's switch / inheritance",
+        "reality": "on-chain script-enforced (no oracle, no third party)",
+        "decompile_recognized": true,
+        "roster_id": "deadman"
+      },
+      {
+        "variant": "RelativeTimelock",
+        "kind_id_format": "rcsv:{min_sequence}",
+        "label": "Relative timelock (CSV)",
+        "reality": "on-chain script-enforced (no oracle, no third party)",
+        "decompile_recognized": true,
+        "roster_id": "rcsv"
+      },
+      {
+        "variant": "TimeDecay",
+        "kind_id_format": "timedecay:{}:{req_now}:{req_after}:{lock_daa}",
+        "label": "Time-decaying multisig",
+        "reality": "on-chain script-enforced (no oracle, no third party)",
+        "decompile_recognized": true,
+        "roster_id": "timedecay"
+      },
+      {
+        "variant": "BinaryOracleSelect",
+        "kind_id_format": "binary_oracle_select:{min_sequence}",
+        "label": "Binary outcome selector (market leg)",
+        "reality": "on-chain custody and payouts; which branch wins is set by the secret the disclosed resolver reveals (hybrid)",
+        "decompile_recognized": true,
+        "roster_id": "binary_oracle_select"
+      },
+      {
+        "variant": "ConditionalPool",
+        "kind_id_format": "conditional_pool:{side}:{min_sequence}",
+        "label": "Conditional pool (two tickets)",
+        "reality": "on-chain custody and payouts; which branch wins is set by the secret the disclosed resolver reveals (hybrid)",
+        "decompile_recognized": true,
+        "roster_id": "conditional_pool"
+      },
+      {
+        "variant": "OracleEnforcedRefundable",
+        "kind_id_format": "oracle_enforced_refundable:{min_sequence}",
+        "label": "Oracle-enforced payout, refundable",
+        "reality": "on-chain custody; the disclosed oracle's co-signature is required to release (hybrid)",
+        "decompile_recognized": true,
+        "roster_id": "oracle_enforced_refundable"
+      },
+      {
+        "variant": "OracleEscrowRefundable",
+        "kind_id_format": "oracle_escrow_refundable:{min_sequence}",
+        "label": "Oracle-enforced escrow, refundable",
+        "reality": "on-chain custody; the disclosed oracle's co-signature is required to release (hybrid)",
+        "decompile_recognized": true,
+        "roster_id": "oracle_escrow_refundable"
+      },
+      {
+        "variant": "ParimutuelBid",
+        "kind_id_format": "parimutuel_bid:{}",
+        "label": "Parimutuel ticket (named-attestor hashlock)",
+        "reality": "on-chain script-enforced (no oracle, no third party)",
+        "decompile_recognized": false,
+        "roster_id": null
+      },
+      {
+        "variant": "WinnerTakesAllBound",
+        "kind_id_format": "winner_bound:{}",
+        "label": "Winner-takes-all, output-bound (KIP-10)",
+        "reality": "on-chain script-enforced (no oracle, no third party)",
+        "decompile_recognized": false,
+        "roster_id": null
+      },
+      {
+        "variant": "EscrowBound",
+        "kind_id_format": "escrow_bound:{min_sequence}",
+        "label": "2-party escrow, output-bound + CSV refund (KIP-10)",
+        "reality": "on-chain script-enforced (no oracle, no third party)",
+        "decompile_recognized": false,
+        "roster_id": null
+      },
+      {
+        "variant": "ZkChessEvent",
+        "kind_id_format": "zk_chess_event:{min_sequence}",
+        "label": "Kaspa Chess Event (Groth16 winner + CSV 50/50)",
+        "reality": "on-chain script-enforced (no oracle, no third party)",
+        "decompile_recognized": false,
+        "roster_id": null
+      },
+      {
+        "variant": "ZkMarketEscrow",
+        "kind_id_format": "zk_market_escrow:{min_sequence}",
+        "label": "ZK Market escrow (Groth16 bounty + CSV refund)",
+        "reality": "on-chain script-enforced (no oracle, no third party)",
+        "decompile_recognized": false,
+        "roster_id": null
+      },
+      {
+        "variant": "Keep",
+        "kind_id_format": "keep:{fee_sompi}",
+        "label": "Refreshing lock",
+        "reality": "on-chain script-enforced (no oracle, no third party)",
+        "decompile_recognized": false,
+        "roster_id": null
+      },
+      {
+        "variant": "Whitelist",
+        "kind_id_format": "whitelist:{fee_sompi}",
+        "label": "Pay list",
+        "reality": "on-chain script-enforced (no oracle, no third party)",
+        "decompile_recognized": false,
+        "roster_id": null
+      }
+    ]
+  },
+  "satisfier_goldens": {
+    "file": "tests/fixtures/satisfier_golden.json",
+    "vector_count": 23,
+    "kinds": {
+      "singlesig": [
+        "claim"
+      ],
+      "timelock": [
+        "claim"
+      ],
+      "rcsv": [
+        "claim"
+      ],
+      "hashlock": [
+        "claim"
+      ],
+      "htlc": [
+        "claim",
+        "refund"
+      ],
+      "multisig": [
+        "claim"
+      ],
+      "channel": [
+        "close",
+        "refund"
+      ],
+      "deadman": [
+        "claim",
+        "refund"
+      ],
+      "oracle": [
+        "claim"
+      ],
+      "oracle_enforced": [
+        "claim"
+      ],
+      "oracle_escrow": [
+        "revealA",
+        "revealB"
+      ],
+      "oracle_enforced_refundable": [
+        "claim",
+        "refund"
+      ],
+      "oracle_escrow_refundable": [
+        "revealA",
+        "revealB",
+        "refund"
+      ],
+      "binary_oracle_select": [
+        "revealA",
+        "revealB",
+        "refund"
+      ]
+    }
+  },
+  "product_availability": {
+    "source": "frontend/src/lib/productDeployAvailability.js",
+    "kinds": [
+      "singlesig",
+      "hashlock",
+      "timelock",
+      "relative_timelock",
+      "htlc",
+      "channel",
+      "deadman",
+      "multisig",
+      "timedecay",
+      "binary_oracle_select",
+      "parimutuel_bid",
+      "winner_bound",
+      "escrow_bound",
+      "keep",
+      "whitelist"
+    ]
+  },
+  "mainnet_pin": {
+    "source": "frontend/src/lib/multiparty/deployGating.js",
+    "kinds": [
+      "singlesig",
+      "hashlock",
+      "timelock",
+      "relative_timelock",
+      "htlc",
+      "channel",
+      "deadman",
+      "multisig",
+      "timedecay",
+      "binary_oracle_select",
+      "parimutuel_bid",
+      "winner_bound",
+      "escrow_bound",
+      "keep",
+      "whitelist"
+    ],
+    "rule": "Declared protocol capability is not a promise of a current deploy flow. API aliases can share one decoded script shape. Product availability and runtime checks can refuse a capability listed here."
+  }
+}

@@ -1,0 +1,62 @@
+/* ChainId: one line, never wrap mid-string. */
+.cvx-id {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  max-width: min(100%, calc(100vw - 48px));
+  vertical-align: baseline;
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-ligatures: none;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+.cvx-id-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+  line-height: 1.3;
+  color: inherit;
+  cursor: default;
+}
+.cvx-id[data-fitted="0"] .cvx-id-text { cursor: pointer; }
+.cvx-id-copy {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0.7;
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cvx-id-copy:hover, .cvx-id-copy:focus-visible {
+  opacity: 1;
+  outline: none;
+}
+
+/* Touch: the copy control is at least 40px wide and tall (it was 36 wide). */
+.cvx-id-copy { min-width: max(40px, calc(40px / var(--cx-ui-scale, 1))); min-height: max(40px, calc(40px / var(--cx-ui-scale, 1))); margin-block: -12px; padding: 0 8px; align-self: center; }
+
+/* gb3fix (owner t167u): CSS middle shortening. The head ellipsizes, the tail always shows, and
+   the chip never grows wider than its parent, so no address can leave its card. */
+.cvx-id { max-width: 100%; overflow: hidden; align-items: center; box-sizing: border-box; }
+.cvx-id-text { display: inline-flex; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; }
+.cvx-id-head { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cvx-id-tail { flex: 0 0 auto; white-space: nowrap; }
+:is(p, div, dd, dt, li, span, td):has(> .cvx-id) { min-width: 0; max-width: 100%; }
+.cx-treasury .cx-addr-well { grid-template-columns: minmax(0, 1fr); }
+.cx-treasury .cx-addr-well > p, .cx-treasury section > p { min-width: 0; max-width: 100%; overflow: hidden; }
+
+/* grokbot3 2026-12-08: the site wide 44 px rule for Copy buttons (styles/buttonSystem.css) gives
+   every Copy button margin -12px on all sides. On a hash that pulls the Copy control 12 px over the
+   end of the hash and 12 px past its row, where the row clips it. Keep only its block margin. */
+html body button.cvx-id-copy { margin-inline: 0 !important; }

@@ -1,0 +1,8 @@
+pragma silverscript ^0.1.0;
+
+// Negative control: this must not compile.
+contract Broken(pubkey owner) {
+    entry release(sig s) {
+        require(checkSig(s, owner)
+    }
+}

@@ -1,0 +1,12 @@
+pragma silverscript ^0.1.0;
+
+// A long but simple program: one entry checks up to 600 outputs against a
+// minimum. Used to find size limits that are not protocol limits (over 10000 bytes).
+contract LongCheck(pubkey owner, int minimum) {
+    entry release(sig s, int count) {
+        require(checkSig(s, owner));
+        for (i, 0, count, 600) {
+            require(tx.outputs[i].value >= minimum);
+        }
+    }
+}

@@ -1,0 +1,62 @@
+/* Icon-only Back to Explore. Inherits each site's colours via --cs-* (or hall / raffle fallbacks). */
+.cs-backbar {
+  position: sticky;
+  top: var(--cs-top, 0px);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 52px;
+  padding: 4px 10px;
+  box-sizing: border-box;
+  width: 100%;
+  pointer-events: none;
+  background: transparent;
+  border: 0;
+}
+.cs-back {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  margin: 0;
+  border-radius: 12px;
+  color: var(--cs-text, var(--hall-text, var(--rf-ink, #F3F5F8)));
+  background: color-mix(in srgb, var(--cs-bg, var(--hall-bg, var(--rf-bg, #05050A))) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cs-text, #fff) 16%, transparent);
+  box-shadow: 0 8px 24px -16px rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.cs-back:hover,
+.cs-back:focus-visible {
+  color: var(--cs-accent, var(--hall-gold, var(--rf-gold, #49EACB)));
+  border-color: color-mix(in srgb, var(--cs-accent, var(--hall-gold, #49EACB)) 55%, transparent);
+}
+.cs-back:focus-visible {
+  outline: 2px solid var(--cs-accent, var(--hall-gold, var(--rf-gold, #49EACB)));
+  outline-offset: 2px;
+}
+.cs-back-arrow {
+  display: block;
+}
+.chg-play .cs-backbar,
+.rf-site .cs-backbar {
+  position: sticky;
+}
+
+/* CC-POLISH (grokbot2): on phones the back button scrolls away with the hero instead of floating
+   over the headline and lede. The site header keeps the way back to Explore on screen. */
+@media (max-width: 767px) {
+  .cs-backbar,
+  .chg-play .cs-backbar,
+  .rf-site .cs-backbar { position: relative; top: 0 !important; }
+}

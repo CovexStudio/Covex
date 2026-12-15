@@ -1,0 +1,6 @@
+pragma silverscript ^0.1.0;
+contract F25(int marker) {
+    entry verify(byte[] vk, byte[] proof, byte[32] p0) {
+        g16.verify(vk, proof, p0);
+    }
+}

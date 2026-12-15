@@ -1,0 +1,34 @@
+/* One focus style for every text field (owner t66u): a single thin mint ring, no glow,
+   no second rectangle. A field that sits inside a styled wrapper shows the ring on the
+   wrapper and nothing on the input itself. Loaded last so it wins over older rules. */
+:root { --focus-ring: rgba(73, 234, 203, 0.75); }
+
+html body :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="submit"], [type="button"]), select, textarea):is(:focus, :focus-visible) {
+  outline: none !important;
+  box-shadow: none !important;
+}
+html body :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="submit"], [type="button"]), select, textarea):focus-visible {
+  outline: 1px solid var(--focus-ring) !important;
+  outline-offset: -1px !important;
+}
+
+/* Fields inside a wrapper: the wrapper carries the ring. */
+html body :is(.bd-amount, .explorer-search-shell, .cvx-block-search-bar, .cl-hero-field, [class*="focus-within:"], .site-terminal-input-wrap, .silver-shell, .argent-shell) :is(input, select, textarea):is(:focus, :focus-visible) {
+  outline: none !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+  background-color: transparent !important;
+}
+html body :is(.bd-amount, .explorer-search-shell, .cvx-block-search-bar, .cl-hero-field, [class*="focus-within:"]):focus-within {
+  outline: 1px solid var(--focus-ring) !important;
+  outline-offset: -1px !important;
+  box-shadow: none !important;
+}
+
+/* Autofill keeps the dark field instead of painting a pale box. */
+html body :is(input, textarea, select):-webkit-autofill,
+html body :is(input, textarea, select):-webkit-autofill:focus {
+  -webkit-text-fill-color: #fff !important;
+  caret-color: #fff;
+  transition: background-color 99999s ease 0s, color 99999s ease 0s;
+}

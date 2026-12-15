@@ -1,0 +1,53 @@
+{
+ "success": true,
+ "script_hex": "760480344ff1876375768201419d750340420f7600050088526a74a569b076201111111111111111111111111111111111111111111111111111111111111111ac697551676a68",
+ "p2sh_script_hex": "aa208ba90a38b3dd9e789e477e80a33b9f53d18fd094f4d399c0d5f442262ff4885787",
+ "contract_name": "Vault",
+ "bytecode_len": 71,
+ "language": "silverscript",
+ "entries": [
+  {
+   "args": [
+    {
+     "name": "s",
+     "type": "sig"
+    }
+   ],
+   "dispatch_tag": "80344ff1",
+   "name": "withdraw"
+  }
+ ],
+ "abi": {
+  "contracts": {
+   "Vault": {
+    "compiled": {
+     "state_span": {
+      "len": 0,
+      "offset": 0
+     }
+    },
+    "entries": {
+     "withdraw": {
+      "dispatch_tag": "80344ff1",
+      "params": [
+       {
+        "name": "s",
+        "type": {
+         "kind": "sig"
+        }
+       }
+      ]
+     }
+    },
+    "runtime_state": {
+     "fields": [],
+     "source": "State"
+    }
+   }
+  }
+ },
+ "contract": {
+  "name": "Vault",
+  "state_layout": null
+ }
+}

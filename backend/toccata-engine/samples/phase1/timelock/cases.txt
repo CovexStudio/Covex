@@ -1,0 +1,7 @@
+# Test secrets are repeated bytes, not a wallet.
+case at-lock accept 1000000 0 1
+sig 0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b
+push 80344ff1
+case before-lock reject 999999 0 1
+sig 0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b
+push 80344ff1

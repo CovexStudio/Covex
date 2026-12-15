@@ -1,0 +1,8 @@
+{
+  "tiers": {
+    "EXPLORER": 1,
+    "BUILDER": 1,
+    "PRO": 1,
+    "MAX": 1
+  }
+}

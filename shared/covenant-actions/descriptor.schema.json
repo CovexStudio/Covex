@@ -1,0 +1,120 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://covex.studio/schemas/covenant-action-descriptors.json",
+  "title": "Covex covenant action descriptors",
+  "description": "Data-only descriptors that turn a VERIFIED decompiler match into typed action buttons. Keyed by decompiler kind id. Every action references an existing spend branch by name and must restate that branch's on-chain condition byte-for-byte. THIS FILE ALONE IS NOT THE CONTRACT: the normative validator is scripts/check-action-descriptors.mjs, which additionally enforces referential integrity against the generated Atlas (branch names, condition byte-equality, role bindings and types, satisfier-derived input completeness, precondition role types, the simulatable flag) - a document can satisfy this schema structurally and still be rejected. Descriptors carry no enforcement-reality wording: the renderer reads reality only from the decompiler output; the gate rejects reality-labeled keys and a named list of certainty phrases (a blocklist, not a proof of neutral prose), and rejects any payment-destination-shaped string. Placeholders in condition_format (e.g. {lock_daa}, {required}) are display tokens copied from the decompiler's format templates, not references to param roles. Descriptors are data, never code: no renderer may execute, eval, or inject markup from any field.",
+  "type": "object",
+  "propertyNames": { "pattern": "^[a-z0-9_]+$" },
+  "additionalProperties": { "$ref": "#/definitions/kind_descriptor" },
+  "definitions": {
+    "kind_descriptor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "actions"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$",
+          "description": "Must equal this entry's registry key and a decompiler roster kind id."
+        },
+        "actions": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/definitions/action" },
+          "description": "Exactly one action per spend branch of the kind; the gate enforces the bijection in both directions."
+        }
+      }
+    },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["branch", "condition_format", "witness", "inputs", "preconditions", "effect", "simulatable"],
+      "properties": {
+        "branch": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The SpendBranch name this action drives. Must exist on the kind; an action for a branch the decompiler does not decode is a fabricated affordance and fails the gate."
+        },
+        "condition_format": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The branch's on-chain condition, byte-for-byte as the decompiler states it (placeholders included). Stored so the descriptor is reviewable on its own; the gate fails on any divergence from the Atlas, so this can never drift into a claim the script does not make."
+        },
+        "witness": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(sig\\([a-z0-9_]+\\)|sigs\\([a-z0-9_{}]+:[a-z0-9_]+\\)|preimage\\([a-z0-9_]+\\)|select\\((true|false)\\))( (sig\\([a-z0-9_]+\\)|sigs\\([a-z0-9_{}]+:[a-z0-9_]+\\)|preimage\\([a-z0-9_]+\\)|select\\((true|false)\\)))*$",
+          "description": "The witness template: how the satisfier bytes compose, in byte order, with typed placeholders. Tokens: sig(<pubkey role>) is a 65-byte push (64-byte schnorr signature + the sighash-type byte); sigs(<key role format>:<int count role>) is that many signature pushes in key order; preimage(<hash32 role>) is a data push of the revealed preimage; select(true|false) is the branch-selector opcode byte. The engine corpus (backend covenant_builder action_witness_corpus) interprets exactly this template with real keys against the real engine on every CI run - the composed scenario must ACCEPT and a one-byte signature mutation must REJECT - so a template that does not spend cannot ship. Token roles are cross-pinned to this action's inputs by the gate."
+        },
+        "inputs": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/input" },
+          "description": "What the spender supplies, in display order. Byte-level satisfier composition is NOT stored here; it belongs to the satisfier goldens and the phase 2 witness templates."
+        },
+        "preconditions": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/precondition" },
+          "description": "Machine-checkable chain-state conditions the renderer can evaluate read-only before enabling the action. Empty when the branch is executable at any time."
+        },
+        "effect": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "One neutral sentence. May never exceed what the branch condition plus its bound params support; certainty vocabulary is rejected by the gate."
+        },
+        "simulatable": {
+          "type": "boolean",
+          "description": "True only when the pinned engine version can execute this kind (the Atlas engine-executable column; the gate enforces equality). False renders inert with the engine version named, never an active control."
+        }
+      }
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bind"],
+      "properties": {
+        "bind": {
+          "enum": ["param", "witness"],
+          "description": "param: a field bound to a decoded param role (pre-filled from the script, type-validated). witness: spender-supplied material (signature bytes, preimage bytes, or the branch selection)."
+        },
+        "role": { "type": "string", "description": "bind=param only: the decoded param role. Must exist on the kind." },
+        "type": { "type": "string", "description": "bind=param only: must equal the Atlas type of that role." },
+        "item": {
+          "enum": ["signature", "preimage", "branch_selector"],
+          "description": "bind=witness only."
+        },
+        "against_role": {
+          "type": "string",
+          "description": "witness only: the decoded param this item must satisfy (a signature verifies against a pubkey-typed role; a preimage hashes to a hash32-typed role)."
+        },
+        "against_role_format": {
+          "type": "string",
+          "description": "witness signature on a variable-arity kind: the param role format (e.g. an indexed key family) the signatures verify against."
+        },
+        "count_from_role": {
+          "type": "string",
+          "description": "witness signature on a variable-arity kind: the int-typed role that states how many signatures this action needs."
+        },
+        "auto_composed": {
+          "type": "boolean",
+          "description": "True when the renderer derives this item from the action choice itself (branch selectors). The spender types nothing."
+        }
+      }
+    },
+    "precondition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["check", "param_role"],
+      "properties": {
+        "check": {
+          "enum": ["daa_reached", "utxo_aged"],
+          "description": "daa_reached: the chain DAA score has passed the daa-typed param. utxo_aged: the spent UTXO satisfies the sequence-typed param's relative age."
+        },
+        "param_role": {
+          "type": "string",
+          "description": "The decoded param role the check reads. Must exist on the kind with the matching type."
+        }
+      }
+    }
+  }
+}

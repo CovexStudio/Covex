@@ -1,0 +1,17 @@
+[Unit]
+Description=Offsite sync of the encrypted Covex backups, twice daily
+
+[Timer]
+# The source only changes once a day: covex-backup.timer dumps at 03:20 and
+# covex-backup-encrypt.timer produces the .age files at 06:00. 06:30 is the first run after
+# there is anything new to ship. The 18:30 run is not for new data, it is so a transient network
+# or GitHub failure heals within hours instead of leaving last-offsite.txt red for a full day.
+# Each run re-downloads and re-verifies the whole window, so the second run is a real check and
+# not a no-op.
+OnCalendar=*-*-* 06:30:00 UTC
+OnCalendar=*-*-* 18:30:00 UTC
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

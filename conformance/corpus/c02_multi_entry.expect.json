@@ -1,0 +1,52 @@
+{
+  "program": "c02_multi_entry.sil",
+  "contract": "ThreeWays",
+  "features": [
+    "multi entry",
+    "hash reveal",
+    "two signatures"
+  ],
+  "compile": true,
+  "ctor": [
+    {
+      "kind": "bytes",
+      "hex": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "kind": "bytes",
+      "hex": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    {
+      "kind": "bytes",
+      "hex": "3333333333333333333333333333333333333333333333333333333333333333"
+    }
+  ],
+  "entries": {
+    "ownerRelease": [
+      {
+        "name": "s",
+        "type": "sig"
+      }
+    ],
+    "helperRelease": [
+      {
+        "name": "s",
+        "type": "sig"
+      },
+      {
+        "name": "secret",
+        "type": "bytes"
+      }
+    ],
+    "jointRelease": [
+      {
+        "name": "a",
+        "type": "sig"
+      },
+      {
+        "name": "b",
+        "type": "sig"
+      }
+    ]
+  }
+}

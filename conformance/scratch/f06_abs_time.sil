@@ -1,0 +1,4 @@
+pragma silverscript ^0.1.0;
+contract F06(pubkey owner) {
+    entry spend(sig s) { require(tx.time >= date("2030-01-01T00:00:00")); require(checkSig(s, owner)); }
+}

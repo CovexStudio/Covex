@@ -1,0 +1,2878 @@
+{
+  "generator": "scripts/generate-account-lifecycle.mjs",
+  "rule": "Generated from the sources listed. Do not edit by hand: regenerate and commit with the source change that moved it.",
+  "protection": {
+    "gate": "scripts/check-account-lifecycle-drift.sh",
+    "gate_present": true,
+    "runner": "scripts/ci-local.sh",
+    "runner_present": true,
+    "gate_invoked_by_runner": true
+  },
+  "sources": [
+    "backend/migrations/0001_schema.sql",
+    "backend/migrations/0002_covenant_source.sql",
+    "backend/migrations/0005_covenant_liveness.sql",
+    "backend/migrations/0006_classification_source.sql",
+    "backend/migrations/0007_zkmarket.sql",
+    "backend/migrations/0008_paid_tier_no_deployment_limit.sql",
+    "backend/migrations/0009_address_display_name.sql",
+    "backend/migrations/0010_renewal_prompt_setting.sql",
+    "backend/migrations/0011_address_attestations.sql",
+    "backend/migrations/0012_csp_reports.sql",
+    "backend/migrations/0013_display_name_unique.sql",
+    "backend/migrations/0014_tier_quotes.sql",
+    "backend/migrations/0019_drop_zkmarket.sql",
+    "backend/migrations/0020_markets.sql",
+    "backend/migrations/0021_market_state_guards.sql",
+    "backend/migrations/0022_studio_publish_integrity.sql",
+    "backend/migrations/0023_parimutuel_settlement_integrity.sql",
+    "backend/migrations/0024_market_studio_schema.sql",
+    "backend/migrations/0025_market_resolution_lifecycle.sql",
+    "backend/migrations/0026_event_identity.sql",
+    "backend/migrations/0027_chess_tables.sql",
+    "backend/migrations/0028_attestor_waiting.sql",
+    "backend/migrations/0029_restore_zkmarket.sql",
+    "backend/migrations/0030_chain_ledger.sql",
+    "backend/src/attested_name.rs",
+    "backend/src/balance_refresher.rs",
+    "backend/src/broadcast.rs",
+    "backend/src/chess_table.rs",
+    "backend/src/compiler.rs",
+    "backend/src/console.rs",
+    "backend/src/console_role_tests.rs",
+    "backend/src/covenant_builder.rs",
+    "backend/src/covenant_catalog.rs",
+    "backend/src/covenant_types.rs",
+    "backend/src/crawler.rs",
+    "backend/src/creator_images.rs",
+    "backend/src/csp_report.rs",
+    "backend/src/db.rs",
+    "backend/src/decompiler.rs",
+    "backend/src/dev_wallets.rs",
+    "backend/src/disassembler.rs",
+    "backend/src/display_name.rs",
+    "backend/src/event_lifecycle.rs",
+    "backend/src/exposure_budget_tests.rs",
+    "backend/src/external_crosscheck.rs",
+    "backend/src/http_integration.rs",
+    "backend/src/indexer.rs",
+    "backend/src/kaspa_msg.rs",
+    "backend/src/ledger.rs",
+    "backend/src/live.rs",
+    "backend/src/main.rs",
+    "backend/src/node_status.rs",
+    "backend/src/parimutuel.rs",
+    "backend/src/parimutuel_script.rs",
+    "backend/src/payer_resolver.rs",
+    "backend/src/payment_verifier.rs",
+    "backend/src/placement.rs",
+    "backend/src/pricing.rs",
+    "backend/src/rate.rs",
+    "backend/src/resolve.rs",
+    "backend/src/retention.rs",
+    "backend/src/site_config.rs",
+    "backend/src/ui_generator.rs",
+    "backend/src/wallet_covenant_fixture.rs",
+    "backend/src/wallet_deploy_fixture.rs",
+    "backend/src/wallet_send_fixture.rs",
+    "backend/src/wrpc.rs",
+    "backend/src/zk_chess_event.rs",
+    "backend/src/zk_market_escrow.rs",
+    "backend/src/zkmarket.rs",
+    "frontend/src/lib/paidStatus.js",
+    "frontend/src/components/TierStatusNotice.jsx",
+    "frontend/src/components/PendingPaymentNotice.jsx",
+    "frontend/src/components/CovexTerminal.jsx",
+    "frontend/src/components/RenewalPrompt.jsx",
+    "frontend/src/components/TierTransparency.jsx",
+    "frontend/src/components/__tests__/TierTransparency.test.jsx",
+    "frontend/src/components/__tests__/renewalPrompt.test.jsx",
+    "frontend/src/components/__tests__/tierValidityDisclosure.test.jsx",
+    "frontend/src/lib/renewalPrompt/disclosure.js",
+    "frontend/src/pages/AddressPortfolio.jsx",
+    "frontend/src/pages/Pricing.jsx"
+  ],
+  "scan_anchors": {
+    "status_enum": "PaidTierStatus",
+    "state_tables": [
+      "accounts",
+      "payments"
+    ],
+    "state_tables_verified_against": "get_paid_tier_status",
+    "side_tables": [
+      "events",
+      "auth_tokens",
+      "visibilities"
+    ],
+    "refusal_fn": "classify_tier_upgrade",
+    "migrations_scanned": [
+      "backend/migrations/0002_covenant_source.sql",
+      "backend/migrations/0005_covenant_liveness.sql",
+      "backend/migrations/0006_classification_source.sql",
+      "backend/migrations/0007_zkmarket.sql",
+      "backend/migrations/0008_paid_tier_no_deployment_limit.sql",
+      "backend/migrations/0009_address_display_name.sql",
+      "backend/migrations/0010_renewal_prompt_setting.sql",
+      "backend/migrations/0011_address_attestations.sql",
+      "backend/migrations/0012_csp_reports.sql",
+      "backend/migrations/0013_display_name_unique.sql",
+      "backend/migrations/0014_tier_quotes.sql",
+      "backend/migrations/0019_drop_zkmarket.sql",
+      "backend/migrations/0020_markets.sql",
+      "backend/migrations/0021_market_state_guards.sql",
+      "backend/migrations/0022_studio_publish_integrity.sql",
+      "backend/migrations/0023_parimutuel_settlement_integrity.sql",
+      "backend/migrations/0024_market_studio_schema.sql",
+      "backend/migrations/0025_market_resolution_lifecycle.sql",
+      "backend/migrations/0026_event_identity.sql",
+      "backend/migrations/0027_chess_tables.sql",
+      "backend/migrations/0028_attestor_waiting.sql",
+      "backend/migrations/0029_restore_zkmarket.sql",
+      "backend/migrations/0030_chain_ledger.sql"
+    ],
+    "everything_else_is_derived": [
+      "the wire function (paid_status_json) by shape",
+      "the recognised-state array (BACKEND_STATES) by membership",
+      "the read function (readTierStatus) and the entitlement function (entitledTier) by what they call",
+      "the copy identifiers (heading, lines) and the branch discriminator (view.state) from the rendered block",
+      "the validity constant (PAID_TIER_VALIDITY_SECS) from the derivation that applies it",
+      "the role of each state table from whether it carries a label column"
+    ]
+  },
+  "schema": {
+    "accounts": {
+      "columns": [
+        {
+          "name": "address",
+          "definition": "text PRIMARY KEY",
+          "nullable": false,
+          "default": null,
+          "comment": null
+        },
+        {
+          "name": "tier",
+          "definition": "text NOT NULL DEFAULT 'FREE'",
+          "nullable": false,
+          "default": "'FREE'",
+          "comment": null
+        },
+        {
+          "name": "payment_tx_id",
+          "definition": "text",
+          "nullable": true,
+          "default": null,
+          "comment": null
+        },
+        {
+          "name": "paid_at",
+          "definition": "bigint",
+          "nullable": true,
+          "default": null,
+          "comment": null
+        },
+        {
+          "name": "expires_at",
+          "definition": "bigint",
+          "nullable": true,
+          "default": null,
+          "comment": null
+        },
+        {
+          "name": "max_deployments",
+          "definition": "bigint NOT NULL DEFAULT 1",
+          "nullable": false,
+          "default": "1",
+          "comment": null
+        },
+        {
+          "name": "deployments_used",
+          "definition": "bigint NOT NULL DEFAULT 0",
+          "nullable": false,
+          "default": "0",
+          "comment": null
+        },
+        {
+          "name": "is_active",
+          "definition": "smallint NOT NULL DEFAULT 1",
+          "nullable": false,
+          "default": "1",
+          "comment": "bool"
+        },
+        {
+          "name": "created_at",
+          "definition": "bigint NOT NULL DEFAULT (extract(epoch from now())::bigint)",
+          "nullable": false,
+          "default": "(extract(epoch from now())::bigint)",
+          "comment": null
+        },
+        {
+          "name": "network",
+          "definition": "text NOT NULL DEFAULT 'testnet-12'",
+          "nullable": false,
+          "default": "'testnet-12'",
+          "comment": null
+        },
+        {
+          "name": "renewal_prompt_enabled",
+          "definition": "smallint NOT NULL DEFAULT 1",
+          "nullable": false,
+          "default": "1",
+          "comment": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "idx_accounts_tier",
+          "on": "tier"
+        },
+        {
+          "name": "idx_accounts_network",
+          "on": "network"
+        }
+      ],
+      "altered_by": [
+        {
+          "migration": "backend/migrations/0010_renewal_prompt_setting.sql",
+          "statement": "ADD COLUMN IF NOT EXISTS renewal_prompt_enabled smallint NOT NULL DEFAULT 1"
+        }
+      ],
+      "data_writes": [
+        {
+          "migration": "backend/migrations/0008_paid_tier_no_deployment_limit.sql",
+          "verb": "UPDATE",
+          "columns": [
+            "max_deployments"
+          ],
+          "statement": "UPDATE accounts SET max_deployments = GREATEST(COALESCE(max_deployments, 0), 1000000) WHERE COALESCE(max_deployments, 0) < 1000000"
+        }
+      ]
+    },
+    "payments": {
+      "columns": [
+        {
+          "name": "id",
+          "definition": "bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY",
+          "nullable": false,
+          "default": null,
+          "comment": null
+        },
+        {
+          "name": "tx_id",
+          "definition": "text NOT NULL UNIQUE",
+          "nullable": false,
+          "default": null,
+          "comment": null
+        },
+        {
+          "name": "from_address",
+          "definition": "text NOT NULL",
+          "nullable": false,
+          "default": null,
+          "comment": null
+        },
+        {
+          "name": "to_address",
+          "definition": "text NOT NULL",
+          "nullable": false,
+          "default": null,
+          "comment": null
+        },
+        {
+          "name": "amount_sompi",
+          "definition": "bigint NOT NULL",
+          "nullable": false,
+          "default": null,
+          "comment": null
+        },
+        {
+          "name": "amount_kaspa",
+          "definition": "double precision NOT NULL DEFAULT 0",
+          "nullable": false,
+          "default": "0",
+          "comment": null
+        },
+        {
+          "name": "tier",
+          "definition": "text NOT NULL",
+          "nullable": false,
+          "default": null,
+          "comment": null
+        },
+        {
+          "name": "confirmations",
+          "definition": "bigint NOT NULL DEFAULT 0",
+          "nullable": false,
+          "default": "0",
+          "comment": null
+        },
+        {
+          "name": "status",
+          "definition": "text NOT NULL DEFAULT 'pending'",
+          "nullable": false,
+          "default": "'pending'",
+          "comment": null
+        },
+        {
+          "name": "covenant_id",
+          "definition": "text",
+          "nullable": true,
+          "default": null,
+          "comment": null
+        },
+        {
+          "name": "timestamp",
+          "definition": "bigint NOT NULL DEFAULT (extract(epoch from now())::bigint)",
+          "nullable": false,
+          "default": "(extract(epoch from now())::bigint)",
+          "comment": null
+        },
+        {
+          "name": "network",
+          "definition": "text NOT NULL DEFAULT 'testnet-12'",
+          "nullable": false,
+          "default": "'testnet-12'",
+          "comment": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "idx_payments_tier",
+          "on": "tier"
+        },
+        {
+          "name": "idx_payments_status",
+          "on": "status"
+        },
+        {
+          "name": "idx_payments_from",
+          "on": "from_address"
+        },
+        {
+          "name": "idx_payments_network",
+          "on": "network"
+        }
+      ],
+      "altered_by": [],
+      "data_writes": []
+    },
+    "events": {
+      "columns": [
+        {
+          "name": "id",
+          "definition": "bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY",
+          "nullable": false,
+          "default": null,
+          "comment": null
+        },
+        {
+          "name": "event_type",
+          "definition": "text NOT NULL",
+          "nullable": false,
+          "default": null,
+          "comment": null
+        },
+        {
+          "name": "covenant_id",
+          "definition": "text NOT NULL DEFAULT ''",
+          "nullable": false,
+          "default": "''",
+          "comment": null
+        },
+        {
+          "name": "network",
+          "definition": "text NOT NULL DEFAULT 'testnet-12'",
+          "nullable": false,
+          "default": "'mainnet'",
+          "comment": null
+        },
+        {
+          "name": "amount_kaspa",
+          "definition": "double precision NOT NULL DEFAULT 0",
+          "nullable": false,
+          "default": "0",
+          "comment": null
+        },
+        {
+          "name": "detail",
+          "definition": "text NOT NULL DEFAULT ''",
+          "nullable": false,
+          "default": "''",
+          "comment": null
+        },
+        {
+          "name": "timestamp",
+          "definition": "bigint NOT NULL DEFAULT (extract(epoch from now())::bigint)",
+          "nullable": false,
+          "default": "(extract(epoch from now())::bigint)",
+          "comment": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "idx_events_time",
+          "on": "timestamp DESC"
+        },
+        {
+          "name": "idx_events_network",
+          "on": "network"
+        },
+        {
+          "name": "idx_events_covenant",
+          "on": "covenant_id"
+        }
+      ],
+      "altered_by": [
+        {
+          "migration": "backend/migrations/0026_event_identity.sql",
+          "statement": "ALTER COLUMN network SET DEFAULT 'mainnet'"
+        }
+      ],
+      "data_writes": []
+    },
+    "auth_tokens": {
+      "columns": [
+        {
+          "name": "token",
+          "definition": "text PRIMARY KEY",
+          "nullable": false,
+          "default": null,
+          "comment": null
+        },
+        {
+          "name": "address",
+          "definition": "text NOT NULL",
+          "nullable": false,
+          "default": null,
+          "comment": null
+        },
+        {
+          "name": "network",
+          "definition": "text NOT NULL",
+          "nullable": false,
+          "default": null,
+          "comment": null
+        },
+        {
+          "name": "tier",
+          "definition": "text NOT NULL",
+          "nullable": false,
+          "default": null,
+          "comment": null
+        },
+        {
+          "name": "used_for_deploy",
+          "definition": "smallint NOT NULL DEFAULT 0",
+          "nullable": false,
+          "default": "0",
+          "comment": "bool"
+        },
+        {
+          "name": "created_at",
+          "definition": "bigint NOT NULL DEFAULT (extract(epoch from now())::bigint)",
+          "nullable": false,
+          "default": "(extract(epoch from now())::bigint)",
+          "comment": null
+        },
+        {
+          "name": "expires_at",
+          "definition": "bigint NOT NULL DEFAULT (extract(epoch from now())::bigint + 3600)",
+          "nullable": false,
+          "default": "(extract(epoch from now())::bigint + 3600)",
+          "comment": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "idx_auth_tokens_addr_net",
+          "on": "address, network"
+        },
+        {
+          "name": "idx_auth_tokens_expires",
+          "on": "expires_at"
+        }
+      ],
+      "altered_by": [],
+      "data_writes": []
+    },
+    "visibilities": {
+      "columns": [
+        {
+          "name": "covenant_id",
+          "definition": "text PRIMARY KEY",
+          "nullable": false,
+          "default": null,
+          "comment": null
+        },
+        {
+          "name": "tier",
+          "definition": "text NOT NULL DEFAULT 'FREE'",
+          "nullable": false,
+          "default": "'FREE'",
+          "comment": null
+        },
+        {
+          "name": "featured",
+          "definition": "smallint NOT NULL DEFAULT 0",
+          "nullable": false,
+          "default": "0",
+          "comment": "bool"
+        },
+        {
+          "name": "priority",
+          "definition": "bigint NOT NULL DEFAULT 0",
+          "nullable": false,
+          "default": "0",
+          "comment": null
+        },
+        {
+          "name": "custom_domain",
+          "definition": "text",
+          "nullable": true,
+          "default": null,
+          "comment": null
+        }
+      ],
+      "indexes": [
+        {
+          "name": "idx_vis_tier",
+          "on": "tier"
+        },
+        {
+          "name": "idx_vis_featured",
+          "on": "featured"
+        }
+      ],
+      "altered_by": [],
+      "data_writes": []
+    }
+  },
+  "validity": {
+    "constant": "PAID_TIER_VALIDITY_SECS",
+    "secs": 2592000,
+    "days": 30,
+    "applied_by": [
+      {
+        "fn": "window_end",
+        "file": "backend/src/console.rs",
+        "line": 657
+      },
+      {
+        "fn": "subscriptions_handler",
+        "file": "backend/src/console.rs",
+        "line": 1094
+      },
+      {
+        "fn": "tier_window_start_now",
+        "file": "backend/src/db.rs",
+        "line": 1294
+      },
+      {
+        "fn": "reconcile_placement_with_paid_window",
+        "file": "backend/src/db.rs",
+        "line": 1931
+      },
+      {
+        "fn": "highest_paid_tier_since",
+        "file": "backend/src/db.rs",
+        "line": 2573
+      },
+      {
+        "fn": "upgrade_account_exec",
+        "file": "backend/src/db.rs",
+        "line": 2885
+      },
+      {
+        "fn": "get_account_record",
+        "file": "backend/src/db.rs",
+        "line": 3072
+      },
+      {
+        "fn": "main",
+        "file": "backend/src/main.rs",
+        "line": 307
+      },
+      {
+        "fn": "paid_status_json",
+        "file": "backend/src/main.rs",
+        "line": 2341
+      },
+      {
+        "fn": "paid_status_unavailable",
+        "file": "backend/src/main.rs",
+        "line": 2450
+      }
+    ]
+  },
+  "states": {
+    "backend_enum": {
+      "name": "PaidTierStatus",
+      "file": "backend/src/db.rs",
+      "line": 2689,
+      "variants": [
+        {
+          "name": "Active",
+          "fields": [
+            {
+              "name": "tier",
+              "type": "String"
+            },
+            {
+              "name": "paid_at",
+              "type": "i64"
+            },
+            {
+              "name": "expires_at",
+              "type": "i64"
+            }
+          ]
+        },
+        {
+          "name": "Lapsed",
+          "fields": [
+            {
+              "name": "tier",
+              "type": "String"
+            },
+            {
+              "name": "paid_at",
+              "type": "i64"
+            },
+            {
+              "name": "expired_at",
+              "type": "i64"
+            }
+          ]
+        },
+        {
+          "name": "Free",
+          "fields": []
+        }
+      ]
+    },
+    "wire": {
+      "file": "backend/src/main.rs",
+      "state_key": "status",
+      "state_bearing_keys": [
+        "status",
+        "tier_status"
+      ],
+      "fn": "paid_status_json",
+      "served_by": [
+        {
+          "fn": "paid_status_handler",
+          "file": "backend/src/main.rs",
+          "line": 2502,
+          "routes": [
+            "GET /paid-status"
+          ]
+        }
+      ],
+      "routes": [
+        "GET /paid-status"
+      ],
+      "arms": [
+        {
+          "variant": "Active",
+          "fn": "paid_status_json",
+          "line": 2343,
+          "body": {
+            "highest_tier": "tier",
+            "status": "\"active\"",
+            "paid_at": "paid_at",
+            "expires_at": "expires_at",
+            "expires_at_iso": "iso8601_utc(*expires_at)",
+            "expires_in_secs": "expires_at.saturating_sub(now).max(0)",
+            "lapsed_tier": "null",
+            "validity_secs": "db::PAID_TIER_VALIDITY_SECS"
+          },
+          "state": "active"
+        },
+        {
+          "variant": "Lapsed",
+          "fn": "paid_status_json",
+          "line": 2357,
+          "body": {
+            "highest_tier": "null",
+            "status": "\"lapsed\"",
+            "paid_at": "paid_at",
+            "expires_at": "expired_at",
+            "expires_at_iso": "iso8601_utc(*expired_at)",
+            "expires_in_secs": "0",
+            "lapsed_tier": "tier",
+            "validity_secs": "db::PAID_TIER_VALIDITY_SECS"
+          },
+          "state": "lapsed"
+        },
+        {
+          "variant": "Free",
+          "fn": "paid_status_json",
+          "line": 2375,
+          "body": {
+            "highest_tier": "null",
+            "status": "\"free\"",
+            "paid_at": "null",
+            "expires_at": "null",
+            "expires_at_iso": "null",
+            "expires_in_secs": "null",
+            "lapsed_tier": "null",
+            "validity_secs": "db::PAID_TIER_VALIDITY_SECS"
+          },
+          "state": "free"
+        },
+        {
+          "variant": null,
+          "fn": "paid_status_unavailable",
+          "line": 2451,
+          "state": "unavailable",
+          "body": {
+            "highest_tier": "null",
+            "status": "\"unavailable\"",
+            "paid_at": "null",
+            "expires_at": "null",
+            "expires_at_iso": "null",
+            "expires_in_secs": "null",
+            "lapsed_tier": "null",
+            "validity_secs": "db::PAID_TIER_VALIDITY_SECS",
+            "renewal": "null",
+            "error": "reason"
+          }
+        }
+      ]
+    },
+    "match_sites": [
+      {
+        "fn": "auth_session_handler",
+        "file": "backend/src/main.rs",
+        "line": 5364,
+        "routes": [
+          "POST /auth-session"
+        ],
+        "arms": [
+          {
+            "variant": "Active",
+            "line": 5403,
+            "text": "Ok(db::PaidTierStatus::Active { tier, expires_at, .. }) => (tier, \"active\", Some(expires_at))",
+            "state": "active"
+          },
+          {
+            "variant": "Lapsed",
+            "line": 5406,
+            "text": "Ok(db::PaidTierStatus::Lapsed { expired_at, .. }) => { (\"FREE\".to_string(), \"lapsed\", Some(expired_at)) }",
+            "state": "lapsed"
+          },
+          {
+            "variant": "Free",
+            "line": 5409,
+            "text": "Ok(db::PaidTierStatus::Free) => (\"FREE\".to_string(), \"free\", None)",
+            "state": "free"
+          },
+          {
+            "variant": null,
+            "line": 5412,
+            "text": "Err(_) => (\"FREE\".to_string(), \"unavailable\", None)",
+            "state": "unavailable"
+          }
+        ]
+      }
+    ],
+    "client": {
+      "file": "frontend/src/lib/paidStatus.js",
+      "states_array": {
+        "name": "BACKEND_STATES",
+        "line": 50,
+        "members": [
+          "TIER_STATE_ACTIVE",
+          "TIER_STATE_LAPSED",
+          "TIER_STATE_FREE",
+          "TIER_STATE_UNAVAILABLE"
+        ]
+      },
+      "read_fn": "readTierStatus",
+      "entitlement_fn": "entitledTier",
+      "constants": [
+        {
+          "name": "TIER_STATE_ACTIVE",
+          "value": "active",
+          "backend_recognised": true
+        },
+        {
+          "name": "TIER_STATE_LAPSED",
+          "value": "lapsed",
+          "backend_recognised": true
+        },
+        {
+          "name": "TIER_STATE_FREE",
+          "value": "free",
+          "backend_recognised": true
+        },
+        {
+          "name": "TIER_STATE_UNAVAILABLE",
+          "value": "unavailable",
+          "backend_recognised": true
+        },
+        {
+          "name": "TIER_STATE_UNKNOWN",
+          "value": "unknown",
+          "backend_recognised": false
+        },
+        {
+          "name": "RENEWAL_UNKNOWN",
+          "value": "unknown",
+          "backend_recognised": false
+        }
+      ],
+      "read_rule": "const state = BACKEND_STATES.includes(reported) ? reported : TIER_STATE_UNAVAILABLE;",
+      "entitlement_rule": "const view = readTierStatus(raw); return view.state === TIER_STATE_ACTIVE && view.tier ? view.tier : 'FREE';"
+    },
+    "ui": {
+      "file": "frontend/src/components/TierStatusNotice.jsx",
+      "discriminator": "view.state",
+      "heading_var": "heading",
+      "lines_var": "lines",
+      "pushes_in_file": 10,
+      "shared_lines": [
+        {
+          "name": "payOnceLine",
+          "line": 76,
+          "body": "return span ? `You pay once and nothing recurs: no payment method is stored and nothing auto-charges. One payment carries these add-ons for ${span}, then they lapse until you choose to pay again.` : 'You pay once and nothing recurs: no payment method is stored and nothing auto-charges. One payment carries these add-ons for a fixed period, then they lapse until you choose to pay again.';",
+          "carried_by": [
+            "active",
+            "free"
+          ]
+        }
+      ],
+      "branches": [
+        {
+          "state": "unknown",
+          "line": 84,
+          "renders_nothing": true,
+          "heading": null,
+          "lines": []
+        },
+        {
+          "state": "active",
+          "line": 95,
+          "renders_nothing": false,
+          "heading": "`Your ${view.tier || 'paid'} tier is active`",
+          "lines": [
+            {
+              "text": "instant ? `Paid Explorer placement runs until ${instant}${remaining ? ` (${remaining})` : ''}.` : 'Paid Explorer placement is running.'",
+              "guard": null
+            },
+            {
+              "text": "payOnceLine(span)",
+              "guard": null
+            }
+          ]
+        },
+        {
+          "state": "lapsed",
+          "line": 105,
+          "renders_nothing": false,
+          "heading": "`Your ${view.lapsedTier || 'paid'} tier has lapsed`",
+          "lines": [
+            {
+              "text": "instant ? `Its benefit window ended on ${instant}. Paid Explorer placement is no longer active on this wallet.` : 'Its benefit window has ended. Paid Explorer placement is no longer active on this wallet.'",
+              "guard": null
+            },
+            {
+              "text": "'Nothing else was taken away. A deployment credit you already paid for is not revoked by a lapse, every covenant you deployed stays on chain and stays claimable from your own wallet, and what you can build never depended on a tier.'",
+              "guard": null
+            },
+            {
+              "text": "span ? `Pay again from this wallet to start another ${span} window.` : 'Pay again from this wallet to start another window.'",
+              "guard": null
+            }
+          ]
+        },
+        {
+          "state": "free",
+          "line": 122,
+          "renders_nothing": false,
+          "heading": "'No tier payment on this wallet'",
+          "lines": [
+            {
+              "text": "'This wallet has no confirmed tier payment on this network, so it is on Free. Building, deploying and claiming are all free and always were.'",
+              "guard": null
+            },
+            {
+              "text": "payOnceLine(span)",
+              "guard": null
+            }
+          ]
+        },
+        {
+          "state": "unavailable",
+          "line": 130,
+          "renders_nothing": false,
+          "heading": "'Tier status could not be read'",
+          "lines": [
+            {
+              "text": "'The tier service did not answer, so nothing about this wallet was graded. This says something is wrong on our side; it is not a verdict about your tier or about any payment you made.'",
+              "guard": null
+            },
+            {
+              "text": "'Reload the page or try again shortly. Your covenants are unaffected either way.'",
+              "guard": null
+            },
+            {
+              "text": "`Reason reported: ${view.error}`",
+              "guard": "view.error"
+            }
+          ]
+        }
+      ]
+    },
+    "pending_payment_ui": {
+      "file": "frontend/src/components/PendingPaymentNotice.jsx",
+      "copy": [
+        {
+          "kind": "attribute",
+          "attribute": "aria-label",
+          "text": "Dismiss this payment notice"
+        },
+        {
+          "kind": "switch",
+          "flag": "timedOut",
+          "when_true": "Payment not credited yet",
+          "when_false": "Payment broadcast - awaiting on-chain confirmation"
+        },
+        {
+          "kind": "after-expression",
+          "text": "PENDING"
+        },
+        {
+          "kind": "text",
+          "text": "75 seconds after broadcast, this payment has not been credited to the payer address. This page cannot see the chain from here: the transaction may already be confirmed, or the broadcast may have failed. Check it on the explorer; once it is on chain, the tier and priority placement activate for the payer address automatically, normally within a minute. If the explorer shows the transaction confirmed and this notice persists, the fault is on our side - contact covexstudio@gmail.com with the txid."
+        },
+        {
+          "kind": "text",
+          "text": "Your tier payment has been broadcast to a Kaspa node. Priority placement / featured listing activates automatically for the payer address as soon as the funding tx is included in the DAG. Every build feature is already free; no tier is granted client side."
+        },
+        {
+          "kind": "switch",
+          "flag": "timedOut",
+          "when_true": "Check explorer",
+          "when_false": "View transaction"
+        },
+        {
+          "kind": "text",
+          "text": "Paid from a different wallet than the one currently connected. The tier unlocks for the payer address."
+        }
+      ]
+    },
+    "other_surfaces": [
+      {
+        "file": "frontend/src/components/CovexTerminal.jsx",
+        "uses": [
+          "entitledTier",
+          "tierStatusUnreachable"
+        ],
+        "repeats_notice_copy": []
+      },
+      {
+        "file": "frontend/src/components/RenewalPrompt.jsx",
+        "uses": [
+          "formatUtcInstant"
+        ],
+        "repeats_notice_copy": [
+          {
+            "line": 70,
+            "opening": ". Paid Explorer placement is no longer a",
+            "says": ". Paid Explorer placement is no longer active on this wallet.` : 'Its window has ended. Paid Explorer placement is no longer active on this wallet.' : instant ?"
+          },
+          {
+            "line": 71,
+            "opening": ". Paid Explorer placement is no longer a",
+            "says": ". Paid Explorer placement is no longer active on this wallet.' : instant ? `Its window ends on ${instant}. After that, paid Explorer placement stops until you c"
+          }
+        ]
+      },
+      {
+        "file": "frontend/src/components/TierTransparency.jsx",
+        "uses": [
+          "TierStatusNotice",
+          "formatValiditySpan",
+          "readTierStatus"
+        ],
+        "repeats_notice_copy": []
+      },
+      {
+        "file": "frontend/src/lib/renewalPrompt/disclosure.js",
+        "uses": [
+          "RENEWAL_DUE",
+          "formatValiditySpan",
+          "readRenewal"
+        ],
+        "repeats_notice_copy": []
+      },
+      {
+        "file": "frontend/src/pages/AddressPortfolio.jsx",
+        "uses": [
+          "TIER_STATE_ACTIVE",
+          "TIER_STATE_FREE",
+          "TIER_STATE_LAPSED",
+          "TIER_STATE_UNAVAILABLE",
+          "formatRemainingSpan",
+          "formatUtcInstant",
+          "readTierStatus",
+          "tierStatusUnreachable"
+        ],
+        "repeats_notice_copy": []
+      },
+      {
+        "file": "frontend/src/pages/Pricing.jsx",
+        "uses": [
+          "RENEWAL_DUE",
+          "TierStatusNotice",
+          "formatValiditySpan",
+          "readRenewal",
+          "readTierStatus",
+          "tierStatusUnreachable"
+        ],
+        "repeats_notice_copy": [
+          {
+            "line": 294,
+            "opening": "You pay once and nothing recurs: no paym",
+            "says": "You pay once and nothing recurs: no payment method is stored and nothing auto-charges. {validitySpan ? ` Explorer placement runs for ${validitySpan} from this p"
+          }
+        ]
+      }
+    ],
+    "test_pin_method": {
+      "backend_anchors": [
+        "/auth-session",
+        "/paid-status",
+        "PaidTierStatus",
+        "auth_session_handler",
+        "paid_status_handler",
+        "paid_status_json",
+        "status",
+        "tier_status"
+      ],
+      "frontend_fixtures": [
+        {
+          "file": "frontend/src/components/__tests__/TierTransparency.test.jsx",
+          "fixtures": []
+        },
+        {
+          "file": "frontend/src/components/__tests__/renewalPrompt.test.jsx",
+          "fixtures": [
+            {
+              "name": "DUE_LAPSED",
+              "state": "lapsed"
+            },
+            {
+              "name": "DUE_ENDING",
+              "state": "active"
+            }
+          ]
+        },
+        {
+          "file": "frontend/src/components/__tests__/tierValidityDisclosure.test.jsx",
+          "fixtures": [
+            {
+              "name": "ACTIVE",
+              "state": "active"
+            },
+            {
+              "name": "LAPSED",
+              "state": "lapsed"
+            },
+            {
+              "name": "FREE",
+              "state": "free"
+            },
+            {
+              "name": "UNAVAILABLE",
+              "state": "unavailable"
+            }
+          ]
+        }
+      ]
+    },
+    "rows": [
+      {
+        "state": "active",
+        "client_constant": "TIER_STATE_ACTIVE",
+        "backend_recognised": true,
+        "backend_variant": "Active",
+        "variant_fields": [
+          {
+            "name": "tier",
+            "type": "String"
+          },
+          {
+            "name": "paid_at",
+            "type": "i64"
+          },
+          {
+            "name": "expires_at",
+            "type": "i64"
+          }
+        ],
+        "wire_body": {
+          "highest_tier": "tier",
+          "status": "\"active\"",
+          "paid_at": "paid_at",
+          "expires_at": "expires_at",
+          "expires_at_iso": "iso8601_utc(*expires_at)",
+          "expires_in_secs": "expires_at.saturating_sub(now).max(0)",
+          "lapsed_tier": "null",
+          "validity_secs": "db::PAID_TIER_VALIDITY_SECS"
+        },
+        "wire_fn": "paid_status_json",
+        "match_site_arms": [
+          {
+            "fn": "auth_session_handler",
+            "routes": [
+              "POST /auth-session"
+            ],
+            "arm": "Ok(db::PaidTierStatus::Active { tier, expires_at, .. }) => (tier, \"active\", Some(expires_at))"
+          }
+        ],
+        "ui": {
+          "heading": "`Your ${view.tier || 'paid'} tier is active`",
+          "lines": [
+            {
+              "text": "instant ? `Paid Explorer placement runs until ${instant}${remaining ? ` (${remaining})` : ''}.` : 'Paid Explorer placement is running.'",
+              "guard": null
+            },
+            {
+              "text": "payOnceLine(span)",
+              "guard": null
+            }
+          ],
+          "renders_nothing": false
+        },
+        "pinned_by_tests": [
+          "backend/src/db.rs: a_paid_row_reports_the_expiry_its_upgrade_stored",
+          "backend/src/db.rs: a_window_is_in_force_at_its_last_second_and_lapsed_one_second_later",
+          "backend/src/db.rs: active_expiry",
+          "backend/src/db.rs: paid_tier_status_active_carries_the_expiry_its_tier_was_measured_from",
+          "backend/src/db.rs: paid_tier_status_dates_the_payment_that_decided_the_tier",
+          "backend/src/db.rs: placement_and_the_served_string_track_the_window_through_the_whole_lifecycle",
+          "backend/src/db.rs: served_status",
+          "backend/src/http_integration.rs: paid_status_carries_a_renewal_object_that_tracks_the_window",
+          "backend/src/http_integration.rs: paid_status_serves_the_expiry_and_separates_lapsed_free_and_unavailable",
+          "backend/src/http_integration.rs: paywall_paid_account_issues_token",
+          "backend/src/main.rs: paid_status_active_reports_the_tier_and_when_it_ends",
+          "backend/src/payment_verifier.rs: a_final_payment_from_a_named_payer_credits_that_payer_and_writes_an_event",
+          "backend/src/payment_verifier.rs: a_payment_is_graded_against_the_lowest_figure_quoted_in_the_window",
+          "frontend/src/components/__tests__/TierTransparency.test.jsx: uses the API-backed status notice as the only wallet verdict",
+          "frontend/src/components/__tests__/renewalPrompt.test.jsx: asks the question for a tier that is ending, without saying it has ended",
+          "frontend/src/components/__tests__/renewalPrompt.test.jsx: is not due, and so never complete, for every non-due body",
+          "frontend/src/components/__tests__/renewalPrompt.test.jsx: renders NOTHING unless the backend said due",
+          "frontend/src/components/__tests__/renewalPrompt.test.jsx: treats a missing or null object as unknown, never as not-due",
+          "frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: a changed validity_secs changes what the notice says",
+          "frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: active names the tier, the instant it ends and how long is left",
+          "frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: grants a tier only while it is in force",
+          "frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: renders clean for every state",
+          "frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: renders four different screens for active, lapsed, free and unavailable"
+        ]
+      },
+      {
+        "state": "lapsed",
+        "client_constant": "TIER_STATE_LAPSED",
+        "backend_recognised": true,
+        "backend_variant": "Lapsed",
+        "variant_fields": [
+          {
+            "name": "tier",
+            "type": "String"
+          },
+          {
+            "name": "paid_at",
+            "type": "i64"
+          },
+          {
+            "name": "expired_at",
+            "type": "i64"
+          }
+        ],
+        "wire_body": {
+          "highest_tier": "null",
+          "status": "\"lapsed\"",
+          "paid_at": "paid_at",
+          "expires_at": "expired_at",
+          "expires_at_iso": "iso8601_utc(*expired_at)",
+          "expires_in_secs": "0",
+          "lapsed_tier": "tier",
+          "validity_secs": "db::PAID_TIER_VALIDITY_SECS"
+        },
+        "wire_fn": "paid_status_json",
+        "match_site_arms": [
+          {
+            "fn": "auth_session_handler",
+            "routes": [
+              "POST /auth-session"
+            ],
+            "arm": "Ok(db::PaidTierStatus::Lapsed { expired_at, .. }) => { (\"FREE\".to_string(), \"lapsed\", Some(expired_at)) }"
+          }
+        ],
+        "ui": {
+          "heading": "`Your ${view.lapsedTier || 'paid'} tier has lapsed`",
+          "lines": [
+            {
+              "text": "instant ? `Its benefit window ended on ${instant}. Paid Explorer placement is no longer active on this wallet.` : 'Its benefit window has ended. Paid Explorer placement is no longer active on this wallet.'",
+              "guard": null
+            },
+            {
+              "text": "'Nothing else was taken away. A deployment credit you already paid for is not revoked by a lapse, every covenant you deployed stays on chain and stays claimable from your own wallet, and what you can build never depended on a tier.'",
+              "guard": null
+            },
+            {
+              "text": "span ? `Pay again from this wallet to start another ${span} window.` : 'Pay again from this wallet to start another window.'",
+              "guard": null
+            }
+          ],
+          "renders_nothing": false
+        },
+        "pinned_by_tests": [
+          "backend/src/db.rs: a_row_with_no_stored_expiry_still_lapses_on_its_payment_date",
+          "backend/src/db.rs: a_window_is_in_force_at_its_last_second_and_lapsed_one_second_later",
+          "backend/src/db.rs: paid_tier_status_tells_lapsed_apart_from_free",
+          "backend/src/db.rs: paying_after_the_window_closed_starts_a_fresh_period_from_now",
+          "backend/src/db.rs: placement_and_the_served_string_track_the_window_through_the_whole_lifecycle",
+          "backend/src/db.rs: served_status",
+          "backend/src/http_integration.rs: auth_session_reports_the_bounded_tier_and_still_honours_the_purchased_credit",
+          "backend/src/http_integration.rs: paid_status_carries_a_renewal_object_that_tracks_the_window",
+          "backend/src/http_integration.rs: paid_status_serves_the_expiry_and_separates_lapsed_free_and_unavailable",
+          "backend/src/main.rs: lapsed_free_and_unavailable_are_three_distinguishable_answers",
+          "backend/src/main.rs: paid_status_lapsed_says_what_lapsed_and_when",
+          "frontend/src/components/__tests__/renewalPrompt.test.jsx: SIGNING IS UNREACHABLE with no tier named, and with no handler to reach",
+          "frontend/src/components/__tests__/renewalPrompt.test.jsx: SIGNING IS UNREACHABLE with the amount missing: Price unavailable, no control, and the reason said",
+          "frontend/src/components/__tests__/renewalPrompt.test.jsx: SIGNING IS UNREACHABLE with the destination address missing",
+          "frontend/src/components/__tests__/renewalPrompt.test.jsx: SIGNING IS UNREACHABLE with the period missing",
+          "frontend/src/components/__tests__/renewalPrompt.test.jsx: asks the question for a lapsed tier, naming the tier and the instant it ended",
+          "frontend/src/components/__tests__/renewalPrompt.test.jsx: is ON by default, and only 0 or false turn it off",
+          "frontend/src/components/__tests__/renewalPrompt.test.jsx: never claims that anything renews or charges by itself",
+          "frontend/src/components/__tests__/renewalPrompt.test.jsx: reads a due prompt with its tier and end",
+          "frontend/src/components/__tests__/renewalPrompt.test.jsx: renders the whole disclosure above the control: amount in KAS and EUR, period, address, expiry, opt-out",
+          "frontend/src/components/__tests__/renewalPrompt.test.jsx: shows the disable control only when a signer was provided, and spells the opt-out to match",
+          "frontend/src/components/__tests__/renewalPrompt.test.jsx: states KAS only when the API served no EUR figure, and still offers the control",
+          "frontend/src/components/__tests__/renewalPrompt.test.jsx: withholds the control when the backend named no tier",
+          "frontend/src/components/__tests__/renewalPrompt.test.jsx: withholds the control when the period is missing",
+          "frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: grants a tier only while it is in force",
+          "frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: lapsed names WHICH tier lapsed and WHEN",
+          "frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: lapsed says what a lapse does not take away, per the shipped backend",
+          "frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: renders clean for every state",
+          "frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: renders four different screens for active, lapsed, free and unavailable"
+        ]
+      },
+      {
+        "state": "free",
+        "client_constant": "TIER_STATE_FREE",
+        "backend_recognised": true,
+        "backend_variant": "Free",
+        "variant_fields": [],
+        "wire_body": {
+          "highest_tier": "null",
+          "status": "\"free\"",
+          "paid_at": "null",
+          "expires_at": "null",
+          "expires_at_iso": "null",
+          "expires_in_secs": "null",
+          "lapsed_tier": "null",
+          "validity_secs": "db::PAID_TIER_VALIDITY_SECS"
+        },
+        "wire_fn": "paid_status_json",
+        "match_site_arms": [
+          {
+            "fn": "auth_session_handler",
+            "routes": [
+              "POST /auth-session"
+            ],
+            "arm": "Ok(db::PaidTierStatus::Free) => (\"FREE\".to_string(), \"free\", None)"
+          }
+        ],
+        "ui": {
+          "heading": "'No tier payment on this wallet'",
+          "lines": [
+            {
+              "text": "'This wallet has no confirmed tier payment on this network, so it is on Free. Building, deploying and claiming are all free and always were.'",
+              "guard": null
+            },
+            {
+              "text": "payOnceLine(span)",
+              "guard": null
+            }
+          ],
+          "renders_nothing": false
+        },
+        "pinned_by_tests": [
+          "backend/src/db.rs: a_deactivated_row_exists_and_is_not_absent",
+          "backend/src/db.rs: paid_tier_status_tells_lapsed_apart_from_free",
+          "backend/src/db.rs: served_status",
+          "backend/src/http_integration.rs: paid_status_carries_a_renewal_object_that_tracks_the_window",
+          "backend/src/http_integration.rs: paid_status_serves_the_expiry_and_separates_lapsed_free_and_unavailable",
+          "backend/src/main.rs: lapsed_free_and_unavailable_are_three_distinguishable_answers",
+          "frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: grants a tier only while it is in force",
+          "frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: renders clean for every state",
+          "frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: renders four different screens for active, lapsed, free and unavailable"
+        ]
+      },
+      {
+        "state": "unavailable",
+        "client_constant": "TIER_STATE_UNAVAILABLE",
+        "backend_recognised": true,
+        "backend_variant": null,
+        "variant_fields": [],
+        "wire_body": {
+          "highest_tier": "null",
+          "status": "\"unavailable\"",
+          "paid_at": "null",
+          "expires_at": "null",
+          "expires_at_iso": "null",
+          "expires_in_secs": "null",
+          "lapsed_tier": "null",
+          "validity_secs": "db::PAID_TIER_VALIDITY_SECS",
+          "renewal": "null",
+          "error": "reason"
+        },
+        "wire_fn": "paid_status_unavailable",
+        "match_site_arms": [
+          {
+            "fn": "auth_session_handler",
+            "routes": [
+              "POST /auth-session"
+            ],
+            "arm": "Err(_) => (\"FREE\".to_string(), \"unavailable\", None)"
+          }
+        ],
+        "ui": {
+          "heading": "'Tier status could not be read'",
+          "lines": [
+            {
+              "text": "'The tier service did not answer, so nothing about this wallet was graded. This says something is wrong on our side; it is not a verdict about your tier or about any payment you made.'",
+              "guard": null
+            },
+            {
+              "text": "'Reload the page or try again shortly. Your covenants are unaffected either way.'",
+              "guard": null
+            },
+            {
+              "text": "`Reason reported: ${view.error}`",
+              "guard": "view.error"
+            }
+          ],
+          "renders_nothing": false
+        },
+        "pinned_by_tests": [
+          "backend/src/covenant_types.rs: a_euro_file_with_no_rate_serves_euro_prices_and_null_kas_figures",
+          "backend/src/covenant_types.rs: no_pricing_file_means_nothing_is_for_sale_and_nothing_is_free",
+          "backend/src/http_integration.rs: paid_status_serves_the_expiry_and_separates_lapsed_free_and_unavailable",
+          "backend/src/http_integration.rs: the_unavailable_body_carries_renewal_as_an_explicit_null",
+          "backend/src/main.rs: lapsed_free_and_unavailable_are_three_distinguishable_answers",
+          "frontend/src/components/__tests__/renewalPrompt.test.jsx: SIGNING IS UNREACHABLE with the amount missing: Price unavailable, no control, and the reason said",
+          "frontend/src/components/__tests__/renewalPrompt.test.jsx: reads both prices off the served tier object, null-safe in every direction",
+          "frontend/src/components/__tests__/renewalPrompt.test.jsx: says Price unavailable and withholds the control when both prices are absent",
+          "frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: grades a body with no status as unavailable, never as free",
+          "frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: grants a tier only while it is in force",
+          "frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: renders clean for every state",
+          "frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: renders four different screens for active, lapsed, free and unavailable",
+          "frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: unavailable is never rendered as free and never as expired"
+        ]
+      },
+      {
+        "state": "unknown",
+        "client_constant": "TIER_STATE_UNKNOWN",
+        "backend_recognised": false,
+        "backend_variant": null,
+        "variant_fields": [],
+        "wire_body": null,
+        "wire_fn": null,
+        "match_site_arms": [
+          {
+            "fn": "auth_session_handler",
+            "routes": [
+              "POST /auth-session"
+            ],
+            "arm": null
+          }
+        ],
+        "ui": {
+          "heading": null,
+          "lines": [],
+          "renders_nothing": true
+        },
+        "pinned_by_tests": [
+          "frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: grants a tier only while it is in force",
+          "frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: renders nothing until a surface has actually asked"
+        ]
+      },
+      {
+        "state": "unknown",
+        "client_constant": "RENEWAL_UNKNOWN",
+        "backend_recognised": false,
+        "backend_variant": null,
+        "variant_fields": [],
+        "wire_body": null,
+        "wire_fn": null,
+        "match_site_arms": [
+          {
+            "fn": "auth_session_handler",
+            "routes": [
+              "POST /auth-session"
+            ],
+            "arm": null
+          }
+        ],
+        "ui": {
+          "heading": null,
+          "lines": [],
+          "renders_nothing": true
+        },
+        "pinned_by_tests": [
+          "frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: grants a tier only while it is in force",
+          "frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: renders nothing until a surface has actually asked"
+        ]
+      }
+    ]
+  },
+  "payment_record": {
+    "table": "payments",
+    "label_columns": [
+      {
+        "column": "status",
+        "default": "pending",
+        "literals_in_sql": [
+          "confirmed",
+          "pending"
+        ]
+      }
+    ]
+  },
+  "status_derivation": {
+    "fn": "get_paid_tier_status",
+    "file": "backend/src/db.rs",
+    "line": 2718,
+    "body": "    if let Some((tier, paid_at, expires_at)) =\n        highest_paid_tier_since(db, address, network, Some(tier_window_start_now())).await?\n    {\n        return Ok(PaidTierStatus::Active {\n            tier,\n            paid_at,\n            expires_at,\n        });\n    }\n    match highest_paid_tier_since(db, address, network, None).await? {\n        Some((tier, paid_at, expired_at)) => Ok(PaidTierStatus::Lapsed {\n            tier,\n            paid_at,\n            expired_at,\n        }),\n        None => Ok(PaidTierStatus::Free),\n    }",
+    "readers": [
+      {
+        "fn": "highest_paid_tier_since",
+        "file": "backend/src/db.rs",
+        "line": 2573,
+        "body": "    let account_sql = match since {\n        Some(_) => {\n            \"SELECT tier, COALESCE(paid_at, created_at), \\\n             COALESCE(expires_at, COALESCE(paid_at, created_at) + $4) FROM accounts \\\n             WHERE address = $1 AND network = $2 AND is_active = 1 \\\n             AND COALESCE(expires_at, COALESCE(paid_at, created_at) + $4) >= $3 + $4\"\n        }\n        None => {\n            \"SELECT tier, COALESCE(paid_at, created_at), \\\n             COALESCE(expires_at, COALESCE(paid_at, created_at) + $3) FROM accounts \\\n             WHERE address = $1 AND network = $2 AND is_active = 1\"\n        }\n    };\n    let mut account_q = sqlx::query_as::<_, (String, i64, i64)>(account_sql)\n        .bind(address)\n        .bind(network);\n    if let Some(floor) = since {\n        account_q = account_q.bind(floor);\n    }\n    account_q = account_q.bind(PAID_TIER_VALIDITY_SECS);\n\n    let account_row: Option<(String, i64, i64)> = account_q.fetch_optional(db).await.ok().flatten();\n    if let Some(row) = account_row {\n        if row.0 != FREE_TIER {\n            return Ok(Some(row));\n        }\n    }\n\n    let payment_sql = match since {\n        Some(_) => {\n            \"SELECT tier, timestamp, timestamp + $4 FROM payments \\\n             WHERE from_address = $1 AND status = 'confirmed' AND network = $2 \\\n             AND timestamp >= $3 \\\n             ORDER BY amount_sompi DESC LIMIT 1\"\n        }\n        None => {\n            \"SELECT tier, timestamp, timestamp + $3 FROM payments \\\n             WHERE from_address = $1 AND status = 'confirmed' AND network = $2 \\\n             ORDER BY amount_sompi DESC LIMIT 1\"\n        }\n    };\n    let mut payment_q = sqlx::query_as::<_, (String, i64, i64)>(payment_sql)\n        .bind(address)\n        .bind(network);\n    if let Some(floor) = since {\n        payment_q = payment_q.bind(floor);\n    }\n    payment_q = payment_q.bind(PAID_TIER_VALIDITY_SECS);\n    let row: Option<(String, i64, i64)> = payment_q.fetch_optional(db).await?;\n    Ok(row)"
+      }
+    ]
+  },
+  "readers": [
+    {
+      "fn": "paid_accounts_limited",
+      "file": "backend/src/console.rs",
+      "line": 691,
+      "sql": [
+        {
+          "table": "accounts",
+          "line": 696,
+          "sql": "SELECT address, tier, paid_at, payment_tx_id FROM app.accounts WHERE network = $1 AND paid_at IS NOT NULL ORDER BY paid_at DESC, address ASC LIMIT $2"
+        }
+      ]
+    },
+    {
+      "fn": "recent_payments",
+      "file": "backend/src/console.rs",
+      "line": 813,
+      "sql": [
+        {
+          "table": "payments",
+          "line": 815,
+          "sql": "SELECT tx_id, from_address, amount_kaspa, tier, status, confirmations, timestamp, covenant_id FROM app.payments WHERE network = $1 ORDER BY timestamp DESC, id DESC LIMIT $2"
+        }
+      ]
+    },
+    {
+      "fn": "payments_by_status",
+      "file": "backend/src/console.rs",
+      "line": 858,
+      "sql": [
+        {
+          "table": "payments",
+          "line": 860,
+          "sql": "SELECT status, count(*), min(timestamp) FROM app.payments WHERE network = $1 GROUP BY status ORDER BY status"
+        }
+      ]
+    },
+    {
+      "fn": "pending_payments",
+      "file": "backend/src/console.rs",
+      "line": 886,
+      "sql": [
+        {
+          "table": "payments",
+          "line": 888,
+          "sql": "SELECT from_address, to_address, amount_sompi, confirmations FROM app.payments WHERE network = $1 AND status = 'pending' ORDER BY timestamp ASC LIMIT 1000"
+        }
+      ]
+    },
+    {
+      "fn": "platform_stats",
+      "file": "backend/src/db.rs",
+      "line": 1383,
+      "sql": [
+        {
+          "table": "payments",
+          "line": 1532,
+          "sql": "SELECT COUNT(*), COALESCE(SUM(amount_kaspa), 0) FROM payments WHERE status = 'confirmed'{}"
+        }
+      ]
+    },
+    {
+      "fn": "is_payment_confirmed",
+      "file": "backend/src/db.rs",
+      "line": 2425,
+      "sql": [
+        {
+          "table": "payments",
+          "line": 2426,
+          "sql": "SELECT 1 FROM payments WHERE tx_id = $1 AND status = 'confirmed'"
+        }
+      ]
+    },
+    {
+      "fn": "highest_paid_tier_since",
+      "file": "backend/src/db.rs",
+      "line": 2573,
+      "sql": [
+        {
+          "table": "accounts",
+          "line": 2590,
+          "sql": "SELECT tier, COALESCE(paid_at, created_at), COALESCE(expires_at, COALESCE(paid_at, created_at) + $4) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1 AND COALESCE(expires_at, COALESCE(paid_at, created_at) + $4) >= $3 + $4"
+        },
+        {
+          "table": "accounts",
+          "line": 2596,
+          "sql": "SELECT tier, COALESCE(paid_at, created_at), COALESCE(expires_at, COALESCE(paid_at, created_at) + $3) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1"
+        },
+        {
+          "table": "payments",
+          "line": 2623,
+          "sql": "SELECT tier, timestamp, timestamp + $4 FROM payments WHERE from_address = $1 AND status = 'confirmed' AND network = $2 AND timestamp >= $3 ORDER BY amount_sompi DESC LIMIT 1"
+        },
+        {
+          "table": "payments",
+          "line": 2629,
+          "sql": "SELECT tier, timestamp, timestamp + $3 FROM payments WHERE from_address = $1 AND status = 'confirmed' AND network = $2 ORDER BY amount_sompi DESC LIMIT 1"
+        }
+      ]
+    },
+    {
+      "fn": "renewal_prompt_enabled",
+      "file": "backend/src/db.rs",
+      "line": 2781,
+      "sql": [
+        {
+          "table": "accounts",
+          "line": 2783,
+          "sql": "SELECT renewal_prompt_enabled FROM accounts WHERE address = $1 AND network = $2"
+        }
+      ]
+    },
+    {
+      "fn": "get_account_tier",
+      "file": "backend/src/db.rs",
+      "line": 2962,
+      "sql": [
+        {
+          "table": "accounts",
+          "line": 2964,
+          "sql": "SELECT tier FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1"
+        }
+      ]
+    },
+    {
+      "fn": "get_account_record",
+      "file": "backend/src/db.rs",
+      "line": 3072,
+      "sql": [
+        {
+          "table": "accounts",
+          "line": 3078,
+          "sql": "SELECT tier, paid_at, expires_at, created_at, network, is_active FROM accounts WHERE address = $1 AND network = $2"
+        }
+      ]
+    },
+    {
+      "fn": "consume_auth_token",
+      "file": "backend/src/db.rs",
+      "line": 3894,
+      "sql": [
+        {
+          "table": "accounts",
+          "line": 3942,
+          "sql": "SELECT max_deployments - deployments_used FROM accounts WHERE address = $1 AND network = $2"
+        }
+      ]
+    },
+    {
+      "fn": "can_deploy",
+      "file": "backend/src/db.rs",
+      "line": 3957,
+      "sql": [
+        {
+          "table": "accounts",
+          "line": 3959,
+          "sql": "SELECT COALESCE(max_deployments, 0) - COALESCE(deployments_used, 0) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1"
+        }
+      ]
+    },
+    {
+      "fn": "deploy_capacity_handler",
+      "file": "backend/src/main.rs",
+      "line": 5546,
+      "sql": [
+        {
+          "table": "accounts",
+          "line": 5564,
+          "sql": "SELECT COALESCE(max_deployments, 0), COALESCE(deployments_used, 0) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1"
+        }
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "fn": "insert_payment",
+      "file": "backend/src/db.rs",
+      "line": 2374,
+      "transaction": false,
+      "callees": [],
+      "statements": [
+        {
+          "line": 2387,
+          "kind": "insert-or-ignore",
+          "table": "payments",
+          "insert_columns": [
+            "tx_id",
+            "from_address",
+            "to_address",
+            "amount_sompi",
+            "amount_kaspa",
+            "tier",
+            "status",
+            "covenant_id",
+            "network",
+            "timestamp"
+          ],
+          "assignments": {
+            "tx_id": "$1",
+            "from_address": "$2",
+            "to_address": "$3",
+            "amount_sompi": "$4",
+            "amount_kaspa": "$5",
+            "tier": "$6",
+            "status": "'pending'",
+            "covenant_id": "$7",
+            "network": "$8",
+            "timestamp": "extract(epoch from now())::bigint"
+          },
+          "conflict_assignments": {},
+          "conflict_key": [
+            "tx_id"
+          ],
+          "update_columns": [],
+          "where": null,
+          "sql": "INSERT INTO payments (tx_id, from_address, to_address, amount_sompi, amount_kaspa, tier, status, covenant_id, network, timestamp) VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8, extract(epoch from now())::bigint) ON CONFLICT (tx_id) DO NOTHING",
+          "via": null
+        }
+      ],
+      "callers": [
+        {
+          "file": "backend/src/payment_verifier.rs",
+          "line": 239,
+          "fn": "credit_observed_payment",
+          "test": false
+        }
+      ]
+    },
+    {
+      "fn": "confirm_payment_exec",
+      "file": "backend/src/db.rs",
+      "line": 2406,
+      "transaction": false,
+      "callees": [],
+      "statements": [
+        {
+          "line": 2410,
+          "kind": "update",
+          "table": "payments",
+          "insert_columns": [],
+          "assignments": {},
+          "conflict_assignments": {
+            "status": "'confirmed'",
+            "confirmations": "$2"
+          },
+          "conflict_key": [],
+          "update_columns": [
+            "status",
+            "confirmations"
+          ],
+          "where": "tx_id = $1",
+          "sql": "UPDATE payments SET status = 'confirmed', confirmations = $2 WHERE tx_id = $1",
+          "via": null
+        }
+      ],
+      "callers": [
+        {
+          "file": "backend/src/db.rs",
+          "line": 2419,
+          "fn": "confirm_payment",
+          "test": false
+        },
+        {
+          "file": "backend/src/db.rs",
+          "line": 2525,
+          "fn": "confirm_payment_and_upgrade",
+          "test": false
+        }
+      ]
+    },
+    {
+      "fn": "confirm_payment",
+      "file": "backend/src/db.rs",
+      "line": 2418,
+      "transaction": false,
+      "callees": [
+        "confirm_payment_exec"
+      ],
+      "statements": [
+        {
+          "line": 2410,
+          "kind": "update",
+          "table": "payments",
+          "insert_columns": [],
+          "assignments": {},
+          "conflict_assignments": {
+            "status": "'confirmed'",
+            "confirmations": "$2"
+          },
+          "conflict_key": [],
+          "update_columns": [
+            "status",
+            "confirmations"
+          ],
+          "where": "tx_id = $1",
+          "sql": "UPDATE payments SET status = 'confirmed', confirmations = $2 WHERE tx_id = $1",
+          "via": "confirm_payment_exec"
+        }
+      ],
+      "callers": []
+    },
+    {
+      "fn": "confirm_payment_and_upgrade",
+      "file": "backend/src/db.rs",
+      "line": 2511,
+      "transaction": true,
+      "callees": [
+        "confirm_payment_exec",
+        "upgrade_account_exec",
+        "upgrade_covenant_record_exec"
+      ],
+      "statements": [
+        {
+          "line": 2540,
+          "kind": "insert-or-ignore",
+          "table": "internal_effects",
+          "insert_columns": [
+            "chain_fact_id",
+            "effect_kind",
+            "effect_key"
+          ],
+          "assignments": {
+            "chain_fact_id": "$1",
+            "effect_kind": "'tier_window'",
+            "effect_key": "$2"
+          },
+          "conflict_assignments": {},
+          "conflict_key": [
+            "effect_kind",
+            "effect_key"
+          ],
+          "update_columns": [],
+          "where": null,
+          "sql": "INSERT INTO internal_effects (chain_fact_id, effect_kind, effect_key) VALUES ($1, 'tier_window', $2) ON CONFLICT (effect_kind, effect_key) DO NOTHING",
+          "via": null
+        },
+        {
+          "line": 2410,
+          "kind": "update",
+          "table": "payments",
+          "insert_columns": [],
+          "assignments": {},
+          "conflict_assignments": {
+            "status": "'confirmed'",
+            "confirmations": "$2"
+          },
+          "conflict_key": [],
+          "update_columns": [
+            "status",
+            "confirmations"
+          ],
+          "where": "tx_id = $1",
+          "sql": "UPDATE payments SET status = 'confirmed', confirmations = $2 WHERE tx_id = $1",
+          "via": "confirm_payment_exec"
+        },
+        {
+          "line": 2927,
+          "kind": "insert-or-update",
+          "table": "accounts",
+          "insert_columns": [
+            "address",
+            "tier",
+            "payment_tx_id",
+            "network",
+            "max_deployments",
+            "deployments_used",
+            "paid_at",
+            "expires_at",
+            "is_active",
+            "created_at"
+          ],
+          "assignments": {
+            "address": "$1",
+            "tier": "$2",
+            "payment_tx_id": "$3",
+            "network": "$4",
+            "max_deployments": "$5",
+            "deployments_used": "0",
+            "paid_at": "extract(epoch from now())::bigint",
+            "expires_at": "extract(epoch from now())::bigint + $6",
+            "is_active": "1",
+            "created_at": "extract(epoch from now())::bigint"
+          },
+          "conflict_assignments": {
+            "tier": "excluded.tier",
+            "payment_tx_id": "excluded.payment_tx_id",
+            "max_deployments": "excluded.max_deployments",
+            "paid_at": "extract(epoch from now())::bigint",
+            "expires_at": "GREATEST( COALESCE(accounts.expires_at, accounts.paid_at + $6, accounts.created_at + $6), extract(epoch from now())::bigint ) + $6",
+            "is_active": "1"
+          },
+          "conflict_key": [
+            "address"
+          ],
+          "update_columns": [
+            "tier",
+            "payment_tx_id",
+            "max_deployments",
+            "paid_at",
+            "expires_at",
+            "is_active"
+          ],
+          "where": null,
+          "sql": "INSERT INTO accounts (address, tier, payment_tx_id, network, max_deployments, deployments_used, paid_at, expires_at, is_active, created_at) VALUES ($1, $2, $3, $4, $5, 0, extract(epoch from now())::bigint, extract(epoch from now())::bigint + $6, 1, extract(epoch from now())::bigint) ON CONFLICT (address) DO UPDATE SET tier = excluded.tier, payment_tx_id = excluded.payment_tx_id, max_deployments = excluded.max_deployments, paid_at = extract(epoch from now())::bigint, expires_at = GREATEST( COALESCE(accounts.expires_at, accounts.paid_at + $6, accounts.created_at + $6), extract(epoch from now())::bigint ) + $6, is_active = 1",
+          "via": "upgrade_account_exec"
+        },
+        {
+          "line": 2339,
+          "kind": "update",
+          "table": "covenants",
+          "insert_columns": [],
+          "assignments": {},
+          "conflict_assignments": {
+            "verified_tier": "$2",
+            "tier_rank": "CASE $2 WHEN 'MAX' THEN 100 WHEN 'PRO' THEN 50 WHEN 'BUILDER' THEN 10 ELSE 0 END",
+            "verified_payment_tx": "$3",
+            "verified_at": "extract(epoch from now())::bigint",
+            "custom_ui_enabled": "1",
+            "full_logic_summary": "$4",
+            "receiving_addresses": "$5"
+          },
+          "conflict_key": [],
+          "update_columns": [
+            "verified_tier",
+            "tier_rank",
+            "verified_payment_tx",
+            "verified_at",
+            "custom_ui_enabled",
+            "full_logic_summary",
+            "receiving_addresses"
+          ],
+          "where": "tx_id = $1 AND (verified_payment_tx IS NULL OR verified_payment_tx != $3)",
+          "sql": "UPDATE covenants SET verified_tier = $2, tier_rank = CASE $2 WHEN 'MAX' THEN 100 WHEN 'PRO' THEN 50 WHEN 'BUILDER' THEN 10 ELSE 0 END, verified_payment_tx = $3, verified_at = extract(epoch from now())::bigint, custom_ui_enabled = 1, full_logic_summary = $4, receiving_addresses = $5 WHERE tx_id = $1 AND (verified_payment_tx IS NULL OR verified_payment_tx != $3)",
+          "via": "upgrade_covenant_record_exec"
+        }
+      ],
+      "callers": [
+        {
+          "file": "backend/src/payment_verifier.rs",
+          "line": 278,
+          "fn": "credit_observed_payment",
+          "test": false
+        }
+      ]
+    },
+    {
+      "fn": "set_renewal_prompt_enabled",
+      "file": "backend/src/db.rs",
+      "line": 2798,
+      "transaction": false,
+      "callees": [],
+      "statements": [
+        {
+          "line": 2805,
+          "kind": "update",
+          "table": "accounts",
+          "insert_columns": [],
+          "assignments": {},
+          "conflict_assignments": {
+            "renewal_prompt_enabled": "$3"
+          },
+          "conflict_key": [],
+          "update_columns": [
+            "renewal_prompt_enabled"
+          ],
+          "where": "address = $1 AND network = $2",
+          "sql": "UPDATE accounts SET renewal_prompt_enabled = $3 WHERE address = $1 AND network = $2",
+          "via": null
+        }
+      ],
+      "callers": [
+        {
+          "file": "backend/src/db.rs",
+          "line": 8941,
+          "fn": "with_the_prompt_turned_off_nothing_is_asked_and_nothing_is_created",
+          "test": true
+        },
+        {
+          "file": "backend/src/db.rs",
+          "line": 8975,
+          "fn": "turning_the_prompt_off_changes_no_entitlement",
+          "test": true
+        },
+        {
+          "file": "backend/src/db.rs",
+          "line": 9026,
+          "fn": "paying_again_does_not_switch_the_prompt_back_on",
+          "test": true
+        },
+        {
+          "file": "backend/src/db.rs",
+          "line": 9108,
+          "fn": "the_setting_survives_a_restart_because_it_is_a_stored_column",
+          "test": true
+        },
+        {
+          "file": "backend/src/main.rs",
+          "line": 5294,
+          "fn": "set_renewal_prompt_handler",
+          "test": false
+        }
+      ]
+    },
+    {
+      "fn": "upgrade_account_exec",
+      "file": "backend/src/db.rs",
+      "line": 2885,
+      "transaction": false,
+      "callees": [],
+      "statements": [
+        {
+          "line": 2927,
+          "kind": "insert-or-update",
+          "table": "accounts",
+          "insert_columns": [
+            "address",
+            "tier",
+            "payment_tx_id",
+            "network",
+            "max_deployments",
+            "deployments_used",
+            "paid_at",
+            "expires_at",
+            "is_active",
+            "created_at"
+          ],
+          "assignments": {
+            "address": "$1",
+            "tier": "$2",
+            "payment_tx_id": "$3",
+            "network": "$4",
+            "max_deployments": "$5",
+            "deployments_used": "0",
+            "paid_at": "extract(epoch from now())::bigint",
+            "expires_at": "extract(epoch from now())::bigint + $6",
+            "is_active": "1",
+            "created_at": "extract(epoch from now())::bigint"
+          },
+          "conflict_assignments": {
+            "tier": "excluded.tier",
+            "payment_tx_id": "excluded.payment_tx_id",
+            "max_deployments": "excluded.max_deployments",
+            "paid_at": "extract(epoch from now())::bigint",
+            "expires_at": "GREATEST( COALESCE(accounts.expires_at, accounts.paid_at + $6, accounts.created_at + $6), extract(epoch from now())::bigint ) + $6",
+            "is_active": "1"
+          },
+          "conflict_key": [
+            "address"
+          ],
+          "update_columns": [
+            "tier",
+            "payment_tx_id",
+            "max_deployments",
+            "paid_at",
+            "expires_at",
+            "is_active"
+          ],
+          "where": null,
+          "sql": "INSERT INTO accounts (address, tier, payment_tx_id, network, max_deployments, deployments_used, paid_at, expires_at, is_active, created_at) VALUES ($1, $2, $3, $4, $5, 0, extract(epoch from now())::bigint, extract(epoch from now())::bigint + $6, 1, extract(epoch from now())::bigint) ON CONFLICT (address) DO UPDATE SET tier = excluded.tier, payment_tx_id = excluded.payment_tx_id, max_deployments = excluded.max_deployments, paid_at = extract(epoch from now())::bigint, expires_at = GREATEST( COALESCE(accounts.expires_at, accounts.paid_at + $6, accounts.created_at + $6), extract(epoch from now())::bigint ) + $6, is_active = 1",
+          "via": null
+        }
+      ],
+      "callers": [
+        {
+          "file": "backend/src/db.rs",
+          "line": 2526,
+          "fn": "confirm_payment_and_upgrade",
+          "test": false
+        },
+        {
+          "file": "backend/src/db.rs",
+          "line": 2955,
+          "fn": "upgrade_account",
+          "test": false
+        },
+        {
+          "file": "backend/src/ledger.rs",
+          "line": 272,
+          "fn": "apply_output_credits",
+          "test": false
+        }
+      ]
+    },
+    {
+      "fn": "upgrade_account",
+      "file": "backend/src/db.rs",
+      "line": 2948,
+      "transaction": false,
+      "callees": [
+        "upgrade_account_exec"
+      ],
+      "statements": [
+        {
+          "line": 2927,
+          "kind": "insert-or-update",
+          "table": "accounts",
+          "insert_columns": [
+            "address",
+            "tier",
+            "payment_tx_id",
+            "network",
+            "max_deployments",
+            "deployments_used",
+            "paid_at",
+            "expires_at",
+            "is_active",
+            "created_at"
+          ],
+          "assignments": {
+            "address": "$1",
+            "tier": "$2",
+            "payment_tx_id": "$3",
+            "network": "$4",
+            "max_deployments": "$5",
+            "deployments_used": "0",
+            "paid_at": "extract(epoch from now())::bigint",
+            "expires_at": "extract(epoch from now())::bigint + $6",
+            "is_active": "1",
+            "created_at": "extract(epoch from now())::bigint"
+          },
+          "conflict_assignments": {
+            "tier": "excluded.tier",
+            "payment_tx_id": "excluded.payment_tx_id",
+            "max_deployments": "excluded.max_deployments",
+            "paid_at": "extract(epoch from now())::bigint",
+            "expires_at": "GREATEST( COALESCE(accounts.expires_at, accounts.paid_at + $6, accounts.created_at + $6), extract(epoch from now())::bigint ) + $6",
+            "is_active": "1"
+          },
+          "conflict_key": [
+            "address"
+          ],
+          "update_columns": [
+            "tier",
+            "payment_tx_id",
+            "max_deployments",
+            "paid_at",
+            "expires_at",
+            "is_active"
+          ],
+          "where": null,
+          "sql": "INSERT INTO accounts (address, tier, payment_tx_id, network, max_deployments, deployments_used, paid_at, expires_at, is_active, created_at) VALUES ($1, $2, $3, $4, $5, 0, extract(epoch from now())::bigint, extract(epoch from now())::bigint + $6, 1, extract(epoch from now())::bigint) ON CONFLICT (address) DO UPDATE SET tier = excluded.tier, payment_tx_id = excluded.payment_tx_id, max_deployments = excluded.max_deployments, paid_at = extract(epoch from now())::bigint, expires_at = GREATEST( COALESCE(accounts.expires_at, accounts.paid_at + $6, accounts.created_at + $6), extract(epoch from now())::bigint ) + $6, is_active = 1",
+          "via": "upgrade_account_exec"
+        }
+      ],
+      "callers": [
+        {
+          "file": "backend/src/db.rs",
+          "line": 6674,
+          "fn": "renewal_inside_the_window_extends_it",
+          "test": true
+        },
+        {
+          "file": "backend/src/db.rs",
+          "line": 8106,
+          "fn": "a_paid_row_reports_the_expiry_its_upgrade_stored",
+          "test": true
+        },
+        {
+          "file": "backend/src/db.rs",
+          "line": 8393,
+          "fn": "paying_again_inside_the_window_adds_a_period_rather_than_restarting_it",
+          "test": true
+        },
+        {
+          "file": "backend/src/db.rs",
+          "line": 8430,
+          "fn": "paying_after_the_window_closed_starts_a_fresh_period_from_now",
+          "test": true
+        },
+        {
+          "file": "backend/src/db.rs",
+          "line": 8457,
+          "fn": "a_first_payment_sets_a_full_period_from_now",
+          "test": true
+        },
+        {
+          "file": "backend/src/db.rs",
+          "line": 8719,
+          "fn": "placement_and_the_served_string_track_the_window_through_the_whole_lifecycle",
+          "test": true
+        },
+        {
+          "file": "backend/src/db.rs",
+          "line": 9030,
+          "fn": "paying_again_does_not_switch_the_prompt_back_on",
+          "test": true
+        },
+        {
+          "file": "backend/src/http_integration.rs",
+          "line": 225,
+          "fn": "seed_paid_account",
+          "test": true
+        },
+        {
+          "file": "backend/src/http_integration.rs",
+          "line": 2431,
+          "fn": "a_wallet_can_turn_its_own_prompt_off_with_a_signature_and_nothing_else_moves",
+          "test": true
+        },
+        {
+          "file": "backend/src/http_integration.rs",
+          "line": 2522,
+          "fn": "a_stranger_cannot_change_another_wallets_prompt",
+          "test": true
+        }
+      ]
+    },
+    {
+      "fn": "consume_auth_token",
+      "file": "backend/src/db.rs",
+      "line": 3894,
+      "transaction": true,
+      "callees": [],
+      "statements": [
+        {
+          "line": 3909,
+          "kind": "update",
+          "table": "auth_tokens",
+          "insert_columns": [],
+          "assignments": {},
+          "conflict_assignments": {
+            "used_for_deploy": "1"
+          },
+          "conflict_key": [],
+          "update_columns": [
+            "used_for_deploy"
+          ],
+          "where": "token = $1 AND address = $2 AND network = $3 AND used_for_deploy = 0 AND expires_at > $4",
+          "sql": "UPDATE auth_tokens SET used_for_deploy = 1 WHERE token = $1 AND address = $2 AND network = $3 AND used_for_deploy = 0 AND expires_at > $4",
+          "via": null
+        },
+        {
+          "line": 3932,
+          "kind": "update",
+          "table": "accounts",
+          "insert_columns": [],
+          "assignments": {},
+          "conflict_assignments": {
+            "deployments_used": "deployments_used + 1"
+          },
+          "conflict_key": [],
+          "update_columns": [
+            "deployments_used"
+          ],
+          "where": "address = $1 AND network = $2",
+          "sql": "UPDATE accounts SET deployments_used = deployments_used + 1 WHERE address = $1 AND network = $2",
+          "via": null
+        }
+      ],
+      "callers": [
+        {
+          "file": "backend/src/main.rs",
+          "line": 5517,
+          "fn": "consume_auth_token_handler",
+          "test": false
+        }
+      ]
+    }
+  ],
+  "side_writes": [
+    {
+      "fn": "record_event",
+      "file": "backend/src/db.rs",
+      "line": 764,
+      "transaction": false,
+      "callees": [],
+      "statements": [
+        {
+          "line": 773,
+          "kind": "insert",
+          "table": "events",
+          "insert_columns": [
+            "event_type",
+            "covenant_id",
+            "network",
+            "amount_kaspa",
+            "detail"
+          ],
+          "assignments": {
+            "event_type": "$1",
+            "covenant_id": "$2",
+            "network": "$3",
+            "amount_kaspa": "$4",
+            "detail": "$5"
+          },
+          "conflict_assignments": {},
+          "conflict_key": [],
+          "update_columns": [],
+          "where": null,
+          "sql": "INSERT INTO events (event_type, covenant_id, network, amount_kaspa, detail) VALUES ($1, $2, $3, $4, $5)",
+          "via": null
+        },
+        {
+          "line": 797,
+          "kind": "delete",
+          "table": "events",
+          "insert_columns": [],
+          "assignments": {},
+          "conflict_assignments": {},
+          "conflict_key": [],
+          "update_columns": [],
+          "where": "id NOT IN (SELECT id FROM events ORDER BY id DESC LIMIT 5000)",
+          "sql": "DELETE FROM events WHERE id NOT IN (SELECT id FROM events ORDER BY id DESC LIMIT 5000)",
+          "via": null
+        }
+      ],
+      "callers": [
+        {
+          "file": "backend/src/db.rs",
+          "line": 435,
+          "fn": "insert_covenant_inner",
+          "test": false
+        },
+        {
+          "file": "backend/src/db.rs",
+          "line": 523,
+          "fn": "flag_reorged_covenants",
+          "test": false
+        },
+        {
+          "file": "backend/src/db.rs",
+          "line": 823,
+          "fn": "record_event_once",
+          "test": false
+        }
+      ]
+    },
+    {
+      "fn": "record_event_once",
+      "file": "backend/src/db.rs",
+      "line": 805,
+      "transaction": false,
+      "callees": [
+        "record_event"
+      ],
+      "statements": [
+        {
+          "line": 773,
+          "kind": "insert",
+          "table": "events",
+          "insert_columns": [
+            "event_type",
+            "covenant_id",
+            "network",
+            "amount_kaspa",
+            "detail"
+          ],
+          "assignments": {
+            "event_type": "$1",
+            "covenant_id": "$2",
+            "network": "$3",
+            "amount_kaspa": "$4",
+            "detail": "$5"
+          },
+          "conflict_assignments": {},
+          "conflict_key": [],
+          "update_columns": [],
+          "where": null,
+          "sql": "INSERT INTO events (event_type, covenant_id, network, amount_kaspa, detail) VALUES ($1, $2, $3, $4, $5)",
+          "via": "record_event"
+        },
+        {
+          "line": 797,
+          "kind": "delete",
+          "table": "events",
+          "insert_columns": [],
+          "assignments": {},
+          "conflict_assignments": {},
+          "conflict_key": [],
+          "update_columns": [],
+          "where": "id NOT IN (SELECT id FROM events ORDER BY id DESC LIMIT 5000)",
+          "sql": "DELETE FROM events WHERE id NOT IN (SELECT id FROM events ORDER BY id DESC LIMIT 5000)",
+          "via": "record_event"
+        }
+      ],
+      "callers": [
+        {
+          "file": "backend/src/payment_verifier.rs",
+          "line": 310,
+          "fn": "credit_observed_payment",
+          "test": false
+        }
+      ]
+    },
+    {
+      "fn": "set_visibility",
+      "file": "backend/src/db.rs",
+      "line": 3412,
+      "transaction": false,
+      "callees": [],
+      "statements": [
+        {
+          "line": 3424,
+          "kind": "insert-or-update",
+          "table": "visibilities",
+          "insert_columns": [
+            "covenant_id",
+            "tier",
+            "featured",
+            "priority",
+            "custom_domain"
+          ],
+          "assignments": {
+            "covenant_id": "$1",
+            "tier": "$2",
+            "featured": "$3",
+            "priority": "$4",
+            "custom_domain": "$5"
+          },
+          "conflict_assignments": {
+            "tier": "excluded.tier",
+            "featured": "excluded.featured",
+            "priority": "excluded.priority",
+            "custom_domain": "excluded.custom_domain"
+          },
+          "conflict_key": [
+            "covenant_id"
+          ],
+          "update_columns": [
+            "tier",
+            "featured",
+            "priority",
+            "custom_domain"
+          ],
+          "where": null,
+          "sql": "INSERT INTO visibilities (covenant_id, tier, featured, priority, custom_domain) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (covenant_id) DO UPDATE SET tier = excluded.tier, featured = excluded.featured, priority = excluded.priority, custom_domain = excluded.custom_domain",
+          "via": null
+        }
+      ],
+      "callers": [
+        {
+          "file": "backend/src/crawler.rs",
+          "line": 441,
+          "fn": "index_block_covenants",
+          "test": false
+        },
+        {
+          "file": "backend/src/indexer.rs",
+          "line": 253,
+          "fn": "run_indexer",
+          "test": false
+        },
+        {
+          "file": "backend/src/payment_verifier.rs",
+          "line": 669,
+          "fn": "run_payment_verifier",
+          "test": false
+        }
+      ]
+    },
+    {
+      "fn": "create_auth_token",
+      "file": "backend/src/db.rs",
+      "line": 3807,
+      "transaction": false,
+      "callees": [
+        "purge_expired_auth_tokens"
+      ],
+      "statements": [
+        {
+          "line": 3820,
+          "kind": "insert",
+          "table": "auth_tokens",
+          "insert_columns": [
+            "token",
+            "address",
+            "network",
+            "tier",
+            "created_at",
+            "expires_at"
+          ],
+          "assignments": {
+            "token": "$1",
+            "address": "$2",
+            "network": "$3",
+            "tier": "$4",
+            "created_at": "$5",
+            "expires_at": "$5 + 3600"
+          },
+          "conflict_assignments": {},
+          "conflict_key": [],
+          "update_columns": [],
+          "where": null,
+          "sql": "INSERT INTO auth_tokens (token, address, network, tier, created_at, expires_at) VALUES ($1, $2, $3, $4, $5, $5 + 3600)",
+          "via": null
+        },
+        {
+          "line": 3842,
+          "kind": "delete",
+          "table": "auth_tokens",
+          "insert_columns": [],
+          "assignments": {},
+          "conflict_assignments": {},
+          "conflict_key": [],
+          "update_columns": [],
+          "where": "expires_at <= $1",
+          "sql": "DELETE FROM auth_tokens WHERE expires_at <= $1",
+          "via": "purge_expired_auth_tokens"
+        }
+      ],
+      "callers": [
+        {
+          "file": "backend/src/main.rs",
+          "line": 5433,
+          "fn": "auth_session_handler",
+          "test": false
+        }
+      ]
+    },
+    {
+      "fn": "purge_expired_auth_tokens",
+      "file": "backend/src/db.rs",
+      "line": 3840,
+      "transaction": false,
+      "callees": [],
+      "statements": [
+        {
+          "line": 3842,
+          "kind": "delete",
+          "table": "auth_tokens",
+          "insert_columns": [],
+          "assignments": {},
+          "conflict_assignments": {},
+          "conflict_key": [],
+          "update_columns": [],
+          "where": "expires_at <= $1",
+          "sql": "DELETE FROM auth_tokens WHERE expires_at <= $1",
+          "via": null
+        }
+      ],
+      "callers": [
+        {
+          "file": "backend/src/db.rs",
+          "line": 3832,
+          "fn": "create_auth_token",
+          "test": false
+        },
+        {
+          "file": "backend/src/retention.rs",
+          "line": 31,
+          "fn": "spawn",
+          "test": false
+        }
+      ]
+    }
+  ],
+  "state_effects": {
+    "deciding_columns": {
+      "accounts": [
+        "address",
+        "tier",
+        "paid_at",
+        "expires_at",
+        "is_active",
+        "created_at",
+        "network"
+      ],
+      "payments": [
+        "from_address",
+        "amount_sompi",
+        "tier",
+        "status",
+        "timestamp",
+        "network"
+      ]
+    },
+    "writes": [
+      {
+        "table": "payments",
+        "kind": "insert-or-ignore",
+        "line": 2387,
+        "in_transition": "insert_payment",
+        "on_insert": [
+          "from_address = $2",
+          "amount_sompi = $4",
+          "tier = $6",
+          "status = 'pending'",
+          "network = $8",
+          "timestamp = extract(epoch from now())::bigint"
+        ],
+        "on_conflict": [],
+        "other_columns": [
+          "amount_kaspa",
+          "covenant_id",
+          "to_address",
+          "tx_id"
+        ],
+        "touches_no_deciding_column": false
+      },
+      {
+        "table": "payments",
+        "kind": "update",
+        "line": 2410,
+        "in_transition": "confirm_payment_exec",
+        "on_insert": [],
+        "on_conflict": [
+          "status = 'confirmed'"
+        ],
+        "other_columns": [
+          "confirmations"
+        ],
+        "touches_no_deciding_column": false
+      },
+      {
+        "table": "accounts",
+        "kind": "insert-or-update",
+        "line": 2927,
+        "in_transition": "upgrade_account_exec",
+        "on_insert": [
+          "address = $1",
+          "tier = $2",
+          "network = $4",
+          "paid_at = extract(epoch from now())::bigint",
+          "expires_at = extract(epoch from now())::bigint + $6",
+          "is_active = 1",
+          "created_at = extract(epoch from now())::bigint"
+        ],
+        "on_conflict": [
+          "tier = excluded.tier",
+          "paid_at = extract(epoch from now())::bigint",
+          "expires_at = GREATEST( COALESCE(accounts.expires_at, accounts.paid_at + $6, accounts.created_at + $6), extract(epoch from now())::bigint ) + $6",
+          "is_active = 1"
+        ],
+        "other_columns": [
+          "deployments_used",
+          "max_deployments",
+          "payment_tx_id"
+        ],
+        "touches_no_deciding_column": false
+      },
+      {
+        "table": "accounts",
+        "kind": "update",
+        "line": 2805,
+        "in_transition": "set_renewal_prompt_enabled",
+        "on_insert": [],
+        "on_conflict": [],
+        "other_columns": [
+          "renewal_prompt_enabled"
+        ],
+        "touches_no_deciding_column": true
+      },
+      {
+        "table": "accounts",
+        "kind": "update",
+        "line": 3932,
+        "in_transition": "consume_auth_token",
+        "on_insert": [],
+        "on_conflict": [],
+        "other_columns": [
+          "deployments_used"
+        ],
+        "touches_no_deciding_column": true
+      },
+      {
+        "table": "accounts",
+        "kind": "migration update",
+        "line": null,
+        "in_transition": "backend/migrations/0008_paid_tier_no_deployment_limit.sql",
+        "on_insert": [],
+        "on_conflict": [],
+        "other_columns": [
+          "max_deployments"
+        ],
+        "touches_no_deciding_column": true
+      }
+    ],
+    "lower_bounds": {
+      "predicates": [
+        ")",
+        "AND timestamp"
+      ],
+      "constant": "PAID_TIER_VALIDITY_SECS",
+      "seconds": 2592000,
+      "cutoff_computed_by": [
+        "tier_window_start_now",
+        "highest_paid_tier_since"
+      ],
+      "written_by_any_statement": true
+    }
+  },
+  "column_audit": {
+    "table": "accounts",
+    "columns": [
+      {
+        "column": "address",
+        "writers": 1,
+        "migration_writers": 0,
+        "readers": 9
+      },
+      {
+        "column": "tier",
+        "writers": 1,
+        "migration_writers": 0,
+        "readers": 5
+      },
+      {
+        "column": "payment_tx_id",
+        "writers": 1,
+        "migration_writers": 0,
+        "readers": 1
+      },
+      {
+        "column": "paid_at",
+        "writers": 1,
+        "migration_writers": 0,
+        "readers": 4
+      },
+      {
+        "column": "expires_at",
+        "writers": 1,
+        "migration_writers": 0,
+        "readers": 3
+      },
+      {
+        "column": "max_deployments",
+        "writers": 1,
+        "migration_writers": 1,
+        "readers": 3
+      },
+      {
+        "column": "deployments_used",
+        "writers": 2,
+        "migration_writers": 0,
+        "readers": 3
+      },
+      {
+        "column": "is_active",
+        "writers": 1,
+        "migration_writers": 0,
+        "readers": 6
+      },
+      {
+        "column": "created_at",
+        "writers": 1,
+        "migration_writers": 0,
+        "readers": 3
+      },
+      {
+        "column": "network",
+        "writers": 1,
+        "migration_writers": 0,
+        "readers": 9
+      },
+      {
+        "column": "renewal_prompt_enabled",
+        "writers": 1,
+        "migration_writers": 0,
+        "readers": 1
+      }
+    ],
+    "never_written": [],
+    "never_read": []
+  },
+  "account_writing_paths": [
+    {
+      "fn": "apply_output_credits",
+      "file": "backend/src/ledger.rs",
+      "line": 242,
+      "routes": [],
+      "via": [
+        "upgrade_account_exec@272"
+      ],
+      "writes_a_deciding_column": true,
+      "calls_refusal_fn": false,
+      "constants_referenced": [],
+      "state_readers_called": []
+    },
+    {
+      "fn": "set_renewal_prompt_handler",
+      "file": "backend/src/main.rs",
+      "line": 5232,
+      "routes": [
+        "POST /paid-status/renewal-prompt"
+      ],
+      "via": [
+        "set_renewal_prompt_enabled@5294"
+      ],
+      "writes_a_deciding_column": false,
+      "calls_refusal_fn": false,
+      "constants_referenced": [],
+      "state_readers_called": []
+    },
+    {
+      "fn": "consume_auth_token_handler",
+      "file": "backend/src/main.rs",
+      "line": 5471,
+      "routes": [
+        "POST /auth-session/consume"
+      ],
+      "via": [
+        "consume_auth_token@5517"
+      ],
+      "writes_a_deciding_column": false,
+      "calls_refusal_fn": false,
+      "constants_referenced": [],
+      "state_readers_called": [
+        "consume_auth_token"
+      ]
+    },
+    {
+      "fn": "credit_observed_payment",
+      "file": "backend/src/payment_verifier.rs",
+      "line": 204,
+      "routes": [],
+      "via": [
+        "confirm_payment_and_upgrade@278"
+      ],
+      "writes_a_deciding_column": true,
+      "calls_refusal_fn": true,
+      "constants_referenced": [],
+      "state_readers_called": [
+        "is_payment_confirmed"
+      ]
+    }
+  ],
+  "trigger": {
+    "fn": "classify_tier_upgrade",
+    "file": "backend/src/payment_verifier.rs",
+    "line": 103,
+    "body": "    if from_address.is_empty() {\n        return Err(TierRejection::UnknownPayer);\n    }\n\n    if from_address == treasury_address {\n        return Err(TierRejection::TreasuryCreditingItself);\n    }\n\n    let Some(tier) = table.tier_for_amount(amount_sompi) else {\n        return Err(TierRejection::BelowTheSmallestTier);\n    };\n\n    if !is_payment_final(confirmations) {\n        return Err(TierRejection::NotYetFinal);\n    }\n    Ok(tier)",
+    "returns": [
+      "return Err(TierRejection::UnknownPayer);",
+      "return Err(TierRejection::TreasuryCreditingItself);",
+      "return Err(TierRejection::BelowTheSmallestTier);",
+      "return Err(TierRejection::NotYetFinal);"
+    ],
+    "production_callers": [
+      {
+        "file": "backend/src/console.rs",
+        "line": 918,
+        "fn": "pending_reasons",
+        "test": false
+      },
+      {
+        "file": "backend/src/payment_verifier.rs",
+        "line": 261,
+        "fn": "credit_observed_payment",
+        "test": false
+      }
+    ],
+    "constants": [
+      {
+        "file": "backend/src/payment_verifier.rs",
+        "line": 19,
+        "name": "TICK",
+        "type": "std::time::Duration",
+        "value": "std::time::Duration::from_secs(4)",
+        "referenced_by": []
+      },
+      {
+        "file": "backend/src/payment_verifier.rs",
+        "line": 24,
+        "name": "MIN_CONFIRMATIONS",
+        "type": "u64",
+        "value": "6",
+        "referenced_by": []
+      },
+      {
+        "file": "backend/src/payer_resolver.rs",
+        "line": 43,
+        "name": "SOURCE_LABEL",
+        "type": "&str",
+        "value": "\"api.kaspa.org (public Kaspa REST index)\"",
+        "referenced_by": []
+      },
+      {
+        "file": "backend/src/payer_resolver.rs",
+        "line": 52,
+        "name": "HTTP_TIMEOUT",
+        "type": "Duration",
+        "value": "Duration::from_secs(20)",
+        "referenced_by": []
+      },
+      {
+        "file": "backend/src/payer_resolver.rs",
+        "line": 75,
+        "name": "RESOLVE_RETRY_BASE",
+        "type": "Duration",
+        "value": "Duration::from_secs(5)",
+        "referenced_by": []
+      },
+      {
+        "file": "backend/src/payer_resolver.rs",
+        "line": 76,
+        "name": "RESOLVE_RETRY_MAX",
+        "type": "Duration",
+        "value": "Duration::from_secs(60)",
+        "referenced_by": []
+      }
+    ]
+  },
+  "pipeline_side_writes": [
+    {
+      "tables": [
+        "events"
+      ],
+      "label": "tier_upgraded",
+      "via": "record_event_once",
+      "file": "backend/src/payment_verifier.rs",
+      "line": 310,
+      "caller_fn": "credit_observed_payment"
+    }
+  ],
+  "counts": {
+    "states": 6,
+    "backend_variants": 3,
+    "wire_arms": 4,
+    "match_sites": 1,
+    "transitions": 8,
+    "side_writes": 5,
+    "distinct_write_statements": 8,
+    "reader_fns": 13,
+    "account_writing_paths": 4,
+    "other_surfaces": 6,
+    "pipeline_side_writes": 1,
+    "tests_pinning_states": 53
+  }
+}

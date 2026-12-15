@@ -1,0 +1,41 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://covex.studio/schemas/covenant-pack.json",
+  "title": "Covex covenant pack",
+  "description": "A data-only pack: display strings plus family recognition by SCRIPT COMMITMENT set, never by product name. Packs are hostile input by construction: size-capped (65536 bytes per file), every string escaped to the ui_generator standard before rendering, no angle brackets in any string, no enforcement-reality or banner wording storable (the renderer reads reality only from the decompiler), and no pack string is ever rendered as a payment destination. The normative validator is scripts/check-covenant-packs.mjs, which additionally recomputes every commitment from the carried redeem evidence (its hash implementation is pinned to the consensus blake2b256 through the Rust-graded neutral fixture) and requires descriptor_kind to be a decompiler roster kind. Packs are owner-loaded only and feature-flagged off in production until the owner decides otherwise.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pack_name", "version", "recognition", "covenants"],
+  "properties": {
+    "_comment": { "type": "string" },
+    "pack_name": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "version": { "const": 1 },
+    "recognition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["script_commitments"],
+      "properties": {
+        "script_commitments": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    },
+    "covenants": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["script_commitment", "redeem_hex", "descriptor_kind", "display_label"],
+        "properties": {
+          "script_commitment": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "redeem_hex": { "type": "string", "pattern": "^[0-9a-f]+$" },
+          "descriptor_kind": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+          "display_label": { "type": "string", "minLength": 1, "maxLength": 96 }
+        }
+      }
+    }
+  }
+}

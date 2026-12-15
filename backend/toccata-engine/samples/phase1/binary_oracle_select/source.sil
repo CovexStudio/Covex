@@ -1,0 +1,16 @@
+pragma silverscript ^0.1.0;
+
+contract Binary(pubkey winnerA, pubkey winnerB, pubkey refundKey) {
+    entry outcomeA(sig s, byte[] pre) {
+        require(blake2b(pre) == byte[32](0xd3833d5d49d88111c1d734463e6f70cc7e13b81f54e4a78812a95a56998650d3));
+        require(checkSig(s, winnerA));
+    }
+    entry outcomeB(sig s, byte[] pre) {
+        require(blake2b(pre) == byte[32](0x96a349dbca35d9c643af3475a5bba7036459775494dda628d51182d5565ee761));
+        require(checkSig(s, winnerB));
+    }
+    entry refund(sig s) {
+        require(this.ageDaa >= 144);
+        require(checkSig(s, refundKey));
+    }
+}

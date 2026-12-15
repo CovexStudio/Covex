@@ -1,0 +1,8 @@
+pragma silverscript ^0.1.0;
+
+contract Relative(pubkey owner) {
+    entry withdraw(sig s) {
+        require(this.ageDaa >= 100);
+        require(checkSig(s, owner));
+    }
+}

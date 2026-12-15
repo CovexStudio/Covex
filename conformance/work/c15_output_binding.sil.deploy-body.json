@@ -1,0 +1,9 @@
+{
+  "network": "mainnet",
+  "deployer_addr": "kaspa:qpumuen7l8wthtz45p3ftn58pvrs9xlumvkuu2xet8egzkcklqtes4ypce9sf",
+  "stake_kas": 1,
+  "redeem": {
+    "kind": "silverscript",
+    "redeem_script_hex": "76046b25ae35876375b4519c6900c3030000202011111111111111111111111111111111111111111111111111111111111111117e01ac7e876900c2b9be021027949c6951676a68"
+  }
+}

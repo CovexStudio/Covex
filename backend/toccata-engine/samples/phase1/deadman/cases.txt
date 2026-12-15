@@ -1,0 +1,10 @@
+# Test secrets are repeated bytes, not a wallet.
+case owner accept 0 0 1
+sig 0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b
+push dd9ab092
+case heir accept 3000000 0 1
+sig 0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e
+push 57458e29
+case heir-before-lock reject 2999999 0 1
+sig 0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e
+push 57458e29

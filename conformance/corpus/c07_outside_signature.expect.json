@@ -1,0 +1,54 @@
+{
+  "program": "c07_outside_signature.sil",
+  "contract": "Attested",
+  "features": [
+    "outside signature over a message (checkMsgSig)",
+    "datasig argument"
+  ],
+  "compile": true,
+  "ctor": [
+    {
+      "kind": "bytes",
+      "hex": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "kind": "bytes",
+      "hex": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    {
+      "kind": "bytes",
+      "hex": "3333333333333333333333333333333333333333333333333333333333333333"
+    }
+  ],
+  "entries": {
+    "payFirst": [
+      {
+        "name": "s",
+        "type": "sig"
+      },
+      {
+        "name": "attestation",
+        "type": "datasig"
+      },
+      {
+        "name": "message",
+        "type": "bytes"
+      }
+    ],
+    "paySecond": [
+      {
+        "name": "s",
+        "type": "sig"
+      },
+      {
+        "name": "attestation",
+        "type": "datasig"
+      },
+      {
+        "name": "message",
+        "type": "bytes"
+      }
+    ]
+  },
+  "outside_witness": true
+}

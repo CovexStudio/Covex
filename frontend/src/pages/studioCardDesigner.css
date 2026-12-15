@@ -1,0 +1,20 @@
+/* Studio card designer (owner t60u, t61u). Calm controls on the left, the real card on the right. */
+.sp-cd { display: grid; gap: 12px; }
+.sp-cd-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 22px; align-items: start; }
+@media (max-width: 860px) { .sp-cd-grid { grid-template-columns: minmax(0, 1fr); } }
+.sp-cd-controls { display: grid; gap: 14px; min-width: 0; }
+.sp-cd-choice { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 6px; font-size: 0.85rem; }
+.sp-cd-choice > legend { padding: 0; margin-bottom: 6px; opacity: 0.8; }
+.sp-cd-seg { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.sp-cd-opt { padding: 7px 12px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(0, 0, 0, 0.25); color: inherit; font: inherit; font-size: 0.85rem; cursor: pointer; }
+.sp-cd-opt.is-on { border-color: #49eacb; background: rgba(73, 234, 203, 0.12); }
+.sp-cd-opt:focus-visible { outline: 2px solid #49eacb; outline-offset: 2px; }
+.sp-cd-colorrow { display: flex; gap: 8px; align-items: center; }
+.sp-cd-colorrow input[type='color'] { flex: none; width: 38px; height: 36px; padding: 0; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 8px; background: transparent; cursor: pointer; }
+.sp-cd-color { flex: 1 1 160px; }
+.sp-cd-checks { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.sp-cd-code { display: grid; gap: 10px; }
+.sp-cd-preview { position: sticky; top: 84px; display: grid; gap: 8px; min-width: 0; }
+.sp-cd-stage { width: 100%; max-width: 100%; }
+.sp-cd-stage > .cs-xcard { width: 100%; }
+.sp-help-fold > summary { cursor: pointer; font-size: 0.85rem; opacity: 0.8; }

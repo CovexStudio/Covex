@@ -1,0 +1,15 @@
+pragma silverscript ^0.1.0;
+// Internal live test. One side opens with a stake; the other side joins with an equal stake into the shared lock, or the opener cancels.
+contract LiveOpen(pubkey a, pubkey b, int stake, byte[] potSpk, int nonce) {
+    entry join(sig sb) {
+        require(checkSig(sb, b));
+        require(tx.inputs.length == 2);
+        require(tx.inputs[this.activeInputIndex].value == stake);
+        require(tx.outputs[0].scriptPubKey == potSpk);
+        require(tx.outputs[0].value == stake + stake);
+        require(nonce >= 0);
+    }
+    entry cancel(sig sa) {
+        require(checkSig(sa, a));
+    }
+}

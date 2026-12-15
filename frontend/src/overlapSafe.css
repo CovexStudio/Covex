@@ -1,0 +1,33 @@
+/* overlapSafe.css (grokbot3 gb3overlap, owner t174u): nothing overlaps or is cut off, at any text size or zoom.
+   Rows wrap, boxes may shrink to zero width, and long words break instead of running under a neighbour. */
+html body :is(button, summary, label):not(.cvx-id-copy) { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+html body a:is([class*="inline-flex"], [class*="btn"], [class*="cta"], [class*="step"]) { max-width: 100%; overflow-wrap: anywhere; }
+html body :is(h1, h2, h3, h4, p, li, dt, dd) { overflow-wrap: break-word; }
+html body :is(.build-progress-track) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.5rem), 1fr)) !important; }
+html body :is(.build-progress-step, .build-progress-label) { min-width: 0; max-width: 100%; }
+html body .build-progress-label { white-space: normal; overflow-wrap: anywhere; }
+html body .cx-hero-flow { grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr)); }
+html body :is(.cx-flow-step, .cx-flow-step b, .cx-flow-step span) { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+/* event pages and Details: rows stack instead of squeezing an id to nothing */
+@media (max-width: 640px) {
+  html body .cd-kv-row { grid-template-columns: minmax(0, 1fr) !important; gap: 2px; }
+  html body .cd-hist li { grid-template-columns: 2.2em minmax(0, 1fr) !important; }
+  html body .cd-hist li > * { min-width: 0; overflow-wrap: anywhere; }
+}
+html body :is(.cd-wrap, .cd-term, .cd-summary, .cd-sec-body, .cd-kv, .cd-kv-row, .rf-card, .rf-col, .cs-lob-row, .cs-lob-main, .cs-lob-meta) { min-width: 0; max-width: 100%; box-sizing: border-box; }
+html body :is(.cs-site, .rf-site, .cd-wrap) :is(h1, h2, h3, h4, p, li, dd, dt, span, a, div, summary, b, strong):not(.cvx-id):not(.cvx-id-text):not(.cvx-id-head):not(.cvx-id-tail) { min-width: 0; overflow-wrap: anywhere; }
+html body .cx-chips { max-width: 100%; }
+html body .cx-chips > * { max-width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+html body .cx-act > summary { grid-template-columns: minmax(0, 1fr) auto; }
+html body :is(.cx-act-name, .cx-act-who, .cx-act-go) { min-width: 0; overflow-wrap: anywhere; }
+html body .cvx-id { min-width: min(100%, 12ch); }
+/* home first screen: grows with the text instead of cutting it or letting the hero run into the next row */
+html body :is(a, button).whitespace-nowrap { white-space: normal; }
+html body .instrument-page .covex-hero-actions .covex-build-cta { height: auto; min-height: 3.5rem; padding-block: 0.5rem; max-width: 100%; white-space: normal; text-align: center; }
+html body .instrument-page .covex-hero-actions { min-width: 0; max-width: 100%; }
+html body .covex-first-screen { overflow: visible; overflow-x: clip; }
+html body .covex-first-screen .covex-first-screen-inner { grid-template-rows: minmax(min-content, 1fr) auto; overflow: visible; overflow-x: clip; }
+html body .covex-first-screen .covex-first-screen-inner > .isolate { min-height: min-content; overflow: visible; overflow-x: clip; }
+/* badges, chips and pills may wrap instead of running past their card */
+html body :is(.cd-head, .cd-badges) { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+html body :is([class*="badge"], [class*="chip"], [class*="pill"]):not(.cvx-id):not(.cvx-id-text) { white-space: normal; max-width: 100%; min-width: 0; overflow-wrap: anywhere; }

@@ -1,0 +1,9 @@
+pragma silverscript ^0.1.0;
+contract F31(int k) {
+    entry p() {
+        int n = OpTxPayloadLen();
+        byte[] head = OpTxPayloadSubstr(0, 4);
+        require(n >= k);
+        require(head.length == 4);
+    }
+}

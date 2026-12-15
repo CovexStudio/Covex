@@ -1,0 +1,45 @@
+pragma silverscript ^0.1.0;
+
+// Kaspa chess settlement entries. Each timeout is one DAA compare and one
+// signature. The ply machine in frontend/src/lib/chessMachine.js binds the
+// next lock. silverc cannot name that locking script.
+
+contract ChessMatch(
+  pubkey white,
+  pubkey black,
+  pubkey fee,
+  int stake,
+  int lastDaa,
+  int whiteLeft,
+  int blackLeft
+) {
+  // White's clock. 30 minutes is 18000 DAA at 10 blocks per second.
+  entry whiteTimeout(sig waiting) {
+    require(tx.daa >= lastDaa + whiteLeft);
+    require(checkSig(waiting, white));
+    require(tx.outputs[0].value == (stake * 2) - (stake * 2 * 200 / 10000));
+    require(tx.outputs[1].value == (stake * 2 * 200 / 10000));
+  }
+
+  // Black's clock. One comparison. One signature.
+  entry blackTimeout(sig waiting) {
+    require(tx.daa >= lastDaa + blackLeft);
+    require(checkSig(waiting, black));
+    require(tx.outputs[0].value == (stake * 2) - (stake * 2 * 200 / 10000));
+    require(tx.outputs[1].value == (stake * 2 * 200 / 10000));
+  }
+
+  entry resign(sig seat) {
+    require(checkSig(seat, white) || checkSig(seat, black));
+    require(tx.outputs[0].value == (stake * 2) - (stake * 2 * 200 / 10000));
+    require(tx.outputs[1].value == (stake * 2 * 200 / 10000));
+  }
+
+  entry draw(sig a, sig b) {
+    require(checkSig(a, white));
+    require(checkSig(b, black));
+    require(tx.outputs[0].value == ((stake * 2) - (stake * 2 * 200 / 10000)) / 2);
+    require(tx.outputs[1].value == ((stake * 2) - (stake * 2 * 200 / 10000)) / 2);
+    require(tx.outputs[2].value == (stake * 2 * 200 / 10000));
+  }
+}

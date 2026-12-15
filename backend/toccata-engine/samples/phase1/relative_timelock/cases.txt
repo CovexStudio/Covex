@@ -1,0 +1,7 @@
+# Test secrets are repeated bytes, not a wallet.
+case at-sequence accept 0 100 1
+sig 0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b
+push 80344ff1
+case before-sequence reject 0 99 1
+sig 0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b
+push 80344ff1

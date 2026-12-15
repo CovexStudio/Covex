@@ -1,0 +1,130 @@
+/* Mobile fit: keep event, Explore, Claim, Build and Studio copy inside the
+   viewport. A long hash or address must not set a min-content width that
+   is wider than the screen (cards then clip with overflow hidden, which a
+   document scrollWidth check cannot see). */
+
+#root,
+main,
+.cs-site,
+.rf-site,
+.sg-page,
+.chg-wrap,
+.chg-hall,
+.cs-body,
+.cs-panel,
+.cs-panel-head,
+.cs-play-grid,
+.cs-play-main,
+.cs-play-side,
+.cs-create-wrap,
+.cs-create-aside,
+.cg-play,
+.cg-play-head,
+.cg-form,
+.rf-main,
+.rf-hero-in,
+.explorer-live-sites,
+.explorer-live-sites > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cs-site :is(p, h1, h2, h3, h4, li, dd, dt, label, .cs-panel-lede, .cs-fine, .cg-fine, .cg-note-title, .cs-note-title, .cs-label, .cs-empty),
+.rf-site :is(p, h1, h2, h3, li, .rf-sub),
+.sg-page :is(p, h1, h2, h3, li, .cg-fine, .cg-sheet-lede),
+#root :is(.lede, .h-display, .h-page) {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
+/* One line, middle shortened by ChainId. Cap min-content so the chip cannot
+   stretch a flex or grid parent past the screen. */
+.cvx-id,
+#root [data-kind="address"],
+#root [data-kind="id"],
+#root [data-kind="txid"],
+#root [data-kind="pubkey"],
+#root [data-kind="script"] {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: min(100%, calc(100vw - 48px));
+}
+
+.cs-wallet,
+.cs-panel-head > *,
+.cg-play-head,
+.header-wallet-id,
+.wallet-menu-address {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 640px) {
+  .cs-backbar {
+    background: color-mix(in srgb, var(--cs-bg, var(--hall-bg, var(--rf-bg, #05050A))) 88%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid color-mix(in srgb, var(--cs-text, #fff) 10%, transparent);
+  }
+  .cs-tabs-in {
+    /* The back control sits in its own row. Tabs scroll in this row only. */
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+}
+
+.covex-first-screen,
+.covex-first-screen-inner,
+.covex-first-screen-inner > .isolate {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.cs-hero {
+  overflow-x: clip;
+}
+
+.cs-history,
+.cs-history li,
+.rf-grid,
+.rf-col,
+.rf-card,
+.rf-buy {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* covexx DAG fill 29 Nov (owner t33u): on phones the live DAG frame was only as wide as the
+   screen, so the visualizer drew the newest blocks in a narrow column at the left and the rest
+   of the screen read as an empty black page. Draw the frame wider and line its newest edge up
+   with the right side of the screen, so its history fills the whole phone. The box clips the
+   wider frame, so the page never scrolls sideways. Desktop is untouched. */
+@media (max-width: 767px), ((hover: none) and (pointer: coarse)) {
+  .dag-background {
+    overflow: hidden;
+  }
+  .dag-background .dag-frame {
+    width: calc(220% / var(--cx-ui-scale, 1)) !important;
+    left: 100% !important;
+  }
+}
+
+/* CC-AUDIT-MOBILE (grokbot2, 2026-12-05): fixes found by the 360 to 1280 route audit. */
+@media (max-width: 379px) {
+  /* Event heroes: the four facts stay on one row instead of three plus one. */
+  .cs-site.cs-site .cs-hero-facts { gap: 10px 14px; }
+  .cs-site.cs-site.cs-site.cs-site.cs-site .cs-hero-facts dt { letter-spacing: 0.06em; }
+  .cs-site.cs-site.cs-site.cs-site.cs-site .cs-hero-facts dd.cs-mono { font-size: 13px; }
+}
+@media (max-width: 379px) {
+  /* Opcodes: the longest names (OpUnknown2xx) fit their tile without an ellipsis. */
+  html body .lx-op-compact .lx-op-hit, html body .lx-op-hit { padding-left: 8px; padding-right: 8px; }
+  html body .lx-op-compact .lx-op-name, html body .lx-op-name { letter-spacing: -0.02em; }
+}
+@media (max-width: 479px) {
+  /* Developer API: route paths wrap instead of ending in an ellipsis. */
+  html body .api-route { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+  /* Opcodes: machine hints wrap instead of ending in an ellipsis. */
+  html body .lx-machine-hint { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; text-align: right; }
+}

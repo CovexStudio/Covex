@@ -1,0 +1,89 @@
+/* claimedCraft.css (grokbot3 gb3studio2). A published custom covenant site. One calm glass layer over the live
+   DAG, an editorial hero, a stat strip for what is on chain, and five themes that differ in more than a tint.
+   Everything is scoped to .cx-site so event sites are untouched. */
+
+.cs-site.cx-site.cx-site {
+  --cx-glass: rgba(8, 11, 16, 0.62);
+  --cx-glass-hi: rgba(255, 255, 255, 0.04);
+  --cx-hair: color-mix(in srgb, var(--cs-accent) 24%, transparent);
+  --cx-hair-hi: color-mix(in srgb, var(--cs-accent) 50%, transparent);
+  --cx-ink: #fff;
+  --cx-atmo: radial-gradient(70% 90% at 82% -10%, color-mix(in srgb, var(--cs-accent) 24%, transparent), transparent 64%), radial-gradient(50% 60% at 0% 110%, color-mix(in srgb, var(--cs-accent) 10%, transparent), transparent 70%);
+  --cx-rule: var(--cs-accent);
+  background: transparent;
+}
+
+/* hero */
+.cs-site.cx-site.cx-site .cx-hero { position: relative; padding: 34px 0 30px; border-bottom: 1px solid var(--cx-hair); background: var(--cx-atmo); isolation: isolate; }
+.cs-site.cx-site.cx-site .cx-hero::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: linear-gradient(90deg, transparent, var(--cx-hair-hi) 30%, var(--cx-hair-hi) 70%, transparent); }
+.cs-site.cx-site.cx-site .cx-hero .cs-label { display: flex; align-items: center; gap: 12px; font-size: 12px; letter-spacing: 0.22em; }
+.cs-site.cx-site.cx-site .cx-title { margin: 14px 0 0; max-width: 18ch; font-size: clamp(38px, 8vw, 84px); line-height: 0.98; letter-spacing: -0.045em; font-weight: 800; color: var(--cx-ink) !important; -webkit-text-fill-color: var(--cx-ink); text-wrap: balance; }
+.cs-site.cx-site.cx-site .cx-title [data-mint-word], .cs-site.cx-site.cx-site .cx-title span { color: var(--cs-accent) !important; -webkit-text-fill-color: var(--cs-accent); }
+.cs-site.cx-site.cx-site .cx-sub { margin: 14px 0 0; max-width: 46ch; font-size: clamp(17px, 2vw, 22px); line-height: 1.4; font-weight: 500; color: #dfe6ee; letter-spacing: -0.01em; }
+.cs-site.cx-site.cx-site .cx-lede { margin-top: 12px; max-width: 62ch; font-size: 16px; line-height: 1.6; color: #b9c3cf; }
+
+/* stat strip: what is on chain right now */
+.cs-site.cx-site.cx-site .cx-chips { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; margin-top: 26px; max-width: 640px; border: 1px solid var(--cx-hair); border-radius: 18px; background: var(--cx-glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); overflow: hidden; }
+.cs-site.cx-site.cx-site .cx-chips .cs-chip { flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; min-height: 0; padding: 14px 18px; border: 0; border-radius: 0; border-right: 1px solid var(--cx-hair); background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; white-space: normal; position: relative; }
+.cs-site.cx-site.cx-site .cx-chips .cs-chip:last-child { border-right: 0; }
+.cs-site.cx-site.cx-site .cx-chips .cs-chip-label { order: -1; font-family: var(--cs-mono); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--cs-muted); }
+.cs-site.cx-site.cx-site .cx-chips .cs-chip strong { font-size: clamp(18px, 2.6vw, 28px); line-height: 1.1; letter-spacing: -0.02em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cs-site.cx-site.cx-site .cx-chips .cs-live-dot { position: absolute; right: 14px; top: 14px; }
+@media (max-width: 520px) {
+  .cs-site.cx-site.cx-site .cx-chips { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cs-site.cx-site.cx-site .cx-chips .cs-chip { border-bottom: 1px solid var(--cx-hair); }
+  .cs-site.cx-site.cx-site .cx-chips .cs-chip:first-child { grid-column: 1 / -1; border-right: 0; }
+  .cs-site.cx-site.cx-site .cx-chips .cs-chip:last-child, .cs-site.cx-site.cx-site .cx-chips .cs-chip:nth-child(3) { border-bottom: 0; }
+}
+
+/* panels */
+.cs-site.cx-site.cx-site .cs-panel { position: relative; padding: 20px 22px; border-radius: 20px; border: 1px solid var(--cx-hair); background: var(--cx-glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 24px 60px -36px rgba(0, 0, 0, 0.9), inset 0 1px 0 var(--cx-glass-hi); }
+.cs-site.cx-site.cx-site .cs-panel::before { content: ''; position: absolute; left: 22px; right: 22px; top: 0; height: 1px; background: linear-gradient(90deg, var(--cx-hair-hi), transparent 70%); }
+.cs-site.cx-site.cx-site .cs-label { font-size: 12px; }
+.cs-site.cx-site.cx-site .cs-fine { font-size: 13px; }
+
+.cs-site.cx-site.cx-site .cx-reads { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-top: 14px; }
+.cs-site.cx-site.cx-site .cx-read { padding: 14px 16px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.08); border-left: 2px solid var(--cx-rule); background: rgba(255, 255, 255, 0.03); }
+.cs-site.cx-site.cx-site .cx-read-k { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--cs-muted); font-weight: 600; }
+.cs-site.cx-site.cx-site .cx-read-v { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.cs-site.cx-site.cx-site .cx-read-v.cs-mono { font-size: 14px; }
+
+/* calls */
+.cs-site.cx-site.cx-site .cx-acts { margin-top: 14px; gap: 12px; }
+.cs-site.cx-site.cx-site .cx-act { border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.09); background: rgba(255, 255, 255, 0.025); transition: border-color .18s, background .18s, transform .18s; }
+.cs-site.cx-site.cx-site .cx-act:hover { border-color: var(--cx-hair-hi); background: color-mix(in srgb, var(--cs-accent) 5%, rgba(255, 255, 255, 0.02)); }
+.cs-site.cx-site.cx-site .cx-act[open] { border-color: var(--cx-hair-hi); background: color-mix(in srgb, var(--cs-accent) 6%, rgba(255, 255, 255, 0.02)); }
+.cs-site.cx-site.cx-site .cx-act > summary { padding: 16px 18px; }
+.cs-site.cx-site.cx-site .cx-act-name { font-size: 18px; letter-spacing: -0.015em; }
+.cs-site.cx-site.cx-site .cx-act-go { align-self: center; min-height: 32px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: 999px; border: 1px solid var(--cx-hair); font-size: 13px; }
+.cs-site.cx-site.cx-site .cx-act-who { font-size: 14px; }
+.cs-site.cx-site.cx-site .cx-act-body { padding: 0 18px 18px; }
+.cs-site.cx-site.cx-site .cx-pre { background: rgba(0, 0, 0, 0.35); }
+.cs-site.cx-site.cx-site .cx-edit { border-color: var(--cx-hair-hi); }
+.cs-site.cx-site.cx-site .cl-input { background: rgba(0, 0, 0, 0.3); }
+
+/* details: a quiet spec sheet */
+.cs-site.cx-site.cx-site .cl-kv { margin-top: 14px; }
+.cs-site.cx-site.cx-site .cl-kv dt { font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--cs-muted); }
+
+/* themes. Same data, five different rooms. */
+/* obsidian: graphite and a single mint rule */
+.cs-site.cx-site.cx-site[data-theme="obsidian"] { --cx-hair: rgba(255, 255, 255, 0.14); --cx-hair-hi: rgba(255, 255, 255, 0.32); --cx-rule: #e6eaee; --cx-glass: rgba(9, 10, 14, 0.66); --cx-ink: #e6eaee; --cx-atmo: radial-gradient(60% 80% at 90% -20%, rgba(255, 255, 255, 0.07), transparent 60%), linear-gradient(180deg, rgba(255, 255, 255, 0.02), transparent); }
+/* mint: a green-teal field, pale green ink */
+.cs-site.cx-site.cx-site[data-theme="mint"] { --cx-glass: rgba(5, 20, 17, 0.6); --cx-ink: #eafff6; --cx-atmo: radial-gradient(80% 100% at 10% -20%, color-mix(in srgb, var(--cs-accent) 46%, transparent), transparent 66%), radial-gradient(40% 60% at 100% 100%, color-mix(in srgb, var(--cs-accent) 12%, transparent), transparent 70%); }
+/* midnight: cool blue, wide tracking and a fine grid in the hero */
+.cs-site.cx-site.cx-site[data-theme="midnight"] { --cx-glass: rgba(7, 12, 30, 0.62); --cx-ink: #dfe8ff; --cx-atmo: radial-gradient(70% 90% at 50% -30%, color-mix(in srgb, var(--cs-accent) 44%, transparent), transparent 70%), linear-gradient(rgba(122, 162, 255, 0.11) 1px, transparent 1px) 0 0 / 100% 40px, linear-gradient(90deg, rgba(122, 162, 255, 0.11) 1px, transparent 1px) 0 0 / 40px 100%; }
+.cs-site.cx-site.cx-site[data-theme="midnight"] .cx-title { letter-spacing: -0.02em; font-weight: 700; }
+.cs-site.cx-site.cx-site[data-theme="midnight"] .cx-hero .cs-label { letter-spacing: 0.32em; }
+/* amber: warm ember glow from the lower edge, cream title */
+.cs-site.cx-site.cx-site[data-theme="amber"] { --cx-glass: rgba(20, 13, 5, 0.64); --cx-ink: #fff1d6; --cx-atmo: radial-gradient(90% 80% at 70% 130%, color-mix(in srgb, var(--cs-accent) 52%, transparent), transparent 66%), radial-gradient(40% 50% at 0% 0%, color-mix(in srgb, var(--cs-accent) 10%, transparent), transparent 70%); }
+.cs-site.cx-site.cx-site[data-theme="amber"] .cx-read { border-left-color: transparent; border-bottom: 2px solid var(--cx-rule); }
+/* emerald: deep forest, a centered light from above */
+.cs-site.cx-site.cx-site[data-theme="emerald"] { --cx-glass: rgba(5, 18, 9, 0.62); --cx-ink: #f3fff6; --cx-atmo: radial-gradient(60% 100% at 50% -40%, color-mix(in srgb, var(--cs-accent) 50%, transparent), transparent 70%); }
+.cs-site.cx-site.cx-site[data-theme="emerald"] .cs-panel { border-radius: 14px; }
+.cs-site.cx-site.cx-site[data-theme="emerald"] .cx-act { border-radius: 12px; }
+
+@media (prefers-reduced-motion: reduce) { .cs-site.cx-site.cx-site .cx-act { transition: none; } }
+/* 960x540 and other short wide screens: the global root shrinks to fit the front page. On this page, text stays at 14px or more. */
+@media (min-width: 640px) and (max-height: 620px) { html:has(.cs-site) { font-size: 14pt; } }
+@media (min-width: 640px) and (max-height: 620px) { html:has(.cs-site) .cvx-id-text, html:has(.cs-site) .cvx-id-copy { font-size: 13.5px; } }

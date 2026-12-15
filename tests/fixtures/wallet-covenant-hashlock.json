@@ -1,0 +1,42 @@
+{
+  "description": "Wallet-built hashlock covenant CLAIM (1 input). covenantSpend.js; graded by wallet_covenant_fixture.rs through the vendored TxScriptEngine. Marker payload so vendored == official.",
+  "generated": "2026-08-17",
+  "signerXonlyHex": "1bacea84ca721c95d67ecace19bc499a77c03726bc8739af637bcd89abaaf058",
+  "preimageHex": "74686520636f7665782077616c6c657420686173686c6f636b20707265696d6167652c203332622b",
+  "redeemHex": "aa20f19dea15ef31269cb1e44a869bd6466ceb327b76136283a32540d1864e89908c88201bacea84ca721c95d67ecace19bc499a77c03726bc8739af637bcd89abaaf058ac",
+  "prevSpkHex": "aa20569e6f8038bc7a54854c838f0342f6bf97c993e9628cd14d13c6d9ed5b6eca7e87",
+  "payloadHex": "636f7665782d77616c6c65742d636f76656e616e742d7370656e64",
+  "utxos": [
+    {
+      "txid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "index": 0,
+      "amountSompi": "5000000",
+      "daaScore": 100,
+      "isCoinbase": false
+    }
+  ],
+  "sighashes": [
+    "660c0e6223eabbb6e11eea3ded7df22435dd31c252bcb215552a649172299f82"
+  ],
+  "tx": {
+    "version": 0,
+    "inputs": [
+      {
+        "transactionId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "index": 0,
+        "signatureScript": "41a033313c955f5e2b9dfd53e86684300e5e64c1448b464a9d006127ced5dbc575b13a18c12d7b68930a0f21b9df67be2f289bfdc51ccc5f71f140314372f78fd0012874686520636f7665782077616c6c657420686173686c6f636b20707265696d6167652c203332622b45aa20f19dea15ef31269cb1e44a869bd6466ceb327b76136283a32540d1864e89908c88201bacea84ca721c95d67ecace19bc499a77c03726bc8739af637bcd89abaaf058ac",
+        "sequence": 0,
+        "sigOpCount": 1
+      }
+    ],
+    "outputs": [
+      {
+        "amount": "4990000",
+        "scriptVersion": 0,
+        "scriptPublicKey": "201bacea84ca721c95d67ecace19bc499a77c03726bc8739af637bcd89abaaf058ac"
+      }
+    ],
+    "lockTime": 0,
+    "payloadHex": "636f7665782d77616c6c65742d636f76656e616e742d7370656e64"
+  }
+}

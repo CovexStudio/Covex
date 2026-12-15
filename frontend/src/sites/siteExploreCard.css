@@ -1,0 +1,109 @@
+/* Explore cards for the covenant sites (owner t58u): artwork first, three lines of text. */
+.cs-site.cs-xcard { position: relative; min-height: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden; border-radius: 18px; border: 1px solid var(--cs-line-2); background: var(--cs-bg); isolation: isolate; transition: transform 220ms ease, box-shadow 220ms ease, border-color 220ms ease; }
+.cs-site.cs-xcard:hover { transform: translateY(-3px); border-color: var(--cs-accent); box-shadow: 0 22px 44px -26px var(--cs-accent); }
+.cs-xcard-cover { position: relative; display: block; flex: 1 1 0; min-height: 0; overflow: hidden; isolation: isolate; text-decoration: none; }
+.cs-xcard-cover .cs-art { height: 100%; opacity: 1; }
+.cs-xcard-cover .cs-hero-grid { inset: 0; }
+.cs-xcard-shade { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 55%, var(--cs-bg) 100%); pointer-events: none; }
+.cs-xcard-live { position: absolute; left: 12px; top: 12px; display: inline-flex; align-items: center; gap: 7px; min-height: 28px; padding: 0 11px; border-radius: 999px; background: rgba(0,0,0,0.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: 0.02em; }
+.cs-xcard-body { flex: none; display: grid; gap: 6px; padding: 4px 16px 16px; }
+.cs-site .cs-xcard-title { margin: 0; font-family: var(--cs-display); font-size: 26px; line-height: 1.05; font-weight: 750; letter-spacing: -0.01em; color: var(--cs-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs-site .cs-xcard-status { margin: 0 0 6px; font-size: 14px; color: var(--cs-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs-site .cs-xcard-cta { min-height: 46px; text-decoration: none; }
+.cs-site.cs-site.cs-site.cs-xcard[data-theme='tic_match'] { background: #0D1017; }
+.cs-site.cs-site.cs-site.cs-xcard[data-theme='tic_match'] .cs-xcard-title { font-size: 34px; }
+.cs-site.cs-site.cs-site.cs-xcard[data-theme='connect4'] .cs-xcard-title { font-weight: 400; color: #FFD23F; }
+.cs-site.cs-site.cs-site.cs-xcard[data-theme='price_event'] .cs-xcard-title { text-transform: uppercase; font-size: 22px; }
+.cs-site.cs-site.cs-site.cs-xcard[data-theme='dead_switch'] .cs-xcard-title { text-transform: uppercase; font-size: 22px; letter-spacing: 0.06em; }
+/* The card sits inside Explore, so the hero layout rules of the sites must not reach it. */
+.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-cover .cs-art { position: absolute; inset: 0; left: 0; width: 100%; height: 100%; opacity: 1; transform: none; }
+.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-cover .cs-art svg { width: 100%; height: 100%; display: block; }
+/* Explore paints its own text white with !important; the card keeps its site colours. */
+.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-title { color: var(--cs-text) !important; }
+.cs-site.cs-site.cs-site.cs-xcard[data-theme='connect4'] .cs-xcard-title { color: #FFD23F !important; }
+.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-status { color: var(--cs-muted) !important; }
+.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-cta { display: flex; align-items: center; justify-content: center; text-align: center; }
+.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-cta, .cs-site.cs-site.cs-site.cs-xcard .cs-xcard-cta * { color: var(--cs-ink-on-accent, #05050A) !important; }
+.cs-site.cs-site.cs-site.cs-xcard { background: var(--cs-bg); }
+.cs-site.cs-site.cs-site.cs-xcard[data-theme='tic_match'] { background: #0D1017; }
+
+/* Chess Explore card: uses the exact same .cs-xcard shell as the 7 covenant site cards. */
+.cs-site.cs-site.cs-site[data-theme='chess'] {
+  --cs-bg: #070B0E;
+  --cs-surface: #0D1419;
+  --cs-surface-2: #121B22;
+  --cs-line: rgba(73,234,203,0.14);
+  --cs-line-2: rgba(255,255,255,0.16);
+  --cs-text: #F5F7FA;
+  --cs-muted: #9AA4B2;
+  --cs-accent: #49EACB;
+  --cs-ink-on-accent: #05050A;
+  --cs-display: 'CS Grotesk', system-ui, sans-serif;
+  --tok-accent: #49EACB;
+  --tok-text: #F5F7FA;
+  --tok-muted: #9AA4B2;
+}
+.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-cover .cgp-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 1;
+  transform: none;
+}
+.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-cover .cgp-art svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Pass 4: ChainId in lobby rows, explore cards, wallet chip, studio field. */
+.cs-lob-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; min-width: 0; }
+.cs-lob-meta .cvx-id { min-width: 0; flex: 1 1 9rem; max-width: 100%; }
+.cs-xcard-id { min-width: 0; margin: 0.25rem 0 0.15rem; }
+.cs-xcard-id .cvx-id { width: 100%; }
+.cs-wallet { min-width: 0; max-width: 100%; }
+.cs-wallet .cvx-id { min-width: 0; }
+.header-wallet-id { min-width: 0; max-width: 7.5rem; }
+.header-wallet-id .cvx-id { width: 100%; }
+@media (min-width: 640px) {
+  .header-wallet-id { max-width: 11rem; }
+}
+.wallet-menu-address { min-width: 0; }
+.wallet-menu-address .cvx-id { width: 100%; }
+.cg-row-id { min-width: 0; display: block; }
+.cg-row-id .cvx-id { width: 100%; }
+#studio-open-id { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#studio-open-id::placeholder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cd-id-line { display: inline-flex; align-items: center; gap: 0.15rem; min-width: 0; max-width: 100%; }
+.cd-id-line .cvx-id { min-width: 0; }
+.cd-instance-line .cvx-id { display: inline-flex; max-width: 16rem; vertical-align: middle; }
+
+/* covexx pass 4 (owner t12u): every Explore card shares one body under its own art.
+   Same title face and size, same status line, same button, same surface. */
+.cs-site.cs-site.cs-site.cs-site.cs-xcard { background: #0A0D11 !important; border: 1px solid rgba(255,255,255,0.08); border-radius: 18px; }
+.cs-site.cs-site.cs-site.cs-site.cs-xcard:hover { border-color: color-mix(in srgb, var(--cs-accent) 55%, transparent); box-shadow: 0 24px 48px -30px color-mix(in srgb, var(--cs-accent) 70%, transparent); }
+.cs-site.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-shade { background: linear-gradient(180deg, transparent 62%, #0A0D11 100%); }
+.cs-site.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-body { gap: 4px; padding: 14px 16px 16px; background: #0A0D11; border-top: 1px solid rgba(255,255,255,0.06); }
+.cs-site.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-title {
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-size: 19px; font-weight: 650; line-height: 1.2;
+  letter-spacing: -0.012em; text-transform: none; color: #F5F7FA !important; text-shadow: none;
+  background: none; -webkit-text-fill-color: currentColor;
+}
+.cs-site.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-title::after { content: none; }
+.cs-site.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-status { margin: 0 0 10px; font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-size: 13.5px; letter-spacing: 0; text-transform: none; color: #9AA4B2 !important; }
+.cs-site.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-cta {
+  min-height: 44px; border-radius: 12px; font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-size: 14px; font-weight: 650;
+  letter-spacing: 0; text-transform: none; box-shadow: none;
+  background: color-mix(in srgb, var(--cs-accent) 16%, rgba(255,255,255,0.02)) !important;
+  border: 1px solid color-mix(in srgb, var(--cs-accent) 48%, transparent);
+}
+.cs-site.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-cta, .cs-site.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-cta * { color: #F5F7FA !important; }
+.cs-site.cs-site.cs-site.cs-site.cs-xcard:hover .cs-xcard-cta { background: color-mix(in srgb, var(--cs-accent) 26%, rgba(255,255,255,0.03)) !important; }
+
+/* covexx polish 29 Nov: the status line wraps to two lines instead of cutting off mid word on phones */
+.cs-site .cs-xcard-status { white-space: normal; text-overflow: clip; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; text-wrap: pretty; }
+
+/* audit-1210: at 320 px the Studio covenant id input placeholder "Covenant id or page link" was cut at the right edge.
+   Below 360 px the input is 14px, so the whole placeholder shows. Nothing else changes. */
+@media (max-width:359px){#studio-open-id{font-size:14px !important}}

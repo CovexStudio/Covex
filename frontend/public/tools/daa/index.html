@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="referrer" content="no-referrer" />
+<title>Covex</title>
+<meta name="description" content="Convert a moment in time into the Kaspa DAA score a covenant can lock to, and back. Offline, single file, no frameworks." />
+<style>
+  /* One file, no build step, no network needed. Same tokens as the Covex site
+     (styles/covex-ds.css): mint accent, glass cards, 2px mint focus ring. */
+  :root {
+    --bg: #05070a; --surface: rgba(13, 18, 25, 0.78); --surface-2: rgba(255, 255, 255, 0.04);
+    --border: rgba(255, 255, 255, 0.08); --border-strong: rgba(255, 255, 255, 0.14);
+    --ink: #f5f7fa; --ink-2: rgba(245, 247, 250, 0.78); --ink-3: rgba(245, 247, 250, 0.56);
+    --brand: #49EACB; --brand-ink: #49EACB; --amber: #f5b950; --cyan: #5cc8ff;
+    --ease: cubic-bezier(.2, .7, .1, 1);
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }
+  body {
+    margin: 0; padding: 20px 16px 72px; min-height: 100vh;
+    background:
+      radial-gradient(900px 420px at 50% -120px, rgba(73, 234, 203, 0.13), transparent 70%),
+      radial-gradient(700px 380px at 100% 0, rgba(92, 200, 255, 0.07), transparent 70%),
+      var(--bg);
+    color: var(--ink);
+    font: 15px/1.6 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection { background: rgba(73, 234, 203, 0.3); }
+  .wrap { max-width: 780px; margin: 0 auto; }
+  .top { display: flex; align-items: center; margin-bottom: 28px; }
+  .back {
+    display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px;
+    border-radius: 14px; color: var(--ink-2); background: var(--surface-2);
+    box-shadow: inset 0 0 0 1px var(--border-strong); transition: color .16s var(--ease), background-color .16s var(--ease);
+  }
+  .back:hover { color: var(--brand); background: rgba(73, 234, 203, 0.08); }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: var(--brand); margin: 0 0 12px; }
+  .eyebrow::before { content: ""; width: 18px; height: 2px; border-radius: 2px; background: currentColor; }
+  h1 { font-size: clamp(2rem, 6vw, 3.25rem); line-height: 1.02; margin: 0 0 12px; letter-spacing: -0.035em; font-weight: 800; }
+  h1 span { background: linear-gradient(90deg, var(--brand), var(--cyan)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { color: var(--ink-2); margin: 0 0 28px; max-width: 36rem; font-size: 16px; }
+  .card {
+    background: var(--surface); border-radius: 20px; padding: 20px; margin-bottom: 16px;
+    box-shadow: inset 0 0 0 1px var(--border), 0 24px 60px -28px rgba(0, 0, 0, .85);
+    -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  }
+  @media (min-width: 640px) { .card { padding: 26px; } }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; }
+  label { display: block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .12em; color: var(--ink-3); margin-bottom: 8px; }
+  input, select {
+    width: 100%; height: 48px; padding: 0 14px; border-radius: 12px;
+    border: 0; box-shadow: inset 0 0 0 1px var(--border-strong); background: var(--surface-2); color: var(--ink);
+    font: 14px/1 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    transition: box-shadow .16s var(--ease);
+  }
+  input:focus, select:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
+  button {
+    min-height: 44px; padding: 0 16px; border-radius: 999px; cursor: pointer;
+    border: 0; box-shadow: inset 0 0 0 1px var(--border-strong); background: var(--surface-2); color: var(--ink-2);
+    font: 600 13px/1 inherit; transition: color .16s var(--ease), background-color .16s var(--ease), box-shadow .16s var(--ease);
+  }
+  button:hover { box-shadow: inset 0 0 0 1px rgba(73, 234, 203, .55); color: var(--brand-ink); }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  button.on { box-shadow: inset 0 0 0 1px var(--brand); background: rgba(73, 234, 203, .12); color: var(--brand-ink); }
+  .tabs { display: inline-flex; gap: 4px; padding: 4px; margin: 18px 0; border-radius: 999px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); }
+  .tabs button { box-shadow: none; background: none; min-height: 38px; }
+  .tabs button.on { background: var(--brand); color: #04120e; box-shadow: none; }
+  .out {
+    margin-top: 6px; border-radius: 16px; padding: 18px;
+    background: linear-gradient(180deg, rgba(73, 234, 203, .09), rgba(73, 234, 203, .03));
+    box-shadow: inset 0 0 0 1px rgba(73, 234, 203, .32);
+  }
+  .big { font: 800 clamp(26px, 6vw, 36px)/1 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: -0.03em; word-break: break-all; }
+  .unit { font-size: 12px; color: var(--brand-ink); font-weight: 700; letter-spacing: .1em; }
+  .meta { color: var(--ink-2); font-size: 13.5px; margin-top: 10px; }
+  .meta b { color: var(--ink); font-weight: 600; }
+  code, .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
+  pre { background: rgba(0, 0, 0, .35); box-shadow: inset 0 0 0 1px var(--border); border-radius: 12px; padding: 12px 14px; overflow-x: auto; font-size: 12.5px; margin: 10px 0 0; color: var(--ink); }
+  .warn { color: var(--amber); font-size: 13px; margin-top: 14px; line-height: 1.55; }
+  .docs h2 { font-size: 16px; letter-spacing: -0.01em; margin: 22px 0 6px; }
+  .docs h2:first-child { margin-top: 0; }
+  .docs p { color: var(--ink-2); font-size: 14px; margin: 0 0 10px; }
+  .hint { color: var(--ink-3); font-size: 12.5px; margin-top: 8px; }
+  .copy { margin-left: 10px; }
+  a { color: var(--brand-ink); }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="top" aria-label="Covex">
+    <a class="back" href="/" aria-label="Back to Explore" title="Back to Explore">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+    </a>
+  </nav>
+  <p class="eyebrow">DAA tool</p>
+  <h1>Kaspa Time to <span>DAA Score</span></h1>
+  <p class="sub">
+    Convert a moment in time into the DAA score a covenant can lock to, and back again.
+    Works offline: this is one file with no dependencies.
+  </p>
+
+  <div class="card">
+    <label for="cur">Current DAA score</label>
+    <input id="cur" inputmode="numeric" placeholder="e.g. 511896661" />
+    <p class="hint" id="curHint">
+      Any node answers this: call <span class="mono">getBlockDagInfo</span> and read its virtual DAA score.
+    </p>
+
+    <div class="tabs" role="tablist">
+      <button id="tab-rel" class="on" role="tab">In</button>
+      <button id="tab-abs" role="tab">At</button>
+      <button id="tab-rev" role="tab">DAA to time</button>
+    </div>
+
+    <div id="pane-rel">
+      <label>From now</label>
+      <div class="row" id="presets"></div>
+      <div style="margin-top:10px">
+        <label for="secs">Seconds from now</label>
+        <input id="secs" type="number" min="0" value="86400" />
+      </div>
+    </div>
+
+    <div id="pane-abs" hidden>
+      <label for="when">Target moment</label>
+      <input id="when" placeholder="2026-08-20T14:00:00Z, or a Unix time" />
+      <p class="hint">ISO datetime, or Unix seconds or milliseconds.</p>
+    </div>
+
+    <div id="pane-rev" hidden>
+      <label for="target">DAA score</label>
+      <input id="target" inputmode="numeric" placeholder="e.g. 512760000" />
+      <p class="hint">When this score is expected to arrive.</p>
+    </div>
+
+    <div class="out" id="out" style="margin-top:16px"></div>
+  </div>
+
+  <div class="card docs">
+    <h2>The formula</h2>
+    <pre>estimated_DAA = current_DAA + (seconds_from_now x 10)</pre>
+    <p class="hint">Kaspa's current target is 10 blocks per second, so the DAA score advances by about 10 per second.</p>
+
+    <h2>Why a DAA score, not a clock</h2>
+    <p>
+      A covenant is checked by every node independently, and nodes do not share a wall clock they can
+      agree on to the second. The DAA score is a consensus fact: the difficulty-adjusted block count
+      every node computes identically. Locking to a score is therefore exact, while locking to a
+      timestamp inherits the drift the network allows in block times.
+    </p>
+
+    <h2>The 500,000,000,000 rule</h2>
+    <p>
+      One locktime field carries both meanings. Below 500,000,000,000 it is read as a DAA score; at or
+      above, as a Unix timestamp in milliseconds. Keep a DAA lock under the threshold, and never paste
+      a millisecond timestamp into a field that wanted a score.
+    </p>
+
+    <h2>The alternatives</h2>
+    <p>
+      SilverScript can also compare against transaction time or a relative age. Relative age is the
+      right tool for "N blocks after this was funded"; an absolute DAA score is the right tool for
+      "this exact future point", which is what a deposit window needs.
+    </p>
+
+    <h2>Against a live node</h2>
+    <p>
+      For the reverse direction the RPC method <span class="mono">getDaaScoreTimestampEstimate</span>
+      returns the chain's own estimate for a given score.
+    </p>
+  </div>
+</div>
+
+<script>
+// ── The math. Identical to the app's lib/daa.js, kept simple and readable. ──
+var DAA_PER_SECOND = 10;                    // Kaspa's 10 BPS target.
+var LOCKTIME_THRESHOLD = 500000000000;      // < this = DAA score, >= this = Unix ms.
+var SECONDS_MS_BOUNDARY = 100000000000;     // how Unix seconds are told from ms.
+
+function daaFromSeconds(cur, secs) { return Math.floor(cur + secs * DAA_PER_SECOND); }
+function secondsBetweenDaa(cur, target) { return (target - cur) / DAA_PER_SECOND; }
+function fmt(n) { return Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : ''; }
+
+function parseWhen(raw) {
+  raw = String(raw || '').trim();
+  if (!raw) return null;
+  if (/^\d+$/.test(raw)) {
+    var n = Number(raw);
+    return n < SECONDS_MS_BOUNDARY ? Math.round(n * 1000) : Math.round(n);
+  }
+  var p = Date.parse(raw);
+  return isFinite(p) ? p : null;
+}
+
+function duration(total) {
+  if (!Number.isFinite(total)) return '';
+  if (total < 0) return 'in the past';
+  var units = [['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]];
+  var parts = [], rest = Math.floor(total);
+  for (var i = 0; i < units.length && parts.length < 2; i++) {
+    var c = Math.floor(rest / units[i][1]);
+    rest -= c * units[i][1];
+    if (c > 0) parts.push(c + ' ' + units[i][0] + (c === 1 ? '' : 's'));
+  }
+  return parts.length ? parts.join(' ') : '0 seconds';
+}
+
+function utc(ms) { return new Date(ms).toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, ' UTC'); }
+
+// ── Wiring ──────────────────────────────────────────────────────────────────
+var $ = function (id) { return document.getElementById(id); };
+var mode = 'rel';
+
+// The copy button is rebuilt on every render with the number to copy in a data attribute and
+// no inline handler: an inline handler whose text embeds a runtime value cannot be pinned by
+// any content-security-policy hash, and this page is served under the site's policy.
+$('out').addEventListener('click', function (e) {
+  var b = e.target && e.target.closest ? e.target.closest('button.copy') : null;
+  if (b && navigator.clipboard) navigator.clipboard.writeText(b.getAttribute('data-copy') || '');
+});
+
+var PRESETS = [['+1 hour', 3600], ['+1 day', 86400], ['+3 days', 259200], ['+7 days', 604800], ['+30 days', 2592000]];
+PRESETS.forEach(function (p) {
+  var b = document.createElement('button');
+  b.textContent = p[0];
+  b.onclick = function () { $('secs').value = p[1]; render(); };
+  $('presets').appendChild(b);
+});
+
+['tab-rel', 'tab-abs', 'tab-rev'].forEach(function (id) {
+  $(id).onclick = function () {
+    mode = id.split('-')[1];
+    ['rel', 'abs', 'rev'].forEach(function (m) {
+      $('tab-' + m).className = (m === mode ? 'on' : '');
+      $('pane-' + m).hidden = (m !== mode);
+    });
+    render();
+  };
+});
+
+['cur', 'secs', 'when', 'target'].forEach(function (id) { $(id).oninput = render; });
+
+function render() {
+  var cur = Number(String($('cur').value).replace(/[^\d]/g, ''));
+  var out = $('out');
+  if (!cur) { out.innerHTML = '<span class="meta">Enter the current DAA score to convert.</span>'; return; }
+  var now = Date.now(), daa, secs, whenMs, reverse = (mode === 'rev');
+
+  if (reverse) {
+    var tgt = Number(String($('target').value).replace(/[^\d]/g, ''));
+    if (!tgt) { out.innerHTML = '<span class="meta">Enter a DAA score to convert.</span>'; return; }
+    daa = tgt; secs = secondsBetweenDaa(cur, tgt); whenMs = now + secs * 1000;
+  } else if (mode === 'abs') {
+    var ms = parseWhen($('when').value);
+    if (ms == null) { out.innerHTML = '<span class="meta">Enter a moment to convert.</span>'; return; }
+    secs = (ms - now) / 1000; daa = daaFromSeconds(cur, secs); whenMs = ms;
+  } else {
+    secs = Number($('secs').value);
+    if (!Number.isFinite(secs)) { out.innerHTML = '<span class="meta">Enter a number of seconds.</span>'; return; }
+    daa = daaFromSeconds(cur, secs); whenMs = now + secs * 1000;
+  }
+
+  var isDaa = daa < LOCKTIME_THRESHOLD;
+  var snippet = 'require(tx.daa >= ' + Math.round(daa) + ');   // estimated DAA for ' + utc(whenMs);
+  var head = reverse
+    ? '<div class="big">' + utc(whenMs) + '</div>'
+    : '<div class="big">' + fmt(daa) + ' <span class="unit">DAA</span>'
+      + '<button class="copy" data-copy="' + Math.round(daa) + '">Copy</button></div>';
+
+  out.innerHTML = head
+    + '<div class="meta"><b>Distance:</b> ' + duration(Math.abs(secs))
+      + (secs < 0 ? ' in the past' : ' from now') + ' (' + fmt(Math.abs(secs)) + ' s)</div>'
+    + (reverse ? '' : '<div class="meta"><b>Moment:</b> ' + utc(whenMs) + '</div>')
+    + '<div class="meta"><b>Reads as:</b> ' + (isDaa
+        ? 'a DAA score, because it is under ' + fmt(LOCKTIME_THRESHOLD)
+        : 'a millisecond timestamp, because it is at or above ' + fmt(LOCKTIME_THRESHOLD) + '. A DAA lock must stay below it.') + '</div>'
+    + (isDaa ? '<pre>' + snippet.replace(/</g, '&lt;') + '</pre>' : '')
+    + '<div class="warn">An estimate. It assumes the 10 blocks per second target holds the whole way; '
+      + 'real block production drifts with hashrate, so the further out you aim, the more the arrival time can move.</div>';
+}
+
+// Try the public API for a live starting score. Offline, this simply does
+// nothing and the field stays yours to fill.
+fetch('https://covex.studio/api/status')
+  .then(function (r) { return r.ok ? r.json() : null; })
+  .then(function (d) {
+    var tip = d && d.node_sync && d.node_sync.mainnet && d.node_sync.mainnet.tip_daa;
+    if (tip && !$('cur').value) {
+      $('cur').value = tip;
+      $('curHint').textContent = 'Live from the Kaspa node, just now.';
+      render();
+    }
+  })
+  .catch(function () { /* offline: the manual field is the path */ });
+
+render();
+</script>
+</body>
+</html>

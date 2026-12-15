@@ -1,0 +1,17 @@
+pragma silverscript ^0.1.0;
+
+// Normal path needs both parties; after a timeout each party recovers its own part.
+contract TwoPartyEscrow(pubkey payer, pubkey payee, int payerPart, int payeePart, int timeout) {
+    entry complete(sig a, sig b) {
+        require(checkSig(a, payer));
+        require(checkSig(b, payee));
+    }
+    entry recover(sig s) {
+        require(this.ageDaa >= timeout);
+        require(checkSig(s, payer));
+        require(tx.outputs[0].value >= payerPart);
+        require(tx.outputs[0].scriptPubKey == byte[](new ScriptPubKeyP2PK(payer)));
+        require(tx.outputs[1].value >= payeePart);
+        require(tx.outputs[1].scriptPubKey == byte[](new ScriptPubKeyP2PK(payee)));
+    }
+}

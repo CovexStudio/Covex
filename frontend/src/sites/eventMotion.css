@@ -1,0 +1,61 @@
+@import "./eventPremium.css";
+/* Tasteful motion and depth for event sites (t104u, t107u). Honours reduced motion. */
+@keyframes ev-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cs-wrap,
+  .rf-page,
+  .sg-page {
+    animation: ev-enter 420ms ease-out;
+  }
+
+  .cs-hero,
+  .rf-hero,
+  .sg-hero,
+  .sg-page-head {
+    isolation: isolate;
+  }
+
+  .cs-panel,
+  .rf-card,
+  .cs-lob-card,
+  .cs-inst,
+  .sg-detail-form,
+  .sg-detail-art {
+    transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
+  }
+
+  .chg-clock.is-running {
+    box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 28%, transparent), 0 10px 28px color-mix(in srgb, currentColor 14%, transparent);
+  }
+
+  .cs-tabs a,
+  .cs-tabs button,
+  .rf-tabs a,
+  .rf-tabs button {
+    transition: color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+  }
+}
+
+.cs-wrap,
+.rf-page,
+.sg-page {
+  position: relative;
+}
+
+.cvx-id {
+  max-width: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cs-wrap,
+  .rf-page,
+  .sg-page,
+  .chg-clock.is-running {
+    animation: none;
+    box-shadow: none;
+  }
+}

@@ -1,0 +1,33 @@
+pragma silverscript ^0.1.0;
+
+contract CovexFeeVault(byte[32] init_owner_pk) {
+    byte[32] owner_pk = init_owner_pk;
+
+    int constant MAX_INPUTS = 8;
+
+    function vault_in() : (int) {
+        byte[] me = tx.inputs[this.activeInputIndex].scriptPubKey;
+        require(tx.inputs.length <= MAX_INPUTS);
+        int total = 0;
+        for (j, 0, tx.inputs.length, MAX_INPUTS) {
+            if (tx.inputs[j].scriptPubKey == me) {
+                total = total + tx.inputs[j].value;
+            }
+        }
+        require(tx.outputs[0].scriptPubKey == me);
+        return (total);
+    }
+
+    entry owner_claim(sig owner_sig) {
+        require(checkSig(owner_sig, pubkey(owner_pk)));
+        (int total) = vault_in();
+        int leave = (total + 99) / 100;
+        require(leave > 0);
+        require(tx.outputs[0].value >= leave);
+    }
+
+    entry merge() {
+        (int total) = vault_in();
+        require(tx.outputs[0].value >= total);
+    }
+}

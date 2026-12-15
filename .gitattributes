@@ -1,0 +1,83 @@
+frontend/dist/* linguist-vendored
+frontend/package-lock.json linguist-vendored
+*.sh text eol=lf
+# The treasury address files are embedded verbatim by both builds (Rust include_str!, Vite ?raw)
+# and are compared byte for byte by scripts/check-treasury-address-agreement.sh. Pin them to LF so
+# a Windows checkout cannot make the two sides differ by a line ending alone.
+*.address text eol=lf
+*.sql text eol=lf
+# The covenant Atlas is byte-compared against a fresh regeneration by
+# scripts/check-covenant-atlas-drift.sh. Pin it to LF so a Windows checkout cannot make the
+# committed bytes differ from the generator's output by line endings alone.
+docs/covenant-lab/covenant-atlas.json text eol=lf
+# The frontend copies of the covenant Atlas are byte-compared against the source document and
+# against a fresh regeneration by scripts/check-atlas-frontend-copy.sh. frontend/src/** below
+# already pins them to LF; this line says so where the other byte-compared documents are listed,
+# because a Windows checkout that made the copy differ from the source by a line ending alone
+# would turn that gate red for a reason that has nothing to do with the Atlas.
+frontend/src/generated/*.json text eol=lf
+# The account lifecycle truth table and its markdown twin are byte-compared the same way by
+# scripts/check-account-lifecycle-drift.sh.
+docs/accounts/account-lifecycle.json text eol=lf
+docs/accounts/account-lifecycle.md text eol=lf
+# The tier B derivation goldens are byte-compared by their vitest suite; same reasoning.
+frontend/src/lib/actions/__tests__/fixtures/*.json text eol=lf
+# systemd units are copied verbatim onto a Linux box; a CRLF in a unit file is a parse
+# error there. The old rule here pointed at deploy/systemd/, a directory that does not
+# exist - the real units live in deploy/server/, so it protected nothing.
+deploy/server/* text eol=lf
+*.service text eol=lf
+*.timer text eol=lf
+# nginx configs are copied verbatim onto the Linux box by deploy/ship-frontend.sh, straight from
+# the working copy. Without this a Windows checkout would ship CRLF into /etc/nginx, which is the
+# same trap the units above are pinned for.
+*.conf text eol=lf
+# The admin console exposure budget is byte-compared against a fresh regeneration by
+# scripts/check-exposure-budget-drift.sh; same reasoning as the Atlas above.
+docs/admin-console/exposure-budget.json text eol=lf
+docs/admin-console/exposure-budget.md text eol=lf
+docs/admin-console/exposure-policy.json text eol=lf
+# The browser asset-graph documents are byte-compared (after canonical re-serialization) by
+# scripts/check-asset-graph-drift.sh and rendered from the same bytes. Pin them to LF so a
+# Windows checkout cannot make a committed measurement differ from a fresh one by line endings.
+docs/security/*.json text eol=lf
+docs/security/*.md text eol=lf
+# The profile field inventory is byte-compared against a fresh regeneration by
+# scripts/check-profile-inventory-drift.sh; pinned to LF for the same reason as the Atlas.
+docs/profile/field-inventory.json text eol=lf
+# The SPA entry html holds the inline scripts whose sha256 deploy/nginx-covex-site.conf pins into
+# script-src, and Vite copies it through to dist/ byte for byte. CSP hashes the exact bytes the
+# browser receives, so a CRLF checkout hashes differently from the LF the box builds and serves:
+# scripts/check-csp-inline-hashes.mjs then reports the correct config as stale, on Windows only.
+# The config is right and the gate is right; the checkout was the odd one out.
+frontend/index.html text eol=lf
+
+# The frontend sources feed a bundle whose content hash the browser asset-graph measurement
+# (docs/security/asset-graph.local.json) records and scripts/check-asset-graph-drift.sh compares.
+# esbuild carries a CRLF inside a string or template literal straight into the bundle, so the same
+# sources checked out CRLF build a different bundle name than the LF the box builds, and the
+# gate reports the correct committed measurement as drift, on Windows only. Proven 2026-09-05:
+# LF sources build index-SVofn--k.js, the committed name; CRLF sources build index-TWU6ZFOa.js.
+# Pinned for the same reason index.html is pinned above it.
+frontend/src/** text eol=lf
+# The cold-recovery tool is built by frontend/tools/cold-recovery/build-cold-tool.mjs from a
+# template it embeds byte for byte, and the asset-graph measurement records the built file's size.
+# The template and the public page beside it were the next files the same CRLF drift reached
+# once frontend/src was pinned: 969 bytes of carriage returns. Same rule, same reason.
+frontend/tools/** text eol=lf
+frontend/public/**/*.html text eol=lf
+frontend/tools/**/*.html text eol=lf
+frontend/public/**/*.js text eol=lf
+frontend/public/**/*.css text eol=lf
+frontend/scripts/** text eol=lf
+# Static pages under frontend/public are copied into dist byte for byte and MEASURED per page
+# (bytes, hashes) by frontend/scripts/asset-graph-static.mjs. A CRLF checkout inflates a page by
+# one byte per line and reports drift against a measurement taken from an LF copy: seen
+# 2026-09-06 on tools/daa/index.html (267 lines, 12521 bytes committed vs 12788 measured), which
+# turned every land on this machine red. Same fix as frontend/index.html above.
+# The admin console's read-only Postgres role is generated from the exposure budget and
+# byte-compared by scripts/check-console-grants-drift.sh; *.sql above already pins it, and this
+# line says so explicitly because the suite in backend/src/console_role_tests.rs embeds the
+# file and a CRLF copy would grade different bytes from the ones the box applies.
+deploy/pg-console-role.sql text eol=lf
+scripts/ci-local.steps text eol=lf

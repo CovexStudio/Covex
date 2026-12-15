@@ -1,0 +1,53 @@
+[Unit]
+Description=Report the failure of %i to the Covex issue tracker
+Documentation=file:/srv/covex-src/covex/deploy/server/ALERTING.md
+After=network-online.target
+Wants=network-online.target
+
+# This unit deliberately has NO OnFailure= of its own. It is the thing failures are reported TO;
+# pointing it at itself would turn one broken alert into an unbounded loop of broken alerts.
+# Its own health is covered instead by covex-selfcheck.sh, which reads the spool depth and the
+# last delivery verdict this script leaves behind.
+
+[Service]
+Type=oneshot
+# %i, NOT %I. Both expand to the instance name, but %I *unescapes* it, and in systemd escaping a
+# dash means a slash - so %I turns covex-backup.service into covex/backup.service. Every unit on
+# this box has a dash in its name, so %I would have made every alert name a unit that does not
+# exist and attach an empty status and an empty journal. Observed on 2026-08-05 before this was
+# ever enabled; the only reason it was caught is that the alert was deliberately tripped.
+ExecStart=/usr/local/sbin/covex-alert.sh --unit %i
+TimeoutStartSec=120
+
+# The GitHub token is deliberately NOT loaded with LoadCredentialEncrypted=, which is the house
+# style everywhere else on this box. Here it would be wrong: if the credential is missing or
+# unreadable, systemd fails the unit at step CREDENTIALS *before* ExecStart runs. That means the
+# one unit whose entire job is "do not fail silently" would itself fail silently, with nothing
+# spooled and nothing recorded. (systemd 259 also does not accept a leading '-' as an
+# optional-credential marker here - it takes the '-' as part of the credential ID and then refuses
+# to decrypt because the embedded name no longer matches.)
+#
+# Instead covex-alert.sh decrypts the credential itself, as root, and treats a missing one as a
+# delivery FAILURE it records and the selfcheck reports.
+#
+# Install the credential once, on THIS host (host-bound - re-encrypt after any migration):
+#   printf %s '<token>' | systemd-creds encrypt --name=covex_alert_token - /etc/covex/covex-alert-token.cred
+#   chmod 600 /etc/covex/covex-alert-token.cred
+# The name after --name= must match the ID covex-alert.sh asks for, or decryption is refused.
+
+# The alerter reads unit state, the journal and its own spool, and talks to exactly one host.
+# It never needs to write anywhere except its state directory.
+StateDirectory=covex-alert
+StateDirectoryMode=0700
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native

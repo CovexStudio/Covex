@@ -1,0 +1,36 @@
+{
+  "comment": "Manifest of real product captures (anti-slop roster tell 18, decision D-DEMOS). Every entry is a screenshot of THIS repository's frontend actually running, never a mockup and never a stub fixture. owner_signed attests that the owner looked at the file and confirmed it is a genuine capture of the product.",
+  "captured_how": "npm run build && npm run preview in frontend/, then Playwright chromium at a 1440x900 viewport with reducedMotion set to reduce. No backend was attached: vite preview serves the built bundle only, so every figure the page would fetch from the API renders as its honest empty state. Nothing in these images is stubbed, mocked or retouched.",
+  "captured_from": "branch design/glow-removed-and-antislop-decisions, the tree that removed every coloured glow and collapsed the radius scale",
+  "referenced_by": "Nothing yet. These are manifested only. About and Pricing do not show them, because the Explorer capture's three headline figures read N/A with no backend attached, and putting that on a marketing page would advertise an empty state. A page reference is a separate decision, and wants a capture taken against a live backend.",
+  "entries": [
+    {
+      "file": "frontend/public/demos/explorer--desktop.png",
+      "url_path": "/demos/explorer--desktop.png",
+      "route": "/",
+      "page": "Explorer",
+      "width": 1440,
+      "height": 900,
+      "bytes": 558284,
+      "sha256": "546b481ff236409f0f8381852b3b49e1aada85abe57c5b471f827515adfd5a29",
+      "captured": "2026-09-07",
+      "shows": "The Explorer as served: the hero, the covenants-live-on-Kaspa figure panel, the four capability cards, and the top of the indexed covenant list with its type, funding and sort controls.",
+      "honest_note": "The three figures in the panel read N/A. That is the real empty state of a preview with no backend, not a rendering fault and not a placeholder drawn into the image.",
+      "owner_signed": true
+    },
+    {
+      "file": "frontend/public/demos/build--desktop.png",
+      "url_path": "/demos/build--desktop.png",
+      "route": "/sandbox",
+      "page": "Build",
+      "width": 1440,
+      "height": 900,
+      "bytes": 400469,
+      "sha256": "77a2f4cceaaacc2d7dcc5d1be5a6b16f551e107b62fe1aa3a5f4e9d82b9dd662",
+      "captured": "2026-09-07",
+      "shows": "The Build workspace: the three step chips, the SilverScript editor with its Compile control, and the Add Oracle, Add ZK and Deploy on Kaspa panels beside it.",
+      "honest_note": "The editor in this capture is the real one (decision D-TERMINAL records that it is a working REPL, not window chrome). The editor is shown in its empty starting state with the comment template, because the capture was taken on a fresh load and nothing was typed into it.",
+      "owner_signed": true
+    }
+  ]
+}

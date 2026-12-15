@@ -1,0 +1,15 @@
+pragma silverscript ^0.1.0;
+
+// Many entries on one coin: no cap on entries.
+contract ManyDoors(pubkey k) {
+    entry door1(sig s) { require(checkSig(s, k)); }
+    entry door2(sig s, int a) { require(a == 2); require(checkSig(s, k)); }
+    entry door3(sig s, int a, int b) { require(a + b == 3); require(checkSig(s, k)); }
+    entry door4(sig s, byte[] d) { require(d.length == 4); require(checkSig(s, k)); }
+    entry door5(sig s, byte[32] h) { require(h != h); require(checkSig(s, k)); }
+    entry door6(sig s, pubkey other) { require(other != k); require(checkSig(s, k)); }
+    entry door7(sig s, bool flag) { require(flag); require(checkSig(s, k)); }
+    entry door8(sig s, int a, int b, int c) { require(a < b && b < c); require(checkSig(s, k)); }
+    entry door9(sig s) { require(this.ageDaa >= 9); require(checkSig(s, k)); }
+    entry door10(sig s) { require(tx.outputs.length == 1); require(checkSig(s, k)); }
+}

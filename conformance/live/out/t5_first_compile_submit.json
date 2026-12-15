@@ -1,0 +1,16 @@
+{
+ "status": 200,
+ "body": {
+  "deploy_tx_id": "25692d01583eea8f28701a34f6d193381c2966e452c30743106988afb6bc160f",
+  "enforcement_reality": "on-chain",
+  "local_record": "saved",
+  "locked_kas": 0.5,
+  "locked_sompi": 50000000,
+  "note": "Wallet-signed deploy broadcast; no key touched the server. Funds are locked to the script hash.",
+  "outpoint": "25692d01583eea8f28701a34f6d193381c2966e452c30743106988afb6bc160f:0",
+  "p2sh_address": "kaspa:pzu9wlff6j2c6wmujvyz8wmm5yn29a905dw2uwm4cau4cqcctg83sf5glw46m",
+  "redeem_kind": "silverscript",
+  "redeem_script_hex": "7604c722438d876375b3529c690300002020f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caeb7e01ac7e00c378876900c200be51be930320a10794a269b4519c6903ce310c00a2697551677604926fea0e876375768201419d757620f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caebac697551676a6868",
+  "success": true
+ }
+}

@@ -1,0 +1,15 @@
+pragma silverscript ^0.1.0;
+// Internal live test. Releases only together with a second coin in the same transaction, paying the owner the sum.
+contract LiveFirst(pubkey owner, int fee, int nonce) {
+    entry pair() {
+        require(tx.inputs.length == 2);
+        byte[36] spk = new ScriptPubKeyP2PK(owner);
+        require(tx.outputs[0].scriptPubKey == byte[](spk));
+        require(tx.outputs[0].value >= tx.inputs[0].value + tx.inputs[1].value - fee);
+        require(tx.outputs.length == 1);
+        require(nonce >= 0);
+    }
+    entry recover(sig s) {
+        require(checkSig(s, owner));
+    }
+}

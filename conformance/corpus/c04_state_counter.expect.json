@@ -1,0 +1,47 @@
+{
+  "program": "c04_state_counter.sil",
+  "contract": "Stepper",
+  "features": [
+    "state carried to next output",
+    "validateOutputState"
+  ],
+  "compile": true,
+  "ctor": [
+    {
+      "kind": "int",
+      "value": 0
+    },
+    {
+      "kind": "bytes",
+      "hex": "1111111111111111111111111111111111111111111111111111111111111111"
+    }
+  ],
+  "entries": {
+    "advance": [
+      {
+        "name": "s",
+        "type": "sig"
+      }
+    ],
+    "handOver": [
+      {
+        "name": "s",
+        "type": "sig"
+      },
+      {
+        "name": "nextHolder",
+        "type": "pubkey"
+      }
+    ],
+    "finish": [
+      {
+        "name": "s",
+        "type": "sig"
+      }
+    ]
+  },
+  "state_fields": [
+    "step",
+    "holder"
+  ]
+}

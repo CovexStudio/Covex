@@ -1,0 +1,33 @@
+{
+  "program": "c05_absolute_timelock.sil",
+  "contract": "AbsoluteLocks",
+  "features": [
+    "absolute DAA lock",
+    "absolute time lock"
+  ],
+  "compile": true,
+  "ctor": [
+    {
+      "kind": "bytes",
+      "hex": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "kind": "int",
+      "value": 400000000
+    }
+  ],
+  "entries": {
+    "afterScore": [
+      {
+        "name": "s",
+        "type": "sig"
+      }
+    ],
+    "afterDate": [
+      {
+        "name": "s",
+        "type": "sig"
+      }
+    ]
+  }
+}

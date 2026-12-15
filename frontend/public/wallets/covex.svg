@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <!-- Covex brand mark: a C built on the Penrose (impossible) triangle concept.
+       Three interlocking beams derived by exact 120-degree rotational symmetry:
+       each beam hooks around its far corner IN FRONT of the next beam, and its
+       cut lands flush where that beam begins, so the weave is cyclic and the
+       object is impossible. The right beam opens into the C gap with chiseled
+       end caps. Transparent background. Beam width 78. -->
+  <defs>
+    <linearGradient id="ptop" x1="193" y1="120" x2="404" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#63F3DA"/><stop offset="100%" stop-color="#49EACB"/>
+    </linearGradient>
+    <linearGradient id="pright" x1="404" y1="214" x2="320" y2="457" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#27D4EE"/><stop offset="100%" stop-color="#149FD6"/>
+    </linearGradient>
+    <linearGradient id="pbottom" x1="76" y1="268" x2="326" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#11A38C"/><stop offset="100%" stop-color="#0A6F6B"/>
+    </linearGradient>
+  </defs>
+  <g stroke="#03120F" stroke-opacity="0.28" stroke-width="1.5" stroke-linejoin="miter">
+    <!-- BOTTOM beam: hooks around the apex in front of the top beam -->
+    <polygon points="287,389.4 76.4,268.1 193.4,200.6 232.5,268.2 326,321.8" fill="url(#pbottom)"/>
+    <!-- TOP beam: hooks down the right side in front of the right beam -->
+    <polygon points="193.4,200.6 403.8,78.9 403.7,214 325.7,214 232.5,268.2" fill="url(#ptop)"/>
+    <!-- RIGHT beam, split by the C gap: upper stub... -->
+    <polygon points="403.7,214 404,270 326,234 325.7,214" fill="url(#pright)"/>
+    <!-- ...and lower stub, hooking around the bottom corner in front of the bottom beam -->
+    <polygon points="404,330 404,457 287,389.4 326,321.8 326,294" fill="url(#pright)"/>
+    <!-- Chiseled end caps: two parallel slanted cuts, one sliced beam -->
+    <polygon points="404,270 404,284 326,248 326,234" fill="#B4F8EA"/>
+    <polygon points="404,316 404,330 326,294 326,280" fill="#B4F8EA"/>
+  </g>
+</svg>

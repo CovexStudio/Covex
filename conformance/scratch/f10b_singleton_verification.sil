@@ -1,0 +1,9 @@
+pragma silverscript ^0.1.0;
+contract F10b(int init_count, int max_step) {
+    int count = init_count;
+    #[covenant.singleton]
+    function increment(State prev_state, State new_state) {
+        require(new_state.count > prev_state.count);
+        require(new_state.count <= prev_state.count + max_step);
+    }
+}

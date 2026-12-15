@@ -1,0 +1,1100 @@
+html.dark .instrument-page{color:#fff}html.dark .instrument-page :where(h1,h2,h3,h4,p,li,dd,dt,span,a,label,button,pre,code,td,th,figcaption,summary){border-color:#0000}html.dark .instrument-page :where([class*=border-],[class*=divide-],hr){border-width:0!important;border-color:#0000!important}html.dark .instrument-page hr{display:none}html.dark .instrument-page :where(.glass-panel,[class*="bg-[#0"],[class*="bg-[#1"],[class*=bg-black],[class*=bg-white\/]){-webkit-backdrop-filter:blur(22px)saturate(1.2)!important;backdrop-filter:blur(22px)saturate(1.2)!important;box-shadow:none!important;background-color:#0a0e1261!important;background-image:none!important;border-width:0!important}html.dark .instrument-page :where([class*=text-gray-],[class*=text-slate-],[class*="text-[#9aa0a8]"],[class*="text-[#8b919a]"],[class*="text-[#c5cad3]"],[class*="text-[#6b7280]"],[class*="text-[#c8c8cc]"],[class*="text-[#d7dbe2]"],[class*="text-[#e6e8ed]"],[class*="text-[#A7B0BA]"],[class*="text-[#d5d8de]"],[class*="text-[#f2f4f7]"],[class*="text-[#c5cdd6]"],[class*="text-[#E7E9EE]"]){color:#ffffffeb!important}html.dark .instrument-page h1,html.dark .instrument-page .h-display,html.dark .instrument-page .h-page{letter-spacing:-.03em;font-weight:800;color:#fff!important}html.dark .instrument-page .covex-btn-mint{color:#04120f!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background-color:#49eacb!important;background-image:none!important}html.dark .instrument-page:not(.learn-page) section,html.dark .instrument-page:not(.learn-page) article{-webkit-backdrop-filter:blur(22px)saturate(1.2);backdrop-filter:blur(22px)saturate(1.2);background:#0a0e1261;border-radius:16px;margin-top:32px;padding:20px 22px}html.dark .instrument-page:not(.learn-page) section section,html.dark .instrument-page:not(.learn-page) article section{-webkit-backdrop-filter:none;backdrop-filter:none;background:0 0;border-radius:0;margin-top:14px;padding:0}html.dark .instrument-page:not(.learn-page) article{-webkit-backdrop-filter:blur(22px)saturate(1.2);backdrop-filter:blur(22px)saturate(1.2);background:#0a0e1261;border-radius:16px;margin-top:32px;padding:20px 22px}html.dark .instrument-page .covex-studio,html.dark .instrument-page .covex-studio [class*="bg-[#07080c]"],html.dark .instrument-page .covex-studio [class*="bg-[#05050a]"]{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background-color:#0000!important;background-image:none!important}html.dark .instrument-page [class*="tracking-[0.22em]"],html.dark .instrument-page [class*="tracking-[0.18em]"]{letter-spacing:.16em}html.dark .instrument-page header,html.dark .instrument-page section.covex-first-screen,html.dark .instrument-page .build-page-head{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important;background:0 0!important;border-radius:0!important}html.dark .instrument-page article:has(>header){-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important;background:0 0!important;border-radius:0!important}html.dark .instrument-page:not(.learn-page) header,html.dark .instrument-page:not(.learn-page) section.covex-first-screen,html.dark .instrument-page:not(.learn-page) .build-page-head{margin-top:0!important;padding:0!important}html.dark .instrument-page:not(.learn-page) article:has(>header){margin-top:0!important;padding:0!important}html.dark .instrument-page .pricing-tier-card,html.dark .instrument-page .pricing-tier-card.glass-panel{box-shadow:none!important;-webkit-backdrop-filter:blur(22px)saturate(1.2)!important;backdrop-filter:blur(22px)saturate(1.2)!important;background:#0a0e1261!important;border:0!important}html.dark a.covex-build-door{color:#fff!important;width:fit-content!important;max-width:calc(100% - 1rem)!important;min-height:2.75rem!important;box-shadow:none!important;letter-spacing:-.01em!important;text-align:center!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:0 0!important;border:1px solid #ffffffb8!important;border-radius:999px!important;justify-content:center!important;align-items:center!important;padding:.55rem 1.2rem!important;font-size:.9375rem!important;font-weight:600!important;line-height:1.2!important;display:inline-flex!important}html.dark a.covex-build-door:hover,html.dark a.covex-build-door:focus-visible{color:#fff!important;box-shadow:none!important;background:#ffffff0f!important;border-color:#fff!important}html.dark .instrument-page :where([class*=text-white\/],[class*="text-[#f7f8fa]/"],[class*="text-[#F7F8FA]/"]){color:#ffffffeb!important}html.dark .instrument-page :where([class*=text-kaspa-green],[class*="text-[#49eacb]"],[class*="text-[#49EACB]"]){color:#49eacb!important}html.dark .instrument-page .h-px,html.dark .instrument-page .w-px,html.dark .instrument-page [class~=h-px],html.dark .instrument-page [class~=w-px]{display:none!important}html.dark .instrument-page .silver-gutter{clip:rect(0, 0, 0, 0)!important;border:0!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;position:absolute!important;overflow:hidden!important}html.dark .instrument-page #build-editor,html.dark .instrument-page #build-editor [class*="bg-[#12161e]"],html.dark .instrument-page .covex-studio [class*=bg-\[],html.dark .instrument-page .covex-studio [class*=bg-black],html.dark .instrument-page .covex-studio [class*=bg-surface]{box-shadow:none!important;-webkit-backdrop-filter:blur(22px)saturate(1.2)!important;backdrop-filter:blur(22px)saturate(1.2)!important;background-color:#0a0e1261!important;background-image:none!important;border-width:0!important}html.dark .instrument-page .covex-studio,html.dark .instrument-page .covex-studio [class*="bg-[#05050a]"],html.dark .instrument-page .covex-studio [class*="bg-[#07080c]"]{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background-color:#0000!important;background-image:none!important}html.dark .instrument-page :where(p,li,span,a,label,h1,h2,h3,h4,dt,dd,figcaption,button,td,th,pre,code){color:#fff!important}html.dark .instrument-page :where([class*="49eacb"],[class*="49EACB"],[class*=kaspa-green],.sv-keyword){color:#49eacb!important}html.dark .instrument-page .covex-btn-mint{color:#04120f!important}html.dark .instrument-page [data-event-face]{box-shadow:none!important;-webkit-backdrop-filter:blur(22px)saturate(1.2)!important;backdrop-filter:blur(22px)saturate(1.2)!important;background-color:#0a0e1261!important;background-image:none!important;border-width:0!important}html.dark button[data-dag-pause-variant=header],html.dark button.covex-look-5{-webkit-backdrop-filter:blur(28px)saturate(1.4);backdrop-filter:blur(28px)saturate(1.4);color:#fff!important;background:#0a0e126b!important;border:1px solid #49eacbcc!important;border-radius:1rem!important;box-shadow:none!important}html.dark button[data-dag-pause-variant=header]:hover,html.dark button[data-dag-pause-variant=header]:focus-visible,html.dark button.covex-look-5:hover,html.dark button.covex-look-5:focus-visible{color:#fff!important;background:#0a0e126b!important;border-color:#8ff8e4!important;box-shadow:none!important}html.dark button[data-dag-pause-variant=header][aria-pressed=true]{color:#fff!important;background:#49eacb2e!important;border-color:#8ff8e4!important}html.dark button[data-dag-pause-variant=header] svg,html.dark button.covex-look-5 svg{color:#fff!important}html.dark .instrument-page :is(.covex-build-cta,button.covex-look-5){-webkit-backdrop-filter:blur(28px)saturate(1.4);backdrop-filter:blur(28px)saturate(1.4);color:#fff!important;background:#0a0e126b!important;border:1px solid #49eacbcc!important;border-radius:1rem!important;box-shadow:none!important}html.dark .instrument-page :is(.covex-build-cta,button.covex-look-5):hover,html.dark .instrument-page :is(.covex-build-cta,button.covex-look-5):focus-visible{color:#fff!important;background:#0a0e126b!important;border-color:#8ff8e4!important;box-shadow:none!important}html.dark .instrument-page :is(.covex-mint-control,.explorer-toolbar-count){-webkit-backdrop-filter:blur(28px)saturate(1.4);backdrop-filter:blur(28px)saturate(1.4);color:#fff!important;box-shadow:none!important;background:#0a0e126b!important;border:1px solid #49eacbcc!important;border-radius:1rem!important}html.dark .instrument-page .covex-mint-control:hover,html.dark .instrument-page .covex-mint-control:focus-visible{color:#fff!important;box-shadow:none!important;border-color:#8ff8e4!important}html.dark .instrument-page .covex-mint-control[aria-pressed=true]{color:#fff!important;box-shadow:none!important;background:#49eacb2e!important;border-color:#8ff8e4!important}html.dark .instrument-page [class*=PuckCanvas],html.dark .instrument-page [class*=PuckCanvas-root]{box-shadow:none!important;background:0 0!important;border-width:0!important}html.dark .instrument-page [class*=Sidebar]{-webkit-backdrop-filter:blur(22px)saturate(1.2);backdrop-filter:blur(22px)saturate(1.2);background:#0a0e1261!important;border-width:0!important}html.dark .instrument-page [class*=SidebarSection-title],html.dark .instrument-page [class*=DrawerItem],html.dark .instrument-page [class*=ViewportControls],html.dark .instrument-page .cvx-block-search-bar,html.dark .instrument-page .cvx-cheatsheet{box-shadow:none!important;border-width:0!important;border-color:#0000!important}html.dark:has(.instrument-page) #covex-error-display{display:none!important}html.dark .instrument-page .cvx-studio-toolbar{box-shadow:none!important;-webkit-backdrop-filter:blur(22px)saturate(1.2)!important;backdrop-filter:blur(22px)saturate(1.2)!important;background:#0a0e1261!important;border-width:0!important}html.dark .instrument-page .cvx-studio-toolbar:before{content:none!important;display:none!important}html.dark .instrument-page .cvx-button-brief,html.dark .instrument-page [class*=PuckFields],html.dark .instrument-page [class*=_Input],html.dark .instrument-page [class*=Input-input],html.dark .instrument-page .cvx-img-preview,html.dark .instrument-page .cvx-img-thumb,html.dark .instrument-page [class*="bg-[#12161e]"]{box-shadow:none!important;border-width:0!important;border-color:#0000!important}html.dark .instrument-page .cvx-button-brief{background:0 0!important}html.dark .instrument-page :is(h1,h2,h3),html.dark .instrument-page :is(h1,h2,h3) *{color:#fff!important}html.dark .instrument-page :is(h1,h2,h3)[class*=text-kaspa-green],html.dark .instrument-page :is(h1,h2,h3)[class*="49eacb"],html.dark .instrument-page :is(h1,h2,h3)[class*="49EACB"],html.dark .instrument-page :is(h1,h2,h3) [class*=text-kaspa-green],html.dark .instrument-page :is(h1,h2,h3) [class*="49eacb"],html.dark .instrument-page :is(h1,h2,h3) [class*="49EACB"]{color:#49eacb!important}html.dark .instrument-page [class*=_Input],html.dark .instrument-page [class*=Input-input],html.dark .instrument-page [class*="bg-[#12161e]"],html.dark .instrument-page .cvx-color-input{-webkit-backdrop-filter:blur(22px)saturate(1.2);backdrop-filter:blur(22px)saturate(1.2);color:#fff!important;box-shadow:none!important;background-color:#0a0e1261!important;background-image:none!important;border-width:0!important}html.dark .instrument-page :is(.covex-build-cta,button.covex-look-5,.covex-mint-control,.explorer-toolbar-count),html.dark button[data-dag-pause-variant=header],html.dark nav button.covex-look-5{color:#fff!important;border:1px solid #49eacbcc!important}html.dark .instrument-page :is(.covex-build-cta,button.covex-look-5,.covex-mint-control):hover,html.dark .instrument-page :is(.covex-build-cta,button.covex-look-5,.covex-mint-control):focus-visible,html.dark button[data-dag-pause-variant=header]:hover,html.dark button[data-dag-pause-variant=header]:focus-visible,html.dark nav button.covex-look-5:hover,html.dark nav button.covex-look-5:focus-visible{color:#fff!important;border-color:#8ff8e4!important}html.dark .instrument-page a.covex-build-door{color:#fff!important;width:fit-content!important;max-width:calc(100% - 1rem)!important;min-height:2.75rem!important;box-shadow:none!important;letter-spacing:-.01em!important;text-align:center!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:0 0!important;border:1px solid #ffffffb8!important;border-radius:999px!important;justify-content:center!important;align-items:center!important;padding:.55rem 1.2rem!important;font-size:.9375rem!important;font-weight:600!important;line-height:1.2!important;display:inline-flex!important}html.dark .instrument-page a.covex-build-door:hover,html.dark .instrument-page a.covex-build-door:focus-visible{color:#fff!important;box-shadow:none!important;background:#ffffff0f!important;border-color:#fff!important}html.dark .instrument-page :is(.covex-build-cta,button.covex-look-5),html.dark button[data-dag-pause-variant=header],html.dark nav button.covex-look-5{box-shadow:none!important}html.dark .instrument-page :is(.covex-mint-control,.explorer-toolbar-count){box-shadow:none!important}html.dark .instrument-page .build-page section,html.dark .instrument-page .build-page article{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important;margin-top:0!important}html.dark .instrument-page .build-page section[class*=p-],html.dark .instrument-page .build-page article[class*=p-]{padding:1rem!important}@media (width>=640px){html.dark .instrument-page .build-page section[class*=sm\:p-5],html.dark .instrument-page .build-page article[class*=sm\:p-5]{padding:1.25rem!important}}html.dark .instrument-page .build-page :where([class*=border-]){border:1px solid #ffffff26!important}html.dark .instrument-page .build-page [aria-pressed=true],html.dark .instrument-page .build-page [class*="border-[#49eacb]"]{border-color:#49eacb!important}html.dark .instrument-page .build-page :where([class*="bg-[#0c0e14]"]){-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background-color:#0c0e14!important;background-image:none!important}html.dark .instrument-page .build-page :where([class*="bg-[#12161e]"]){-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background-color:#12161e!important;background-image:none!important}html.dark .instrument-page .build-page :where([class*="bg-[#080b12]"]){-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background-color:#080b12!important;background-image:none!important}html.dark .instrument-page .build-page :where([class*="bg-[#0c1018]"]){-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background-color:#0c1018!important;background-image:none!important}html.dark .instrument-page .build-page :where([class*="49eacb"],[class*="49EACB"],[class*=kaspa-green]){color:#49eacb!important}html.dark .instrument-page .build-page nav[aria-label=Build\ workspace]{background:linear-gradient(90deg,#07080cc7 0%,#07080c59 72%,#0000 100%);border-radius:12px}html.dark .instrument-page .build-page .build-step-index{color:#04120e!important;background-color:#49eacb!important}html.dark .instrument-page .build-page .covex-btn-mint{color:#04120f!important;background-color:#49eacb!important;background-image:none!important}html.dark .instrument-page .build-page .covex-btn-mint *{color:#04120f!important;background-color:#0000!important}html.dark .instrument-page .build-page .covex-btn-chip{color:#f7f8fa!important;background:#0c0e14!important;border:1px solid #ffffff1f!important}html.dark .instrument-page .build-page .covex-btn-chip.is-on,html.dark .instrument-page .build-page .covex-btn-chip[aria-selected=true],html.dark .instrument-page .build-page .covex-btn-chip[aria-pressed=true]{color:#04120e!important;background:#49eacb!important;border-color:#49eacb!important}html.dark .instrument-page .build-page .build-code-token{color:#7fb5ff!important}html.dark .instrument-page #build-editor .silver-scroll,html.dark .instrument-page #build-editor pre.silver-code,html.dark .instrument-page #build-editor .silver-gutter{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:#080b12!important}html.dark .instrument-page #build-editor .silver-gutter{clip:auto!important;color:#c5ced8!important;width:auto!important;height:auto!important;margin:0!important;position:sticky!important;top:auto!important;left:0!important;overflow:visible!important}html.dark .instrument-page #build-editor .silver-gutter span{color:#c5ced8!important}html.dark .instrument-page #build-editor .silver-gutter [data-compile-mark="1"]{color:#fcd34d!important}html.dark .instrument-page #build-editor .silver-code .sv-comment{font-style:italic;color:#e7edf3!important}html.dark .instrument-page #build-editor .silver-code .sv-keyword{color:#49eacb!important}html.dark .instrument-page #build-editor .silver-code .sv-type{color:#7fb5ff!important}html.dark .instrument-page #build-editor .silver-code .sv-builtin{color:#e8af34!important}html.dark .instrument-page #build-editor .silver-code .sv-string{color:#9ae6a6!important}html.dark .instrument-page #build-editor .silver-code .sv-number{color:#e0a0d8!important}html.dark .instrument-page #build-editor textarea.silver-code{caret-color:#f4f7fb;color:#0000!important;background:0 0!important}html.dark .instrument-page :is(button,a):is(.btn-kaspa-primary,[class~="bg-[#49eacb]"],[class~="bg-[#49EACB]"],[class~=bg-kaspa-green]),html.dark .instrument-page :is(button,a):is(.btn-kaspa-primary,[class~="bg-[#49eacb]"],[class~="bg-[#49EACB]"],[class~=bg-kaspa-green]) *{color:#04120e!important}html.dark .instrument-page :is(button,a).btn-kaspa-primary{max-width:100%;overflow:hidden;background-color:#49eacb!important;background-image:none!important}html.dark .instrument-page .pricing-tier-card :is(button,a):not(.btn-kaspa-primary){max-width:100%;overflow:visible;color:#fff!important;background:0 0!important;border:1px solid #ffffffb8!important}html.dark .instrument-page .build-page :is(button,a)[class*="bg-[#49eacb]"]{color:#04120e!important}html.dark .instrument-page .build-page :is(button,a)[class*="bg-[#49eacb]"] *{color:#04120e!important}
+
+/* t76u: no box behind body copy. The DAG stays visible beside the text.
+   Titles and paragraphs use a short text shadow for contrast. */
+html.dark main.learn-page {
+  background: transparent;
+}
+html.dark main > *:not(.covex-first-screen):not(.build-page):not(.covex-studio):not(.cvx-chess-site):not(.cvx-ttt-site):not(.covenant-page):not([class*="07080c"]):has(> .max-w-5xl),
+html.dark main > *:not(.covex-first-screen):not(.build-page):not(.covex-studio):not(.cvx-chess-site):not(.cvx-ttt-site):not(.covenant-page):not([class*="07080c"]):has(> .max-w-3xl),
+html.dark main > *:not(.covex-first-screen):not(.build-page):not(.covex-studio):not(.cvx-chess-site):not(.cvx-ttt-site):not(.covenant-page):not([class*="07080c"]):has(> .max-w-6xl),
+html.dark main > *:not(.covex-first-screen):not(.build-page):not(.covex-studio):not(.cvx-chess-site):not(.cvx-ttt-site):not(.covenant-page):not([class*="07080c"]):has(> [class~="max-w-[88rem]"]),
+html.dark main > :is(.max-w-5xl, .max-w-6xl, .max-w-3xl, .max-w-4xl, .max-w-2xl, .max-w-xl):not(.build-page):not(.covenant-page):not(.covex-first-screen),
+html.dark main.learn-page :is(.max-w-5xl, .max-w-3xl, [class~="max-w-[88rem]"]) {
+  background: transparent;
+  background-image: none;
+}
+
+/* The pricing board is a card row, not a reading column. Its title is
+   max-w-3xl, and that match painted a 48rem black stripe down a 72rem
+   board. The stripe showed as a solid black bar in the gap between the
+   tier cards and the product rules, and again under the rules panel.
+   Clear every reading-column paint on that board. The title keeps a
+   shadow so it stays readable on the DAG. */
+html.dark main > :has(.pricing-board) {
+  background: transparent !important;
+  background-image: none !important;
+}
+html.dark main:has(.pricing-board) > header :is(h1, p) {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+/* Whitepaper body copy stays white. Links stay Kaspa green. Code chips keep their own color. */
+html.dark .instrument-page p.wp-copy {
+  color: #fff !important;
+}
+
+/* A direct child with max-w-3xl used to make #explorer-results match the
+   reading-column rule and paint a solid black bar down the middle. */
+html.dark main > #explorer-results {
+  background: transparent;
+}
+html.dark .instrument-page p.wp-copy a {
+  color: #49EACB !important;
+}
+html.dark .instrument-page p.wp-copy code {
+  color: #8ef3e0 !important;
+}
+
+/* One title word marked Kaspa green stays green, including under a clipped gradient. */
+html.dark .instrument-page :is(h1, h2, h3).text-kaspa-green,
+html.dark .instrument-page :is(h1, h2, h3) .text-kaspa-green,
+html.dark :is(h1) .text-kaspa-green {
+  color: #49EACB !important;
+  -webkit-text-fill-color: #49EACB;
+  background-image: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+}
+
+/* Text stays inside its box. A long id must not paint past a card or a table.
+   break-word wraps that id once it is wider than the box. anywhere would
+   also shrink a short label to one character, so RECOVER and a nav link
+   split mid-word. */
+p, li, dd, dt, td, th, h1, h2, h3, h4, figcaption, label, a {
+  overflow-wrap: break-word;
+}
+
+/* Build editor is one solid well. The instrument sheet otherwise turns every
+   border utility into a full box, which drew a second frame around the title
+   and the action row. */
+html.dark .instrument-page #build-editor .silver-shell {
+  border: 1px solid #3ddec0 !important;
+  border-radius: 12px !important;
+  background-color: #080b12 !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.dark .instrument-page #build-editor .editor-notes {
+  border: 1px solid #3ddec0 !important;
+  border-radius: 12px !important;
+  background: #0c1018 !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  margin-top: 0 !important;
+  padding: 1rem 1.05rem 1.05rem !important;
+  color: #d7e0e8 !important;
+}
+html.dark .instrument-page #build-editor .editor-notes kbd {
+  border: 1px solid rgba(73, 234, 203, 0.55) !important;
+  color: #49eacb !important;
+  background: transparent !important;
+}
+html.dark .instrument-page #build-editor .silver-title {
+  border: 0 !important;
+  border-bottom: 1px solid rgba(73, 234, 203, 0.22) !important;
+  border-left: 0 !important;
+  border-radius: 0 !important;
+  background-color: #0c1018 !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.dark .instrument-page #build-editor button.silver-clear {
+  color: #f7fffc !important;
+  background: transparent !important;
+  background-image: none !important;
+  border: 1px solid #49eacb !important;
+  box-shadow: none !important;
+}
+html.dark .instrument-page #build-editor .silver-title .silver-actions {
+  border: 0 !important;
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+html.dark .instrument-page #build-editor .silver-actions {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background-color: #0c1018 !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.dark .instrument-page #build-editor .silver-scroll,
+html.dark .instrument-page #build-editor pre.silver-code {
+  border: 0 !important;
+  background: #080b12 !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Pricing keeps the spacing the markup asks for. The shared instrument sheet
+   was padding the whole board and zeroing the rules header, so the title sat
+   left of the columns and the cards sat inside a second glass tray. */
+html.dark .instrument-page .pricing-board {
+  margin-top: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  background-image: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.dark .instrument-page .pricing-board .pricing-tier-card {
+  background: #07080c !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  border-radius: 1.25rem !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  overflow: visible !important;
+}
+.pricing-board [data-price-state] {
+  min-height: 5.5rem;
+}
+html.dark .instrument-page .pricing-board section {
+  margin-top: 1.5rem !important;
+  padding: 0 !important;
+  background: #07080c !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 1.75rem !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  overflow: hidden;
+}
+html.dark .instrument-page .pricing-board header {
+  margin: 0 !important;
+  padding: 1.75rem 1.25rem 1.5rem !important;
+  background: transparent !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+@media (min-width: 640px) {
+  html.dark .instrument-page .pricing-board header {
+    padding: 2.25rem 2rem 1.75rem !important;
+  }
+}
+html.dark .instrument-page .pricing-board aside {
+  background: #0c1016 !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+@media (min-width: 1024px) {
+  html.dark .instrument-page .pricing-board aside {
+    border-top: 0 !important;
+    border-left: 1px solid rgba(255, 255, 255, 0.08) !important;
+  }
+}
+
+/* Start Building is a solid mint pill. The parked shimmer is a white gradient
+   shifted left of the button, and overflow:visible was letting that streak
+   paint beside the pill. Clip it, and do not draw the sweep or the white inset. */
+html.dark .instrument-page .covex-build-cta.btn-shimmer {
+  overflow: hidden !important;
+  box-shadow: none !important;
+}
+html.dark .instrument-page .covex-build-cta.btn-shimmer:hover,
+html.dark .instrument-page .covex-build-cta.btn-shimmer:focus-visible {
+  box-shadow: none !important;
+}
+html.dark .instrument-page .covex-build-cta.btn-shimmer::after {
+  content: none !important;
+}
+
+/* The four product rules share one label column, so Build, Deploy, Recover,
+   and Resolve sit on the same line and every title starts at the same x. */
+html.dark .instrument-page .pricing-board [aria-labelledby="tier-principles-title"] ol > li {
+  display: grid !important;
+  grid-template-columns: 7.5rem minmax(0, 1fr) !important;
+  align-items: baseline !important;
+  column-gap: 2rem !important;
+  row-gap: 0.25rem !important;
+}
+html.dark .instrument-page .pricing-board [aria-labelledby="tier-principles-title"] ol > li + li {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+@media (max-width: 639px) {
+  html.dark .instrument-page .pricing-board [aria-labelledby="tier-principles-title"] ol > li {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* Text stays inside its box. A long id must not paint past a card or a table.
+   break-word wraps that id once it is wider than the box. anywhere would
+   also shrink a short label to one character. */
+p, li, dd, dt, td, th, h1, h2, h3, h4, figcaption, label, a {
+  overflow-wrap: break-word;
+}
+
+/* Build sits on the DAG. The title, the three steps, and the step sentence
+   have no plate. A pressed control uses ink that stays readable: near-black
+   on solid mint, white on a dark card. */
+html.dark .instrument-page .build-page .build-page-head,
+html.dark .instrument-page .build-page nav[aria-label="Build workspace"],
+html.dark .instrument-page .build-page .build-stage-copy {
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.dark .instrument-page .build-page .build-page-head h1,
+html.dark .instrument-page .build-page .build-intro,
+html.dark .instrument-page .build-page .build-stage-copy p {
+  color: #fff !important;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+html.dark .instrument-page .build-page .build-kicker p,
+html.dark .instrument-page .build-page .build-stage-copy span {
+  color: #49eacb !important;
+  text-shadow: none;
+}
+html.dark .instrument-page .build-page section {
+  background-color: #0c0e14 !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+/* The build sheet paints every border-* class as a four-sided line. A top
+   rule then becomes a box, and the left line sits on the text. Keep a
+   top or bottom rule on that side only. */
+html.dark .instrument-page .build-page :where([class~="border-t"]):not([class~="border"]) {
+  border-left-width: 0 !important;
+  border-right-width: 0 !important;
+  border-bottom-width: 0 !important;
+  border-top-width: 1px !important;
+}
+html.dark .instrument-page .build-page :where([class~="border-b"]):not([class~="border"]):not([class~="border-t"]) {
+  border-left-width: 0 !important;
+  border-right-width: 0 !important;
+  border-top-width: 0 !important;
+  border-bottom-width: 1px !important;
+}
+html.dark .instrument-page #build-editor {
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.dark .instrument-page .build-page .covex-btn-chip:not(.is-on):not([aria-pressed="true"]):not([aria-selected="true"]),
+html.dark .instrument-page .build-page .covex-btn-chip:not(.is-on):not([aria-pressed="true"]):not([aria-selected="true"]) span {
+  color: #f7f8fa !important;
+}
+html.dark .instrument-page .build-page .covex-btn-chip:not(.is-on):not([aria-pressed="true"]):not([aria-selected="true"]) {
+  background-color: #0c0e14 !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}
+html.dark .instrument-page .build-page .covex-btn-chip:not(.is-on):not([aria-pressed="true"]):not([aria-selected="true"]) span {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+html.dark .instrument-page .build-page .covex-btn-chip.is-on,
+html.dark .instrument-page .build-page .covex-btn-chip[aria-pressed="true"],
+html.dark .instrument-page .build-page .covex-btn-chip[aria-selected="true"] {
+  color: #04120e !important;
+  background-color: #49eacb !important;
+  border-color: #49eacb !important;
+}
+html.dark .instrument-page .build-page .covex-btn-chip.is-on span,
+html.dark .instrument-page .build-page .covex-btn-chip[aria-pressed="true"] span,
+html.dark .instrument-page .build-page .covex-btn-chip[aria-selected="true"] span {
+  color: #04120e !important;
+  background: transparent !important;
+  background-color: transparent !important;
+}
+html.dark .instrument-page .build-page button.build-rule-on {
+  background-color: #12312b !important;
+  background-image: none !important;
+  border-color: #8ff8e4 !important;
+}
+html.dark .instrument-page .build-page button.build-rule-on,
+html.dark .instrument-page .build-page button.build-rule-on span {
+  color: #fff !important;
+}
+html.dark .instrument-page #build-editor button[data-lane="on"] {
+  color: #04120e !important;
+  background-color: #49eacb !important;
+}
+html.dark .instrument-page #build-editor button[data-lane="off"] {
+  color: #fff !important;
+  background-color: transparent !important;
+}
+html.dark .instrument-page .build-page .covex-btn-ghost,
+html.dark .instrument-page .build-page .covex-btn-ghost span {
+  color: #fff !important;
+  background-color: transparent !important;
+}
+html.dark .instrument-page .build-page .covex-btn-mint,
+html.dark .instrument-page .build-page .covex-btn-mint span,
+html.dark .instrument-page .build-page .covex-btn-mint svg {
+  color: #04120e !important;
+}
+html.dark .instrument-page .build-page .build-hex,
+html.dark .instrument-page .build-page .build-step-index {
+  color: #04120e !important;
+}
+html.dark .instrument-page .build-page .build-hex {
+  color: #fff !important;
+}
+html.dark .instrument-page .build-page nav[aria-label="Build workspace"] .build-step-label {
+  color: #fff !important;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+}
+html.dark .instrument-page .build-page .build-rule-card,
+html.dark .instrument-page .build-page .build-added-rule,
+html.dark .instrument-page .build-page .build-opcode-panel {
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  border-radius: 16px !important;
+  background-color: #10141c !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+/* A nested section is flattened to a square by the page tray. These panels
+   are their own boxes, on the compiling list and the executable list. */
+html.dark .instrument-page .build-page .build-opcode-panel {
+  padding: 1rem 1.15rem !important;
+}
+html.dark .instrument-page .build-page .build-rule-card.build-rule-on {
+  background-color: #12312b !important;
+  border-color: #8ff8e4 !important;
+  color: #fff !important;
+}
+
+/* The Build well is tall on a desktop sheet. A short phone keeps Compile
+   on the first screen. These sit after the glass overrides. */
+html.dark .instrument-page #build-editor .silver-editor-floor {
+  min-height: max(30rem, min(48rem, calc(100dvh - 13.5rem))) !important;
+}
+html.dark .instrument-page #build-editor .silver-scroll {
+  max-height: max(30rem, min(48rem, calc(100dvh - 13.5rem))) !important;
+}
+@media (max-width: 759px) {
+  html.dark .instrument-page #build-editor .silver-editor-floor {
+    min-height: 16rem !important;
+  }
+  html.dark .instrument-page #build-editor .silver-scroll {
+    max-height: 20rem !important;
+  }
+}
+@media (max-width: 639px) and (max-height: 720px) {
+  html.dark .instrument-page #build-editor .silver-editor-floor {
+    min-height: 9.5rem !important;
+  }
+  html.dark .instrument-page #build-editor .silver-scroll {
+    max-height: 18rem !important;
+  }
+}
+html.dark .instrument-page #build-editor .silver-meter {
+  background: #0a0e14 !important;
+  background-image: none !important;
+  color: #c5d0dc !important;
+}
+html.dark .instrument-page #build-editor .silver-shell:focus-within {
+  border-color: #8ff8e4 !important;
+  box-shadow: none !important;
+}
+html.dark .instrument-page #build-editor .opcode-catalog {
+  border: 1px solid #3ddec0 !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+}
+html.dark .instrument-page #build-editor .silver-logic,
+html.dark .instrument-page #build-editor .opcode-catalog,
+html.dark .instrument-page #build-editor .opcode-catalog-head {
+  background-color: #0c1018 !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.dark .instrument-page #build-editor .opcode-catalog-lead,
+html.dark .instrument-page #build-editor .opcode-family-count,
+html.dark .instrument-page #build-editor .opcode-catalog-empty {
+  color: #d5dde6 !important;
+}
+html.dark .instrument-page #build-editor .opcode-family > summary {
+  color: #49eacb !important;
+}
+html.dark .instrument-page #build-editor .opcode-board button {
+  color: #f7f8fa !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+}
+html.dark .instrument-page #build-editor button[data-lane="off"] {
+  color: #c5d0dc !important;
+  background-color: transparent !important;
+}
+html.dark .instrument-page .build-page .build-opcode-board,
+html.dark .instrument-page #build-editor .silver-logic-board {
+  display: grid !important;
+}
+html.dark .instrument-page .build-page .build-opcode-board {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)) !important;
+}
+html.dark .instrument-page #build-editor .silver-logic-board {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.75rem), 1fr)) !important;
+}
+html.dark .instrument-page .build-page .build-opcode-board .covex-btn-chip,
+html.dark .instrument-page #build-editor .silver-logic-board .covex-btn-chip {
+  width: 100% !important;
+  height: auto !important;
+  min-height: 2.75rem !important;
+  justify-content: flex-start !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+  text-align: left !important;
+  line-height: 1.25 !important;
+  min-width: 0 !important;
+}
+html.dark .instrument-page #build-programs {
+  background-color: #10141c !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Developer API rows. These follow the mint controls: 44px, 1rem radius, no inset press. */
+html.dark .instrument-page button.api-path,
+html.dark .instrument-page button.api-snippet {
+  color: #fff !important;
+  background: rgba(10, 14, 18, 0.42) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  border-radius: 1rem !important;
+  box-shadow: none !important;
+  min-height: 44px !important;
+}
+html.dark .instrument-page button.api-path-on,
+html.dark .instrument-page button.api-path-on:hover,
+html.dark .instrument-page button.api-path-on:focus-visible,
+html.dark .instrument-page button.api-snippet-on,
+html.dark .instrument-page button.api-snippet-on:hover {
+  color: #fff !important;
+  background: rgba(73, 234, 203, 0.18) !important;
+  border-color: #8ff8e4 !important;
+  box-shadow: none !important;
+}
+html.dark .instrument-page button.api-path .api-get,
+html.dark .instrument-page .api-detail .api-get {
+  color: #49eacb !important;
+}
+html.dark .instrument-page button.api-path .api-post,
+html.dark .instrument-page .api-detail .api-post {
+  color: #fda4af !important;
+}
+html.dark .instrument-page button.api-run {
+  color: #04120e !important;
+  background-color: #49eacb !important;
+  border-radius: 1rem !important;
+  box-shadow: none !important;
+  min-height: 44px !important;
+}
+html.dark .instrument-page button.api-run * {
+  color: #04120e !important;
+  background: transparent !important;
+}
+html.dark .instrument-page .api-filter svg {
+  color: #49eacb !important;
+}
+html.dark .instrument-page .api-filter-input,
+html.dark .instrument-page .api-field {
+  color: #fff !important;
+  background: rgba(10, 14, 18, 0.42) !important;
+  border: 1px solid rgba(73, 234, 203, 0.8) !important;
+  border-radius: 1rem !important;
+  box-shadow: none !important;
+  min-height: 44px !important;
+}
+html.dark .instrument-page h3.api-group {
+  color: #49eacb !important;
+}
+/* The instrument sheet is for long reading pages. Studio is an editor, so
+   the sheet must not erase its borders, glass over the toolbar, or push
+   every section down by 32px. */
+html.dark .instrument-page:not(.learn-page) .covex-studio section,
+html.dark .instrument-page:not(.learn-page) .covex-studio article {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background: transparent !important;
+  background-image: none !important;
+  border-radius: 0 !important;
+  margin-top: 0 !important;
+}
+html.dark .instrument-page .covex-studio .cvx-studio-toolbar {
+  background-color: #0c0c0e !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+html.dark .instrument-page .covex-studio :where([class~="border"]) {
+  border-width: 1px !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+html.dark .instrument-page .covex-studio :where([class~="border-t"]):not([class~="border"]) {
+  border-width: 0 !important;
+  border-top-width: 1px !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+html.dark .instrument-page .covex-studio :where([class~="border-b"]):not([class~="border"]):not([class~="border-t"]) {
+  border-width: 0 !important;
+  border-bottom-width: 1px !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+/* Build terminal pass, 2026-11-22. These rules sit AFTER the instrument sheet
+   on purpose: that sheet turns every border-* class into a full box, which is
+   how the thick corner came back once. Each rule is id-qualified so it wins
+   without touching the shell frame (1px #3ddec0, 12px, drop shadow only). */
+
+/* Focus: the shell already turns #8ff8e4. The textarea adds no ring and no inset line. */
+html.dark .instrument-page #build-editor textarea.silver-code,
+html.dark .instrument-page #build-editor textarea.silver-code:focus,
+html.dark .instrument-page #build-editor textarea.silver-code:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* One title row at every width. The contents tighten; the border does not grow. */
+html.dark .instrument-page #build-editor .silver-title {
+  flex-wrap: nowrap !important;
+  min-width: 0;
+  border-left-width: 0 !important;
+  border-top-width: 0 !important;
+  border-right-width: 0 !important;
+  box-shadow: none !important;
+}
+html.dark .instrument-page #build-editor .silver-crumb {
+  white-space: nowrap;
+  letter-spacing: 0.04em;
+}
+html.dark .instrument-page #build-editor .silver-crumb-lane {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html.dark .instrument-page #build-editor .silver-actions {
+  flex: 0 0 auto;
+}
+@media (max-width: 639px) {
+  html.dark .instrument-page #build-editor .silver-title {
+    gap: 0.375rem !important;
+  }
+  html.dark .instrument-page #build-editor .silver-actions .covex-btn-mint {
+    padding-left: 0.75rem !important;
+    padding-right: 0.75rem !important;
+    min-width: 0 !important;
+  }
+}
+
+/* Compiled, refused, and the closed-fund sentence share one terminal line. */
+html.dark .instrument-page #build-editor .silver-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+  margin: 0;
+  padding: 0.55rem 1rem;
+  border: 0 !important;
+  border-top: 1px solid rgba(61, 222, 192, 0.25) !important;
+  border-radius: 0 !important;
+  background: #0c1018 !important;
+  box-shadow: none !important;
+  color: #d5dde6;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 12px;
+  line-height: 1.55;
+}
+html.dark .instrument-page #build-editor .silver-status-mark {
+  color: #49eacb;
+  font-weight: 700;
+}
+html.dark .instrument-page #build-editor .silver-status[data-status="refused"] .silver-status-mark {
+  color: #fda4af;
+}
+html.dark .instrument-page #build-editor .silver-status[data-status="stale"] .silver-status-mark {
+  color: #fcd34d;
+}
+html.dark .instrument-page #build-editor .silver-status-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+html.dark .instrument-page #build-editor .silver-status-closed {
+  flex-basis: 100%;
+  color: #f7f8fa;
+}
+/* The refusal is a terminal section, not a card inside the terminal. */
+html.dark .instrument-page #build-editor .silver-shell > [role="alert"].cvx-sheet-strong {
+  margin: 0 !important;
+  padding: 0.85rem 1rem !important;
+  border: 0 !important;
+  border-top: 1px solid rgba(61, 222, 192, 0.25) !important;
+  border-radius: 0 !important;
+  background: #0c1018 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.dark .instrument-page #build-editor .silver-shell > [role="alert"].cvx-sheet-strong pre {
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Covenants on this device. Same stroke as the terminal, no second frame style. */
+html.dark .instrument-page #covex-driver {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  color: #d7e0e8;
+  font-size: 14px;
+}
+html.dark .instrument-page #covex-driver p {
+  margin: 0;
+}
+html.dark .instrument-page #covex-driver .driver-lead,
+html.dark .instrument-page #covex-driver .driver-note,
+html.dark .instrument-page #covex-driver .driver-empty {
+  color: #e6edf3 !important;
+  line-height: 1.55;
+}
+html.dark .instrument-page #covex-driver .driver-bar,
+html.dark .instrument-page #covex-driver .driver-add,
+html.dark .instrument-page #covex-driver .driver-io {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.6rem;
+}
+html.dark .instrument-page #covex-driver .driver-grow {
+  flex: 1 1 16rem;
+}
+html.dark .instrument-page #covex-driver .driver-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+  color: #c5d0dc;
+  font-size: 12px;
+}
+html.dark .instrument-page #covex-driver input,
+html.dark .instrument-page #covex-driver textarea {
+  min-height: 2.75rem;
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid rgba(73, 234, 203, 0.35) !important;
+  border-radius: 10px;
+  background: #080b12 !important;
+  color: #f7f8fa !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 13px;
+}
+html.dark .instrument-page #covex-driver input:focus,
+html.dark .instrument-page #covex-driver textarea:focus {
+  outline: none;
+  border-color: #8ff8e4 !important;
+}
+html.dark .instrument-page #covex-driver button {
+  min-height: 2.75rem;
+  padding: 0 0.9rem;
+  border: 1px solid #49eacb !important;
+  border-radius: 10px;
+  background: transparent !important;
+  color: #f7fffc !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 13px;
+  font-weight: 600;
+}
+html.dark .instrument-page #covex-driver button:hover:not(:disabled) {
+  background: rgba(73, 234, 203, 0.14) !important;
+}
+html.dark .instrument-page #covex-driver button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+html.dark .instrument-page #covex-driver button.driver-quiet {
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}
+html.dark .instrument-page #covex-driver .driver-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+html.dark .instrument-page #covex-driver .driver-tabs button[data-on="1"] {
+  background: #49eacb !important;
+  color: #04120e !important;
+}
+html.dark .instrument-page #covex-driver .driver-lobby {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+html.dark .instrument-page #covex-driver .driver-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 12px;
+  background: #0c1018;
+}
+html.dark .instrument-page #covex-driver .driver-row[data-selected="1"] {
+  border-color: #3ddec0 !important;
+}
+html.dark .instrument-page #covex-driver .driver-row-main {
+  flex: 1 1 18rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.15rem 0.75rem;
+  min-height: 0;
+  padding: 0;
+  border: 0 !important;
+  text-align: left;
+  font-weight: 400;
+}
+html.dark .instrument-page #covex-driver .driver-row-main:hover {
+  background: transparent !important;
+}
+html.dark .instrument-page #covex-driver .driver-row-label {
+  color: #fff;
+  font-weight: 700;
+}
+html.dark .instrument-page #covex-driver .driver-row-id,
+html.dark .instrument-page #covex-driver .driver-row-meta,
+html.dark .instrument-page #covex-driver .driver-row-state {
+  color: #c5d0dc;
+  font-size: 12px;
+}
+html.dark .instrument-page #covex-driver .driver-row-state[data-live="1"] {
+  color: #49eacb;
+}
+html.dark .instrument-page #covex-driver .driver-row-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+html.dark .instrument-page #covex-driver .driver-terminal {
+  border: 1px solid #3ddec0 !important;
+  border-radius: 12px;
+  background: #080b12;
+  box-shadow: none;
+  overflow: hidden;
+}
+html.dark .instrument-page #covex-driver .driver-terminal-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid rgba(73, 234, 203, 0.25);
+  background: #0c1018;
+  color: #49eacb;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 12px;
+}
+html.dark .instrument-page #covex-driver .driver-terminal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.85rem 1rem 1rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+html.dark .instrument-page #covex-driver .driver-line {
+  color: #e6edf3;
+  overflow-wrap: anywhere;
+}
+html.dark .instrument-page #covex-driver .driver-dim {
+  color: #8fa0b0;
+}
+html.dark .instrument-page #covex-driver .driver-line[data-ok="0"] {
+  color: #fecdd3;
+}
+html.dark .instrument-page #covex-driver .driver-source {
+  margin-left: 0.4rem;
+  padding: 0 0.4rem;
+  border: 1px solid rgba(73, 234, 203, 0.35) !important;
+  border-radius: 6px;
+  color: #49eacb;
+  font-size: 11px;
+}
+html.dark .instrument-page #covex-driver .driver-source[data-source="metadata"] {
+  border-color: rgba(255, 255, 255, 0.25) !important;
+  color: #c5d0dc;
+}
+html.dark .instrument-page #covex-driver .driver-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: 0.6rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid rgba(73, 234, 203, 0.18);
+}
+html.dark .instrument-page #covex-driver .driver-actions {
+  grid-column: 1 / -1;
+}
+html.dark .instrument-page #covex-driver .driver-result {
+  padding-top: 0.5rem;
+  border-top: 1px solid rgba(73, 234, 203, 0.18);
+}
+html.dark .instrument-page #covex-driver .driver-pre {
+  max-height: 16rem;
+  overflow: auto;
+  margin: 0.4rem 0;
+  padding: 0.6rem;
+  border-radius: 8px;
+  background: #0c1018;
+  color: #d7e0e8;
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+html.dark .instrument-page #covex-driver .driver-board {
+  display: grid;
+  gap: 3px;
+  max-width: 18rem;
+  margin-top: 0.4rem;
+}
+html.dark .instrument-page #covex-driver .driver-cell {
+  display: flex;
+  aspect-ratio: 1;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: #12312b;
+  color: #fff;
+  font-weight: 700;
+}
+html.dark .instrument-page #covex-driver .driver-cell[data-empty="1"] {
+  background: #10141c;
+}
+html.dark .instrument-page #covex-driver .driver-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+}
+html.dark .instrument-page #covex-driver .driver-bar-row {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+}
+html.dark .instrument-page #covex-driver .driver-bar-track {
+  height: 0.6rem;
+  border-radius: 999px;
+  background: #10141c;
+  overflow: hidden;
+}
+html.dark .instrument-page #covex-driver .driver-bar-fill {
+  display: block;
+  height: 100%;
+  background: #49eacb;
+}
+
+/* Build deploy column (owner t21u). The fund column is a real grid column with an
+   opaque surface, so the decorative graph never shows between its cards, and it
+   scrolls with the page instead of inside its own box. */
+html.dark .instrument-page .build-page #build-fund.build-fund-column {
+  background-color: #07080c !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+html.dark .instrument-page .build-page #build-fund :where(details, footer)[class*="bg-["] {
+  background-color: #0c0e14 !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+/* Deploy reads as the primary action when it can run, and plainly unavailable when it
+   cannot: a dark fill with a quiet label instead of a half-faded mint. */
+html.dark .instrument-page .build-page button.covex-deploy-cta:not(:disabled) {
+  background-color: #49eacb !important;
+  color: #04120e !important;
+}
+html.dark .instrument-page .build-page button.covex-deploy-cta:not(:disabled):hover {
+  background-color: #3cd8b6 !important;
+}
+html.dark .instrument-page .build-page button.covex-deploy-cta:disabled,
+.covex-deploy-cta:disabled {
+  opacity: 1 !important;
+  background-color: #151a22 !important;
+  background-image: none !important;
+  color: rgba(247, 248, 250, 0.55) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: none !important;
+}
+html.dark .instrument-page .build-page button.covex-deploy-cta:disabled * {
+  color: rgba(247, 248, 250, 0.55) !important;
+}
+
+/* Studio panels sit on an opaque surface, like the Build fund column, so the
+   decorative graph never shows through a card on /studio. */
+html.dark .instrument-page :is([data-studio-canvas], .covex-studio, section[aria-label="Mobile page editor"]) :is(.covex-developer-path, section, aside, details, div, nav):is(.covex-developer-path, [class*="bg-[#0"], [class*="bg-[#1"], [class*="bg-black"], [class*="bg-white/"], [class*="bg-surface"]):not([class*="bg-[#07080c]"]):not([class*="bg-[#05050a]"]) {
+  background-color: #0c0e14 !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.dark .instrument-page section[aria-label="Mobile page editor"] {
+  background-color: #07080c !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.dark .instrument-page :is([data-studio-canvas], .covex-studio, section[aria-label="Mobile page editor"]) button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4 !important;
+}
+
+/* Build Fund step: both columns sit on one opaque surface. */
+html.dark .instrument-page .build-page .build-workspace[data-build-stage="fund"] {
+  background-color: #07080c !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Field grids follow their container, not the viewport: a column is at least
+   16rem or the whole width, so a narrow panel shows one column. Labels and long
+   identifiers wrap instead of running into the next field. Nothing is clipped. */
+.covex-field-grid {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  min-width: 0;
+}
+.covex-field-grid > * { min-width: 0; }
+#build-editor .editor-notes,
+#build-editor .editor-values { min-width: 0; overflow-wrap: anywhere; }
+main label,
+main legend,
+main dt { overflow-wrap: anywhere; min-width: 0; }
+main input,
+main select,
+main textarea { max-width: 100%; min-width: 0; }
+
+/* The glass sheet above matches any class that contains bg-white/ or
+   bg-black. A variant class such as [&_code]:bg-white/[0.06] or
+   hover:bg-white/5 matched it too, so whitepaper paragraphs and plain
+   links sat on grey boxes. Only an element with its own base bg class
+   keeps the sheet. */
+html.dark .instrument-page [class*=":bg-"]:not([class^="bg-"]):not([class*=" bg-"]):not(.glass-panel):not(:hover):not(:focus-visible) {
+  background-color: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.dark .instrument-page p.wp-copy {
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+/* t76u: reading columns stay clear. No faded black stripe behind the copy. */
+html.dark main > :is(.max-w-5xl, .max-w-6xl, .max-w-3xl, .max-w-4xl, .max-w-2xl, .max-w-xl):not(.build-page):not(.covenant-page):not(.covex-first-screen),
+html.dark main.learn-page :is(.max-w-5xl, .max-w-3xl, [class~="max-w-[88rem]"]) {
+  background-color: transparent;
+  background-image: none;
+}
+html.dark main.learn-page :is(h1, h2, h3, h4, p, li, .lede, .wp-copy, figcaption),
+html.dark main .relative.pb-24 :is(h1, h2, h3, h4, p, li, .lede) {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+/* A centered card (the Studio gate, the 404) is not a reading column. */
+html.dark main > .no-reading-column,
+html.dark main.learn-page .no-reading-column {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+/* Release J: closed disclosure bodies must not occupy layout. Author display
+   utilities such as flex, block or grid otherwise override the browser rule,
+   and the hidden content overlaps the following paragraph or chips. */
+details:not([open]) > :not(summary) {
+  display: none !important;
+}
+
+/* covex-fold-arrow-inset: the shared rule above zeros this section's padding.
+   The down cue also travels 6px, so the tip left the first screen. Keep the
+   whole arrow inside the view. Community sites stay under the section edge. */
+html.dark .instrument-page:not(.learn-page) section.covex-first-screen {
+  box-sizing: border-box;
+  padding-bottom: max(1.15rem, env(safe-area-inset-bottom, 0px)) !important;
+}
+
+/* covex-fold-arrow-lock: the section stays one screen tall, so a short phone
+   cannot push the down arrow past the fold or pull community sites up into it. */
+.covex-first-screen,
+.covex-first-screen-inner,
+.covex-first-screen-inner > .isolate {
+  min-height: 0;
+  overflow: hidden;
+}
+@media (max-height: 520px) {
+  .covex-first-screen .h-display {
+    font-size: clamp(1.35rem, 4.6vw, 1.8rem);
+    line-height: 0.95;
+    margin-bottom: 0.35rem;
+  }
+  .covex-first-screen .lede {
+    margin-bottom: 0.4rem;
+    font-size: 0.84rem;
+    line-height: 1.25;
+  }
+  .covex-first-screen-inner > .isolate {
+    justify-content: flex-end;
+    padding-top: 0.15rem;
+    padding-bottom: 0.15rem;
+  }
+  .covex-build-cta {
+    height: 2.45rem;
+    min-height: 2.45rem;
+  }
+  .covex-community-cta-copy {
+    font-size: 1rem;
+    line-height: 1.05;
+  }
+  .covex-community-cta-arrow {
+    width: 1rem;
+    height: 1.45rem;
+  }
+}
+
+@media (max-height: 380px) {
+  .covex-first-screen .lede {
+    display: none;
+  }
+  .covex-first-screen .h-display {
+    font-size: 1.2rem;
+    margin-bottom: 0.25rem;
+  }
+}
+
+@media (max-height: 380px) {
+  .covex-first-screen .lede {
+    display: none;
+  }
+  .covex-first-screen h1.covex-hook-title {
+    font-size: 1.35rem !important;
+    line-height: 0.95;
+    margin-bottom: 0.25rem;
+  }
+}

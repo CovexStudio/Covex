@@ -1,0 +1,23 @@
+pragma silverscript ^0.1.0;
+// Internal live test. One position in one of two pools. A resolver-signed settlement pays each winning position its proportional share.
+contract LivePosition(pubkey holder, pubkey resolver, int myPool, int myAmount, int total1, int total2, int count1, int count2, int outIdx, int feeBps, int deadline, int nonce) {
+    entry settle(sig r, int outcome) {
+        require(checkSig(r, resolver));
+        require(outcome == 1 || outcome == 2);
+        int winners = outcome == 1 ? count1 : count2;
+        require(tx.outputs.length == winners);
+        if (outcome == myPool) {
+            int winTotal = outcome == 1 ? total1 : total2;
+            int gross = myAmount * (total1 + total2) / winTotal;
+            int net = gross - gross * feeBps / 10000;
+            byte[36] spk = new ScriptPubKeyP2PK(holder);
+            require(tx.outputs[outIdx].scriptPubKey == byte[](spk));
+            require(tx.outputs[outIdx].value == net);
+        }
+    }
+    entry back(sig s) {
+        require(tx.daa >= deadline);
+        require(checkSig(s, holder));
+        require(nonce >= 0);
+    }
+}

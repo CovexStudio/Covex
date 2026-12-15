@@ -1,0 +1,258 @@
+/* Event site pass 1 (owner 14:26, pt124u). Shared chrome and tokens so every
+   event looks premium and distinct, but part of one system. Honours reduced motion.
+   Tokens live on .cs-site / .rf-site so other surfaces can share them. */
+.cs-site, .rf-site, .sg-page {
+  --ev-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ev-tab-h: 44px;
+  --ev-radius-sm: 10px;
+  --ev-radius-md: 16px;
+  --ev-shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.55);
+}
+
+/* Last title word follows the event accent, not the global Kaspa mint. */
+/* Beat html.dark :is(h1) .text-kaspa-green (index CSS, 0,2,2 !important). */
+html.dark .cs-site :is(h1, h2, h3) [data-mint-word],
+html.dark .cs-site :is(h1, h2, h3) .text-kaspa-green,
+html.dark .rf-site :is(h1, h2, h3) [data-mint-word],
+html.dark .rf-site :is(h1, h2, h3) .text-kaspa-green,
+html.dark .sg-page :is(h1, h2, h3) [data-mint-word],
+html.dark .sg-page :is(h1, h2, h3) .text-kaspa-green,
+.cs-site :is(h1, h2, h3) [data-mint-word],
+.cs-site :is(h1, h2, h3) .text-kaspa-green,
+.rf-site :is(h1, h2, h3) [data-mint-word],
+.rf-site :is(h1, h2, h3) .text-kaspa-green {
+  color: var(--cs-accent, var(--rf-accent, #49eacb)) !important;
+  -webkit-text-fill-color: var(--cs-accent, var(--rf-accent, #49eacb)) !important;
+}
+
+/* Gradient titles already paint the whole heading; keep the last word in that wash. */
+html.dark .cs-site[data-theme='pool_event'] :is(h1, h2, h3) [data-mint-word],
+html.dark .cs-site[data-theme='pool_event'] :is(h1, h2, h3) .text-kaspa-green,
+html.dark .cs-site[data-theme='guess_cent'] :is(h1, h2, h3) [data-mint-word],
+html.dark .cs-site[data-theme='guess_cent'] :is(h1, h2, h3) .text-kaspa-green,
+.cs-site[data-theme='pool_event'] :is(h1, h2, h3) [data-mint-word],
+.cs-site[data-theme='guess_cent'] :is(h1, h2, h3) [data-mint-word] {
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  background: inherit;
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+/* Sticky tabs pick up the site background instead of a hardcoded near-black. */
+.cs-site .cs-tabs {
+  background: color-mix(in srgb, var(--cs-bg, #05050A) 88%, transparent);
+  border-bottom-color: var(--cs-line, rgba(255, 255, 255, 0.08));
+}
+.cs-site .cs-tab {
+  min-height: var(--ev-tab-h);
+  border-radius: var(--ev-radius-sm);
+}
+.cs-site .cs-tab:hover {
+  color: var(--cs-text, #F3F5F8);
+}
+.cs-site .cs-tab:focus-visible {
+  outline: 2px solid var(--cs-accent);
+  outline-offset: 2px;
+}
+
+/* Panels: a little more depth, still on the theme surfaces. */
+.cs-site .cs-panel {
+  box-shadow: var(--ev-shadow);
+}
+.cs-site .cs-panel[data-testid="cs-fee-origin"],
+.cs-site .cg-creator-fee {
+  border-color: color-mix(in srgb, var(--cs-accent) 28%, var(--cs-line, transparent));
+}
+
+/* Addresses stay on one line via ChainId (middle shorten + Copy). Do not
+   set nowrap on the chip itself: that lets the full string set min-content
+   and clip the whole card. */
+.cs-site .cvx-id,
+.cs-site [data-chain-id],
+.rf-site .cvx-id,
+.rf-site [data-chain-id],
+.cs-site .cs-wallet {
+  min-width: 0;
+  max-width: min(100%, calc(100vw - 48px));
+}
+
+/* Keep the starting board, including a-h and 1-8, out of any hero clip. */
+.cs-hero-board,
+.cs-hero-board .sb-wrap,
+.cs-hero-board .sb-stage,
+.cs-hero-board .sb-rails {
+  overflow: visible;
+}
+.cs-hero-board {
+  padding-bottom: 0.35rem;
+}
+
+/* Checkers: do not tilt the grid over the file letters. Keep a-h clearly under the board. */
+.cs-site[data-theme='checkers'] .sb-grid {
+  transform: none;
+}
+.cs-site[data-theme='checkers'] .sb-rails-files,
+.cs-site[data-theme='checkers'] .sb-rails-ranks {
+  color: #F6E7C8;
+  font-size: clamp(13px, 3.3vw, 18px);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+  letter-spacing: 0.04em;
+}
+
+/* Chess live board: the same outside-the-board rails, high contrast. */
+.chg-page .chg-rails-ranks,
+.chg-page .chg-rails-files,
+.chg-hall .chg-rails-ranks,
+.chg-hall .chg-rails-files {
+  color: #F3E6C8;
+  font-weight: 700;
+  font-size: clamp(13px, 3.2vw, 18px);
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+  text-transform: lowercase;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cs-site .cs-tab {
+    transition: color 180ms var(--ev-ease), background-color 180ms var(--ev-ease), box-shadow 180ms var(--ev-ease);
+  }
+  .cs-site .cs-panel {
+    transition: transform 200ms var(--ev-ease), box-shadow 200ms var(--ev-ease), border-color 200ms var(--ev-ease);
+  }
+}
+
+/* Starting-board file letters sit under the grid and must stay in the hero. */
+.cs-hero-boarded .cs-hero-board {
+  align-self: start;
+  padding-bottom: 1.75rem;
+  box-sizing: border-box;
+}
+.cs-hero-boarded .sb-rails-files {
+  min-height: 1.35rem;
+}
+@media (min-width: 960px) {
+  .cs-hero-boarded .cs-hero-in { padding-bottom: 64px; }
+  .cs-hero-boarded .sb-stage { max-width: min(100%, 520px); }
+}
+
+/* Pass 2: starting board (a-h, 1-8) must sit in the first screen at 390 and 768.
+   How-to steps (StartFlow) now follow the board in the markup. */
+@media (max-width: 1023px) {
+  .cs-hero-boarded .cs-hero-in {
+    padding-top: 12px;
+    padding-bottom: 16px;
+    gap: 14px;
+  }
+  .cs-hero-boarded .cs-hero-cta { margin-top: 10px; }
+  .cs-hero-boarded .cs-hero-board {
+    padding-bottom: 0.4rem;
+  }
+  .cs-hero-boarded .sb-wrap {
+    width: 100%;
+    max-width: min(100%, 360px);
+    margin-inline: auto;
+  }
+  .cs-hero-boarded .sb-stage { max-width: min(100%, 320px); }
+  .cs-hero-boarded .sb-flow { margin-top: 4px; }
+}
+@media (max-width: 430px) {
+  .cs-hero-boarded .cs-hero-in { padding-top: 8px; gap: 10px; }
+  .cs-hero-boarded .cs-lede { font-size: 15px; line-height: 1.35; }
+  .cs-hero-boarded .sb-wrap { max-width: min(100%, 292px); }
+  .cs-hero-boarded .sb-stage { max-width: min(100%, 252px); }
+  .cs-hero-boarded .cs-hero-chips { gap: 6px; }
+}
+
+@media (min-width: 1024px) {
+  .cs-hero-boarded .sb-flow { grid-column: 1; }
+}
+
+/* Pass 2: per-kind depth (motion only when the visitor allows it). */
+.cs-site[data-theme='checkers'] .cs-hero-board .sb-stage {
+  border-radius: 10px;
+  box-shadow: 0 18px 40px -22px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(217, 165, 91, 0.28);
+}
+.cs-site[data-theme='connect4'] .sb-c4 {
+  box-shadow: inset 0 8px 18px rgba(0, 0, 0, 0.35), 0 16px 36px -20px rgba(0, 0, 0, 0.7);
+}
+.cs-site[data-theme='connect4'] .sb-c4-cell {
+  box-shadow: inset 0 6px 10px rgba(0, 0, 0, 0.55), inset 0 -1px 0 rgba(255, 210, 63, 0.12);
+}
+.cs-site[data-theme='tic_match'] .sb-tic {
+  box-shadow: 4px 5px 0 rgba(0, 0, 0, 0.45);
+}
+.cs-site[data-theme='dead_switch'] .cs-hero-bg {
+  background-image: radial-gradient(50% 40% at 50% 35%, rgba(255, 59, 48, 0.16), transparent 70%);
+}
+.cs-site[data-theme='price_event'] .cs-title {
+  text-shadow: 0 0 22px rgba(0, 227, 140, 0.28);
+}
+.cs-site[data-theme='guess_cent'] .cs-hero-bg {
+  box-shadow: inset 0 0 80px rgba(232, 195, 106, 0.08);
+}
+
+/* Chess hall and live clocks: brass face, no change to landscape grid or vendored clock files. */
+.chg-wrap .chg-clock,
+.chg-hall .chg-clock,
+.chg-page .chg-clock {
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(28, 22, 15, 0.96), rgba(12, 10, 7, 0.96));
+  border: 1px solid rgba(201, 164, 92, 0.34);
+  box-shadow: inset 0 1px 0 rgba(236, 213, 154, 0.12), 0 12px 28px -18px rgba(0, 0, 0, 0.8);
+}
+.chg-wrap .chg-clock-time,
+.chg-page .chg-clock-time {
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: 0.03em;
+}
+.chg-wrap .chg-clock.is-running,
+.chg-page .chg-clock.is-running {
+  border-color: rgba(236, 213, 154, 0.7);
+  box-shadow: inset 0 0 0 1px rgba(236, 213, 154, 0.2), 0 0 0 3px rgba(201, 164, 92, 0.12), 0 12px 32px -14px rgba(201, 164, 92, 0.4);
+}
+.chg-open-with-board .sb-rails-files,
+.chg-open-with-board .sb-rails-ranks,
+.chg-hall .sb-rails-files,
+.chg-hall .sb-rails-ranks {
+  color: #F3E6C8;
+  font-weight: 700;
+  font-size: clamp(13px, 3.2vw, 18px);
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+.chg-open-with-board .sb-rails,
+.chg-hall .sb-rails {
+  overflow: visible;
+}
+
+/* Pass 2b: chess hall starting board (a-h, 1-8) in the first screen on phones and tablets.
+   Desktop two-column card layout is unchanged. */
+@media (max-width: 1023px) {
+  .sg-page.chg-hall .sg-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .sg-page.chg-hall .sg-detail-art { display: contents; }
+  .sg-page.chg-hall .sg-page-head { order: 1; }
+  .sg-page.chg-hall .sg-detail-form { order: 2; }
+  .sg-page.chg-hall .cg-fee-line,
+  .sg-page.chg-hall .cg-rules,
+  .sg-page.chg-hall .sg-terminal { order: 3; }
+  .sg-page.chg-hall .sg-detail-form > .cg-fine { display: none; }
+  .sg-page.chg-hall .sg-h2 { margin: 0 0 8px; }
+  .chg-hall .chg-start-stage .sb-wrap,
+  .chg-open-with-board .sb-wrap {
+    max-width: min(100%, 300px);
+    margin-inline: auto;
+  }
+  .chg-hall .chg-start-stage .sb-stage,
+  .chg-open-with-board .sb-stage { max-width: min(100%, 260px); }
+}
+@media (max-width: 430px) {
+  .chg-hall .chg-start-stage .sb-wrap,
+  .chg-open-with-board .sb-wrap { max-width: min(100%, 292px); }
+  .chg-hall .chg-start-stage .sb-stage,
+  .chg-open-with-board .sb-stage { max-width: min(100%, 252px); }
+}

@@ -1,0 +1,13 @@
+pragma silverscript ^0.1.0;
+
+// Absolute locks: a DAA score and a wall clock time.
+contract AbsoluteLocks(pubkey owner, int unlockDaa) {
+    entry afterScore(sig s) {
+        require(tx.daa >= unlockDaa);
+        require(checkSig(s, owner));
+    }
+    entry afterDate(sig s) {
+        require(tx.time >= date("2030-01-01T00:00:00"));
+        require(checkSig(s, owner));
+    }
+}

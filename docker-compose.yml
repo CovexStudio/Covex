@@ -1,0 +1,79 @@
+# Covex Docker Compose
+# Toccata Testnet-12 (TN12) deployment with Rust backend + React frontend + Postgres
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    # Publish to host loopback only; the backend is reached via the local
+    # nginx reverse proxy, never directly from the public interface.
+    ports:
+      - "127.0.0.1:3006:3006"
+    environment:
+      - KASPA_NETWORK=${KASPA_NETWORK:-testnet-12}
+      - KASPA_WRPC_URL=${KASPA_WRPC_URL:-ws://host.docker.internal:17217}
+      # Bind 0.0.0.0 INSIDE the container so the published loopback mapping works.
+      - BIND_ADDR=0.0.0.0:3006
+      # REQUIRED: the backend refuses to boot without DATABASE_URL (no fallback).
+      - DATABASE_URL=${DATABASE_URL:-postgresql://covex:covex@postgres:5432/covex_app}
+      - COVENANT_TREASURY_ADDRESS=${COVENANT_TREASURY_ADDRESS:-kaspatest:qzr8q7tq8w3n2x3a4y5z6w7x8c9d0eqqqqqqqqqqqqqqqqqqqqqqqqqq}
+      - RUST_LOG=${RUST_LOG:-covex_backend=debug,kaspa_wrpc=info}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - covex_net
+
+  postgres:
+    image: postgres:18
+    environment:
+      # Compose-local dev credentials only; the production box uses its own
+      # provisioned Postgres with systemd-creds passwords, never these.
+      - POSTGRES_USER=covex
+      - POSTGRES_PASSWORD=covex
+      - POSTGRES_DB=covex_app
+    volumes:
+      - covex_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U covex -d covex_app"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+    networks:
+      - covex_net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.frontend
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+    networks:
+      - covex_net
+
+  # Optional: nginx reverse proxy for production
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - backend
+      - frontend
+    networks:
+      - covex_net
+    profiles:
+      - production
+
+volumes:
+  covex_pgdata:
+
+networks:
+  covex_net:

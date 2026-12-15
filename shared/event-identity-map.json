@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "reviewed_by": "owner-incident-review-20260921",
+  "notes": "Explicit reviewed mapping of live incident events. Do not add rows by display-name matching. Re-run scripts/migrate-event-identities.sh after editing.",
+  "entries": [
+    {
+      "event_id": "389ef399-6078-4b58-8bb3-d1640bb905d9",
+      "market_id": "389ef399-6078-4b58-8bb3-d1640bb905d9",
+      "source": "structured_market",
+      "display_name": "ETH 2480",
+      "covenant_tx_ids": [],
+      "deadline_kind": "missing",
+      "publication_section": "history",
+      "notes": "Settled structured pilot with settle_tx_id. Missing stored resolution_deadline_daa."
+    },
+    {
+      "event_id": "f5376557-3161-4a44-8b67-b21d28738682",
+      "market_id": "f5376557-3161-4a44-8b67-b21d28738682",
+      "source": "structured_market",
+      "display_name": "BTC 77000",
+      "covenant_tx_ids": [],
+      "deadline_kind": "missing",
+      "publication_section": "history",
+      "notes": "Settled structured pilot with settle_tx_id."
+    },
+    {
+      "event_id": "6b059aa7-5d3c-4421-ba55-04735a15095a",
+      "market_id": "6b059aa7-5d3c-4421-ba55-04735a15095a",
+      "source": "structured_market",
+      "display_name": "KAS 0.034",
+      "covenant_tx_ids": [],
+      "deadline_kind": "missing",
+      "publication_section": "history",
+      "notes": "Settled structured pilot with settle_tx_id."
+    },
+    {
+      "event_id": "00e8e7e6-3053-4fbf-bbee-e8c93f0586d2",
+      "market_id": "00e8e7e6-3053-4fbf-bbee-e8c93f0586d2",
+      "source": "structured_market",
+      "display_name": "KAS 0.2074 settled",
+      "covenant_tx_ids": [],
+      "deadline_kind": "missing",
+      "publication_section": "history",
+      "notes": "Settled structured market with settle_tx_id and no Studio document."
+    },
+    {
+      "event_id": "ca156dee-7be2-4804-90f7-0a12a15b028b",
+      "market_id": "ca156dee-7be2-4804-90f7-0a12a15b028b",
+      "source": "structured_market",
+      "display_name": "Bitcoin 80k",
+      "covenant_tx_ids": [
+        "a6db3549540085d8252efbe3ab81027165f747e212c3a2ba3bc608928b45e258"
+      ],
+      "deadline_kind": "future_daa_at_booking",
+      "publication_section": "quarantined",
+      "notes": "Premature signed result before deadline. Dummy-deadline resolved shell  a6db3549 maps here."
+    },
+    {
+      "event_id": "60ff025d-7039-48d1-b2b4-1cf55b92c6ac",
+      "market_id": "60ff025d-7039-48d1-b2b4-1cf55b92c6ac",
+      "source": "structured_market",
+      "display_name": "Kaspa 4 cents",
+      "covenant_tx_ids": [
+        "22be1afd385a89a4b2a3fb3fce27e7f2b1e96c9bb8163446b3cf3b8928b7c7e0"
+      ],
+      "deadline_kind": "future_daa_at_booking",
+      "publication_section": "quarantined",
+      "notes": "Premature signed result before deadline. Dummy-deadline resolved shell 22be1afd maps here."
+    },
+    {
+      "event_id": "09bc6331-634a-4ebb-886c-810da8482735",
+      "market_id": null,
+      "source": "reviewed_legacy",
+      "display_name": "Ether 2500",
+      "covenant_tx_ids": [
+        "09bc6331634aeebbd86c810da8482735c87adfdeb992eeaec84fb250bc7e6c9f"
+      ],
+      "deadline_kind": "catalog_sentinel",
+      "publication_section": "recovery_or_settlement",
+      "notes": "Dummy catalog deadline, already attested, about 1 KAS still locked. Never ACTIVE."
+    },
+    {
+      "event_id": "b296139e-539a-4987-a613-1ca983470af4",
+      "market_id": null,
+      "source": "reviewed_legacy",
+      "display_name": "Kaspa ATH 2026",
+      "covenant_tx_ids": [
+        "b296139e539a298736131ca983470af44fdaca5c2af4a43e71eb203d67058237",
+        "026c8d708704f40ff5b02bb155d32d30433e07c49842c87ead26189628670679"
+      ],
+      "deadline_kind": "wall_clock_only",
+      "publication_section": "awaiting_resolution",
+      "notes": "Legacy hashlock publication with a 2027-01-01 UTC wall-clock deadline and no structured market_id. Not funding-enabled. Direct audit URLs remain available."
+    },
+    {
+      "event_id": "1c4e1c3f-7a5c-473d-98e6-b13fb7616f17",
+      "market_id": null,
+      "source": "reviewed_legacy",
+      "display_name": "Bitcoin 78k at FOMC",
+      "covenant_tx_ids": [
+        "1c4e1c3f7a5c673d98e6b13fb7616f17da2cb08b44458c2f75e340041e54b929",
+        "3b15a234c51a831bb7180167fabb253d55c5f9afff8d1c2406598f2ae23ef60b"
+      ],
+      "deadline_kind": "past_daa",
+      "publication_section": "history",
+      "notes": "Settled FOMC observation. Addresses hold 0 KAS. History only."
+    },
+    {
+      "event_id": "75cd7255-4f9f-4555-a0fe-7a547d6cd8fe",
+      "market_id": null,
+      "source": "reviewed_legacy",
+      "display_name": "Bitcoin 78000 after FOMC",
+      "covenant_tx_ids": [
+        "75cd72554f9fe55560fe7a547d6cd8fef23ce3a03540e5f3d723fee069cf411c"
+      ],
+      "deadline_kind": "past_daa",
+      "publication_section": "history",
+      "notes": "Settled binary_oracle_select listing, empty address."
+    }
+  ]
+}

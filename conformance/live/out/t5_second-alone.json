@@ -1,0 +1,36 @@
+{
+ "rest": {
+  "version": 0,
+  "inputs": [
+   {
+    "previousOutpoint": {
+     "transactionId": "a01dd6f503884f955ba60a3464d60868341964c6a70c14d12680cc627a15351b",
+     "index": 0
+    },
+    "signatureScript": "04c722438d4ca47604c722438d87637500bf250000aa20b8577d29d4958d3b7c930823bb7ba126a2f4afa35cae3b75c7795c03185a0f188787690300002020f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caeb7e01ac7e00c378876903ce310c00a2697551677604926fea0e876375768201419d757620f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caebac697551676a6868",
+    "sequence": 0,
+    "sigOpCount": 1
+   }
+  ],
+  "outputs": [
+   {
+    "amount": 49600000,
+    "scriptPublicKey": {
+     "version": 0,
+     "scriptPublicKey": "20f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caebac"
+    }
+   }
+  ],
+  "lockTime": 0,
+  "subnetworkId": "0000000000000000000000000000000000000000",
+  "payload": ""
+ },
+ "resp": {
+  "status": 400,
+  "body": {
+   "error": "Rejected transaction: RPC Server (remote error) -> Rejected transaction 969300c331ad30b773169d3428299ee1c4c2f512fde47dda3066d0fe3fff99bd: failed to verify the signature script: script ran, but verification failed",
+   "success": false,
+   "tx_id": null
+  }
+ }
+}

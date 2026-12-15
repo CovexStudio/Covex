@@ -1,0 +1,22 @@
+pragma silverscript ^0.1.0;
+
+// State carried to the next output: a step counter and a holder key.
+contract Stepper(int initStep, pubkey initHolder) {
+    int step = initStep;
+    pubkey holder = initHolder;
+
+    entry advance(sig s) {
+        require(checkSig(s, holder));
+        require(tx.outputs[0].value == tx.inputs[this.activeInputIndex].value);
+        validateOutputState(0, State { step: step + 1, holder: holder });
+    }
+    entry handOver(sig s, pubkey nextHolder) {
+        require(checkSig(s, holder));
+        require(tx.outputs[0].value == tx.inputs[this.activeInputIndex].value);
+        validateOutputState(0, State { step: step, holder: nextHolder });
+    }
+    entry finish(sig s) {
+        require(step >= 10);
+        require(checkSig(s, holder));
+    }
+}

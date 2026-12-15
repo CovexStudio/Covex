@@ -1,0 +1,6 @@
+pragma silverscript ^0.1.0;
+contract F09(int initCount, byte[2] initTag) {
+    int count = initCount;
+    byte[2] tag = initTag;
+    entry step() { validateOutputState(0, State { count: count + 1, tag: tag }); }
+}

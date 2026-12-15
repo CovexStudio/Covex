@@ -1,0 +1,50 @@
+{
+  "program": "c12_refund_after_timeout.sil",
+  "contract": "TwoPartyEscrow",
+  "features": [
+    "two-party normal path",
+    "recover after timeout",
+    "bound recovery outputs"
+  ],
+  "compile": true,
+  "ctor": [
+    {
+      "kind": "bytes",
+      "hex": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "kind": "bytes",
+      "hex": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    {
+      "kind": "int",
+      "value": 50000000
+    },
+    {
+      "kind": "int",
+      "value": 50000000
+    },
+    {
+      "kind": "int",
+      "value": 86400
+    }
+  ],
+  "entries": {
+    "complete": [
+      {
+        "name": "a",
+        "type": "sig"
+      },
+      {
+        "name": "b",
+        "type": "sig"
+      }
+    ],
+    "recover": [
+      {
+        "name": "s",
+        "type": "sig"
+      }
+    ]
+  }
+}

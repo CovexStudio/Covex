@@ -1,0 +1,15 @@
+pragma silverscript ^0.1.0;
+
+// An outside attestor signs a message; the coin pays the key the message names.
+contract Attested(pubkey attestor, pubkey firstKey, pubkey secondKey) {
+    entry payFirst(sig s, datasig attestation, byte[] message) {
+        require(message == byte[](firstKey));
+        require(checkMsgSig(attestation, sha256(message), attestor));
+        require(checkSig(s, firstKey));
+    }
+    entry paySecond(sig s, datasig attestation, byte[] message) {
+        require(message == byte[](secondKey));
+        require(checkMsgSig(attestation, sha256(message), attestor));
+        require(checkSig(s, secondKey));
+    }
+}

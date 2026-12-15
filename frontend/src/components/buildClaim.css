@@ -1,0 +1,26 @@
+/* buildClaim.css (grokbot2 CC-CLAIM, owner t238u). Build's small claim section: one quiet line
+   that opens in place. Dark, no filled boxes, hairlines only. */
+.bclaim { position: relative; z-index: 10; min-width: 0; }
+/* The slot Build leaves (.build-claim-slot) draws the hairline and sets the type size. */
+.bclaim-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 44px; }
+.bclaim-q { margin: 0; color: #c9d1dc; font-size: 14px; line-height: 1.45; }
+.bclaim-link { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 2px; border: 0; background: none; color: #49eacb; font-size: 14px; font-weight: 650; cursor: pointer; border-radius: 8px; }
+.bclaim-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.bclaim-link:focus-visible { outline: 2px solid rgba(73, 234, 203, 0.6); outline-offset: 2px; }
+.bclaim-chev { transition: transform 160ms ease; }
+.bclaim-chev.is-open { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .bclaim-chev { transition: none; } }
+.bclaim-body { display: grid; gap: 12px; padding: 6px 0 12px; min-width: 0; }
+.bclaim-note { margin: 0; max-width: 68ch; color: #9aa4b2; font-size: 13px; line-height: 1.55; }
+.bclaim-warn { margin: 0; color: #ffb3c0; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.bclaim-done { display: grid; gap: 12px; padding: 4px 0 12px; min-width: 0; }
+.bclaim-line { margin: 0; max-width: 70ch; color: #f3f5f8; font-size: 14px; line-height: 1.55; }
+.bclaim-ids { display: grid; gap: 6px; min-width: 0; }
+@media (min-width: 768px) { .bclaim-ids { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } }
+/* No button of its own: Build's Continue to deploy (panel, or the sticky bar on a phone) is the one way on. */
+/* The claim form inside Build: no page background, no page width, compact. */
+.bclaim .cl-page { min-height: 0; background: none; padding: 0; overflow: visible; }
+.bclaim .cl-main { padding-bottom: 0; gap: 14px; }
+.bclaim .cl-find { max-width: 44rem; }
+.bclaim .cl-grid { gap: 14px; }
+.bclaim .cs-panel { padding: 16px; border-radius: 16px; }

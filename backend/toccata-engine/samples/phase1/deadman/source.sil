@@ -1,0 +1,11 @@
+pragma silverscript ^0.1.0;
+
+contract Quiet(pubkey owner, pubkey heir) {
+    entry claim(sig s) {
+        require(checkSig(s, owner));
+    }
+    entry inherit(sig s) {
+        require(tx.daa >= 3000000);
+        require(checkSig(s, heir));
+    }
+}

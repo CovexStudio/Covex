@@ -1,0 +1,38 @@
+{
+  "contract_name": "NeutralFixture",
+  "compiler_version": "0.1.0",
+  "actions": [
+    {
+      "name": "settle",
+      "args": [
+        {
+          "name": "amount",
+          "type_name": "int",
+          "field": "number"
+        }
+      ],
+      "composable": true
+    },
+    {
+      "name": "refund",
+      "args": [
+        {
+          "name": "amount",
+          "type_name": "int",
+          "field": "number"
+        },
+        {
+          "name": "delay",
+          "type_name": "int",
+          "field": "number"
+        }
+      ],
+      "composable": true
+    }
+  ],
+  "state_layout": {
+    "len": 0,
+    "start": 1
+  },
+  "unknown_types": []
+}

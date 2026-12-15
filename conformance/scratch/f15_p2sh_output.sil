@@ -1,0 +1,7 @@
+pragma silverscript ^0.1.0;
+contract F15(byte[32] nextHash) {
+    entry move() {
+        byte[37] spk = new ScriptPubKeyP2SH(nextHash);
+        require(tx.outputs[0].scriptPubKey == byte[](spk));
+    }
+}

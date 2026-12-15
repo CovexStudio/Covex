@@ -1,0 +1,61 @@
+{
+ "status": 200,
+ "body": {
+  "abi_sha256": null,
+  "author_refused": null,
+  "compiled_entries": null,
+  "deploy_plan": {
+   "fee_sompi": 2757250,
+   "gas": 0,
+   "inputs": [
+    {
+     "amount_sompi": 4265913750,
+     "index": 1,
+     "prev_script_public_key_hex": "000020f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caebac",
+     "sig_op_count": 1,
+     "transaction_id": "968f49ad17374377a4469f11b5886f048e624a02cccd9c38df57bf23e5722baf"
+    }
+   ],
+   "lock_time": 0,
+   "outputs": [
+    {
+     "script_public_key_hex": "0000aa208a58ff9c03b133f73b05cb15cb337d1f0d99bd639fdc2d6f1e22eb98423c671a87",
+     "script_public_key_version": 0,
+     "value_sompi": 100000000
+    },
+    {
+     "script_public_key_hex": "000020f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caebac",
+     "script_public_key_version": 0,
+     "value_sompi": 4163156500
+    }
+   ],
+   "p2sh_address": "kaspa:pz993luuqwcn8aemqh93tjen050smxdavw0actt0rc3whxzz83n350crsvt2w",
+   "payload_hex": "aa208a58ff9c03b133f73b05cb15cb337d1f0d99bd639fdc2d6f1e22eb98423c671a7604c9641795876375768201419d75762099eb928ed75a2d43c1987e74c4d4ea21f533279e754b42a51a4d64ba8b179c99ac69b3529c69b9be0400e1f5059c6900c3250000aa204573cf78a41dfb7ebac4c3bf17eb037cb09a8dcf16a96f5e9a0fe4756ab85df687876900c20400e1f5050400e1f505939c69032d8d0700a2697551677604a0893109876375768201419d757620f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caebac697551676a6868",
+   "redeem_hex": "7604c9641795876375768201419d75762099eb928ed75a2d43c1987e74c4d4ea21f533279e754b42a51a4d64ba8b179c99ac69b3529c69b9be0400e1f5059c6900c3250000aa204573cf78a41dfb7ebac4c3bf17eb037cb09a8dcf16a96f5e9a0fe4756ab85df687876900c20400e1f5050400e1f505939c69032d8d0700a2697551677604a0893109876375768201419d757620f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caebac697551676a6868",
+   "stake_sompi": 100000000,
+   "subnetwork_id": "0000000000000000000000000000000000000000",
+   "version": 0
+  },
+  "inputs": [
+   {
+    "amount_sompi": 4265913750,
+    "index": 0,
+    "outpoint_index": 1,
+    "outpoint_tx": "968f49ad17374377a4469f11b5886f048e624a02cccd9c38df57bf23e5722baf",
+    "sighash": "87290b6a8111790d7c02d7ba67061a10457217b1f305966dab4628c6d6df1759"
+   }
+  ],
+  "locked_kas": 1,
+  "note": "Sign EACH input's sighash in `inputs` (BIP340 Schnorr) with your wallet key, then POST {session_id, signatures:[{index, signature_hex}]} to /covenant/p2sh/submit-deploy. A single-input deploy may still POST {session_id, signature_hex}. Wallet extensions rebuild the funding tx from `deploy_plan` and sign it. Your key never leaves your device.",
+  "p2sh_address": "kaspa:pz993luuqwcn8aemqh93tjen050smxdavw0actt0rc3whxzz83n350crsvt2w",
+  "redeem_kind": "silverscript",
+  "redeem_script_hex": "7604c9641795876375768201419d75762099eb928ed75a2d43c1987e74c4d4ea21f533279e754b42a51a4d64ba8b179c99ac69b3529c69b9be0400e1f5059c6900c3250000aa204573cf78a41dfb7ebac4c3bf17eb037cb09a8dcf16a96f5e9a0fe4756ab85df687876900c20400e1f5050400e1f505939c69032d8d0700a2697551677604a0893109876375768201419d757620f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caebac697551676a6868",
+  "session_id": "216c57c8-1dc2-4a4c-9f2f-b14ef297fce8",
+  "sighash": "87290b6a8111790d7c02d7ba67061a10457217b1f305966dab4628c6d6df1759",
+  "sign_scheme": "bip340-schnorr-secp256k1",
+  "signer_xonly": "f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caeb",
+  "source_sha256": null,
+  "stake_sompi": 100000000,
+  "success": true
+ }
+}

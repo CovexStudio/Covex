@@ -1,0 +1,75 @@
+# Build artifacts
+backend/target/
+frontend/dist/
+frontend/node_modules/
+
+# Cold-recovery tool: the wasm-inlined artifact (~15-20 MB) is generated at build time
+# (prebuild -> tools/cold-recovery/build-cold-tool.mjs) and served from public/. Never commit it;
+# rebuild and verify its SHA-256 instead. The index.html landing page IS committed.
+frontend/public/tools/cold-recovery/covex-cold-recovery.html
+# Legacy in-folder output location (older build script revisions wrote here).
+frontend/tools/cold-recovery/covex-cold-recovery.html
+
+# Environment files (never commit real secrets)
+.env
+.env.*
+!.env.example
+
+# Database
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Logs (never commit)
+*.log
+backend/backend.log
+logs/
+
+# Secrets and keys (CRITICAL - never commit these).
+# Patterns are deliberately precise: a former `**/*key*` glob silently excluded
+# legitimate source files (e.g. vendor/.../script_public_key.rs) from the tree.
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+id_ecdsa*
+.gh_token
+*.token
+*.seed
+*.mnemonic
+*.secret
+seed-phrase*
+mnemonic.txt
+*mnemonic*.txt
+wallet*.txt
+secrets.*
+
+# The ~60 zero-knowledge artifact rules that used to sit here (ptau, zkey, wasm, witness and
+# per-circuit vkey exceptions under zk/ and frontend/public/zk/) went on 2026-09-07. Neither
+# directory has existed since the tooling was removed on 2026-08-12, so every one of those rules
+# was ignoring a path that cannot occur, and a reader could not tell them from live rules.
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Additional security / hygiene
+*.env.production
+*.env.local
+*.bak
+debug/
+tmp*
+
+# Scratch/debug harnesses (never commit; some historically held test mnemonics)
+frontend/_*.mjs
+frontend/_*.txt
+frontend/test-derive*.mjs
+frontend/test-derivation*.cjs
+.claude/worktrees/

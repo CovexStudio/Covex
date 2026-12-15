@@ -1,0 +1,11 @@
+import { chromium } from 'playwright';
+const url = process.argv[2];
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+await p.goto(url, { waitUntil: 'load', timeout: 45000 }); await p.waitForTimeout(3000);
+await p.getByRole('button', { name: 'Dismiss' }).click().catch(() => {});
+const t = await p.evaluate(() => document.body.innerText); console.log(t.slice(0, 4000));
+const inputs = await p.evaluate(() => [...document.querySelectorAll('input,textarea,select')].map((e) => `${e.tagName} ${e.type} label=${e.getAttribute('aria-label')} name=${e.name} ph=${e.placeholder}`).join('\n'));
+console.log('INPUTS\n' + inputs);
+await p.screenshot({ path: 'shots/build_share.png', fullPage: true });
+await b.close();

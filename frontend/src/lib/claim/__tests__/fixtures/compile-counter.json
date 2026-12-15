@@ -1,0 +1,118 @@
+{
+ "success": true,
+ "script_hex": "6b0800000000000000002011111111111111111111111111111111111111111111111111111111111111116c760400307a7087637553798201419d75527982599f6975537978ac69527951a253795aa19a69b9009c69b9cf76d0519c69b9cb519c69b900cc009c6900c200be0340420f94a269527954799352790108527958cd7e012052797e7eb976c902e60094765193bc7c7eb976c97602bb80937cbc7eaa02000001aa7e01207e7c7e01877e00c38875757575757575516776045342244487637552798201419d75527978ac6903404b4c7600050088526a74a569b075757551676a6868",
+ "p2sh_script_hex": "aa20cb664e0d06573ee98f3ff9aed635d87c8106f39e8353df5805c2e1f8213d054287",
+ "contract_name": "Counter",
+ "bytecode_len": 230,
+ "language": "silverscript",
+ "entries": [
+  {
+   "args": [
+    {
+     "name": "s",
+     "type": "sig"
+    },
+    {
+     "name": "step",
+     "type": "int"
+    }
+   ],
+   "dispatch_tag": "00307a70",
+   "name": "bump"
+  },
+  {
+   "args": [
+    {
+     "name": "s",
+     "type": "sig"
+    }
+   ],
+   "dispatch_tag": "53422444",
+   "name": "close"
+  }
+ ],
+ "abi": {
+  "contracts": {
+   "Counter": {
+    "compiled": {
+     "state_span": {
+      "len": 42,
+      "offset": 1
+     }
+    },
+    "entries": {
+     "bump": {
+      "dispatch_tag": "00307a70",
+      "params": [
+       {
+        "name": "s",
+        "type": {
+         "kind": "sig"
+        }
+       },
+       {
+        "name": "step",
+        "type": {
+         "kind": "int"
+        }
+       }
+      ]
+     },
+     "close": {
+      "dispatch_tag": "53422444",
+      "params": [
+       {
+        "name": "s",
+        "type": {
+         "kind": "sig"
+        }
+       }
+      ]
+     }
+    },
+    "runtime_state": {
+     "fields": [
+      {
+       "name": "count",
+       "type": {
+        "kind": "int"
+       }
+      },
+      {
+       "name": "owner",
+       "type": {
+        "kind": "fixed_bytes",
+        "len": 32
+       }
+      }
+     ],
+     "source": "State"
+    }
+   }
+  }
+ },
+ "contract": {
+  "name": "Counter",
+  "state_layout": {
+   "fields": [
+    {
+     "name": "count",
+     "type": {
+      "kind": "int"
+     }
+    },
+    {
+     "name": "owner",
+     "type": {
+      "kind": "fixed_bytes",
+      "len": 32
+     }
+    }
+   ],
+   "state_span": {
+    "len": 42,
+    "offset": 1
+   }
+  }
+ }
+}

@@ -1,0 +1,15 @@
+[Unit]
+Description=Look for the Covex Telegram alert chat every 10 minutes
+
+[Timer]
+# Ten minutes is the promise in ALERTING.md: send /start to the bot, and within ten minutes the box
+# answers. Once the chat is sealed each run exits at once after one decrypt.
+OnCalendar=*:0/10
+# A box that has just come back up should not skip the run it missed.
+Persistent=true
+# Off the exact tick so this never queues behind the watchdog, the autodeploy or the self-check.
+RandomizedDelaySec=60
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

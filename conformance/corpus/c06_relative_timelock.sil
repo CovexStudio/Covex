@@ -1,0 +1,13 @@
+pragma silverscript ^0.1.0;
+
+// Relative lock: the coin must age before it moves.
+contract Aging(pubkey owner, int minAge) {
+    entry afterAge(sig s) {
+        require(this.ageDaa >= minAge);
+        require(checkSig(s, owner));
+    }
+    entry fixedAge(sig s) {
+        require(this.ageDaa >= 600);
+        require(checkSig(s, owner));
+    }
+}

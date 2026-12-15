@@ -1,0 +1,20 @@
+[Unit]
+Description=Check every 5 minutes whether production is behind main
+
+[Timer]
+# Offset off the top of the hour for the same reason the self-check is: the backup timers fire at
+# :00-:05, and although the script refuses to deploy while a backup unit is active, not colliding
+# is cheaper than handling the collision. Five minutes is the whole point of the feature: a merge
+# reaches production in single-digit minutes rather than whenever somebody remembers.
+OnCalendar=*:03/5
+
+# Persistent so a tick missed across a reboot runs on the next boot. A box that just came back is
+# exactly when it is most likely to be behind.
+Persistent=true
+
+# Spread the outbound API call off the exact minute mark.
+RandomizedDelaySec=60
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

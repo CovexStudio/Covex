@@ -1,0 +1,29 @@
+/* restoreChrome.css (covexx, owner t42u t48u t54u, 2026-12-05). grokbot3's site wide theme
+   (styles/covexTheme.css, RELEASE-2, 20261204T235506Z) is retired and no longer imported: it turned
+   many buttons into solid bright Kaspa green blocks and changed cards, chips, inputs and Explore
+   cards on every page. Do not reapply it without the owner's OK. Only the small rules below
+   survive, because they fix real problems. */
+
+/* Build: the claim row (CC-CLAIM) sits straight on the DAG, no panel, fill, blur or border. */
+.build-claim-slot:empty { display: none; }
+.build-claim-slot { max-width: 56rem; margin: 8px 0 12px; font-size: 13px; color: #b9c0ca; }
+html .build-claim-slot section.bclaim,
+html.dark .instrument-page .build-page .build-claim-slot section.bclaim {
+  background: none !important; background-color: transparent !important; background-image: none !important;
+  backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  border: 0 !important; box-shadow: none !important; border-radius: 0 !important;
+  padding: 0 !important; margin-top: 0 !important;
+}
+
+/* Explore search: the focused field showed a sharp bright green rectangle (the global input
+   focus outline) inside the rounded bar. The bar already lights its border while focused. */
+html[data-cx-chrome="1"] .explorer-search-shell :is(input, button):focus,
+html[data-cx-chrome="1"] .explorer-search-shell :is(input, button):focus-visible { outline: none !important; box-shadow: none !important; }
+
+/* Build hero (owner t60u): the same top offset as the other page heroes. Pricing starts its
+   hero 4rem below the page top (pt-16); the Build page sat at 0.25 to 1.25rem. The rule is
+   specific enough to win over the older media-query padding on .build-page. */
+html body .build-page.build-page.build-page.build-page { padding-top: 4rem; }
+
+/* r2: new file name for the stylesheet after an edge cache problem (owner t60u release). */
+html body .build-page.build-page.build-page.build-page .build-kicker { margin-top: 0; }

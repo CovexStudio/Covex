@@ -1,0 +1,7 @@
+# Test secrets are repeated bytes, not a wallet.
+case owner accept 0 0 1
+sig 0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b
+push bf4a1660
+case wrong-key reject 0 0 1
+sig 6363636363636363636363636363636363636363636363636363636363636363
+push bf4a1660

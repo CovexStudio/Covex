@@ -1,0 +1,26 @@
+/* ResultSettings (owner t296u). Same type and fields as the other rule settings in Build. */
+.rs { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; min-width: 0; }
+.rs-field { display: flex; flex-direction: column; min-width: 0; }
+.rs-label { display: block; margin-bottom: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.14em; color: #49eacb; overflow-wrap: anywhere; }
+.rs-input { height: 48px; width: 100%; min-width: 0; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(0, 0, 0, 0.5); padding: 0 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; color: #fff; outline: none; }
+.rs-input:focus-visible { box-shadow: 0 0 0 2px rgba(73, 234, 203, 0.5); }
+select.rs-input { font-family: inherit; }
+.rs-help { margin-top: 6px; font-size: 12px; line-height: 1.5; color: #f7f8fa; overflow-wrap: anywhere; }
+.rs-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+@media (min-width: 640px) { .rs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.rs-choice { display: flex; flex-wrap: wrap; gap: 8px; }
+.rs-chip { white-space: normal; text-align: left; max-width: 100%; }
+.rs-note { font-size: 13px; line-height: 1.6; color: #f7f8fa; overflow-wrap: anywhere; }
+.rs-error { font-size: 13px; line-height: 1.6; color: #fde68a; }
+.rs-summary { border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 14px 16px; background: rgba(0, 0, 0, 0.25); min-width: 0; }
+.rs-summary-title { font-size: 14px; font-weight: 700; color: #fff; margin-bottom: 8px; }
+.rs-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 8px 0; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.rs-row:first-child { border-top: 0; }
+@media (min-width: 640px) { .rs-row { grid-template-columns: 150px minmax(0, 1fr); gap: 12px; } }
+.rs-row dt { font-size: 12px; font-weight: 700; color: #49eacb; }
+.rs-row dd { font-size: 13px; line-height: 1.6; color: #f7f8fa; overflow-wrap: anywhere; margin: 0; }
+html.light .rs-label, .light .rs-label, .light .rs-row dt { color: #065f46; }
+.light .rs-input { background: #fff; border-color: #cbd5e1; color: #0f172a; }
+.light .rs-help, .light .rs-note, .light .rs-row dd { color: #334155; }
+.light .rs-summary { background: #f8fafc; border-color: #e2e8f0; }
+.light .rs-summary-title { color: #0f172a; }

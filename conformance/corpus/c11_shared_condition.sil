@@ -1,0 +1,22 @@
+pragma silverscript ^0.1.0;
+
+// Two covenants spent together: this coin moves only when a partner covenant
+// coin is in the same spend, and every coin of this covenant moves together.
+contract JointMember(byte[32] partnerScriptHash, pubkey owner) {
+    entry together(sig s) {
+        require(checkSig(s, owner));
+        byte[37] partner = new ScriptPubKeyP2SH(partnerScriptHash);
+        bool found = false;
+        for (i, 0, tx.inputs.length, 8) {
+            if (tx.inputs[i].scriptPubKey == byte[](partner)) {
+                found = true;
+            }
+        }
+        require(found);
+    }
+    entry sameFamily(sig s) {
+        require(checkSig(s, owner));
+        byte[32] covid = OpInputCovenantId(this.activeInputIndex);
+        require(OpCovInputCount(covid) >= 2);
+    }
+}

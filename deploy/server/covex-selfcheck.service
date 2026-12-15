@@ -1,0 +1,31 @@
+[Unit]
+Description=Covex box self-check (backup freshness, units, TLS, money path, deploy freshness, public surface, egress)
+Documentation=file:/srv/covex-src/covex/deploy/server/ALERTING.md
+
+# Failing IS reporting. The script's only job is to exit non-zero; systemd turns that into an
+# issue on the tracker, and the alert body is built from this unit's journal - so whatever the
+# script printed about WHY is carried along with the alarm.
+OnFailure=covex-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/covex-selfcheck.sh
+TimeoutStartSec=180
+Nice=10
+
+# covex-egress holds the outbound-traffic accumulator. /proc/net/dev resets on reboot, so the
+# month's total has to be carried across boots in a file; ProtectSystem=strict makes /var/lib
+# read-only, and this is what punches the one writable hole for it.
+StateDirectory=covex-alert covex-egress
+StateDirectoryMode=0700
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native

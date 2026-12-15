@@ -1,0 +1,40 @@
+pragma silverscript ^0.1.0;
+
+// Covex fee vault (grokbot3, 2026-11-25). Covex game and switch covenants pay their
+// 1 to 2 percent fee into coins at this one address. Many vault coins can exist at once.
+// owner_claim: the fee owner may take value at any time but must always leave at least
+// 1 percent of everything spent from the vault in output 0, at this same address.
+// merge: anyone may combine vault coins, but output 0 must carry at least the full
+// vault value spent, so a merge can only grow the vault. Payout transactions use merge
+// to add a small fee to an existing vault coin.
+contract CovexFeeVault(byte[32] init_owner_pk) {
+    byte[32] owner_pk = init_owner_pk;
+
+    int constant MAX_INPUTS = 8;
+
+    function vault_in() : (int) {
+        byte[] me = tx.inputs[this.activeInputIndex].scriptPubKey;
+        require(tx.inputs.length <= MAX_INPUTS);
+        int total = 0;
+        for (j, 0, tx.inputs.length, MAX_INPUTS) {
+            if (tx.inputs[j].scriptPubKey == me) {
+                total = total + tx.inputs[j].value;
+            }
+        }
+        require(tx.outputs[0].scriptPubKey == me);
+        return (total);
+    }
+
+    entry owner_claim(sig owner_sig) {
+        require(checkSig(owner_sig, pubkey(owner_pk)));
+        (int total) = vault_in();
+        int leave = (total + 99) / 100;
+        require(leave > 0);
+        require(tx.outputs[0].value >= leave);
+    }
+
+    entry merge() {
+        (int total) = vault_in();
+        require(tx.outputs[0].value >= total);
+    }
+}

@@ -1,0 +1,685 @@
+{
+  "singlesig": {
+    "kind": "singlesig",
+    "actions": [
+      {
+        "branch": "spend",
+        "condition_format": "Signed by the key holder",
+        "witness": "sig(xonly_pubkey)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "xonly_pubkey"
+          }
+        ],
+        "preconditions": [],
+        "effect": "Moves the locked value to outputs the key holder signs for.",
+        "simulatable": true
+      }
+    ]
+  },
+  "hashlock": {
+    "kind": "hashlock",
+    "actions": [
+      {
+        "branch": "reveal",
+        "condition_format": "Reveal preimage P where blake2b256(P) == hash, then sign",
+        "witness": "sig(xonly_pubkey) preimage(hash)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "xonly_pubkey"
+          },
+          {
+            "bind": "witness",
+            "item": "preimage",
+            "against_role": "hash"
+          }
+        ],
+        "preconditions": [],
+        "effect": "Unlocks the value by disclosing the committed preimage together with the holder signature.",
+        "simulatable": true
+      }
+    ]
+  },
+  "timelock": {
+    "kind": "timelock",
+    "actions": [
+      {
+        "branch": "spend",
+        "condition_format": "After chain DAA reaches {lock_daa}, signed by the key holder",
+        "witness": "sig(xonly_pubkey)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "xonly_pubkey"
+          }
+        ],
+        "preconditions": [
+          {
+            "check": "daa_reached",
+            "param_role": "lock_daa"
+          }
+        ],
+        "effect": "Moves the locked value once the chain DAA score has passed the lock.",
+        "simulatable": true
+      }
+    ]
+  },
+  "rcsv": {
+    "kind": "rcsv",
+    "actions": [
+      {
+        "branch": "spend",
+        "condition_format": "After the UTXO has aged {min_sequence} (BIP68), signed by the key holder",
+        "witness": "sig(xonly_pubkey)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "xonly_pubkey"
+          }
+        ],
+        "preconditions": [
+          {
+            "check": "utxo_aged",
+            "param_role": "min_sequence"
+          }
+        ],
+        "effect": "Moves the locked value once the UTXO itself has aged past the relative lock.",
+        "simulatable": true
+      }
+    ]
+  },
+  "htlc": {
+    "kind": "htlc",
+    "actions": [
+      {
+        "branch": "claim",
+        "condition_format": "IF: receiver reveals the preimage and signs",
+        "witness": "sig(receiver_pubkey) preimage(hash) select(true)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "receiver_pubkey"
+          },
+          {
+            "bind": "witness",
+            "item": "preimage",
+            "against_role": "hash"
+          },
+          {
+            "bind": "witness",
+            "item": "branch_selector",
+            "auto_composed": true
+          }
+        ],
+        "preconditions": [],
+        "effect": "The receiver claims the value by disclosing the preimage and signing.",
+        "simulatable": true
+      },
+      {
+        "branch": "refund",
+        "condition_format": "ELSE: sender refunds after DAA {lock_daa}",
+        "witness": "sig(sender_pubkey) select(false)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "sender_pubkey"
+          },
+          {
+            "bind": "witness",
+            "item": "branch_selector",
+            "auto_composed": true
+          }
+        ],
+        "preconditions": [
+          {
+            "check": "daa_reached",
+            "param_role": "lock_daa"
+          }
+        ],
+        "effect": "The sender takes the value back once the DAA lock has passed without a claim.",
+        "simulatable": true
+      }
+    ]
+  },
+  "channel": {
+    "kind": "channel",
+    "actions": [
+      {
+        "branch": "cooperative_close",
+        "condition_format": "IF: both p1 and p2 sign (2-of-2)",
+        "witness": "sig(p2) sig(p1) select(true)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "p1"
+          },
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "p2"
+          },
+          {
+            "bind": "witness",
+            "item": "branch_selector",
+            "auto_composed": true
+          }
+        ],
+        "preconditions": [],
+        "effect": "Both parties sign together to move the value to the outputs they agreed on.",
+        "simulatable": true
+      },
+      {
+        "branch": "refund",
+        "condition_format": "ELSE: p1 refunds after DAA {lock_daa}",
+        "witness": "sig(p1) select(false)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "p1"
+          },
+          {
+            "bind": "witness",
+            "item": "branch_selector",
+            "auto_composed": true
+          }
+        ],
+        "preconditions": [
+          {
+            "check": "daa_reached",
+            "param_role": "lock_daa"
+          }
+        ],
+        "effect": "p1 recovers the value alone once the DAA lock has passed without a cooperative close.",
+        "simulatable": true
+      }
+    ]
+  },
+  "deadman": {
+    "kind": "deadman",
+    "actions": [
+      {
+        "branch": "owner",
+        "condition_format": "IF: the owner spends or refreshes at any time",
+        "witness": "sig(owner) select(true)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "owner"
+          },
+          {
+            "bind": "witness",
+            "item": "branch_selector",
+            "auto_composed": true
+          }
+        ],
+        "preconditions": [],
+        "effect": "The owner moves or re-locks the value at any time.",
+        "simulatable": true
+      },
+      {
+        "branch": "heir",
+        "condition_format": "ELSE: the heir claims after DAA {lock_daa}",
+        "witness": "sig(heir) select(false)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "heir"
+          },
+          {
+            "bind": "witness",
+            "item": "branch_selector",
+            "auto_composed": true
+          }
+        ],
+        "preconditions": [
+          {
+            "check": "daa_reached",
+            "param_role": "lock_daa"
+          }
+        ],
+        "effect": "The heir claims the value once the DAA lock has passed without an owner refresh.",
+        "simulatable": true
+      }
+    ]
+  },
+  "oracle_escrow": {
+    "kind": "oracle_escrow",
+    "actions": [
+      {
+        "branch": "player_a",
+        "condition_format": "IF: oracle co-signs and player A signs",
+        "witness": "sig(player_a) select(true) sig(oracle)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "player_a"
+          },
+          {
+            "bind": "witness",
+            "item": "branch_selector",
+            "auto_composed": true
+          },
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "oracle"
+          }
+        ],
+        "preconditions": [],
+        "effect": "Side A collects with the disclosed oracle's co-signature.",
+        "simulatable": true
+      },
+      {
+        "branch": "player_b",
+        "condition_format": "ELSE: oracle co-signs and player B signs",
+        "witness": "sig(player_b) select(false) sig(oracle)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "player_b"
+          },
+          {
+            "bind": "witness",
+            "item": "branch_selector",
+            "auto_composed": true
+          },
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "oracle"
+          }
+        ],
+        "preconditions": [],
+        "effect": "Side B collects with the disclosed oracle's co-signature.",
+        "simulatable": true
+      }
+    ]
+  },
+  "binary_oracle_select": {
+    "kind": "binary_oracle_select",
+    "actions": [
+      {
+        "branch": "outcome_a",
+        "condition_format": "Reveal preimage of h_a, signed by winner_a",
+        "witness": "sig(winner_a) preimage(h_a) select(true)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "winner_a"
+          },
+          {
+            "bind": "witness",
+            "item": "preimage",
+            "against_role": "h_a"
+          },
+          {
+            "bind": "witness",
+            "item": "branch_selector",
+            "auto_composed": true
+          }
+        ],
+        "preconditions": [],
+        "effect": "The A-side key collects by disclosing the A-side secret.",
+        "simulatable": true
+      },
+      {
+        "branch": "outcome_b",
+        "condition_format": "Reveal preimage of h_b, signed by winner_b",
+        "witness": "sig(winner_b) preimage(h_b) select(true) select(false)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "winner_b"
+          },
+          {
+            "bind": "witness",
+            "item": "preimage",
+            "against_role": "h_b"
+          },
+          {
+            "bind": "witness",
+            "item": "branch_selector",
+            "auto_composed": true
+          }
+        ],
+        "preconditions": [],
+        "effect": "The B-side key collects by disclosing the B-side secret.",
+        "simulatable": true
+      },
+      {
+        "branch": "refund",
+        "condition_format": "Refund key after the UTXO ages {min_sequence}",
+        "witness": "sig(refund) select(false) select(false)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "refund"
+          },
+          {
+            "bind": "witness",
+            "item": "branch_selector",
+            "auto_composed": true
+          }
+        ],
+        "preconditions": [
+          {
+            "check": "utxo_aged",
+            "param_role": "min_sequence"
+          }
+        ],
+        "effect": "The refund key recovers the value after the UTXO ages, if it is still unclaimed.",
+        "simulatable": true
+      }
+    ]
+  },
+  "conditional_pool": {
+    "kind": "conditional_pool",
+    "actions": [
+      {
+        "branch": "claim",
+        "condition_format": "Winning preimage, owner signature, fee-sink signature; two inputs and one output of (both stakes minus fee) to the owner",
+        "witness": "sig(fee_pk) sig(owner) preimage(h_a) select(true)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "fee_pk"
+          },
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "owner"
+          },
+          {
+            "bind": "witness",
+            "item": "preimage",
+            "against_role": "h_a"
+          },
+          {
+            "bind": "witness",
+            "item": "branch_selector",
+            "auto_composed": true
+          }
+        ],
+        "preconditions": [],
+        "effect": "The owner and fee-sink signatures plus the winning preimage settle both tickets to the owner, minus the baked fee.",
+        "simulatable": false
+      },
+      {
+        "branch": "concede",
+        "condition_format": "Losing ticket: the winning preimage and fee-sink signature, same two-input settlement",
+        "witness": "sig(fee_pk) preimage(h_b) select(true) select(false)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "fee_pk"
+          },
+          {
+            "bind": "witness",
+            "item": "preimage",
+            "against_role": "h_b"
+          },
+          {
+            "bind": "witness",
+            "item": "branch_selector",
+            "auto_composed": true
+          }
+        ],
+        "preconditions": [],
+        "effect": "The fee-sink signature plus the winning preimage settles both tickets without binding the output recipient.",
+        "simulatable": false
+      },
+      {
+        "branch": "refund",
+        "condition_format": "Owner refund after the UTXO ages {min_sequence}",
+        "witness": "sig(owner) select(false) select(false)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "owner"
+          },
+          {
+            "bind": "witness",
+            "item": "branch_selector",
+            "auto_composed": true
+          }
+        ],
+        "preconditions": [
+          {
+            "check": "utxo_aged",
+            "param_role": "min_sequence"
+          }
+        ],
+        "effect": "The owner recovers this ticket after it ages, if it is still unspent.",
+        "simulatable": false
+      }
+    ]
+  },
+  "oracle_escrow_refundable": {
+    "kind": "oracle_escrow_refundable",
+    "actions": [
+      {
+        "branch": "player_a",
+        "condition_format": "IF then inner IF: oracle co-signs and player A signs",
+        "witness": "sig(player_a) select(true) sig(oracle) select(true)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "player_a"
+          },
+          {
+            "bind": "witness",
+            "item": "branch_selector",
+            "auto_composed": true
+          },
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "oracle"
+          }
+        ],
+        "preconditions": [],
+        "effect": "Side A collects with the disclosed oracle's co-signature.",
+        "simulatable": true
+      },
+      {
+        "branch": "player_b",
+        "condition_format": "IF then inner ELSE: oracle co-signs and player B signs",
+        "witness": "sig(player_b) select(false) sig(oracle) select(true)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "player_b"
+          },
+          {
+            "bind": "witness",
+            "item": "branch_selector",
+            "auto_composed": true
+          },
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "oracle"
+          }
+        ],
+        "preconditions": [],
+        "effect": "Side B collects with the disclosed oracle's co-signature.",
+        "simulatable": true
+      },
+      {
+        "branch": "refund",
+        "condition_format": "ELSE: the refund key spends after the UTXO ages {min_sequence}",
+        "witness": "sig(refund) select(false)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "refund"
+          },
+          {
+            "bind": "witness",
+            "item": "branch_selector",
+            "auto_composed": true
+          }
+        ],
+        "preconditions": [
+          {
+            "check": "utxo_aged",
+            "param_role": "min_sequence"
+          }
+        ],
+        "effect": "The refund key holder recovers the value after the UTXO ages, if no co-signed claim has spent it.",
+        "simulatable": true
+      }
+    ]
+  },
+  "oracle_enforced_refundable": {
+    "kind": "oracle_enforced_refundable",
+    "actions": [
+      {
+        "branch": "payout",
+        "condition_format": "IF: 2-of-2, the disclosed oracle co-signs the winner",
+        "witness": "sig(oracle) sig(winner) select(true)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "oracle"
+          },
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "winner"
+          },
+          {
+            "bind": "witness",
+            "item": "branch_selector",
+            "auto_composed": true
+          }
+        ],
+        "preconditions": [],
+        "effect": "The named key collects with the disclosed oracle's co-signature.",
+        "simulatable": true
+      },
+      {
+        "branch": "refund",
+        "condition_format": "ELSE: the refund key spends after the UTXO ages {min_sequence}",
+        "witness": "sig(refund) select(false)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role": "refund"
+          },
+          {
+            "bind": "witness",
+            "item": "branch_selector",
+            "auto_composed": true
+          }
+        ],
+        "preconditions": [
+          {
+            "check": "utxo_aged",
+            "param_role": "min_sequence"
+          }
+        ],
+        "effect": "The refund key holder recovers the value after the UTXO ages, if no co-signed collection has spent it.",
+        "simulatable": true
+      }
+    ]
+  },
+  "multisig": {
+    "kind": "multisig",
+    "actions": [
+      {
+        "branch": "spend",
+        "condition_format": "{required}-of-{} signatures in key order",
+        "witness": "sigs(pubkey_{}:threshold)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role_format": "pubkey_{}",
+            "count_from_role": "threshold"
+          }
+        ],
+        "preconditions": [],
+        "effect": "Moves the value once the threshold of member signatures is met, in key order.",
+        "simulatable": true
+      }
+    ]
+  },
+  "timedecay": {
+    "kind": "timedecay",
+    "actions": [
+      {
+        "branch": "now",
+        "condition_format": "IF: {req_now} signatures, available at any time",
+        "witness": "sigs(pubkey_{}:req_now) select(true)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role_format": "pubkey_{}",
+            "count_from_role": "req_now"
+          },
+          {
+            "bind": "witness",
+            "item": "branch_selector",
+            "auto_composed": true
+          }
+        ],
+        "preconditions": [],
+        "effect": "Moves the value with the higher signature count, at any time.",
+        "simulatable": true
+      },
+      {
+        "branch": "after",
+        "condition_format": "ELSE: only {req_after} signatures after DAA {lock_daa}",
+        "witness": "sigs(pubkey_{}:req_after) select(false)",
+        "inputs": [
+          {
+            "bind": "witness",
+            "item": "signature",
+            "against_role_format": "pubkey_{}",
+            "count_from_role": "req_after"
+          },
+          {
+            "bind": "witness",
+            "item": "branch_selector",
+            "auto_composed": true
+          }
+        ],
+        "preconditions": [
+          {
+            "check": "daa_reached",
+            "param_role": "lock_daa"
+          }
+        ],
+        "effect": "Moves the value with the reduced signature count once the DAA lock has passed.",
+        "simulatable": true
+      }
+    ]
+  }
+}

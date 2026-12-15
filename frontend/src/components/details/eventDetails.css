@@ -1,0 +1,92 @@
+/* EventDetails (grokbot3 CC-63, owner t242u). The Details section of every creator event page.
+   Plain dark surfaces, hairlines, no bullets, no status dots, no decorative lines by headings.
+   Code blocks scroll inside themselves; nothing else may be wider than the page. */
+.ed { --ed-accent: var(--cs-accent, #49EACB); --ed-line: rgba(255, 255, 255, 0.09); --ed-muted: rgba(230, 237, 243, 0.68); --ed-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  max-width: 1100px; margin: 20px auto 0; padding: 0 16px; box-sizing: border-box; color: var(--cs-text, #e6edf3); min-width: 0; }
+.ed *, .ed *::before, .ed *::after { box-sizing: border-box; }
+.ed-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 16px 0; border-top: 1px solid var(--ed-line); }
+.ed-head-text { min-width: 0; flex: 1 1 260px; }
+.ed-h2 { font-size: 1.25rem; font-weight: 700; margin: 0 0 4px; letter-spacing: -0.01em; }
+.ed-head-sub { margin: 0; font-size: 0.9rem; line-height: 1.45; color: var(--ed-muted); }
+.ed-head-act { flex: 0 0 auto; }
+.ed-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.04); color: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.ed-btn:hover:not(:disabled) { border-color: var(--ed-accent); }
+.ed-btn:disabled { opacity: 0.55; cursor: default; }
+.ed-btn:focus-visible, .ed-tab:focus-visible, .ed-link:focus-visible, .ed-code:focus-visible, .ed-sub > summary:focus-visible { outline: 2px solid var(--ed-accent); outline-offset: 2px; }
+.ed-body { padding-bottom: 8px; min-width: 0; }
+.ed-tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--ed-line); margin-bottom: 14px; }
+.ed-tabs::-webkit-scrollbar { display: none; }
+.ed-tab { flex: 0 0 auto; min-height: 44px; padding: 0 14px; border: 0; background: transparent; color: var(--ed-muted); font-size: 0.92rem; font-weight: 600; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.ed-tab:hover { color: #fff; }
+.ed-tab-on { color: var(--ed-accent); border-bottom-color: var(--ed-accent); }
+.ed-group { display: grid; gap: 12px; min-width: 0; }
+.ed-lede { margin: 0; font-size: 0.95rem; line-height: 1.5; color: var(--ed-muted); }
+.ed-card { min-width: 0; padding: 14px; border: 1px solid var(--ed-line); border-radius: 12px; background: rgba(255, 255, 255, 0.02); display: grid; gap: 10px; }
+.ed-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; }
+.ed-h4 { margin: 0; font-size: 1.02rem; font-weight: 700; overflow-wrap: anywhere; }
+.ed-dim { color: var(--ed-muted); font-size: 0.88rem; line-height: 1.45; }
+p.ed-dim { margin: 0; }
+.ed-mono { font-family: var(--ed-mono); font-size: 0.85em; }
+.ed-wrap { overflow-wrap: anywhere; word-break: break-word; margin: 0; }
+.ed-kv { margin: 0; display: grid; gap: 0; min-width: 0; }
+.ed-kv-row { display: grid; grid-template-columns: minmax(0, 10rem) minmax(0, 1fr); gap: 4px 12px; align-items: center; padding: 7px 0; border-top: 1px solid var(--ed-line); min-width: 0; }
+.ed-kv-row:first-child { border-top: 0; }
+.ed-kv-row dt { color: var(--ed-muted); font-size: 0.88rem; overflow-wrap: anywhere; min-width: 0; }
+.ed-kv-row dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font-size: 0.92rem; }
+.ed-kv-tight .ed-kv-row { padding: 5px 0; }
+@media (max-width: 520px) { .ed-kv-row { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+.ed-check { margin: 0; padding: 8px 10px; border-radius: 8px; font-size: 0.88rem; line-height: 1.45; border: 1px solid var(--ed-line); }
+.ed-check-ok { border-color: rgba(73, 234, 203, 0.35); color: #b9f5e8; background: rgba(73, 234, 203, 0.06); }
+.ed-check-bad { border-color: rgba(248, 113, 113, 0.5); color: #fecaca; background: rgba(248, 113, 113, 0.07); }
+.ed-check-wait { color: var(--ed-muted); }
+.ed-recompile { display: grid; gap: 8px; justify-items: start; }
+.ed-sub { border-top: 1px solid var(--ed-line); padding-top: 8px; min-width: 0; }
+.ed-sub > summary { cursor: pointer; list-style: none; min-height: 36px; display: flex; align-items: center; font-weight: 600; font-size: 0.92rem; }
+.ed-sub > summary::-webkit-details-marker { display: none; }
+.ed-sub > summary::after { content: 'Show'; margin-left: auto; font-weight: 500; font-size: 0.82rem; color: var(--ed-muted); }
+.ed-sub[open] > summary::after { content: 'Hide'; }
+.ed-src { min-width: 0; border: 1px solid var(--ed-line); border-radius: 10px; overflow: hidden; background: #070a0e; }
+.ed-src-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 10px; border-bottom: 1px solid var(--ed-line); background: rgba(255, 255, 255, 0.03); }
+.ed-src-file { font-weight: 600; overflow-wrap: anywhere; }
+.ed-src-acts { margin-left: auto; display: flex; gap: 6px; }
+.ed-src > .ed-check { border-radius: 0; border-width: 0 0 1px 0; }
+.ed-code { margin: 0; padding: 10px 0; max-height: 520px; overflow: auto; font-family: var(--ed-mono); font-size: 12.5px; line-height: 1.55; tab-size: 4; white-space: pre; color: #d6dde6; }
+.ed-line { display: block; padding: 0 12px 0 0; min-width: max-content; }
+.ed-line-on { background: rgba(73, 234, 203, 0.12); }
+.ed-ln { display: inline-block; width: 3.4em; padding-right: 1em; text-align: right; color: rgba(230, 237, 243, 0.3); user-select: none; }
+.ed-hl-kw { color: #7dd3fc; }
+.ed-hl-ty { color: #c4b5fd; }
+.ed-hl-fn { color: #49EACB; }
+.ed-hl-num { color: #fbbf24; }
+.ed-hl-str { color: #86efac; }
+.ed-hl-com { color: rgba(230, 237, 243, 0.45); font-style: italic; }
+.ed-summary-lines p { margin: 0 0 6px; line-height: 1.5; font-size: 0.93rem; }
+.ed-entries { display: grid; gap: 8px; }
+.ed-entry { display: grid; gap: 6px; padding: 10px 0 2px; border-top: 1px solid var(--ed-line); min-width: 0; }
+.ed-entry p { margin: 0; line-height: 1.5; font-size: 0.92rem; overflow-wrap: anywhere; }
+.ed-entry-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.ed-entry-name { font-weight: 700; overflow-wrap: anywhere; min-width: 0; }
+.ed-tag { display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border-radius: 6px; font-size: 0.76rem; font-weight: 600; border: 1px solid var(--ed-line); color: var(--ed-muted); white-space: nowrap; }
+.ed-tag-open { color: #b9f5e8; border-color: rgba(73, 234, 203, 0.35); }
+.ed-tag-key { color: #fde68a; border-color: rgba(251, 191, 36, 0.35); }
+.ed-pays { display: grid; gap: 4px; }
+.ed-link { padding: 0; border: 0; background: none; color: var(--ed-accent); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.ed-hist { list-style: none; margin: 0; padding: 0; display: grid; }
+.ed-hist-row { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr); gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--ed-line); font-size: 0.92rem; min-width: 0; }
+.ed-hist-row > :nth-child(3) { grid-column: 2; }
+.ed-hist-when { color: var(--ed-muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 520px) { .ed-hist-row { grid-template-columns: minmax(0, 1fr); } .ed-hist-row > :nth-child(3) { grid-column: 1; } .ed-card { padding: 12px; } .ed { padding: 0 12px; } }
+.ed .cvx-id { max-width: 100%; min-width: 0; }
+.ed-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.ed-chip { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14); background: transparent; color: var(--ed-muted); font-size: 0.85rem; font-weight: 600; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-chip:hover { color: #fff; }
+.ed-chip-on { color: #05050A; background: var(--ed-accent); border-color: var(--ed-accent); }
+.ed-chip:focus-visible { outline: 2px solid var(--ed-accent); outline-offset: 2px; }
+
+/* audit-1210: at 320 px the Details "History" tab sat fully off-screen (tabs scroll sideways, scrollbar hidden) and at 360 px it was cut to "Histc".
+   Below 390 px the tabs get less gap and side padding and 0.86rem type, so all four tabs fit on one line. Nothing else changes. */
+@media (max-width:389px){.ed-tabs{gap:0}.ed-tab{padding:0 8px;font-size:0.86rem}}
+
+/* Result rules: one signer key per row, tall enough for its Copy target so rows never touch. */
+.ed-res-keys { display: grid; margin-top: 6px; min-width: 0; }
+.ed-res-key { display: flex; align-items: center; min-height: 44px; min-width: 0; max-width: 100%; }

@@ -1,0 +1,8 @@
+pragma silverscript ^0.1.0;
+
+contract Vault(pubkey owner) {
+    entry withdraw(sig s) {
+        require(tx.daa >= 1000000);
+        require(checkSig(s, owner));
+    }
+}

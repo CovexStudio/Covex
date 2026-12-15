@@ -1,0 +1,8 @@
+[Unit]
+Description=Encrypt Covex backup archives at rest (age, recipient-only)
+After=covex-backup.service covex-restore-drill.service
+[Service]
+Type=oneshot
+Environment=BACKUP_ROOT=/var/backups/covex
+ExecStart=/usr/local/sbin/covex-backup-encrypt.sh
+NoNewPrivileges=true

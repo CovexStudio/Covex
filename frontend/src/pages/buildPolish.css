@@ -1,0 +1,70 @@
+/* Build (t100u): tighter hierarchy, depth, and a little motion. Mobile first. */
+.build-page {
+  position: relative;
+}
+
+.build-page h1.h-page,
+.build-page h1.h-display {
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.build-fold {
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.22);
+}
+
+.build-rule-card {
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease, background-color 180ms ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .build-rule-card:hover,
+  .build-rule-card:focus-visible {
+    transform: translateY(-1px);
+  }
+  .build-rule-on {
+    box-shadow: 0 0 0 1px rgba(73, 234, 203, 0.38), 0 12px 32px rgba(73, 234, 203, 0.1);
+  }
+}
+
+@media (max-width: 390px) {
+  .build-page {
+    padding-left: max(16px, env(safe-area-inset-left));
+    padding-right: max(16px, env(safe-area-inset-right));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .build-rule-card {
+    transition: none;
+  }
+}
+
+/* Build core flow (t100u): compact hero, review card first, tools in folds. */
+.build-page-head { margin-bottom: 0.25rem; }
+.build-page h1.build-hook,
+.build-page h1.h-page {
+  font-size: clamp(1.55rem, 6vw, 2.4rem);
+  line-height: 1.15;
+  max-width: 22ch;
+}
+.build-invite { max-width: 40rem; font-size: 15px; line-height: 1.5; }
+.build-review dt { margin: 0; }
+.build-review dd { margin: 0; min-width: 0; }
+.build-review .cvx-id { width: 100%; }
+
+@media (max-width: 390px) {
+  .build-progress-label { font-size: 11px; }
+  .build-page-head { gap: 0.5rem; }
+}
+
+#studio-open-id {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#studio-open-id::placeholder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

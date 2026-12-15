@@ -1,0 +1,160 @@
+:root {
+  --btn-radius: 12px;
+  --btn-h: 44px;
+  --btn-pad-x: 18px;
+  --btn-font: 600 14px/1.2 inherit;
+  --btn-edge: rgba(255, 255, 255, 0.42);
+  --btn-edge-hover: rgba(255, 255, 255, 0.66);
+  --btn-edge-mint: rgba(73, 234, 203, 0.7);
+  --btn-fill-2: #0d1418;
+  --btn-fill-2-hover: #142026;
+  --btn-primary: #49eacb;
+  --btn-primary-hover: #6ff0d6;
+  --btn-primary-active: #36d3b4;
+  --btn-primary-ink: #03110e;
+  --btn-danger: #e5484d;
+  --btn-danger-hover: #f2555a;
+  --btn-danger-ink: #ffffff;
+  --btn-ring: rgba(73, 234, 203, 0.9);
+}
+
+html body :is(button, [role="button"], a[class*="btn"], input[type="submit"], input[type="button"]):disabled,
+html body :is(button, [role="button"], a[class*="btn"])[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+html body :is(button, [role="button"], a[class*="btn"])[aria-busy="true"] {
+  cursor: progress;
+}
+html body :is(button, [role="button"], a[class*="btn"], input[type="submit"], input[type="button"]):focus-visible {
+  outline: 2px solid var(--btn-ring);
+  outline-offset: 2px;
+}
+html body :is(button, [role="button"], a[class*="btn"]):not(:disabled):active {
+  transform: translateY(1px);
+}
+
+html body .header-wallet-btn,
+html body .site-header-menu,
+html body .site-header-tools > span > button.btn-transition,
+html body .ml-8 > span.inline-flex > button.btn-transition {
+  min-height: var(--btn-h) !important;
+  min-width: var(--btn-h) !important;
+  border: 1px solid var(--btn-edge) !important;
+  border-radius: var(--btn-radius) !important;
+}
+html body .header-wallet-btn:hover,
+html body .site-header-menu:hover,
+html body .site-header-tools > span > button.btn-transition:hover,
+html body .ml-8 > span.inline-flex > button.btn-transition:hover {
+  border-color: var(--btn-edge-hover) !important;
+  background-color: var(--btn-fill-2-hover) !important;
+}
+
+html body .explorer-funding > .covex-mint-control {
+  min-height: var(--btn-h) !important;
+  border: 1px solid var(--btn-edge) !important;
+}
+html body .explorer-funding > .covex-mint-control[aria-pressed="true"],
+html body .explorer-funding > .covex-mint-control.is-active {
+  border-color: var(--btn-edge-mint) !important;
+}
+
+html body .api-paths .api-path,
+html body .api-snippet {
+  min-height: var(--btn-h);
+  border: 1px solid var(--btn-edge) !important;
+  border-radius: 10px;
+}
+html body .api-paths .api-path:hover,
+html body .api-snippet:hover { border-color: var(--btn-edge-hover) !important; }
+html body .api-paths .api-path[aria-pressed="true"],
+html body .api-paths .api-path[aria-current="true"],
+html body .api-snippet[aria-pressed="true"] { border-color: var(--btn-edge-mint) !important; }
+
+html body .lx-filters { flex-wrap: wrap; overflow: visible; }
+html body .lx-filter,
+html body .lx-toggle,
+html body .lx-btn-ghost {
+  min-height: var(--btn-h) !important;
+  box-shadow: inset 0 0 0 1px var(--btn-edge) !important;
+}
+html body .lx-filter:hover,
+html body .lx-toggle:hover,
+html body .lx-btn-ghost:hover { box-shadow: inset 0 0 0 1px var(--btn-edge-hover) !important; }
+html body .lx-filter[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--btn-edge-mint) !important; }
+@media (min-width: 1024px) {
+  html body .lx-filters { flex-wrap: nowrap; }
+  html body .lx-filter { background: transparent; }
+}
+
+html body .cl-hero-go,
+html body .cl-hero-go * { color: var(--btn-primary-ink) !important; }
+html body .cl-hero-go { background: var(--btn-primary) !important; }
+html body .cl-hero-go:hover:not(:disabled) { background: var(--btn-primary-hover) !important; filter: none; }
+html body .cl-hero-go:active:not(:disabled) { background: var(--btn-primary-active) !important; }
+
+html body .cxd-btn,
+html body .cx-btn-ghost,
+html body .cs-btn-ghost {
+  border: 1px solid var(--btn-edge) !important;
+  min-height: var(--btn-h);
+}
+html body .cxd-btn:hover,
+html body .cx-btn-ghost:hover,
+html body .cs-btn-ghost:hover { border-color: var(--btn-edge-hover) !important; }
+
+html body .field-shell > button,
+html body button.mt-2.text-xs.font-semibold { min-height: var(--btn-h); }
+
+html body .cvx-btn-primary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: var(--btn-h); padding: 0 var(--btn-pad-x); border-radius: var(--btn-radius);
+  font-weight: 600; font-size: 14px; line-height: 1.2; white-space: nowrap;
+  background: var(--btn-primary); color: var(--btn-primary-ink); border: 1px solid transparent;
+  transition: background-color .15s ease, border-color .15s ease, transform .1s ease;
+}
+html body .cvx-btn-primary:hover:not(:disabled) { background: var(--btn-primary-hover); }
+html body .cvx-btn-primary:active:not(:disabled) { background: var(--btn-primary-active); }
+html body .cvx-btn-secondary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: var(--btn-h); padding: 0 var(--btn-pad-x); border-radius: var(--btn-radius);
+  font-weight: 600; font-size: 14px; line-height: 1.2; white-space: nowrap;
+  background: var(--btn-fill-2); color: #fff; border: 1px solid var(--btn-edge);
+  transition: background-color .15s ease, border-color .15s ease, transform .1s ease;
+}
+html body .cvx-btn-secondary:hover:not(:disabled) { background: var(--btn-fill-2-hover); border-color: var(--btn-edge-hover); }
+html body .cvx-btn-danger {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: var(--btn-h); padding: 0 var(--btn-pad-x); border-radius: var(--btn-radius);
+  font-weight: 600; font-size: 14px; line-height: 1.2; white-space: nowrap;
+  background: var(--btn-danger); color: var(--btn-danger-ink); border: 1px solid transparent;
+  transition: background-color .15s ease, transform .1s ease;
+}
+html body .cvx-btn-danger:hover:not(:disabled) { background: var(--btn-danger-hover); }
+
+html body button[aria-label^="Copy"]:not([class*="btn"]):not([class*="cs-"]) {
+  min-width: 44px;
+  min-height: 44px;
+  margin: -12px;
+  justify-content: center;
+}
+
+/* t64u: every button is a 44px target on desktop too. */
+html body nav.site-header .header-wallet-btn { min-height: 44px; }
+html body .lx-btn { min-height: 44px; }
+
+/* t64u gate fixes: dark text on mint primaries, 44px build controls. */
+html body :is(a, button).dk-primary, html body :is(a, button).dk-primary:visited { color: #04201b !important; }
+html body .build-progress-act { min-height: 44px; display: inline-flex; align-items: center; padding: 0 8px; }
+html body button.silver-lane-btn, html body .silver-act, html body .silver-compile { min-height: 44px; }
+
+/* t64u: win the specificity fights that the gate found. */
+html.dark nav.site-header button.header-wallet-btn, html nav.site-header button.header-wallet-btn { min-height: 44px !important; }
+html.dark body .instrument-page :is(a, button).dk-primary, html body .instrument-page :is(a, button).dk-primary { color: #04201b !important; }
+
+/* t64u: tap-target floor for Build controls (the page sets heights with ids and !important). */
+html body .instrument-page #build-editor button.silver-lane-btn, html body .instrument-page button.silver-lane-btn,
+html body .instrument-page .silver-act, html body .instrument-page button.silver-compile, html body #build-editor .silver-act,
+html body .instrument-page .build-progress-act, html body .instrument-page .lx-btn { min-height: 44px !important; }
+html body .instrument-page .build-progress-act { display: inline-flex; align-items: center; }

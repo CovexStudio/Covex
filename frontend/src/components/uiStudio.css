@@ -1,0 +1,75 @@
+/* uiStudio.css (grokbot3, owner t165u). Build step 2: controls on the left, the live page on the
+   right. No list markers, no bars next to labels. */
+.uis { position: relative; z-index: 10; margin-top: 20px; border-radius: 24px; border: 1px solid rgba(255,255,255,0.09); background: rgba(9, 11, 16, 0.82); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); padding: 22px; color: #e6ebf0; }
+.uis-head { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; margin-bottom: 18px; }
+.uis-head-go { display: flex; gap: 10px; flex-wrap: wrap; }
+.uis-kicker { margin: 0 0 4px; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: #49EACB; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.uis-h { margin: 0; font-size: clamp(22px, 2.2vw, 30px); font-weight: 700; letter-spacing: -0.02em; color: #fff; }
+.uis-note { margin: 6px 0 0; font-size: 14px; line-height: 1.6; color: #9aa6b2; max-width: 70ch; }
+.uis-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (min-width: 1100px) { .uis-grid { grid-template-columns: minmax(380px, 440px) minmax(0, 1fr); } }
+@media (min-width: 1800px) { .uis-grid { grid-template-columns: minmax(420px, 500px) minmax(0, 1fr); } }
+.uis-expanded .uis-grid { grid-template-columns: minmax(0, 1fr); }
+.uis-expanded .uis-controls { display: none; }
+.uis-controls { min-width: 0; border-radius: 18px; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.02); }
+@media (min-width: 1100px) { .uis-controls { position: sticky; top: 96px; max-height: calc(100vh - 120px); display: flex; flex-direction: column; } }
+.uis-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; border-bottom: 1px solid rgba(255,255,255,0.07); }
+.uis-tabs button { min-height: 38px; padding: 6px 12px; border-radius: 10px; font-size: 13.5px; font-weight: 600; color: #9aa6b2; background: transparent; }
+.uis-tabs button[aria-selected='true'] { color: #06110d; background: #49EACB; }
+.uis-tabs button:not([aria-selected='true']):hover { color: #fff; background: rgba(255,255,255,0.06); }
+.uis-pane { padding: 16px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; min-height: 0; }
+.uis-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.uis-label { font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: #8b97a4; font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.uis-hint { font-size: 13px; line-height: 1.55; color: #8b97a4; margin: 0; }
+.uis-err { font-size: 13px; color: #ff8a9b; margin: 0; }
+.uis-in { width: 100%; min-width: 0; min-height: 40px; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.35); color: #eef2f6; font-size: 14px; line-height: 1.5; }
+.uis-in:focus { outline: none; border-color: rgba(73,234,203,0.6); box-shadow: 0 0 0 3px rgba(73,234,203,0.15); }
+textarea.uis-in { resize: vertical; }
+.uis-json { font-size: 12.5px; line-height: 1.55; min-height: 320px; }
+.uis-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.uis-row > .uis-in { flex: 1 1 140px; }
+.uis-row-3 > .uis-in { flex: 1 1 110px; }
+.uis-check { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: #d5dce3; min-height: 36px; cursor: pointer; }
+.uis-check input { width: 16px; height: 16px; accent-color: #49EACB; }
+.uis-seg { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.08); }
+.uis-seg button { flex: 1 1 auto; min-height: 34px; padding: 4px 12px; border-radius: 9px; font-size: 13px; font-weight: 600; color: #a3aeb9; }
+.uis-seg button[aria-pressed='true'] { background: rgba(73,234,203,0.16); color: #49EACB; box-shadow: inset 0 0 0 1px rgba(73,234,203,0.45); }
+.uis-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
+.uis-preset { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 6px 10px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.02); color: #dfe6ec; font-size: 13px; font-weight: 600; text-align: left; }
+.uis-preset[aria-pressed='true'] { border-color: #49EACB; box-shadow: 0 0 0 1px #49EACB; }
+.uis-preset-sw { flex: none; width: 28px; height: 28px; border-radius: 8px; background: var(--p-bg); border: 1px solid rgba(255,255,255,0.18); display: flex; align-items: flex-end; justify-content: flex-end; padding: 4px; }
+.uis-preset-sw span { width: 10px; height: 10px; border-radius: 3px; background: var(--p-ac); }
+.uis-color { width: 44px; height: 40px; padding: 2px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.14); background: transparent; cursor: pointer; }
+.uis-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.025); }
+.uis-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.uis-card-head strong { font-size: 15px; color: #fff; }
+.uis-card-tools { display: flex; gap: 6px; }
+.uis-sub { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px; background: rgba(0,0,0,0.22); }
+.uis-add { padding-top: 4px; }
+.uis-mini { min-height: 34px; padding: 4px 12px; border-radius: 9px; font-size: 13px; font-weight: 600; color: #cfd8e0; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); white-space: nowrap; }
+.uis-mini:hover { background: rgba(255,255,255,0.1); color: #fff; }
+.uis-btn { min-height: 44px; padding: 8px 18px; border-radius: 12px; font-size: 14.5px; font-weight: 700; color: #06110d; background: #49EACB; }
+.uis-btn:hover { filter: brightness(1.06); }
+.uis-btn-ghost { color: #e6ebf0; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); }
+.uis-preview-col { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.uis-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; }
+.uis-bar .uis-seg { flex: 0 1 auto; }
+.uis-stage { border-radius: 18px; border: 1px solid rgba(255,255,255,0.08); background: #04060a; padding: 14px; overflow: hidden; }
+.uis-frame { margin: 0 auto; width: 100%; max-width: 100%; height: min(78vh, 1040px); overflow-y: auto; overflow-x: hidden; border-radius: 14px; border: 1px solid rgba(255,255,255,0.08); transition: max-width 0.25s ease; }
+.uis-expanded .uis-frame { height: min(86vh, 1200px); }
+.uis-stage[data-viewport='tablet'] .uis-frame { max-width: 820px; }
+.uis-stage[data-viewport='mobile'] .uis-frame { max-width: 390px; }
+.uis-lines p { margin: 0 0 6px; }
+.uis-fake-send { opacity: 0.75; cursor: not-allowed; align-self: flex-start; }
+.uis-foot { margin-top: 18px; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.uis-foot .uis-note { margin: 0; flex: 1 1 280px; }
+.uis-empty { text-align: left; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+@media (max-width: 640px) { .uis { padding: 14px; border-radius: 18px; } .uis-frame { height: 70vh; } }
+
+/* design stream 2026-12-10: the Design step points to the Studio editor. Stacked rows, no bullets. */
+.uis-pointer { display: flex; flex-direction: column; gap: 14px; }
+.uis-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 10px; }
+.uis-tool { border: 1px solid rgba(150, 190, 220, 0.14); border-radius: 12px; padding: 12px 14px; background: rgba(255, 255, 255, 0.02); min-width: 0; }
+.uis-tool-name { margin: 0 0 4px; font-weight: 700; color: #49eacb; font-size: 14px; }
+.uis-tool-text { margin: 0; font-size: 13px; line-height: 1.5; color: #b9c4cf; overflow-wrap: anywhere; }
+.uis-pointer .uis-head-go { display: flex; flex-wrap: wrap; gap: 10px; }

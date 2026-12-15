@@ -1,0 +1,148 @@
+/* CovexGamePlay.css - boards and panel for Connect 4, checkers and the dead man's switch
+   (grokbot3, owner t26u). 44px tap targets, phone first, motion off under reduced motion. */
+.cgp { display: grid; gap: 12px; margin: 10px 0 4px; color: var(--tok-text, #f3f5f8); }
+.cgp-status { margin: 0; font-size: 14px; line-height: 1.45; }
+.cgp-fine { margin: 0; font-size: 12px; color: var(--tok-muted, #9aa4b2); }
+.cgp-ok { margin: 0; font-size: 13px; color: var(--tok-accent, #49eacb); word-break: break-word; }
+.cgp-err { margin: 0; font-size: 13px; color: #ff8a8a; word-break: break-word; }
+.cgp-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.cgp-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cgp-btn {
+  min-height: 44px; min-width: 44px; padding: 0 16px; border-radius: 12px; font: inherit; font-size: 14px;
+  color: var(--tok-text, #f3f5f8); background: transparent; border: 1px solid rgba(255, 255, 255, 0.18); cursor: pointer;
+  transition: background 160ms ease, transform 160ms ease;
+}
+.cgp-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); }
+.cgp-btn:active:not(:disabled) { transform: scale(0.98); }
+.cgp-btn:disabled { opacity: 0.5; cursor: default; }
+.cgp-btn-solid { background: var(--tok-accent, #49eacb); color: #05050a; border-color: transparent; font-weight: 600; }
+.cgp-btn-solid:hover:not(:disabled) { background: var(--tok-accent, #49eacb); filter: brightness(1.08); }
+.cgp-btn:focus-visible, .cgp-c4-col:focus-visible, .cgp-sq:focus-visible { outline: 2px solid var(--tok-accent, #49eacb); outline-offset: 2px; }
+
+/* Connect 4 */
+.cgp-c4 {
+  display: grid; grid-template-columns: repeat(7, minmax(44px, 1fr)); gap: 4px; padding: 8px;
+  border-radius: 16px; background: rgba(73, 234, 203, 0.08); border: 1px solid rgba(73, 234, 203, 0.35);
+  max-width: 460px; width: 100%; box-sizing: border-box;
+}
+.cgp-c4-col {
+  display: grid; grid-template-rows: repeat(6, 1fr); gap: 4px; padding: 0; border: 0; border-radius: 10px;
+  background: transparent; cursor: pointer; min-width: 44px; transition: background 160ms ease;
+}
+.cgp-c4-col:hover:not(:disabled) { background: rgba(255, 255, 255, 0.05); }
+.cgp-c4-col:disabled { cursor: default; }
+.cgp-c4-cell {
+  position: relative; aspect-ratio: 1; border-radius: 50%; background: rgba(5, 5, 10, 0.75);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.6); overflow: visible;
+}
+.cgp-disc { position: absolute; inset: 6%; border-radius: 50%; }
+.cgp-disc.cgp-p1 { background: radial-gradient(circle at 35% 30%, #9ff7e5, var(--tok-accent, #49eacb) 60%); }
+.cgp-disc.cgp-p2 { background: radial-gradient(circle at 35% 30%, #ffe0a0, #f2b84b 60%); }
+.cgp-dropping { animation: cgp-fall 520ms cubic-bezier(0.3, 0, 0.6, 1.25) both; }
+@keyframes cgp-fall { from { transform: translateY(var(--cgp-fall, -600%)); } to { transform: translateY(0); } }
+.cgp-win { box-shadow: 0 0 0 2px #fff, 0 0 14px rgba(255, 255, 255, 0.45); }
+
+/* Checkers */
+.cgp-ck {
+  display: grid; grid-template-columns: repeat(8, minmax(36px, 1fr)); max-width: 480px; width: 100%;
+  border-radius: 12px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.cgp-sq {
+  position: relative; aspect-ratio: 1; min-height: 36px; border: 0; padding: 0; background: rgba(243, 245, 248, 0.06);
+}
+.cgp-sq.cgp-dark { background: rgba(73, 234, 203, 0.16); }
+.cgp-sq:disabled { cursor: default; }
+.cgp-sq.cgp-can { cursor: pointer; }
+.cgp-sq.cgp-sel { background: rgba(73, 234, 203, 0.42); }
+.cgp-sq.cgp-target { cursor: pointer; }
+.cgp-sq.cgp-target::after {
+  content: ''; position: absolute; inset: 36%; border-radius: 50%; background: var(--tok-accent, #49eacb); opacity: 0.8;
+  animation: cgp-breathe 1.2s ease-in-out infinite;
+}
+@keyframes cgp-breathe { 50% { transform: scale(1.25); opacity: 0.5; } }
+.cgp-piece {
+  position: absolute; inset: 14%; border-radius: 50%; transition: transform 220ms ease;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
+}
+.cgp-piece.cgp-p1 { background: radial-gradient(circle at 35% 30%, #fff, #cfd6df 70%); }
+.cgp-piece.cgp-p2 { background: radial-gradient(circle at 35% 30%, #ffe0a0, #f2b84b 70%); }
+.cgp-king::after { content: ''; position: absolute; inset: 30%; border-radius: 50%; border: 2px solid rgba(5, 5, 10, 0.6); }
+.cgp-sq.cgp-sel .cgp-piece { transform: translateY(-3px) scale(1.06); }
+.cgp-landing { animation: cgp-land 300ms ease-out both; }
+@keyframes cgp-land { from { transform: scale(1.25); opacity: 0.4; } to { transform: scale(1); opacity: 1; } }
+.cgp-check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; }
+.cgp-check input { width: 20px; height: 20px; }
+
+/* Dead man's switch */
+.cgp-pulse { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.cgp-pulse span { display: block; height: 100%; width: 30%; background: var(--tok-accent, #49eacb); animation: cgp-scan 2.4s ease-in-out infinite; }
+@keyframes cgp-scan { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+.cgp-dl { margin: 0; display: grid; gap: 6px; }
+.cgp-dl div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.cgp-dl dt { color: var(--tok-muted, #9aa4b2); }
+.cgp-dl dd { margin: 0; text-align: right; }
+.cgp-form { display: grid; gap: 10px; }
+.cgp-field { display: grid; gap: 4px; font-size: 13px; color: var(--tok-muted, #9aa4b2); }
+.cgp-input {
+  min-height: 44px; border-radius: 10px; padding: 0 12px; font: inherit; font-size: 16px; color: var(--tok-text, #f3f5f8);
+  background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+/* Covers */
+.cgp-art-drop { animation: cgp-art-drop 2.6s cubic-bezier(0.3, 0, 0.6, 1) infinite; }
+@keyframes cgp-art-drop { 0%, 15% { transform: translateY(0); opacity: 0; } 25% { opacity: 1; } 60%, 85% { transform: translateY(197px); opacity: 1; } 100% { transform: translateY(197px); opacity: 0; } }
+/* Chess cover: 1.e4 e5 2.Nf3 Nc6 3.Bb5 a6 (squares are 30 user units), then fade and reset. */
+.cgp-art-jump { animation: cgp-art-jump 3s ease-in-out infinite; }
+@keyframes cgp-art-jump { 0%, 20% { transform: translate(0, 0); } 50%, 80% { transform: translate(60px, -60px); } 100% { transform: translate(0, 0); } }
+.cgp-art-taken { animation: cgp-art-taken 3s ease-in-out infinite; }
+@keyframes cgp-art-taken { 0%, 40% { opacity: 1; } 50%, 85% { opacity: 0; } 100% { opacity: 1; } }
+.cgp-art-ring { transform-origin: 200px 200px; transform: rotate(-90deg); animation: cgp-art-ring 4s linear infinite; }
+@keyframes cgp-art-ring { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 754; } }
+.cgp-art-beat { stroke-dasharray: 320; animation: cgp-art-beat 4s ease-in-out infinite; }
+@keyframes cgp-art-beat { 0% { stroke-dashoffset: 320; } 30%, 100% { stroke-dashoffset: 0; } }
+
+@media (min-width: 900px) {
+  .cgp-c4 { gap: 6px; padding: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cgp-dropping, .cgp-landing, .cgp-sq.cgp-target::after, .cgp-pulse span,
+  .cgp-art-drop, .cgp-art-jump, .cgp-art-taken, .cgp-art-ring, .cgp-art-beat { animation: none !important; }
+  .cgp-piece, .cgp-btn, .cgp-c4-col { transition: none; }
+  .cgp-art-drop { transform: translateY(197px); }
+}
+
+.cgp-rails {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) 1.5rem;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  column-gap: 6px;
+  row-gap: 4px;
+}
+.cgp-rails-ranks, .cgp-rails-files {
+  display: grid;
+  font: 700 clamp(12px, 3vw, 16px)/1 ui-sans-serif, system-ui, sans-serif;
+  color: color-mix(in srgb, var(--cs-text, #F3F5F8) 86%, var(--cs-accent, #49EACB));
+  user-select: none;
+}
+.cgp-rails-ranks { grid-column: 1; grid-row: 1; grid-template-rows: repeat(8, minmax(0, 1fr)); justify-items: center; align-items: center; }
+.cgp-ck { grid-column: 2; grid-row: 1; }
+.cgp-rails-files { grid-column: 2; grid-row: 2; grid-template-columns: repeat(8, minmax(0, 1fr)); justify-items: center; align-items: center; text-transform: lowercase; }
+.cgp-c4-rails { display: grid; gap: 8px; width: 100%; max-width: 520px; margin: 0 auto; }
+.cgp-c4-files {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  justify-items: center;
+  font: 700 clamp(13px, 3.2vw, 16px)/1 ui-sans-serif, system-ui, sans-serif;
+  color: color-mix(in srgb, var(--cs-text, #F3F5F8) 86%, var(--cs-accent, #FFD23F));
+  user-select: none;
+}
+
+/* covexx polish 29 Nov: one gap and one inset shared by the board, its columns and the column numbers, so holes sit on an even grid and each number centres under its column */
+.cgp-c4-rails { --c4-gap: 4px; --c4-pad: 8px; --c4-bw: 1px; max-width: 460px; }
+.cgp-c4 { gap: var(--c4-gap, 4px); padding: var(--c4-pad, 8px); }
+.cgp-c4-col { gap: var(--c4-gap, 4px); }
+.cgp-c4-files { column-gap: var(--c4-gap, 4px); padding-inline: calc(var(--c4-pad, 8px) + var(--c4-bw, 1px)); }
+@media (min-width: 900px) { .cgp-c4-rails { --c4-gap: 6px; --c4-pad: 10px; } }

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label=".k names">
+  <defs>
+    <linearGradient id="nh-ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#89f1dd"/>
+      <stop offset="1" stop-color="#26b998"/>
+    </linearGradient>
+  </defs>
+  <circle cx="64" cy="64" r="64" fill="#071c19"/>
+  <circle cx="64" cy="64" r="52" fill="none" stroke="url(#nh-ring)" stroke-width="8"/>
+  <text x="64" y="78" text-anchor="middle" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="44" font-weight="700" fill="#49eacb">.k</text>
+</svg>

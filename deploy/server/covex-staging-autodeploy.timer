@@ -1,0 +1,21 @@
+[Unit]
+Description=Check every 15 minutes whether a newer green CI build should go to staging
+
+[Timer]
+# Fifteen minutes. A green CI run is minutes old by the time its artifact exists, and staging is
+# not latency-critical: nobody is waiting on it in a way that four ticks an hour fails to serve.
+# The cost of a shorter interval is real - every tick is an authenticated GitHub API call from a
+# box whose entire outbound footprint is enumerated in deploy/EGRESS.md, and a tighter loop would
+# be the largest recurring entry in it for no benefit.
+#
+# When nothing has changed the tick is one API call and one loopback request, and it exits before
+# downloading anything.
+OnCalendar=*:07/15
+# Persistent, so a tick missed while the box was powered off for a RAM rescale runs on the next
+# boot rather than being skipped.
+Persistent=true
+RandomizedDelaySec=120
+AccuracySec=1m
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,36 @@
+{
+ "rest": {
+  "version": 0,
+  "inputs": [
+   {
+    "previousOutpoint": {
+     "transactionId": "1d889afc92f9c6d39f9040317c8808690f4a55621a36af901dd0e5866149d687",
+     "index": 0
+    },
+    "signatureScript": "417e116923731ebe93513c4b51284508bbf2ff439bc5f3f8e9f200ec43b14aef1b562381382e7d31c5e56d1bed24e53633e738bee2954d080ab5fad9a97df63afb0104deadbeef048f36639a4d55017604926fea0e876375768201419d757620f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caebac6975516776048f36639a876375788201419d7576825197009d7576aa2045514829e4f2df44058e5a3adbe9894f97eca3723c34629be62586653ddbe3a587697820f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caebac69757551677604ee2a2bac876375768201419d7504919bc6237600050088526a74a569b07620f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caebac6975516776044262121d87637500c3b9bf876900c2b9be0320a10794a269b4519c6951677604b15e045d8763750300002020f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caeb7e01ac7e00c378876900c2b9be0320a10794a269b4519c6903b21b0500a2697551676a6868686868",
+    "sequence": 0,
+    "sigOpCount": 1
+   }
+  ],
+  "outputs": [
+   {
+    "amount": 99700000,
+    "scriptPublicKey": {
+     "version": 0,
+     "scriptPublicKey": "20f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caebac"
+    }
+   }
+  ],
+  "lockTime": 0,
+  "subnetworkId": "0000000000000000000000000000000000000000",
+  "payload": ""
+ },
+ "resp": {
+  "status": 400,
+  "body": {
+   "error": "Rejected transaction: RPC Server (remote error) -> Rejected transaction 02128410ddb089cb02abd3f1be08bce31448f8882fdd4f70ac45745ecdb65764: failed to verify the signature script: script ran, but verification failed",
+   "success": false,
+   "tx_id": null
+  }
+ }
+}

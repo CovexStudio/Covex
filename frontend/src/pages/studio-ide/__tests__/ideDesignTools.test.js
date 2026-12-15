@@ -1,0 +1,146 @@
+import { describe, it, expect } from 'vitest';
+import { runChecks, contrastRatio, parseColor, contrastPairs, budget, bytesText } from '../ideChecks.js';
+import { searchFiles, replaceText, searchPattern } from '../ideSearch.js';
+import { writeZip, crc32 } from '../ideZip.js';
+import { kindOf, assetList, snippetFor, clampCrop, fitSize, ratioOf, freePath, derivedPath, clock } from '../ideAssets.js';
+import { readZip, LIMITS, fileLimit } from '../../../lib/platform/bundle.js';
+import { SHORTCUTS } from '../IdeShortcuts.jsx';
+
+const T = (text) => ({ text });
+const limits = { total: LIMITS.total, files: LIMITS.files, fileLimit };
+
+describe('site checks', () => {
+  it('reads colours and gives WCAG contrast', () => {
+    expect(parseColor('#fff')).toEqual({ r: 255, g: 255, b: 255, a: 1 });
+    expect(parseColor('rgba(0, 0, 0, 0.5)').a).toBe(0.5);
+    expect(parseColor('rgb(10 20 30 / 50%)').a).toBe(0.5);
+    expect(contrastRatio('#000', '#fff')).toBe(21);
+    expect(contrastRatio('#777', '#888')).toBeLessThan(1.5);
+    expect(contrastRatio('nonsense', '#fff')).toBeNull();
+  });
+  it('finds weak text contrast, resolving var() and the page background', () => {
+    const css = ':root { --ink: #333333; } body { background: #000000; color: #ffffff; } .low { color: var(--ink); } .ok { color: #eeeeee; }';
+    const pairs = contrastPairs(css);
+    expect(pairs.find((p) => p.selector === '.low').ratio).toBeLessThan(3);
+    expect(pairs.find((p) => p.selector === '.ok').ratio).toBeGreaterThan(15);
+    const r = runChecks({ 'index.html': T('<html lang="en"><head><meta name="viewport" content="width=device-width"><title>x</title></head></html>'), 'style.css': T(css) }, limits);
+    expect(r.filter((x) => x.area === 'Contrast')).toHaveLength(1);
+    expect(r.find((x) => x.area === 'Contrast').level).toBe('error');
+  });
+  it('flags missing files in html, css and js, but not outside or sdk links', () => {
+    const files = {
+      'index.html': T('<html lang="en"><head><meta name="viewport" content="x"><title>t</title><link rel="stylesheet" href="style.css"><script src="/site-sdk/v1.js"></script></head><body><img src="assets/a.png" alt="" width="2" height="2"><img src="assets/missing.png" alt=""></body></html>'),
+      'style.css': T('body{background:url("assets/gone.webp")} .x{background:url(assets/a.png)}'),
+      'app.js': T("import { a } from './lib/a.js';\nimport b from './nope.js';"),
+      'lib/a.js': T('export const a = 1;'),
+      'assets/a.png': { bytes: new Uint8Array(10) },
+    };
+    const links = runChecks(files, limits).filter((x) => x.area === 'Links');
+    expect(links.map((x) => x.text).sort()).toEqual([
+      './nope.js is imported but is not in the files.',
+      'assets/gone.webp is used in url() but is not in the files.',
+      'assets/missing.png is linked but is not in the files.',
+    ]);
+    expect(links.find((x) => x.file === 'app.js').line).toBe(2);
+  });
+  it('checks accessibility and phone fit', () => {
+    const html = '<html><body><img src="a.png"><button></button><input id="q"><h1>a</h1><h3>b</h3><p id="d"></p><p id="d"></p><video src="v.mp4" autoplay></video></body></html>';
+    const r = runChecks({ 'index.html': T(html), 'a.png': { bytes: new Uint8Array(1) }, 'v.mp4': { bytes: new Uint8Array(1) }, 'style.css': T('.w{width:1200px} .s{font-size:9px}') }, limits);
+    const texts = r.map((x) => x.text).join('\n');
+    expect(texts).toMatch(/lang/);
+    expect(texts).toMatch(/viewport/);
+    expect(texts).toMatch(/no alt text/);
+    expect(texts).toMatch(/button has no text/);
+    expect(texts).toMatch(/input has no label/);
+    expect(texts).toMatch(/h3 follows h1/);
+    expect(texts).toMatch(/"d" is used twice/);
+    expect(texts).toMatch(/muted/);
+    expect(texts).toMatch(/1200px/);
+    expect(texts).toMatch(/9px/);
+  });
+  it('keeps the size budget', () => {
+    const big = { 'index.html': T('<html lang="en"><meta name="viewport"><title>t</title></html>'), 'assets/v.png': { bytes: new Uint8Array(fileLimit('assets/v.png') + 1) } };
+    const r = runChecks(big, limits);
+    expect(r.some((x) => x.area === 'Size' && x.level === 'error' && x.file === 'assets/v.png')).toBe(true);
+    const b = budget(big);
+    expect(b.largest[0].path).toBe('assets/v.png');
+    expect(b.kinds[0].kind).toBe('Images');
+    expect(bytesText(1536)).toBe('1.5 KB');
+    expect(bytesText(3 * 1024 * 1024)).toBe('3.0 MB');
+  });
+  it('a clean site passes every check', () => {
+    const r = runChecks({
+      'index.html': T('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mine</title><link rel="stylesheet" href="style.css"></head><body><h1>Hi</h1><script src="app.js"></script></body></html>'),
+      'style.css': T('body { background: #000; color: #fff; }'),
+      'app.js': T('console.log(1)'),
+    }, limits);
+    expect(r).toEqual([]);
+  });
+});
+
+describe('find and replace across files', () => {
+  const files = { 'a.js': T('let price = 1;\nprice += 2;\n'), 'b.css': T('.Price { color: red }'), 'img.png': { bytes: new Uint8Array(2) } };
+  it('finds matches with line and column, case and whole word', () => {
+    const r = searchFiles(files, 'price');
+    expect(r.count).toBe(3);
+    expect(r.results[0].hits[1]).toMatchObject({ line: 2, col: 1 });
+    expect(searchFiles(files, 'price', { caseSensitive: true }).count).toBe(2);
+    expect(searchFiles(files, 'pri', { wholeWord: true }).count).toBe(0);
+    expect(searchFiles(files, 'price', { include: '*.css' }).results.map((x) => x.path)).toEqual(['b.css']);
+  });
+  it('supports patterns and reports bad ones', () => {
+    expect(searchFiles(files, 'p\\w+e', { regex: true }).count).toBe(3);
+    expect(searchPattern('(', { regex: true }).error).toMatch(/does not read/);
+  });
+  it('replaces plain text and pattern groups', () => {
+    expect(replaceText('a.b a.b', 'a.b', 'x')).toEqual({ text: 'x x', n: 2 });
+    expect(replaceText('w=1 h=2', '(\\w)=(\\d)', '$2:$1', { regex: true }).text).toBe('1:w 2:h');
+  });
+});
+
+describe('project zip', () => {
+  it('writes a zip Studio itself can read back', async () => {
+    const enc = new TextEncoder();
+    const bytes = writeZip({ 'index.html': '<h1>x</h1>', 'assets/a.bin': new Uint8Array([0, 1, 2, 255]) }, new Date(2026, 11, 10, 12, 0, 0));
+    expect(crc32(enc.encode('123456789'))).toBe(0xcbf43926);
+    const got = await readZip(new Blob([bytes]));
+    const map = got.files || got;
+    const names = Object.keys(map);
+    expect(names.sort()).toEqual(['assets/a.bin', 'index.html']);
+    expect(Array.from(map['assets/a.bin'])).toEqual([0, 1, 2, 255]);
+    expect(new TextDecoder().decode(map['index.html'])).toBe('<h1>x</h1>');
+  });
+});
+
+describe('assets helpers', () => {
+  it('sorts media by kind and writes code to use them', () => {
+    expect(kindOf('a/b.WEBP')).toBe('Images');
+    expect(kindOf('x.woff2')).toBe('Fonts');
+    expect(assetList({ 'index.html': T(''), 'assets/z.mp4': {}, 'assets/a.svg': T('') })).toEqual(['assets/a.svg', 'assets/z.mp4']);
+    expect(snippetFor('assets/hero-shot.png', 'html', { width: 10, height: 5 })).toBe('<img src="assets/hero-shot.png" alt="hero shot" width="10" height="5" loading="lazy">');
+    expect(snippetFor('assets/clip.mp4', 'html', { poster: 'assets/clip-poster.webp' })).toMatch(/poster="assets\/clip-poster.webp".*muted.*playsinline/);
+    expect(snippetFor('assets/my-font.woff2', 'css')).toMatch(/font-family: "My Font";[\s\S]*format\("woff2"\)/);
+  });
+  it('keeps crops inside the image and on ratio', () => {
+    expect(clampCrop({ x: -5, y: 900, w: 5000, h: 50 }, 1000, 800)).toEqual({ x: 0, y: 750, w: 1000, h: 50 });
+    const r = clampCrop({ x: 0, y: 0, w: 1000, h: 800 }, 1000, 800, ratioOf('16:9'));
+    expect(r.w / r.h).toBeCloseTo(16 / 9, 1);
+    expect(fitSize(2000, 1000, 800)).toEqual({ w: 800, h: 400 });
+    expect(fitSize(500, 400, 800)).toEqual({ w: 500, h: 400 });
+  });
+  it('names derived files without overwriting', () => {
+    const f = { 'assets/a-small.webp': {}, 'assets/a.png': {} };
+    expect(derivedPath(f, 'assets/a.png', '-small', 'webp')).toBe('assets/a-small-2.webp');
+    expect(freePath(f, 'assets/b.webp')).toBe('assets/b.webp');
+    expect(clock(75.25)).toBe('1:15.3');
+  });
+});
+
+describe('shortcut sheet', () => {
+  it('lists every group and no dashes in the copy', () => {
+    expect(SHORTCUTS.map((g) => g[0])).toEqual(['Studio', 'Go to a tool', 'Files', 'Editor', 'Preview']);
+    const all = JSON.stringify(SHORTCUTS);
+    expect(all).not.toMatch(/[\u2013\u2014]/);
+    expect(all).not.toMatch(/template/i);
+  });
+});

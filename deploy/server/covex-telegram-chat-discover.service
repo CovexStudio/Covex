@@ -1,0 +1,35 @@
+[Unit]
+Description=Covex Telegram alert chat discovery (seal the chat id once the owner has messaged the bot)
+Documentation=file:/srv/covex-src/covex/deploy/server/ALERTING.md
+After=network-online.target
+Wants=network-online.target
+
+# No OnFailure= on purpose. A failed run is a failed unit, and the 30-minute self-check already
+# reports every failed unit on this box through the alert path; a second hook would report the same
+# fact twice.
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/covex-telegram-chat-discover.sh
+TimeoutStartSec=90
+Nice=10
+
+# The credential is decrypted (and re-sealed) by the script itself, as root, exactly as
+# covex-alert@.service and covex-node-watchdog.service decrypt theirs: LoadCredentialEncrypted=
+# fails the unit at step CREDENTIALS before ExecStart when the credential is missing, which is a
+# failure with no journal line from the script.
+#
+# /etc/covex is the ONE place this writes (the re-sealed credential, moved into place atomically).
+# ProtectSystem=strict makes /etc read-only, and this is the hole for it.
+ReadWritePaths=/etc/covex
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native

@@ -1,0 +1,42 @@
+/* Event site layout (CC-POLISH, grokbot2). Keyed on data-site-kind, never on data-theme, so it
+   stays the same when SITE_THEME_MODE in siteTheme.js puts every event on the one Covex theme.
+   Colours live in siteThemes.css. */
+
+.cs-sw-grid { display: grid; gap: 16px; min-width: 0; }
+.cs-sw-summary { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.cs-lob-pair { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.cs-lob-k { font-size: 12px; color: var(--cs-muted, #9AA0A8); white-space: nowrap; }
+.cs-sw-mine { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.cs-sw-mine li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 12px; border: 1px solid var(--cs-line-2, rgba(255,255,255,0.12)); border-radius: 12px; min-width: 0; }
+.cs-sw-mine-main { display: grid; gap: 2px; min-width: 0; }
+.cs-sw-mine-main b { font-family: var(--cs-mono); }
+.cs-sw-checkin { display: grid; gap: 12px; min-width: 0; }
+
+@media (min-width: 1024px) {
+  /* Switch: use the full content width like the other event sites. */
+  .cs-site.cs-site.cs-site.cs-site[data-site-kind='dead_switch'] .cs-body,
+  .cs-site.cs-site.cs-site.cs-site[data-site-kind='tic_match'] .cs-body,
+  .cs-site.cs-site.cs-site.cs-site[data-site-kind='guess_cent'] .cs-body { max-width: 1240px; }
+  .cs-site.cs-site.cs-site.cs-site[data-site-kind='dead_switch'] .cs-play-grid,
+  .cs-site.cs-site.cs-site.cs-site[data-site-kind='tic_match'] .cs-play-grid,
+  .cs-site.cs-site.cs-site.cs-site[data-site-kind='guess_cent'] .cs-play-grid { grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); }
+  .cs-site.cs-site.cs-site.cs-site[data-site-kind='dead_switch'] .cs-play-side { position: sticky; top: calc(var(--cs-top, 0px) + var(--cs-tabs-h, 0px) + 16px); }
+  .cs-site[data-site-kind='dead_switch'] .cs-sw-grid { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
+  .cs-site[data-site-kind='dead_switch'] .cs-sw-summary { position: sticky; top: calc(var(--cs-top, 0px) + var(--cs-tabs-h, 0px) + 16px); }
+}
+
+/* Board games (CC-POLISH-CHECKERS, CONNECT4): below 1024 px, where the hero is one column, the Board tab right under the hero already shows the
+   starting position, so the hero keeps its words, facts and actions and leaves the board out. */
+@media (max-width: 1023px) {
+  .cs-site[data-site-kind] .cs-hero-boarded .cs-hero-board { display: none; }
+}
+
+/* Live state ids (CC-POLISH-CONNECT4): one labelled line each, hash middle-truncated on one line. */
+.cs-ids { display: grid; gap: 6px; margin: 0; min-width: 0; }
+.cs-ids > div { display: grid; grid-template-columns: 82px minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; }
+.cs-ids dt { font-size: 12px; color: var(--cs-muted, #9AA0A8); white-space: nowrap; }
+.cs-ids dd { margin: 0; min-width: 0; overflow: hidden; white-space: nowrap; font-size: 12px; }
+.cs-ids dd > a { display: block; min-width: 0; overflow: hidden; }
+
+/* Hero actions (CC-POLISH-TICTACTOE): two short labels side by side never break onto two lines. */
+.cs-site .cs-hero-cta .cs-btn { white-space: nowrap; min-width: 0; padding-left: 12px; padding-right: 12px; }

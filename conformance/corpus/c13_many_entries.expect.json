@@ -1,0 +1,118 @@
+{
+  "program": "c13_many_entries.sil",
+  "contract": "ManyDoors",
+  "features": [
+    "ten entries (no cap)",
+    "int, bytes, byte[32], pubkey, bool arguments",
+    "program over 520 bytes"
+  ],
+  "compile": true,
+  "ctor": [
+    {
+      "kind": "bytes",
+      "hex": "1111111111111111111111111111111111111111111111111111111111111111"
+    }
+  ],
+  "entries": {
+    "door1": [
+      {
+        "name": "s",
+        "type": "sig"
+      }
+    ],
+    "door2": [
+      {
+        "name": "s",
+        "type": "sig"
+      },
+      {
+        "name": "a",
+        "type": "int"
+      }
+    ],
+    "door3": [
+      {
+        "name": "s",
+        "type": "sig"
+      },
+      {
+        "name": "a",
+        "type": "int"
+      },
+      {
+        "name": "b",
+        "type": "int"
+      }
+    ],
+    "door4": [
+      {
+        "name": "s",
+        "type": "sig"
+      },
+      {
+        "name": "d",
+        "type": "bytes"
+      }
+    ],
+    "door5": [
+      {
+        "name": "s",
+        "type": "sig"
+      },
+      {
+        "name": "h",
+        "type": "fixed_bytes"
+      }
+    ],
+    "door6": [
+      {
+        "name": "s",
+        "type": "sig"
+      },
+      {
+        "name": "other",
+        "type": "pubkey"
+      }
+    ],
+    "door7": [
+      {
+        "name": "s",
+        "type": "sig"
+      },
+      {
+        "name": "flag",
+        "type": "bool"
+      }
+    ],
+    "door8": [
+      {
+        "name": "s",
+        "type": "sig"
+      },
+      {
+        "name": "a",
+        "type": "int"
+      },
+      {
+        "name": "b",
+        "type": "int"
+      },
+      {
+        "name": "c",
+        "type": "int"
+      }
+    ],
+    "door9": [
+      {
+        "name": "s",
+        "type": "sig"
+      }
+    ],
+    "door10": [
+      {
+        "name": "s",
+        "type": "sig"
+      }
+    ]
+  }
+}

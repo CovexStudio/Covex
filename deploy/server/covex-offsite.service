@@ -1,0 +1,29 @@
+[Unit]
+Description=Ship the encrypted Covex backups offsite and verify them by re-download
+Documentation=file:/usr/local/sbin/covex-offsite.sh
+After=network-online.target covex-backup-encrypt.service
+Wants=network-online.target
+# Failing IS reporting. An offsite copy nobody is told about is the same silence this leg exists
+# to end, so a failed sync escalates the same way covex-selfcheck.service does: the script exits
+# non-zero, systemd raises an issue on the Covex tracker, and the alert body carries whatever this
+# unit's journal said about WHY.
+#
+# This is wired because the handler is real and proven on this box, not assumed: covex-alert.sh
+# was deliberately tripped and opened a real issue. An earlier draft of this file carried a
+# comment claiming no alert handler existed here and left OnFailure= off; that was copied from an
+# older unit and was simply out of date. Checked before trusting.
+#
+# The durable record is still the file, not the alert: /var/backups/covex/last-offsite.txt starts
+# every run as FAIL and only becomes PASS after the re-download check succeeds, so a reader can
+# tell a good sync from a silent one even if the alert path is itself broken.
+OnFailure=covex-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/covex-offsite.sh
+# A full window is about 50 MB today and grows with the database. Push plus verification clone
+# must both fit, with room for a slow link.
+TimeoutStartSec=1800
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full

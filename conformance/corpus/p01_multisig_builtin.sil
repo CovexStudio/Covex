@@ -1,0 +1,9 @@
+pragma silverscript ^0.1.0;
+
+// Probe: a threshold signature builtin. The pinned compiler is expected to
+// refuse it today; c03 expresses the same rule with counted signatures.
+contract ThresholdBuiltin(pubkey m1, pubkey m2, pubkey m3) {
+    entry approveTwo(sig s1, sig s2) {
+        require(checkMultiSig([s1, s2], [m1, m2, m3]));
+    }
+}

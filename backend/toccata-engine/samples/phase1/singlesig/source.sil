@@ -1,0 +1,7 @@
+pragma silverscript ^0.1.0;
+
+contract Owned(pubkey owner) {
+    entry spend(sig s) {
+        require(checkSig(s, owner));
+    }
+}

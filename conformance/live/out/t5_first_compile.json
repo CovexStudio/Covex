@@ -1,0 +1,1203 @@
+{
+ "status": 200,
+ "body": {
+  "abi": {
+   "compiler_version": "0.1.0",
+   "contracts": {
+    "LiveFirst": {
+     "compiled": {
+      "bytecode": [
+       118,
+       4,
+       199,
+       34,
+       67,
+       141,
+       135,
+       99,
+       117,
+       179,
+       82,
+       156,
+       105,
+       3,
+       0,
+       0,
+       32,
+       32,
+       246,
+       149,
+       168,
+       150,
+       235,
+       192,
+       91,
+       171,
+       178,
+       98,
+       99,
+       194,
+       130,
+       187,
+       184,
+       215,
+       38,
+       192,
+       229,
+       65,
+       143,
+       167,
+       114,
+       152,
+       215,
+       9,
+       119,
+       49,
+       69,
+       229,
+       202,
+       235,
+       126,
+       1,
+       172,
+       126,
+       0,
+       195,
+       120,
+       135,
+       105,
+       0,
+       194,
+       0,
+       190,
+       81,
+       190,
+       147,
+       3,
+       32,
+       161,
+       7,
+       148,
+       162,
+       105,
+       180,
+       81,
+       156,
+       105,
+       3,
+       206,
+       49,
+       12,
+       0,
+       162,
+       105,
+       117,
+       81,
+       103,
+       118,
+       4,
+       146,
+       111,
+       234,
+       14,
+       135,
+       99,
+       117,
+       118,
+       130,
+       1,
+       65,
+       157,
+       117,
+       118,
+       32,
+       246,
+       149,
+       168,
+       150,
+       235,
+       192,
+       91,
+       171,
+       178,
+       98,
+       99,
+       194,
+       130,
+       187,
+       184,
+       215,
+       38,
+       192,
+       229,
+       65,
+       143,
+       167,
+       114,
+       152,
+       215,
+       9,
+       119,
+       49,
+       69,
+       229,
+       202,
+       235,
+       172,
+       105,
+       117,
+       81,
+       103,
+       106,
+       104,
+       104
+      ],
+      "state_span": {
+       "len": 0,
+       "offset": 0
+      },
+      "template_hash": [
+       179,
+       26,
+       50,
+       22,
+       251,
+       236,
+       54,
+       22,
+       160,
+       83,
+       161,
+       222,
+       125,
+       197,
+       88,
+       251,
+       75,
+       15,
+       186,
+       233,
+       208,
+       132,
+       147,
+       251,
+       3,
+       47,
+       65,
+       108,
+       163,
+       148,
+       26,
+       175
+      ]
+     },
+     "entries": {
+      "pair": {
+       "dispatch_tag": "c722438d",
+       "params": []
+      },
+      "recover": {
+       "dispatch_tag": "926fea0e",
+       "params": [
+        {
+         "name": "s",
+         "type": {
+          "kind": "sig"
+         }
+        }
+       ]
+      }
+     },
+     "runtime_state": {
+      "fields": [],
+      "source": "State"
+     },
+     "source_path": "sil/LiveFirst.sil"
+    }
+   },
+   "schema_version": 1,
+   "structs": {}
+  },
+  "bytecode_len": 144,
+  "compiler_sha256": "1548bbdd442ae3bc0c554dcc224384c738ae0fa40fe679b09bd5ac443fa65a2f",
+  "contract": {
+   "bytecode_hex": "7604c722438d876375b3529c690300002020f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caeb7e01ac7e00c378876900c200be51be930320a10794a269b4519c6903ce310c00a2697551677604926fea0e876375768201419d757620f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caebac697551676a6868",
+   "entries": [
+    {
+     "args": [],
+     "dispatch_tag": "c722438d",
+     "name": "pair",
+     "next_output": null,
+     "opcodes": [
+      {
+       "name": "OpDup",
+       "offset": 0,
+       "opcode": "76"
+      },
+      {
+       "data_hex": "c722438d",
+       "name": "OpData4",
+       "offset": 1,
+       "opcode": "04"
+      },
+      {
+       "name": "OpEqual",
+       "offset": 6,
+       "opcode": "87"
+      },
+      {
+       "name": "OpIf",
+       "offset": 7,
+       "opcode": "63"
+      },
+      {
+       "name": "OpDrop",
+       "offset": 8,
+       "opcode": "75"
+      },
+      {
+       "name": "OpTxInputCount",
+       "offset": 9,
+       "opcode": "b3"
+      },
+      {
+       "name": "Op2",
+       "offset": 10,
+       "opcode": "52"
+      },
+      {
+       "name": "OpNumEqual",
+       "offset": 11,
+       "opcode": "9c"
+      },
+      {
+       "name": "OpVerify",
+       "offset": 12,
+       "opcode": "69"
+      },
+      {
+       "data_hex": "000020",
+       "name": "OpData3",
+       "offset": 13,
+       "opcode": "03"
+      },
+      {
+       "name": "OpData32",
+       "offset": 17,
+       "opcode": "20"
+      },
+      {
+       "name": "OpCat",
+       "offset": 50,
+       "opcode": "7e"
+      },
+      {
+       "data_hex": "ac",
+       "name": "OpData1",
+       "offset": 51,
+       "opcode": "01"
+      },
+      {
+       "name": "OpCat",
+       "offset": 53,
+       "opcode": "7e"
+      },
+      {
+       "name": "OpFalse",
+       "offset": 54,
+       "opcode": "00"
+      },
+      {
+       "name": "OpTxOutputSpk",
+       "offset": 55,
+       "opcode": "c3"
+      },
+      {
+       "name": "OpOver",
+       "offset": 56,
+       "opcode": "78"
+      },
+      {
+       "name": "OpEqual",
+       "offset": 57,
+       "opcode": "87"
+      },
+      {
+       "name": "OpVerify",
+       "offset": 58,
+       "opcode": "69"
+      },
+      {
+       "name": "OpFalse",
+       "offset": 59,
+       "opcode": "00"
+      },
+      {
+       "name": "OpTxOutputAmount",
+       "offset": 60,
+       "opcode": "c2"
+      },
+      {
+       "name": "OpFalse",
+       "offset": 61,
+       "opcode": "00"
+      },
+      {
+       "name": "OpTxInputAmount",
+       "offset": 62,
+       "opcode": "be"
+      },
+      {
+       "name": "OpTrue",
+       "offset": 63,
+       "opcode": "51"
+      },
+      {
+       "name": "OpTxInputAmount",
+       "offset": 64,
+       "opcode": "be"
+      },
+      {
+       "name": "OpAdd",
+       "offset": 65,
+       "opcode": "93"
+      },
+      {
+       "data_hex": "20a107",
+       "name": "OpData3",
+       "offset": 66,
+       "opcode": "03"
+      },
+      {
+       "name": "OpSub",
+       "offset": 70,
+       "opcode": "94"
+      },
+      {
+       "name": "OpGreaterThanOrEqual",
+       "offset": 71,
+       "opcode": "a2"
+      },
+      {
+       "name": "OpVerify",
+       "offset": 72,
+       "opcode": "69"
+      },
+      {
+       "name": "OpTxOutputCount",
+       "offset": 73,
+       "opcode": "b4"
+      },
+      {
+       "name": "OpTrue",
+       "offset": 74,
+       "opcode": "51"
+      },
+      {
+       "name": "OpNumEqual",
+       "offset": 75,
+       "opcode": "9c"
+      },
+      {
+       "name": "OpVerify",
+       "offset": 76,
+       "opcode": "69"
+      },
+      {
+       "data_hex": "ce310c",
+       "name": "OpData3",
+       "offset": 77,
+       "opcode": "03"
+      },
+      {
+       "name": "OpFalse",
+       "offset": 81,
+       "opcode": "00"
+      },
+      {
+       "name": "OpGreaterThanOrEqual",
+       "offset": 82,
+       "opcode": "a2"
+      },
+      {
+       "name": "OpVerify",
+       "offset": 83,
+       "opcode": "69"
+      },
+      {
+       "name": "OpDrop",
+       "offset": 84,
+       "opcode": "75"
+      },
+      {
+       "name": "OpTrue",
+       "offset": 85,
+       "opcode": "51"
+      }
+     ]
+    },
+    {
+     "args": [
+      {
+       "name": "s",
+       "type": "sig"
+      }
+     ],
+     "dispatch_tag": "926fea0e",
+     "name": "recover",
+     "next_output": null,
+     "opcodes": [
+      {
+       "name": "OpDup",
+       "offset": 87,
+       "opcode": "76"
+      },
+      {
+       "data_hex": "926fea0e",
+       "name": "OpData4",
+       "offset": 88,
+       "opcode": "04"
+      },
+      {
+       "name": "OpEqual",
+       "offset": 93,
+       "opcode": "87"
+      },
+      {
+       "name": "OpIf",
+       "offset": 94,
+       "opcode": "63"
+      },
+      {
+       "name": "OpDrop",
+       "offset": 95,
+       "opcode": "75"
+      },
+      {
+       "name": "OpDup",
+       "offset": 96,
+       "opcode": "76"
+      },
+      {
+       "name": "OpSize",
+       "offset": 97,
+       "opcode": "82"
+      },
+      {
+       "data_hex": "41",
+       "name": "OpData1",
+       "offset": 98,
+       "opcode": "01"
+      },
+      {
+       "name": "OpNumEqualVerify",
+       "offset": 100,
+       "opcode": "9d"
+      },
+      {
+       "name": "OpDrop",
+       "offset": 101,
+       "opcode": "75"
+      },
+      {
+       "name": "OpDup",
+       "offset": 102,
+       "opcode": "76"
+      },
+      {
+       "name": "OpData32",
+       "offset": 103,
+       "opcode": "20"
+      },
+      {
+       "name": "OpCheckSig",
+       "offset": 136,
+       "opcode": "ac"
+      },
+      {
+       "name": "OpVerify",
+       "offset": 137,
+       "opcode": "69"
+      },
+      {
+       "name": "OpDrop",
+       "offset": 138,
+       "opcode": "75"
+      },
+      {
+       "name": "OpTrue",
+       "offset": 139,
+       "opcode": "51"
+      }
+     ]
+    }
+   ],
+   "language": "silverscript",
+   "name": "LiveFirst",
+   "opcodes": [
+    {
+     "name": "OpDup",
+     "offset": 0,
+     "opcode": "76"
+    },
+    {
+     "data_hex": "c722438d",
+     "name": "OpData4",
+     "offset": 1,
+     "opcode": "04"
+    },
+    {
+     "name": "OpEqual",
+     "offset": 6,
+     "opcode": "87"
+    },
+    {
+     "name": "OpIf",
+     "offset": 7,
+     "opcode": "63"
+    },
+    {
+     "name": "OpDrop",
+     "offset": 8,
+     "opcode": "75"
+    },
+    {
+     "name": "OpTxInputCount",
+     "offset": 9,
+     "opcode": "b3"
+    },
+    {
+     "name": "Op2",
+     "offset": 10,
+     "opcode": "52"
+    },
+    {
+     "name": "OpNumEqual",
+     "offset": 11,
+     "opcode": "9c"
+    },
+    {
+     "name": "OpVerify",
+     "offset": 12,
+     "opcode": "69"
+    },
+    {
+     "data_hex": "000020",
+     "name": "OpData3",
+     "offset": 13,
+     "opcode": "03"
+    },
+    {
+     "name": "OpData32",
+     "offset": 17,
+     "opcode": "20"
+    },
+    {
+     "name": "OpCat",
+     "offset": 50,
+     "opcode": "7e"
+    },
+    {
+     "data_hex": "ac",
+     "name": "OpData1",
+     "offset": 51,
+     "opcode": "01"
+    },
+    {
+     "name": "OpCat",
+     "offset": 53,
+     "opcode": "7e"
+    },
+    {
+     "name": "OpFalse",
+     "offset": 54,
+     "opcode": "00"
+    },
+    {
+     "name": "OpTxOutputSpk",
+     "offset": 55,
+     "opcode": "c3"
+    },
+    {
+     "name": "OpOver",
+     "offset": 56,
+     "opcode": "78"
+    },
+    {
+     "name": "OpEqual",
+     "offset": 57,
+     "opcode": "87"
+    },
+    {
+     "name": "OpVerify",
+     "offset": 58,
+     "opcode": "69"
+    },
+    {
+     "name": "OpFalse",
+     "offset": 59,
+     "opcode": "00"
+    },
+    {
+     "name": "OpTxOutputAmount",
+     "offset": 60,
+     "opcode": "c2"
+    },
+    {
+     "name": "OpFalse",
+     "offset": 61,
+     "opcode": "00"
+    },
+    {
+     "name": "OpTxInputAmount",
+     "offset": 62,
+     "opcode": "be"
+    },
+    {
+     "name": "OpTrue",
+     "offset": 63,
+     "opcode": "51"
+    },
+    {
+     "name": "OpTxInputAmount",
+     "offset": 64,
+     "opcode": "be"
+    },
+    {
+     "name": "OpAdd",
+     "offset": 65,
+     "opcode": "93"
+    },
+    {
+     "data_hex": "20a107",
+     "name": "OpData3",
+     "offset": 66,
+     "opcode": "03"
+    },
+    {
+     "name": "OpSub",
+     "offset": 70,
+     "opcode": "94"
+    },
+    {
+     "name": "OpGreaterThanOrEqual",
+     "offset": 71,
+     "opcode": "a2"
+    },
+    {
+     "name": "OpVerify",
+     "offset": 72,
+     "opcode": "69"
+    },
+    {
+     "name": "OpTxOutputCount",
+     "offset": 73,
+     "opcode": "b4"
+    },
+    {
+     "name": "OpTrue",
+     "offset": 74,
+     "opcode": "51"
+    },
+    {
+     "name": "OpNumEqual",
+     "offset": 75,
+     "opcode": "9c"
+    },
+    {
+     "name": "OpVerify",
+     "offset": 76,
+     "opcode": "69"
+    },
+    {
+     "data_hex": "ce310c",
+     "name": "OpData3",
+     "offset": 77,
+     "opcode": "03"
+    },
+    {
+     "name": "OpFalse",
+     "offset": 81,
+     "opcode": "00"
+    },
+    {
+     "name": "OpGreaterThanOrEqual",
+     "offset": 82,
+     "opcode": "a2"
+    },
+    {
+     "name": "OpVerify",
+     "offset": 83,
+     "opcode": "69"
+    },
+    {
+     "name": "OpDrop",
+     "offset": 84,
+     "opcode": "75"
+    },
+    {
+     "name": "OpTrue",
+     "offset": 85,
+     "opcode": "51"
+    },
+    {
+     "name": "OpElse",
+     "offset": 86,
+     "opcode": "67"
+    },
+    {
+     "name": "OpDup",
+     "offset": 87,
+     "opcode": "76"
+    },
+    {
+     "data_hex": "926fea0e",
+     "name": "OpData4",
+     "offset": 88,
+     "opcode": "04"
+    },
+    {
+     "name": "OpEqual",
+     "offset": 93,
+     "opcode": "87"
+    },
+    {
+     "name": "OpIf",
+     "offset": 94,
+     "opcode": "63"
+    },
+    {
+     "name": "OpDrop",
+     "offset": 95,
+     "opcode": "75"
+    },
+    {
+     "name": "OpDup",
+     "offset": 96,
+     "opcode": "76"
+    },
+    {
+     "name": "OpSize",
+     "offset": 97,
+     "opcode": "82"
+    },
+    {
+     "data_hex": "41",
+     "name": "OpData1",
+     "offset": 98,
+     "opcode": "01"
+    },
+    {
+     "name": "OpNumEqualVerify",
+     "offset": 100,
+     "opcode": "9d"
+    },
+    {
+     "name": "OpDrop",
+     "offset": 101,
+     "opcode": "75"
+    },
+    {
+     "name": "OpDup",
+     "offset": 102,
+     "opcode": "76"
+    },
+    {
+     "name": "OpData32",
+     "offset": 103,
+     "opcode": "20"
+    },
+    {
+     "name": "OpCheckSig",
+     "offset": 136,
+     "opcode": "ac"
+    },
+    {
+     "name": "OpVerify",
+     "offset": 137,
+     "opcode": "69"
+    },
+    {
+     "name": "OpDrop",
+     "offset": 138,
+     "opcode": "75"
+    },
+    {
+     "name": "OpTrue",
+     "offset": 139,
+     "opcode": "51"
+    },
+    {
+     "name": "OpElse",
+     "offset": 140,
+     "opcode": "67"
+    },
+    {
+     "name": "OpReturn",
+     "offset": 141,
+     "opcode": "6a"
+    },
+    {
+     "name": "OpEndIf",
+     "offset": 142,
+     "opcode": "68"
+    },
+    {
+     "name": "OpEndIf",
+     "offset": 143,
+     "opcode": "68"
+    }
+   ],
+   "opcodes_scope": "contract",
+   "p2sh_script_hex": "aa20b8577d29d4958d3b7c930823bb7ba126a2f4afa35cae3b75c7795c03185a0f1887",
+   "redeem_hex": "7604c722438d876375b3529c690300002020f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caeb7e01ac7e00c378876900c200be51be930320a10794a269b4519c6903ce310c00a2697551677604926fea0e876375768201419d757620f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caebac697551676a6868",
+   "script_hash": "b8577d29d4958d3b7c930823bb7ba126a2f4afa35cae3b75c7795c03185a0f18",
+   "state_layout": null
+  },
+  "contract_name": "LiveFirst",
+  "entries": [
+   {
+    "args": [],
+    "dispatch_tag": "c722438d",
+    "name": "pair",
+    "next_output": null,
+    "opcodes": [
+     {
+      "name": "OpDup",
+      "offset": 0,
+      "opcode": "76"
+     },
+     {
+      "data_hex": "c722438d",
+      "name": "OpData4",
+      "offset": 1,
+      "opcode": "04"
+     },
+     {
+      "name": "OpEqual",
+      "offset": 6,
+      "opcode": "87"
+     },
+     {
+      "name": "OpIf",
+      "offset": 7,
+      "opcode": "63"
+     },
+     {
+      "name": "OpDrop",
+      "offset": 8,
+      "opcode": "75"
+     },
+     {
+      "name": "OpTxInputCount",
+      "offset": 9,
+      "opcode": "b3"
+     },
+     {
+      "name": "Op2",
+      "offset": 10,
+      "opcode": "52"
+     },
+     {
+      "name": "OpNumEqual",
+      "offset": 11,
+      "opcode": "9c"
+     },
+     {
+      "name": "OpVerify",
+      "offset": 12,
+      "opcode": "69"
+     },
+     {
+      "data_hex": "000020",
+      "name": "OpData3",
+      "offset": 13,
+      "opcode": "03"
+     },
+     {
+      "name": "OpData32",
+      "offset": 17,
+      "opcode": "20"
+     },
+     {
+      "name": "OpCat",
+      "offset": 50,
+      "opcode": "7e"
+     },
+     {
+      "data_hex": "ac",
+      "name": "OpData1",
+      "offset": 51,
+      "opcode": "01"
+     },
+     {
+      "name": "OpCat",
+      "offset": 53,
+      "opcode": "7e"
+     },
+     {
+      "name": "OpFalse",
+      "offset": 54,
+      "opcode": "00"
+     },
+     {
+      "name": "OpTxOutputSpk",
+      "offset": 55,
+      "opcode": "c3"
+     },
+     {
+      "name": "OpOver",
+      "offset": 56,
+      "opcode": "78"
+     },
+     {
+      "name": "OpEqual",
+      "offset": 57,
+      "opcode": "87"
+     },
+     {
+      "name": "OpVerify",
+      "offset": 58,
+      "opcode": "69"
+     },
+     {
+      "name": "OpFalse",
+      "offset": 59,
+      "opcode": "00"
+     },
+     {
+      "name": "OpTxOutputAmount",
+      "offset": 60,
+      "opcode": "c2"
+     },
+     {
+      "name": "OpFalse",
+      "offset": 61,
+      "opcode": "00"
+     },
+     {
+      "name": "OpTxInputAmount",
+      "offset": 62,
+      "opcode": "be"
+     },
+     {
+      "name": "OpTrue",
+      "offset": 63,
+      "opcode": "51"
+     },
+     {
+      "name": "OpTxInputAmount",
+      "offset": 64,
+      "opcode": "be"
+     },
+     {
+      "name": "OpAdd",
+      "offset": 65,
+      "opcode": "93"
+     },
+     {
+      "data_hex": "20a107",
+      "name": "OpData3",
+      "offset": 66,
+      "opcode": "03"
+     },
+     {
+      "name": "OpSub",
+      "offset": 70,
+      "opcode": "94"
+     },
+     {
+      "name": "OpGreaterThanOrEqual",
+      "offset": 71,
+      "opcode": "a2"
+     },
+     {
+      "name": "OpVerify",
+      "offset": 72,
+      "opcode": "69"
+     },
+     {
+      "name": "OpTxOutputCount",
+      "offset": 73,
+      "opcode": "b4"
+     },
+     {
+      "name": "OpTrue",
+      "offset": 74,
+      "opcode": "51"
+     },
+     {
+      "name": "OpNumEqual",
+      "offset": 75,
+      "opcode": "9c"
+     },
+     {
+      "name": "OpVerify",
+      "offset": 76,
+      "opcode": "69"
+     },
+     {
+      "data_hex": "ce310c",
+      "name": "OpData3",
+      "offset": 77,
+      "opcode": "03"
+     },
+     {
+      "name": "OpFalse",
+      "offset": 81,
+      "opcode": "00"
+     },
+     {
+      "name": "OpGreaterThanOrEqual",
+      "offset": 82,
+      "opcode": "a2"
+     },
+     {
+      "name": "OpVerify",
+      "offset": 83,
+      "opcode": "69"
+     },
+     {
+      "name": "OpDrop",
+      "offset": 84,
+      "opcode": "75"
+     },
+     {
+      "name": "OpTrue",
+      "offset": 85,
+      "opcode": "51"
+     }
+    ]
+   },
+   {
+    "args": [
+     {
+      "name": "s",
+      "type": "sig"
+     }
+    ],
+    "dispatch_tag": "926fea0e",
+    "name": "recover",
+    "next_output": null,
+    "opcodes": [
+     {
+      "name": "OpDup",
+      "offset": 87,
+      "opcode": "76"
+     },
+     {
+      "data_hex": "926fea0e",
+      "name": "OpData4",
+      "offset": 88,
+      "opcode": "04"
+     },
+     {
+      "name": "OpEqual",
+      "offset": 93,
+      "opcode": "87"
+     },
+     {
+      "name": "OpIf",
+      "offset": 94,
+      "opcode": "63"
+     },
+     {
+      "name": "OpDrop",
+      "offset": 95,
+      "opcode": "75"
+     },
+     {
+      "name": "OpDup",
+      "offset": 96,
+      "opcode": "76"
+     },
+     {
+      "name": "OpSize",
+      "offset": 97,
+      "opcode": "82"
+     },
+     {
+      "data_hex": "41",
+      "name": "OpData1",
+      "offset": 98,
+      "opcode": "01"
+     },
+     {
+      "name": "OpNumEqualVerify",
+      "offset": 100,
+      "opcode": "9d"
+     },
+     {
+      "name": "OpDrop",
+      "offset": 101,
+      "opcode": "75"
+     },
+     {
+      "name": "OpDup",
+      "offset": 102,
+      "opcode": "76"
+     },
+     {
+      "name": "OpData32",
+      "offset": 103,
+      "opcode": "20"
+     },
+     {
+      "name": "OpCheckSig",
+      "offset": 136,
+      "opcode": "ac"
+     },
+     {
+      "name": "OpVerify",
+      "offset": 137,
+      "opcode": "69"
+     },
+     {
+      "name": "OpDrop",
+      "offset": 138,
+      "opcode": "75"
+     },
+     {
+      "name": "OpTrue",
+      "offset": 139,
+      "opcode": "51"
+     }
+    ]
+   }
+  ],
+  "exec_verified": false,
+  "language": "silverscript",
+  "language_limits": [
+   {
+    "id": "checkmultisig",
+    "refused": "checkMultiSig with two arrays does not parse",
+    "working_form": "add checkSig results as int values and require the sum"
+   },
+   {
+    "id": "minmax",
+    "refused": "min, max, and abs are not functions on this compiler",
+    "working_form": "write the comparison as a ternary"
+   },
+   {
+    "id": "array_state",
+    "refused": "validateOutputState does not accept an int array field",
+    "working_form": "keep one int field per total"
+   },
+   {
+    "id": "authorizing_input",
+    "refused": "OpOutputAuthorizingInput is not a function on this compiler",
+    "working_form": "use OpAuthOutputIdx, OpInputCovenantId, and OpCovOutputIdx"
+   },
+   {
+    "id": "return_brace",
+    "refused": "return({ ... }) does not parse",
+    "working_form": "return(State { ... })"
+   }
+  ],
+  "p2sh_script_hex": "aa20b8577d29d4958d3b7c930823bb7ba126a2f4afa35cae3b75c7795c03185a0f1887",
+  "payload_hex": "aa20b8577d29d4958d3b7c930823bb7ba126a2f4afa35cae3b75c7795c03185a0f187604c722438d876375b3529c690300002020f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caeb7e01ac7e00c378876900c200be51be930320a10794a269b4519c6903ce310c00a2697551677604926fea0e876375768201419d757620f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caebac697551676a6868",
+  "script_hex": "7604c722438d876375b3529c690300002020f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caeb7e01ac7e00c378876900c200be51be930320a10794a269b4519c6903ce310c00a2697551677604926fea0e876375768201419d757620f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caebac697551676a6868",
+  "success": true,
+  "verification": "unchecked"
+ }
+}

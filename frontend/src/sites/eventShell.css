@@ -1,0 +1,90 @@
+/* CC-51 integrated event shell (grokbot3 CS-30 R3). A site that declares
+   <meta name="covex:layout" content="integrated"> gets one Covex row painted in its own theme:
+   Back, the event name by its creator, and Details. No trust strip, no cover block, no card
+   around the frame. Covex draws the row outside the frame, so a site cannot remove it. */
+/* 2026-12-10: the page container itself no longer paints the event colour. It used to paint it behind
+   the fade band below the frame too, so the fade never showed and left a solid band of the event colour
+   (about 180 to 228 px) between the site and the Covex footer. The back bar and the frame paint the
+   event colour themselves, so the top of the page looks the same. */
+.ps-page[data-layout="integrated"] {
+  background: transparent;
+  color: var(--ev-text);
+  font-family: var(--ev-font);
+  padding-bottom: 0;
+}
+.ps-page[data-layout="integrated"] .ps-frame { background: var(--ev-bg); }
+.ps-page[data-layout="integrated"] .cs-backbar { background: var(--ev-bg); position: relative; top: 0 !important; pointer-events: auto; padding: 4px 12px; }
+.ps-page[data-layout="integrated"] .cs-back {
+  color: var(--ev-text);
+  background: transparent;
+  border-color: var(--ev-line);
+  border-radius: var(--ev-radius);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.ps-page[data-layout="integrated"] .cs-back:hover, .ps-page[data-layout="integrated"] .cs-back:focus-visible { color: var(--ev-accent); border-color: var(--ev-accent); }
+.cs-backbar-label { flex: 1 1 auto; min-width: 0; pointer-events: auto; text-align: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ps-int-by { font: inherit; font-size: 15px; line-height: 44px; }
+.ps-int-name { font-weight: 700; color: var(--ev-text); }
+.ps-int-who { color: var(--ev-muted); }
+.ps-page[data-layout="integrated"] .cxd-btn {
+  margin-left: 0;
+  height: 44px;
+  min-height: 44px;
+  color: var(--ev-text);
+  background: transparent;
+  border-color: var(--ev-line);
+  border-radius: var(--ev-radius);
+  font-family: var(--ev-font);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.ps-page[data-layout="integrated"] .cxd-btn:hover, .ps-page[data-layout="integrated"] .cxd-btn:focus-visible, .ps-page[data-layout="integrated"] .cxd-btn-on { color: var(--ev-accent); border-color: var(--ev-accent); }
+.ps-page[data-layout="integrated"] .cxd-btn:focus-visible, .ps-page[data-layout="integrated"] .cs-back:focus-visible { outline-color: var(--ev-accent); }
+@media (max-width: 520px) {
+  .ps-int-who { display: none; }
+  .ps-int-by { font-size: 14px; }
+}
+
+/* Covex sheets in the event's theme. The body carries the variables while the page is integrated. */
+body[data-ev-theme] .cxd-sheet,
+body[data-ev-theme] .ps-sheet {
+  background: var(--ev-surface);
+  color: var(--ev-text);
+  font-family: var(--ev-font);
+  border-color: var(--ev-line);
+}
+body[data-ev-theme] .ps-sheet { border-radius: var(--ev-radius) var(--ev-radius) 0 0; }
+@media (min-width: 640px) { body[data-ev-theme] .ps-sheet { border-radius: var(--ev-radius); } }
+body[data-ev-theme] .cxd-title,
+body[data-ev-theme] .cxd-sec-title,
+body[data-ev-theme] .ps-sheet-title,
+body[data-ev-theme] .cxc-facts dd { color: var(--ev-text); font-family: var(--ev-font); }
+body[data-ev-theme] .cxd-head { border-color: var(--ev-line); }
+body[data-ev-theme] .cxd-empty,
+body[data-ev-theme] .cxc-facts dt,
+body[data-ev-theme] .cxc-note,
+body[data-ev-theme] .ps-sheet .ps-fine { color: var(--ev-muted); }
+body[data-ev-theme] .cxd-close,
+body[data-ev-theme] .cxc-btn { color: var(--ev-text); border-color: var(--ev-line); background: transparent; }
+body[data-ev-theme] .cxd-close:hover, body[data-ev-theme] .cxd-close:focus-visible,
+body[data-ev-theme] .cxc-btn:hover, body[data-ev-theme] .cxc-btn:focus-visible { color: var(--ev-accent); border-color: var(--ev-accent); }
+body[data-ev-theme] .cxd-sheet .ed { --ed-accent: var(--ev-accent); --ed-line: var(--ev-line); --ed-muted: var(--ev-muted); color: var(--ev-text); }
+body[data-ev-theme] .cxd-sheet .ed-tab:hover,
+body[data-ev-theme] .cxd-sheet .ed-chip:hover { color: var(--ev-accent); }
+body[data-ev-theme] .cxd-sheet .ed-chip-on { color: var(--ev-bg); }
+body[data-ev-theme] .cxd-sheet .ed-src,
+body[data-ev-theme] .cxd-sheet .cxc-hex pre { background: var(--ev-bg); border-color: var(--ev-line); }
+body[data-ev-theme] .ps-sheet-actions .cs-btn { background: var(--ev-accent); border-color: var(--ev-accent); color: var(--ev-bg); border-radius: var(--ev-radius); }
+body[data-ev-theme] .ps-sheet-actions .cs-btn:hover { filter: brightness(1.08); background: var(--ev-accent); border-color: var(--ev-accent); }
+body[data-ev-theme] .ps-sheet-actions .cs-btn-ghost { background: transparent; color: var(--ev-text); border-color: var(--ev-line); }
+body[data-ev-theme] .ps-row, body[data-ev-theme] .ps-totals { border-color: var(--ev-line); }
+
+/* audit-1210: below 430 px the event back bar cut long titles with an ellipsis ("KAS price on...", "Dead man's swi...").
+   The label may now use two balanced lines at 13px, so the whole title shows. Bar grows from 52 to 58 px only when the title wraps. */
+@media (max-width:429px){
+  .cs-backbar-label{white-space:normal;overflow:visible;text-overflow:clip;text-wrap:balance}
+  .cs-backbar-label .ps-int-by,.cs-backbar-label .ps-int-name{font-size:13px;line-height:1.2;white-space:normal;text-wrap:balance}
+}

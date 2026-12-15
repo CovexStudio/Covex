@@ -1,0 +1,6 @@
+pragma silverscript ^0.1.0;
+contract F18(pubkey oracle) {
+    entry attest(datasig os, byte[] msg) {
+        require(checkMsgSig(os, sha256(msg), oracle));
+    }
+}

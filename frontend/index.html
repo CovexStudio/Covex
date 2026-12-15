@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- The inline scripts in this file are hash-pinned. deploy/nginx-covex-site.conf lists the
+         sha256 of each one in script-src, and a content policy hash covers the exact bytes the
+         browser receives, whitespace and line endings included. Editing one of them without
+         updating that config makes the browser refuse to run it and serves a blank page.
+         scripts/check-csp-inline-hashes.mjs recomputes the hashes from the built html and fails
+         when they disagree, so change the two together and let the gate confirm it.
+         This file is pinned to LF in .gitattributes for the same reason: a CRLF checkout hashes
+         differently from the LF the box builds and serves.
+         Do not write an opening script tag inside a comment here: the gate matches tags with a
+         regular expression that does not know about comments, and it would read from that text
+         to the next closing tag as one element. -->
+    <!-- Apply the product's dark theme before first paint. ThemeProvider repeats this after mount. -->
+    <script>try{var d=document.documentElement;d.classList.remove('light');d.classList.add('dark');d.style.colorScheme='dark';d.setAttribute('data-theme','dark')}catch(e){}</script>
+    <!-- Brand fonts (Inter, JetBrains Mono, Chakra Petch) are SELF-HOSTED: the faces live in
+         public/fonts/ and src/fonts.css declares them, imported by the app entry, so no page
+         load reaches a font provider and the content-security-policy names no font origin.
+         The one preload below is the body face for Latin text, which every page renders; it is
+         a plain same-origin file, fetched in CORS mode like every font, hence crossorigin. -->
+    <link rel="preload" href="/fonts/inter-400-900-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="icon" href="/favicon.ico?v=icon1004" sizes="any" />
+    <link rel="icon" type="image/svg+xml" href="/covex-mark.svg?v=icon1004" />
+    <link rel="icon" type="image/png" href="/covex-logo-192.png?v=icon1004" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="The studio for Kaspa covenants. Write the rules in SilverScript, build the event interface in Studio and publish both with one signature." />
+    <meta name="theme-color" content="#05050A" />
+
+    <!-- Open Graph / Twitter: site-wide defaults. Per-covenant unfurls are
+         served to social crawlers by the backend (GET /og/covenant/:id).
+         The origin token below is substituted at build time by the covex-site-origin-html
+         plugin in vite.config.js, from VITE_SITE_ORIGIN, defaulting to the production site.
+         Do not paste a host back in: these absolute URLs are the only ones a non-JS crawler
+         ever sees, so a preview build that advertises production here is a real SEO bug. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Covex" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content="Covex: Build, publish and play covenant events on Kaspa" />
+    <meta property="og:description" content="The studio for Kaspa covenants. Write the rules in SilverScript, build the event interface in Studio and publish both with one signature." />
+    <meta property="og:url" content="%SITE_ORIGIN%/" />
+    <meta property="og:image" content="%SITE_ORIGIN%/og/v3/main.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Covex: build covenants on Kaspa. Write the rules, build the event interface and publish both with one signature." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Covex: Build, publish and play covenant events on Kaspa" />
+    <meta name="twitter:description" content="The studio for Kaspa covenants. Write the rules in SilverScript, build the event interface in Studio and publish both with one signature." />
+    <meta name="twitter:image" content="%SITE_ORIGIN%/og/v3/main.png" />
+    <meta name="twitter:image:alt" content="Covex: build covenants on Kaspa. Write the rules, build the event interface and publish both with one signature." />
+    <link rel="manifest" href="/manifest.json" />
+    <!-- Structured data. Honesty-disciplined: every claim here is true on the built
+         site. No SearchAction (the Explorer search is client-side, not a ?q= URL) and
+         no sameAs / ratings / prices we cannot verify. -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Organization",
+          "@id": "%SITE_ORIGIN%/#org",
+          "name": "Covex",
+          "url": "%SITE_ORIGIN%/",
+          "logo": "%SITE_ORIGIN%/covex-icon-512.png",
+          "description": "Covex is a non-custodial studio for Kaspa covenants. Creators write the rules in SilverScript, build an event interface around them and publish both with one signature in Covex Wallet. Kaspa enforces the rules and Covex never holds keys or funds."
+        },
+        {
+          "@type": "WebSite",
+          "@id": "%SITE_ORIGIN%/#website",
+          "name": "Covex",
+          "url": "%SITE_ORIGIN%/",
+          "description": "Live covenant events on Kaspa and the Studio to build your own. Every event holds real KAS under rules enforced by Kaspa consensus, never by Covex.",
+          "publisher": { "@id": "%SITE_ORIGIN%/#org" },
+          "inLanguage": "en"
+        }
+      ]
+    }
+    </script>
+    <link rel="icon" type="image/png" sizes="32x32" href="/covex-logo-32.png?v=icon1004" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/covex-logo-16.png?v=icon1004" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Covex" />
+    <title>Covex</title>
+    <style>
+      #covex-error-display {
+        display: none;
+        position: fixed; top: 0; left: 0; right: 0; z-index: 99999;
+        background: #1a0000; border-bottom: 2px solid #ff4444;
+        color: #ff8888; font: 12px/1.5 monospace; padding: 16px; max-height: 50vh; overflow: auto;
+      }
+      #covex-error-dismiss {
+        float: right; background: none; border: 1px solid #ff4444; color: #ff4444;
+        cursor: pointer; padding: 2px 8px; font: 11px monospace; border-radius: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <div id="covex-error-display"></div>
+    <script>
+      window.__covexErrors = [];
+      var ed = document.getElementById('covex-error-display');
+      // Wallet init rejections from @kasflow / extensions are expected.
+      // Also filter common extension stream noise (MaxListeners, ObjectMultiplex liveness, multiplex chunks)
+      // that appear in contentscript when multiple wallets or the page + extension streams interact.
+      function isWalletNoise(msg) {
+        if (!msg) return false;
+        const m = String(msg).toLowerCase();
+        if (/covex/i.test(m)) return false; // our errors are never "noise"
+        return /wallet|account|passkey|kasflow|connect|metamask|ethereum|multiplex|liveness|maxlisteners|orphaned data|malformed chunk|contentscript/i.test(m);
+      }
+      function showErrors() {
+        var real = window.__covexErrors.filter(function(e) { return !isWalletNoise(e); });
+        if (real.length > 0) {
+          ed.style.display = 'block';
+          // No inline handler on the button: the site's content policy pins this script by
+          // hash and permits no handler attributes, so the dismiss action is attached here.
+          ed.innerHTML = '<button id="covex-error-dismiss">Dismiss</button><strong>Startup Errors:</strong><br>' + real.map(function(e,i) { return (i+1) + '. ' + e; }).join('<br>');
+          document.getElementById('covex-error-dismiss').addEventListener('click', function() { ed.style.display = 'none'; });
+        }
+      }
+      window.addEventListener('error', function(e) {
+        if (e.target && e.target.tagName === 'SCRIPT') {
+          window.__covexErrors.push('SCRIPT LOAD FAIL: ' + (e.target.src || 'inline'));
+        } else {
+          var msg = (e.message || e.error || 'unknown');
+          if (!isWalletNoise(msg)) {
+            window.__covexErrors.push('ERROR: ' + msg + ' @ ' + (e.filename || '') + ':' + (e.lineno || ''));
+          }
+        }
+        showErrors();
+      });
+      window.addEventListener('unhandledrejection', function(e) {
+        var msg = e.reason && (e.reason.message || String(e.reason));
+        window.__covexErrors.push('REJECTION: ' + msg);
+        showErrors();
+      });
+      setTimeout(showErrors, 3000);
+    </script>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

@@ -1,0 +1,449 @@
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { LearnHero } from '../components/LearnShell.jsx';
+import CopyButton from '../components/CopyButton';
+import { apiUrl } from '../lib/apiBase';
+import {
+  API_ENDPOINTS,
+  API_GROUPS,
+  AUTH_LAYERS,
+  COMPILE_SAMPLE,
+  EXPERIMENTAL_PATHS,
+  LIVE_API_ORIGIN,
+  PUBLIC_API_PATHS,
+  WALLET_PROVIDER_METHODS,
+  buildEndpointRequest,
+  curlForEndpoint,
+  endpointById,
+  fetchSnippetForEndpoint,
+  runDisabledReason,
+} from '../lib/developerApi.js';
+import { ExternalLink, Loader2, Play, Search } from '../lib/routeIcons.js';
+import { AGENT_API_BASE, AGENT_LINKS, AGENT_RULES, AGENT_STEPS, ARGENT_NOTE, SILVERLATEST_NOTE, SITE_DESIGN_NOTE, agentBrief } from '../lib/agentBrief.js';
+import './developersCraft.css';
+
+const LAYER_ROWS = [
+  ['Transport', AUTH_LAYERS.transport],
+  ['Authentication', AUTH_LAYERS.authentication],
+  ['Organization', AUTH_LAYERS.organization],
+  ['Covenant', AUTH_LAYERS.covenant],
+];
+
+function prettyBody(text) {
+  const raw = String(text || '');
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2);
+  } catch {
+    return raw;
+  }
+}
+
+function MethodBadge({ method }) {
+  const get = method === 'GET';
+  return (
+    <span
+      className={`api-method inline-flex min-w-12 shrink-0 justify-center font-mono text-[12px] font-semibold ${
+        get ? 'api-get text-[#49eacb]' : 'api-post'
+      }`}
+    >
+      {method}
+    </span>
+  );
+}
+
+export default function Developers() {
+  const [selectedId, setSelectedId] = useState('GET /status');
+  const [values, setValues] = useState({});
+  const [source, setSource] = useState(COMPILE_SAMPLE);
+  const [filter, setFilter] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+  const [snippet, setSnippet] = useState('curl');
+  const [health, setHealth] = useState(null);
+  const abortRef = useRef(null);
+  const [briefCopied, setBriefCopied] = useState('');
+  const copyBrief = async () => {
+    try {
+      await navigator.clipboard.writeText(agentBrief());
+      setBriefCopied('Copied');
+    } catch {
+      setBriefCopied('Copy failed');
+    }
+    setTimeout(() => setBriefCopied(''), 2200);
+  };
+
+  const selected = endpointById(selectedId) || API_ENDPOINTS[0];
+  const blocked = runDisabledReason(selected, values, { source });
+  const request = buildEndpointRequest(selected, values);
+  const curl = curlForEndpoint(selected, values, { source });
+  const fetchSnippet = fetchSnippetForEndpoint(selected, values, { source });
+  const liveUrl = `${LIVE_API_ORIGIN}${request.path}`;
+
+  const groups = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    return API_GROUPS.map((group) => ({
+      ...group,
+      items: API_ENDPOINTS.filter((item) => {
+        if (item.group !== group.id) return false;
+        if (!q) return true;
+        return `${item.id} ${item.summary}`.toLowerCase().includes(q);
+      }),
+    })).filter((group) => group.id !== 'reports' && group.items.length > 0);
+  }, [filter]);
+
+  async function run(endpoint, nextValues, nextSource, { follow } = {}) {
+    const reason = runDisabledReason(endpoint, nextValues, { source: nextSource });
+    if (reason) {
+      setResult({ ok: false, status: 0, ms: 0, body: reason });
+      return;
+    }
+    if (abortRef.current) abortRef.current.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const built = buildEndpointRequest(endpoint, nextValues);
+    const url = apiUrl(built.path);
+    const started = performance.now();
+    setBusy(true);
+    setResult(null);
+    try {
+      const init = { method: endpoint.method, signal: controller.signal };
+      if (endpoint.try === 'compile') {
+        init.headers = { 'Content-Type': 'application/json' };
+        init.body = JSON.stringify({ source: nextSource });
+      }
+      const response = await fetch(url, init);
+      const text = await response.text();
+      const ms = Math.round(performance.now() - started);
+      const pretty = prettyBody(text);
+      const body = pretty.length > 80000 ? `${pretty.slice(0, 80000)}\ntruncated` : pretty;
+      if (!controller.signal.aborted) {
+        setResult({ ok: response.ok, status: response.status, ms, body });
+        if (endpoint.id === 'GET /status' && response.ok) {
+          try {
+            const data = JSON.parse(text);
+            const commit = String(data.git_commit_full || data.git_commit || data.commit || '');
+            const network = String(data.network || '');
+            setHealth({ commit: commit.slice(0, 12), network });
+          } catch {
+            setHealth(null);
+          }
+        }
+        if (follow) {
+          requestAnimationFrame(() => {
+            const node = document.querySelector('[data-api-response="1"]');
+            if (node) node.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          });
+        }
+      }
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      const ms = Math.round(performance.now() - started);
+      setResult({ ok: false, status: 0, ms, body: error.message || 'The request did not complete.' });
+    } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setBusy(false);
+      }
+    }
+  }
+
+  useEffect(() => {
+    const status = endpointById('GET /status');
+    if (status) run(status, {}, source);
+    return () => {
+      if (abortRef.current) abortRef.current.abort();
+    };
+    // First paint only: prove the console talks to the live indexer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function choose(id) {
+    const next = endpointById(id) || API_ENDPOINTS[0];
+    setSelectedId(id);
+    setResult(null);
+    const reason = runDisabledReason(next, values, { source });
+    if (!reason && next.method === 'GET') run(next, values, source);
+  }
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key !== 'Enter') return;
+      event.preventDefault();
+      if (!busy) run(selected, values, source, { follow: true });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [busy, selected, source, values]);
+
+  return (
+    <div className="pb-24 dev-page">
+      <LearnHero
+        scrim={false}
+        titleClass="text-white light:text-slate-900"
+        kicker="Live indexer"
+        title={<>Developer <span className="text-kaspa-green light:text-teal-700">API</span></>}
+        lede="Public reads need no key. Run them below against the live indexer. Writes that change a name need a signature from its owner. This page never broadcasts a transaction."
+      >
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+          <a
+            href={apiUrl('/openapi.json')}
+            className="inline-flex min-h-11 items-center text-[13px] font-semibold text-[#49eacb] hover:underline"
+          >
+            Open schema
+          </a>
+          <span className="inline-flex min-h-11 items-center gap-3 font-mono text-[13px] text-[#c5cad3]">
+            {LIVE_API_ORIGIN}
+            <CopyButton value={LIVE_API_ORIGIN} label="Copy API origin" className="min-w-11 min-h-11" />
+          </span>
+          {health?.commit ? (
+            <span className="inline-flex min-h-11 items-center font-mono text-[13px] text-[#8b919a]">
+              {health.network && health.network !== 'mainnet' ? `${health.network}, ` : ''}{health.commit}
+            </span>
+          ) : null}
+          <span className="inline-flex min-h-11 items-center text-[13px] text-[#8b919a]">{PUBLIC_API_PATHS.length} public paths</span>
+        </div>
+      </LearnHero>
+
+      <div className="mx-auto max-w-5xl px-5 sm:px-8">
+        <section className="dev-agent" aria-label="For agents" data-testid="developers-agents">
+          <div className="dev-agent-card">
+            <div className="dev-agent-head">
+              <div>
+                <p className="dev-agent-kicker">For agents</p>
+                <h2 className="dev-agent-title">Help a person build a covenant event</h2>
+                <p className="dev-agent-lede">What an agent can do, in order. The full request shapes are in the JSON guide. Publishing and every spend are signed by a person in Covex Wallet, and Covex never receives a key.</p>
+              </div>
+              <div className="dev-agent-actions">
+                <button type="button" className="dev-agent-copy" data-testid="copy-agent-brief" aria-label="Copy the agent brief as plain text" onClick={copyBrief}>
+                  {briefCopied || 'Copy agent brief'}
+                </button>
+                <a className="dev-agent-link" href={AGENT_LINKS.llms} data-testid="link-llms">llms.txt</a>
+                <a className="dev-agent-link" href={AGENT_LINKS.guide} data-testid="link-agent-guide">agent-guide.json</a>
+              </div>
+            </div>
+            <span role="status" aria-live="polite" className="sr-only">{briefCopied}</span>
+            <ol className="dev-agent-steps">
+              {AGENT_STEPS.map((step) => (
+                <li key={step.id} className="dev-agent-step" data-testid={`agent-step-${step.id}`}>
+                  <span className="dev-agent-n" aria-hidden="true">{String(step.n).padStart(2, '0')}</span>
+                  <div className="dev-agent-route">
+                    <span className="dev-agent-name">{step.title}</span>
+                    <span className="dev-agent-method">{step.method}</span>
+                    <code className="dev-agent-path">{(step.method === 'WEB' ? `${AGENT_API_BASE.replace(/\/api$/, '')}${step.path}` : `${AGENT_API_BASE}${step.path}`).split(/(?<=[^/])(?=\/)/).map((part, n) => (n ? <Fragment key={n}><wbr />{part}</Fragment> : part))}</code>
+                  </div>
+                  <p className="dev-agent-text">{step.text}</p>
+                </li>
+              ))}
+            </ol>
+            <p className="dev-agent-sub">Rules that trip agents</p>
+            <ul className="dev-agent-rules">
+              {AGENT_RULES.map((rule) => <li key={rule}>{rule}</li>)}
+            </ul>
+            <p className="dev-agent-sub">SilverScript v1.0.2</p>
+            <p className="dev-agent-text" data-testid="developers-silverlatest-note">{SILVERLATEST_NOTE}</p>
+            <p className="dev-agent-sub">Argent, a test environment</p>
+            <p className="dev-agent-text" data-testid="developers-argent-note">{ARGENT_NOTE} Try it in <Link to="/sandbox?compiler=argent">Build</Link>.</p>
+            <p className="dev-agent-sub">Event interfaces</p>
+            <p className="dev-agent-text" data-testid="developers-site-design-note">{SITE_DESIGN_NOTE}</p>
+          </div>
+        </section>
+
+        <section data-api-console="1" className="api-console">
+            <aside className="api-list">
+              <label className="api-filter">
+                <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#49eacb]" aria-hidden="true" />
+                <input
+                  type="search"
+                  value={filter}
+                  onChange={(event) => setFilter(event.target.value)}
+                  placeholder="Filter paths"
+                  className="api-filter-input"
+                />
+              </label>
+              {groups.length === 0 ? (
+                <p className="px-1 py-4 text-sm text-[#f7f8fa]">No paths match.</p>
+              ) : (
+                groups.map((group) => (
+                  <section key={group.id} className="api-group-block">
+                    <h3 className="api-group text-kaspa-green light:text-teal-700">{group.label}</h3>
+                    <ul className="api-paths">
+                      {group.items.map((item) => {
+                        const on = item.id === selected.id;
+                        return (
+                          <li key={item.id}>
+                            <button
+                              type="button"
+                              data-api-path={item.id}
+                              aria-current={on ? 'true' : undefined}
+                              onClick={() => choose(item.id)}
+                              className={on ? 'api-path api-path-on' : 'api-path'}
+                            >
+                              <MethodBadge method={item.method} />
+                              <span className="api-route">{item.path}</span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                ))
+              )}
+            </aside>
+
+            <div className="api-detail min-w-0">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <MethodBadge method={selected.method} />
+                <h2 data-title-plain="1" className="min-w-0 font-mono text-[15px] font-semibold text-white">{selected.path}</h2>
+                {EXPERIMENTAL_PATHS.includes(selected.id) ? (
+                  <span className="text-[13px] text-amber-300">Experimental</span>
+                ) : null}
+              </div>
+              <p className="mt-2 text-[14px] leading-relaxed text-[#f7f8fa]">{selected.summary}</p>
+
+              {(selected.params || []).length > 0 ? (
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {selected.params.map((param) => (
+                    <label key={param.name} className="block">
+                      <span className="mb-1.5 block text-[13px] text-[#8b919a]">
+                        {param.label}
+                        {param.required ? ' required' : ''}
+                      </span>
+                      <input
+                        value={values[param.name] ?? param.default ?? ''}
+                        onChange={(event) => setValues((prev) => ({ ...prev, [param.name]: event.target.value }))}
+                        placeholder={param.in === 'path' ? param.name : param.default || ''}
+                        className="api-field"
+                      />
+                    </label>
+                  ))}
+                </div>
+              ) : null}
+
+              {selected.try === 'compile' ? (
+                <label className="mt-4 block">
+                  <span className="mb-1.5 block text-[13px] text-[#8b919a]">
+                    SilverScript
+                  </span>
+                  <textarea
+                    value={source}
+                    onChange={(event) => setSource(event.target.value)}
+                    rows={7}
+                    spellCheck={false}
+                    className="api-field"
+                  />
+                </label>
+              ) : null}
+
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  data-api-run="1"
+                  disabled={Boolean(blocked) || busy}
+                  onClick={() => run(selected, values, source, { follow: true })}
+                  className="api-run bg-[#49eacb] text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {busy ? <Loader2 size={15} className="animate-spin" /> : <Play size={15} />}
+                  {busy ? 'Running' : 'Run'}
+                </button>
+                {selected.method === 'GET' && !blocked ? (
+                  <a
+                    href={liveUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-[#49eacb] hover:underline"
+                  >
+                    Open <ExternalLink size={13} />
+                  </a>
+                ) : null}
+                {blocked ? <p className="text-[13px] text-[#f7f8fa]">{blocked}</p> : (
+                  <p className="min-w-0 flex-1 break-all font-mono text-[12px] text-[#f7f8fa]">{request.path}</p>
+                )}
+                <span className="hidden text-[12px] text-[#f7f8fa] sm:inline">Ctrl+Enter</span>
+              </div>
+
+              <div className="mt-6">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    {['curl', 'fetch'].map((kind) => (
+                      <button
+                        key={kind}
+                        type="button"
+                        onClick={() => setSnippet(kind)}
+                        className={snippet === kind ? 'api-snippet api-snippet-on' : 'api-snippet'}
+                      >
+                        {kind}
+                      </button>
+                    ))}
+                  </div>
+                  <CopyButton value={snippet === 'fetch' ? fetchSnippet : curl} label={snippet === 'fetch' ? 'Copy fetch' : 'Copy curl'} text="Copy" />
+                </div>
+                <pre className="api-code overflow-x-auto whitespace-pre-wrap break-all font-mono text-[13px] leading-relaxed text-[#c5cad3]">{snippet === 'fetch' ? fetchSnippet : curl}</pre>
+              </div>
+
+              <div className="mt-6">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[13px] text-[#8b919a]">Response</p>
+                  {result ? (
+                    <p className={`font-mono text-[12px] ${result.ok ? 'text-[#49eacb]' : 'text-rose-300'}`}>
+                      {result.status || 'failed'}, {result.ms} ms
+                    </p>
+                  ) : (
+                    <p className="font-mono text-[12px] text-[#f7f8fa]">{busy ? 'waiting' : 'idle'}</p>
+                  )}
+                </div>
+                <pre
+                  data-api-response="1"
+                  className="api-code max-h-[22rem] overflow-auto whitespace-pre-wrap break-words font-mono text-[13px] leading-relaxed text-[#f7f8fa]"
+                >
+                  {result ? result.body : 'Run a GET to see the live body.'}
+                </pre>
+                {result?.body ? <div className="mt-2 flex justify-end"><CopyButton value={result.body} label="Copy response" text="Copy" /></div> : null}
+              </div>
+            </div>
+        </section>
+
+        <section className="api-section">
+          <h2 className="api-chapter scroll-mt-28 text-[1.65rem] font-semibold leading-snug tracking-[-0.015em] text-white">
+            How a request is <span className="text-kaspa-green light:text-teal-700">checked</span>
+          </h2>
+          <ol className="mt-6">
+            {LAYER_ROWS.map(([label, copy]) => (
+              <li key={label} className="py-5">
+                <p className="text-[13px] text-[#8b919a]">{label}</p>
+                <p className="mt-2 text-[15px] leading-relaxed text-[#c5cad3]">{copy}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <section className="api-section">
+          <h2 className="api-chapter scroll-mt-28 text-[1.65rem] font-semibold leading-snug tracking-[-0.015em] text-white">
+            Wallet <span className="text-kaspa-green light:text-teal-700">actions</span>
+          </h2>
+          <p className="mt-5 text-[15px] leading-relaxed text-[#c5cad3]">
+            Every wallet method an integration requests must be shown for explicit review in Covex Wallet before signing. An API token cannot satisfy a covenant. Other https pages can load the wallet SDK from the wallet origin and call the same methods.
+          </p>
+          <pre className="api-code mt-4 overflow-x-auto text-[13px] leading-relaxed text-[#f7f8fa]"><code>{`import { installCovexWallet } from "https://wallet.covex.studio/sdk.js";
+const covex = installCovexWallet();
+const accounts = await covex.requestAccounts();
+const receive = await covex.getReceiveAddress();`}</code></pre>
+          <ul className="mt-4">
+            {WALLET_PROVIDER_METHODS.map((method) => (
+              <li
+                key={method}
+                className="flex min-h-11 items-center justify-between gap-3 font-mono text-[13px] text-[#f7f8fa]"
+              >
+                {method}
+                <span className="text-[13px] text-[#8b919a]">Review</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <Link to="/sandbox" className="mt-10 inline-flex min-h-11 items-center text-sm font-semibold text-[#49eacb]">
+          Open Build
+        </Link>
+      </div>
+    </div>
+  );
+}

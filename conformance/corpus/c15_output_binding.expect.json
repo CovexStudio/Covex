@@ -1,0 +1,23 @@
+{
+  "program": "c15_output_binding.sil",
+  "contract": "BoundPayout",
+  "features": [
+    "no-signature entry",
+    "exact output binding",
+    "fixed fee"
+  ],
+  "compile": true,
+  "ctor": [
+    {
+      "kind": "bytes",
+      "hex": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "kind": "int",
+      "value": 10000
+    }
+  ],
+  "entries": {
+    "payout": []
+  }
+}

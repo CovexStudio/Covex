@@ -1,0 +1,53 @@
+{
+  "program": "c03_multi_party_threshold.sil",
+  "contract": "Committee",
+  "features": [
+    "multi party",
+    "threshold by counted signatures"
+  ],
+  "compile": true,
+  "ctor": [
+    {
+      "kind": "bytes",
+      "hex": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "kind": "bytes",
+      "hex": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    {
+      "kind": "bytes",
+      "hex": "3333333333333333333333333333333333333333333333333333333333333333"
+    }
+  ],
+  "entries": {
+    "approveTwo": [
+      {
+        "name": "s1",
+        "type": "sig"
+      },
+      {
+        "name": "s2",
+        "type": "sig"
+      },
+      {
+        "name": "s3",
+        "type": "sig"
+      }
+    ],
+    "approveAll": [
+      {
+        "name": "s1",
+        "type": "sig"
+      },
+      {
+        "name": "s2",
+        "type": "sig"
+      },
+      {
+        "name": "s3",
+        "type": "sig"
+      }
+    ]
+  }
+}

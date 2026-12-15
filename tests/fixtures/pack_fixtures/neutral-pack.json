@@ -1,0 +1,32 @@
+{
+  "_comment": "GENERATED neutral pack fixture for the Atlas phase 5 pack mechanism. Commitments are the consensus blake2b256 of the carried redeems, written by covenant_builder::tests::covenant_pack_fixtures::write_pack_fixture and re-graded on every run; scripts/check-covenant-packs.mjs recomputes them independently, pinning the two hash implementations to each other. DO NOT hand-edit.",
+  "covenants": [
+    {
+      "descriptor_kind": "hashlock",
+      "display_label": "Family lock A",
+      "redeem_hex": "aa20cc4fc186a036742caffdaa6405b83180613da921b15b32f2bef1facee67e16b388201dce9d0e54910fb4aeb20c2cd254ba6ac5c43c6b53e6495b3f937bcb4b9b9280ac",
+      "script_commitment": "658e49d27665f3bcec79eee0d8b68519f06b69a3cbe6621751c40fd9eb09312b"
+    },
+    {
+      "descriptor_kind": "hashlock",
+      "display_label": "Family lock B",
+      "redeem_hex": "aa20584fcafbc7de7e210110f91935be059b8786b39aeb967a4430d94fa0053278c6882035e9d7c48e3a5254d5881b60abf004cf6eedc6ab842393caa2fdd20d6d0ad170ac",
+      "script_commitment": "041a7899e9ff6fc5fc14704b0305c43cfc52d11bc417e0d85b924f01edecc80e"
+    },
+    {
+      "descriptor_kind": "timelock",
+      "display_label": "Family maturity lock",
+      "redeem_hex": "02e02eb0201dce9d0e54910fb4aeb20c2cd254ba6ac5c43c6b53e6495b3f937bcb4b9b9280ac",
+      "script_commitment": "b3738cd93c1880152a6ac78d4ad07ee6a714cbfb5ab3b4e185e8c7c3b25a85c1"
+    }
+  ],
+  "pack_name": "Neutral Fixture Family",
+  "recognition": {
+    "script_commitments": [
+      "658e49d27665f3bcec79eee0d8b68519f06b69a3cbe6621751c40fd9eb09312b",
+      "041a7899e9ff6fc5fc14704b0305c43cfc52d11bc417e0d85b924f01edecc80e",
+      "b3738cd93c1880152a6ac78d4ad07ee6a714cbfb5ab3b4e185e8c7c3b25a85c1"
+    ]
+  },
+  "version": 1
+}

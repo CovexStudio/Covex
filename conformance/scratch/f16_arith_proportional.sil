@@ -1,0 +1,12 @@
+pragma silverscript ^0.1.0;
+contract F16(pubkey payee, int num, int den, int fee) {
+    entry share() {
+        int inV = tx.inputs[this.activeInputIndex].value;
+        int part = (inV - fee) * num / den;
+        int rest = (inV - fee) % den;
+        require(tx.outputs[0].value == part);
+        require(rest >= 0);
+        byte[36] spk = new ScriptPubKeyP2PK(payee);
+        require(tx.outputs[0].scriptPubKey == byte[](spk));
+    }
+}

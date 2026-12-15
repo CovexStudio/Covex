@@ -1,0 +1,59 @@
+{
+  "program": "c08_outside_reveal.sil",
+  "contract": "RevealChoice",
+  "features": [
+    "outside resolution by revealed preimage",
+    "fallback after age"
+  ],
+  "compile": true,
+  "ctor": [
+    {
+      "kind": "bytes",
+      "hex": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "kind": "bytes",
+      "hex": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    {
+      "kind": "bytes",
+      "hex": "3333333333333333333333333333333333333333333333333333333333333333"
+    },
+    {
+      "kind": "bytes",
+      "hex": "4444444444444444444444444444444444444444444444444444444444444444"
+    },
+    {
+      "kind": "bytes",
+      "hex": "5555555555555555555555555555555555555555555555555555555555555555"
+    }
+  ],
+  "entries": {
+    "first": [
+      {
+        "name": "s",
+        "type": "sig"
+      },
+      {
+        "name": "reveal",
+        "type": "bytes"
+      }
+    ],
+    "second": [
+      {
+        "name": "s",
+        "type": "sig"
+      },
+      {
+        "name": "reveal",
+        "type": "bytes"
+      }
+    ],
+    "fallback": [
+      {
+        "name": "s",
+        "type": "sig"
+      }
+    ]
+  }
+}

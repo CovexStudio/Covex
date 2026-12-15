@@ -1,0 +1,3 @@
+kind binary_oracle_select
+source_sha256 d6a774e41c0ab338be0fb0df037ba14134f71c3167e6a321f9e6aa6731152eb2
+compiler_sha256_prefix 1548bbdd442ae3bc

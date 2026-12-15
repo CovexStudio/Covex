@@ -1,0 +1,74 @@
+/* covexx pass 4 (owner t11u, t12u): one calm system under every event identity.
+   Each kind keeps its hero art and display title. Facts, tabs, body copy and buttons
+   share one type scale, one spacing rhythm and one active state. No dots, no pills. */
+
+.cs-site.cs-site.cs-site.cs-site .cs-live-dot { display: none !important; }
+
+/* Hero facts: plain label over value, no chips. */
+.cs-site .cs-hero-facts { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 22px 0 0; padding: 0; }
+.cs-site .cs-hero-facts > div { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.cs-site.cs-site.cs-site.cs-site .cs-hero-facts dt {
+  margin: 0; font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-size: 12px; font-weight: 600;
+  letter-spacing: 0.12em; text-transform: uppercase; color: var(--cs-muted, #9AA4B2);
+}
+.cs-site.cs-site.cs-site.cs-site .cs-hero-facts dd {
+  margin: 0; font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-size: 18px; font-weight: 650;
+  letter-spacing: -0.01em; font-variant-numeric: tabular-nums; color: var(--cs-text, #F5F7FA);
+}
+.cs-site.cs-site.cs-site.cs-site .cs-hero-facts dd.cs-mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 16px; }
+.cs-site .cs-hero-facts + .cs-hero-cta { margin-top: 26px; }
+
+/* Tabs: text with one accent underline, the same on every kind. */
+.cs-site.cs-site.cs-site.cs-site .cs-tab {
+  position: relative; border-radius: 0; background: transparent !important; box-shadow: none;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-size: 14px; font-weight: 600;
+  letter-spacing: 0; text-transform: none; color: var(--cs-muted, #9AA4B2); padding: 0 14px;
+}
+.cs-site.cs-site.cs-site.cs-site .cs-tab:hover { color: var(--cs-text, #F5F7FA); }
+.cs-site.cs-site.cs-site.cs-site .cs-tab.cs-tab-on { color: var(--cs-text, #F5F7FA); background: transparent !important; box-shadow: inset 0 -2px 0 var(--cs-accent); }
+.cs-site.cs-site.cs-site.cs-site .cs-tabs-in { gap: 2px; padding-top: 0; padding-bottom: 0; }
+
+/* Body copy reads in one sans face; numbers and ids keep the mono face. */
+.cs-site.cs-site.cs-site.cs-site .cs-body :is(p, li, dd, dt, label, summary, .cs-fine, .cs-panel-lede):not(.cs-mono):not(.cs-label):not(.cs-kicker) {
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: 0; text-transform: none;
+}
+.cs-site.cs-site.cs-site.cs-site .cs-body .cs-fine { font-size: 13.5px; line-height: 1.55; }
+.cs-site.cs-site.cs-site.cs-site .cs-label { font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-size: 12px; font-weight: 600; letter-spacing: 0.12em; }
+
+/* Buttons: one shape, sentence case, on every kind. */
+.cs-site.cs-site.cs-site.cs-site .cs-btn {
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-weight: 650; letter-spacing: 0; text-transform: none;
+  border-radius: 12px;
+}
+
+@media (max-width: 430px) {
+  .cs-site .cs-hero-facts { gap: 10px 22px; margin-top: 18px; }
+  .cs-site.cs-site.cs-site.cs-site .cs-hero-facts dd { font-size: 16px; }
+  .cs-site.cs-site.cs-site.cs-site .cs-hero-facts dd.cs-mono { font-size: 14px; }
+  .cs-site .cs-hero-facts + .cs-hero-cta { margin-top: 20px; }
+  .cs-site.cs-site.cs-site.cs-site .cs-tabs-in { flex-wrap: nowrap; justify-content: space-between; overflow-x: auto; padding: 0 6px; }
+  .cs-site.cs-site.cs-site.cs-site .cs-tab { padding: 0 7px; font-size: 13px; letter-spacing: 0; }
+}
+
+/* Six tabs on a 390px phone: fit without sideways scroll. Narrower screens scroll and fade the hidden edge. */
+@media (max-width: 430px) {
+  .cs-site.cs-site.cs-site.cs-site .cs-tabs-in { padding: 0 4px; gap: 0; }
+  .cs-site.cs-site.cs-site.cs-site .cs-tab { padding: 0 6px; font-size: 12.5px; min-height: 44px; min-width: 40px; }
+}
+.cs-site .cs-tabs-in[data-more-right] { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+.cs-site .cs-tabs-in[data-more-left] { -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(270deg, #000 calc(100% - 28px), transparent); }
+.cs-site .cs-tabs-in[data-more-left][data-more-right] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+
+
+/* gb3ux (owner pt147u): checkers squares were 36px on a 390px phone. The board panel pad, the wooden
+   frame and the rank rail are tightened so each square is at least 40px. */
+@media (max-width: 430px) {
+  .cs-site.cs-site.cs-site .cs-actions-panel:has(.cgp-ck) { padding: 8px 4px; }
+  .cs-site.cs-site.cs-site[data-theme='checkers'] .cgp-ck { border-width: 3px; }
+  .cs-site.cs-site.cs-site .cgp-rails { grid-template-columns: 1.1rem minmax(0, 1fr); column-gap: 2px; }
+}
+
+/* gb3ux (owner pt147u): a covenant id link inside a note line is 18px tall on a phone. Pad the tap area to 40px and cancel it with margins. */
+@media (max-width: 640px) {
+  .cs-site .cs-fine a.cs-mono, .cs-site .cs-fine a[href] { display: inline-block; max-width: 100%; padding: 11px 0; margin: -11px 0; vertical-align: middle; }
+}

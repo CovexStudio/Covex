@@ -1,0 +1,12 @@
+pragma silverscript ^0.1.0;
+
+contract Swap(pubkey sender, pubkey receiver) {
+    entry claim(sig s, byte[] pre) {
+        require(blake2b(pre) == byte[32](0xaaeef18662837b0ece29884eb3ca95c29cc280932b4e57cf66c374a186bcae9f));
+        require(checkSig(s, receiver));
+    }
+    entry refund(sig s) {
+        require(tx.daa >= 2000000);
+        require(checkSig(s, sender));
+    }
+}

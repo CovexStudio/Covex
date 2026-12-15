@@ -1,0 +1,56 @@
+/* Build test bench (grokbot3 CS-30). Same cards, inputs and buttons as the rest of Build. */
+.tb { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.tb-lead { font-size: 15px; line-height: 1.55; color: #f7f8fa; max-width: 46rem; }
+.tb-note { font-size: 13px; line-height: 1.5; color: #c8c8cc; }
+.tb-input {
+  min-height: 44px; width: 100%; min-width: 0; border-radius: 0.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(0, 0, 0, 0.5);
+  padding: 0 0.75rem; font-size: 14px; color: #fff; outline: none;
+}
+.tb-input:focus-visible { box-shadow: 0 0 0 2px rgba(73, 234, 203, 0.5); }
+select.tb-input { appearance: auto; }
+textarea.tb-input { padding: 0.6rem 0.75rem; min-height: 64px; }
+.tb-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.tb-wrap { overflow-wrap: anywhere; word-break: break-all; }
+.tb-field { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
+.tb-label { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #49eacb; }
+.tb-type { color: #c8c8cc; letter-spacing: 0.04em; text-transform: none; font-weight: 600; margin-left: 0.35rem; }
+.tb-row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; min-width: 0; }
+.tb-grow { flex: 1 1 12rem; }
+.tb-amount { flex: 1 1 9rem; max-width: 14rem; }
+.tb-end { align-self: flex-end; }
+.tb-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; min-width: 0; }
+@media (min-width: 640px) { .tb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tb-keypick { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
+.tb-btn { min-height: 44px; display: inline-flex; align-items: center; gap: 0.4rem; padding: 0 1rem; font-size: 14px; }
+.tb-icon {
+  min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 0.75rem; border: 1px solid rgba(255, 255, 255, 0.15); color: #f7f8fa; background: transparent;
+}
+.tb-icon:hover { border-color: rgba(73, 234, 203, 0.5); color: #49eacb; }
+.tb-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.tb-tests { display: flex; flex-direction: column; gap: 0.75rem; }
+.tb-test, .tb-sub { border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 1rem; background: #0c0e14; min-width: 0; }
+.tb-test-summary, .tb-sub-summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center; gap: 0.75rem;
+  min-height: 52px; padding: 0.5rem 1rem; color: #fff; font-weight: 700; font-size: 15px;
+}
+.tb-test-summary::-webkit-details-marker, .tb-sub-summary::-webkit-details-marker { display: none; }
+.tb-sub-summary { justify-content: space-between; }
+.tb-test-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-test-state { flex: 0 0 auto; font-size: 13px; font-weight: 600; color: #c8c8cc; }
+.tb-test[open] > .tb-test-summary .build-fold-chevron, .tb-sub[open] > .tb-sub-summary .build-fold-chevron { transform: rotate(180deg); }
+.tb-test-body, .tb-sub-body { display: flex; flex-direction: column; gap: 0.9rem; padding: 0 1rem 1rem; min-width: 0; }
+.tb-output { display: flex; flex-direction: column; gap: 0.6rem; padding-top: 0.75rem; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.tb-outputs { display: flex; flex-direction: column; gap: 0.75rem; }
+.tb-keys { display: flex; flex-direction: column; gap: 0.5rem; }
+.tb-key { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
+.tb-key-name { flex: 0 0 4.5rem; font-weight: 700; color: #fff; font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
+.tb-key .cvx-id { flex: 1 1 auto; min-width: 0; }
+.tb-result { display: flex; flex-direction: column; gap: 0.35rem; font-size: 14px; line-height: 1.5; }
+.tb-ok { color: #49eacb; }
+.tb-bad { color: #fcd34d; }
+.tb-detail summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: #c8c8cc; font-size: 13px; }
+.tb-detail p { font-size: 12px; color: #c8c8cc; }
+.build-bench-slot { max-width: 56rem; margin: 8px 0 12px; min-width: 0; }
+.build-bench-slot:empty { display: none; }

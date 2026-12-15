@@ -1,0 +1,9 @@
+pragma silverscript ^0.1.0;
+contract F35(pubkey a) {
+    int constant N = 64;
+    entry many(int n) {
+        for(i, 0, n, N) { require(tx.outputs[i].value >= 1000 + i); }
+        require(tx.outputs.length == n);
+    }
+    entry spend(sig s) { require(checkSig(s, a)); }
+}

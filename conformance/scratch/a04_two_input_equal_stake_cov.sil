@@ -1,0 +1,11 @@
+pragma silverscript ^0.1.0;
+// Two coins of the same covenant merged into one successor (N to 1).
+contract A04(int max_ins, int max_outs, int init_amount, byte[32] init_owner) {
+    int amount = init_amount;
+    byte[32] owner = init_owner;
+    #[covenant(binding = cov, from = 2, to = 1)]
+    function pair(State[] prev_states, State[] new_states) {
+        require(prev_states[0].amount == prev_states[1].amount);
+        require(new_states[0].amount == prev_states[0].amount + prev_states[1].amount);
+    }
+}

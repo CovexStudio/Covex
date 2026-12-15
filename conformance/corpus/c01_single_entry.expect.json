@@ -1,0 +1,23 @@
+{
+  "program": "c01_single_entry.sil",
+  "contract": "SingleKey",
+  "features": [
+    "single entry",
+    "signature"
+  ],
+  "compile": true,
+  "ctor": [
+    {
+      "kind": "bytes",
+      "hex": "1111111111111111111111111111111111111111111111111111111111111111"
+    }
+  ],
+  "entries": {
+    "release": [
+      {
+        "name": "s",
+        "type": "sig"
+      }
+    ]
+  }
+}

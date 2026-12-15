@@ -1,0 +1,35 @@
+{
+  "program": "c11_shared_condition.sil",
+  "contract": "JointMember",
+  "features": [
+    "multi-covenant spend",
+    "partner input by script hash",
+    "covenant id input count"
+  ],
+  "compile": true,
+  "ctor": [
+    {
+      "kind": "bytes",
+      "hex": "7777777777777777777777777777777777777777777777777777777777777777"
+    },
+    {
+      "kind": "bytes",
+      "hex": "1111111111111111111111111111111111111111111111111111111111111111"
+    }
+  ],
+  "entries": {
+    "together": [
+      {
+        "name": "s",
+        "type": "sig"
+      }
+    ],
+    "sameFamily": [
+      {
+        "name": "s",
+        "type": "sig"
+      }
+    ]
+  },
+  "multi_input": "B6"
+}

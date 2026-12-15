@@ -1,0 +1,14 @@
+pragma silverscript ^0.1.0;
+
+// Isolated timeout claim. Used as a reader sample on Build.
+// Live clocks live in the packed state of ChessMatch hops.
+
+// checkSig requires pubkey. byte[32] is refused by the pinned compiler.
+contract ChessTimeout(pubkey waiting, int deadlineDaa, int win, int fee, pubkey feeKey) {
+  entry claim(sig s) {
+    require(tx.daa >= deadlineDaa);
+    require(checkSig(s, waiting));
+    require(tx.outputs[0].value == win);
+    require(tx.outputs[1].value == fee);
+  }
+}

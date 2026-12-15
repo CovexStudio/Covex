@@ -1,0 +1,48 @@
+pragma silverscript ^0.1.0;
+
+contract ListingFeeVault(byte[32] init_owner_pk, byte[32] init_listing_id, int init_fee_bps, byte[32] init_listing_cid, byte[32] init_closed_hash) {
+    byte[32] owner_pk = init_owner_pk;
+    byte[32] listing_id = init_listing_id;
+    int fee_bps = init_fee_bps;
+    byte[32] listing_cid = init_listing_cid;
+    byte[32] closed_hash = init_closed_hash;
+
+    int constant MAX_INPUTS = 8;
+
+    function vault_in() : (int) {
+        byte[] me = tx.inputs[this.activeInputIndex].scriptPubKey;
+        require(tx.inputs.length <= MAX_INPUTS);
+        int total = 0;
+        for (j, 0, tx.inputs.length, MAX_INPUTS) {
+            if (tx.inputs[j].scriptPubKey == me) {
+                total = total + tx.inputs[j].value;
+            }
+        }
+        return (total);
+    }
+
+    entry owner_claim(sig owner_sig) {
+        require(checkSig(owner_sig, pubkey(owner_pk)));
+        (int total) = vault_in();
+        int leave = (total + 999) / 1000;
+        require(leave > 0);
+        require(tx.outputs[0].scriptPubKey == tx.inputs[this.activeInputIndex].scriptPubKey);
+        require(tx.outputs[0].value >= leave);
+    }
+
+    entry owner_close(sig owner_sig) {
+        require(checkSig(owner_sig, pubkey(owner_pk)));
+        require(OpCovInputCount(listing_cid) == 1);
+        int li = OpCovInputIdx(listing_cid, 0);
+        require(tx.inputs[li].scriptPubKey == byte[](new ScriptPubKeyP2SH(closed_hash)));
+        (int total) = vault_in();
+        require(total > 0);
+        require(tx.outputs[0].scriptPubKey == byte[](new ScriptPubKeyP2PK(pubkey(owner_pk))));
+    }
+
+    entry merge() {
+        (int total) = vault_in();
+        require(tx.outputs[0].scriptPubKey == tx.inputs[this.activeInputIndex].scriptPubKey);
+        require(tx.outputs[0].value >= total);
+    }
+}

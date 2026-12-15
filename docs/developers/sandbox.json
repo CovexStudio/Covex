@@ -1,0 +1,30 @@
+{
+  "note": "Offline sandbox fixtures generated from the public OpenAPI inventory. No wallet addresses. No live signing.",
+  "network": "mainnet",
+  "cors": [
+    "https://covex.studio",
+    "https://www.covex.studio",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173"
+  ],
+  "experimental": [
+    "GET /analytics",
+    "POST /compile",
+    "GET /csp-reports/summary"
+  ],
+  "examples": {
+    "GET /status": { "ok": true, "network": "mainnet", "mainnet_ready": true },
+    "GET /tiers": { "currency": "KAS", "on_sale": true, "tiers": [] },
+    "GET /openapi.json": { "openapi": "3.0.3", "info": { "title": "Covex API" } },
+    "POST /broadcast": { "refused": true, "reason": "sandbox does not relay a signed transaction" }
+  },
+  "walletReview": {
+    "methods": [
+      "kaspa_requestAccounts",
+      "kaspa_signMessage",
+      "kaspa_sendTransaction",
+      "kaspa_signPskt"
+    ],
+    "requiresUserReview": true
+  }
+}

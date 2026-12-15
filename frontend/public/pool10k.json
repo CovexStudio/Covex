@@ -1,0 +1,13 @@
+{
+  "name": "10,000 KAS draw",
+  "address": "kaspa:pqryyu38nkqnhg8lv9nc9dm3lcx46hyg9n853hgyevw6qna50w4axd09y5vc2",
+  "seed_txid": "18ecfb319456ee0a02442cafee80f19d04872424df6b91b22bef511f97d315ec",
+  "ticket_sompi": "1000000000",
+  "tickets": 1000,
+  "prize_kas": 9800,
+  "fee_percent": 2,
+  "refund_after": 580000000,
+  "creator": "a6d6092ddefaa01458cbd3017333c740197db0a5de534d03bda4f0758550d628",
+  "commitment": "498db33483a45f21ac4758363dedd336295274ca58827a6a61c0239360854be0",
+  "seed_sompi": "200000000"
+}

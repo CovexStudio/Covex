@@ -1,0 +1,111 @@
+pragma silverscript ^0.1.0;
+
+contract EventListingV9(byte[32] init_owner_pk, byte[32] init_listing_id, int init_fee_bps, int init_phase) {
+    byte[32] owner_pk = init_owner_pk;
+    byte[32] listing_id = init_listing_id;
+    int fee_bps = init_fee_bps;
+    int phase = init_phase;
+
+    int constant MAX_OUTPUTS = 4;
+    byte[] constant VAULT_CODE = byte[](0x6c76047e0a4f6787637554798201419d7554795479ac69b9bfb358a1690000b3787853799458a1697652799f637676bf56798763547978be93557a757c6b7c6b7c6b7c6b6c6c6c6c687651937b7577687652799f637676bf56798763547978be93557a757c6b7c6b7c6b7c6b6c6c6c6c687651937b7577687652799f637676bf56798763547978be93557a757c6b7c6b7c6b7c6b6c6c6c6c687651937b7577687652799f637676bf56798763547978be93557a757c6b7c6b7c6b7c6b6c6c6c6c687651937b7577687652799f637676bf56798763547978be93557a757c6b7c6b7c6b7c6b6c6c6c6c687651937b7577687652799f637676bf56798763547978be93557a757c6b7c6b7c6b7c6b6c6c6c6c687651937b7577687652799f637676bf56798763547978be93557a757c6b7c6b7c6b7c6b6c6c6c6c687651937b7577687652799f637676bf56798763547978be93557a757c6b7c6b7c6b7c6b6c6c6c6c687651937b75776853797602e7039302e803967600a06900c3b9bf876900c278a26975757575757575757575757551677604b508e1c087637554798201419d7554795479ac6976d0519c697600d176be5297519c69b9bfb358a1690000b3787853799458a1697652799f637676bf56798763547978be93557a757c6b7c6b7c6b7c6b6c6c6c6c687651937b7577687652799f637676bf56798763547978be93557a757c6b7c6b7c6b7c6b6c6c6c6c687651937b7577687652799f637676bf56798763547978be93557a757c6b7c6b7c6b7c6b6c6c6c6c687651937b7577687652799f637676bf56798763547978be93557a757c6b7c6b7c6b7c6b6c6c6c6c687651937b7577687652799f637676bf56798763547978be93557a757c6b7c6b7c6b7c6b6c6c6c6c687651937b7577687652799f637676bf56798763547978be93557a757c6b7c6b7c6b7c6b6c6c6c6c687651937b7577687652799f637676bf56798763547978be93557a757c6b7c6b7c6b7c6b6c6c6c6c687651937b7577687652799f637676bf56798763547978be93557a757c6b7c6b7c6b7c6b6c6c6c6c687651937b75776853797600a06900c3030000205c797e01ac7e87697575757575757575757575755167760463d25bc2876375b9bfb358a1690000b3787853799458a1697652799f637676bf56798763547978be93557a757c6b7c6b7c6b7c6b6c6c6c6c687651937b7577687652799f637676bf56798763547978be93557a757c6b7c6b7c6b7c6b6c6c6c6c687651937b7577687652799f637676bf56798763547978be93557a757c6b7c6b7c6b7c6b6c6c6c6c687651937b7577687652799f637676bf56798763547978be93557a757c6b7c6b7c6b7c6b6c6c6c6c687651937b7577687652799f637676bf56798763547978be93557a757c6b7c6b7c6b7c6b6c6c6c6c687651937b7577687652799f637676bf56798763547978be93557a757c6b7c6b7c6b7c6b6c6c6c6c687651937b7577687652799f637676bf56798763547978be93557a757c6b7c6b7c6b7c6b6c6c6c6c687651937b7577687652799f637676bf56798763547978be93557a757c6b7c6b7c6b7c6b6c6c6c6c687651937b757768537900c3b9bf876900c278a2697575757575757575757551676a686868);
+
+    struct GameState {
+        byte[32] receipt_template;
+        int phase;
+        int pool;
+        int settled;
+        int best_cents;
+        int best_distance;
+        int best_set;
+        byte[32] best_owner;
+        byte[32] oracle_pk;
+        int close_at;
+        int attest_at;
+        int finalize_at;
+        int resolve_from;
+        int resolve_span;
+        int event_fee_bps;
+        int seed_pool;
+        byte[32] owner;
+        byte[32] fee_vault;
+    }
+    byte[32] constant GAME_CODE = byte[32](0x90fd87e11d1222b65b71dbf37c0a1534d2c81eaecef710c450f4ca22a3c7456b);
+    byte[32] constant RECEIPT_CODE = byte[32](0x92861ecd1277a1f3f43266ab80089751428a30553f1a379e9f5490cb6a0de14b);
+    byte[32] constant ORACLE_PK = byte[32](0x579fc9cd25c7f61a52f44739fbba5db6fa4bd8fd6e29737698324c518d83f2ac);
+
+    function successor(int next_phase, int add) : (int) {
+        byte[32] cid = OpInputCovenantId(this.activeInputIndex);
+        require(OpCovInputCount(cid) == 1);
+        require(OpAuthOutputCount(this.activeInputIndex) == 1);
+        int k = OpAuthOutputIdx(this.activeInputIndex, 0);
+        require(tx.outputs[k].value == tx.inputs[this.activeInputIndex].value + add);
+        validateOutputState(k, State {
+            owner_pk: owner_pk, listing_id: listing_id, fee_bps: fee_bps, phase: next_phase
+        });
+        return (k);
+    }
+
+    function no_other_covenants(int k, int game_out) : (int) {
+        byte[32] zero = byte[32](0x0000000000000000000000000000000000000000000000000000000000000000);
+        require(tx.outputs.length <= MAX_OUTPUTS);
+        for (j, 0, tx.outputs.length, MAX_OUTPUTS) {
+            if (j != k && j != game_out) {
+                require(OpOutputCovenantId(j) == zero);
+            }
+        }
+        return (1);
+    }
+
+    function fee_vault() : (byte[32]) {
+        byte[32] cid = OpInputCovenantId(this.activeInputIndex);
+        byte[] redeem = byte[](0x6b20) + byte[](owner_pk) + byte[](0x20) + byte[](listing_id) + byte[](0x08) + byte[](fee_bps as byte[8]) + byte[](0x20) + byte[](cid) + VAULT_CODE;
+        return (blake2b(redeem));
+    }
+
+    entry spawn(int game_out,
+        int g_phase,
+        int g_pool,
+        int g_settled,
+        int g_best_cents,
+        int g_best_distance,
+        int g_best_set,
+        byte[32] g_best_owner,
+        int g_close_at,
+        int g_attest_at,
+        int g_finalize_at,
+        int g_resolve_from,
+        int g_resolve_span,
+        int g_seed_pool,
+        byte[32] g_owner,
+        byte[] game_code) {
+        require(phase == 0);
+        require(tx.inputs[this.activeInputIndex].value % 2 == 0);
+        (int k) = successor(0, 0);
+        require(game_out != k);
+        byte[32] cid = OpInputCovenantId(this.activeInputIndex);
+        byte[32] gid = OpOutputCovenantId(game_out);
+        require(gid != cid);
+        require(gid != byte[32](0x0000000000000000000000000000000000000000000000000000000000000000));
+        (int ok) = no_other_covenants(k, game_out);
+        require(ok == 1);
+        (byte[32] vault) = fee_vault();
+        GameState g = GameState { receipt_template: RECEIPT_CODE, phase: g_phase, pool: g_pool, settled: g_settled, best_cents: g_best_cents, best_distance: g_best_distance, best_set: g_best_set, best_owner: g_best_owner, oracle_pk: ORACLE_PK, close_at: g_close_at, attest_at: g_attest_at, finalize_at: g_finalize_at, resolve_from: g_resolve_from, resolve_span: g_resolve_span, event_fee_bps: fee_bps, seed_pool: g_seed_pool, owner: g_owner, fee_vault: vault };
+        validateOutputStateWithTemplate(game_out, g, byte[](0x6b), game_code, GAME_CODE);
+    }
+
+    entry close(sig owner_sig) {
+        require(phase == 0);
+        require(tx.inputs[this.activeInputIndex].value % 2 == 0);
+        require(checkSig(owner_sig, pubkey(owner_pk)));
+        (int k) = successor(1, 1);
+        (int ok) = no_other_covenants(k, k);
+        require(ok == 1);
+    }
+
+    entry attest() {
+        require(phase == 1);
+        (int k) = successor(1, 0);
+        (int ok) = no_other_covenants(k, k);
+        require(ok == 1);
+    }
+}

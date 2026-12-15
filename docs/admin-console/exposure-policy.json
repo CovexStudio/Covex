@@ -1,0 +1,787 @@
+{
+  "version": 1,
+  "purpose": "Classification policy for the admin console exposure budget. This file CLASSIFIES; it never DESCRIBES. Every field row (name, type, nullability, default, key, migration line) is extracted from backend/migrations/*.sql by scripts/generate-exposure-budget.mjs, and the generator refuses (exit 1) if this file carries any schema-owned attribute. Rules are evaluated in order and the first match wins. A rule names the columns it classifies as exact identifiers (patterns are refused) and every name must exist, so a new column can never inherit a class silently: it shows up unclassified, the run goes red, and someone decides. Every rule must match at least one column; every panel reference must resolve to a real column that is not marked never-read and is not on a dead table; dead_tables is declared here and the generator refuses if the code scan disagrees in either direction.",
+  "classes": {
+    "public-chain-derived": "Already readable by anyone today, from the Kaspa chain or from the public covex.studio pages and API (public_via says which; several account fields, and the self-chosen display name, are public because an unauthenticated endpoint answers for any address). A compromised console adds convenience for an attacker, not new information. The aggregation is still a cost: one list of every paying address is not something the chain hands out on its own.",
+    "customer-private": "About an identifiable customer and served by no public endpoint today: when an account was first created, whether it asked to be prompted, its one-time tokens, when it named itself, the wallet it declared as owner of a covenant. Exposure is a breach of that customer's privacy, not a product bug.",
+    "owner-only": "Operational state of the service itself, concerning nobody but the operator: crawler watermarks, verifier pipeline status, curation overrides, dead columns. Exposure tells an attacker how the service works and what it has processed, but names no customer."
+  },
+  "rules": [
+    {
+      "rule": "bearer-token",
+      "table": "auth_tokens",
+      "columns": [
+        "token"
+      ],
+      "class": "customer-private",
+      "credential": true,
+      "console": "never-read",
+      "why": "A one-time token minted for an address by POST /auth-session (main.rs auth_session_handler, no signature required). What it gates today is exactly one thing: POST /auth-session/consume increments accounts.deployments_used for the token's address (db.rs consume_auth_token); validate_auth_token has no caller and no deploy handler in covenant_builder.rs reads this table. It is kept as a credential because that is its documented intent and a future handler may honour it. The console never reads it; the phase 1 grant plan excludes it."
+    },
+    {
+      "rule": "generated-uis-publish-integrity",
+      "table": "generated_uis",
+      "columns": [
+        "revision",
+        "content_digest"
+      ],
+      "class": "public-chain-derived",
+      "public_via": "site",
+      "console": "never-read",
+      "why": "Optimistic concurrency and signed-content integrity values for a published Studio document. Unauthenticated GET /terminal-config/:covenant_id returns both values with the public document. The admin console has no panel or operational decision that needs them, so the phase 1 role excludes them."
+    },
+    {
+      "rule": "markets-public-api",
+      "table": "markets",
+      "columns": [
+        "id",
+        "request_id",
+        "hash_a",
+        "hash_b",
+        "question",
+        "outcomes",
+        "fee_bps",
+        "tx_fee_sompi",
+        "fee_xonly",
+        "csv_daa",
+        "state",
+        "participants",
+        "settle_tx_id",
+        "revealed_secret",
+        "winning_side",
+        "attestor_status",
+        "attestor_last_error",
+        "attestor_checked_at",
+        "request_claimed",
+        "admission_open",
+        "creator_address",
+        "outcome_resolved_at",
+        "resolution_deadline_daa",
+        "attestor_observed_tip_daa",
+        "attestor_lifecycle_version",
+        "event_id",
+        "attestor_waiting_for_deadline"
+      ],
+      "class": "public-chain-derived",
+      "public_via": "site",
+      "why": "Public named-attestor market state. Unauthenticated GET /markets and GET /markets/:id serve these values directly, with the detailed endpoint also serving the fees, timeout, winning side and revealed secret. This rule includes the market id before the generic surrogate-id rule because it is a public route identity, not an internal database key."
+    },
+    {
+      "rule": "markets-internal-lifecycle",
+      "table": "markets",
+      "columns": [
+        "frozen_at",
+        "created_at",
+        "settlement_watch_anchor"
+      ],
+      "class": "owner-only",
+      "console": "never-read",
+      "why": "Internal ordering and settlement safety state. created_at orders the public list but its exact value is not returned; frozen_at gates lifecycle repair; settlement_watch_anchor records the pre-resolution chain observation used to distinguish a retry from an ambiguous broadcast. No console panel reads these values, and the settlement anchor must stay outside the console role."
+    },
+    {
+      "rule": "market-bids-public-api",
+      "table": "market_bids",
+      "columns": [
+        "id",
+        "market_id",
+        "side",
+        "xonly_hex",
+        "stake_sompi",
+        "deploy_tx_id",
+        "p2sh",
+        "state",
+        "deploy_outpoint_index"
+      ],
+      "class": "public-chain-derived",
+      "public_via": "chain-or-site",
+      "why": "Public ticket facts. Unauthenticated GET /markets/:id returns every ticket id, side, payout key, stake, funding transaction, script address, exact output index and state. A locked ticket's funding transaction and output are also visible on Kaspa. This rule includes the ticket id before the generic surrogate-id rule because the public API exposes it."
+    },
+    {
+      "rule": "market-bids-internal-lifecycle",
+      "table": "market_bids",
+      "columns": [
+        "created_at",
+        "legacy_below_minimum"
+      ],
+      "class": "owner-only",
+      "console": "never-read",
+      "why": "Internal ticket ordering and migration compatibility state. created_at determines stable processing order but is not returned by the market API. legacy_below_minimum is a one-time marker for historical tickets and the application never writes it. Neither belongs in an admin console grant."
+    },
+    {
+      "rule": "market-studio-public-metadata",
+      "table": "market_studio",
+      "columns": [
+        "market_id",
+        "display_name",
+        "feed_symbol",
+        "strike"
+      ],
+      "class": "public-chain-derived",
+      "public_via": "site",
+      "why": "Presentation metadata joined into unauthenticated GET /markets and GET /markets/:id responses. It names the public market page and the public feed and strike the page displays."
+    },
+    {
+      "rule": "market-studio-public-document",
+      "table": "market_studio",
+      "columns": [
+        "ui_html"
+      ],
+      "class": "public-chain-derived",
+      "public_via": "site",
+      "console": "never-read",
+      "why": "The custom market document is returned by the unauthenticated market list and detail endpoints. It is public but bulky, and the admin console has no reason to duplicate it, so the phase 1 role excludes it."
+    },
+    {
+      "rule": "market-settlement-outbox-internal",
+      "table": "market_settlement_outbox",
+      "columns": [
+        "market_id",
+        "status",
+        "claim_token",
+        "claim_expires_at",
+        "tx_id",
+        "submission_anchor",
+        "transaction_json",
+        "input_outpoints",
+        "output_outpoints",
+        "winning_side",
+        "revealed_secret",
+        "attempt_count",
+        "last_error",
+        "created_at",
+        "updated_at"
+      ],
+      "class": "owner-only",
+      "console": "never-read",
+      "why": "Durable settlement worker state. It contains a live claim lease, a possibly unbroadcast transaction, the exact planned inputs and outputs, the pre-submit chain anchor, retry counts and internal failure text. No public endpoint serves this row and no admin console panel reads it. The phase 1 role receives no grant on this table."
+    },
+    {
+      "rule": "generic-network",
+      "table": "*",
+      "columns": [
+        "network"
+      ],
+      "class": "owner-only",
+      "why": "The service is mainnet-only by boot refusal, so every live write carries one value; rows written before that rule may carry the testnet string the 0001 defaults still name. Every console query therefore filters on this column instead of assuming it, which is why the panels list it: it is read as a filter, never shown as a fact about anyone."
+    },
+    {
+      "rule": "generic-surrogate-id",
+      "table": "*",
+      "columns": [
+        "id"
+      ],
+      "class": "owner-only",
+      "why": "A surrogate identity or constant key with no meaning outside this database."
+    },
+    {
+      "rule": "accounts-served-per-address",
+      "table": "accounts",
+      "columns": [
+        "address",
+        "tier",
+        "payment_tx_id",
+        "paid_at",
+        "max_deployments",
+        "deployments_used"
+      ],
+      "class": "public-chain-derived",
+      "public_via": "chain-or-site",
+      "why": "GET /paid-status answers for any address without authentication with the tier, paid_at and a derived expiry (main.rs paid_status_handler), GET /deploy-capacity answers with max_deployments and deployments_used (main.rs deploy_capacity_handler), and the address list itself is on the chain: the row is written from payments.from_address (payment_verifier.rs), and every payment to the published treasury address is public. What the console adds is the aggregation, one list instead of one query per address."
+    },
+    {
+      "rule": "accounts-dead-columns",
+      "table": "accounts",
+      "columns": [
+        "expires_at",
+        "is_active"
+      ],
+      "class": "owner-only",
+      "why": "Dead today. expires_at is never written (the one INSERT in db.rs upgrade_account omits it) and is_active is never cleared for accounts. Expiry is derived at read time as paid_at plus PAID_TIER_VALIDITY_SECS (30 days) in db.rs highest_paid_tier_since, exactly as GET /paid-status serves it. The console derives expiry the same way and must not read these columns as facts."
+    },
+    {
+      "rule": "accounts-console-unique",
+      "table": "accounts",
+      "columns": [
+        "created_at",
+        "renewal_prompt_enabled"
+      ],
+      "class": "customer-private",
+      "why": "Served by no public endpoint: when the account row was first created, and whether the customer chose to be asked to renew (migration 0010, a setting that governs the prompt only). No planned panel reads either."
+    },
+    {
+      "rule": "address-profiles-name",
+      "table": "address_profiles",
+      "columns": [
+        "address",
+        "display_name"
+      ],
+      "class": "public-chain-derived",
+      "public_via": "site",
+      "why": "A stranger-typed display name and the address that set it (migration 0009, the profile track). PUBLIC BY ADDRESS: GET /profile/{address}/names answers for any address without authentication (main.rs profile_names_handler) and the address page renders it, ratified by the owner in the profile track's phase 4 (docs/profile/phase-4-report.md), which added one holder per name (migration 0013), a reserved list, operator deny lists, a takedown script and an emergency brake (COVEX_PROFILE_NAMES_PUBLIC=0 makes that route refuse). What the console would add is the aggregation, one list of every named address instead of one query per address. No planned panel renders it; if one ever does, it is escaped to the ui_generator standard like every other string on this surface."
+    },
+    {
+      "rule": "address-attestations-claim",
+      "table": "address_attestations",
+      "columns": [
+        "address",
+        "kas_domain",
+        "claimed_at"
+      ],
+      "class": "customer-private",
+      "console": "never-read",
+      "why": "Which .kas domain an address claims to represent it, and when it claimed it (migration 0011, the profile track's phase 2). Classified with the display name beside it rather than as public, because the stored row and the public answer are not the same thing: GET /profile/{address}/names is unauthenticated and does serve a domain, but ONLY while the resolver confirms that address still owns it (main.rs profile_names_handler, attested_name.rs attest). A claim the resolver refuses, or one whose domain has since been sold, stays in this table and is served to nobody, so a console reading it would see claims the public cannot. The list of claiming addresses is an aggregation too, exactly as the accounts rules note. No planned panel reads it. The profile track's phase 4 ratified names as public by address; that changed nothing here, because what is public is the resolver's live answer, never this row."
+    },
+    {
+      "rule": "address-profiles-timing",
+      "table": "address_profiles",
+      "columns": [
+        "name_set_at",
+        "created_at"
+      ],
+      "class": "customer-private",
+      "why": "When a customer set or first set a name: activity timing of an identifiable customer, served nowhere."
+    },
+    {
+      "rule": "chain-facts-public",
+      "table": "chain_facts",
+      "columns": ["tx_id", "outpoint_index", "amount_sompi", "address", "script_hex", "daa_score"],
+      "class": "public-chain-derived",
+      "public_via": "chain",
+      "console": "never-read",
+      "why": "An outpoint the node accepted: transaction id, index, amount, address, script and DAA. Those values are on the Kaspa chain. The console has no panel for this ledger, so the phase 1 role receives no grant."
+    },
+    {
+      "rule": "chain-facts-internal",
+      "table": "chain_facts",
+      "columns": ["id", "accept_response", "observed_at"],
+      "class": "owner-only",
+      "console": "never-read",
+      "why": "The surrogate key, the node's accept text, and the time Covex wrote the row. No public endpoint serves them and no console panel reads them."
+    },
+    {
+      "rule": "internal-effects",
+      "table": "internal_effects",
+      "columns": ["id", "chain_fact_id", "effect_kind", "effect_key", "covenant_id", "payment_id", "tier_window_id", "wallet_account_id", "market_id", "ticket_id", "page_id", "posted_at"],
+      "class": "owner-only",
+      "console": "never-read",
+      "why": "The internal consequence Covex posted for a chain fact: a tier window, a spent covenant, or an indexed deploy. It is the books, not a public page. No console panel reads it."
+    },
+    {
+      "rule": "effect-authorizations",
+      "table": "effect_authorizations",
+      "columns": ["id", "nonce", "signer_address", "signed_statement", "signature_hex", "output_index", "amount_sompi", "tier", "tx_id", "created_at", "consumed_effect_id"],
+      "class": "customer-private",
+      "credential": true,
+      "console": "never-read",
+      "why": "A hosted-wallet signature over one output, one amount and one tier. The signature and the statement are credentials. No public endpoint and no console panel read this table."
+    },
+    {
+      "rule": "payments-chain-facts",
+      "table": "payments",
+      "columns": [
+        "tx_id",
+        "from_address",
+        "to_address",
+        "amount_sompi",
+        "amount_kaspa",
+        "timestamp"
+      ],
+      "class": "public-chain-derived",
+      "public_via": "chain",
+      "why": "The treasury address is published on the site, so every payment to it, its sender, its amount and its time are on the public chain for anyone to read. What the console adds is the aggregation into one list."
+    },
+    {
+      "rule": "payments-tier",
+      "table": "payments",
+      "columns": [
+        "tier"
+      ],
+      "class": "public-chain-derived",
+      "public_via": "site",
+      "why": "What the payment bought. GET /paid-status serves the resulting tier for the payer's address without authentication, and the on-chain amount against the price list says the same."
+    },
+    {
+      "rule": "payments-covenant-link",
+      "table": "payments",
+      "columns": [
+        "covenant_id"
+      ],
+      "class": "public-chain-derived",
+      "public_via": "site",
+      "why": "The covenant a payment upgraded. Once the payment is confirmed it is served by GET /covenants/:id/actions as the tx_id of the tier_verified action (main.rs covenant_actions_handler). Before confirmation it is derivable from public data anyway: the verifier matches the on-chain payer to covenants.creator_addr (payment_verifier.rs), and the public covenant list filters by creator."
+    },
+    {
+      "rule": "payments-pipeline",
+      "table": "payments",
+      "columns": [
+        "status",
+        "confirmations"
+      ],
+      "class": "owner-only",
+      "why": "Pipeline state of the verifier, served by no endpoint. The verifier writes only pending and confirmed today (db.rs insert_payment and confirm_payment), so nothing here ever reads unresolved, and a payment the verifier could not attribute leaves no row at all."
+    },
+    {
+      "rule": "auth-tokens-customer-state",
+      "table": "auth_tokens",
+      "columns": [
+        "address",
+        "tier",
+        "used_for_deploy",
+        "created_at",
+        "expires_at"
+      ],
+      "class": "customer-private",
+      "why": "The state of one customer's token, served nowhere: which address it was issued to, for which tier, whether it was spent, and when it expires. Anyone can mint one for any address through POST /auth-session without a signature, so counts over this table are attacker-influenceable and the pipeline panel labels them so."
+    },
+    {
+      "rule": "events-public-feed",
+      "table": "events",
+      "columns": [
+        "event_type",
+        "covenant_id",
+        "amount_kaspa",
+        "detail",
+        "timestamp"
+      ],
+      "class": "public-chain-derived",
+      "public_via": "site",
+      "why": "GET /events serves the activity feed (main.rs events_handler): the event type, the covenant or payment transaction id, the amount, and a short detail string (a tier or a covenant type, as the record_event call sites write it). Public today. If a call site ever writes an address into detail, this rule is where that gets caught and reclassified."
+    },
+    {
+      "rule": "generated-uis-owner",
+      "table": "generated_uis",
+      "columns": [
+        "owner_address"
+      ],
+      "class": "public-chain-derived",
+      "public_via": "chain-or-site",
+      "why": "Holds the covenant's creator address, which is public as covenants.creator_addr, or a placeholder written by the covenant-metadata path. No writer stores a private address here today."
+    },
+    {
+      "rule": "generated-uis-content",
+      "table": "generated_uis",
+      "columns": [
+        "ui_html",
+        "ui_config"
+      ],
+      "class": "public-chain-derived",
+      "public_via": "site",
+      "console": "never-read",
+      "why": "Generated page content. It is served on the public covenant detail endpoint as custom_ui_html (main.rs), and no writer ever sets is_published to 0, so every row is effectively published. The console has no reason to read it and it is the bulkiest column in the schema; excluded from the phase 1 grant plan."
+    },
+    {
+      "rule": "generated-uis-caller-ids",
+      "table": "generated_uis",
+      "columns": [
+        "covenant_id",
+        "slug"
+      ],
+      "class": "customer-private",
+      "console": "never-read",
+      "why": "Usually an on-chain transaction id and the URL slug derived from it, but the covenant-metadata handler also persists a caller-supplied tx_id that need not exist on chain (main.rs save_covenant_metadata_handler, its case b) and derives the slug from it, so these columns can carry an identifier a customer pre-registered. No panel needs them; excluded from the grant plan."
+    },
+    {
+      "rule": "generated-uis-state",
+      "table": "generated_uis",
+      "columns": [
+        "tier",
+        "is_published",
+        "featured",
+        "ui_generated_at",
+        "created_at"
+      ],
+      "class": "owner-only",
+      "why": "Publication and placement state of generated pages: tier, published flag, featured flag, timestamps."
+    },
+    {
+      "rule": "visibilities-domain",
+      "table": "visibilities",
+      "columns": [
+        "custom_domain"
+      ],
+      "class": "customer-private",
+      "console": "never-read",
+      "why": "A customer-supplied domain name, which can identify the customer beyond their address. The console has no use for it."
+    },
+    {
+      "rule": "visibilities-covenant",
+      "table": "visibilities",
+      "columns": [
+        "covenant_id"
+      ],
+      "class": "public-chain-derived",
+      "public_via": "chain",
+      "why": "An on-chain transaction id."
+    },
+    {
+      "rule": "visibilities-curation",
+      "table": "visibilities",
+      "columns": [
+        "tier",
+        "featured",
+        "priority"
+      ],
+      "class": "owner-only",
+      "why": "Curation overrides the operator set: tier, featured, priority."
+    },
+    {
+      "rule": "crawler-state-watermarks",
+      "table": "crawler_state",
+      "columns": [
+        "last_scanned_daa",
+        "backfill_gap_top",
+        "backfill_covered_top",
+        "backfill_seed_top",
+        "backfill_cursor_daa",
+        "backfill_cursor_hash"
+      ],
+      "class": "owner-only",
+      "why": "Scan and backfill watermarks of our own indexer. Pure operational state."
+    },
+    {
+      "rule": "covenants-public-catalog",
+      "table": "covenants",
+      "columns": [
+        "tx_id",
+        "address",
+        "amount_kaspa",
+        "script_hash",
+        "script_hex",
+        "covenant_type",
+        "category",
+        "creator_addr",
+        "description",
+        "verified_tier",
+        "verified_payment_tx",
+        "verified_at",
+        "custom_ui_enabled",
+        "full_logic_summary",
+        "receiving_addresses",
+        "is_active",
+        "block_daa_score",
+        "timestamp",
+        "tier_rank",
+        "block_hash",
+        "reorged",
+        "source",
+        "current_balance_kas",
+        "balance_checked_at",
+        "classification_source"
+      ],
+      "class": "public-chain-derived",
+      "public_via": "chain-or-site",
+      "why": "The public covenant catalog. Every column is either read from the chain by our own node or served publicly today: the list and detail endpoints (db.rs SELECT list; main.rs covenant_summary_json and the detail additions, including receiving_addresses), or GET /covenants/:id/actions, which serves verified_payment_tx and verified_at as the tier_verified action once a tier is not FREE (main.rs covenant_actions_handler)."
+    },
+    {
+      "rule": "p2sh-owner-anchor",
+      "table": "p2sh_covenants",
+      "columns": [
+        "owner_addr"
+      ],
+      "class": "customer-private",
+      "console": "never-read",
+      "why": "The wallet recorded as owner of the covenant's custody row. Deploy-path rows hold the deployer wallet, which is public as covenants.creator_addr; but claim-path rows hold whatever string the claimer supplied on the first claim (covenant_builder.rs claim_covenant_handler, stored verbatim by db.rs claim_p2sh_covenant), which is not on chain and is served by no endpoint, and it is the address the re-claim path binds its signature to and the spend builder resolves a signing key for (resolve_signing_key). An authorization anchor, not a chain fact. No panel needs it; excluded from the grant plan."
+    },
+    {
+      "rule": "p2sh-public-records",
+      "table": "p2sh_covenants",
+      "columns": [
+        "tx_id",
+        "p2sh_address",
+        "redeem_script_hex",
+        "redeem_kind",
+        "amount_sompi",
+        "outpoint_index",
+        "spent_tx_id",
+        "created_at"
+      ],
+      "class": "public-chain-derived",
+      "public_via": "chain-or-site",
+      "why": "Script-locked records. The address, amount and spend marker are on the chain, and the redeem script, kind, outpoint and spend state are served by the public detail endpoint on purpose (main.rs: the redeem script is required to spend and is safe to publish), so nothing here is private today."
+    },
+    {
+      "rule": "csp-violation-report",
+      "table": "csp_reports",
+      "columns": [
+        "id",
+        "received_at",
+        "body_kind",
+        "report_disposition",
+        "effective_directive",
+        "blocked",
+        "document_path",
+        "source_origin",
+        "report_json"
+      ],
+      "class": "owner-only",
+      "console": "never-read",
+      "why": "What a visitor's browser refused to load under the content policy, kept so that a report-only or enforcing policy collects something instead of nothing (backend/src/csp_report.rs; the policy names this sink with report-uri and report-to). Deliberately nothing about the visitor: the handler keeps the ORIGIN of what was blocked, never its URL, the PATH of the page, never its query string, and no address, user agent or cookie of any kind, so a compromised console learns which of the site's own pages the policy trips on and nothing about who was reading them. report_json is a 4 KiB cut of the report as posted, kept for the one time a field turns out to matter, and is the only column that could carry anything a browser put there; it is diagnostic and no query reads it. Rows expire after sixty days on insert."
+    },
+    {
+      "rule": "tier-quotes-storefront-record",
+      "table": "tier_quotes",
+      "columns": [
+        "tier",
+        "eur_cents",
+        "sompi",
+        "rate_microeur",
+        "issued_at",
+        "valid_until"
+      ],
+      "class": "public-chain-derived",
+      "public_via": "site",
+      "why": "The record of what the public storefront told everyone a tier costs in KAS, and when (migration 0014, backend/src/rate.rs): the euro price the operator's file stated, the KAS figure computed from it, the exchange rate used, the instant it was issued and the instant it stops being honoured. Every row was served verbatim by GET /api/tiers (price_sompi, rate.eur_per_kas, quote_valid_until) at the moment it was issued, so it is public at issuance; what a console would add is the history. It is about nobody: no address, no payment, no visitor, only what the shop window said. The payment verifier reads it (db.rs min_quoted_sompi_valid_at) to credit a payment against the lowest figure quoted in the last hour, which is why the rows are never updated or deleted by the service. No planned panel reads it."
+    },
+    {
+      "rule": "chess-table-public",
+      "table": "chess_tables",
+      "columns": ["document", "updated_at"],
+      "class": "public-chain-derived",
+      "public_via": "site",
+      "why": "A shared Kaspa Chess table. GET /chess-table/:id serves the document. updated_at is the same row's write time. The id is the unguessable public link and is classified by the surrogate-id rule."
+    },
+    {
+      "rule": "event-identity-public",
+      "table": "event_identities",
+      "columns": ["event_id", "market_id", "source", "mapping_version", "reviewed_by", "reviewed_at", "notes", "deadline_kind", "publication_section", "reversed_at", "reverse_reason"],
+      "class": "owner-only",
+      "console": "never-read",
+      "why": "Reviewed rows written by migration 0026. The live projection is computed from market columns in Rust and does not query app.event_identities, so the table is declared dead and the console role gets no grant."
+    },
+    {
+      "rule": "event-covenant-link-public",
+      "table": "event_covenant_links",
+      "columns": ["event_id", "covenant_tx_id", "role"],
+      "class": "owner-only",
+      "console": "never-read",
+      "why": "Migration backfill only. No backend query reads app.event_covenant_links after 0026 copies the link onto generated_uis.event_id, so the table is declared dead and the console role gets no grant."
+    },
+    {
+      "rule": "studio-document-provenance",
+      "table": "generated_uis",
+      "columns": ["event_id", "ui_schema_version", "renderer_version", "published_at", "migration_provenance"],
+      "class": "owner-only",
+      "console": "never-read",
+      "why": "Bookkeeping written when a Studio document was attached to an event. The public page is the document itself, which other rules already cover. These columns are not a console panel."
+    },
+    {
+      "rule": "market-studio-provenance",
+      "table": "market_studio",
+      "columns": ["event_id", "ui_schema_version", "renderer_version", "published_at", "migration_provenance"],
+      "class": "owner-only",
+      "console": "never-read",
+      "why": "Bookkeeping on the market Studio row. The public market page reads the document through the market API. These columns are not a console panel."
+    },
+    {
+      "rule": "market-bid-chain-observation",
+      "table": "market_bids",
+      "columns": ["chain_spent", "chain_spent_checked_at"],
+      "class": "public-chain-derived",
+      "public_via": "chain-or-site",
+      "why": "Whether the locked ticket outpoint is still unspent, and when that was last read from the node. The chain is the source. The market page uses it to avoid calling an unchecked lock settled."
+    },
+    {
+      "rule": "zkmarket-jobs-public",
+      "table": "zkmarket_jobs",
+      "columns": ["deploy_tx_id", "circuit_id", "vk_hex", "vk_hash", "public_inputs_hex", "bounty_sompi", "fee_sompi", "fee_to", "deadline_daa", "origin_covenant_id", "creator_addr", "escrow_address", "outpoint_index", "created_at"],
+      "class": "public-chain-derived",
+      "public_via": "site",
+      "why": "A restored ZK Market job. The deploy, verifying key, bounty and escrow address are what GET /zkmarket/jobs serves so a prover can find the work. network is classified by the generic network rule."
+    },
+    {
+      "rule": "zkmarket-proofs-public",
+      "table": "zkmarket_proofs",
+      "columns": ["job_id", "proof_hex", "public_inputs_hex", "prover_payout_addr", "verified_at", "created_at"],
+      "class": "public-chain-derived",
+      "public_via": "site",
+      "why": "A proof the service accepted. The prover directory lists the payout address. The proof bytes are the submission, not a credential."
+    }
+  ],
+  "dead_tables": ["event_covenant_links", "event_identities"],
+  "panels": {
+    "subscriptions": {
+      "phase": 2,
+      "what": "Which addresses hold a paid tier and when each was paid. Expiry is derived at read time as paid_at plus the 30-day validity constant (db.rs PAID_TIER_VALIDITY_SECS), exactly as GET /paid-status derives it, because accounts.expires_at is never written. The network column is read as a filter only.",
+      "columns": [
+        "accounts.address",
+        "accounts.tier",
+        "accounts.paid_at",
+        "accounts.payment_tx_id",
+        "accounts.network"
+      ]
+    },
+    "expiry-horizon": {
+      "phase": 2,
+      "what": "Accounts whose derived window ends soonest, from paid_at and the validity constant.",
+      "columns": [
+        "accounts.address",
+        "accounts.tier",
+        "accounts.paid_at",
+        "accounts.network"
+      ]
+    },
+    "payment-history": {
+      "phase": 2,
+      "what": "What has been paid and when, with the verifier's status shown as it is (pending or confirmed, the only two values it writes), never folded into a total.",
+      "columns": [
+        "payments.tx_id",
+        "payments.from_address",
+        "payments.amount_kaspa",
+        "payments.tier",
+        "payments.status",
+        "payments.confirmations",
+        "payments.timestamp",
+        "payments.covenant_id",
+        "payments.network"
+      ]
+    },
+    "pipeline-health": {
+      "phase": 2,
+      "what": "Aggregate counts only, never per-address rows: payments by status and the age of the oldest pending one; pending payments grouped by the reason the verifier's own classifier gives for not crediting them yet (an empty payer, the treasury crediting itself, an amount below the smallest tier, not yet final), re-derived from the recorded row (from_address, to_address as the treasury the verifier compared against, amount_sompi, confirmations) and shown as a count per reason; tier upgrades recorded; tokens issued and spent; crawler watermarks. Honest limits stated on the panel: the verifier writes only pending and confirmed and a refused payment simply stays pending, so the reasons are re-derivations by the same classifier, not records of a refusal; token and deployment counters can be moved by anyone through the public token routes and are labelled attacker-influenceable; payer resolver reachability is what the verifier last saw, read from the backend's own /status over loopback, because the console's sandbox reaches nothing else and a probe that could never succeed would be decoration.",
+      "columns": [
+        "payments.status",
+        "payments.confirmations",
+        "payments.timestamp",
+        "payments.network",
+        "payments.amount_sompi",
+        "payments.to_address",
+        "payments.from_address",
+        "auth_tokens.used_for_deploy",
+        "auth_tokens.created_at",
+        "auth_tokens.expires_at",
+        "auth_tokens.network",
+        "events.event_type",
+        "events.timestamp",
+        "events.network",
+        "crawler_state.last_scanned_daa",
+        "crawler_state.backfill_cursor_daa",
+        "crawler_state.backfill_covered_top",
+        "crawler_state.network"
+      ]
+    },
+    "statistics": {
+      "phase": 3,
+      "what": "Subscriptions active, started, lapsed and renewed, and revenue by period. Active and lapsed derive from paid_at plus the validity constant; started, lapsed-then-repaid and renewed come from the confirmed payments per address, because accounts keeps one row per address and no history. Every statistic is computed two independent ways and never from customer balances.",
+      "columns": [
+        "accounts.tier",
+        "accounts.paid_at",
+        "accounts.created_at",
+        "accounts.network",
+        "payments.amount_sompi",
+        "payments.amount_kaspa",
+        "payments.tier",
+        "payments.status",
+        "payments.timestamp",
+        "payments.from_address",
+        "payments.network"
+      ]
+    },
+    "renewal-behaviour": {
+      "phase": 3,
+      "what": "Has this address renewed on time before, is its window ending soon, has it lapsed before, from its confirmed payments. Stated as behaviour, never as a forecast of what the address can afford.",
+      "columns": [
+        "accounts.address",
+        "accounts.paid_at",
+        "accounts.network",
+        "payments.from_address",
+        "payments.timestamp",
+        "payments.status",
+        "payments.network"
+      ]
+    }
+  },
+  "not_built": [
+    {
+      "item": "Customer balance reading",
+      "precondition": 3,
+      "until_decided": "NOT BUILT (owner decision 18, 2026-09-06)",
+      "why": "Reading the current balance of customer addresses is surveillance of other people's funds; it is retained if cached and becomes a breach if the console is compromised. Renewal behaviour answers the owner's real question from data we already hold."
+    },
+    {
+      "item": "A public admin hostname, or any new externally reachable surface",
+      "precondition": 1,
+      "until_decided": "Loopback only, reached over an SSH tunnel (option a, owner decision 16, 2026-09-06)",
+      "why": "The standing rule is no new box surface, no new credential, no custody. Option (b) turns a zero-exposure design into the most valuable target on the estate and is a separate track with its own threat model if the owner ever chooses it."
+    },
+    {
+      "item": "Authentication of any kind",
+      "precondition": 2,
+      "until_decided": "None: (a) was chosen, so the tunnel is the authentication and the box SSH key is the credential that already exists",
+      "why": "Only option (b) needs an authentication design, and what proves the owner is the owner is the owner's decision."
+    },
+    {
+      "item": "Alerts that carry customer data",
+      "precondition": 4,
+      "until_decided": "Alerts name a condition and point at the console; no address, no amount, no name (owner decision 19, 2026-09-06)",
+      "why": "A notification is a doorbell, not a report. Whether alerts leave the box at all, and over what channel, is undecided."
+    },
+    {
+      "item": "Console query logging, and any access log beyond route level",
+      "precondition": 5,
+      "until_decided": "Route-level access log only, kept 90 days (owner decision 20, 2026-09-06); no query log",
+      "why": "A log of every console query is a second copy of the sensitive data the console displays, so no query log exists. The access log records one line per request with the method, the route TEMPLATE, the status, the duration and the loopback peer port, never a path or query value, and a content test proves no line can carry an address or a transaction id. It lives in its own journal namespace with a 90-day retention cap, and the console footer states exactly that."
+    },
+    {
+      "item": "The desktop application",
+      "precondition": 4,
+      "until_decided": "Out of scope for phases 0 to 4",
+      "why": "Revisited only after the console has run for a period the owner names."
+    },
+    {
+      "item": "Any write path over money",
+      "precondition": null,
+      "until_decided": "Never built",
+      "why": "The console never grants a tier, credits a payment, edits a price, moves funds, or holds a key. Phase 1 enforces read-only with a Postgres role of its own that has no INSERT, UPDATE or DELETE, granted per table and per column from this budget."
+    },
+    {
+      "item": "Recording of payments the verifier could not attribute, so unresolved payments can be counted with reasons",
+      "precondition": null,
+      "until_decided": "Not built here",
+      "why": "The verifier writes only pending and confirmed and leaves no row for a payment it could not attribute. Recording refusals belongs to the accounts track; this console shows what the verifier records and says plainly when a number cannot exist yet."
+    },
+    {
+      "item": "Accounts, tiers, payments, renewal and the profile page",
+      "precondition": null,
+      "until_decided": "Never built here",
+      "why": "Owned by the accounts and profile tracks. This console consumes their model read-only and never re-implements it."
+    },
+    {
+      "item": "Price edits, MAINNET_CAPABLE_KINDS, deploy gating and the enforcement-reality pipeline",
+      "precondition": null,
+      "until_decided": "Never touched",
+      "why": "Scope stops of this track. A phase that seems to need any of them is an escalation, not a scope change."
+    }
+  ],
+  "preconditions": [
+    {
+      "n": 1,
+      "title": "The surface decision: loopback over an SSH tunnel (a), or a public admin hostname (b)",
+      "state": "decided 2026-09-06 (owner decision 16)",
+      "in_force": "(a) loopback only: the console binds 127.0.0.1 by default, refuses to boot on any other address, and is reached over an SSH tunnel the owner opens (deploy/CONSOLE-TUNNEL.md)"
+    },
+    {
+      "n": 2,
+      "title": "Authentication, only if (b) is chosen",
+      "state": "not needed",
+      "in_force": "(a) was chosen, so the tunnel is the authentication and the box SSH key is the credential that already exists"
+    },
+    {
+      "n": 3,
+      "title": "Customer balance visibility",
+      "state": "decided 2026-09-06 (owner decision 18)",
+      "in_force": "not built: the console reads no customer balance, and renewal behaviour (phase 3) answers the affordability question from data already held"
+    },
+    {
+      "n": 4,
+      "title": "Notifications and the desktop application",
+      "state": "decided 2026-09-06 (owner decision 19)",
+      "in_force": "alerts name a condition and point at the console, never an address, an amount or a name; the desktop application stays out of scope for phases 0 to 4"
+    },
+    {
+      "n": 5,
+      "title": "Retention of the console's own logs",
+      "state": "decided 2026-09-06 (owner decision 20)",
+      "in_force": "a route-level access log only (timestamp, method, route template, status, duration, loopback peer port; never a path value, a query value, an address or a transaction id), kept 90 days in its own journal namespace (deploy/server/journald@console.conf); no query log exists"
+    }
+  ]
+}

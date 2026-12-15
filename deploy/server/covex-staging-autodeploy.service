@@ -1,0 +1,48 @@
+[Unit]
+Description=Install the newest green CI build on the Covex STAGING site
+Documentation=file:/srv/covex-src/covex/deploy/STAGING.md
+# Needs the network and nginx; without nginx there is nothing to reload and the HTTP assertions
+# the installer makes cannot pass.
+After=network-online.target nginx.service
+Wants=network-online.target
+
+# A failed staging deploy is reported by the script itself, through covex-notify.sh, with the
+# install log attached. OnFailure is here as well because the script can die in ways that never
+# reach its own error path - killed by the OOM killer, or by the power-off half of a RAM rescale.
+OnFailure=covex-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/covex-staging-autodeploy.sh
+# Downloading a bundle and running the installer's HTTP assertions. Generous, because this box is
+# RAM-bound and swaps, and a timeout that fires mid-install would be worse than a slow install.
+TimeoutStartSec=900
+# Lower priority than everything on the money path. A frontend deploy must never win CPU or IO
+# against the node or the payment verifier.
+Nice=15
+IOSchedulingClass=idle
+
+# The CI token, read-only and scoped to Actions artifacts, sealed with systemd-creds. Not
+# LoadCredentialEncrypted=, because a missing credential must not stop the unit from starting -
+# the script's job in that case is to say "not configured" and exit 78, which is information.
+StateDirectory=covex-staging-autodeploy covex-notify covex-alert
+StateDirectoryMode=0700
+
+# NOT hardened as tightly as covex-selfcheck: this unit legitimately writes under /var/www and
+# reloads nginx, so ProtectSystem=strict would break it. ReadWritePaths names exactly the two
+# staging trees and nothing else, which is a stronger statement than "strict" would have been
+# here: even a bug in the installer cannot write /var/www/covex from this unit.
+# No NoNewPrivileges here: the installer drops to the postgres OS user via sudo
+# for peer auth, and NoNewPrivileges breaks exactly that.
+
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+ReadWritePaths=/var/www/covex-staging /var/www/covex-staging-releases /etc/nginx/sites-available /etc/nginx/sites-enabled /etc/nginx/tls
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native

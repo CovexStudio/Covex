@@ -1,0 +1,34 @@
+pragma silverscript ^0.1.0;
+
+// N inputs of equal value; one spend pays a fixed split: the chosen key gets
+// everything except a fixed fee output.
+contract EqualShares(int share, int parties, int fee, pubkey firstKey, pubkey secondKey, pubkey feeKey, pubkey attestor) {
+    entry settleFirst(sig s, byte[] reveal) {
+        require(tx.inputs.length == parties);
+        for (i, 0, parties, 8) {
+            require(tx.inputs[i].value == share);
+            require(tx.inputs[i].scriptPubKey == this.activeScriptPubKey);
+        }
+        require(tx.outputs.length == 2);
+        require(tx.outputs[0].value == share * parties - fee);
+        require(tx.outputs[0].scriptPubKey == byte[](new ScriptPubKeyP2PK(firstKey)));
+        require(tx.outputs[1].value == fee);
+        require(tx.outputs[1].scriptPubKey == byte[](new ScriptPubKeyP2PK(feeKey)));
+        require(checkSig(s, attestor));
+        require(reveal.length > 0);
+    }
+    entry settleSecond(sig s, byte[] reveal) {
+        require(tx.inputs.length == parties);
+        for (i, 0, parties, 8) {
+            require(tx.inputs[i].value == share);
+            require(tx.inputs[i].scriptPubKey == this.activeScriptPubKey);
+        }
+        require(tx.outputs.length == 2);
+        require(tx.outputs[0].value == share * parties - fee);
+        require(tx.outputs[0].scriptPubKey == byte[](new ScriptPubKeyP2PK(secondKey)));
+        require(tx.outputs[1].value == fee);
+        require(tx.outputs[1].scriptPubKey == byte[](new ScriptPubKeyP2PK(feeKey)));
+        require(checkSig(s, attestor));
+        require(reveal.length > 0);
+    }
+}

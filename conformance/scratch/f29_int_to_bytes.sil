@@ -1,0 +1,9 @@
+pragma silverscript ^0.1.0;
+contract F29(int k) {
+    entry enc(int x, bool b) {
+        byte[8] e = x as byte[8];
+        int bi = b as int;
+        require(e.length == 8);
+        require(bi + k >= 0);
+    }
+}

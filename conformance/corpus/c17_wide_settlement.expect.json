@@ -1,0 +1,56 @@
+{
+  "program": "c17_wide_settlement.sil",
+  "contract": "WidePoolSettlement",
+  "features": [
+    "c10 settlement at wider loop bounds (32 pools, 64 inputs, 64 positions)",
+    "program over the 10000-byte pre-Toccata script size"
+  ],
+  "compile": true,
+  "ctor": [
+    {
+      "kind": "int",
+      "value": 200
+    },
+    {
+      "kind": "bytes",
+      "hex": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "kind": "bytes",
+      "hex": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+  ],
+  "entries": {
+    "settle": [
+      {
+        "name": "s",
+        "type": "sig"
+      },
+      {
+        "name": "winningPool",
+        "type": "int"
+      },
+      {
+        "name": "poolCount",
+        "type": "int"
+      },
+      {
+        "name": "poolTotals",
+        "type": "dynamic_array"
+      },
+      {
+        "name": "positionAmounts",
+        "type": "dynamic_array"
+      },
+      {
+        "name": "positionPools",
+        "type": "dynamic_array"
+      },
+      {
+        "name": "positionKeys",
+        "type": "dynamic_array"
+      }
+    ]
+  },
+  "multi_input": "B4"
+}

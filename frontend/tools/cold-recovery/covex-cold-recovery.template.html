@@ -1,0 +1,1032 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="referrer" content="no-referrer" />
+<title>Covex cold recovery (standalone)</title>
+<!--
+  Covex cold recovery - self-contained, offline-capable covenant claim tool.
+
+  WHAT THIS IS
+  A single HTML file that lets a covenant winner (or refund-key holder) assemble,
+  sign and broadcast the spend transaction that releases their funds, with NO Covex
+  frontend and NO Covex backend in the loop. After the build step (build-cold-tool.mjs)
+  inlines the kaspa-wasm binary + JS glue, this file runs from file:// with no network
+  dependency on Covex at all. Signing is ALWAYS local: the private key is held only in
+  this page, is never transmitted, and is cleared from memory after use.
+
+  HONEST ENFORCEMENT REALITY (read this)
+  This tool only helps for spend paths the Kaspa chain (or a revealed public secret plus
+  the named key's OpCheckSig) genuinely enforces end to end. The non-refundable WIN path
+  of the oracle_* kinds still needs the configured outcome key's co-signature and is therefore NOT offline-
+  claimable here. The *_refundable kinds' refund branch IS offline-claimable by the refund
+  key after the on-chain lock elapses. See README.md for the full per-kind matrix. This
+  page never claims "trustless" where the chain does not enforce it.
+
+  THE PER-KIND CLAIMABILITY MATRIX IS INJECTED AT BUILD TIME FROM THE CANONICAL SOURCE
+  (frontend/src/lib/redeemer/covenantRedeemer.js KIND_CLAIM_MATRIX). build-cold-tool.mjs
+  derives the __CLAIMABILITY_MATRIX_JSON__ slot below from that single source of truth, so
+  this tool's claimability copy can never silently drift from the in-app redeemer. A CI gate
+  asserts the built tool's matrix kinds + offline flags equal KIND_CLAIM_MATRIX.
+
+  THE PURE CORE BELOW IS INJECTED AT BUILD TIME (NOT HAND-COPIED) from the canonical
+  frontend/src/lib/redeemer/covenantRedeemer.js. build-cold-tool.mjs slices the signing-path
+  source (OPCODES / SIG_HASH_ALL / concatBytes / hexToBytes / bytesToHex / pushData / push65 /
+  parseRedeemPubkeys / sigOpCount / buildSatisfier) verbatim from between that file's
+  COLD_TOOL_SATISFIER_BEGIN / COLD_TOOL_SATISFIER_END sentinels into the __SATISFIER_SOURCE__
+  slot below, so the tool's satisfier is byte-identical-by-construction to the source whose
+  bytes are CI-proven byte-for-byte identical to the Rust assemble_noncustodial_satisfier. It
+  cannot drift: scripts/check-cold-tool-satisfier.mjs runs the BUILT tool's buildSatisfier
+  against tests/fixtures/satisfier_golden.json. Do not hand-copy it back; edit the source.
+-->
+<style>
+  :root {
+    --bg: #0c0c0e;
+    --panel: #161618;
+    --panel2: #101012;
+    --border: rgba(255,255,255,0.10);
+    --text: #f5f5f7;
+    --muted: rgba(245,245,247,0.68);
+    --accent: #49eacb;
+    --warn: #ffcf6b;
+    --danger: #ff8b8b;
+    --ok: #49eacb;
+    --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 Inter, system-ui, -apple-system, Segoe UI, sans-serif; }
+  a { color: var(--accent); }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 36px 20px 88px; }
+  .kicker { margin: 0 0 12px; color: var(--accent); font-size: 12px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; }
+  header h1 { font-size: clamp(2rem, 4.5vw, 3.25rem); font-weight: 900; letter-spacing: -0.025em; line-height: 1.05; margin: 0 0 14px; }
+  header h1 .accent { color: var(--accent); }
+  header .sub { color: var(--muted); font-size: 16px; line-height: 1.5; margin: 0 0 22px; max-width: 40rem; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 24px; padding: 22px; margin: 16px 0; }
+  .card h2 { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 8px; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .row > * { flex: 1 1 220px; min-width: 0; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 6px; }
+  input, textarea, select {
+    width: 100%; background: var(--panel2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 12px; padding: 11px 12px;
+    font: 13px/1.45 var(--mono); resize: vertical;
+  }
+  textarea { min-height: 120px; }
+  input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+  .btn {
+    appearance: none; border: 1px solid var(--border); background: transparent;
+    color: var(--text); padding: 10px 16px; border-radius: 999px; cursor: pointer;
+    font-size: 13px; font-weight: 650;
+  }
+  .btn:hover { border-color: rgba(73,234,203,0.55); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #04120e; font-weight: 750; }
+  .btn.ok { background: var(--accent); border-color: var(--accent); color: #04120e; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btnrow { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  .pill { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+  .pill.ok { color: var(--ok); border-color: rgba(73,234,203,0.45); }
+  .pill.warn { color: var(--warn); border-color: rgba(255,207,107,0.4); }
+  .pill.danger { color: var(--danger); border-color: rgba(255,139,139,0.4); }
+  .note { font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+  .note.warn { color: var(--warn); }
+  .note.danger { color: var(--danger); }
+  .mono { font-family: var(--mono); }
+  .out { white-space: pre-wrap; word-break: break-all; font-family: var(--mono); font-size: 12px; background: var(--panel2); border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-top: 12px; max-height: 280px; overflow: auto; }
+  .out.err { border-color: rgba(255,139,139,0.45); color: var(--danger); }
+  .out.ok { border-color: rgba(73,234,203,0.4); }
+  .kv { display: grid; grid-template-columns: 130px 1fr; gap: 4px 12px; font-size: 12px; }
+  .kv .k { color: var(--muted); }
+  .kv .v { font-family: var(--mono); word-break: break-all; }
+  hr { border: none; border-top: 1px solid var(--border); margin: 18px 0; }
+  .banner { border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px; font-size: 14px; margin: 0 0 16px; }
+  .banner.offline { color: var(--ok); border-color: rgba(73,234,203,0.4); background: rgba(73,234,203,0.08); }
+  .banner.notready { color: var(--warn); border-color: rgba(255,207,107,0.35); background: rgba(255,207,107,0.08); }
+  .step { font-size: 13px; color: var(--muted); line-height: 1.5; }
+  details summary { cursor: pointer; color: var(--accent); font-size: 13px; font-weight: 650; }
+  code { font-family: var(--mono); background: var(--panel2); padding: 1px 6px; border-radius: 6px; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 28px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="kicker">Cold recovery</p>
+    <h1>Spend a covenant <span class="accent">without Covex.</span></h1>
+    <div class="sub">One file. The signing library is inside it. Your private key stays on this page and is cleared after you sign.</div>
+  </header>
+
+  <div id="readyBanner" class="banner notready">
+    Initializing the bundled signing library...
+  </div>
+
+  <div class="card">
+    <h2>1. Paste your recovery kit</h2>
+    <div class="step">This is the JSON you saved when the covenant was created or funded. It contains everything except your private key.</div>
+    <label for="kit">Recovery kit JSON</label>
+    <textarea id="kit" spellcheck="false" placeholder='{
+  "kind": "binary_oracle_select",
+  "network": "mainnet",
+  "redeem_script_hex": "....",
+  "p2sh_address": "kaspa:....",
+  "funding": { "transactionId": "....", "index": 0, "amount": "100000000" },
+  "branch": "revealA",
+  "preimage_hex": "....",
+  "lock_daa": null
+}'></textarea>
+    <div class="btnrow">
+      <button class="btn" id="parseKit">Parse kit</button>
+      <button class="btn" id="loadFile">Load from file...</button>
+      <input type="file" id="fileInput" accept=".json,application/json" style="display:none" />
+    </div>
+    <div id="kitOut" class="out" style="display:none"></div>
+  </div>
+
+  <div class="card">
+    <h2>2. Claimability for this kit</h2>
+    <div id="claimability" class="step">Parse a kit to see whether this spend path can be claimed fully offline.</div>
+  </div>
+
+  <div class="card">
+    <h2>3. Your inputs</h2>
+
+    <!-- THE COVENANT UTXO. This is deliberately typed in rather than read from the
+         kit: the kit is saved when the covenant is CREATED, and at that moment the
+         funding outpoint does not exist yet (and later changes every time the
+         covenant is re-funded). The tool used to demand a "funding" block the kit
+         never contained, which made every real saved kit unusable here. Prefilled
+         from the kit when it happens to carry one. -->
+    <label for="fundTx">Covenant UTXO: transaction id</label>
+    <input id="fundTx" spellcheck="false" placeholder="the txid that funded this covenant" />
+    <div class="row">
+      <div>
+        <label for="fundIdx">Output index</label>
+        <input id="fundIdx" spellcheck="false" placeholder="0" value="0" />
+      </div>
+      <div>
+        <label for="fundAmt">Amount (sompi)</label>
+        <input id="fundAmt" spellcheck="false" placeholder="the exact locked amount, in sompi" />
+      </div>
+    </div>
+    <div class="btnrow">
+      <button class="btn" id="lookupUtxo" type="button">Look up the coin on Kaspa</button>
+    </div>
+    <div class="step" style="margin:6px 0 12px">
+      A kit saved when the covenant was created does not know this coin yet. On a machine
+      with a network, Look up reads the public UTXOs for the kit address from api.kaspa.org
+      and fills the three fields. Offline, type them from any Kaspa explorer. 1 KAS is
+      100,000,000 sompi. The amount is committed in your signature, so it must be exact.
+    </div>
+
+    <label for="dest">Destination Kaspa address (where the funds go)</label>
+    <input id="dest" spellcheck="false" placeholder="kaspa:... (or kaspatest:... on testnet)" />
+
+    <div class="row">
+      <div>
+        <label for="fee">Network fee (sompi)</label>
+        <input id="fee" spellcheck="false" value="200000" />
+        <div class="note">Start at 200000 sompi (0.002 KAS). A mainnet node often refuses less for a covenant spend and names the exact amount. Put that number here and sign again.</div>
+      </div>
+      <div>
+        <label for="branchSel">Branch / outcome (override)</label>
+        <select id="branchSel">
+          <option value="">use kit value</option>
+          <option value="claim">claim</option>
+          <option value="refund">refund</option>
+          <option value="revealA">revealA (A / IF branch)</option>
+          <option value="revealB">revealB (B / ELSE branch)</option>
+          <option value="closeA">closeA</option>
+          <option value="closeB">closeB</option>
+        </select>
+      </div>
+    </div>
+
+    <details style="margin-top:10px">
+      <summary>Advanced: resolver / multi-key signatures, locks, preimage</summary>
+      <label for="preimage">Preimage (hex) - hashlock / htlc-claim / binary_oracle_select reveal</label>
+      <input id="preimage" spellcheck="false" placeholder="optional; or taken from kit.preimage_hex" />
+      <label for="oracleSig">Resolver co-signature (64-byte hex) - oracle_* WIN path only</label>
+      <input id="oracleSig" spellcheck="false" placeholder="needs the configured outcome-key signature; NOT offline-claimable without it" />
+      <label for="refundKeySig">Extra refund/co-signer signature (64-byte hex)</label>
+      <input id="refundKeySig" spellcheck="false" placeholder="optional" />
+      <div class="row">
+        <div>
+          <label for="lockTime">lockTime (CLTV) - timelock / refund branches</label>
+          <input id="lockTime" spellcheck="false" placeholder="enter only when the branch needs it" />
+          <!-- The kit's lock operand is surfaced HERE as a hint, never written into the
+               field: a committed lockTime applies to EVERY branch, so a prefill built
+               claim-branch spends with a future locktime the node rejects. -->
+          <div id="lockHint" class="note warn" style="display:none"></div>
+        </div>
+        <div>
+          <label for="sequence">sequence (CSV) - rcsv / bos refund</label>
+          <input id="sequence" spellcheck="false" placeholder="relative locktime operand" />
+          <div id="seqHint" class="note warn" style="display:none"></div>
+        </div>
+      </div>
+    </details>
+
+    <hr />
+    <label for="priv">Your private key (32-byte hex). Stays in this page, never transmitted, cleared after use.</label>
+    <input id="priv" type="password" spellcheck="false" autocomplete="off" placeholder="64 hex chars" />
+    <div class="note danger">Anyone with this key controls these funds. Run this tool offline. Close the tab when done.</div>
+  </div>
+
+  <div class="card">
+    <h2>4. Build, sign, broadcast</h2>
+    <div class="step">Build assembles the unsigned spend. Sign produces your signature locally. Then either broadcast directly over wRPC, or export the signed transaction JSON to submit from any node or explorer.</div>
+    <div class="btnrow">
+      <button class="btn primary" id="buildSign" disabled>Build and sign (local)</button>
+      <button class="btn ok" id="broadcast" disabled>Broadcast over wRPC</button>
+      <button class="btn" id="exportTx" disabled>Export signed-tx JSON</button>
+      <button class="btn" id="copyTx" disabled>Copy signed-tx JSON</button>
+    </div>
+    <div id="buildOut" class="out" style="display:none"></div>
+    <label for="signedJson" style="margin-top:12px">Signed transaction JSON (paste into any node / explorer submit)</label>
+    <textarea id="signedJson" spellcheck="false" readonly placeholder="appears after Build and sign"></textarea>
+  </div>
+
+  <div class="card">
+    <h2>Family project</h2>
+    <div class="step">Load a covenant family file to list its contract titles. Loading it here does not deploy it, does not fund it, and does not ask for a seed.</div>
+    <label for="familyProjectFile">Family project file</label>
+    <input id="familyProjectFile" type="file" accept=".json,application/json" />
+    <div id="familyProjectReport" class="out" style="display:none"></div>
+  </div>
+  <script src="family-project.js"></script>
+
+  <footer>
+    Offline-capable. The bundled signing library and wasm are inlined into this file. Verify this file's SHA-256 against the value published in README.md before trusting it.
+    No em dashes, honest enforcement reality. This tool does not and cannot manufacture a resolver co-signature.
+  </footer>
+</div>
+
+<!--
+  =====================================================================================
+  WASM GLUE INJECTION POINT
+  build-cold-tool.mjs replaces the line containing __KASPA_WASM_GLUE_MODULE__ with an
+  ES module <script> whose body is the contents of @onekeyfe/kaspa-wasm/kaspa.js, with
+  its trailing wasm auto-init and its CommonJS wasm loader neutralized, and which ends
+  with `window.__KASPA_WASM__ = { initSync, default: __wbg_init, ...exports };`
+  It also replaces __KASPA_WASM_B64__ with the base64 of kaspa_bg.wasm.bin.
+  Until the build runs, both placeholders are inert and the page shows "not ready".
+  =====================================================================================
+-->
+<script id="kaspa-wasm-b64" type="text/plain">__KASPA_WASM_B64__</script>
+<script type="module">__KASPA_WASM_GLUE_MODULE__</script>
+
+<script>
+// ===========================================================================
+// (A) PURE CORE - INJECTED AT BUILD TIME (not hand-copied) from the canonical
+//     frontend/src/lib/redeemer/covenantRedeemer.js, sliced verbatim between its
+//     COLD_TOOL_SATISFIER_BEGIN / COLD_TOOL_SATISFIER_END sentinels by
+//     build-cold-tool.mjs (which strips the `export` keywords). This is the
+//     consensus-critical signing path - OPCODES, SIG_HASH_ALL, concatBytes,
+//     hexToBytes, bytesToHex, pushData, push65, parseRedeemPubkeys, sigOpCount,
+//     buildSatisfier - so it is byte-identical-by-construction to the source whose
+//     output is CI-pinned (Rust + JS) to tests/fixtures/satisfier_golden.json. It
+//     CANNOT hand-drift: scripts/check-cold-tool-satisfier.mjs re-runs THIS built
+//     tool's buildSatisfier against that golden. The placeholder below is filled by
+//     the build; an unbuilt template leaves it as a no-op comment.
+// ===========================================================================
+
+// __SATISFIER_SOURCE__
+
+// ===========================================================================
+// (B) STANDALONE WASM GLUE + TX PLUMBING. These talk to the INLINED kaspa-wasm
+//     (window.__KASPA_WASM__) - no module fetch, no Covex, no network for signing.
+// ===========================================================================
+
+// Hardcoded PUBLIC Kaspa wRPC endpoints so the tool never needs Covex. The wRPC paths
+// only work where the browser can open a WebSocket to them (see the file:// note in the
+// README). When wRPC is unavailable, use the Export signed-tx JSON path instead - the
+// signed tx can be submitted from ANY node or block explorer.
+const PUBLIC_NODES = Object.freeze({
+  // Public mainnet wRPC (Border-Node style aggregators / community nodes).
+  mainnet: [
+    'wss://api.kaspa.org/borsh',
+    'wss://kas.fyi/borsh',
+  ],
+  // For testnets, the kaspa-wasm Resolver finds a public node automatically, so the
+  // direct list can stay empty and we fall back to the Resolver.
+  'testnet-10': [],
+  'testnet-12': [],
+});
+
+const NETWORK_PREFIX = { mainnet: 'kaspa:', 'testnet-10': 'kaspatest:', 'testnet-12': 'kaspatest:' };
+
+let WASM = null; // resolved kaspa-wasm module namespace once initialized
+
+// The glue lands from a <script type="module">, which the HTML spec DEFERS to after
+// document parse - while this classic script's on-load init IIFE starts DURING parse.
+// Sampling the global exactly once therefore always lost that race on a cold load:
+// the page declared "Signing library not available" and never enabled Build, even
+// though the glue arrived a moment later (verified in Chrome against the built file).
+// Wait for the module - or for its explicit null-on-import-failure marker - instead.
+function waitForGlue(timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const started = Date.now();
+    const poll = () => {
+      if (window.__KASPA_WASM__) return resolve(window.__KASPA_WASM__);
+      // The module script writes null (never undefined) when its own import failed.
+      if (window.__KASPA_WASM__ === null) {
+        return reject(new Error('kaspa-wasm glue failed to import (see the browser console)'));
+      }
+      if (Date.now() - started > timeoutMs) {
+        return reject(new Error('kaspa-wasm glue was not injected: run build-cold-tool.mjs first'));
+      }
+      setTimeout(poll, 50);
+    };
+    poll();
+  });
+}
+
+async function initWasm() {
+  if (WASM) return WASM;
+  const mod = await waitForGlue(15000);
+
+  // Decode the inlined wasm bytes (base64 -> Uint8Array).
+  // Reconstruct the unbuilt-template sentinel at runtime so the build script's text
+  // substitution never rewrites this guard (it would if the literal appeared here).
+  const SENTINEL = '__KASPA' + '_WASM_B64__';
+  const b64 = (document.getElementById('kaspa-wasm-b64').textContent || '').trim();
+  if (!b64 || b64.indexOf(SENTINEL) !== -1) {
+    throw new Error('inlined wasm binary missing: run build-cold-tool.mjs first');
+  }
+  const bin = base64ToBytes(b64);
+
+  // Compile once, then initialize. ORDER MATTERS AND IS NOT COSMETIC: the ASYNC
+  // default() path is tried FIRST because this wasm is ~11.5 MB and Chrome refuses
+  // a synchronous WebAssembly.Instance on the main thread above 8 MB, so
+  // initSync(compiledModule) cannot succeed here at all. initSync is kept as a
+  // fallback for smaller builds and other engines rather than removed.
+  const compiled = await WebAssembly.compile(bin);
+  let initialized = false;
+  const tries = [
+    ['default(compiled)', () => mod.default && mod.default(compiled)],
+    ['default({module_or_path})', () => mod.default && mod.default({ module_or_path: compiled })],
+    ['default(bytes)', () => mod.default && mod.default(bin)],
+    ['initSync(compiled)', () => mod.initSync && mod.initSync(compiled)],
+    ['initSync({module})', () => mod.initSync && mod.initSync({ module: compiled })],
+  ];
+  // Collect EVERY failure. Reporting only the last one hid the real cause: the
+  // genuine blocker was the 8 MB main-thread limit on the first attempt, while the
+  // message on screen came from the last attempt and blamed something unrelated.
+  const failures = [];
+  for (const [name, t] of tries) {
+    try {
+      const r = t();
+      if (r && typeof r.then === 'function') await r; // default() is async
+      initialized = true;
+      break;
+    } catch (e) {
+      failures.push(name + ': ' + ((e && e.message) ? e.message : String(e)));
+    }
+  }
+  if (!initialized) {
+    throw new Error('kaspa-wasm init failed. Attempts:\n  ' + failures.join('\n  '));
+  }
+  WASM = mod;
+  return WASM;
+}
+
+function base64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+// Build the UNSIGNED spend transaction (one covenant UTXO -> one destination output).
+// Mirrors buildUnsignedSpend in covenantRedeemer.js: the sole output value is DERIVED as
+// utxo.amount - fee so the SIG_HASH_ALL signature is not redirectable by a tampered amount.
+async function buildUnsignedSpend(p) {
+  const k = await initWasm();
+  // kaspa-wasm 1.0.2 exposes the address -> scriptPublicKey helper as
+  // payToAddressScript(address). addressToScriptPublicKey is NOT exported in this
+  // build: destructuring it yielded `undefined` and every spend this tool built
+  // threw "addressToScriptPublicKey is not a function" at sign time. The in-app
+  // redeemer was fixed (covenantRedeemer.js buildUnsignedSpend) and this file,
+  // which is the copy that has to work when Covex is gone, was not. It is now.
+  const { Transaction, payToScriptHashScript, payToAddressScript } = k;
+
+  const prefix = NETWORK_PREFIX[p.networkId];
+  if (!prefix) throw new Error(`unsupported networkId '${p.networkId}'`);
+  if (!String(p.destAddr).startsWith(prefix)) {
+    throw new Error(`destination ${p.destAddr} is not a ${p.networkId} address (expected ${prefix})`);
+  }
+
+  const utxoAmount = BigInt(p.utxo.amount);
+  const fee = BigInt(p.fee);
+  if (fee <= 0n) throw new Error('fee must be positive');
+  const value = utxoAmount - fee;
+  const MIN_SPENDABLE = 1000n;
+  if (value < MIN_SPENDABLE) {
+    throw new Error(`output (utxo ${utxoAmount} - fee ${fee} = ${value}) is below the spendable floor`);
+  }
+
+  const redeem = hexToBytes(p.redeemHex);
+  const p2sh = payToScriptHashScript(redeem);
+  const ops = sigOpCount(p.kind, { total: p.total });
+  const seq = p.sequence !== undefined && p.sequence !== '' ? BigInt(p.sequence) : 0n;
+
+  const outpoint = { transactionId: p.utxo.transactionId, index: p.utxo.index >>> 0 };
+  const input = {
+    previousOutpoint: outpoint,
+    signatureScript: new Uint8Array(0),
+    sequence: seq,
+    sigOpCount: ops,
+    utxo: {
+      // The kaspa-wasm 1.0.2 UtxoEntryReference deserializer requires the outpoint
+      // INSIDE the utxo entry (matching IUtxoEntry.outpoint), not only on the input.
+      // Omitting it makes serde fail with the misleading "outpoint is not an object".
+      outpoint,
+      address: undefined,
+      amount: utxoAmount,
+      scriptPublicKey: p.utxo.scriptPublicKey || p2sh,
+      blockDaaScore: 0n,
+      isCoinbase: false,
+    },
+  };
+
+  const output = { value, scriptPublicKey: payToAddressScript(p.destAddr) };
+  const lockTime = p.lockTime !== undefined && p.lockTime !== '' ? BigInt(p.lockTime) : 0n;
+
+  return new Transaction({
+    version: 0,
+    inputs: [input],
+    outputs: [output],
+    lockTime,
+    subnetworkId: new Uint8Array(20),
+    gas: 0n,
+    payload: new Uint8Array(0),
+  });
+}
+
+// Produce the 64-byte BIP340 signature for input idx, key held only here.
+async function signInput(tx, idx, privKeyHex) {
+  const k = await initWasm();
+  const { PrivateKey, createInputSignature, SighashType } = k;
+  const pk = new PrivateKey(privKeyHex);
+  try {
+    const sighashAll = SighashType ? SighashType.All : undefined;
+    const sigRaw = createInputSignature(tx, idx, pk, sighashAll);
+    const sig = typeof sigRaw === 'string' ? hexToBytes(sigRaw) : new Uint8Array(sigRaw);
+    // kaspa-wasm 1.0.2 returns the 66-byte PUSH-READY framing
+    // [0x41 (OpData65)] [64-byte sig] [0x01 (SIGHASH_ALL)]; older builds return 65
+    // (sig || sighashtype) or a bare 64. The satisfier builder below re-adds the
+    // framing itself, so this must hand back the BARE 64 bytes or the push would be
+    // double-framed and the node would reject the spend. Handling only 64/65 meant
+    // this tool threw "unexpected signature length 66" on every real signature.
+    // Fail closed on anything else rather than guess which 64 bytes are the signature.
+    if (sig.length === 64) return sig;
+    if (sig.length === 65) return sig.slice(0, 64);
+    if (sig.length === 66) {
+      if (sig[0] === 0x41 && sig[65] === 0x01) return sig.slice(1, 65);
+      throw new Error(
+        `66-byte signature lacks the canonical [0x41 || sig64 || 0x01] push framing `
+        + `(leading 0x${sig[0].toString(16).padStart(2, '0')}, trailing 0x${sig[65].toString(16).padStart(2, '0')})`
+      );
+    }
+    throw new Error(
+      `wasm returned a ${sig.length}-byte signature; accepted shapes are exactly 64 (raw BIP340), `
+      + `65 (sig64 || sighashtype), or 66 (0x41 || sig64 || 0x01 push framing)`
+    );
+  } finally {
+    if (pk && typeof pk.free === 'function') pk.free();
+  }
+}
+
+// satisfier bytes + canonical redeem push -> the full input signature_script.
+async function assembleSigScript(redeemHex, satisfierBytes) {
+  const k = await initWasm();
+  const { payToScriptHashSignatureScript } = k;
+  const redeem = hexToBytes(redeemHex);
+  const script = payToScriptHashSignatureScript(redeem, satisfierBytes);
+  return typeof script === 'string' ? hexToBytes(script) : new Uint8Array(script);
+}
+
+async function exportSignedTxJson(signedTx) {
+  await initWasm();
+  if (signedTx && typeof signedTx.serializeToSafeJSON === 'function') return signedTx.serializeToSafeJSON();
+  if (signedTx && typeof signedTx.toJSON === 'function') return JSON.stringify(signedTx.toJSON());
+  return JSON.stringify(signedTx);
+}
+
+// Direct wRPC broadcast. Tries the hardcoded public nodes for the network, then the
+// kaspa-wasm Resolver. Under file:// a WebSocket to an external node may be blocked by
+// the browser (mixed-content / opaque-origin); if so, fall back to Export signed-tx JSON.
+async function broadcast(signedTx, networkId) {
+  const k = await initWasm();
+  const { RpcClient, Resolver } = k;
+  const urls = PUBLIC_NODES[networkId] || [];
+  const attempts = [];
+  for (const url of urls) attempts.push(() => new RpcClient({ url, networkId }));
+  attempts.push(() => new RpcClient({ resolver: new Resolver(), networkId }));
+
+  let lastErr = null;
+  for (const make of attempts) {
+    let rpc = null;
+    try {
+      rpc = make();
+      await rpc.connect();
+      const res = await rpc.submitTransaction({ transaction: signedTx, allowOrphan: false });
+      return res.transactionId || res.txId || res;
+    } catch (e) {
+      lastErr = e;
+    } finally {
+      if (rpc) { try { await rpc.disconnect(); } catch (_) { /* best effort */ } }
+    }
+  }
+  throw new Error('wRPC broadcast failed (use Export signed-tx JSON instead): ' + (lastErr && lastErr.message ? lastErr.message : lastErr));
+}
+
+// ===========================================================================
+// (C) UI WIRING
+// ===========================================================================
+
+// The per-kind offline-claimability matrix. Honest: only the spend paths the chain (or a
+// revealed public secret + the named key's OpCheckSig) enforces end to end are offline.
+// The oracle_* WIN path needs the configured outcome key's co-signature and is NOT
+// offline-claimable here;
+// only the *_refundable refund branch (after the on-chain lock) is.
+//
+// SOURCE OF TRUTH: this object is INJECTED AT BUILD TIME by build-cold-tool.mjs, derived
+// VERBATIM from KIND_CLAIM_MATRIX in frontend/src/lib/redeemer/covenantRedeemer.js. Do NOT
+// hand-edit it: the per-kind `offline` flag and `note` (the canonical `liveness` string)
+// come from the in-app redeemer so this tool can never silently drift. A CI gate asserts
+// the built tool's kinds + offline flags equal KIND_CLAIM_MATRIX. Until the build runs,
+// the placeholder below parses to {} and the page shows a conservative "needs the redeem
+// script" message for every kind.
+const CLAIMABILITY = __CLAIMABILITY_MATRIX_JSON__;
+
+const $ = (id) => document.getElementById(id);
+let kit = null; // parsed recovery kit
+let signedTx = null; // the signed wasm Transaction
+let signedTxJson = ''; // its serialized JSON
+
+// Mirror of the in-app canonicalKindBase (covenantRedeemer.js). Every table in the
+// signing core keys on the BASE kind, but the kit the product writes carries the
+// backend's persisted kind string with a ':<param>' suffix (kind_str: 'timelock:511000000',
+// 'htlc:475165565', 'rcsv:10', 'multisig:3', ...). Looking tables up with the raw
+// string made this tool refuse every real timelocked/refundable/multisig kit outright,
+// which is the exact fund-lock it exists to prevent. Derive the base exactly as the
+// in-app redeemer does: strip everything from the first ':', lower-case, and fold the
+// wizard's 'relative_timelock' alias onto the canonical 'rcsv'.
+function canonicalKindBase(kind) {
+  const base = String(kind || '').split(':')[0].toLowerCase();
+  return base === 'relative_timelock' ? 'rcsv' : base;
+}
+
+// The kinds whose ':<param>' suffix is a lock operand (backend kind_str):
+// an absolute CLTV lock_daa, or a relative CSV min_sequence. The suffix is a
+// per-branch operand, NOT a whole-transaction fact, so it is surfaced as a hint
+// beside the lockTime/sequence fields rather than committed on every branch.
+const SUFFIX_IS_LOCK_DAA = ['timelock', 'htlc', 'channel', 'deadman'];
+const SUFFIX_IS_SEQUENCE = ['rcsv', 'binary_oracle_select', 'oracle_enforced_refundable', 'oracle_escrow_refundable'];
+// For these, the suffix is the committed signer total (used by sigOpCount).
+const SUFFIX_IS_TOTAL = ['multisig', 'oracle', 'oracle_enforced'];
+
+// sompi -> KAS string for human-facing safety prompts (1 KAS = 100,000,000 sompi).
+function sompiToKas(sompi) {
+  const s = sompi < 0n ? -sompi : sompi;
+  const frac = (s % 100000000n).toString().padStart(8, '0').replace(/0+$/, '');
+  return (sompi < 0n ? '-' : '') + (s / 100000000n).toString() + (frac ? '.' + frac : '');
+}
+
+function setBanner(ready, msg) {
+  const b = $('readyBanner');
+  b.className = 'banner ' + (ready ? 'offline' : 'notready');
+  b.textContent = msg;
+}
+
+function showOut(el, text, cls) {
+  el.style.display = 'block';
+  el.className = 'out' + (cls ? ' ' + cls : '');
+  el.textContent = text;
+}
+
+function kindClaim(kind) {
+  // Key the matrix on the canonical base, so 'timelock:511000000' (what real kits
+  // carry) reaches the 'timelock' entry instead of reading as an unknown kind.
+  const base = canonicalKindBase(kind);
+  return CLAIMABILITY[base] || { offline: false, note: `Unknown kind '${kind}'. This tool only supports the Covex covenant kinds.` };
+}
+
+function renderClaimability(k) {
+  const el = $('claimability');
+  const info = kindClaim(k.kind);
+  let pill;
+  if (info.offline === true) pill = '<span class="pill ok">offline-claimable</span>';
+  else if (info.offline === 'refund-only') pill = '<span class="pill warn">refund branch only (offline)</span>';
+  else pill = '<span class="pill danger">NOT offline-claimable (needs the configured outcome-key signature)</span>';
+  el.innerHTML = `<div style="margin-bottom:6px">${pill} <span class="mono">${k.kind}</span></div><div class="note">${info.note}</div>`;
+}
+
+function effectiveBranch() {
+  const sel = $('branchSel').value;
+  if (sel) return sel;
+  return (kit && kit.branch) || undefined;
+}
+
+function parseKit(text) {
+  const raw = JSON.parse(text);
+  // THE KIT COVEX ACTUALLY WRITES nests everything under "covenant" and names the
+  // kind "redeem_kind" (RecoveryKitModal, covex_recovery_kit_version 2). This parser
+  // read only the flat top-level shape, so the file the product tells people to save
+  // was rejected by the tool that exists to read it. Both shapes are accepted now,
+  // with the nested one taking precedence and the flat one kept for hand-written kits.
+  const inner = (raw && typeof raw.covenant === 'object' && raw.covenant) || {};
+  const pick = (...names) => {
+    for (const n of names) {
+      if (inner[n] !== undefined && inner[n] !== null) return inner[n];
+      if (raw[n] !== undefined && raw[n] !== null) return raw[n];
+    }
+    return undefined;
+  };
+  const k = {
+    kind: pick('kind', 'redeem_kind', 'redeemKind'),
+    network: pick('network', 'networkId') || 'mainnet',
+    redeemHex: pick('redeem_script_hex', 'redeemHex', 'redeem'),
+    p2sh: pick('p2sh_address', 'p2sh', 'address'),
+    branch: pick('branch'),
+    preimageHex: pick('preimage_hex', 'preimageHex', 'revealed_secret'),
+    lockDaa: pick('lock_daa', 'lockTime', 'lock_time'),
+    sequence: pick('sequence', 'csv'),
+    total: pick('total') ?? (pick('multisig') || {}).total,
+    // Optional. The UTXO is entered in step 3 because a kit saved at creation time
+    // cannot know an outpoint that does not exist yet; when a kit does carry one it
+    // just prefills those fields.
+    funding: pick('funding', 'outpoint', 'utxo'),
+  };
+  if (!k.kind) throw new Error('kit is missing the covenant kind ("redeem_kind")');
+  // Canonicalize once, at the boundary, mirroring the in-app redeemer: the base kind
+  // is what CLAIMABILITY / sigOpCount / buildSatisfier key on, and the ':<param>'
+  // suffix is recovered as the operand it is instead of being discarded.
+  k.kindBase = canonicalKindBase(k.kind);
+  const suffix = String(k.kind).split(':')[1];
+  const suffixNum = suffix !== undefined && /^\d+$/.test(suffix) ? suffix : undefined;
+  if (suffixNum !== undefined && k.lockDaa == null && SUFFIX_IS_LOCK_DAA.indexOf(k.kindBase) !== -1) {
+    k.lockDaa = suffixNum;
+  }
+  if (suffixNum !== undefined && k.sequence == null && SUFFIX_IS_SEQUENCE.indexOf(k.kindBase) !== -1) {
+    k.sequence = suffixNum;
+  }
+  if (suffixNum !== undefined && k.total == null && SUFFIX_IS_TOTAL.indexOf(k.kindBase) !== -1) {
+    // multisig:<total> / oracle:2 - the committed signer total sigOpCount needs.
+    k.total = Number(suffixNum);
+  }
+  if (!k.redeemHex) {
+    throw new Error(
+      'kit is missing "redeem_script_hex". Without the redeem script the funds cannot be spent '
+      + 'by anyone, including you: obtain it from whoever built the covenant.'
+    );
+  }
+  // A kit written before the network ids were normalized says "mainnet-1"; the chain
+  // and the address prefix are identical, so accept it rather than strand the funds.
+  if (String(k.network).startsWith('mainnet')) k.network = 'mainnet';
+  if (!NETWORK_PREFIX[k.network]) {
+    throw new Error(`kit "network" must be one of ${Object.keys(NETWORK_PREFIX).join(', ')} (got "${k.network}")`);
+  }
+  return k;
+}
+
+$('parseKit').addEventListener('click', () => {
+  // Re-parsing changes what a build would produce, so any already-signed
+  // transaction is stale from this moment (see invalidateSignedTx).
+  invalidateSignedTx();
+  try {
+    kit = parseKit($('kit').value);
+    renderClaimability(kit);
+    // Prefill convenience fields from the kit.
+    if (kit.preimageHex && !$('preimage').value) $('preimage').value = kit.preimageHex;
+    // The kit's CLTV/CSV operands are surfaced as HINTS, never written into the
+    // fields: a committed lockTime/sequence applies to EVERY branch, so the old
+    // prefill built claim-branch spends the node rejects as non-final (or, worse,
+    // delays). Only a value the holder types is committed, and only the
+    // refund/timelock branches need one.
+    const lockHintEl = $('lockHint');
+    if (kit.lockDaa != null) {
+      lockHintEl.style.display = 'block';
+      lockHintEl.textContent = 'This kit carries lock_daa ' + kit.lockDaa
+        + ' - refund/timelock branches need it. Type it above only when spending such a branch.';
+    } else {
+      lockHintEl.style.display = 'none';
+      lockHintEl.textContent = '';
+    }
+    const seqHintEl = $('seqHint');
+    if (kit.sequence != null) {
+      seqHintEl.style.display = 'block';
+      seqHintEl.textContent = 'This kit carries a relative-lock (CSV) operand of ' + kit.sequence
+        + ' - the rcsv/refund branch needs it. Type it above only when spending such a branch.';
+    } else {
+      seqHintEl.style.display = 'none';
+      seqHintEl.textContent = '';
+    }
+    // Prefill the UTXO fields only when the kit happens to carry one; otherwise they
+    // stay for the holder to fill from an explorer or node.
+    if (kit.funding) {
+      if (kit.funding.transactionId != null && !$('fundTx').value) $('fundTx').value = String(kit.funding.transactionId);
+      if (kit.funding.index != null) $('fundIdx').value = String(kit.funding.index);
+      if (kit.funding.amount != null && !$('fundAmt').value) $('fundAmt').value = String(kit.funding.amount);
+    }
+    const rows = [
+      ['kind', kit.kind],
+      ['network', kit.network],
+      ['p2sh address', kit.p2sh || '(not in kit)'],
+      ['UTXO', kit.funding ? `${kit.funding.transactionId}:${kit.funding.index}` : '(enter it in step 3)'],
+      ['amount (sompi)', kit.funding ? String(kit.funding.amount) : '(enter it in step 3)'],
+      ['branch', kit.branch || '(choose in step 3)'],
+    ];
+    showOut($('kitOut'), rows.map(([a, b]) => `${a.padEnd(16)} ${b}`).join('\n'), 'ok');
+    $('buildSign').disabled = !WASM;
+  } catch (e) {
+    kit = null;
+    showOut($('kitOut'), 'Could not parse kit: ' + e.message, 'err');
+    $('claimability').textContent = 'Parse a valid kit to see claimability.';
+  }
+});
+
+async function lookupUtxo() {
+  if (!kit || !kit.p2sh) throw new Error('parse a kit that includes the covenant address first');
+  const url = 'https://api.kaspa.org/addresses/' + encodeURIComponent(kit.p2sh) + '/utxos';
+  let rows;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('Kaspa answered ' + res.status);
+    rows = await res.json();
+  } catch (e) {
+    throw new Error('could not read the public coins for this address. On an offline machine, type the transaction id, index, and sompi amount from any Kaspa explorer. ' + (e && e.message ? e.message : e));
+  }
+  if (!Array.isArray(rows) || rows.length === 0) {
+    throw new Error('this address has no unspent coins right now. The funds may already have moved.');
+  }
+  const parsed = rows.map((row) => {
+    const out = row.outpoint || {};
+    const entry = row.utxoEntry || {};
+    return {
+      transactionId: out.transactionId,
+      index: out.index,
+      amount: entry.amount,
+    };
+  }).filter((row) => row.transactionId && row.amount != null);
+  if (parsed.length === 0) throw new Error('Kaspa returned coins this tool could not read. Type the three fields by hand.');
+  parsed.sort((a, b) => (BigInt(b.amount) > BigInt(a.amount) ? 1 : -1));
+  const pick = parsed[0];
+  $('fundTx').value = String(pick.transactionId);
+  $('fundIdx').value = String(pick.index);
+  $('fundAmt').value = String(pick.amount);
+  const extra = parsed.length > 1
+    ? ' ' + parsed.length + ' coins were unspent. The largest is filled in. Check it before you sign.'
+    : '';
+  return 'Filled the largest unspent coin: ' + pick.transactionId + ':' + pick.index + ' (' + sompiToKas(BigInt(pick.amount)) + ' KAS).' + extra;
+}
+
+$('lookupUtxo').addEventListener('click', async () => {
+  invalidateSignedTx();
+  try {
+    showOut($('kitOut'), await lookupUtxo(), 'ok');
+  } catch (e) {
+    showOut($('kitOut'), e.message, 'err');
+  }
+});
+
+$('loadFile').addEventListener('click', () => $('fileInput').click());
+$('fileInput').addEventListener('change', (ev) => {
+  const f = ev.target.files && ev.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => { $('kit').value = String(r.result || ''); $('parseKit').click(); };
+  r.readAsText(f);
+});
+
+$('buildSign').addEventListener('click', async () => {
+  signedTx = null; signedTxJson = ''; $('signedJson').value = '';
+  $('broadcast').disabled = true; $('exportTx').disabled = true; $('copyTx').disabled = true;
+  const privEl = $('priv');
+  try {
+    if (!kit) throw new Error('parse a recovery kit first');
+    const branch = effectiveBranch();
+    // The BASE kind is what every signing-core table keys on (see canonicalKindBase);
+    // the raw kit.kind keeps its ':<param>' suffix for display only.
+    const kindBase = kit.kindBase || canonicalKindBase(kit.kind);
+    const info = kindClaim(kit.kind);
+    const refundBranch = branch === 'refund' || branch === 'refundA' || branch === 'refundB';
+    if (info.offline === false) {
+      throw new Error(`${kit.kind} is not offline-claimable: its win path needs the configured outcome key's co-signature. Confirm who controls that key and their relationship, then paste its co-signature in Advanced or use compatible recovery tooling.`);
+    }
+    if (info.offline === 'refund-only' && !refundBranch && !$('oracleSig').value.trim()) {
+      throw new Error(`${kit.kind} win path needs the configured outcome key's co-signature. Choose the "refund" branch (offline) or paste that co-signature in Advanced.`);
+    }
+
+    const priv = privEl.value.trim();
+    if (!priv) throw new Error('enter your private key');
+    const dest = $('dest').value.trim();
+    if (!dest) throw new Error('enter a destination address');
+    const fee = $('fee').value.trim();
+    if (!fee) throw new Error('enter a fee (sompi)');
+
+    // The covenant UTXO: from the step-3 fields, falling back to a kit that carries one.
+    const fundTx = $('fundTx').value.trim() || (kit.funding && kit.funding.transactionId) || '';
+    const fundIdxRaw = $('fundIdx').value.trim() !== ''
+      ? $('fundIdx').value.trim()
+      : (kit.funding && kit.funding.index != null ? String(kit.funding.index) : '');
+    const fundAmtRaw = $('fundAmt').value.trim() || (kit.funding && kit.funding.amount != null ? String(kit.funding.amount) : '');
+    if (!/^[0-9a-fA-F]{64}$/.test(fundTx)) {
+      throw new Error('enter the covenant UTXO transaction id (64 hex characters)');
+    }
+    if (!/^\d+$/.test(fundIdxRaw)) throw new Error('enter the UTXO output index (a whole number, usually 0)');
+    // The amount is committed in the signature, so a wrong one produces a signature the
+    // node rejects. Refuse a non-integer instead of letting BigInt() throw something
+    // cryptic, and refuse zero rather than build a spend that cannot pay its own fee.
+    if (!/^\d+$/.test(fundAmtRaw) || BigInt(fundAmtRaw) <= 0n) {
+      throw new Error('enter the UTXO amount in sompi (a whole number, 1 KAS = 100000000 sompi)');
+    }
+
+    // Fee sanity, on the money path. The spendable-floor check downstream already
+    // refuses a fee that leaves less than dust, but a holder who pastes an amount
+    // into the fee field (or the reverse) deserves a plain refusal here, stated in
+    // the unit they think in. Hard-refuse a fee that swallows the UTXO; demand an
+    // explicit confirmation when it exceeds 10% of it.
+    if (!/^\d+$/.test(fee)) throw new Error('enter the fee in sompi (a whole number)');
+    const feeSompi = BigInt(fee);
+    const amtSompi = BigInt(fundAmtRaw);
+    if (feeSompi >= amtSompi) {
+      throw new Error(
+        'the fee (' + sompiToKas(feeSompi) + ' KAS) is not smaller than the UTXO amount ('
+        + sompiToKas(amtSompi) + ' KAS): nothing would be left to pay out. Lower the fee.'
+      );
+    }
+    if (feeSompi * 10n > amtSompi) {
+      const goAhead = window.confirm(
+        'The fee ' + sompiToKas(feeSompi) + ' KAS is more than 10% of the locked amount '
+        + sompiToKas(amtSompi) + ' KAS. A fee this large is almost always a paste mistake. Build anyway?'
+      );
+      if (!goAhead) {
+        throw new Error('build cancelled: the fee exceeds 10% of the UTXO amount. Lower it and build again.');
+      }
+    }
+
+    // Preimage guard, BEFORE anything is built or signed: '0x' (and whitespace)
+    // survive the hex parser as ZERO bytes, which becomes an empty push and a
+    // reveal the chain can only reject - a doomed spend that still pays its fee.
+    const preHex = $('preimage').value.trim() || kit.preimageHex;
+    let preimageBytes;
+    if (preHex != null && String(preHex).trim() !== '') {
+      preimageBytes = hexToBytes(preHex);
+      if (preimageBytes.length === 0) {
+        throw new Error(
+          'the preimage is empty ("0x" or whitespace only). Paste the actual preimage hex, '
+          + 'or clear the field for a branch that does not reveal one.'
+        );
+      }
+    }
+
+    showOut($('buildOut'), 'Building unsigned transaction...', null);
+
+    const tx = await buildUnsignedSpend({
+      utxo: {
+        transactionId: fundTx,
+        index: Number(fundIdxRaw),
+        amount: fundAmtRaw,
+        scriptPublicKey: kit.funding && kit.funding.scriptPublicKey,
+      },
+      redeemHex: kit.redeemHex,
+      destAddr: dest,
+      networkId: kit.network,
+      fee,
+      kind: kindBase,
+      branch,
+      lockTime: $('lockTime').value.trim() || undefined,
+      sequence: $('sequence').value.trim() || undefined,
+      total: kit.total != null ? Number(kit.total) : undefined,
+    });
+
+    // Sign locally. The private key never leaves this function / this page.
+    const mySig = await signInput(tx, 0, priv);
+
+    // Assemble the satisfier from the SAME pure-core logic the chain validated.
+    // (preimageBytes was validated before the build, above.)
+    const oracleSigHex = $('oracleSig').value.trim();
+    const extraSigHex = $('refundKeySig').value.trim();
+    const satArgs = {
+      kind: kindBase,
+      branch,
+      sig65: mySig,
+      winnerSig: mySig,
+      preimageBytes,
+      oracleSig: oracleSigHex ? hexToBytes(oracleSigHex) : undefined,
+      refundSig: refundBranch ? mySig : (extraSigHex ? hexToBytes(extraSigHex) : undefined),
+    };
+    const satisfier = buildSatisfier(satArgs);
+    const sigScript = await assembleSigScript(kit.redeemHex, satisfier);
+
+    // Attach the assembled signature_script to input 0.
+    if (typeof tx.setInputSignatureScript === 'function') {
+      tx.setInputSignatureScript(0, sigScript);
+    } else {
+      // Fallback: mutate the inputs array shape the wasm Transaction exposes.
+      const ins = tx.inputs;
+      if (ins && ins[0]) ins[0].signatureScript = sigScript;
+      if (typeof tx.inputs === 'object' && Array.isArray(tx.inputs)) tx.inputs = ins;
+    }
+
+    signedTx = tx;
+    signedTxJson = await exportSignedTxJson(tx);
+    $('signedJson').value = signedTxJson;
+    $('broadcast').disabled = false;
+    $('exportTx').disabled = false;
+    $('copyTx').disabled = false;
+
+    showOut($('buildOut'),
+      'Signed locally.\n' +
+      'satisfier bytes: ' + bytesToHex(satisfier) + '\n' +
+      'sigOpCount: ' + sigOpCount(kindBase, { total: kit.total != null ? Number(kit.total) : undefined }) + '\n\n' +
+      'Now Broadcast over wRPC, or Export the signed-tx JSON and submit it from any node / explorer.',
+      'ok');
+  } catch (e) {
+    showOut($('buildOut'), 'Build/sign failed: ' + (e && e.message ? e.message : e), 'err');
+  } finally {
+    // Clear the key from the field and from the variable scope as soon as signing is done.
+    privEl.value = '';
+  }
+});
+
+$('broadcast').addEventListener('click', async () => {
+  if (!signedTx) return;
+  try {
+    showOut($('buildOut'), 'Connecting to a public Kaspa node and submitting...', null);
+    const txid = await broadcast(signedTx, kit.network);
+    showOut($('buildOut'), 'Broadcast accepted.\ntxid: ' + txid, 'ok');
+  } catch (e) {
+    const msg = e && e.message ? e.message : String(e);
+    const need = /required amount of ([0-9]+)/.exec(msg);
+    const feeLine = need
+      ? '\n\nThe node wants a fee of ' + need[1] + ' sompi. Your key was cleared. Put that number in the fee field and press Build and sign again.'
+      : '';
+    showOut($('buildOut'),
+      'wRPC broadcast did not work: ' + msg + feeLine +
+      '\n\nOr use Export signed-tx JSON and submit it from a node or a block explorer. The signed transaction above is complete for the fee it was built with.',
+      'err');
+  }
+});
+
+$('exportTx').addEventListener('click', () => {
+  if (!signedTxJson) return;
+  const blob = new Blob([signedTxJson], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `covex-signed-tx-${(kit && kit.kind) || 'spend'}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+
+$('copyTx').addEventListener('click', async () => {
+  if (!signedTxJson) return;
+  try { await navigator.clipboard.writeText(signedTxJson); $('copyTx').textContent = 'Copied'; setTimeout(() => $('copyTx').textContent = 'Copy signed-tx JSON', 1500); }
+  catch (_) { $('signedJson').select(); }
+});
+
+// A signed transaction is only valid for the EXACT inputs it was built from. Editing
+// any transaction-shaping input after Build and sign must throw the old signature
+// away: keeping it live meant Broadcast paid the OLD destination (old fee, old branch,
+// old UTXO) while the screen showed the new values - a silent misdirection of funds.
+// Fail-safe direction: clear everything and force a rebuild.
+function invalidateSignedTx() {
+  if (!signedTx && !signedTxJson) return;
+  signedTx = null;
+  signedTxJson = '';
+  $('signedJson').value = '';
+  $('broadcast').disabled = true;
+  $('exportTx').disabled = true;
+  $('copyTx').disabled = true;
+  showOut($('buildOut'),
+    'Inputs changed after signing, so the signed transaction was cleared: it was built '
+    + 'for the previous inputs and broadcasting it would not reflect what is on screen now. '
+    + 'Press Build and sign again.',
+    'err');
+}
+// Every field that shapes the transaction: destination, fee, the UTXO triple, the
+// preimage, both extra signatures, both lock operands, the branch selector, and the
+// kit text itself (Parse kit also invalidates, covering file loads).
+['dest', 'fee', 'fundTx', 'fundIdx', 'fundAmt', 'preimage', 'oracleSig', 'refundKeySig', 'lockTime', 'sequence', 'kit']
+  .forEach((id) => $(id).addEventListener('input', invalidateSignedTx));
+$('branchSel').addEventListener('change', invalidateSignedTx);
+
+// Initialize the inlined wasm on load so signing is ready and offline.
+(async () => {
+  try {
+    await initWasm();
+    setBanner(true, 'Ready and offline. The signing library is bundled into this file. Your key never leaves this page.');
+    if (kit) $('buildSign').disabled = false;
+    // Enable build as soon as a kit is parsed (handled in parseKit click) and wasm is ready.
+    $('buildSign').disabled = !kit;
+  } catch (e) {
+    setBanner(false, 'Signing library not available: ' + (e && e.message ? e.message : e) + '. Did you run build-cold-tool.mjs to inline the wasm?');
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+pragma silverscript ^0.1.0;
+
+contract HashLock(pubkey owner) {
+    entry spend(sig s, byte[] pre) {
+        require(blake2b(pre) == byte[32](0x00b16f05a7e38769d6b350982478d2cc6a1017c0f972b2a7944cbea9d55d37a1));
+        require(checkSig(s, owner));
+    }
+}

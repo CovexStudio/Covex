@@ -1,0 +1,23 @@
+{
+  "program": "p01_multisig_builtin.sil",
+  "contract": "ThresholdBuiltin",
+  "features": [
+    "probe: threshold signature builtin (expected absent on the pinned compiler; c03 covers the rule)"
+  ],
+  "compile": false,
+  "ctor": [
+    {
+      "kind": "bytes",
+      "hex": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "kind": "bytes",
+      "hex": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    {
+      "kind": "bytes",
+      "hex": "3333333333333333333333333333333333333333333333333333333333333333"
+    }
+  ],
+  "entries": {}
+}

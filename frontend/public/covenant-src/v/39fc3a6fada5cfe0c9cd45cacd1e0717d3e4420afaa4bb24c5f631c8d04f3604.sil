@@ -1,0 +1,46 @@
+pragma silverscript ^0.1.0;
+
+contract RaffleTicket(
+    byte[32] event_template,
+    int init_first,
+    int init_count,
+    byte[32] init_owner
+) {
+    int first = init_first;
+    int count = init_count;
+    byte[32] owner = init_owner;
+
+    struct EventState {
+        byte[32] receipt_template;
+        int phase;
+        int tickets;
+        int receipts;
+        int prop_ts;
+        byte[32] round_hash;
+        byte[32] entropy;
+        int win;
+        byte[32] oracle_pk;
+        int ticket_units;
+        int close_at;
+        int attest_at;
+        int finalize_at;
+        int reveal_at;
+        int refund_at;
+        int resolve_from;
+        int resolve_span;
+        int event_fee_bps;
+        byte[32] owner;
+        byte[32] commit_hash;
+        byte[32] fee_vault;
+    }
+
+    entry spend(int event_prefix_len, int event_suffix_len) {
+        byte[32] cid = OpInputCovenantId(this.activeInputIndex);
+        require(OpCovInputCount(cid) == 2);
+        require(OpCovInputIdx(cid, 0) == 0);
+        require(OpCovInputIdx(cid, 1) == this.activeInputIndex);
+        require(OpAuthOutputCount(this.activeInputIndex) == 0);
+        EventState ev = readInputStateWithTemplate(0, event_prefix_len, event_suffix_len, event_template);
+        require(ev.phase == 4 || ev.phase == 5 || ev.phase == 6);
+    }
+}

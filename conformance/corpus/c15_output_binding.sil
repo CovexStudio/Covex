@@ -1,0 +1,10 @@
+pragma silverscript ^0.1.0;
+
+// The coin may only pay a fixed recipient, a fixed amount less a fixed fee.
+contract BoundPayout(pubkey recipient, int fee) {
+    entry payout() {
+        require(tx.outputs.length == 1);
+        require(tx.outputs[0].scriptPubKey == byte[](new ScriptPubKeyP2PK(recipient)));
+        require(tx.outputs[0].value == tx.inputs[this.activeInputIndex].value - fee);
+    }
+}

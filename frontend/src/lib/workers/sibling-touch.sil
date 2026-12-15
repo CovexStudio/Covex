@@ -1,0 +1,11 @@
+pragma silverscript ^0.1.0;
+
+contract Sibling(int marker) {
+    int tag = marker;
+
+    entry touch() {
+        byte[32] covid = OpInputCovenantId(this.activeInputIndex);
+        int n = OpCovInputCount(covid);
+        require(n >= 2);
+    }
+}

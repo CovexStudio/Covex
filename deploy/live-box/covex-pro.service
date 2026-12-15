@@ -1,0 +1,20 @@
+# /etc/systemd/system/covex-pro.service
+[Unit]
+Description=Covex Wallet PRO licensing service (mints ed25519 licenses; never touches KAS)
+After=network.target
+
+[Service]
+EnvironmentFile=<redacted-path>
+ExecStart=/usr/bin/node /opt/covex-wallet/server/index.js
+Restart=on-failure
+RestartSec=3
+User=covex-pro
+Group=covex-pro
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/covex-pro
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

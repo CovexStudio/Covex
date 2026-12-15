@@ -1,0 +1,12 @@
+pragma silverscript ^0.1.0;
+contract F08(pubkey a, pubkey b, pubkey c, pubkey d) {
+    entry e1(sig s) { require(checkSig(s, a)); }
+    entry e2(sig s) { require(checkSig(s, b)); }
+    entry e3(sig s) { require(checkSig(s, c)); }
+    entry e4(sig s) { require(checkSig(s, d)); }
+    entry e5(sig s, int n) { require(n > 3); require(checkSig(s, a)); }
+    entry e6(sig s, byte[32] h) { require(h != h); require(checkSig(s, b)); }
+    entry e7(sig s) { require(this.ageDaa >= 10); require(checkSig(s, c)); }
+    entry e8(sig s) { require(tx.daa >= 10); require(checkSig(s, d)); }
+    entry e9(sig s) { require(tx.outputs.length == 1); require(checkSig(s, a)); }
+}

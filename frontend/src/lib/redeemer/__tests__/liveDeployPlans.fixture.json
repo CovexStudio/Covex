@@ -1,0 +1,143 @@
+{
+  "timelock": {
+    "deploy_plan": {
+      "fee_sompi": 20000,
+      "gas": 0,
+      "inputs": [
+        {
+          "amount_sompi": 100000000,
+          "index": 0,
+          "prev_script_public_key_hex": "00002071fb164d5bdfe0fb947a969d6a81abae083a456751fe797e4156a3cca02017aaac",
+          "sig_op_count": 1,
+          "transaction_id": "b67d1a1a3d146a8826c4c32e0460861513d8c3636ded1e968d336d698ae47c8f"
+        }
+      ],
+      "lock_time": 0,
+      "outputs": [
+        {
+          "script_public_key_hex": "0000aa20409e5808c334affe3de4dc1295641ecff7cef975b67bc2df8e5f629f0d3a4c2387",
+          "script_public_key_version": 0,
+          "value_sompi": 50000000
+        },
+        {
+          "script_public_key_hex": "00002071fb164d5bdfe0fb947a969d6a81abae083a456751fe797e4156a3cca02017aaac",
+          "script_public_key_version": 0,
+          "value_sompi": 49980000
+        }
+      ],
+      "p2sh_address": "kaspa:ppqfukqgcv62ll3aunwp99tyrm8l0nhewkm8hskl3e0k98cd8fxzxhywapegw",
+      "payload_hex": "aa20409e5808c334affe3de4dc1295641ecff7cef975b67bc2df8e5f629f0d3a4c23040046c323b02071fb164d5bdfe0fb947a969d6a81abae083a456751fe797e4156a3cca02017aaac",
+      "redeem_hex": "040046c323b02071fb164d5bdfe0fb947a969d6a81abae083a456751fe797e4156a3cca02017aaac",
+      "stake_sompi": 50000000,
+      "subnetwork_id": "0000000000000000000000000000000000000000",
+      "version": 0
+    },
+    "inputs": [
+      {
+        "amount_sompi": 100000000,
+        "index": 0,
+        "outpoint_index": 0,
+        "outpoint_tx": "b67d1a1a3d146a8826c4c32e0460861513d8c3636ded1e968d336d698ae47c8f",
+        "sighash": "3a3516185a23638d88e4990c3a0122ac2e1c2d51bf52f72e58a91cd74b9a8563"
+      }
+    ],
+    "redeem_script_hex": "040046c323b02071fb164d5bdfe0fb947a969d6a81abae083a456751fe797e4156a3cca02017aaac",
+    "redeem_kind": "timelock:600000000",
+    "p2sh_address": "kaspa:ppqfukqgcv62ll3aunwp99tyrm8l0nhewkm8hskl3e0k98cd8fxzxhywapegw",
+    "signer_xonly": "71fb164d5bdfe0fb947a969d6a81abae083a456751fe797e4156a3cca02017aa"
+  },
+  "relative_timelock": {
+    "deploy_plan": {
+      "fee_sompi": 20000,
+      "gas": 0,
+      "inputs": [
+        {
+          "amount_sompi": 100000000,
+          "index": 0,
+          "prev_script_public_key_hex": "00002071fb164d5bdfe0fb947a969d6a81abae083a456751fe797e4156a3cca02017aaac",
+          "sig_op_count": 1,
+          "transaction_id": "b67d1a1a3d146a8826c4c32e0460861513d8c3636ded1e968d336d698ae47c8f"
+        }
+      ],
+      "lock_time": 0,
+      "outputs": [
+        {
+          "script_public_key_hex": "0000aa20b7694b92dbc82b6cade9da62aaebb725dbab9ea4913b5f9142a58f1923e0366187",
+          "script_public_key_version": 0,
+          "value_sompi": 50000000
+        },
+        {
+          "script_public_key_hex": "00002071fb164d5bdfe0fb947a969d6a81abae083a456751fe797e4156a3cca02017aaac",
+          "script_public_key_version": 0,
+          "value_sompi": 49980000
+        }
+      ],
+      "p2sh_address": "kaspa:pzmkjjujm0yzkm9da8dx92htkujah2u75jgnkhu3g2jc7xfruqmxzkjfkkhnk",
+      "payload_hex": "aa20b7694b92dbc82b6cade9da62aaebb725dbab9ea4913b5f9142a58f1923e0366102e803b12071fb164d5bdfe0fb947a969d6a81abae083a456751fe797e4156a3cca02017aaac",
+      "redeem_hex": "02e803b12071fb164d5bdfe0fb947a969d6a81abae083a456751fe797e4156a3cca02017aaac",
+      "stake_sompi": 50000000,
+      "subnetwork_id": "0000000000000000000000000000000000000000",
+      "version": 0
+    },
+    "inputs": [
+      {
+        "amount_sompi": 100000000,
+        "index": 0,
+        "outpoint_index": 0,
+        "outpoint_tx": "b67d1a1a3d146a8826c4c32e0460861513d8c3636ded1e968d336d698ae47c8f",
+        "sighash": "6aed31a712b549ef5626046809de44af700ef6566fdfc927d58aa175319ef08c"
+      }
+    ],
+    "redeem_script_hex": "02e803b12071fb164d5bdfe0fb947a969d6a81abae083a456751fe797e4156a3cca02017aaac",
+    "redeem_kind": "rcsv:1000",
+    "p2sh_address": "kaspa:pzmkjjujm0yzkm9da8dx92htkujah2u75jgnkhu3g2jc7xfruqmxzkjfkkhnk",
+    "signer_xonly": "71fb164d5bdfe0fb947a969d6a81abae083a456751fe797e4156a3cca02017aa"
+  },
+  "hashlock": {
+    "deploy_plan": {
+      "fee_sompi": 20000,
+      "gas": 0,
+      "inputs": [
+        {
+          "amount_sompi": 100000000,
+          "index": 0,
+          "prev_script_public_key_hex": "00002071fb164d5bdfe0fb947a969d6a81abae083a456751fe797e4156a3cca02017aaac",
+          "sig_op_count": 1,
+          "transaction_id": "b67d1a1a3d146a8826c4c32e0460861513d8c3636ded1e968d336d698ae47c8f"
+        }
+      ],
+      "lock_time": 0,
+      "outputs": [
+        {
+          "script_public_key_hex": "0000aa2082c2dc07e0fe829a5e1f832f88d3b7d3a238b97f5d6a6024b1da25ec00a72abd87",
+          "script_public_key_version": 0,
+          "value_sompi": 50000000
+        },
+        {
+          "script_public_key_hex": "00002071fb164d5bdfe0fb947a969d6a81abae083a456751fe797e4156a3cca02017aaac",
+          "script_public_key_version": 0,
+          "value_sompi": 49980000
+        }
+      ],
+      "p2sh_address": "kaspa:pzpv9hq8urlg9xj7r7pjlzxnklf6yw9e0awk5cpyk8dztmqq5u4t6g406fxpq",
+      "payload_hex": "aa2082c2dc07e0fe829a5e1f832f88d3b7d3a238b97f5d6a6024b1da25ec00a72abdaa20c6a23ec291940df33ef948bce1df0fc42b8108661529a4e4cd6e084d3bd944c3882071fb164d5bdfe0fb947a969d6a81abae083a456751fe797e4156a3cca02017aaac",
+      "redeem_hex": "aa20c6a23ec291940df33ef948bce1df0fc42b8108661529a4e4cd6e084d3bd944c3882071fb164d5bdfe0fb947a969d6a81abae083a456751fe797e4156a3cca02017aaac",
+      "stake_sompi": 50000000,
+      "subnetwork_id": "0000000000000000000000000000000000000000",
+      "version": 0
+    },
+    "inputs": [
+      {
+        "amount_sompi": 100000000,
+        "index": 0,
+        "outpoint_index": 0,
+        "outpoint_tx": "b67d1a1a3d146a8826c4c32e0460861513d8c3636ded1e968d336d698ae47c8f",
+        "sighash": "bc1c3ba51b4a4aeaa1d6df6a8380e0f152d6b5976fc438e9a97c34eabb876ca5"
+      }
+    ],
+    "redeem_script_hex": "aa20c6a23ec291940df33ef948bce1df0fc42b8108661529a4e4cd6e084d3bd944c3882071fb164d5bdfe0fb947a969d6a81abae083a456751fe797e4156a3cca02017aaac",
+    "redeem_kind": "hashlock",
+    "p2sh_address": "kaspa:pzpv9hq8urlg9xj7r7pjlzxnklf6yw9e0awk5cpyk8dztmqq5u4t6g406fxpq",
+    "signer_xonly": "71fb164d5bdfe0fb947a969d6a81abae083a456751fe797e4156a3cca02017aa"
+  }
+}

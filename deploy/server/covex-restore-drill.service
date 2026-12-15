@@ -1,0 +1,5 @@
+[Unit]
+Description=Covex weekly restore drill
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/covex-restore-drill.sh

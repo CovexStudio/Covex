@@ -1,0 +1,110 @@
+# /etc/systemd/system/covex-backend.service
+[Unit]
+Description=Covex backend API
+Documentation=https://covex.studio
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=covex
+Group=covex
+ExecStart=/srv/covex/bin/covex-backend
+WorkingDirectory=/srv/covex/data
+EnvironmentFile=<redacted-path>
+Restart=on-failure
+RestartSec=5s
+LimitNOFILE=65536
+
+# --- sandbox (Ship Playbook §7) ---
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @obsolete
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+
+# The service may write ONLY its data dir. The binary lives in root-owned
+# /srv/covex/bin, so a compromised process cannot rewrite what it runs next.
+ReadWritePaths=/srv/covex/data
+MemoryMax=1500M
+TasksMax=256
+
+[Install]
+WantedBy=multi-user.target
+
+# /etc/systemd/system/covex-backend.service.d/10-mainnet.conf
+[Service]
+Environment=KASPA_NETWORK=mainnet
+# MOVED 2026-08-06 to treasury.conf - see there. This value was the DISQUALIFIED testing
+# wallet, and it only stopped winning because "t" sorts after "1" in drop-in order.
+# A money-path address must not depend on filename luck.
+# Environment=COVENANT_TREASURY_ADDRESS=kaspa:qrc3hfvy38dw9228za3y78hfffqfqmrnc7gc54exadmyl6d2hwrcz6e3spgde
+# Our own synced ARCHIVAL node on loopback is the mainnet trust root; the
+# resolver failover only engages if it goes down.
+Environment=KASPA_WRPC_URL_MAINNET=ws://127.0.0.1:17110
+# Toccata covenants are proven live on mainnet (17k indexed, settled spends
+# observed); indexing armed.
+Environment=COVEX_MAINNET_COVENANTS_ENABLED=true
+
+# /etc/systemd/system/covex-backend.service.d/capacity.conf
+[Service]
+LimitNOFILE=200000
+TasksMax=8192
+MemoryMax=4G
+Environment=COVEX_COMPILE_CONCURRENCY=4
+
+# /etc/systemd/system/covex-backend.service.d/kip10.conf
+[Service]
+Environment=COVEX_KIP10_BOUND_ENABLED=1
+
+# /etc/systemd/system/covex-backend.service.d/markets.conf
+[Service]
+Environment=COVEX_MARKET_FEE_XONLY=71fb164d5bdfe0fb947a969d6a81abae083a456751fe797e4156a3cca02017aa
+Environment=ATTESTOR_BASE_URL=https://koracle.xyz
+
+# /etc/systemd/system/covex-backend.service.d/onfailure.conf
+# Drop-in that makes a unit report its own failure instead of sitting silently failed.
+#
+# Installed as /etc/systemd/system/<unit>.service.d/onfailure.conf for every unit that matters,
+# then `systemctl daemon-reload`. A drop-in rather than an edit of the unit file on purpose: the
+# shipped unit files stay byte-identical to what is in this repository, and adding this needs no
+# restart of the service it is attached to - OnFailure= is read at the moment of failure.
+#
+# %n expands to the full name of the unit that failed, so one template handles all of them.
+[Unit]
+OnFailure=covex-alert@%n.service
+
+# /etc/systemd/system/covex-backend.service.d/postgres.conf
+[Service]
+LoadCredentialEncrypted=covex-db-web:/etc/covex/creds/covex-db-web
+ExecStart=
+ExecStart=/srv/covex/bin/covex-backend-launch.sh
+
+# /etc/systemd/system/covex-backend.service.d/treasury.conf
+# Treasury override, 2026-10-20.
+# KIP-22 P2SH receive. Must match the storefront.
+[Service]
+Environment=COVENANT_TREASURY_ADDRESS=kaspa:pz5s23pwq579m8g5u74kfpata42da6du6qpkks0ueg407nqa4a0ryr8myctq7
+
+# /etc/systemd/system/covex-backend.service.d/zk-market.conf
+[Service]
+Environment=ZK_MARKET_CIRCUIT_DIR=/srv/covex/data/zk-market

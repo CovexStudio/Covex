@@ -1,0 +1,87 @@
+/* Terms notice under the Covex header (owner 2026-12-09 09:02). One slim card with a solid dark
+   surface, so the live DAG never shows through it. The sentence and a close icon button sit on one
+   line on desktop; on a phone the sentence wraps inside the card and the close button stays centred
+   at the right. No glow, no bullets, no decorative lines. */
+html body .welcome-notice {
+  margin-top: calc(64px + env(safe-area-inset-top, 0px));
+  padding: 10px 16px 2px;
+  background: transparent !important;
+  border-bottom: 0 !important;
+  box-shadow: none !important;
+}
+.welcome-notice-card {
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 4px 6px 4px 18px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #0c1016;
+  box-shadow: 0 10px 30px -18px rgba(0, 0, 0, 0.9);
+}
+html body .welcome-notice .welcome-notice-text {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #d5dbe3;
+  text-shadow: none;
+  text-align: left;
+  text-wrap: balance;
+}
+html body .welcome-notice .welcome-notice-text a {
+  color: #49eacb;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: rgba(73, 234, 203, 0.45);
+  text-underline-offset: 3px;
+  padding: 0;
+  margin: 0;
+  display: inline;
+}
+html body .welcome-notice .welcome-notice-text a:hover { text-decoration-color: #49eacb; }
+html body .welcome-notice .welcome-notice-dismiss {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #aeb6c2;
+  cursor: pointer;
+}
+html body .welcome-notice .welcome-notice-dismiss:hover { color: #f3f5f8; background: rgba(255, 255, 255, 0.06); }
+html body .welcome-notice .welcome-notice-dismiss:focus-visible { outline: 2px solid #49eacb; outline-offset: 2px; }
+@media (max-width: 767px) {
+  html body .welcome-notice { padding: 8px 12px 2px; }
+  .welcome-notice-card { width: 100%; padding: 6px 4px 6px 14px; border-radius: 12px; gap: 4px 8px; }
+  html body .welcome-notice .welcome-notice-text { flex: 1 1 auto; font-size: 13px; }
+}
+
+/* Dismiss glides closed: the wrapper height is fixed to its current size, then goes to 0 while the card fades. */
+html body .welcome-notice.welcome-notice-closing {
+  height: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  overflow: hidden;
+  pointer-events: none;
+}
+html body .welcome-notice { transition: height 0.24s cubic-bezier(0.4, 0, 0.2, 1), padding 0.24s cubic-bezier(0.4, 0, 0.2, 1); }
+.welcome-notice-card { transition: opacity 0.18s ease, transform 0.24s cubic-bezier(0.4, 0, 0.2, 1); }
+html body .welcome-notice.welcome-notice-closing .welcome-notice-card { opacity: 0; transform: translateY(-6px); }
+@media (prefers-reduced-motion: reduce) {
+  html body .welcome-notice, .welcome-notice-card { transition: none; }
+}

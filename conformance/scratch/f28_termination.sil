@@ -1,0 +1,9 @@
+pragma silverscript ^0.1.0;
+contract F28(int init_count) {
+    int count = init_count;
+    #[covenant(from = 1, to = 1, mode = transition, termination = allowed)]
+    function step(State prev_state, int d) : (State) {
+        require(d > 0);
+        return(State { count: prev_state.count + d });
+    }
+}

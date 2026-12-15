@@ -1,0 +1,45 @@
+{
+  "description": "Wallet-built covenant DEPLOY. covenantDeploy.js from the published test wallet; graded by wallet_deploy_fixture.rs through the vendored TxScriptEngine. Non-empty deploy payload so vendored == official.",
+  "generated": "2026-08-17",
+  "deployerXonlyHex": "1bacea84ca721c95d67ecace19bc499a77c03726bc8739af637bcd89abaaf058",
+  "redeemHex": "201bacea84ca721c95d67ecace19bc499a77c03726bc8739af637bcd89abaaf058ac",
+  "deployerSpkHex": "201bacea84ca721c95d67ecace19bc499a77c03726bc8739af637bcd89abaaf058ac",
+  "utxos": [
+    {
+      "txid": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "index": 0,
+      "amountSompi": "200000000",
+      "daaScore": 100,
+      "isCoinbase": false
+    }
+  ],
+  "sighashes": [
+    "ce07fc86d0c4c029c69eaa4a41fb662884e4774656e607f36de5e2975e477971"
+  ],
+  "tx": {
+    "version": 0,
+    "inputs": [
+      {
+        "transactionId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "index": 0,
+        "signatureScript": "41c748ec3670806fefe49212a04572077d9b2d38af618efc46e412137aeafe6229c83ea62a2b6df1ab9173876ff60cf9641a45af8d14f6f25ee15386d79ad567f901",
+        "sequence": 0,
+        "sigOpCount": 1
+      }
+    ],
+    "outputs": [
+      {
+        "amount": "100000000",
+        "scriptVersion": 0,
+        "scriptPublicKey": "aa2094ede5d7f4364507443a066ba54933517323352ace301cea5a3acbd5ec2224a687"
+      },
+      {
+        "amount": "99990000",
+        "scriptVersion": 0,
+        "scriptPublicKey": "201bacea84ca721c95d67ecace19bc499a77c03726bc8739af637bcd89abaaf058ac"
+      }
+    ],
+    "lockTime": 0,
+    "payloadHex": "aa2094ede5d7f4364507443a066ba54933517323352ace301cea5a3acbd5ec2224a6201bacea84ca721c95d67ecace19bc499a77c03726bc8739af637bcd89abaaf058ac"
+  }
+}

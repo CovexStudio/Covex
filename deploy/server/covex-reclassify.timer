@@ -1,0 +1,21 @@
+[Unit]
+Description=Daily archival covenant reclassification
+
+[Timer]
+# 04:10 UTC, moved from 05:10 on 2026-09-05. The placement rule is unchanged: after
+# the 03:20 backup dump (which finishes in about ten seconds, by 03:27), and finished
+# before the 06:00 encrypt leg so the day's heaviest disk work does not stack. What
+# changed is the pass itself: it is ~1,045 requests and about 50 minutes now, not the
+# ~93 requests this comment used to claim, so from 05:10 plus the random delay it ran
+# straight into 06:00. From 04:10 the latest start is 04:25 and a healthy pass is done
+# by ~05:15, with room for the index to double again before it touches 06:00. Daily
+# because the index classifies newly revealed inscriptions continuously and a week of
+# drift was the instability this timer exists to end; one bounded, throttled pass a
+# day stays inside the politeness contract in EGRESS.md. Persistent=true so a reboot
+# that eats the window runs the pass at boot instead of silently skipping a day.
+OnCalendar=*-*-* 04:10:00 UTC
+Persistent=true
+RandomizedDelaySec=900
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,8 @@
+pragma silverscript ^0.1.0;
+
+// One entry, one key.
+contract SingleKey(pubkey owner) {
+    entry release(sig s) {
+        require(checkSig(s, owner));
+    }
+}

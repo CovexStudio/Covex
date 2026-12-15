@@ -1,0 +1,4 @@
+Fonts in this folder are from Google Fonts, licensed under the SIL Open Font License 1.1
+(https://openfontlicense.org): Bungee, Rubik, Playfair Display, Caveat, Patrick Hand,
+IBM Plex Mono, Space Grotesk, Cinzel, Chakra Petch. Latin subsets, self hosted for the
+covenant sites.

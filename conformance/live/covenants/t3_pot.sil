@@ -1,0 +1,29 @@
+pragma silverscript ^0.1.0;
+// Internal live test. Two equal stakes held together; an attested result pays one side; after the deadline each side gets its stake back.
+contract LivePot(pubkey a, pubkey b, pubkey referee, int stake, int fee, int deadline, int nonce) {
+    entry winA(sig r) {
+        require(checkSig(r, referee));
+        byte[36] pa = new ScriptPubKeyP2PK(a);
+        require(tx.outputs[0].scriptPubKey == byte[](pa));
+        require(tx.outputs[0].value >= stake + stake - fee);
+        require(tx.outputs.length == 1);
+    }
+    entry winB(sig r) {
+        require(checkSig(r, referee));
+        byte[36] pb = new ScriptPubKeyP2PK(b);
+        require(tx.outputs[0].scriptPubKey == byte[](pb));
+        require(tx.outputs[0].value >= stake + stake - fee);
+        require(tx.outputs.length == 1);
+    }
+    entry refund() {
+        require(tx.daa >= deadline);
+        byte[36] pa = new ScriptPubKeyP2PK(a);
+        byte[36] pb = new ScriptPubKeyP2PK(b);
+        require(tx.outputs[0].scriptPubKey == byte[](pa));
+        require(tx.outputs[1].scriptPubKey == byte[](pb));
+        require(tx.outputs[0].value >= stake - fee);
+        require(tx.outputs[1].value >= stake - fee);
+        require(tx.outputs.length == 2);
+        require(nonce >= 0);
+    }
+}

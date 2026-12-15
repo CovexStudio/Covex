@@ -1,0 +1,4 @@
+pragma silverscript ^0.1.0;
+contract F02(pubkey a, pubkey b) {
+    entry both(sig sa, sig sb) { require(checkSig(sa, a)); require(checkSig(sb, b)); }
+}

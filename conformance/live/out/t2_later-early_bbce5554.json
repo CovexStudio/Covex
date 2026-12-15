@@ -1,0 +1,36 @@
+{
+ "rest": {
+  "version": 0,
+  "inputs": [
+   {
+    "previousOutpoint": {
+     "transactionId": "bbce5554ab8580011875587b8cbe3a02bd1ddd190f88df4f012e725b7a2c0d4f",
+     "index": 0
+    },
+    "signatureScript": "41bfe584da623d31225aecf6040610ad92054d577fbd140939b20151dd99631bde767f74e0daa91241b46b3a5fe0018828a822440c2c8077a567e9fd3c350cfae20104ee2a2bac4d55017604926fea0e876375768201419d757620f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caebac6975516776048f36639a876375788201419d7576825197009d7576aa2045514829e4f2df44058e5a3adbe9894f97eca3723c34629be62586653ddbe3a587697820f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caebac69757551677604ee2a2bac876375768201419d7504919bc6237600050088526a74a569b07620f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caebac6975516776044262121d87637500c3b9bf876900c2b9be0320a10794a269b4519c6951677604b15e045d8763750300002020f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caeb7e01ac7e00c378876900c2b9be0320a10794a269b4519c6903b21b0500a2697551676a6868686868",
+    "sequence": 0,
+    "sigOpCount": 1
+   }
+  ],
+  "outputs": [
+   {
+    "amount": 99400000,
+    "scriptPublicKey": {
+     "version": 0,
+     "scriptPublicKey": "20f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caebac"
+    }
+   }
+  ],
+  "lockTime": 600218512,
+  "subnetworkId": "0000000000000000000000000000000000000000",
+  "payload": ""
+ },
+ "resp": {
+  "status": 400,
+  "body": {
+   "error": "Rejected transaction: RPC Server (remote error) -> Rejected transaction b2ab102814812c372c196a5a33beb518cb2da7d1688d649932e213735952edab: failed to verify the signature script: Unsatisfied lock time: locktime requirement not satisfied -- locktime is greater than the transaction locktime: 600218513 > 600218512",
+   "success": false,
+   "tx_id": null
+  }
+ }
+}
