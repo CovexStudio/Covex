@@ -115,7 +115,7 @@ while :; do
     for i in "${!NAMES[@]}"; do
         if [ "$i" -eq "$SEL" ]; then m="->"; else m="  "; fi
         # The label IS the key that selects the entry: 1-9, then 0 for the tenth,
-        # then A, B, ... - a numeric label past ten would name a key that cannot exist.
+        # then A, B,... - a numeric label past ten would name a key that cannot exist.
         if [ "$i" -lt 9 ]; then lab=$((i + 1))
         elif [ "$i" -eq 9 ]; then lab=0
         else lab="${LETTERS:$((i - 10)):1}"; fi

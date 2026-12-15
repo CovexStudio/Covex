@@ -1,4 +1,4 @@
-/* overlapSafe.css (grokbot3 gb3overlap, owner t174u): nothing overlaps or is cut off, at any text size or zoom.
+/* overlapSafe.css: nothing overlaps or is cut off, at any text size or zoom.
    Rows wrap, boxes may shrink to zero width, and long words break instead of running under a neighbour. */
 html body :is(button, summary, label):not(.cvx-id-copy) { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
 html body a:is([class*="inline-flex"], [class*="btn"], [class*="cta"], [class*="step"]) { max-width: 100%; overflow-wrap: anywhere; }

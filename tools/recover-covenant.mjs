@@ -18,13 +18,13 @@
  * you now hold the exact script needed to build + sign a spend with your own wallet.
  *
  * Usage:
- *   # If you already have the deploy tx payload hex (most trustless - no network):
+ * # If you already have the deploy tx payload hex (most trustless - no network):
  *   node recover-covenant.mjs --payload <payload_hex>
  *
  *   # Or fetch it yourself from any Kaspa REST indexer you trust (you supply the URL,
- *   # so there is no hard-coded dependency on any one provider):
- *   node recover-covenant.mjs --txid <deploy_tx_id> --api https://api.kaspa.org
- *   node recover-covenant.mjs --txid <deploy_tx_id> --api https://api-tn10.kaspa.org
+ * # so there is no hard-coded dependency on any one provider):
+ * node recover-covenant.mjs --txid <deploy_tx_id> --api https://api.kaspa.org
+ * node recover-covenant.mjs --txid <deploy_tx_id> --api https://api-tn10.kaspa.org
  *
  * Requires Node 18+ (global fetch) and: npm i @noble/hashes
  * (@noble/hashes' blake2b matches Kaspa's OpBlake2b: 32-byte output, no key.)

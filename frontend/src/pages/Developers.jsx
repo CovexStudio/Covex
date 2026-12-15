@@ -19,7 +19,7 @@ import {
   runDisabledReason,
 } from '../lib/developerApi.js';
 import { ExternalLink, Loader2, Play, Search } from '../lib/routeIcons.js';
-import { AGENT_API_BASE, AGENT_LINKS, AGENT_RULES, AGENT_STEPS, ARGENT_NOTE, SILVERLATEST_NOTE, SITE_DESIGN_NOTE, agentBrief } from '../lib/agentBrief.js';
+import { AGENT_API_BASE, AGENT_RULES, AGENT_STEPS, ARGENT_NOTE, SILVERLATEST_NOTE, SITE_DESIGN_NOTE } from '../lib/agentBrief.js';
 import './developersCraft.css';
 
 const LAYER_ROWS = [
@@ -61,17 +61,6 @@ export default function Developers() {
   const [snippet, setSnippet] = useState('curl');
   const [health, setHealth] = useState(null);
   const abortRef = useRef(null);
-  const [briefCopied, setBriefCopied] = useState('');
-  const copyBrief = async () => {
-    try {
-      await navigator.clipboard.writeText(agentBrief());
-      setBriefCopied('Copied');
-    } catch {
-      setBriefCopied('Copy failed');
-    }
-    setTimeout(() => setBriefCopied(''), 2200);
-  };
-
   const selected = endpointById(selectedId) || API_ENDPOINTS[0];
   const blocked = runDisabledReason(selected, values, { source });
   const request = buildEndpointRequest(selected, values);
@@ -205,23 +194,15 @@ export default function Developers() {
       </LearnHero>
 
       <div className="mx-auto max-w-5xl px-5 sm:px-8">
-        <section className="dev-agent" aria-label="For agents" data-testid="developers-agents">
+        <section className="dev-agent" aria-label="How a covenant is built" data-testid="developers-agents">
           <div className="dev-agent-card">
             <div className="dev-agent-head">
               <div>
-                <p className="dev-agent-kicker">For agents</p>
-                <h2 className="dev-agent-title">Help a person build a covenant event</h2>
-                <p className="dev-agent-lede">What an agent can do, in order. The full request shapes are in the JSON guide. Publishing and every spend are signed by a person in Covex Wallet, and Covex never receives a key.</p>
-              </div>
-              <div className="dev-agent-actions">
-                <button type="button" className="dev-agent-copy" data-testid="copy-agent-brief" aria-label="Copy the agent brief as plain text" onClick={copyBrief}>
-                  {briefCopied || 'Copy agent brief'}
-                </button>
-                <a className="dev-agent-link" href={AGENT_LINKS.llms} data-testid="link-llms">llms.txt</a>
-                <a className="dev-agent-link" href={AGENT_LINKS.guide} data-testid="link-agent-guide">agent-guide.json</a>
+                <p className="dev-agent-kicker">Build path</p>
+                <h2 className="dev-agent-title">How a covenant is built</h2>
+                <p className="dev-agent-lede">Compile, test the entry, then publish from Studio. Every spend is signed by a person in Covex Wallet. Covex never receives a key.</p>
               </div>
             </div>
-            <span role="status" aria-live="polite" className="sr-only">{briefCopied}</span>
             <ol className="dev-agent-steps">
               {AGENT_STEPS.map((step) => (
                 <li key={step.id} className="dev-agent-step" data-testid={`agent-step-${step.id}`}>
@@ -235,7 +216,7 @@ export default function Developers() {
                 </li>
               ))}
             </ol>
-            <p className="dev-agent-sub">Rules that trip agents</p>
+            <p className="dev-agent-sub">Rules worth reading first</p>
             <ul className="dev-agent-rules">
               {AGENT_RULES.map((rule) => <li key={rule}>{rule}</li>)}
             </ul>

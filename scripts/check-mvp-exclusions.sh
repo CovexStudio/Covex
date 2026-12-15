@@ -7,7 +7,7 @@
 # live router again without a deliberate scope change.
 #
 # This gate scans ROUTE REGISTRATIONS in the backend source, not prose: it looks
-# for axum `.route("<path>", ...)` and `.merge(<module>::…_routes())` calls, so a
+# for axum `.route("<path>",...)` and `.merge(<module>::…_routes())` calls, so a
 # doc comment or a kept enum variant naming a deferred primitive does not trip
 # it. Runs in CI; also runnable locally:
 #
@@ -30,7 +30,7 @@ cd "$_top" || { echo "CANNOT VERIFY: could not enter the repository root $_top."
 SRC="backend/src"
 FAIL=0
 
-# 1) Deferred route paths registered via .route("…")
+# 1) Deferred route paths registered via.route("…")
 #    Matches the path segment inside a route registration only.
 ROUTE_HITS=$(git grep -nIE '\.route\(\s*"[^"]*/(games|poker|channel|covenant/market|covenant/bundle)' -- "$SRC" || true)
 if [ -n "$ROUTE_HITS" ]; then

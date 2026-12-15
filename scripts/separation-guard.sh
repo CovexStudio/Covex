@@ -25,7 +25,7 @@ PATTERNS="$P1|$P2|$P3|$P4|$P5|$P6|$P7|$P8|$P9"
 FAIL=0
 
 # THIS GUARD WALKS ALL HISTORY, AND A SHALLOW CLONE HIDES EXACTLY THE HISTORY IT SCANS.
-# AGENTS.md rule 2 says so in writing, but nothing enforced it: measured 2026-09-11, a depth-1
+# the check rule says so in writing, but nothing enforced it: measured 2026-09-11, a depth-1
 # clone of this repository saw 1 commit instead of 857 and this guard printed
 # "SEPARATION GUARD: clean (tree, remotes, authors, messages)" and exited 0. A violation in any of
 # the other 856 commits would have sailed through, and rule 2 is the one that cannot be fixed

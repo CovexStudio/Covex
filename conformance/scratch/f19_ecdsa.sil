@@ -1,4 +1,0 @@
-pragma silverscript ^0.1.0;
-contract F19(byte[33] k) {
-    entry spend(sig s) { require(checkSigEcdsa(s, k)); }
-}

@@ -232,7 +232,7 @@ mod tests {
         let mut tx = generate_tx_from_amounts(&[100, 200, 300], &[300, 300]);
         let test_version = Kip9Version::Alpha;
 
-        // Assert the formula: max( 0 , C·( |O|/H(O) - |I|/A(I) ) )
+        // Assert the formula: max( 0, C·( |O|/H(O) - |I|/A(I) ) )
 
         let storage_mass =
             MassCalculator::new(0, 0, 0, 10u64.pow(12)).calc_tx_storage_mass(&tx.as_verifiable(), test_version).unwrap();
@@ -276,7 +276,7 @@ mod tests {
         let mut tx = generate_tx_from_amounts(&[100, 200], &[50, 250]);
         let storage_mass_parameter = 10u64.pow(12);
         let test_version = Kip9Version::Beta;
-        // Assert the formula: max( 0 , C·( |O|/H(O) - |I|/O(I) ) )
+        // Assert the formula: max( 0, C·( |O|/H(O) - |I|/O(I) ) )
 
         let storage_mass =
             MassCalculator::new(0, 0, 0, storage_mass_parameter).calc_tx_storage_mass(&tx.as_verifiable(), test_version).unwrap();

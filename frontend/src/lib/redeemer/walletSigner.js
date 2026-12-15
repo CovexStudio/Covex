@@ -100,7 +100,7 @@ export {
 
 // ── Pure helpers (unit-testable; no wasm, no wallet) ─────────────────────────
 
-// Strip a 66-byte push-framed signature [0x41, ...sig64, 0x01] or a 65-byte
+// Strip a 66-byte push-framed signature [0x41,...sig64, 0x01] or a 65-byte
 // [...sig64, sighashtype] down to the bare 64-byte BIP340 signature. Mirrors the
 // normalization in covenantRedeemer.signInput so an extracted wallet signature is in the
 // SAME canonical form the dev-key path returns (the form push65() re-frames).
@@ -113,7 +113,7 @@ export const normalizeSig64 = normalizeSig64Impl;
 
 // Pull the leading data push out of an input's signatureScript and normalize it to the bare
 // 64-byte BIP340 signature. For a covenant satisfier the FIRST push is always the signer's
-// push65 ([0x41, ...sig64, 0x01]); for a standard P2PK input the script is also a single
+// push65 ([0x41,...sig64, 0x01]); for a standard P2PK input the script is also a single
 // push65 of the signature. We read the canonical push at offset 0 and unwrap it.
 //
 // @param {Uint8Array} sigScript - the input's signatureScript bytes
@@ -200,8 +200,8 @@ function partialSigBytes(val) {
 // container. This covers PSKT dialects that record signatures per-signer instead of finalizing the
 // input (neither KasWare nor Kastle does today - see extractWalletSignatures - but an undocumented
 // provider may). We handle BOTH shapes seen across wallets/versions:
-//   1. an OBJECT map:  { "<pubkeyHex>": "<sigHex>", ... }   (xonly OR 33-byte compressed key)
-//   2. an ARRAY:       [{ pubkey|pubKey|publicKey, signature|sig }, ...]
+// 1. an OBJECT map: { "<pubkeyHex>": "<sigHex>",... } (xonly OR 33-byte compressed key)
+// 2. an ARRAY: [{ pubkey|pubKey|publicKey, signature|sig },...]
 // We select the entry whose pubkey matches the EXPECTED signer x-only (normalized so a 33-byte
 // compressed map key matches the 32-byte signer_xonly) and return its raw signature bytes. When no
 // expected signer is supplied (e.g. a deploy that signs every input with the SAME deployer key) we
@@ -249,8 +249,8 @@ function partialSigForSigner(inp, expectedXonly) {
 
 // Parse the INPUTS array out of a wallet's signed result, which may be:
 //   - a JSON string (KasWare signPskt returns a PSKT JSON string; Kastle signTx returns tx JSON)
-//   - an object with .inputs (a Transaction shape)
-//   - a PSKT object with .inputs (each carrying a partial/final sig)
+// - an object with.inputs (a Transaction shape)
+// - a PSKT object with.inputs (each carrying a partial/final sig)
 // Returns the inputs array, or throws if the shape is unrecognizable.
 export function parseSignedInputs(signed) {
   let obj = signed;
@@ -281,18 +281,18 @@ export function parseSignedInputs(signed) {
 //
 // TWO extraction paths, tried in order, so this works on REAL wallets (not only synthetic
 // finalized fixtures):
-//   1. partialSigs: a per-input map/array of {pubkey -> signature}. We select the entry matching
+// 1. partialSigs: a per-input map/array of {pubkey -> signature}. We select the entry matching
 //      `expectedSignerXonly` (when given) and normalize it to 64 bytes.
-//   2. finalized signatureScript: the input's script, whose leading data push is the signature.
+// 2. finalized signatureScript: the input's script, whose leading data push is the signature.
 //
 // WHICH PATH THE REAL WALLETS TAKE (corrected against their own code - an earlier comment here
 // claimed partialSigs was the KasWare path, and that was wrong):
-//   - KasWare / OKX: signPskt returns `signedTx.serializeToSafeJSON()` (kasware-wallet/extension
+// - KasWare / OKX: signPskt returns `signedTx.serializeToSafeJSON()` (kasware-wallet/extension
 //     src/background/controller/wallet.ts). That is a plain Kaspa Transaction serialization,
 //     which has NO partialSigs field at all - the signature arrives as a FINALIZED
 //     signatureScript (`[0x41, sig64, sighashType]` written by kaspa-wasm's
 //     signSchnorrTransaction). So KasWare takes path 2.
-//   - Kastle: signTx writes `scriptBuilder.encodePayToScriptHashSignatureScript(signature)` into
+// - Kastle: signTx writes `scriptBuilder.encodePayToScriptHashSignatureScript(signature)` into
 //     the input (forbole/kastle lib/wallet/account/hot-wallet-account.ts), i.e. `push(sig65)
 //     push(redeemScript)`. The leading push is the signature, so Kastle also takes path 2.
 // Path 1 is retained because it costs nothing and covers a genuine PSKT dialect (an
@@ -623,8 +623,8 @@ export async function signWithKastle(provider, plan, opts = {}) {
   try {
     // scripts = the custom redeem scripts for non-standard / P2SH inputs (Kastle's documented
     // path). The field names are NOT interchangeable, verified in forbole/kastle:
-    //   lib/wallet/wallet-interface.ts  ->  ScriptOption = { inputIndex: number; scriptHex?: string; signType?: SignType }
-    //   lib/kaspa.ts                    ->  SignType = keyof SIGN_TYPE = 'All' | 'None' | 'Single' | 'AllAnyOneCanPay' | ...
+    // lib/wallet/wallet-interface.ts -> ScriptOption = { inputIndex: number; scriptHex?: string; signType?: SignType }
+    // lib/kaspa.ts -> SignType = keyof SIGN_TYPE = 'All' | 'None' | 'Single' | 'AllAnyOneCanPay' |...
     //   lib/wallet/account/hot-wallet-account.ts signTxInputWithScript() reads script.inputIndex
     //   and then indexes `tx.inputs[script.inputIndex].signatureScript`.
     // We previously sent `{ index: 0, scriptHex }`. Kastle's zod schema is
@@ -812,7 +812,7 @@ function assertSignatureCoverage(signatures, inputCount, refusePrefix) {
 // @param {object} prep     - the prepare-deploy response (must include deploy_plan, signer_xonly)
 // @param {object} opts     - { networkId, walletNetworkId?, intendedRedeemHex, deployerAddress,
 //        stakeSompi }. All three of the last are REQUIRED, and were briefly optional, which made
-//        this path strictly weaker than the in-browser key path that supplies them: the lock
+// this path strictly weaker than the in-browser key path that supplies them: the lock
 //        script went unchecked (so the stake could be locked to a covenant the user cannot open),
 //        the amount went unchecked (so it could be the whole balance rather than what the UI
 //        showed), and the funding key was only ever "some key the server named" rather than the
@@ -979,8 +979,8 @@ export function deployLocalSighashes(prep, opts = {}) {
 // @param {object} deployPlan - prepare-deploy's `deploy_plan`
 // @param {{index:number, signature_hex:string}[]} signatures - the sigs about to be submitted
 // @param {{ signerXonly?:string, intendedRedeemHex:string, deployerAddress:string,
-//           stakeSompi:bigint|number|string,
-//           serverSighashes?:{index:number, sighash:string}[] }} opts
+// stakeSompi:bigint|number|string,
+// serverSighashes?:{index:number, sighash:string}[] }} opts
 // @returns {Promise<true>} or THROWS a fail-closed error.
 export async function verifyDeployBeforeSubmit(deployPlan, signatures, opts = {}) {
   const { signerXonly, intendedRedeemHex, deployerAddress, stakeSompi, serverSighashes } = opts;

@@ -417,7 +417,7 @@ export function scanStatic({ root, dist }) {
   );
 
   // 5. The service worker: blocked in every browser measurement (its requests bypass the
-  //    interception the money guard lives in), so its facts come from the artifact: which
+  // interception the money guard lives in), so its facts come from the artifact: which
   //    chunks register it and which paths it names. Its own fetches are governed by the policy
   //    on ITS response, and the registration by worker-src on the page's.
   let service_worker = null;
@@ -491,7 +491,7 @@ export function inventoryEdgeHeaders(root) {
       //
       // Nothing in deploy/*.conf triggered it until a multi-line `if` was added on 2026-09-11,
       // which is why it sat here unnoticed. The existing single-line form,
-      // `if ($covex_unfurler) { rewrite ... ; }`, opens and closes on one line and never did.
+      // `if ($covex_unfurler) { rewrite... ; }`, opens and closes on one line and never did.
       // The trailing-brace test below excludes that shape deliberately.
       const otherOpen = /^([A-Za-z_][A-Za-z0-9_]*)[^{}]*\{$/.exec(line);
       if (otherOpen) {

@@ -1,13 +1,13 @@
 //! The boot refusal, proven against the REAL binary.
 //!
 //! Covex holds no server signing key. That is the product's single load-bearing promise: it is
-//! stated in README.md, CONTRIBUTING.md and AGENTS.md, and it is the first hard rule of the
+// ! stated in README.md, CONTRIBUTING.md and the contributor notes, and it is the first hard rule of the
 //! operating contract. Until 2026-08-10 nothing tested it. A repo-wide grep for
 //! `COVEX_ORACLE_KEY` returned `backend/src/main.rs` and three prose documents, and the check
 //! lived inside `async fn main()` where no test could reach it.
 //!
 //! `main.rs` now has unit tests for the predicate. They are not enough on their own: a correct
-//! predicate that nobody calls is precisely the failure shape AGENTS.md rules 6 and 7 are
+// ! predicate that nobody calls is precisely the failure shape the contributor notes rules 6 and 7 are
 //! written about, and this repository has met it twice (the lucide gate that scanned a set which
 //! could not contain a violation, the backfill guard that accepted a renamed callee). So this
 //! file spawns the actual compiled binary and reads its exit code and stderr.

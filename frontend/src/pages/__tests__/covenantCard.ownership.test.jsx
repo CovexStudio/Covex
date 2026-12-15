@@ -2,7 +2,7 @@
 // claim-and-customize affordance render if and only if the connected wallet is
 // the recorded mainnet deployer. This behavior is the product's "claim it if it
 // is your wallet" promise; it existed untested, which is the exact failure
-// shape AGENTS.md rule 6 exists for. Same SSR idiom as
+// shape the check rule exists for. Same SSR idiom as
 // eagerSmoke.render.test.jsx: real modules, env boundaries stubbed only.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';

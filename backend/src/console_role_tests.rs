@@ -11,7 +11,7 @@
 //!   - INSERT, UPDATE and DELETE on each of the three money tables (nine assertions);
 //!   - every refusal the budget lists (every never-read column, the bearer credential, both dead
 //!     tables, a scratch table created AFTER the grants, and the migrator's bookkeeping table plus
-//!     a view created after the grants: the relations the budget does not list);
+//! a view created after the grants: the relations the budget does not list);
 //!   - SELECT * on a table with a refused column.
 //!
 //! And, on the green side, every granted column list reads successfully, so the refusals above
@@ -25,7 +25,7 @@
 //! Roles are cluster-global while #[sqlx::test] databases are per test, so every test creates its
 //! own uniquely named role from the committed SQL (the role name is substituted whole-word) and
 //! drops it in teardown. Compiled only under `cargo test`; needs the DATABASE_URL the full local
-//! gate exports (AGENTS.md rule 5). Watched red for the phase 1 oracle by planting
+// ! gate exports (the check rule). Watched red for the phase 1 oracle by planting
 //! `GRANT UPDATE ON app.accounts` into the committed file (evidence archived with the phase report).
 
 use std::collections::BTreeSet;
@@ -420,11 +420,11 @@ async fn the_console_role_reads_every_granted_column_list(
 /// startup packet, so every connection in it runs as that role, exactly as production's console
 /// pool runs as `covex_console`), green and red, with the critic's own planted grant:
 ///
-///   1. as generated: `/healthz` is 200 and says the role holds no write and cannot read the
+/// 1. as generated: `/healthz` is 200 and says the role holds no write and cannot read the
 ///      bearer credential;
-///   2. with `GRANT UPDATE ON app.accounts` planted: 503, naming the table. This is the case
+/// 2. with `GRANT UPDATE ON app.accounts` planted: 503, naming the table. This is the case
 ///      that was invisible before;
-///   3. with the grant revoked: 200 again, so it is the grant that moves the verdict and not
+/// 3. with the grant revoked: 200 again, so it is the grant that moves the verdict and not
 ///      the order of the calls.
 #[sqlx::test(migrations = false)]
 async fn the_console_refuses_to_serve_through_a_role_that_can_write(

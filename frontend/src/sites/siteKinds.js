@@ -1,15 +1,15 @@
-// siteKinds.js - one full site per covenant kind (grokbot3, owner t45u, 2026-11-25).
+// siteKinds.js. One full site per covenant kind.
 //
 // Pure helpers behind /c/:kind and /c/:kind/:covenantId. Every number a site shows comes from
-// the chain listing (GET /events/templates), the game limits (GET /games/kinds) or the signed
-// Koracle rounds. Nothing here signs, sends or decides: the covenant on Kaspa decides.
+// the chain listing (GET /events/templates), the game limits (GET /games/kinds), or a signed
+// price round. Nothing here signs, sends, or decides. The covenant on Kaspa decides.
 import { DAY_DAA, feePercent, kasText } from '../lib/covenantGames.js';
 import { formatDaaDeadline, getDaaRate, spanText, tickDaa } from '../lib/daa.js';
 
 export const DAA_PER_SECOND = 10;
 export const HOUR_DAA = 36000;
 
-/** The kinds that have a site, in Explore order. Chess has its own page (CC-3). */
+/* * The kinds that have a site, in Explore order. Chess has its own page. */
 /** The key that opened a row, read from its state or constructor values. */
 function asHex(v) {
   if (Array.isArray(v)) return v.map((b) => Number(b).toString(16).padStart(2, '0')).join('');
@@ -252,7 +252,7 @@ export const SITE_COPY = Object.freeze({
 
 // ── Fees ───────────────────────────────────────────────────────────────────────
 
-/** What each contract checks on chain for fee_bps (read from the .sil sources). */
+/** What each contract checks on chain for fee_bps (read from the.sil sources). */
 export const CONTRACT_FEE_RULE = Object.freeze({
   price_event: [0, 5000],
   pool_event: [0, 5000],
@@ -264,7 +264,7 @@ export const CONTRACT_FEE_RULE = Object.freeze({
   dead_switch: [100, 200],
 });
 
-/** Owner t77u: the event creator picks the fee once at publish (1% to 2%); house events use 2%. */
+/* * the event creator picks the fee once at publish (1% to 2%); house events use 2%. */
 export const PUBLISH_FEE_BPS = Object.freeze([100, 200]);
 export const HOUSE_FEE_BPS = 200;
 export const SITE_FEE_BPS = Object.freeze([HOUSE_FEE_BPS]);
@@ -353,7 +353,7 @@ export function findRow(game, covenantId) {
   if (!id) return null;
   const hit = allRows(game).find((r) => String(r.covenant_id || '').toLowerCase() === id);
   if (hit) return hit;
-  // A legacy coin stays off the lobby lists but its own page must still open (CC-13 pass 4):
+  // A legacy coin stays off the lobby lists but its own page must still open ( pass 4):
   // a funded legacy Nearest cent coin read as NOT IN THE LIVE LIST before this.
   const old = (game?.legacy || []).find((r) => String(r.covenant_id || '').toLowerCase() === id);
   return old ? { ...old, placement: old.legacy_from || 'finished' } : null;
@@ -466,7 +466,7 @@ export function nextDeadline(kind, row, nowDaa) {
   return null;
 }
 
-/** The Koracle rounds as [ts, usd] sorted by time, newest last. Only verified rounds. */
+/* * The signed price rounds as [ts, usd] sorted by time, newest last. Only verified rounds. */
 export function koraclePoints(body, limit = 240) {
   const list = Array.isArray(body?.rounds) ? body.rounds : [];
   const pts = list
@@ -655,7 +655,7 @@ export function fundText(kind, form, kindsRow) {
 }
 
 
-// covexbot 2026-11-30: a price event is named by its settle day, not by the kind.
+// 2026-11-30: a price event is named by its settle day, not by the kind.
 // resolve_ts is a constructor constant (unix seconds, UTC), so the KAS Jan 1, 2027
 // event reads "KAS price on Jan 1, 2027". Other kinds keep the kind title.
 const TITLE_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

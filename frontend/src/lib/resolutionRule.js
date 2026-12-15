@@ -1,4 +1,4 @@
-// resolutionRule.js (owner t296u). The settings of Build's signature rule when signers attest to a
+// resolutionRule.js. The settings of Build's signature rule when signers attest to a
 // value. Writes plain SilverScript for any creator's own covenant: a signer set with a threshold, an
 // optional agreement tolerance and settle rule, optional bounds, an optional challenge window with
 // conflict proofs, a challenger bond and a backup signer set, and a refund deadline. The covenant

@@ -1,4 +1,4 @@
-// grokbot3 CC-29: witness encoding of int[], string and byte[N] entry parameters.
+// witness encoding of int[], string and byte[N] entry parameters.
 import { describe, expect, it } from 'vitest';
 import { encodeWitness } from '../claimCall.js';
 

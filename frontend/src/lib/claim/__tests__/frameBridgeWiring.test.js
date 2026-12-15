@@ -1,4 +1,4 @@
-// CC-47: the creator frame bridge exposes generic calls, and the host page routes them through
+// the creator frame bridge exposes generic calls, and the host page routes them through
 // runFrameCall (wallet review, engine check, then send). Source level pins, no DOM.
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';

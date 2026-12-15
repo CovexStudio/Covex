@@ -6,7 +6,7 @@
 # committed so it stops existing on exactly one disk. Everything up to the retention line is the
 # behaviour that has been running nightly since 2026-07-22; the additions are marked.
 #
-# Install with:  install -m 700 deploy/server/covex-backup.sh /usr/local/sbin/covex-backup.sh
+# Install with: install -m 700 deploy/server/covex-backup.sh /usr/local/sbin/covex-backup.sh
 set -uo pipefail
 DEST=${BACKUP_ROOT:-/var/backups/covex}
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
@@ -227,9 +227,9 @@ fi
 # The 2026-07-30 note here said this was an owner decision rather than a maintenance one, and left
 # the nightly copy running. It is now an evidenced decision. Measured on the box:
 #
-#   * the file has not been written since 2026-07-24 05:59, while the backend has restarted many
+# * the file has not been written since 2026-07-24 05:59, while the backend has restarted many
 #     times since (it connects to Postgres; `lsof` shows no process holding the file open)
-#   * EVERY table in it is superseded by Postgres, checked row-for-row:
+# * EVERY table in it is superseded by Postgres, checked row-for-row:
 #         covenants      9,581 -> 38,140      generated_uis 16,179 -> 41,137
 #         visibilities  16,179 -> 41,137      events         5,000 ->  5,000
 #         payments/accounts/crawler_state  1 ->      1

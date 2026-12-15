@@ -264,7 +264,7 @@ main section.scroll-mt-28 > h2.h-page:first-child {
   /* ═══════════════════════════════════════════════════════════════
      DARK SURFACE ELEVATION RAMP (single source of truth)
      Before this, ~30 ad-hoc near-black hexes (#0a0a0f / #0c0c14 /
-     #0e0e16 / #15151f ...) hand-rolled the same few surfaces, so a card
+     #0e0e16 / #15151f...) hand-rolled the same few surfaces, so a card
      base on one page drifted a few points off the same card on another.
      This is the canonical dark mirror of the light --lm-surface ramp:
      one deep canvas, then three raised steps, plus a hairline border.
@@ -735,7 +735,7 @@ html.dark {
   --tw-gradient-via: var(--lm-surface-2) !important;
 }
 
-/* Opacity-modified white text (text-white/60, /70 ...) is not caught by the .text-white
+/* Opacity-modified white text (text-white/60, /70...) is not caught by the.text-white
    rule above; in light mode it should read as muted DARK, not invisible light.
    Split by alpha so the hierarchy survives: heavier alphas read as secondary body,
    lighter alphas as tertiary meta (matches the gray-300/400 vs gray-500/600 ramp). */
@@ -884,7 +884,7 @@ html.dark {
   color: var(--lm-ink-1);
 }
 
-/* Dark base for .cyber-input (only a .light variant existed, so the headline
+/* Dark base for.cyber-input (only a.light variant existed, so the headline
    "Amount to Lock" + other .cyber-input fields were borderless/unstyled in dark mode). */
 .cyber-input {
   background: rgba(0, 0, 0, 0.45);
@@ -1470,7 +1470,7 @@ html.dark {
   color: #065f46;
 }
 
-/* Instrument sheet paints every span white. Fold titles on Build must stay Kaspa green (owner t58u, t65u). */
+/* Instrument sheet paints every span white. Fold titles on Build must stay Kaspa green. */
 html.dark .instrument-page .build-page .build-fold-title {
   color: var(--kaspa-green) !important;
 }
@@ -1591,7 +1591,7 @@ html.dark .instrument-page .build-page .build-fold #build-programs {
   opacity: 1;
 }
 
-/* Cards - translucent brand glass, matching the .glass-panel treatment so featured
+/* Cards - translucent brand glass, matching the.glass-panel treatment so featured
    covenants / terminal sections share the same depth + teal connection as dark mode
    (not a flat white box). */
 .light .card,
@@ -1713,7 +1713,7 @@ html.dark .instrument-page .build-page .build-fold #build-programs {
 .light .fixed.inset-0.z-\[100\].bg-black\/80 {
   background: rgba(250, 250, 245, 0.96) !important;
 }
-/* (Plain `.light .text-white` is already mapped to ink-1 near the top of the
+/* (Plain `.light.text-white` is already mapped to ink-1 near the top of the
    light layer; it is intentionally NOT repeated here so a later brand-CTA rule
    like `.light .bg-kaspa-green {color:#000}` can keep black text on the mint
    button. Only the opacity-suffixed white variants are (re)mapped here. */
@@ -1783,7 +1783,7 @@ html.dark .instrument-page .build-page .build-fold #build-programs {
   button, .btn, a[role="button"] { min-height: 44px; }
   input, textarea, select { min-height: 44px; font-size: 16px; } /* prevent iOS zoom */
 
-  /* The .covex-switch toggle is EXEMPT from the blanket 44px floor above, which
+  /* The.covex-switch toggle is EXEMPT from the blanket 44px floor above, which
      deformed the 44x24 track into a 44x44 blob with the thumb hanging outside it.
      Geometry read from the component (Sandbox.jsx AddOnSection): the track is
      h-6 w-11 (24px x 44px) and the 18px thumb travels translate-x-[3px] ->
@@ -2050,7 +2050,7 @@ html.dark .instrument-page .build-page .build-fold #build-programs {
 .dark .text-kaspa-green { color: #49EACB; }
 .dark a.text-kaspa-green:hover { color: #3cd8b6; }
 
-/* Pricing tier cards. Opaque so the DAG does not show through (owner t56u). */
+/* Pricing tier cards. Opaque so the DAG does not show through. */
 .dark .pricing-tier-card {
   background: #10131a;
   -webkit-backdrop-filter: none;
@@ -3394,7 +3394,7 @@ html[data-studio-work="1"] [data-testid="dag-pow-cue"] {
 .light .text-sky-300, .light .text-sky-400 { color: #0369a1 !important; }
 .light .text-emerald-300, .light .text-emerald-400 { color: var(--lm-success) !important; }
 .light .text-red-300, .light .text-red-400 { color: var(--lm-red) !important; }
-/* Bare 200/100-shade accents + blue-300 / yellow-400: no .light remap existed, so these
+/* Bare 200/100-shade accents + blue-300 / yellow-400: no.light remap existed, so these
    hand-rolled pale accents fell through to their dark-mode hue on near-white, below AA. */
 .light .text-amber-200 { color: var(--lm-amber) !important; }
 .light .text-emerald-200, .light .text-emerald-100 { color: var(--lm-success) !important; }
@@ -3517,7 +3517,7 @@ html[data-studio-work="1"] [data-testid="dag-pow-cue"] {
 .light * { scrollbar-color: rgba(13,148,136,0.35) transparent; }
 .light *::-webkit-scrollbar-thumb { background: rgba(13,148,136,0.3); }
 
-/* (The late blanket `.light .bg-black/40,.bg-black/60 { #f1f5f9 }` catch-all was
+/* (The late blanket `.light.bg-black/40,.bg-black/60 { #f1f5f9 }` catch-all was
    removed: the panel-narrowed rules at 777-809 already flatten rounded/bordered
    glass panels, and the blanket version re-flattened deliberately-scoped surfaces
    and risked lightening full-viewport scrims meant to stay dark.) */
@@ -3840,7 +3840,7 @@ html[data-studio-work="1"] [data-testid="dag-pow-cue"] {
 }
 
 /* ── Audit fixes: light-mode SVG contrast + mobile touch targets ────────────── */
-/* SVG <text> uses fill-* classes the light-mode .text-* remaps don't cover, so chart
+/* SVG <text> uses fill-* classes the light-mode.text-* remaps don't cover, so chart
    axis labels/gridlines were near-invisible (WCAG fail) on the white simulator card. */
 .light svg .fill-gray-400 { fill: var(--lm-ink-2) !important; }
 .light svg .fill-gray-500 { fill: #334155 !important; }
@@ -5049,7 +5049,7 @@ input[type="range"]:active::-moz-range-thumb { transform: scale(1.24); }
   color: #1e3a8a !important;
 }
 
-/* ── The SilverScript editor surface (.silver-code, .sv-*) ───────────────────
+/* ── The SilverScript editor surface (.silver-code,.sv-*) ───────────────────
    The editor is a coloured <pre> with a transparent <textarea> lying exactly on
    top of it. That only works while the two boxes lay text out IDENTICALLY, so
    every metric that affects a glyph position is set once, here, and inherited by
@@ -5182,7 +5182,7 @@ input[type="range"]:active::-moz-range-thumb { transform: scale(1.24); }
    the numbers; the .light rule above already supplies the light half. */
 .silver-scroll { scrollbar-width: thin; scrollbar-color: rgba(73, 234, 203, 0.35) transparent; }
 
-/* THE OVERLAY'S LIGHT HALF, which never painted. The blanket `.light .cyber-input,
+/* THE OVERLAY'S LIGHT HALF, which never painted. The blanket `.light.cyber-input,
    .light .shadcn-input, .light input, .light textarea, .light select` rule above gives
    EVERY bare textarea an opaque --lm-surface-solid fill, --lm-ink-1 ink and a
    --lm-ink-3 placeholder, all !important and all UNLAYERED. Tailwind v4 emits its
@@ -6868,17 +6868,17 @@ p, li, dd, dt, td, th, h1, h2, h3, h4, figcaption, label, a {
 /* The well is an editor, not a strip. A short phone keeps Compile on the
    first screen. Opcode names use the page width and wrap instead of clipping.
    The shell is the same solid colour as the code. Mint stays on the active control. */
-#build-editor .silver-editor-floor {
+#build-editor.silver-editor-floor {
   min-height: max(30rem, min(48rem, calc(100dvh - 13.5rem)));
 }
-#build-editor .silver-scroll {
+#build-editor.silver-scroll {
   max-height: max(30rem, min(48rem, calc(100dvh - 13.5rem)));
 }
 @media (max-width: 759px) {
-  #build-editor .silver-editor-floor {
+  #build-editor.silver-editor-floor {
     min-height: 16rem;
   }
-  #build-editor .silver-scroll {
+  #build-editor.silver-scroll {
     max-height: 20rem;
   }
 }
@@ -6891,14 +6891,14 @@ p, li, dd, dt, td, th, h1, h2, h3, h4, figcaption, label, a {
   }
 }
 @media (max-width: 639px) and (max-height: 720px) {
-  #build-editor .silver-editor-floor {
+  #build-editor.silver-editor-floor {
     min-height: 9.5rem;
   }
-  #build-editor .silver-scroll {
+  #build-editor.silver-scroll {
     max-height: 18.0rem;
   }
 }
-#build-editor .silver-meter {
+#build-editor.silver-meter {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem 1.1rem;
@@ -6912,7 +6912,7 @@ p, li, dd, dt, td, th, h1, h2, h3, h4, figcaption, label, a {
   font-size: 12px;
   line-height: 1.45;
 }
-#build-editor .silver-meter strong {
+#build-editor.silver-meter strong {
   color: #49eacb;
   font-weight: 650;
 }
@@ -6934,20 +6934,20 @@ p, li, dd, dt, td, th, h1, h2, h3, h4, figcaption, label, a {
 .light #build-editor .silver-meter strong {
   color: #0d7a6b;
 }
-#build-editor .silver-stage {
+#build-editor.silver-stage {
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
   align-items: stretch;
   min-width: 0;
 }
-#build-editor .silver-rail {
+#build-editor.silver-rail {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
   min-width: 0;
 }
-#build-editor .silver-shell {
+#build-editor.silver-shell {
   display: flex;
   flex-direction: column;
   background-color: #080b12;
@@ -6955,17 +6955,17 @@ p, li, dd, dt, td, th, h1, h2, h3, h4, figcaption, label, a {
   border-radius: 12px;
   box-shadow: none;
 }
-#build-editor .silver-shell:focus-within {
+#build-editor.silver-shell:focus-within {
   border-color: #8ff8e4;
   box-shadow: none;
 }
-#build-editor .silver-title {
+#build-editor.silver-title {
   flex: 0 0 auto;
 }
-#build-editor .silver-scroll {
+#build-editor.silver-scroll {
   flex: 1 1 auto;
 }
-#build-editor .editor-notes {
+#build-editor.editor-notes {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -6979,37 +6979,37 @@ p, li, dd, dt, td, th, h1, h2, h3, h4, figcaption, label, a {
   color: #d7e0e8;
   box-shadow: none;
 }
-#build-editor .editor-notes p {
+#build-editor.editor-notes p {
   margin: 0;
 }
-#build-editor .editor-tab-hint {
+#build-editor.editor-tab-hint {
   margin: 0;
   color: #c5d0dc;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
   font-size: 12px;
   line-height: 1.5;
 }
-#build-editor .editor-values {
+#build-editor.editor-values {
   border-top: 1px solid rgba(73, 234, 203, 0.22);
   padding-top: 0.75rem;
 }
-#build-editor .editor-notes kbd {
+#build-editor.editor-notes kbd {
   border: 1px solid rgba(73, 234, 203, 0.55);
   color: #49eacb;
   background: transparent;
 }
-#build-editor .editor-notes .silver-meter {
+#build-editor.editor-notes.silver-meter {
   border: 1px solid rgba(73, 234, 203, 0.18);
   border-radius: 8px;
 }
 @media (min-width: 760px) {
-  #build-editor .silver-stage {
+  #build-editor.silver-stage {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(18.5rem, 24rem);
     align-items: stretch;
     column-gap: 0.95rem;
   }
-  #build-editor .silver-rail .opcode-catalog {
+  #build-editor.silver-rail.opcode-catalog {
     flex: 1 1 auto;
     min-height: 12rem;
     max-height: min(28rem, calc(100dvh - 24rem));
@@ -7019,21 +7019,21 @@ p, li, dd, dt, td, th, h1, h2, h3, h4, figcaption, label, a {
   }
 }
 @media (max-width: 759px) {
-  #build-editor .silver-rail {
+  #build-editor.silver-rail {
     display: contents;
   }
-  #build-editor .silver-stage > .silver-shell {
+  #build-editor.silver-stage >.silver-shell {
     order: 1;
   }
-  #build-editor .editor-notes {
+  #build-editor.editor-notes {
     order: 2;
   }
-  #build-editor .opcode-catalog {
+  #build-editor.opcode-catalog {
     order: -1;
     max-height: 11rem;
     overflow: auto;
   }
-  #build-editor .opcode-catalog-head {
+  #build-editor.opcode-catalog-head {
     position: static;
   }
 }
@@ -7045,7 +7045,7 @@ p, li, dd, dt, td, th, h1, h2, h3, h4, figcaption, label, a {
 #build-editor button.silver-clear:hover {
   background: rgba(73, 234, 203, 0.14);
 }
-#build-editor .silver-prompt-caret {
+#build-editor.silver-prompt-caret {
   display: inline-block;
   width: 0.55ch;
   height: 0.95em;
@@ -7054,19 +7054,19 @@ p, li, dd, dt, td, th, h1, h2, h3, h4, figcaption, label, a {
   vertical-align: text-bottom;
 }
 @media (prefers-reduced-motion: no-preference) {
-  #build-editor .silver-prompt-caret {
+  #build-editor.silver-prompt-caret {
     animation: silver-caret 1.1s steps(1) infinite;
   }
 }
 @keyframes silver-caret {
   50% { opacity: 0; }
 }
-#build-editor .silver-meter span[data-witness-report] {
+#build-editor.silver-meter span[data-witness-report] {
   flex: 1 1 18rem;
   min-width: min(100%, 16rem);
 }
 .build-page .build-opcode-board,
-#build-editor .silver-logic-board {
+#build-editor.silver-logic-board {
   display: grid;
   gap: 0.5rem;
   margin-top: 0.75rem;
@@ -7074,11 +7074,11 @@ p, li, dd, dt, td, th, h1, h2, h3, h4, figcaption, label, a {
 .build-page .build-opcode-board {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
 }
-#build-editor .silver-logic-board {
+#build-editor.silver-logic-board {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.75rem), 1fr));
 }
 .build-page .build-opcode-board .covex-btn-chip,
-#build-editor .silver-logic-board .covex-btn-chip {
+#build-editor.silver-logic-board.covex-btn-chip {
   width: 100%;
   height: auto;
   min-height: 2.75rem;
@@ -7092,7 +7092,7 @@ p, li, dd, dt, td, th, h1, h2, h3, h4, figcaption, label, a {
 /* The Opcodes tab lists every executable opcode. On a wide screen the list
    is a column beside the editor. On a phone it is a short scroller above the
    editor, so the writing surface stays on the first screen. */
-#build-editor .opcode-catalog {
+#build-editor.opcode-catalog {
   background: #0c1018;
   color: #d5dde6;
   border: 1px solid #3ddec0;
@@ -7103,7 +7103,7 @@ p, li, dd, dt, td, th, h1, h2, h3, h4, figcaption, label, a {
   background: #f8fafc;
   color: #1e293b;
 }
-#build-editor .opcode-catalog-head {
+#build-editor.opcode-catalog-head {
   position: sticky;
   top: 0;
   z-index: 2;
@@ -7113,7 +7113,7 @@ p, li, dd, dt, td, th, h1, h2, h3, h4, figcaption, label, a {
 .light #build-editor .opcode-catalog-head {
   background: #f8fafc;
 }
-#build-editor .opcode-catalog-lead {
+#build-editor.opcode-catalog-lead {
   margin: 0 0 0.45rem;
   font-size: 13px;
   line-height: 1.35;
@@ -7123,7 +7123,7 @@ p, li, dd, dt, td, th, h1, h2, h3, h4, figcaption, label, a {
 .light #build-editor .opcode-catalog-empty {
   color: #334155;
 }
-#build-editor .opcode-catalog input {
+#build-editor.opcode-catalog input {
   width: 100%;
   height: 2.75rem;
   border-radius: 0.75rem;
@@ -7134,7 +7134,7 @@ p, li, dd, dt, td, th, h1, h2, h3, h4, figcaption, label, a {
   font-size: 15px;
   outline: none;
 }
-#build-editor .opcode-catalog input:focus-visible {
+#build-editor.opcode-catalog input:focus-visible {
   box-shadow: 0 0 0 2px rgba(73, 234, 203, 0.55);
 }
 .light #build-editor .opcode-catalog input {
@@ -7142,13 +7142,13 @@ p, li, dd, dt, td, th, h1, h2, h3, h4, figcaption, label, a {
   background: #fff;
   color: #0f172a;
 }
-#build-editor .opcode-family {
+#build-editor.opcode-family {
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 .light #build-editor .opcode-family {
   border-top-color: rgb(226 232 240);
 }
-#build-editor .opcode-family > summary {
+#build-editor.opcode-family > summary {
   display: flex;
   min-height: 2.75rem;
   align-items: center;
@@ -7166,10 +7166,10 @@ p, li, dd, dt, td, th, h1, h2, h3, h4, figcaption, label, a {
 .light #build-editor .opcode-family > summary {
   color: #0d7a6b;
 }
-#build-editor .opcode-family > summary::-webkit-details-marker {
+#build-editor.opcode-family > summary::-webkit-details-marker {
   display: none;
 }
-#build-editor .opcode-family-count {
+#build-editor.opcode-family-count {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
   font-size: 12px;
   font-weight: 500;
@@ -7180,13 +7180,13 @@ p, li, dd, dt, td, th, h1, h2, h3, h4, figcaption, label, a {
 .light #build-editor .opcode-family-count {
   color: #475569;
 }
-#build-editor .opcode-board {
+#build-editor.opcode-board {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
   padding: 0 0.75rem 0.75rem;
 }
-#build-editor .opcode-board button {
+#build-editor.opcode-board button {
   width: 100%;
   min-height: 2.5rem;
   border-radius: 0.7rem;
@@ -7200,10 +7200,10 @@ p, li, dd, dt, td, th, h1, h2, h3, h4, figcaption, label, a {
   text-align: left;
   overflow-wrap: anywhere;
 }
-#build-editor .opcode-board button:hover {
+#build-editor.opcode-board button:hover {
   border-color: rgba(73, 234, 203, 0.45);
 }
-#build-editor .opcode-board button:focus-visible {
+#build-editor.opcode-board button:focus-visible {
   outline: 2px solid rgba(73, 234, 203, 0.7);
   outline-offset: 2px;
 }
@@ -7211,14 +7211,14 @@ p, li, dd, dt, td, th, h1, h2, h3, h4, figcaption, label, a {
   border-color: rgb(203 213 225);
   color: #0f172a;
 }
-#build-editor .opcode-catalog-empty {
+#build-editor.opcode-catalog-empty {
   margin: 0.6rem 0.75rem 0.75rem;
   font-size: 13px;
   line-height: 1.35;
   color: #f7f8fa;
 }
 @media (max-width: 639px) and (max-height: 720px) {
-  #build-editor .opcode-catalog {
+  #build-editor.opcode-catalog {
     max-height: 6.25rem;
   }
 }
@@ -7339,7 +7339,7 @@ html.dark:not([data-studio-work]) main.instrument-page .pricing-tier-card {
   box-shadow: none !important;
 }
 
-/* Build opcode listing (owner t51u). Monospace, dark, its own scroll. */
+/* Build opcode listing. Monospace, dark, its own scroll. */
 .opl { border: 1px solid rgba(73, 234, 203, 0.25); border-radius: 12px; background: #07080c; min-width: 0; max-width: 100%; }
 .opl-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; padding: 8px 14px; cursor: pointer; list-style: none; }
 .opl-summary::-webkit-details-marker { display: none; }
@@ -7387,7 +7387,7 @@ html .instrument-page .opl .opl-k-flow, html .opl .opl-k-flow { color: #c792ea !
 html .instrument-page .opl .opl-copy, html .opl .opl-copy { border-color: rgba(255, 255, 255, 0.18) !important; }
 
 
-/* covexbot 2026-11-23: Explore polish (owner t5u, t6u).
+/* 2026-11-23: Explore polish.
    Mobile header: pause, wallet, and menu are one 40px height, one 12px corner,
    a quiet hairline and no fill. Explore filter row: Open and Spent match that
    size. History and the Build door sit on a solid band, clear of the live graph. */
@@ -7540,7 +7540,7 @@ html.dark .instrument-page .covex-badge-shell.covex-badge-shell {
   box-shadow: none !important;
 }
 
-/* covexbot 2026-11-26: Explore list is open to the live DAG; cards keep their own fills.
+/* 2026-11-26: Explore list is open to the live DAG; cards keep their own fills.
    Desktop pause is the same 40px icon-only square as the phone header. */
 #explorer-results {
   background: transparent;
@@ -7599,7 +7599,7 @@ html.dark .instrument-page .covex-text-link.covex-text-link {
   }
 }
 
-/* covexbot 2026-11-23 polish 2 (owner t8u, t9u): Build page.
+/* 2026-11-23 polish 2: Build page.
    Text is never inflated by the phone browser, the page sits on solid black so the
    live graph never runs behind the editor, and the editor controls share one size. */
 html {
@@ -7677,35 +7677,35 @@ html #build-editor button.silver-clear:hover {
   border-color: rgba(73, 234, 203, 0.7) !important;
 }
 /* Opcode browser: same surface as the cards, a real height on phones, one scroller. */
-#build-editor .opcode-catalog {
+#build-editor.opcode-catalog {
   background: #0b0e14;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 16px;
 }
-#build-editor .opcode-catalog-head {
+#build-editor.opcode-catalog-head {
   background: #0b0e14;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   padding: 0.85rem 0.9rem 0.75rem;
 }
-#build-editor .opcode-catalog-lead {
+#build-editor.opcode-catalog-lead {
   margin: 0 0 0.6rem;
   font-size: 13px;
   line-height: 1.45;
 }
-#build-editor .opcode-catalog-title {
+#build-editor.opcode-catalog-title {
   color: #f7f8fa;
   font-weight: 600;
 }
-#build-editor .opcode-catalog-note {
+#build-editor.opcode-catalog-note {
   color: rgba(247, 248, 250, 0.6);
 }
 @media (max-width: 759px) {
-  #build-editor .opcode-catalog {
+  #build-editor.opcode-catalog {
     max-height: min(30rem, 64dvh);
     overflow: auto;
     overscroll-behavior: contain;
   }
-  #build-editor .opcode-catalog-head {
+  #build-editor.opcode-catalog-head {
     position: sticky;
     top: 0;
   }
@@ -7719,13 +7719,13 @@ html.dark .instrument-page #build-editor button.silver-lane-btn[data-lane="on"] 
   border-color: rgba(73, 234, 203, 0.7) !important;
 }
 
-/* covexbot 2026-11-23 polish 3: the fixed live graph paints above a z-index -1 layer, so on the
+/* 2026-11-23 polish 3: the fixed live graph paints above a z-index -1 layer, so on the
    Build page the graph itself is hidden (visibility only, the pause control keeps working). */
 html body:has(.build-page) .dag-background {
   visibility: hidden;
 }
 
-/* covexbot 2026-11-26: Explore list stays open to the live DAG. */
+/* 2026-11-26: Explore list stays open to the live DAG. */
 html.dark main > #explorer-results#explorer-results,
 html #explorer-results#explorer-results {
   background: transparent;
@@ -7742,7 +7742,7 @@ html .explore-build-band.explore-build-band {
   padding: 0.5rem 0 0;
   max-width: none;
 }
-/* gb3dag t196u/t198u: the Build door is only the mint button, centred, with the DAG
+/* t196u/t198u: the Build door is only the mint button, centred, with the DAG
    visible around it. No full-width dark or blurred strip. */
 html .explore-build-band.explore-build-band,
 html.dark .explore-build-band.explore-build-band,
@@ -7792,7 +7792,7 @@ html footer.site-footer .site-footer-heading {
 }
 html.dark a.covex-build-door.covex-build-door { width: fit-content !important; letter-spacing: 0 !important; }
 
-/* covexbot 2026-11-23 Build section (owner t16u, t17u, t18u): hook, progress line, editor lines. */
+/* 2026-11-23 Build section: hook, progress line, editor lines. */
 .build-page .build-page-head.build-page-head { align-items: flex-end; }
 .build-page h1.build-hook { letter-spacing: -0.035em; line-height: 0.96; }
 .build-page h1.build-hook .build-hook-accent {
@@ -7841,7 +7841,7 @@ html .build-progress-label.is-active { color: #ffffff; font-weight: 600; }
 .build-progress-step:hover .build-progress-label.is-todo { color: #c9ced6; }
 .build-progress-step:hover .build-progress-bar.is-todo { background: rgba(255,255,255,0.2); }
 @media (min-width: 640px) { html .build-progress-label { font-size: 13px; } }
-/* gb3 2B: five steps at 390px. The number stays (12px) and the label wraps under it. */
+/* 2B: five steps at 390px. The number stays (12px) and the label wraps under it. */
 @media (max-width: 479px) {
   html .build-progress-label { flex-direction: column; align-items: flex-start; gap: 2px; white-space: normal; font-size: 12px; line-height: 1.25; }
   .build-progress-step { align-items: flex-start; text-align: left; }
@@ -7855,7 +7855,7 @@ html .build-progress-label.is-active { color: #ffffff; font-weight: 600; }
 }
 
 /* Editor line numbers: in the same scroll box as the code, so they cannot drift. */
-#build-editor#build-editor .silver-code.silver-lines {
+#build-editor#build-editor.silver-code.silver-lines {
   position: sticky; left: 0; z-index: 2; flex: none;
   min-width: 2.75rem; padding-left: 0.75rem; padding-right: 0.6rem;
   text-align: right; user-select: none; pointer-events: none;
@@ -7870,11 +7870,11 @@ html.dark #build-editor pre.silver-code.silver-lines { color: rgba(150,165,180,0
   .build-progress-bar { transition: none; }
 }
 
-/* covexbot 2026-11-23 (owner t19u): no status dots, no dashed rules anywhere on covex.studio. */
+/* 2026-11-23: no status dots, no dashed rules anywhere on covex.studio. */
 html .cvx-dot, html .cvx-code-dot { display: none !important; }
 html .border-dashed, html [class*="border-dashed"] { border-style: solid !important; }
 
-/* covexbot 2026-11-23 (owner t20u): the Build editor as a cypherpunk terminal.
+/* 2026-11-23: the Build editor as a cypherpunk terminal.
    Near-black glass, a faint scanline texture, Kaspa teal phosphor, a block caret. */
 html #build-editor#build-editor .silver-shell.silver-shell {
   background: #020403 !important;
@@ -7931,7 +7931,7 @@ html #build-editor#build-editor .silver-status-mark { color: rgba(112,199,186,0.
 }
 html.dark .instrument-page .build-page div.build-progress.build-progress { background: transparent !important; padding: 0 !important; border-radius: 0 !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 
-/* ===== covexbot 2026-11-23 v4: Explore first glance ===== */
+/* ===== 2026-11-23 v4: Explore first glance ===== */
 /* Headline: bigger, tighter, one teal word. No totals under it any more. */
 .covex-first-screen h1.covex-hook-title {
   font-size: clamp(2.6rem, 5.1vw, 4.7rem);
@@ -8071,7 +8071,7 @@ html.dark .welcome-notice,
   .covex-first-screen { padding-top: 1.1rem; }
 }
 
-/* ===== covexbot 2026-11-23 v4: connected wallet menu (owner t32u) ===== */
+/* ===== 2026-11-23 v4: connected wallet menu ===== */
 .wallet-menu-pop {
   border-radius: 18px;
   border: 1px solid rgba(255, 255, 255, 0.09);
@@ -8387,10 +8387,10 @@ html.dark button[data-dag-pause-variant="header"][data-testid="dag-pause-toggle"
   background: transparent !important;
 }
 
-/* covexbot 2026-11-30 (owner t32u): the Kaspa mark beside the balance is the real
+/* 2026-11-30: the Kaspa mark beside the balance is the real
    Kaspa logo, the dark K on the Kaspa teal disc. The K asset alone is black and
    vanished on the dark card. */
-/* owner t38u: the official Kaspa icon from kaspa.org/assets (kaspa-icon-green.svg, the teal coin
+/* the official Kaspa icon from kaspa.org/assets (kaspa-icon-green.svg, the teal coin
    with the white K), as is. No padding, no background, no ring drawn around it. */
 .wallet-menu .wallet-menu-kas {
   width: 30px;
@@ -8400,7 +8400,7 @@ html.dark button[data-dag-pause-variant="header"][data-testid="dag-pause-toggle"
   border-radius: 0;
 }
 
-/* gb3 2B: a control that is at least 40px tall and 44px wide in real pixels, whatever the root text size is. */
+/* 2B: a control that is at least 40px tall and 44px wide in real pixels, whatever the root text size is. */
 .cx-tap40 { min-height: max(40px, calc(40px / var(--cx-ui-scale, 1))); min-width: max(44px, calc(44px / var(--cx-ui-scale, 1))); }
 /* Short wide screens (960x540) shrink the root text size; the header and the step numbers stay readable. */
 @media (min-width: 640px) and (max-height: 620px) {
@@ -8408,7 +8408,7 @@ html.dark button[data-dag-pause-variant="header"][data-testid="dag-pause-toggle"
   html .build-progress-num { font-size: max(12.2px, calc(12.2px / var(--cx-ui-scale, 1))); }
 }
 
-/* gb3 phase 3: small labels on a claimed site and the terms bar reach 12px in real pixels everywhere. */
+/* phase 3: small labels on a claimed site and the terms bar reach 12px in real pixels everywhere. */
 html .cs-label, html .cvx-id-text, html .welcome-notice-mark { font-size: max(12px, calc(12px / var(--cx-ui-scale, 1))); }
 html .cvx-id-text { font-size: max(12px, calc(12px / var(--cx-ui-scale, 1))); }
 @media (min-width: 640px) and (max-height: 620px) {
@@ -8417,7 +8417,7 @@ html .cvx-id-text { font-size: max(12px, calc(12px / var(--cx-ui-scale, 1))); }
   html .cvx-id-text, html .cvx-id-copy, html .cs-site dt, html .cl-list li, html .cs-site summary { font-size: max(12.2px, calc(12.2px / var(--cx-ui-scale, 1))); }
 }
 
-/* gb3 phase 3: Build page labels written as 10px or 11px read at 12px in real pixels. */
+/* phase 3: Build page labels written as 10px or 11px read at 12px in real pixels. */
 html .build-page [class*="text-[10px]"], html .build-page [class*="text-[11px]"] { font-size: max(12px, calc(12px / var(--cx-ui-scale, 1))); }
 @media (min-width: 640px) and (max-height: 620px) {
   html .build-page [class*="text-[12px]"], html .build-page [class*="text-[13px]"], html .build-page [class~="text-xs"], html .build-page [class~="text-sm"],
@@ -8426,7 +8426,7 @@ html .build-page [class*="text-[10px]"], html .build-page [class*="text-[11px]"]
 
 html .silver-mode, html .silver-bytes, html .opl-branch, html .build-page .silver-terminal-label { font-size: max(12px, calc(12px / var(--cx-ui-scale, 1))); }
 
-/* gb3fix (owner t168u): no scanline overlay on the Build terminal, one clean glass surface. */
+/* no scanline overlay on the Build terminal, one clean glass surface. */
 html body .build-page.build-page.build-page #build-editor#build-editor .silver-shell::after { display: none; }
 
 /* Build to Deploy (t237) */
@@ -8438,6 +8438,6 @@ html body .build-page.build-page.build-page #build-editor#build-editor .silver-s
 
 /* Keep scrolled-to and focused controls clear of the fixed site header (t65u). */
 html { scroll-padding-top: calc(4rem + 20px); }
-/* grokbot3 CS-30 R2: how to use another account, under the account card. */
+/* how to use another account, under the account card. */
 .wallet-menu-switch-note { margin: 12px 0 6px; font-size: 12px; line-height: 1.45; color: #9fb0aa; }
 html.light .wallet-menu-switch-note { color: #475569; }

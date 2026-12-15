@@ -170,7 +170,7 @@ function Snippet({ item }) {
   const [failed, setFailed] = useState(false);
   // Through lib/copy for the same reason OutRow is: `navigator.clipboard?.writeText(x).then()`
   // short-circuits the WHOLE chain where clipboard is undefined, so the click was a silent
-  // no-op, and a rejected write had no .catch and was an unhandled rejection. Either way the
+  // no-op, and a rejected write had no.catch and was an unhandled rejection. Either way the
   // button looked like it had worked. copyToClipboard never throws and returns a boolean.
   const copy = async () => {
     const ok = await copyToClipboard(item.code);

@@ -31,7 +31,7 @@
 //   frontend/src/**                 every other surface that renders from the status body,
 //                                   and the tests that pin each state
 //
-// Refusal discipline (AGENTS.md rule 7):
+// Refusal discipline (the check rule):
 //   exit 2  a scan source is missing, a scan came back empty, or a shape this generator
 //           cannot parse reached one of its tables - CANNOT VERIFY, never a smaller table;
 //   exit 1  a cross-check between scans failed - RED, not smaller.
@@ -846,14 +846,14 @@ for (const r of rustFiles) {
     // Reads get the same discipline as writes. The set of reads is what the anchored
     // state-table pair is verified against, so a read this scanner cannot classify must
     // refuse rather than disappear: a cross-check fed a silently shortened input is the
-    // shape of a gate that cannot fail (AGENTS.md rule 6a).
+    // shape of a gate that cannot fail (the check rule).
     const readTouched = sorted(new Set([...sql.matchAll(/\b(?:FROM|JOIN)\s+(?:app\.)?(\w+)/gi)].map((m) => m[1]).filter((t) => ANCHOR_TABLES.includes(t))));
     const isSelect = /^SELECT\b/i.test(sql);
     if (readTouched.length && !isSelect) die(2, `CANNOT VERIFY: a statement reading ${readTouched.join(', ')} in ${r}:${f.line(s.start)} does not begin with a form this generator classifies: ${sql}`);
     if (isSelect) {
       // EVERY table a read names, not only the anchored ones. Filtering here would make the
       // anchor check below self-fulfilling: it would be comparing the anchor with a set the
-      // anchor itself selected (AGENTS.md rule 6a, a gate whose input its own caller filters).
+      // anchor itself selected (the check rule, a gate whose input its own caller filters).
       const from = sorted(new Set([...sql.matchAll(/\b(?:FROM|JOIN)\s+(?:app\.)?(\w+)/gi)].map((m) => m[1])));
       for (const t of from) reads.push({ table: t, sql, file: r, line: f.line(s.start), fn: fn ? fn.name : null });
     }

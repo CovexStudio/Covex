@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { covexPayLabel, payBeneficiary, payWithCovexWallet, WINDOW_BLOCKED } from '../tierPayFlow.js';
 
-// Owner t192u: one tap Covex Wallet payment. The order of the steps matters for money and for the
+// one tap Covex Wallet payment. The order of the steps matters for money and for the
 // browser, so each branch is driven with recorded callbacks.
 const ME = 'kaspa:qyp4ayk5gk6xay2eh7k9kxkzf6c8rflc3wwlkqcg5y6q8nl3s8nhqgszfsmssz';
 const FRIEND = 'kaspa:qqkqkzjvr7zwxxmjxjkmxxdwju9kjs6e9u82uh59z07vgaks6gg62v8707g73';

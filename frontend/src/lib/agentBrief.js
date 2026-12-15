@@ -1,6 +1,4 @@
-// agentBrief.js (grokbot3 gb3studio2). The custom covenant lifecycle as data, and the plain text brief an
-// owner can paste into any AI agent. public/llms.txt and public/agent-guide.json say the same thing;
-// a test keeps the three in step.
+// The custom covenant lifecycle as data. The same steps are on the Developers page.
 
 import { SITE_ORIGIN } from './siteOrigin.js';
 
@@ -17,7 +15,7 @@ export const AGENT_STEPS = Object.freeze([
   }),
   Object.freeze({
     id: 'studio', n: 3, method: 'WEB', path: '/sandbox', title: 'Publish through Studio',
-    text: 'A person opens Build in a browser, compiles the same source, builds the event interface in Studio and publishes it with one Covex Wallet signature. Covex has no API that publishes an event, and an agent never signs.',
+    text: 'A person opens Build in a browser, compiles the same source, builds the event interface in Studio, and publishes it with one Covex Wallet signature. Covex has no API that publishes an event.',
   }),
   Object.freeze({
     id: 'read', n: 4, method: 'GET', path: '/covenants/{covenant_id}', title: 'Read an event',
@@ -43,19 +41,13 @@ export const ARGENT_NOTE = 'Argent (a test environment that might not be fully f
 
 export const SITE_DESIGN_NOTE = 'Event interfaces are built in Studio from your own HTML, CSS, script and media, with the toolkit at /site-sdk/v1.js. Studio offers tools only, never ready made designs. Every toolkit call and limit is listed in the Studio toolkit panel.';
 
-export const AGENT_LINKS = Object.freeze({
-  llms: '/llms.txt',
-  guide: '/agent-guide.json',
-});
-
-/** Plain text, no markup, short enough to paste into a chat. */
+/** Plain text of the build path. */
 export function agentBrief() {
   const lines = [
-    'Covex Studio brief for an AI agent',
+    'Covex Studio build path',
     '',
-    'Goal: help a person write, compile and test a SilverScript covenant and its event interface, then publish it themselves through Covex Studio with Covex Wallet.',
+    'Write, compile, and test a SilverScript covenant and its event interface, then publish it through Covex Studio with Covex Wallet.',
     `API base: ${AGENT_API_BASE}`,
-    'Full spec: https://covex.studio/agent-guide.json (JSON) and https://covex.studio/llms.txt (text)',
     '',
     'Steps',
     ...AGENT_STEPS.map((s) => `${s.n}. ${s.method} ${s.path}. ${s.text}`),

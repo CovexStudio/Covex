@@ -8,7 +8,7 @@ describe('DAA countdowns', () => {
     expect(DAA_PER_MINUTE).toBe(600);
     expect(minutesToDaa(10)).toBe(6000);
     expect(minutesToDaa(30)).toBe(18000);
-    // covexbot 2026-11-30: format at the nominal 10 per second (display uses the measured rate).
+    // 2026-11-30: format at the nominal 10 per second (display uses the measured rate).
     expect(daaToClockText(6000, 10)).toBe('10:00');
     expect(daaToClockText(18000, 10)).toBe('30:00');
     expect(daaToClockText(36005, 10)).toBe('1:00:00');

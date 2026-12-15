@@ -8,11 +8,11 @@ import { EATER_BASE_PX, eaterSizeAfterEats } from '../lib/eaterSize.js';
  * Desktop Kaspa lockup over the live BlockDAG, and only on the main page.
  * Mouth faces right and chomps. It shows as soon as the main page opens and holds a small spot just above and right of center. Fiat marks fly
  * into the mouth and are eaten. Each coin makes the lockup a little larger.
- * Only fiat is eaten (owner t38u); the DAG blocks are left alone. It sits under the page. It and the marks
+ * Only fiat is eaten ; the DAG blocks are left alone. It sits under the page. It and the marks
  * leave as soon as the visitor scrolls. Phones never get it, including landscape.
  */
 
-// owner t38u: only fiat is eaten, drawn as crisp vector coins (no DAG blocks).
+// only fiat is eaten, drawn as crisp vector coins (no DAG blocks).
 const FIAT = [
   { glyph: '$', tone: 'dollar', body: '#e10600', deep: '#7d0a0d', hi: '#ff5a4e' },
   { glyph: '€', tone: 'euro', body: '#d30f12', deep: '#6e0d11', hi: '#ff5b55' },
@@ -38,7 +38,7 @@ const EDGE = 20;
 const SPEED_PX = 12;
 const LEASH = 28;
 
-// covexbot 2026-11-23 (owner t15u): the eater never touches the hero text. The
+// 2026-11-23: the eater never touches the hero text. The
 // headline and lede push its left bound, the community hook caps its bottom.
 const TEXT_GAP = 28;
 let textCache = { at: 0, right: 0, ctaTop: Infinity, ctaLeft: Infinity };
@@ -113,13 +113,13 @@ function fiatPose(coin, now, mouth) {
   return { x, y, scale, opacity, done: t >= 1 };
 }
 
-// Crisp vector fiat coin: plain rim, one inner ring and a large glyph (owner t61u: no bubbles).
+// Crisp vector fiat coin: plain rim, one inner ring and a large glyph.
 function FiatCoin({ coin }) {
   const gid = `kaspa-fiat-g-${coin.tone}`;
   return (
     <svg className="kaspa-fiat-face" viewBox="0 0 200 200" aria-hidden="true">
       <defs>
-        {/* owner t61u: clean coins, no light spot, dotted rim or gloss bubble */}
+        {/* clean coins, no light spot, dotted rim or gloss bubble */}
         <radialGradient id={gid} cx="50%" cy="50%" r="50%">
           <stop offset="0.6" stopColor={coin.body} />
           <stop offset="1" stopColor={coin.deep} />
@@ -147,7 +147,7 @@ function FiatCoin({ coin }) {
   );
 }
 
-// owner t38u: the Kaspa lockup as vector shapes, sharp at any pixel ratio. The disc
+// the Kaspa lockup as vector shapes, sharp at any pixel ratio. The disc
 // colour and the K outline are traced from the earlier 259 px kaspa-disc.png and
 // 101 x 144 kaspa-k.png, so the look does not change, only the sharpness.
 const K_POINTS = '89.9,0 64,5.2 70.5,55 16.5,14 0,32 47,71.4 0,109 15.4,130.9 70.6,88.9 64,139.5 90.9,142.5 100.9,68';

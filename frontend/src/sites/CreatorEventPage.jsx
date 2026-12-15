@@ -1,6 +1,6 @@
 import { resultStepText } from '../lib/resolutionStep.js';
-import CoinNote from '../components/CoinNote.jsx'; // owner t273u
-// CreatorEventPage.jsx (owner t227u to t231u). The page of an event deployed from Studio, at
+import CoinNote from '../components/CoinNote.jsx';
+// CreatorEventPage.jsx. The page of an event deployed from Studio, at
 // /studio/c/<event id> (and /studio/c/<event id>/<covenant id>), the same URL pattern as every other
 // event. Covex assigns the id; the creator chooses no path. Covex keeps its header and this bar
 // visible, and the creator's UI and site runs below in a sealed frame: the files are served with a
@@ -314,7 +314,7 @@ export default function CreatorEventPage() {
   const [coverRow, setCoverRow] = useState(null);
   const [copied, setCopied] = useState(false);
   const [count, setCount] = useState(null);
-  // CC-51 integrated shell: a site that asks for it gets one Covex row in its own colours and type.
+  // integrated shell: a site that asks for it gets one Covex row in its own colours and type.
   const [layout, setLayout] = useState('plain');
   const [theme, setTheme] = useState(null);
   // Until the site says which layout it wants, Covex draws neither the plain strip nor the cover,
@@ -466,7 +466,7 @@ export default function CreatorEventPage() {
         const coins = plan.genesis || totalOut >= totalIn ? await fetchWalletCoins(address, xonly) : [];
         const funding = chooseFunding(plan, coins);
         const summary = summarize(plan, funding, xonly);
-        // Owner t296u: a result step (post, challenge, backup decision, refund) says what it does.
+        // a result step (post, challenge, backup decision, refund) says what it does.
         let resultStep = '';
         try { resultStep = resultStepText(plan, project); } catch { resultStep = ''; }
         summary.resultStep = resultStep;
@@ -501,7 +501,7 @@ export default function CreatorEventPage() {
         return { ok: r.ok, status: r.status, reply: out, txid };
       },
       'tx.hint': async (h) => postHint({ ...h, project_id: pid }),
-      // On-chain chat (chat stream, owner t303u): the chat key stays on this page; the site gets text.
+      // On-chain chat (chat stream): the chat key stays on this page; the site gets text.
       ...chatHandlers({
         projectId: pid,
         store: chatStore,
@@ -586,7 +586,7 @@ export default function CreatorEventPage() {
       },
       ...siteStorageHandlers({ projectId: pid, scope: 'live' }),
       'live.state': async () => ({ state: liveState.current }),
-      // Owner t307u: live data. Values from APIs are information only; the covenant settles itself.
+      // live data. Values from APIs are information only; the covenant settles itself.
       ...Object.fromEntries(Object.entries(dataHandlers({
         get: (n) => hubRef.current.get(n), watch: (n) => hubRef.current.watch(n), unwatch: (n) => hubRef.current.unwatch(n), list: () => hubRef.current.list(),
       })).map(([k, fn]) => [k, async (p) => { if (!hubRef.current) throw new Error('Live data is starting. Try again in a moment.'); return fn(p); }])),
@@ -705,7 +705,7 @@ export default function CreatorEventPage() {
   const frameQ = frameQRef.current.q;
   const src = live ? `${apiUrl(`/site-bundle/${project.id}/${live.version}/${page || live.entry}`)}${frameQ}${covenantId ? `#covenant=${covenantId}` : ''}` : '';
   const uiState = project.ui?.review;
-  // CC-COVER: the creator's card image, only once the review passed. Without one nothing is drawn.
+  // the creator's card image, only once the review passed. Without one nothing is drawn.
   const cover = coverUrl(project);
   const integrated = live && !left && layout === 'integrated';
   const vars = integrated ? themeVars(theme) : null;
@@ -713,7 +713,7 @@ export default function CreatorEventPage() {
   return (
     <main className="ps-page" data-event-id={project.id} data-layout={integrated ? 'integrated' : 'plain'} style={style}>
       {/* Covex writes Details from the stored deploy and the chain, outside the creator's frame, and
-          always draws its control at the top right of the back row (owner t242u, t40u). */}
+          always draws its control at the top right of the back row . */}
       <SiteBackBar details={<EventDetails project={project} embedded runSteps={<OpenSteps project={project} />} deviceKeys={<><DeviceKeys projectId={project.id} /><ChatKeys projectId={project.id} /></>} />} label={integrated ? <span className="ps-int-by"><span className="ps-int-name">{project.record.name}</span> <span className="ps-int-who">by its creator</span></span> : null} />
       {integrated || (live && !left && !layoutKnown) ? null : <div className="ps-trust" role="note">
         <div className="ps-trust-main">
@@ -777,7 +777,7 @@ function EventCover({ url, svg, row }) {
   const reduced = prefersReducedMotion();
   const src = useMemo(() => (svg ? (text ? renderCoverSvg(text, JSON.parse(key), { reduced }) : '') : url), [svg, text, key, url, reduced]);
   if (!src) return <figure className="ps-cover ps-cover-wait" aria-hidden="true" />;
-  // Owner t263u: a vector cover is drawn inline at the device's full resolution, not as a bitmap.
+  // a vector cover is drawn inline at the device's full resolution, not as a bitmap.
   if (svg) {
     const vb = svgViewBox(src) || { width: 16, height: 10 };
     return <figure className="ps-cover"><VectorCover svg={src} still={reduced} className="ps-cover-vec" style={{ aspectRatio: `${vb.width} / ${vb.height}` }} /></figure>;

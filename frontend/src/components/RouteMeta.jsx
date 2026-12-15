@@ -53,7 +53,7 @@ export default function RouteMeta() {
   //     retries across the lazy route's mount; scrolling to top underneath it would
   //     race that retry and sometimes win.
   //   - Nothing else. `key` is in the dependency list on purpose so a SAME-ROUTE
-  //     navigation still resets: the footer recovery card renders ON /recover too,
+  // navigation still resets: the footer recovery card renders ON /recover too,
   //     where the click changes no pathname and used to move nothing at all.
   useEffect(() => {
     if (shouldResetScroll({ navigationType, hash })) return scrollToTopSettled();

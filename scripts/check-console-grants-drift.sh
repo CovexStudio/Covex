@@ -5,24 +5,24 @@
 # promises:
 #
 #   0. THE FILE IS ABOUT THE CONSOLE ROLE. The role is read from the committed file's own
-#      '-- role:' header and every other check is parameterised by it, so the header is compared
+# '-- role:' header and every other check is parameterised by it, so the header is compared
 #      with the one role this file may grant (covex_console) before anything else runs. A header
 #      naming another role would otherwise make a file that grants THAT role read as clean.
 #   1. NO DRIFT. Regenerating from the committed budget, with the role named in the committed
 #      file's own header, must reproduce the committed SQL byte for byte. A hand edit, a stale
 #      file after the budget moved, or a generator change without a regeneration all land here
 #      as exit 1.
-#   2. NO WIDENING SHAPE, whatever the generator did. The committed SQL is scanned on its own:
+# 2. NO WIDENING SHAPE, whatever the generator did. The committed SQL is scanned on its own:
 #      the only GRANT lines allowed are `GRANT USAGE ON SCHEMA app TO <role>;` and
 #      `GRANT SELECT (<columns>) ON app.<table> TO <role>;`. Any other GRANT (ON ALL TABLES, a
 #      write privilege, ALL, a membership grant in either direction), any ALTER DEFAULT
 #      PRIVILEGES, any ALTER ROLE, and a CREATE ROLE that is not NOLOGIN or that carries
 #      SUPERUSER, CREATEDB, CREATEROLE, REPLICATION or BYPASSRLS is red. This scan runs BEFORE
 #      the drift compare so a planted widening is named as what it is, not as drift.
-#   3. THE SQL MATCHES THE BUDGET, statement by statement: every table in select_grants has
+# 3. THE SQL MATCHES THE BUDGET, statement by statement: every table in select_grants has
 #      exactly one GRANT SELECT line with exactly the budget's column list in order; every
 #      no_grant table appears in no GRANT line; no refused column appears in any GRANT line.
-#   4. NO HAND-WRITTEN ROWS in the generator: it imports nothing but node builtins and carries
+# 4. NO HAND-WRITTEN ROWS in the generator: it imports nothing but node builtins and carries
 #      none of the budget's table or column names as a quoted literal or an object key (same
 #      canary scan as scripts/check-exposure-budget-drift.sh, canaries extracted from the
 #      committed budget so this script names none of them).
@@ -35,7 +35,7 @@
 #   scripts/check-console-grants-drift.sh [--sql FILE] [--budget FILE] [--generator FILE] [--root DIR]
 #
 # The overrides exist for the selftest, which feeds this gate mutated copies and demands red
-# (AGENTS.md rule 6: a gate never seen red proves nothing).
+# (the check rule: a gate never seen red proves nothing).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -67,7 +67,7 @@ for v in "$NTMP" "$NROOT" "$NBUDGET" "$NGEN"; do
   [ -n "$v" ] || { echo "CANNOT VERIFY: a path conversion produced an empty string"; exit 2; }
 done
 
-# The committed file with CRLF normalized away: .gitattributes pins it to LF and the generator
+# The committed file with CRLF normalized away:.gitattributes pins it to LF and the generator
 # writes LF, so a CRLF checkout is the one difference that is not drift.
 tr -d '\r' < "$SQL" > "$TMP/committed.sql"
 

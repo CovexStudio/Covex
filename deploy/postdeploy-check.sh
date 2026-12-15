@@ -39,7 +39,7 @@ curl -sI --max-time 10 "${SITE}/embed/x" | tr -d '\r' | grep -qi 'frame-ancestor
 # Until 2026-08-14 the www vhost was a bare `return 301` to the apex. A client is allowed to
 # reissue a redirected POST as a bodiless GET on a 301, and every client does, so every POST
 # endpoint - the money path included - answered
-#   400 Failed to parse the request body as JSON: EOF while parsing a value at line 1 column 0
+# 400 Failed to parse the request body as JSON: EOF while parsing a value at line 1 column 0
 # for every visitor who arrived on www, while the apex was perfectly healthy. Nothing here
 # noticed, because every check above this line is a GET, and a GET has no body to lose.
 #

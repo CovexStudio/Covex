@@ -1,4 +1,4 @@
-// CC-POLISH-CHESS storage mass fix (grokbot2): KIP-9 storage mass as the node computes it, the
+// storage mass fix: KIP-9 storage mass as the node computes it, the
 // chess minimum it gives, the guess pool rule, and the site refusing too heavy transactions
 // before the wallet signs.
 import { describe, it, expect } from 'vitest';

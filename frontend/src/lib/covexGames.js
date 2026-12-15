@@ -1,4 +1,4 @@
-// covexGames.js - Connect 4, checkers and the dead man's switch on Kaspa (grokbot3, owner t26u,
+// covexGames.js - Connect 4, checkers and the dead man's switch on Kaspa (,
 // t27u, t40u, 2026-11-25).
 //
 // The covenant scripts decide everything: move validity, wins, draws, timeouts, check-ins,

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Selftest for scripts/check-no-emdash.sh. Runs FIRST, immediately before the gate it proves,
-# exactly like the other .selftest.sh files in this directory.
+# exactly like the other.selftest.sh files in this directory.
 #
 # WHY THIS EXISTS. Rule 1's gate had no selftest, and it spent an unknown period grading nothing:
 # with no base argument it read `git diff --cached`, fell back to `git diff`, and on a CLEAN tree

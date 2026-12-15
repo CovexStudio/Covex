@@ -2,7 +2,7 @@
 // embedding the CURRENT Covex logo (covex-logo-512.png) on a premium dark
 // brand background with the kaspa-green (#49EACB) accent and the tagline.
 //
-// Run from repo/frontend:  node scripts/gen-og-cover.cjs
+// Run from repo/frontend: node scripts/gen-og-cover.cjs
 // Requires @resvg/resvg-js (dev-only, install with --no-save if absent).
 const fs = require('fs');
 const path = require('path');

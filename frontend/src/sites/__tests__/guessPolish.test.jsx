@@ -1,4 +1,4 @@
-// CC-POLISH-GUESS (grokbot2): plain words without design asides, version tags or the word stake;
+// plain words without design asides, version tags or the word stake;
 // a readable phase label; full desktop width.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';

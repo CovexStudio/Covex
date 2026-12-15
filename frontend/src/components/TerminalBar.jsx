@@ -1,4 +1,4 @@
-// TerminalBar.jsx (grokbot3 gb3term2). Shared header for the SilverScript and Argent terminals:
+// TerminalBar.jsx. Shared header for the SilverScript and Argent terminals:
 // language or lane on the first row, a byte count and an example picker, then Clear and Compile.
 export default function TerminalBar({ lead, bytes, bytesHint = null, bytesTestid, starter = null, children }) {
   return (

@@ -23,7 +23,7 @@
 # hours. It is downloading and validating headers; the virtual chain it would report as "the tip"
 # is not moving yet. The backend's own /status reports exactly this, honestly:
 #
-#   "stalled": true, "stall_reason": "node_tip_frozen", "tip_unchanged_secs": 9525
+# "stalled": true, "stall_reason": "node_tip_frozen", "tip_unchanged_secs": 9525
 #
 # and that is TRUE and NOT AN OUTAGE. It was the live state of this box on 2026-08-08 after an
 # unclean stop, with kaspad logging `IBD: Processed 498541 block headers (61%)` every couple of

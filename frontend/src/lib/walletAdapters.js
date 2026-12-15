@@ -2,7 +2,7 @@
 //
 // Covex has exactly ONE covenant-signing contract, and it is KasWare's:
 //
-//     provider.signPskt({ txJsonString, options: { signInputs: [{ index, sighashType }] } })
+// provider.signPskt({ txJsonString, options: { signInputs: [{ index, sighashType }] } })
 //
 // lib/redeemer/walletSigner.js calls that and then RE-VERIFIES the returned
 // signature against a locally rebuilt transaction, so a wallet that signs the
@@ -107,7 +107,7 @@ export function toKaspaComSignInputs(signInputs) {
 // Its signPskt params are the SAME SHAPE as KasWare's, including the same
 // consensus sighash numbering, just wrapped in the envelope:
 //
-//     { sender, txJsonString, options: { signInputs: [{ index, sighashType }] } }
+// { sender, txJsonString, options: { signInputs: [{ index, sighashType }] } }
 //
 // So the adapter is a genuine translation and not a reimplementation: it unwraps
 // the envelope and changes nothing about the signing request. That is precisely
@@ -198,7 +198,7 @@ export function adaptKaspire(raw) {
 // The contract itself is the good news: Kaspire's `kaspa_signPskt` takes the
 // SAME request object walletSigner already builds for KasWare
 //
-//     { txJsonString, options: { signInputs: [{ index, sighashType }] } }
+// { txJsonString, options: { signInputs: [{ index, sighashType }] } }
 //
 // so this is a TRANSPORT swap, not a dialect translation. walletSigner needs no
 // change and keeps its fail-closed re-verification of whatever comes back.
@@ -327,7 +327,7 @@ export function kaspaAddressFromCaip10(account) {
  *
  * @param {object} session
  * @param {(args: {method: string, params: object}) => Promise<any>} session.request
- *        the transport. Deliberately injected rather than imported: this module
+ * the transport. Deliberately injected rather than imported: this module
  *        stays pure (no client library, no DOM), which is what lets the fake in
  *        walletAdapters.test.js prove the request shape without a relay.
  * @param {string} session.account  the CAIP-10 account the user approved.
@@ -361,7 +361,7 @@ export function adaptKaspireWalletConnect(session) {
     //
     // `async` so an untranslatable sighash REJECTS rather than throwing
     // synchronously. Callers hold this like any other promise-returning provider
-    // method, and a sync throw out of one of those escapes a bare .catch().
+    // method, and a sync throw out of one of those escapes a bare.catch().
     signPskt: async ({ txJsonString, options }) => call('kaspa_signPskt', {
       txJsonString,
       options: {

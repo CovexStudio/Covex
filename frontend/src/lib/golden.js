@@ -40,8 +40,8 @@ export const GOLDEN_MEASURE_REM = 62;
 
 /**
  * The two-track golden split as a CSS `grid-template-columns` value.
- *   'golden'  -> wider track first  (phi : 1)
- *   'reverse' -> wider track second (1 : phi)
+ * 'golden' -> wider track first (phi : 1)
+ * 'reverse' -> wider track second (1 : phi)
  *   'even'    -> equal halves
  * The fr values are literal so the browser parses them as flex factors (CSS
  * cannot append a unit to a var()).

@@ -128,7 +128,7 @@ describe('the CORRECT non-custodial signing pattern (raw schnorr over the backen
     // A raw BIP340 signature over that digest verifies as the node would verify it.
     const sig = schnorr.sign(digest, PRIV);
     expect(schnorr.verify(sig, digest, PK)).toBe(true);
-    // ...and does NOT verify against the empty-payload sighash the wasm signer would emit.
+    //...and does NOT verify against the empty-payload sighash the wasm signer would emit.
     const emptyDigest = calcSpendSighashHex({
       transactionId: s.input_txid, index: s.input_index, amountSompi: s.utxo_amount,
       redeemHex: s.redeem_hex, outputScriptHex: s.output_script_hex, outputScriptVersion: s.output_script_version,

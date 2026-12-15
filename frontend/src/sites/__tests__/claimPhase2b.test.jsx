@@ -1,4 +1,4 @@
-// grokbot3 CC-29: typed inputs on a claimed site, auto derived outputs, themes.
+// typed inputs on a claimed site, auto derived outputs, themes.
 import { describe, expect, it, vi } from 'vitest';
 import { createElement, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';

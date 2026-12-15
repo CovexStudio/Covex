@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Selftest for check-cold-tool-wasm-glue.mjs (AGENTS.md rule 6: a gate is not
+# Selftest for check-cold-tool-wasm-glue.mjs (the check rule: a gate is not
 # trusted until you have watched it fail).
 #
 # Every mutation below is a defect that ACTUALLY SHIPPED in the cold-recovery tool

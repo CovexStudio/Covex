@@ -1,4 +1,4 @@
-// The one Details control of every event page (owner t40u). Covex draws it, always in the same
+// The one Details control of every event page. Covex draws it, always in the same
 // place: the top right of the back control's row, outside anything a creator wrote.
 // It opens a sheet (the whole screen on a phone, a side panel on a wider screen) that holds the
 // page's own Details content. ?details in the address opens it, so the view can be linked.

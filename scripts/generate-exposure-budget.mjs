@@ -40,7 +40,7 @@
 // DROP COLUMN stays refused because the table survives and the budget would then describe a
 // table with a column missing, which is the smaller-than-the-schema shape.
 //
-// Refusal discipline (AGENTS.md rule 7; same shape as generate-covenant-atlas.mjs):
+// Refusal discipline (the check rule; same shape as generate-covenant-atlas.mjs):
 //   exit 2  a scan source is missing or a scan came back empty - CANNOT VERIFY, never a
 //           budget built from less;
 //   exit 1  the schema and the policy disagree, or the DDL is outside the modelled shapes -
@@ -149,7 +149,7 @@ function splitTopLevel(body) {
   return pieces.map((p) => ({ text: p.text.trim(), offset: p.offset + (p.text.length - p.text.trimStart().length) })).filter((p) => p.text.length > 0);
 }
 
-/** Remove `CHECK ( ... )` clauses (balanced parentheses) so their words cannot be read as flags. */
+/** Remove `CHECK (... )` clauses (balanced parentheses) so their words cannot be read as flags. */
 function stripChecks(s) {
   let out = s;
   let m;
@@ -220,7 +220,7 @@ const tables = new Map(); // name -> { name, columns: [], created_in, rows_note 
 const checkConstraints = new Set();
 
 // The one DO-block shape allowed to carry DDL: migration 0010's existence guard around a single
-// ADD COLUMN. Anything else inside $$ ... $$ that creates or alters a table is refused, because
+// ADD COLUMN. Anything else inside $$... $$ that creates or alters a table is refused, because
 // the parser cannot evaluate control flow and must not guess what ran.
 const GUARD_SHAPE = /^BEGIN IF EXISTS \( SELECT 1 FROM information_schema\.tables WHERE table_schema = current_schema\(\) AND table_name = '([A-Za-z_][A-Za-z0-9_]*)' \) THEN ALTER TABLE (?:app\.)?([A-Za-z_][A-Za-z0-9_]*) ADD COLUMN IF NOT EXISTS [A-Za-z_][A-Za-z0-9_]* [^;]+; END IF; END\s*;?$/i;
 
@@ -256,7 +256,7 @@ for (const file of migFiles) {
   if (selectInto) die(1, `EXPOSURE BUDGET RED: ${rel}:${lineAt(sql, selectInto.index)} uses INTO outside an INSERT (${ws(selectInto[0])}), which can create a table the budget never classified`);
 
   // 1b. DO blocks: only the guard shape may carry DDL; note its range so the ALTER inside is
-  //     marked guarded. Anything else with CREATE or ALTER TABLE inside $$ ... $$ is refused.
+  // marked guarded. Anything else with CREATE or ALTER TABLE inside $$... $$ is refused.
   const guarded = [];
   const doRe = /\$\$([\s\S]*?)\$\$/g;
   while ((m = doRe.exec(sql)) !== null) {
@@ -311,7 +311,7 @@ for (const file of migFiles) {
     tables.set(name, { name, columns, created_in: { file: rel, line: lineAt(sql, m.index) }, rows_note: rowsNote(original, m.index) });
   }
 
-  // 1d. ALTER TABLE ... ADD COLUMN, exactly one column per statement.
+  // 1d. ALTER TABLE... ADD COLUMN, exactly one column per statement.
   let alterCount = 0;
   const alterRe = /\bALTER\s+TABLE\s+(?:app\.)?([A-Za-z_][A-Za-z0-9_]*)\s+ADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?([A-Za-z_][A-Za-z0-9_]*)\s+/g;
   while ((m = alterRe.exec(sql)) !== null) {
@@ -386,7 +386,7 @@ for (const file of migFiles) {
   if (allAlters !== alterCount + constraintCount + dropConstraintCount + setDefaultCount) die(1, `EXPOSURE BUDGET RED: ${rel} has ${allAlters} ALTER TABLE statements but only ${alterCount + constraintCount + dropConstraintCount + setDefaultCount} in the modelled ADD COLUMN, ALTER COLUMN SET DEFAULT, DROP CONSTRAINT, or named CHECK constraint shapes`);
 
   // 1g. Apply this file's DROP TABLE statements. The table leaves the model with every column
-  //     it carried: the console can hold no grant on a table Postgres no longer has. Dropping a
+  // it carried: the console can hold no grant on a table Postgres no longer has. Dropping a
   //     table no migration created is refused rather than ignored, because IF EXISTS makes that
   //     silent in Postgres and a silently-wrong migration name is exactly how a live table
   //     survives a retirement nobody notices.

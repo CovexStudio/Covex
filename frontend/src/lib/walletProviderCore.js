@@ -140,10 +140,10 @@ export async function connectProviderForUser(provider, walletName) {
 }
 
 // Account-switch events. VERIFIED event names:
-//   - KasWare documents 'accountsChanged' with .on/.removeListener and an Array<string> payload
-//     (docs.kasware.xyz .../kaspa/kaspa-events).
+// - KasWare documents 'accountsChanged' with.on/.removeListener and an Array<string> payload
+// (docs.kasware.xyz.../kaspa/kaspa-events).
 //   - Kastle emits 'accountsChanged' (explicitly "KasWare-compatible") AND the KIP-style
-//     'kas:account_changed' with a `string | null` payload (docs.kastle.cc integration guide;
+// 'kas:account_changed' with a `string | null` payload (docs.kastle.cc integration guide;
 //     forbole/kastle api/browser.ts KastleEventMap).
 // 'accountChanged' (singular, no prefix) is kept as a defensive spelling for undocumented
 // providers. A wallet that emits none simply never fires the handler.
@@ -215,7 +215,7 @@ export async function disconnectProvider(provider, origin) {
 }
 
 /** Decide which already-authorized payment transport may run. A selected wallet owns the
- *  attempt: if its provider disappeared, no connector or newly detected wallet may substitute. */
+ * attempt: if its provider disappeared, no connector or newly detected wallet may substitute. */
 export function paymentTransportFor({ activeWalletId, provider, connectorConnected }) {
   if (activeWalletId) return provider ? 'provider' : 'missing-provider';
   if (provider) return 'provider';
@@ -224,7 +224,7 @@ export function paymentTransportFor({ activeWalletId, provider, connectorConnect
 }
 
 // Normalize the many wallet/app network spellings ('kaspa_mainnet', 'mainnet-1',
-// 'kaspa_testnet_10', 'testnet-12', 'kaspatest', ...) to one comparable id. Returns null for
+// 'kaspa_testnet_10', 'testnet-12', 'kaspatest',...) to one comparable id. Returns null for
 // anything unreadable so callers never guess.
 export function normalizeNetworkId(net) {
   if (net == null) return null;
@@ -328,7 +328,7 @@ export function hasKaspaMarker(obj) {
 // re-run on demand (injection can be late). Only the VERIFIED roster resolves here (KasWare,
 // Kastle, Kasperia, OKX); wallets without a real injected provider (Kaspium is payments-only,
 // Tangem/KSPR were removed from the roster) have no case and stay not-detected.
-// Kasperia's global is `window.kasperia`, defined via safeDefineGlobal('kasperia', ...) in
+// Kasperia's global is `window.kasperia`, defined via safeDefineGlobal('kasperia',...) in
 // jeanku/kasperia-extension src/content-script/pageProvider/index.ts. It exposes
 // requestAccounts / getAccounts / getNetwork / sendKaspa / signMessage but NO signPskt and NO
 // signTx (its sendCovenantTransaction is an empty stub), so it connects and pays but can never
@@ -379,13 +379,13 @@ export function getHostedWalletConnection() {
  */
 export function prepareHostedWallet(wallet, opts) {
   if (!wallet || !wallet.hosted) return true;
-  saveReturnPath(); // grokbot3 CC-13 (owner t102u): connect always comes back to this event
+  saveReturnPath(); //  connect always comes back to this event
   const c = getHostedWalletConnection();
   return c ? c.openNow(opts) : false;
 }
 
 /** The address the hosted wallet remembers from a previous connect, or null. Used to restore
- *  the connected display after a page reload WITHOUT opening a window: a mount carries no user
+ * the connected display after a page reload WITHOUT opening a window: a mount carries no user
  *  gesture, so a window opened there is blocked and surfaces an error nobody asked for. */
 export function rememberedHostedAddress() {
   if (typeof window === 'undefined') return null;
@@ -465,7 +465,7 @@ export function isMobile() {
 // this so every row reads accurately: a detected wallet says "Connect", a payments-only wallet
 // says so (it can never connect), an installed-app path says "Open in <wallet>", and an
 // uninstalled extension says "Install".
-//   kind: 'connect' (provider present, one click) | 'payments' (kaspa: payment links/QR only,
+// kind: 'connect' (provider present, one click) | 'payments' (kaspa: payment links/QR only,
 //       never a connect) | 'open' (mobile deep-link to the app) | 'install' (store page)
 export function walletPrimaryAction(wallet) {
   if (!wallet) return { kind: 'install', label: 'Install' };
@@ -487,10 +487,10 @@ export function walletPrimaryAction(wallet) {
   return { kind: 'install', label: `Install ${wallet.name.replace(/ Wallet$/, '')}` };
 }
 
-/** covexbot 2026-11-23 v4 (owner t32u): ask a wallet to revoke this site without ever
+/* * 2026-11-23 v4: ask a wallet to revoke this site without ever
  *  holding the UI. Resolves within `ms` no matter what the provider does (answers, throws,
  *  or never replies, as the hosted wallet tab on a phone can). `ok` is true only when a
- *  Covex transport confirmed { revoked: true }, or a third-party provider did not throw. */
+ * Covex transport confirmed { revoked: true }, or a third-party provider did not throw. */
 export function revokeWithin(provider, ms = 4000, { needsAck = false, origin } = {}) {
   if (!provider) return Promise.resolve({ ok: !needsAck, missing: true });
   let timer;

@@ -1,5 +1,5 @@
-// Owner t234: every top nav item lights green on its own pages, on direct load, click, back and
-// forward (all read the same pathname), and on sub routes. There is no Claim item (owner t238u):
+// every top nav item lights green on its own pages, on direct load, click, back and
+// forward (all read the same pathname), and on sub routes. There is no Claim item:
 // /claim redirects to Build's claim section and lights Build while it does.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';

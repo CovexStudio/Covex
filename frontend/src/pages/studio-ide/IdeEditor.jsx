@@ -14,7 +14,7 @@ import { autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap } 
 import { searchKeymap, highlightSelectionMatches, search } from '@codemirror/search';
 import { syntaxProblems, formatState } from './ideLint.js';
 
-// Inline errors (design stream, owner t308u): a wavy underline where the parser could not read the
+// Inline errors (design stream): a wavy underline where the parser could not read the
 // code, a hover note that says what is wrong, and the list sent to the Problems panel.
 function errorMarks(path, report) {
   const mark = Decoration.mark({ class: 'cm-ide-err' });

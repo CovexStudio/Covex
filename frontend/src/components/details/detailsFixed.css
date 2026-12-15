@@ -46,7 +46,7 @@ svg { display: inline-block; vertical-align: middle; }
 .cxd-sheet .cs-btn { border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.06); color: #f3f5f8; }
 
 /* Opcode listing (from index.css). */
-/* Build opcode listing (owner t51u). Monospace, dark, its own scroll. */
+/* Build opcode listing. Monospace, dark, its own scroll. */
 .opl { border: 1px solid rgba(73, 234, 203, 0.25); border-radius: 12px; background: #07080c; min-width: 0; max-width: 100%; }
 .opl-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; padding: 8px 14px; cursor: pointer; list-style: none; }
 .opl-summary::-webkit-details-marker { display: none; }

@@ -20,7 +20,7 @@
 //     every NOW_DAA_REFRESH_MS, well inside that window, so a healthy session
 //     never goes stale; a throttled or offline tab degrades instead of
 //     validating against an old clock.
-//   - fetchNowDaa NEVER throws: transport and parse failures are readings too
+// - fetchNowDaa NEVER throws: transport and parse failures are readings too
 //     ('unavailable'), so the UI cannot mistake an exception for a verdict.
 //
 // Pure logic + injectable transport: tests drive fetchImpl/now directly, no

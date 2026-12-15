@@ -3,13 +3,13 @@
 //
 // The compiler's portable form (silverscript CONSTRUCTOR_ARGS.md, checked on the live compile service
 // 2026-12-10):
-//   int, temporal          { kind: 'int',   value: -42 }
-//   bool                   { kind: 'bool',  value: true }
-//   byte                   { kind: 'byte',  value: 255 }
-//   string                 { kind: 'text',  value: 'hello' }
-//   byte[], byte[N], pubkey, sig, datasig   { kind: 'bytes', value: [1, 2, 3] }
-//   any other array        { kind: 'array', value: [ ...portable values ] }
-//   struct                 { kind: 'object', value: { field: portable value, ... } }
+// int, temporal { kind: 'int', value: -42 }
+// bool { kind: 'bool', value: true }
+// byte { kind: 'byte', value: 255 }
+// string { kind: 'text', value: 'hello' }
+// byte[], byte[N], pubkey, sig, datasig { kind: 'bytes', value: [1, 2, 3] }
+// any other array { kind: 'array', value: [...portable values ] }
+// struct { kind: 'object', value: { field: portable value,... } }
 // Every value also carries `data` with the same content, so the older compiler that reads `data`
 // gets the identical document (the trick silverContract.js already uses for scalars).
 //
@@ -50,11 +50,11 @@ export function sourceContext(source) {
 
 /**
  * The shape of one type. Shapes:
- *   { k: 'int' | 'temporal' | 'bool' | 'byte' | 'string' }
- *   { k: 'bytes', len: N | null, of: 'pubkey' | 'sig' | 'datasig' | 'byte' }
- *   { k: 'array', of: shape, len: N | null, sizeName?: 'N' }
- *   { k: 'struct', name, fields: [{ name, shape }] }
- *   { k: 'unknown', type }
+ * { k: 'int' | 'temporal' | 'bool' | 'byte' | 'string' }
+ * { k: 'bytes', len: N | null, of: 'pubkey' | 'sig' | 'datasig' | 'byte' }
+ * { k: 'array', of: shape, len: N | null, sizeName?: 'N' }
+ * { k: 'struct', name, fields: [{ name, shape }] }
+ * { k: 'unknown', type }
  */
 export function shapeOf(type, ctx = {}, depth = 0) {
   const t = String(type || '').replace(/\s+/g, '');
@@ -155,7 +155,7 @@ const label = (path) => (path ? `${path}: ` : '');
 
 /**
  * Encode one raw value for one shape. Returns { arg } or { error } (a sentence for the person typing,
- * with the item or field it is about in front, such as "keys item 3: ...").
+ * with the item or field it is about in front, such as "keys item 3:...").
  */
 export function encodeValue(shape, raw, { dialect = 'portable', path = '' } = {}) {
   const both = (kind, value) => ({ arg: { kind, value, data: value } });

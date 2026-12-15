@@ -1,4 +1,4 @@
-// grokbot3 CS-30: the covenant kit against real silverc output (fixtures compiled on 2026-12-08) and
+// the covenant kit against real silverc output (fixtures compiled on 2026-12-08) and
 // witnesses the toccata engine accepted on the same day.
 import { describe, it, expect } from 'vitest';
 import FX from './covenantKit.fixtures.json';

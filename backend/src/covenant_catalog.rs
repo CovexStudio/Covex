@@ -16,7 +16,7 @@
 //!   OracleAttested - the OUTCOME is asserted by an external resolver's (real BIP340)
 //!                    signature, but funds are NOT yet script-gated to it; they move
 //!                    by an ordinary transaction. Trust the disclosed resolver, never Covex.
-//!   Decorative     - no enforcement: a metadata/marker covenant (the legacy self-pay
+//! Decorative - no enforcement: a metadata/marker covenant (the legacy self-pay
 //!                    + aa20 payload). The chain enforces nothing about the outcome.
 
 use axum::{extract::Query, routing::get, Json, Router};
@@ -71,7 +71,7 @@ impl EnforcementReality {
 ///   1. prediction-market / parimutuel_bid / conditional_pool / binary_oracle_select /
 ///      oracle_enforced / oracle_escrow (and their _refundable variants via contains()) deploy as the exact
 ///      35-byte aa20<hash>87 P2SH, so
-///      reality_for_script() alone would flatten them to "on-chain". They are Hybrid: custody is
+/// reality_for_script() alone would flatten them to "on-chain". They are Hybrid: custody is
 ///      on-chain but WHICH branch releases is set by the disclosed oracle's reveal/co-signature.
 ///   2. else, fall back to the raw on-chain script classification.
 pub fn enforcement_reality_label(covenant_type: &str, script_hex: &str) -> &'static str {

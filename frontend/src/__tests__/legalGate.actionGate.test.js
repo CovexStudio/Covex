@@ -12,7 +12,7 @@ import { installBrowserEnvStub } from './helpers/browserEnvStub.js';
 // content rendered. The rework makes browsing free and forces the one-time
 // acknowledgment exactly at the transactional entry points instead. These
 // tests pin the three load-bearing properties:
-//   1. the gate module is FAIL-CLOSED: no mounted host, or a dismissal, means
+// 1. the gate module is FAIL-CLOSED: no mounted host, or a dismissal, means
 //      the caller's action is refused - never silently allowed;
 //   2. acceptance is remembered (storage + in-session fallback) so the gate
 //      never re-asks;

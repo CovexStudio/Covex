@@ -1,4 +1,4 @@
-// EventDetails.jsx (grokbot3 CC-63, owner t242u). The Details section on the page of every event
+// EventDetails.jsx. The Details section on the page of every event
 // deployed from Studio. It sits on the Covex page outside the creator's frame, so the creator's code
 // cannot change or hide it, and it renders only from the stored deploy (every contract's source, the
 // pinned compiler's output, the deploy log) and from the chain. Nothing here knows any event or kind.

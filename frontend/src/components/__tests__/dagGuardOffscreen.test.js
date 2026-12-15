@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { guardFrameCanvas } from '../DagBackground.jsx';
 
-// grokbot3 CC-14 claim gaps: the OffscreenCanvas context is guarded like the element one.
+// claim gaps: the OffscreenCanvas context is guarded like the element one.
 function fakeWin() {
   class ImageData { constructor(w, h) { this.width = w; this.height = h; } }
   const read = function read(x, y, w, h) { if (!w || !h) throw new Error('IndexSizeError'); return new ImageData(w, h); };

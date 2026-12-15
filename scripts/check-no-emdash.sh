@@ -7,8 +7,8 @@
 # files are touched they get cleaned, and the count trends to zero.
 #
 # Usage:
-#   scripts/check-no-emdash.sh                 # local: inspect staged changes (pre-commit)
-#   scripts/check-no-emdash.sh <base-ref>      # CI: inspect <base-ref>...HEAD
+# scripts/check-no-emdash.sh # local: inspect staged changes (pre-commit)
+# scripts/check-no-emdash.sh <base-ref> # CI: inspect <base-ref>...HEAD
 #
 # Exit 1 (and print the offending added lines) if any new em/en dash is found.
 set -uo pipefail

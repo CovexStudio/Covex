@@ -10,13 +10,13 @@
 //!   * One bounded GET per [`REFRESH`] to the public Kaspa REST index's market-data document,
 //!     reading `current_price.eur`. 20 s timeout, at most [`MAX_ATTEMPTS`] attempts with a
 //!     2/4/8 s backoff, no credential and no identity (the backend sets no User-Agent). Every
-//!     answer is validated: finite, above zero, inside a sanity band. The destination and its
+//! answer is validated: finite, above zero, inside a sanity band. The destination and its
 //!     caps are enumerated in deploy/EGRESS.md.
 //!   * A rate older than [`STALE_AFTER_SECS`] is STALE and quotes nothing. There is no fallback
 //!     rate, no "last known good", no constant. A stale rate takes the paid tiers off sale
 //!     until a fresh one arrives, and `/api/tiers` says so.
 //!   * Whenever a fresh rate arrives, or the pricing file changes its euro prices, a QUOTE is
-//!     issued: every paid tier's KAS figure at that rate, in exact integer arithmetic
+//! issued: every paid tier's KAS figure at that rate, in exact integer arithmetic
 //!     ([`quote_sompi`]), rounded UP to a whole 0.01 KAS. The quote's rows are written to
 //!     `tier_quotes` in ONE transaction and only THEN published for `/api/tiers` to serve. A
 //!     quote that could not be recorded is never shown, because the verifier would never

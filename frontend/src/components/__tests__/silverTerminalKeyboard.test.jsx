@@ -55,7 +55,7 @@ describe('the editor is not a keyboard trap (WCAG 2.1.2)', () => {
 
 describe('Tab moves whole lines instead of destroying the selection', () => {
   it('never replaces the selected range with a bare indent', () => {
-    // The defect: `code.slice(0, s) + '  ' + code.slice(en)` replaced whatever was
+    // The defect: `code.slice(0, s) + ' ' + code.slice(en)` replaced whatever was
     // selected with two spaces, so selecting thirty lines and pressing Tab DELETED them.
     // Verified in a browser: three selected lines now each gain two spaces.
     const selectionPath = HANDLER.slice(HANDLER.indexOf("e.key === 'Tab'"));

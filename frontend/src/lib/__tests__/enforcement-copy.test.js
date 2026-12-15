@@ -17,7 +17,7 @@ const REALITY_KEYS = Array.from(KNOWN_REALITIES);
 const EM_DASH = /—/;
 const ORACLE_COSIGNED_KEYS = ['oracle-attested', 'hybrid'];
 // The two literal phrases where "trustless" is acceptable: they negate the claim or scope it
-// to the on-chain layer (e.g. "Not on-chain trustless: ..."). Any other occurrence of the
+// to the on-chain layer (e.g. "Not on-chain trustless:..."). Any other occurrence of the
 // bare word in oracle-cosigned body copy is an overclaim and must fail this test.
 const TRUSTLESS_CARVEOUTS = ['not trustless', 'Not on-chain trustless'];
 

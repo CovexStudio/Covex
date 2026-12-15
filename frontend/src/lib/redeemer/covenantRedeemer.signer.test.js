@@ -85,7 +85,7 @@ const REDEEM_HTLC = hx(cat(
   [OpElse], [0x01, 0x90], p32(SENDER), [OpCheckSig], [OpEndIf],
 ));
 
-// deadman: <owner> OpCheckSig ... <heir> OpCheckSig -> [owner, heir]
+// deadman: <owner> OpCheckSig... <heir> OpCheckSig -> [owner, heir]
 const REDEEM_DEADMAN = hx(cat(
   [OpIf], p32(OWNER), [OpCheckSig],
   [OpElse], [0x01, 0x90], [OpCheckSequenceVerify], p32(HEIR), [OpCheckSig], [OpEndIf],

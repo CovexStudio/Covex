@@ -307,7 +307,7 @@
 .cs-site[data-theme='connect4'] .sb-c4 { border-radius: 8px 28px 8px 28px; }
 .cs-site[data-theme='checkers'] .sb-grid { border-radius: 6px; }
 
-/* Coordinates sit outside the board (owner t107u), flip with orientation, readable at 390. */
+/* Coordinates sit outside the board, flip with orientation, readable at 390. */
 .sb-rails {
   display: grid;
   grid-template-columns: 1.55rem minmax(0, 1fr);

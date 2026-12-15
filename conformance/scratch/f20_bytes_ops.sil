@@ -1,9 +1,0 @@
-pragma silverscript ^0.1.0;
-contract F20(byte[4] head) {
-    entry cut(byte[] data) {
-        byte[] joined = byte[](head) + data;
-        byte[] first = joined.slice(0, 4);
-        require(first == byte[](head));
-        require(data.length >= 1);
-    }
-}

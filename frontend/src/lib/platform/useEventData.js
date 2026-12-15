@@ -1,4 +1,4 @@
-// useEventData.js (owner t307u): the data sources of an event for its card and cover, refreshed
+// useEventData.js: the data sources of an event for its card and cover, refreshed
 // every 30 seconds while shown. Only asked for when the card or cover uses them.
 import { useEffect, useState } from 'react';
 import { readEventData } from './siteData.js';

@@ -1,4 +1,4 @@
-// Per-route browser tab and share titles (owner t95u).
+// Per-route browser tab and share titles.
 // Every title is "Page · Covex" (or more parts), using a middle dot, never a dash.
 // Event sites pass their own name so a new event gets a title automatically.
 

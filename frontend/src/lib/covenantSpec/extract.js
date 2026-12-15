@@ -1,4 +1,4 @@
-// covenantSpec/extract.js (grokbot3, owner t74u, 2026-11-26).
+// covenantSpec/extract.js (, 2026-11-26).
 // Turns SilverScript source into a structured spec: contract, constructor, state, constants,
 // every entry (spend path) with who may call it, its conditions, time locks and outputs, and
 // the bounds the code enforces. Nothing here is typed by Covex: every word is derived from the
@@ -802,7 +802,7 @@ export function noDash(t) {
   return visitorWords(String(t || '').replace(/\s*[\u2013\u2014]\s*/g, ', '));
 }
 
-/** CC-10 copy rule: visitor text never says template; code ids and contract code instead. */
+/* * copy rule: visitor text never says template; code ids and contract code instead. */
 export function visitorWords(t) {
   return String(t || '')
     .replace(/no live game/gi, 'no live entries')
@@ -824,7 +824,7 @@ export function creatorNote(spec) {
     const text = (spec?.header || []).join(' ')
       .replace(/\s*\([^)]*(grokbot\d*|owner t\d+u|\bt\d+u\b|\d{4}-\d{2}-\d{2})[^)]*\)/gi, '')
       .replace(/\s+/g, ' ').replace(/^\s*Covex\s+(?=[a-z])/i, '').replace(/^\s*([a-z])/, (m, c) => c.toUpperCase());
-    // A board encoding or formula (Square = row * 8 + col. 0 empty, 1 player one man, ...) is
+    // A board encoding or formula (Square = row * 8 + col. 0 empty, 1 player one man,...) is
     // for the code, not the plain note.
     const sentences = text.split(/(?<=[.!?])\s+(?=[A-Z0-9])/).filter((x) => !/[=*]/.test(x) && !/^\d+ [a-z][^,.]*,\s*\d+ [a-z]/i.test(x));
     for (const x of sentences) { if ((lead + x).length > 420 && lead) break; lead += `${x} `; }
@@ -885,7 +885,7 @@ export function summarize(spec, facts = {}) {
 export { SPEC_SCHEMA, stripComments };
 
 
-// covexbot 2026-11-30: a source header may describe an entry that this compiled
+// 2026-11-30: a source header may describe an entry that this compiled
 // version does not have (the KAS Jan 1, 2027 event has no owner entry, yet its header
 // says the owner key may claim). A summary line must never promise a path the
 // script lacks, so those sentences are dropped unless an owner or claim entry exists.

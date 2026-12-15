@@ -2,25 +2,25 @@
 // deploy (multi-party plan I6).
 //
 // THE BACKEND CONTRACT (covenant_builder.rs build_redeem_from_spec "deadman", ~5451):
-//   prepare-deploy redeem spec = { kind: 'deadman', pubkeys_hex: [heir_xonly], lock_daa }
+// prepare-deploy redeem spec = { kind: 'deadman', pubkeys_hex: [heir_xonly], lock_daa }
 //   The OWNER is the deployer's x-only pubkey, derived SERVER-SIDE from deployer_addr -
 //   i.e. the connected USER's key, never a dev wallet and never a field of this spec.
-//   The resulting redeem script is:
+// The resulting redeem script is:
 //     OP_IF <owner> OpCheckSig
 //     OP_ELSE <lock_daa> OpCheckLockTimeVerify <heir> OpCheckSig OP_ENDIF
-//   Owner branch (IF): spendable at ANY time. Heir branch (ELSE): spendable only once
+// Owner branch (IF): spendable at ANY time. Heir branch (ELSE): spendable only once
 //   the chain's DAA score reaches lock_daa, enforced by CLTV - the spend tx must carry
 //   lock_time >= lock_daa with a non-final sequence.
 //
 // HONESTY RULES (load-bearing):
 //   - A mis-decoded heir key = an inheritance branch nobody can sign = the entire
 //     point of the covenant silently burned. The heir input goes through the same
-//     paranoid address decoder as multisig members (kaspaAddress.js: real checksum,
+// paranoid address decoder as multisig members (kaspaAddress.js: real checksum,
 //     version checks, on-curve check).
-//   - heir === owner is refused: the switch would "pass on" funds to the key that
+// - heir === owner is refused: the switch would "pass on" funds to the key that
 //     already owns them, which is not inheritance - it is a timelocked no-op that
 //     reads as one.
-//   - Deploy locks real funds: invalid input is REFUSED with the reason, never
+// - Deploy locks real funds: invalid input is REFUSED with the reason, never
 //     silently fixed up (same discipline as multisigMembers.js).
 
 import { memberInputToXonly } from './kaspaAddress';
@@ -33,7 +33,7 @@ const fail = (error) => ({ ok: false, error });
  *
  * @param {string} heirInput - the heir's Kaspa address (schnorr/PubKey version,
  *        decoded locally) or their 64-hex x-only pubkey
- * @param {string} networkId - app network id ('testnet-10', 'mainnet', ...)
+ * @param {string} networkId - app network id ('testnet-10', 'mainnet',...)
  * @param {{ ownerXonly?: string }} [opts] - the deployer/owner x-only pubkey when
  *        known; the heir must be a DIFFERENT key
  */

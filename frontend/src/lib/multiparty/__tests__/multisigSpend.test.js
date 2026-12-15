@@ -10,7 +10,7 @@
 //   3. One signature is rejected (below quorum), with the missing members named.
 //   4. A wrong-key signature is rejected client-side.
 //   5. A VALID signature over the WRONG sighash is rejected client-side.
-//   6. A corrupted pasted line poisons the whole submission (fail-closed: the
+// 6. A corrupted pasted line poisons the whole submission (fail-closed: the
 //      co-signer must resend; silently dropping it would hide the corruption).
 //   7. The selected m signatures are emitted in SCRIPT (pubkey) order - the order
 //      OpCheckMultiSig pops - and their satisfier framing byte-matches the committed
@@ -186,7 +186,7 @@ describe('collectQuorum: the I2 acceptance semantics (m-of-n, validated client-s
     const wrong = bytesToHex(schnorr.sign(WRONG_SIGHASH, PRIV2));
     // Sanity: that signature IS valid for the wrong message...
     expect(schnorr.verify(wrong, WRONG_SIGHASH, PK2)).toBe(true);
-    // ...but the quorum collector must refuse it for THIS spend's sighash.
+    //...but the quorum collector must refuse it for THIS spend's sighash.
     const got = collectQuorum({
       redeemHex: REDEEM_2OF3,
       sighashHex: SIGHASH,

@@ -9,7 +9,7 @@ import { planFundSeeking, planJoin, planSeatHouse } from '../tttPageSpend.js';
 import { intendedDeployRedeemHex } from '../redeemer/intendedDeployRedeem.js';
 import { isHouseCovenant } from '../houseCovenants.js';
 
-// Owner t15u to t18u: no real deposit may reach the unfinished grid script.
+// no real deposit may reach the unfinished grid script.
 const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 const BANNED = /\b(bet|wager|odds|jackpot|gamble|casino|lottery|pot|gate|winner takes|open a prediction)\b|[\u2013\u2014]/i;
 

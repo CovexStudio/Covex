@@ -1,4 +1,4 @@
-// Owner t60u, t61u, t63u: the creator designs the Explore card; Covex adds only its button.
+// the creator designs the Explore card; Covex adds only its button.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

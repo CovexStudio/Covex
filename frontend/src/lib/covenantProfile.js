@@ -226,12 +226,12 @@ export const DEPLOYABLE_KINDS = Object.freeze(['singlesig', 'timelock', 'relativ
 // them here rather than trusting a label means a covenant is described by what consensus
 // will actually enforce.
 //
-//   singlesig : 20 <32B key> ac
-//   hashlock  : aa 20 <32B hash> 88 20 <32B key> ac
-//   timelock  : <push n> b0 20 <32B key> ac
-//   rcsv      : <push n> b1 20 <32B key> ac
-//   OR ladder : 63 <branch> 67 <branch> 68
-//   binary_oracle_select : 63 <hashlock> 67 63 <hashlock> 67 <rcsv> 68 68
+// singlesig : 20 <32B key> ac
+// hashlock : aa 20 <32B hash> 88 20 <32B key> ac
+// timelock : <push n> b0 20 <32B key> ac
+// rcsv : <push n> b1 20 <32B key> ac
+// OR ladder : 63 <branch> 67 <branch> 68
+// binary_oracle_select : 63 <hashlock> 67 63 <hashlock> 67 <rcsv> 68 68
 //
 function parseHashlockLeaf(h, i) {
   if (byteAt(h, i) !== OP.OpBlake2b) return null;
@@ -682,7 +682,7 @@ function kindFromLabels(cov) {
  *
  * @returns true (commitment matches), false (a script is on record and does NOT open this
  *          covenant, which is a red flag), or null (no lock script to check against, which is
- *          the NORM: script_hex is empty across the whole imported population).
+ * the NORM: script_hex is empty across the whole imported population).
  */
 export function commitmentVerified(cov) {
   const redeem = hex(cov?.redeem_script_hex);
@@ -717,10 +717,10 @@ function lifecycleOf(cov) {
  *
  * @param {object} cov covenant record from GET /api/covenants/:id
  * @returns {{
- *   kind: string, title: string, summary: string, releaseCondition: string,
- *   confidence: 'script'|'record'|'none', evidence: string,
- *   params: object, unknowns: string[], lifecycle: string,
- *   deployable: boolean, enforcement: string,
+ * kind: string, title: string, summary: string, releaseCondition: string,
+ * confidence: 'script'|'record'|'none', evidence: string,
+ * params: object, unknowns: string[], lifecycle: string,
+ * deployable: boolean, enforcement: string,
  * }}
  */
 export function covenantProfile(cov) {

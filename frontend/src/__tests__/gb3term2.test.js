@@ -1,4 +1,4 @@
-// gb3term2 (owner t172u, t173u): Argent and SilverScript share one terminal bar, and the picker is labelled as examples.
+// Argent and SilverScript share one terminal bar, and the picker is labelled as examples.
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';

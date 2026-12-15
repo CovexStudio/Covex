@@ -131,7 +131,7 @@ describe('the indexed-covenant card', () => {
     // Two copy targets: the address goes into a wallet or a node, the txid into a
     // chain lookup. Both are permanently rendered, because hover-only content does
     // not exist on touch.
-    // covexbot 2026-11-30: since gb3hero (owner t132u) both ids render through ChainId,
+    // 2026-11-30: since both ids render through ChainId,
     // one shortened line each with its own Copy word, no copy glyphs.
     expect(html).toContain('data-kind="address"');
     expect(html).toContain('data-kind="txid"');
@@ -144,11 +144,11 @@ describe('the indexed-covenant card', () => {
     const html = render(indexedLock);
     // min-h with a negative margin: the hit area grows, the rendered row does not.
     // sm: resets both, so the desktop grid is untouched.
-    // covexbot 2026-11-23: a 20px badge plus a 12px invisible ring each side
+    // 2026-11-23: a 20px badge plus a 12px invisible ring each side
     // (before:-inset-3) is a 44px hit box that does not grow the badge.
     const hits = (html.match(/min-h-\[44px\]/g) || []).length + (html.match(/before:-inset-3/g) || []).length;
     expect(hits, 'the class-word explainer').toBeGreaterThanOrEqual(1);
-    // covexbot 2026-11-30: address and txid copy are ChainId Copy buttons (ChainId.css).
+    // 2026-11-30: address and txid copy are ChainId Copy buttons (ChainId.css).
     expect((html.match(/class="cvx-id-copy"/g) || []).length).toBeGreaterThanOrEqual(2);
   });
 
@@ -189,7 +189,7 @@ describe('the claimable covenant card', () => {
     const html = render(claimable);
     expect(html).toContain('MAX');
     expect(html).toContain('title="kaspa:qk3ccreator000000000000000000000000000000000000000000000000"');
-    // covexbot 2026-11-30: since gb3hero (owner t132u) the creator line is a ChainId; the tier stays a plain word.
+    // 2026-11-30: since the creator line is a ChainId; the tier stays a plain word.
     expect(html).not.toContain('bg-fuchsia-500/10');
     expect(html).not.toContain('tier-glow-max');
   });

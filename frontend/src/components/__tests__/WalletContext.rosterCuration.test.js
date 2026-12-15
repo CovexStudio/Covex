@@ -3,10 +3,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 // Roster curation (2026-07-06, verified against official docs / the wallets' own repos):
-//   - KasWare + Kastle: the two PRIMARY desktop extensions with DOCUMENTED covenant signing.
-//   - OKX: detection-gated only (its Kaspa provider is undocumented in OKX's official docs).
-//   - Kaspium: payments-only (registers the kaspa: scheme; NO provider, NO dApp browser).
-//   - REMOVED: Tangem (no provider, no kaspa: handler), KSPR (custodial Telegram bot, site
+// - KasWare + Kastle: the two PRIMARY desktop extensions with DOCUMENTED covenant signing.
+// - OKX: detection-gated only (its Kaspa provider is undocumented in OKX's official docs).
+// - Kaspium: payments-only (registers the kaspa: scheme; NO provider, NO dApp browser).
+// - REMOVED: Tangem (no provider, no kaspa: handler), KSPR (custodial Telegram bot, site
 //     down), Kasanova (kasanova.app documents neither a dApp browser nor a /dapp?url= link),
 //     plus the unused OneKey / KaspaCom map vestiges.
 // These pins keep the roster honest: a regression re-adding a dead wallet, an unverified

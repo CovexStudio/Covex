@@ -139,7 +139,7 @@ export function guardFrameCanvas(win) {
     const Ctx = win.CanvasRenderingContext2D;
     const Canvas = win.HTMLCanvasElement;
     if (!Ctx || !Ctx.prototype || typeof Ctx.prototype.getImageData !== 'function') return false;
-    // grokbot3 CC-14 claim gaps: the visualizer also reads from an OffscreenCanvas, which threw
+    // claim gaps: the visualizer also reads from an OffscreenCanvas, which threw
     // the same IndexSizeError (source width is 0) on the Claim pages. Guard that context too.
     const Off = win.OffscreenCanvasRenderingContext2D;
     const OffCanvas = win.OffscreenCanvas;
@@ -771,7 +771,7 @@ const DagBackground = () => {
   // The single visible frame: the newest painted layer for the active theme.
   let newestLoadedId = null;
   layers.forEach((l) => { if (l.theme === theme && l.loaded) newestLoadedId = l.id; });
-  // covexbot 2026-11-23 v4: depth. On a desktop pointer the live DAG drifts a
+  // 2026-11-23 v4: depth. On a desktop pointer the live DAG drifts a
   // few pixels against the cursor, so the graph reads as a layer behind the page.
   // Off for touch, for reduced motion, and while the DAG is paused.
   const rootRef = useRef(null);

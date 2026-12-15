@@ -9,7 +9,7 @@ import RecoveryKitModal from '../RecoveryKitModal.jsx';
 //   1. The stale "in the works" string never reappears.
 //   2. The "Open the recovery page" link is present and points to /recover with
 //      the covenant's tx_id EXACTLY AS STORED, outpoint suffix included.
-//   3. The modal exposes the a11y contract the component's effect relies on:
+// 3. The modal exposes the a11y contract the component's effect relies on:
 //      role="dialog", aria-modal="true", aria-labelledby wired to the title id.
 //   4. The component returns null (empty markup) when open=false, so the dialog
 //      and its focus-trap effect are not mounted.

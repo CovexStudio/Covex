@@ -2,10 +2,10 @@
 # Install the Covex box alerting: OnFailure hooks, the self-check timer, and the delivery script.
 # Run as root, from the directory that holds the files next to this script.
 #
-#   sudo ./covex-alerting-install.sh                 # install/refresh units and scripts
-#   printf %s '<token>' | sudo ./covex-alerting-install.sh --with-token
-#   printf '%s\n' '<bot-token>' | sudo ./covex-alerting-install.sh --with-telegram
-#   printf '%s\n%s\n' '<bot-token>' '<chat-id>' | sudo ./covex-alerting-install.sh --with-telegram
+# sudo./covex-alerting-install.sh # install/refresh units and scripts
+# printf %s '<token>' | sudo./covex-alerting-install.sh --with-token
+# printf '%s\n' '<bot-token>' | sudo./covex-alerting-install.sh --with-telegram
+# printf '%s\n%s\n' '<bot-token>' '<chat-id>' | sudo./covex-alerting-install.sh --with-telegram
 #
 # --with-token reads the GitHub token from STDIN, never from an argument: an argument is visible
 # in `ps` to every user on the box for as long as the command runs. --with-telegram does the same

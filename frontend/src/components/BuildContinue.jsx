@@ -1,4 +1,4 @@
-// Build to Deploy (owner t237). Build is the one place to write and compile. Once the source
+// Build to Deploy. Build is the one place to write and compile. Once the source
 // compiles, this hands the source, its constructor values and the contract name to Deploy,
 // which opens at Coins. When Deploy sent a stored contract here to edit, it goes back into
 // that event instead.
@@ -26,7 +26,7 @@ export default function BuildContinue({ compiled, source, onDeploy }) {
   const result = compiled?.result;
   if (!result?.success || compiled?.stale) return null;
   const edit = readBuildEdit();
-  // grokbot3 CS-30 R2: outside an event edit the review card holds the one Deploy on Kaspa button.
+  // outside an event edit the review card holds the one Deploy on Kaspa button.
   if (!edit) return null;
   const go = () => {
     const path = saveForDeploy(result, source);

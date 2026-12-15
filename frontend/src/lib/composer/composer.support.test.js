@@ -15,7 +15,7 @@
 //      This pin lives in the TEST (an intent statement), not in the facade (no hand list).
 //   3. DRIFT SIMULATIONS - deriveComposerSupport takes an injectable engine, so we prove
 //      the detection actually fires for every drift direction WITHOUT touching the real
-//      engine: emitter added, emitter regressed, kind added, unknown param name, and a
+// engine: emitter added, emitter regressed, kind added, unknown param name, and a
 //      reworded unsupported-sentinel all get caught (mismatch or loud fail-closed throw).
 
 import { describe, it, expect } from 'vitest';

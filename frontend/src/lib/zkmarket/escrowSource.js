@@ -7,7 +7,7 @@
 // prefix is LITERAL U+2500 box-drawing characters, never em dashes; only the first
 // word is inspected, and a word containing "zk" declares the zk mode), the proof
 // verifier from ';; Verifier: <key>', the covenant name from 'Covenant <word> {',
-// and outcome branches from 'Outcome::<Name> => { ... }' whose bodies carry
+// and outcome branches from 'Outcome::<Name> => {... }' whose bodies carry
 // VerifyPayout(source, recipient, amount) with three DISTINCT identifiers. The
 // RESOLUTION_PREFIX constant is imported from lib/silverSource.js so there is one
 // spelling of the directive in the tree, not two that can drift apart.
@@ -37,7 +37,7 @@ export function shortJobId(id) {
  * Render the declared-logic SilverScript source for a ZK Market job.
  *
  * @param {object} job - accepts the backend row shape (snake_case) with camelCase
- *   fallbacks: { id, circuit_id, vk_hash }. Missing fields degrade to placeholders
+ * fallbacks: { id, circuit_id, vk_hash }. Missing fields degrade to placeholders
  *   so a partially-filled creation modal still previews a parseable covenant.
  * @returns {string}
  */

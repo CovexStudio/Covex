@@ -23,7 +23,7 @@ hand, and a hand edit is exactly what the gate catches.**
    document, whatever it happens to render.
 
 `scripts/check-atlas-frontend-copy.selftest.sh` plants a one-character edit in each file and
-watches the gate go red before the gate is trusted, per AGENTS.md rule 6.
+watches the gate go red before the gate is trusted, per the check rule.
 
 To regenerate after the Atlas moves:
 

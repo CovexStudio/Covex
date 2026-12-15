@@ -6,12 +6,12 @@ import { describe, it, expect, vi } from 'vitest';
 //   deriveFromMnemonic / deriveFromPrivateKey called `toAddress('kaspa')`, and the comment
 //   above the line asserted that the wasm expects that string. It does not. kaspa-wasm 1.0.2
 //   takes a network TYPE ('mainnet'), not the address PREFIX ('kaspa'), and throws
-//   "Invalid network type: kaspa" for the latter.
+// "Invalid network type: kaspa" for the latter.
 //
 // So EVERY in-browser key path died at its last step: generate a wallet, import a phrase,
 // import a hex key, desktop and phone alike. It had all the shape of working - the mnemonic
 // was produced, the private key was derived - and then failed on the address. Worse, the wasm
-// rejection is not an Error and carries no .message, so the UI could only say "Generation
+// rejection is not an Error and carries no.message, so the UI could only say "Generation
 // failed" with nothing after it, which is why this survived: the one visible symptom named
 // neither the call nor the argument.
 //
@@ -26,7 +26,7 @@ const PRIV_HEX = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e
 const ADDRESS = 'kaspa:qr72r5zk0wfaketestaddresspayloadxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
 
 // Every network TYPE string kaspa-wasm 1.0.2 accepts. Anything else throws, and the throw is
-// a bare string-ish rejection with no .message, exactly like the real one.
+// a bare string-ish rejection with no.message, exactly like the real one.
 const ACCEPTED_NETWORK_TYPES = new Set(['mainnet', 'testnet', 'simnet', 'devnet']);
 
 const seen = { networkTypes: [] };

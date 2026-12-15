@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiUrl } from '../lib/apiBase.js';
-import { chessMatchCompileBody, chessMatchReading } from '../lib/chessMatchCheck.js';
 import { spellingAnswer, spellingCompileBodies, spellingIdle, spellingReading } from '../lib/spellingCheck.js';
 import { lineageCompileBody, lineageReading } from '../lib/lineageProgramCheck.js';
 import { gateCompileBody, pairCompileBody, poolRouteReading } from '../lib/poolRouteCheck.js';
@@ -15,9 +14,6 @@ import { GAS_SOURCE, gasReading, gasSpendBody, gasWrongTag } from '../lib/gasChe
 import { PAYLOAD_SOURCE, payloadReading, payloadSpendBody, payloadWrongTag } from '../lib/payloadCheck.js';
 import { conserveSpendBody, familyCheckReading, familyCompileBodies, inputBoundSpendBody, namedSeeSpendBody, outputBoundSpendBody } from '../lib/familyProgramCheck.js';
 import { siblingWitnessBody, siblingWitnessReport } from '../lib/siblingWitnessCheck.js';
-import chessMatchSource from '../../../covenant/chess/ChessMatch.sil?raw';
-import chessTimeoutSource from '../../../covenant/chess/ChessTimeout.sil?raw';
-import { CLAIM_COVENANT_ID, claimEngineBody } from '../lib/chessTimeoutCheck.js';
 import { MAINNET_TREASURY_ADDRESS } from '../config/treasury.js';
 import { fetchAddressUtxos, sameOriginUtxosUrl } from '../lib/kaspaPublicApi.js';
 import { lookupCovenantId } from '../lib/covenantWatch.js';
@@ -100,8 +96,6 @@ export default function AgentCovenant() {
   const [liveRead, setLiveRead] = useState(null);
   const [addressRecord, setAddressRecord] = useState(null);
   const [liveBusy, setLiveBusy] = useState(false);
-  const [chessNote, setChessNote] = useState(null);
-  const [chessBusy, setChessBusy] = useState(false);
   const [lineageNote, setLineageNote] = useState(null);
   const [lineageBusy, setLineageBusy] = useState(false);
   const [poolNote, setPoolNote] = useState(null);
@@ -271,21 +265,18 @@ export default function AgentCovenant() {
       return undefined;
     }
     const indexedId = studioLookup.found === true && studioLookup.id === studioId ? studioId : '';
-    const claimIndexed = name === 'claim' && indexedId === CLAIM_COVENANT_ID;
     const fanout = name === 'fanout';
     const body = amount
       ? amountEngineBody(LINEAGE_SOURCE, name, indexedId)
-      : claimIndexed
-        ? claimEngineBody(chessTimeoutSource, indexedId)
-        : fanout
-          ? fanoutEngineBody(LINEAGE_SOURCE, indexedId)
-          : {
+      : fanout
+        ? fanoutEngineBody(LINEAGE_SOURCE, indexedId)
+        : {
         source,
         entry: name,
         witness_hex: witnessHex.trim(),
         constructor_args: [],
       };
-    if (!amount && !claimIndexed && !fanout && !witnessHex.trim()) {
+    if (!amount && !fanout && !witnessHex.trim()) {
       body.tx_version = 1;
       body.lock_time = 0;
       const coinPlan = liveRead && liveRead.scriptMatches === true
@@ -521,25 +512,6 @@ export default function AgentCovenant() {
       setSpellingNote(spellingReading(null));
     } finally {
       setSpellingBusy(false);
-    }
-  }
-
-  async function checkChessMatch() {
-    if (chessBusy) return;
-    setChessBusy(true);
-    setChessNote(null);
-    try {
-      const response = await fetch(apiUrl('/compile'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(chessMatchCompileBody(chessMatchSource)),
-      });
-      const data = await response.json();
-      setChessNote(chessMatchReading(data));
-    } catch {
-      setChessNote(chessMatchReading(null));
-    } finally {
-      setChessBusy(false);
     }
   }
 
@@ -1275,14 +1247,6 @@ export default function AgentCovenant() {
       <button
         type="button"
         className="mt-3 inline-flex min-h-11 items-center rounded-full border border-white/15 px-4 text-[13px] font-semibold text-[#f7f8fa] light:text-slate-900"
-        disabled={chessBusy}
-        onClick={checkChessMatch}
-      >
-        Check ChessMatch
-      </button>
-      <button
-        type="button"
-        className="mt-3 inline-flex min-h-11 items-center rounded-full border border-white/15 px-4 text-[13px] font-semibold text-[#f7f8fa] light:text-slate-900"
         disabled={lineageBusy}
         onClick={checkLineage}
       >
@@ -1422,9 +1386,6 @@ export default function AgentCovenant() {
       ) : null}
       {lineageNote ? (
         <pre className="mt-3 overflow-auto rounded-xl border border-white/10 p-3 font-mono text-[12px] leading-5 text-[#E7E9EE] light:border-slate-200 light:text-slate-800" data-testid="lineage-check">{JSON.stringify(lineageNote, null, 2)}</pre>
-      ) : null}
-      {chessNote ? (
-        <pre className="mt-3 overflow-auto rounded-xl border border-white/10 p-3 font-mono text-[12px] leading-5 text-[#E7E9EE] light:border-slate-200 light:text-slate-800" data-testid="chess-match-check">{JSON.stringify(chessNote, null, 2)}</pre>
       ) : null}
       <label className="mt-4 block text-[12px] font-semibold text-white light:text-slate-900">
         Transaction id

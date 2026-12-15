@@ -41,7 +41,7 @@ describe('the Build page still starts as one empty editor', () => {
     expect(SANDBOX_SRC).not.toContain('The script keeps two percent for the founder.');
     expect(SANDBOX_SRC).not.toContain('A pay list of up to eight keys can be deployed.');
     expect(SANDBOX_SRC).not.toContain('A prediction roster');
-    // CC-18 pass 3 (owner pt124u): the hero is the SilverScript line; no Covex-does-it claim.
+    // pass 3: the hero is the SilverScript line; no Covex-does-it claim.
     expect(SANDBOX_SRC).toContain("'SilverScript'}. Compile it.");
     expect(SANDBOX_SRC).toContain('Publish its interface.');
     expect(SANDBOX_SRC).not.toContain('Covex gives it a live interface');
@@ -56,7 +56,7 @@ describe('the Build page still starts as one empty editor', () => {
     // thing added beside the editor is closed until asked for, so "more
     // practical" never became "more crowded".
     expect(pageHtml).toContain('Language reference');
-    // ...but none of its snippet bodies are on the page yet
+    //...but none of its snippet bodies are on the page yet
     expect(pageHtml).not.toContain('The shape of a covenant');
     expect(pageHtml).not.toContain('Every snippet here compiles');
     // the calculator is named but not mounted
@@ -121,7 +121,7 @@ describe('the Build page still starts as one empty editor', () => {
     // Declutter t39u: one hint line under the editor.
     expect(TERMINAL_SRC).not.toContain('The source is what you wrote. The redeem is what Kaspa will run.');
     expect(TERMINAL_SRC).toContain('Ctrl or Cmd + Enter compiles.');
-    // Streamlined Build page (owner pt162u): no duplicate intro line and no empty placeholder panel.
+    // Streamlined Build page: no duplicate intro line and no empty placeholder panel.
     expect(SANDBOX_SRC).not.toContain('Details and an interface preview appear after you compile.');
     expect(SANDBOX_SRC).not.toContain('studio-pane-empty');
     expect(TERMINAL_SRC).toContain('TerminalBar');
@@ -323,7 +323,7 @@ describe('the highlight overlay cannot drift from the textarea', () => {
     let graded = 0;
     for (const tok of ['sv-comment', 'sv-keyword', 'sv-type', 'sv-builtin', 'sv-string', 'sv-number']) {
       // Multiline mode, so the rule must start its own line: that is what keeps the
-      // `.light .sv-comment` override from being read as the base `.sv-comment` value.
+      // `.light.sv-comment` override from being read as the base `.sv-comment` value.
       const dark = new RegExp(String.raw`^\.${tok}\s*\{[^}]*?color:\s*(#[0-9a-fA-F]{6})`, 'm').exec(CSS);
       const light = new RegExp(String.raw`\.light\s+\.${tok}\s*\{[^}]*?color:\s*(#[0-9a-fA-F]{6})`).exec(CSS);
       expect(dark, `${tok} dark hex`).not.toBeNull();
@@ -333,7 +333,7 @@ describe('the highlight overlay cannot drift from the textarea', () => {
       graded += 2;
     }
     // Non-vacuity: a regex that quietly stops matching must fail here, not pass on an
-    // empty set. AGENTS.md rule 7.
+    // empty set. the check rule.
     expect(graded).toBe(12);
   });
 
@@ -383,7 +383,7 @@ describe('the logic phase opens the script step', () => {
     expect(logic).toContain('data-active="write"');
     const both = render(<Sandbox />, '/sandbox?phase=logic&kind=timelock');
     expect(both).not.toContain('Step 3 of 3');
-    // CC-55 (owner t220u): Build has no built-in locks, so a kind in the link opens nothing.
+    // Build has no built-in locks, so a kind in the link opens nothing.
     expect(pressedLockLabel(both)).toBe('');
     const plain = render(<Sandbox />, '/sandbox');
     expect(plain).not.toContain('Step 1 of 3');

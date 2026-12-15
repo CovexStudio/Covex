@@ -6,7 +6,7 @@ import { claimPathOf, readHandoff } from '../lib/claim/publishHandoff.js';
 import HexStepTrack from './HexStepTrack.jsx';
 import './buildProgress.css';
 
-// covexbot 2026-11-23 (owner t17u, t18u): the Build progress line. One thin
+// 2026-11-23: the Build progress line. One thin
 // Kaspa-teal path that fills as you advance, five quiet labels, and one human
 // line for the step you are on. It replaces the five-row checklist and the
 // 1 Script, 2 Add a rule, 3 Fund stepper, so the page has one sense of where
@@ -86,7 +86,7 @@ export function buildProgressState({ source = '', compiled = null, stage = 'scri
     action = { kind: 'stage', to: 'script', label: 'Back to the editor' };
   } else if (ok) {
     line = `It compiles to ${bytes} ${bytes === 1 ? 'byte' : 'bytes'}${entries ? ` with ${entries} ${entries === 1 ? 'spend path' : 'spend paths'}` : ''}. Next, put it on Kaspa.`;
-    action = null; // grokbot3 CS-30 R2: the review card holds the one Deploy on Kaspa button.
+    action = null; //  the review card holds the one Deploy on Kaspa button.
   } else if (stale) {
     line = 'The source changed. Compile again to update the result.';
   } else if (refused) {

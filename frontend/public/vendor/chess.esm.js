@@ -1828,7 +1828,7 @@ class Chess {
         /*
          * Delete the SetUp and FEN headers (if preserved), the board is empty and
          * these headers don't make sense in this state. They'll get added later
-         * via .load() or .put()
+         * via.load() or.put()
          */
         this._header['SetUp'] = null;
         this._header['FEN'] = null;
@@ -2309,7 +2309,7 @@ class Chess {
             return true;
         }
         else if (
-        // k vs. kn .... or .... k vs. kb
+        // k vs. kn.... or.... k vs. kb
         numPieces === 3 &&
             (pieces[BISHOP] === 1 || pieces[KNIGHT] === 1)) {
             return true;
@@ -2492,11 +2492,11 @@ class Chess {
         /*
          * The move function can be called with in the following parameters:
          *
-         * .move('Nxb7')       <- argument is a case-sensitive SAN string
+         *.move('Nxb7') <- argument is a case-sensitive SAN string
          *
-         * .move({ from: 'h7', <- argument is a move object
-         *         to :'h8',
-         *         promotion: 'q' })
+         *.move({ from: 'h7', <- argument is a move object
+         * to :'h8',
+         * promotion: 'q' })
          *
          *
          * An optional strict argument may be supplied to tell chess.js to
@@ -2744,7 +2744,7 @@ class Chess {
     pgn({ newline = '\n', maxWidth = 0, } = {}) {
         /*
          * using the specification from http://www.chessclub.com/help/PGN-spec
-         * example for html usage: .pgn({ max_width: 72, newline_char: "<br />" })
+         * example for html usage:.pgn({ max_width: 72, newline_char: "<br />" })
          */
         const result = [];
         let headerExists = false;
@@ -2784,7 +2784,7 @@ class Chess {
         if (reversedHistory.length === 0) {
             moves.push(appendComment(''));
         }
-        // build the list of moves.  a move_string looks like: "3. e3 e6"
+        // build the list of moves. a move_string looks like: "3. e3 e6"
         while (reversedHistory.length > 0) {
             moveString = appendComment(moveString);
             const move = reversedHistory.pop();
@@ -2792,7 +2792,7 @@ class Chess {
             if (!move) {
                 break;
             }
-            // if the position started with black to move, start PGN with #. ...
+            // if the position started with black to move, start PGN with #....
             if (!this._history.length && move.color === 'b') {
                 const prefix = `${this._moveNumber}. ...`;
                 // is there a comment preceding the first move?
@@ -2990,8 +2990,8 @@ class Chess {
      * on overly disambiguated moves (see below):
      *
      * r1bqkbnr/ppp2ppp/2n5/1B1pP3/4P3/8/PPPP2PP/RNBQK1NR b KQkq - 2 4
-     * 4. ... Nge7 is overly disambiguated because the knight on c6 is pinned
-     * 4. ... Ne7 is technically the valid SAN
+     * 4.... Nge7 is overly disambiguated because the knight on c6 is pinned
+     * 4.... Ne7 is technically the valid SAN
      */
     _moveToSan(move, moves) {
         let output = '';

@@ -50,7 +50,7 @@
 #   2. verifies the downloaded bytes against the sha256 CI published beside them
 #   3. materializes deploy/install-frontend.sh, publish-wallet.sh and the nginx config from the
 #      EXACT COMMIT named by the artifact, then copies those immutable bytes to the box
-#   4. runs the installer there as root: it re-verifies the checksum, refuses unsafe archives,
+# 4. runs the installer there as root: it re-verifies the checksum, refuses unsafe archives,
 #      unpacks to a new release directory, swaps a symlink atomically, reloads nginx, and then
 #      proves over HTTP that the origin serves the expected commit with every security header -
 #      rolling back to the previous release if it does not
@@ -60,7 +60,7 @@
 #   COVEX_GITHUB     a GitHub token that can read this repo's Actions artifacts
 #   COVEX_HOST       the ssh destination, ALREADY including the user (user@host)
 #   COVEX_SSH_KEY    path to the private key for that destination
-#   COVEX_SITE       public origin for the final external check (default https://covex.studio)
+# COVEX_SITE public origin for the final external check (default https://covex.studio)
 #   COVEX_REPO_SLUG  owner/repo to pull artifacts from (default CovexStudio/covex)
 set -uo pipefail
 
@@ -241,7 +241,7 @@ cleanup_box() {
 # ---- 4. Install on the box (or just prove it would install) --------------------------------------
 if [ "$CHECK_ONLY" = "1" ]; then
   say "CHECK-ONLY: verifying the bundle is installable and the config parses. Switching nothing."
-  # `sudo env VAR=1 ...` rather than `sudo VAR=1 ...`: sudo refuses the second form outright unless
+  # `sudo env VAR=1...` rather than `sudo VAR=1...`: sudo refuses the second form outright unless
   # sudoers grants SETENV, and the dry run must not fail for a reason unrelated to the bundle.
   $SSH "$HOST" "sudo env COVEX_DEPLOY_CHECK_ONLY=1 COVEX_DEPLOY_TARGET=$DEPLOY_TARGET bash /tmp/covex-install-frontend.sh /tmp/covex-frontend.incoming.tar.gz $EXPECTED_SHA $FULL"
   rc=$?

@@ -7,7 +7,7 @@
 # a document and catastrophic for an API. RFC 9110 permits a client to rewrite the method on a
 # 301/302, and every client takes it: curl -L and every browser reissue the redirected POST as a
 # bodiless GET. The backend received an empty body and answered
-#   400 Failed to parse the request body as JSON: EOF while parsing a value at line 1 column 0
+# 400 Failed to parse the request body as JSON: EOF while parsing a value at line 1 column 0
 # in text/plain, so the SPA's `fetch(...).then(r => r.json())` rejected on top of that.
 #
 # EVERY POST endpoint was broken for every visitor who arrived on www, the money path included
@@ -28,8 +28,8 @@
 #   2. No block that serves /api/ carries a SERVER-LEVEL `return`. nginx runs a server-level
 #      return in the rewrite phase, before location selection, so one there silently overrides
 #      every location below it - which is precisely the shape of the original defect.
-#   3. Nowhere in the file is there a method-rewriting redirect: no `return 301`, no `return 302`,
-#      no `rewrite ... permanent|redirect`. Permanent redirects must be 308 (or 307), which
+# 3. Nowhere in the file is there a method-rewriting redirect: no `return 301`, no `return 302`,
+# no `rewrite... permanent|redirect`. Permanent redirects must be 308 (or 307), which
 #      RFC 9110 forbids a client from rewriting, so method and body both survive.
 #   4. The www /api/ and /api/ws proxy bodies are directive-for-directive identical to the apex
 #      ones. Two hand-maintained copies of a proxy block drift, and a drifted copy is how one
@@ -65,7 +65,7 @@ note() { echo "FAIL: $*"; fail=1; }
 # server_name line, so a name match alone returns two blocks concatenated - and two blocks
 # glued together make the brace depth go negative at the first block's closing brace, after
 # which nothing is ever again seen at depth 0 and every location extraction silently returns
-# empty. That is a check reporting on an empty set, which is failure shape (a) in AGENTS.md
+# empty. That is a check reporting on an empty set, which is failure shape (a) in the contributor notes
 # rule 6; it was caught here only because the gate went red on a config that was already fixed.
 # Only ONE block is printed even if several match, so a duplicated server block cannot smuggle
 # its second copy into the comparison; `server_count_of` below is what notices there was one.
@@ -229,7 +229,7 @@ for host in covex.studio www.covex.studio; do
 done
 
 # Non-vacuity. If the extraction ever stops matching (a reformat, a renamed host), this must not
-# report a pass having inspected nothing - that is failure shape (b) in AGENTS.md rule 6.
+# report a pass having inspected nothing - that is failure shape (b) in the check rule.
 if [ "$GRADED" -lt 2 ]; then
   echo "VERIFY: only $GRADED TLS server block(s) were parsed out of $CONF; expected the apex and"
   echo "        www. The extraction has stopped matching, so this gate graded nothing."

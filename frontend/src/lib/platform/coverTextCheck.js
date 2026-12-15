@@ -1,4 +1,4 @@
-// coverTextCheck.js (owner t281u, grokbot3): Studio "Run the checks" for the text inside a moving SVG
+// coverTextCheck.js: Studio "Run the checks" for the text inside a moving SVG
 // card image. The overlap check measures an SVG as one picture, so words drawn inside it were never
 // looked at, and a title the card cut off on a phone ("Kasparo") passed. Here the card image is drawn
 // the way Explore draws it (inline in a shadow root, whole or filling the 16 by 10 frame) at the cover
@@ -14,7 +14,7 @@ export const COVER_CHECK_WIDTHS = Object.freeze([320, 375, 390, 430, 440, 768, 1
 // The cover width of an Explore card at each screen width, measured on the live list (16 by 10 frame).
 export const CARD_COVER_WIDTHS = Object.freeze({ 320: 250, 375: 305, 390: 320, 430: 360, 440: 370, 768: 306, 1280: 246 });
 export const cardCoverWidth = (w) => CARD_COVER_WIDTHS[w] || Math.max(200, Math.min(370, Math.round(w - 70)));
-// The dashed safe area on the Studio preview (studioPublish.css .sp-cover-safe: inset 14% 5% 6%).
+// The dashed safe area on the Studio preview (studioPublish.css.sp-cover-safe: inset 14% 5% 6%).
 export const COVER_SAFE = Object.freeze({ top: 0.14, right: 0.05, bottom: 0.06, left: 0.05 });
 // Long but fair live values, so a text with {{pot}} is measured with a big number in it.
 export const COVER_CHECK_VALUES = Object.freeze({ pot: '9,999.99 KAS', open: '88', live: '88', done: '888', coins: '88' });

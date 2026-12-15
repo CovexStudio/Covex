@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Covex exposure-budget drift gate. The admin console exposure budget
-# (docs/admin-console/exposure-budget.json and .md) is a GENERATED document: every field row
+# (docs/admin-console/exposure-budget.json and.md) is a GENERATED document: every field row
 # is parsed from backend/migrations/*.sql by scripts/generate-exposure-budget.mjs and
 # classified by docs/admin-console/exposure-policy.json. This gate holds two promises:
 #
@@ -14,7 +14,7 @@
 #      quoted literal or as an object key, and it may import nothing but node builtins (so rows
 #      cannot hide in a sibling module). The canary list is extracted from the committed budget
 #      itself, so the scan grows with the schema and this script never names a canary verbatim.
-#      The scan is a grep, not a parser: a name built by concatenation would pass it, which is
+# The scan is a grep, not a parser: a name built by concatenation would pass it, which is
 #      why the drift compare, not the scan, is the promise that matters; the scan is the cheap
 #      first line.
 #
@@ -26,7 +26,7 @@
 #                                          [--generator FILE] [--policy FILE] [--root DIR]
 #
 # The overrides exist for the selftest, which feeds this gate mutated copies and demands red
-# (AGENTS.md rule 6: a gate never seen red proves nothing).
+# (the check rule: a gate never seen red proves nothing).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -92,7 +92,7 @@ fi
 # -- 2. byte-compare both committed files ------------------------------------------------------
 for pair in "$JSON:$TMP/regenerated.json" "$MD:$TMP/regenerated.md"; do
   committed="${pair%%:*}"; fresh="${pair#*:}"
-  # Compare with CRLF normalized away on the COMMITTED side only: .gitattributes pins both
+  # Compare with CRLF normalized away on the COMMITTED side only:.gitattributes pins both
   # files to LF, and the generator always writes LF, so a CRLF checkout is the one difference
   # that is not drift.
   if ! cmp -s <(tr -d '\r' < "$committed") "$fresh"; then
@@ -110,7 +110,7 @@ done
 
 # 3. Canaries come FROM the committed budget: every table name and every column name. Any of
 #     them appearing in the generator as a quoted literal ("x", 'x', backtick x) or as an object
-#     key (x:) is a hand-written row. The patterns are extended regular expressions built from
+# key (x:) is a hand-written row. The patterns are extended regular expressions built from
 #     identifiers, which carry no metacharacters.
 node -e '
 const fs = require("fs");

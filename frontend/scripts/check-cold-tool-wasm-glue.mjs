@@ -23,7 +23,7 @@
 // really shipped, so a regression to any of them fails here instead of being
 // discovered by someone trying to recover funds.
 //
-// Exit codes: 0 pass, 1 fail, 2 could-not-verify (per AGENTS.md rule 7: a check
+// Exit codes: 0 pass, 1 fail, 2 could-not-verify (per the check rule: a check
 // that could not observe what it grades must NOT look like a pass).
 
 import { readFileSync, existsSync } from 'node:fs';

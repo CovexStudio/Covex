@@ -8,57 +8,57 @@
 // means exactly "zero matches", nothing softer.
 //
 // HARD rules (any finding = exit 1):
-//   R1 low-contrast light text: light:text-slate-300 / light:text-slate-400,
-//      including stacked variants such as light:placeholder:text-slate-400
+// R1 low-contrast light text: light:text-slate-300 / light:text-slate-400,
+// including stacked variants such as light:placeholder:text-slate-400
 //      (placeholder text is user-visible text under WCAG 1.4.3, and the
 //      stacked form escapes the index.css remap selector entirely, shipping
-//      true 3.02:1). slate-400 #94a3b8 on white is 3.02:1, slate-300 #cbd5e1
-//      is 1.97:1; the repo uses them on 10-12px copy, which needs 4.5:1
-//      (WCAG AA). slate-500 #64748b is 4.74:1 on white and is the minimum
-//      passing step there. NOTE: an !important remap in index.css forces the
+// true 3.02:1). slate-400 #94a3b8 on white is 3.02:1, slate-300 #cbd5e1
+// is 1.97:1; the repo uses them on 10-12px copy, which needs 4.5:1
+// (WCAG AA). slate-500 #64748b is 4.74:1 on white and is the minimum
+// passing step there. NOTE: an !important remap in index.css forces the
 //      unstacked 300/400 variants to #334155 at runtime, so shipped pages are
 //      darker than the utility says; the rule exists so usage sites say what
 //      they render instead of leaning on that blanket remap (which flattened
 //      the whole muted-text hierarchy when it also covered slate-500).
-//   R2 bounce/elastic motion: the Tailwind bounce utility class, or a
+// R2 bounce/elastic motion: the Tailwind bounce utility class, or a
 //      cubic-bezier() whose y1/y2 leave [0,1] (overshoot), in source or CSS.
-//      KNOWN GAP: motion encoded inside keyframes (an intermediate frame that
+// KNOWN GAP: motion encoded inside keyframes (an intermediate frame that
 //      overshoots the final value) and framer-motion spring configs are
 //      invisible to this rule; the two board-piece keyframes (anim-drop,
 //      anim-pop) keep a deliberate settle for physical feel, are covered by
 //      prefers-reduced-motion, and are the reason this gap is documented
 //      rather than papered over.
-//   R3 gradient text: bg-clip-text in JSX/TSX (decorative gradient-filled
+// R3 gradient text: bg-clip-text in JSX/TSX (decorative gradient-filled
 //      type; the light-mode override selector in index.css is not a usage).
-//   R4 muted text on a tinted light surface: light:text-slate-500 paired on
-//      the SAME line with a tinted light background (light:bg-slate-100/200,
+// R4 muted text on a tinted light surface: light:text-slate-500 paired on
+// the SAME line with a tinted light background (light:bg-slate-100/200,
 //      any stacked variant of those, or a bg-white alpha tint - bracketed
 //      bg-white/[...] or unbracketed bg-white/10..25 - that index.css remaps
-//      to the light-mode surface tokens). Measured ratios:
-//      slate-500 on slate-100 4.34:1, on lm-surface-3 4.05:1, on slate-200
-//      3.86:1 - all AA failures for normal text. slate-600 clears every light
-//      surface (6.15:1 or better) and is the bump target. Same-line pairing
-//      only: a text utility and its background split across parent and child
+// to the light-mode surface tokens). Measured ratios:
+// slate-500 on slate-100 4.34:1, on lm-surface-3 4.05:1, on slate-200
+// 3.86:1 - all AA failures for normal text. slate-600 clears every light
+// surface (6.15:1 or better) and is the bump target. Same-line pairing
+// only: a text utility and its background split across parent and child
 //      elements is a known blind spot of this rule.
 //
 // WARN rules (counted and printed, never fail the run - burn-down tracked in
 // LOOP_REPORTS/DESIGN/STATE.md):
-//   W1 text-gray-500 (4.34:1 on black, fails AA for the small sizes it styles;
+// W1 text-gray-500 (4.34:1 on black, fails AA for the small sizes it styles;
 //      215 uses at baseline, needs per-surface judgment to sweep).
 //   W2 transition-[width] (animates layout; needs per-case design).
 //
 // Suppression contract (tightened after the iter-01 hostile-critic review):
-//   - marker: "design-scan-allow[<rule>]: <reason>" on the finding's line or
+// - marker: "design-scan-allow[<rule>]: <reason>" on the finding's line or
 //     the line directly above; the reason is REQUIRED (a bare marker is itself
 //     a hard finding) and the rule scope is optional but recommended - an
 //     unscoped marker suppresses every rule on that line.
-//   - every suppression is printed, and the total is pinned: more than
+// - every suppression is printed, and the total is pinned: more than
 //     MAX_SUPPRESSIONS suppressed findings fail the run, so the allowlist can
 //     only grow through a deliberate, reviewed bump of the pin.
 //
 // Other known evasion shapes, none live in the tree today (grep-verified in
 // the iter-01 critic report): Tailwind arbitrary animate-[bounce_...],
-// dynamic `slate-${n}` class construction, JSX inside plain .js files (the
+// dynamic `slate-${n}` class construction, JSX inside plain.js files (the
 // R3 check keys on file extension), and CSS-level background-clip usages.
 //
 // Exit codes follow the repo convention: 0 pass, 1 findings, 2 could not

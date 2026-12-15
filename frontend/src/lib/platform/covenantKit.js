@@ -1,4 +1,4 @@
-// covenantKit.js (grokbot3 CS-30, owner t246u). The byte work every creator site and test needs,
+// covenantKit.js. The byte work every creator site and test needs,
 // driven only by the compiler's own description of a contract: its entries (dispatch tag and typed
 // parameters) and its state fields. Knows no event and no kind. The same rules are mirrored in
 // public/site-sdk/v1.js (Covex.kit) so a site can use them without a bundler; a test keeps the two

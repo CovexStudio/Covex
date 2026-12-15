@@ -17,20 +17,20 @@
 //     normalized), cross-checked against the same hash computed from the artifact's bytes;
 //   * every violation a STRICT PROBE POLICY reports. The probe is a
 //     Content-Security-Policy-Report-Only header the harness adds to the document response
-//     (nothing is served differently to anyone else): `default-src 'self'` with every fetch
+// (nothing is served differently to anyone else): `default-src 'self'` with every fetch
 //     directive pinned to 'self'. Chromium then reports, from every frame including srcdoc,
-//     exactly what such a policy would block: inline scripts, handler attributes, style
-//     attributes written from markup, data: images, wasm compilation, blob: imports. That is the
+// exactly what such a policy would block: inline scripts, handler attributes, style
+// attributes written from markup, data: images, wasm compilation, blob: imports. That is the
 //     browser's own verdict, not a proxy for it. Style writes through the CSSOM (what React and
-//     the animation library do) are NOT reported, and rightly so: CSP does not govern them.
-//   * WebAssembly compilation and blob: URL creation, hooked before any page script runs;
+// the animation library do) are NOT reported, and rightly so: CSP does not govern them.
+// * WebAssembly compilation and blob: URL creation, hooked before any page script runs;
 //   * handler attributes and markup-written style attributes, hooked at setAttribute/innerHTML.
 //
 // TWO TARGETS.
 //   --target local        (default) serves the built artifact (frontend/dist) with Vite's
 //                         in-process preview server on an ephemeral port, with the same
 //                         stubbed backend and the same money guard the browser test harness
-//                         uses. Every third-party request is ABORTED and recorded: the attempt
+// uses. Every third-party request is ABORTED and recorded: the attempt
 //                         is what a policy governs, and aborting keeps the run hermetic and
 //                         deterministic (a third party's answer can never change the document).
 //                         This is the document the drift gate byte-compares.
@@ -55,10 +55,10 @@
 // the routes come from the router, the samples come from the fixtures or the live API, the
 // production base comes from the command line.
 //
-// EXIT CODES (AGENTS.md rule 7: "cannot verify" is never a pass)
+// EXIT CODES (the check rule: "cannot verify" is never a pass)
 //   0  the document was written
 //   1  a read-only breach in production mode (something tried to write; it was blocked)
-//   2  cannot verify: no browser, no dist, a VITE_* variable set in local mode, zero pages,
+// 2 cannot verify: no browser, no dist, a VITE_* variable set in local mode, zero pages,
 //      a page that could not be loaded, the budget exceeded, or the DOM hashes disagreeing
 //      with the artifact in local mode
 //

@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Selftest for check-price-claims.mjs: watch it go red on each rule before trusting a green run
-# (AGENTS.md rule 6 - a gate never seen red proves nothing).
+# (the check rule - a gate never seen red proves nothing).
 #
 # The four cases the phase demands, and one green that proves the arithmetic rule is a CALCULATION
 # rather than a list of bad numbers:
-#   red   1: the retired discount figure stated beside a price pair it does not fit.
-#   red   2: a price literal typed into a shipped component.
-#   red   3: a DIFFERENT percentage that does not match its own pair. Same rule, different
-#            numbers, which is the whole point: nothing in the gate knows either figure.
-#   green 4: a pair whose arithmetic is exact stays green.
+# red 1: the retired discount figure stated beside a price pair it does not fit.
+# red 2: a price literal typed into a shipped component.
+# red 3: a DIFFERENT percentage that does not match its own pair. Same rule, different
+# numbers, which is the whole point: nothing in the gate knows either figure.
+# green 4: a pair whose arithmetic is exact stays green.
 # Plus the refusals: a tree with no shipped surface cannot be graded, and a bad flag is refused.
 #
 # Every case runs against a scratch tree built here, never against the repository, so a planted

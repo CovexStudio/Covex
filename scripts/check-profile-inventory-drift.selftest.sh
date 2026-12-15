@@ -1,27 +1,27 @@
 #!/usr/bin/env bash
 # Selftest for check-profile-inventory-drift.sh: watch every refusal path go red before
-# trusting a green run (AGENTS.md rule 6 - a gate never seen red proves nothing).
+# trusting a green run (the check rule - a gate never seen red proves nothing).
 #
-#   red 1 (exit 1): one committed row's provenance is edited -> DRIFT, named as drift. This is
-#                   the mutation the profile track fears most: a typed string relabelled as a
+# red 1 (exit 1): one committed row's provenance is edited -> DRIFT, named as drift. This is
+# the mutation the profile track fears most: a typed string relabelled as a
 #                   chain fact, quietly, in the document the design is read from.
-#   red 2 (exit 1): a fake field is added to a scratch copy  -> DRIFT.
-#   red 3 (exit 1): a quoted row table is planted in the generator -> hand-written row scan.
-#   red 4 (exit 1): an UNQUOTED object-key row table is planted -> the bare-word scan.
-#   red 5 (exit 1): a field name appears only in a comment, bare -> the bare-word scan.
-#   red 6 (exit 1): a character-decoder disguise is planted -> the disguise-machinery scan.
-#   red 7 (exit 2): the committed inventory is missing        -> CANNOT VERIFY, never a pass.
-#   red 8 (exit 2): the generator cannot see its sources      -> CANNOT VERIFY, nothing emitted.
-#   red 9 (exit 1): one ALTER adds two columns                 -> refuses rather than losing one.
-#   red 10 (exit 1): lowercase multi-action ALTER              -> the same refusal, case-insensitive.
-#   red 11 (exit 1): lowercase and shorthand DDL precede rename -> accepts both, refuses the mystery.
-#   red 12 (exit 1): procedural EXECUTE builds schema DDL       -> dynamic SQL is not guessed.
-#   red 13 (exit 1): CREATE UNLOGGED TABLE                      -> unsupported relation form.
-#   red 14 (exit 1): CREATE FOREIGN TABLE                       -> unsupported relation form.
-#   red 15 (exit 1): two CREATE columns share one line          -> refuses before either can vanish.
-#   red 16 (exit 1): lowercase UPDATE has a malformed SET       -> case-insensitive writer refusal.
-#   red 17 (exit 1): valid lowercase UPDATE precedes no-WHERE   -> consumes one, refuses the other.
-#   green:          the real tree passes.
+# red 2 (exit 1): a fake field is added to a scratch copy -> DRIFT.
+# red 3 (exit 1): a quoted row table is planted in the generator -> hand-written row scan.
+# red 4 (exit 1): an UNQUOTED object-key row table is planted -> the bare-word scan.
+# red 5 (exit 1): a field name appears only in a comment, bare -> the bare-word scan.
+# red 6 (exit 1): a character-decoder disguise is planted -> the disguise-machinery scan.
+# red 7 (exit 2): the committed inventory is missing -> CANNOT VERIFY, never a pass.
+# red 8 (exit 2): the generator cannot see its sources -> CANNOT VERIFY, nothing emitted.
+# red 9 (exit 1): one ALTER adds two columns -> refuses rather than losing one.
+# red 10 (exit 1): lowercase multi-action ALTER -> the same refusal, case-insensitive.
+# red 11 (exit 1): lowercase and shorthand DDL precede rename -> accepts both, refuses the mystery.
+# red 12 (exit 1): procedural EXECUTE builds schema DDL -> dynamic SQL is not guessed.
+# red 13 (exit 1): CREATE UNLOGGED TABLE -> unsupported relation form.
+# red 14 (exit 1): CREATE FOREIGN TABLE -> unsupported relation form.
+# red 15 (exit 1): two CREATE columns share one line -> refuses before either can vanish.
+# red 16 (exit 1): lowercase UPDATE has a malformed SET -> case-insensitive writer refusal.
+# red 17 (exit 1): valid lowercase UPDATE precedes no-WHERE -> consumes one, refuses the other.
+# green: the real tree passes.
 set -u
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 GATE="$HERE/scripts/check-profile-inventory-drift.sh"

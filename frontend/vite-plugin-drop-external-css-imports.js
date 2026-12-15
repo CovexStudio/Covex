@@ -4,7 +4,7 @@
 //
 // WHY THIS EXISTS. @measured/puck ships `dist/index.css` beginning with
 //
-//     @import "https://rsms.me/inter/inter.css";
+// @import "https://rsms.me/inter/inter.css";
 //
 // so the Covenant Studio surface inherited a runtime dependency on a host nobody here operates.
 // Scope it precisely, because the first version of this comment overstated it: the dependency's

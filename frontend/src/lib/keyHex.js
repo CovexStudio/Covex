@@ -1,7 +1,7 @@
 // keyHex.js - one reading of a key or hash field from the API (covexx, owner bytes fix).
 //
 // /api/events/templates returns ctor_values such as init_owner, init_best_owner and
-// init_fee_vault as lists of byte numbers ([12, 250, ...]), while state fields and wallet
+// init_fee_vault as lists of byte numbers ([12, 250,...]), while state fields and wallet
 // keys are hex strings. Every payout script and owner check reads the field through here.
 
 /** Lower case hex of a byte list, Uint8Array, "1,2,3" string or hex string. Empty when missing. */

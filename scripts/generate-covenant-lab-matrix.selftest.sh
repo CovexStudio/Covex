@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Selftest for generate-covenant-lab-matrix.mjs: watch both refusal paths go red before
-# trusting a green run (AGENTS.md rule 6 - a gate never seen red proves nothing).
+# trusting a green run (the check rule - a gate never seen red proves nothing).
 #
-#   red 1 (exit 2): a scan source is missing -> CANNOT VERIFY, never a matrix built from less.
-#   red 2 (exit 1): a row's proof points at nothing -> MATRIX RED naming the row.
-#   red 5 (exit 1): a row's proof exists on disk but git does not track it -> MATRIX RED, so a
+# red 1 (exit 2): a scan source is missing -> CANNOT VERIFY, never a matrix built from less.
+# red 2 (exit 1): a row's proof points at nothing -> MATRIX RED naming the row.
+# red 5 (exit 1): a row's proof exists on disk but git does not track it -> MATRIX RED, so a
 #                   built checkout and a fresh clone always give the same verdict.
-#   green:          the real tree generates, and the output parses as a matrix.
+# green: the real tree generates, and the output parses as a matrix.
 set -u
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 GEN="$HERE/scripts/generate-covenant-lab-matrix.mjs"
@@ -102,7 +102,7 @@ echo "ok   [kit absent]: red, exit 2, names the missing scan source"
 
 # ── red 5: a proof that exists on disk but git does not track ────────────────────────────────
 # The failure this guards happened on 2026-08-17: the cold-recovery row pinned its proof to the
-# BUILT single-file tool, which .gitignore forbids committing. On a built checkout the file
+# BUILT single-file tool, which.gitignore forbids committing. On a built checkout the file
 # exists and the old exists-on-disk check passed; on every fresh clone the same run went red.
 # A proof must be tracked, so both kinds of checkout give the same verdict.
 UNTRACKED_REL="docs/covenant-lab/.selftest-untracked-proof.tmp"

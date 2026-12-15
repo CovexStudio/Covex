@@ -3,9 +3,9 @@
 // Unit tests for lib/kasSigner.js, the ONE kaspa-wasm bootstrap every signer path routes
 // through (see the module header for the outage that motivated it). Pins the load
 // contract both consumers depend on:
-//   - web-target build (has initSync): fetch the ?url binary, compile, initSync, memoize;
+// - web-target build (has initSync): fetch the ?url binary, compile, initSync, memoize;
 //     the binary is fetched at most ONCE per page.
-//   - module without initSync (vitest mocks, auto-init builds): returned as-is, no fetch.
+// - module without initSync (vitest mocks, auto-init builds): returned as-is, no fetch.
 //   - loadKaspaWasm RESOLVES null on failure and never rejects (DevWalletModal + the
 //     wasmLoadOutcome helper rely on exactly this), and a later call retries for real.
 //   - requireKaspaWasm (the money-path variant) THROWS an honest reason instead.

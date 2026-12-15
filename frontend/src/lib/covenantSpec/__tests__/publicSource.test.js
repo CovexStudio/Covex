@@ -1,4 +1,4 @@
-// Owner t43u: visitors read the code, never notes about who built it or when. Public sources are
+// visitors read the code, never notes about who built it or when. Public sources are
 // published without comments, and nothing public or shown in Details names a bot or a dev batch.
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
@@ -40,9 +40,9 @@ describe('public sources and specs carry no dev notes', () => {
   const pub = join(FE, 'public');
   const sil = files(join(pub, 'covenant-src'), ['.sil']);
   const specs = files(join(pub, 'covenant-spec'), ['.json']);
-  it('finds the published files', () => {
-    expect(sil.length).toBeGreaterThan(5);
-    expect(specs.length).toBeGreaterThan(5);
+  it('does not publish event programs with the studio', () => {
+    expect(sil.length).toBe(0);
+    expect(specs.length).toBe(0);
   });
   it('no public source names a bot or holds a comment', () => {
     for (const f of sil) {

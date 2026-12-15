@@ -473,7 +473,7 @@ const COVERAGE = [
   {
     file: 'sites/SiteExploreCard.jsx',
     mode: 'ssr',
-    note: 'eager through ExploreCovenantGames: one Explore card per covenant interface (grokbot3 t62u)',
+    note: 'eager through ExploreCovenantGames: one Explore card per covenant interface',
     load: () => import('../sites/SiteExploreCard.jsx'),
     element: (m) => wrapAll(e(m.default, { game: { key: 'connect4', title: 'Connect 4', waiting: [], active: [] } })),
     check: (html) => { expect(html).toContain('cs-xcard'); expect(html).toContain('/studio/c/connect4'); expect(html).not.toContain('cs-live-dot'); },
@@ -877,7 +877,7 @@ describe('coverage completeness: every eager component module has a smoke entry'
   });
 
   it('every eager component/page module is in the COVERAGE table', () => {
-    // Component-shaped modules: .jsx/.tsx under components/ or pages/, plus
+    // Component-shaped modules:.jsx/.tsx under components/ or pages/, plus
     // App.jsx. main.jsx is the browser bootstrap (createRoot at top level, no
     // component export) - it is walked here and its entire import graph IS
     // this suite, so it needs no render entry.
@@ -904,7 +904,7 @@ describe('coverage completeness: every eager component module has a smoke entry'
       'components/IntentPaths.jsx',
       'components/FooterRecoveryCard.jsx',
       'components/DeveloperPath.jsx',
-      'components/CoinNote.jsx', // lazy through the event site pages (owner t273u)
+      'components/CoinNote.jsx', // lazy through the event site pages
     ]);
     const stray = COVERAGE.map((c) => c.file).filter((f) => !eager.has(f) && !LAZY_EXTRAS.has(f));
     expect(stray, `COVERAGE entries that are neither eager nor known lazy extras: ${stray.join(', ')}`).toEqual([]);

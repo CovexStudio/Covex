@@ -1,7 +1,7 @@
 // Build page steps as URL state, plus the plain checklist shown above the editor.
 // Pure, so vitest grades it without a browser.
 //
-// URL contract (also documented in /agents.md):
+// URL contract for the Build steps:
 //   /sandbox?step=script   write and compile (default, the param is dropped)
 //   /sandbox?step=rules    add a rule
 //   /sandbox?step=design   design the UI and website (UI Studio)

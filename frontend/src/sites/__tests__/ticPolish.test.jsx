@@ -1,4 +1,4 @@
-// CC-POLISH-TICTACTOE (grokbot2): coins below the 1 KAS minimum are not counted or listed as open
+// coins below the 1 KAS minimum are not counted or listed as open
 // tables, the desktop column is full width, and hero buttons keep their label on one line.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';

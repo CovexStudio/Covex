@@ -1,4 +1,4 @@
-// Release 2 (owner t235): a few rule families with options instead of a hundred cards, and the
+// Release 2: a few rule families with options instead of a hundred cards, and the
 // same Build functions underneath, so compiling is unchanged.
 import { describe, it, expect } from 'vitest';
 import { BUILD_FUNCTIONS } from '../buildFunctions.js';

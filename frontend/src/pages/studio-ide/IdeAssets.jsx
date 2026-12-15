@@ -1,4 +1,4 @@
-// IdeAssets.jsx (design stream, owner t308u). The Assets manager: every image, video, sound and
+// IdeAssets.jsx (design stream). The Assets manager: every image, video, sound and
 // font of the site with a preview, its size and pixels, and real tools: crop by dragging, resize,
 // compress and convert, save a video frame as a poster, preview a font, and insert the code to use it.
 import { useEffect, useMemo, useRef, useState } from 'react';

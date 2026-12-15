@@ -12,7 +12,7 @@
 //
 // It grades the built output (frontend/dist/index.html) when there is one, because that is what
 // nginx actually serves, and falls back to the source (frontend/index.html) with a loud note when
-// there is not. A run that could not find either grades nothing and exits 2 (AGENTS.md rule 7).
+// there is not. A run that could not find either grades nothing and exits 2 (the check rule).
 //
 // application/ld+json and any other non-executable type is IGNORED on purpose: the browser never
 // executes a data block, so CSP never blocks it, and pinning a hash for one would be noise that
@@ -48,7 +48,7 @@ if (!existsSync(CONF)) die(2, `CANNOT VERIFY: nginx config missing: ${CONF}`);
 const html = readFileSync(HTML, 'utf8');
 const conf = readFileSync(CONF, 'utf8');
 
-// Every <script> ... </script>, with its attributes, so the non-executable types can be dropped.
+// Every <script>... </script>, with its attributes, so the non-executable types can be dropped.
 const scripts = [...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/gi)];
 if (scripts.length === 0) die(2, `CANNOT VERIFY: no <script> element found in ${HTML}, so this graded nothing`);
 
@@ -69,7 +69,7 @@ const needed = executable.map(hashOf);
 // A STALE dist would let this gate pass against html nobody serves any more, which is the exact
 // false green it exists to prevent. When both exist, the built output must agree with the source
 // on the inline scripts; if it does not, the build is out of date and this run has graded nothing
-// trustworthy (AGENTS.md rule 7: cannot verify is not a pass).
+// trustworthy (the check rule: cannot verify is not a pass).
 if (HTML === BUILT && existsSync(SRC)) {
   const srcHtml = readFileSync(SRC, 'utf8');
   const srcExec = [];

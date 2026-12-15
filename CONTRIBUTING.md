@@ -1,18 +1,8 @@
 # Contributing to Covex
 
-Thank you for your interest in contributing to Covex!
+Covex is a studio for Kaspa covenants. The useful change is one a full node can check: a script, a test that accepts the honest spend and rejects the tampered one, and a page that offers only what that script allows.
 
-## Our Philosophy
-
-Covex follows a strict "radical honesty + pragmatic progress" approach.
-
-We will:
-- Never claim enforcement or "trustless" features that do not yet exist.
-- Clearly label what is real, what is aspirational, and what are current technical limitations.
-- Use the best available tools today (script-enforced primitives plus transparent external-resolver attestation) to make useful covenants possible right now.
-- Continuously push the ecosystem forward as silverc and Kaspa scripting capabilities improve.
-
-If you are not comfortable with this level of honesty in documentation and communication, this may not be the right project for you.
+Say what the change does. Say what it does not do. A covenant that needs a person or another server to finish the story should say so on the page.
 
 ## Non-negotiable: there is no server signing key
 
@@ -60,8 +50,8 @@ If you find issues (especially around external resolvers, proof verification, or
 
 ## Development Setup
 
-See [section 9 "Run it" in the README](README.md#9-run-it) for how to run the stack locally, and
-[.env.example](.env.example) for every variable with its default.
+See [Run the site locally](README.md#run-the-site-locally) and
+[.env.example](.env.example) for every variable and its default.
 
 For backend development:
 ```bash
@@ -87,11 +77,11 @@ npm run dev
 3. Ensure `cargo check` (backend) and the frontend build pass.
 4. Update documentation where relevant.
 5. Open a Pull Request with a clear description of what was changed and why.
-6. Be prepared to discuss honesty labeling if your contribution adds new claims about capabilities.
+6. If the change adds a claim about what Covex can do, the page and the docs should say the same thing the code does.
 
-## Code of Conduct
+## Working together
 
-Be respectful. We are building serious infrastructure. Treat the "radical honesty" principle seriously in all communication.
+Be direct and respectful. Review the script, the test, and the words a visitor will read.
 
 ## Questions?
 

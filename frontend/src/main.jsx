@@ -10,26 +10,26 @@ import './styles/covex-ds.css'
 import './styles/siteCraft.css'
 import './overlapSafe.css'
 import './styles/textVisible.css'
-import './styles/restoreChrome.css' // grokbot3 covexTheme.css is retired, do not reapply (owner t51u)
-import './styles/focusRing.css' // one focus ring for every field (owner t66u)
+import './styles/restoreChrome.css' // covexTheme.css is retired, do not reapply
+import './styles/focusRing.css' // one focus ring for every field
 import './styles/buttonSystem.css'
 import './styles/welcomeNotice.css' // terms notice card (owner 2026-12-09 09:02)
-import './styles/overlapShell.css' // grokbot3 t275u: header fit, footer padding, event fade
+import './styles/overlapShell.css' // t275u: header fit, footer padding, event fade
 import './styles/designCalm.css'
 import App from './App.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import { restoreReturnPathOnBoot } from './lib/returnPath.js';
 import { consumeWalletReturn } from './lib/walletReturn.js';
 import { consumeUrlReturn } from './wallet/hosted/hostedProvider.js';
-// owner t35u: a same-tab wallet connect comes back to the page it left with the answer in the
+// a same-tab wallet connect comes back to the page it left with the answer in the
 // address. Read it before anything renders so the page restores as connected.
 consumeWalletReturn();
 consumeUrlReturn();
-// grokbot3 CC-13 (owner t102u): a page that opens inside the wallet window goes back to the event.
+// a page that opens inside the wallet window goes back to the event.
 restoreReturnPathOnBoot();
 
 
-// gb3tv: the root font size grows on 1080p and 4K screens (covex-ds.css). Publish the same factor as
+// the root font size grows on 1080p and 4K screens (covex-ds.css). Publish the same factor as
 // --cx-ui-scale so the live DAG frame can keep its coverage while its blocks grow with the interface.
 function syncUiScale() {
   try {

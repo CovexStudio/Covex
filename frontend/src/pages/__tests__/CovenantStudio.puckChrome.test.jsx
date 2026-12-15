@@ -147,7 +147,7 @@ describe('Studio editor chrome', () => {
     expect(src).toContain('leftSideBarVisible');
     expect(src).toContain('rightSideBarVisible');
 
-    // ... and that the installed library still uses those two flags for its
+    //... and that the installed library still uses those two flags for its
     // layout. If an upgrade renames them, this goes red rather than shipping two
     // buttons that dispatch into nothing.
     const require = createRequire(import.meta.url);
@@ -212,7 +212,7 @@ describe('Studio editor palette', () => {
       const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
       expect(Math.max(r, g, b), `${token} is still a light surface`).toBeLessThan(40);
     }
-    // ... and the ink went the other way, or the panels would be dark-on-dark.
+    //... and the ink went the other way, or the panels would be dark-on-dark.
     const ink = darkBlock.match(/--puck-color-grey-01:\s*#([0-9a-fA-F]{6})/)?.[1];
     const [ir, ig, ib] = [0, 2, 4].map((i) => parseInt(ink.slice(i, i + 2), 16));
     expect(Math.min(ir, ig, ib)).toBeGreaterThan(200);
@@ -220,7 +220,7 @@ describe('Studio editor palette', () => {
 
   it('leaves the light theme on the library ramp, by construction', () => {
     // The whole dark block is gated on `:root:not(.light)`, and there is no
-    // `.light .covex-studio` variable block to disagree with it. That is what
+    // `.light.covex-studio` variable block to disagree with it. That is what
     // makes "light must not regress" a property of the selector rather than a
     // promise about the values.
     expect(css).toContain(':root:not(.light) .covex-studio {');

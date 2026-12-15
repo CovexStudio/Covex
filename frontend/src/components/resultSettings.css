@@ -1,4 +1,4 @@
-/* ResultSettings (owner t296u). Same type and fields as the other rule settings in Build. */
+/* ResultSettings. Same type and fields as the other rule settings in Build. */
 .rs { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; min-width: 0; }
 .rs-field { display: flex; flex-direction: column; min-width: 0; }
 .rs-label { display: block; margin-bottom: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.14em; color: #49eacb; overflow-wrap: anywhere; }

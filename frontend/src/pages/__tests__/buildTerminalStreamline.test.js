@@ -1,4 +1,4 @@
-// buildTerminalStreamline.test.js (grokbot3 gb3build). The Build page after the streamline pass (owner pt162u,
+// buildTerminalStreamline.test.js. The Build page after the streamline pass (
 // pt163u): one big terminal per compiler, Argent without a (Test) tag and with a plain warning, Ctrl or Cmd
 // plus Enter in both editors, the lowered SilverScript behind a drawer, and none of the clutter returning.
 import { describe, expect, it } from 'vitest';
@@ -21,7 +21,7 @@ describe('Argent has no (Test) tag and one plain warning', () => {
     expect(COMPILERS.map((c) => c.label)).toEqual(['SilverScript', 'Argent']);
   });
   it('no (Test) label is left anywhere a person or an agent reads', () => {
-    const files = [read('lib/argentStudio.js'), argent, sandbox, read('lib/agentBrief.js'), read('pages/Developers.jsx'), read('../public/llms.txt'), read('../public/agent-guide.json'), agentBrief()];
+    const files = [read('lib/argentStudio.js'), argent, sandbox, read('lib/agentBrief.js'), read('pages/Developers.jsx'), agentBrief()];
     for (const text of files) expect(text).not.toMatch(/\(Test\)/);
   });
   it('the banner is short, plain, and says it might not be finished', () => {

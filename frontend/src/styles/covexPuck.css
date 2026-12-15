@@ -1,10 +1,10 @@
 /**
  * covexPuck.css - theme-aware surfaces for the covenant page builder.
  *
- * The Puck <Render> output inherits .light / .dark from <html>, but block render
+ * The Puck <Render> output inherits.light /.dark from <html>, but block render
  * functions run once and cannot branch on the theme in JS. So every structural
  * surface (panel bg, border, muted text, divider) is a `.cvx-*` class here with a
- * matching `.light .cvx-*` override, giving full dark + light parity without any
+ * matching `.light.cvx-*` override, giving full dark + light parity without any
  * per-render theme logic. Creator-chosen accent HEX values stay inline (the creator
  * picked them); only the platform chrome adapts. Mobile-safe at 375px.
  *
@@ -542,7 +542,7 @@
   position: relative;
   z-index: 50;
 }
-/* grokbot3 CS-30 R2: the /studio open gate has no editor drawers, so it stays under the
+/* the /studio open gate has no editor drawers, so it stays under the
    site header and the Docs menu opens over it. */
 .covex-studio[data-studio-gate] {
   z-index: auto;

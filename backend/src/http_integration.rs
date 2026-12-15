@@ -442,7 +442,7 @@ async fn auth_session_reports_the_bounded_tier_and_still_honours_the_purchased_c
     assert!(body["tier_expires_at"].is_i64());
     assert_eq!(body["expires_in_secs"], 3600);
 
-    // ...and it is not smuggled out through the stored label either, which consume echoes.
+    //...and it is not smuggled out through the stored label either, which consume echoes.
     assert_eq!(
         stored_token_tier(&db, &token).await,
         "FREE",
@@ -1025,7 +1025,7 @@ async fn signed_terminal_payload(
 }
 
 // (13) An UNSIGNED claim against a covenant that already has a custody record is refused, and
-//      that record is untouched. This is the takeover: before the fix, any stranger could post a
+// that record is untouched. This is the takeover: before the fix, any stranger could post a
 //      publicly readable redeem script and overwrite owner_addr, which is the address the spend
 //      builder resolves a signing key for.
 #[sqlx::test(migrations = false)]
@@ -1267,9 +1267,9 @@ async fn a_claim_whose_script_does_not_hash_to_the_commitment_is_refused(
 //      that state is walked here rather than seeded, because the route is the point. The owner
 //      binding used to be written `!recorded_owner.is_empty() && signer != recorded_owner`, so an
 //      empty owner skipped the binding entirely and any wallet's signature over its own address
-//      took the record, repeatedly. It is not exotic: a first claim that omits owner_addr falls
+// took the record, repeatedly. It is not exotic: a first claim that omits owner_addr falls
 //      back to `covenants.creator_addr`, which the indexer now honestly leaves empty for
-//      everything it discovers. So: first claim with no owner_addr, then a stranger tries.
+// everything it discovers. So: first claim with no owner_addr, then a stranger tries.
 #[sqlx::test(migrations = false)]
 async fn a_re_claim_of_a_record_with_no_recorded_owner_is_refused(
     pool_opts: sqlx::postgres::PgPoolOptions,
@@ -1349,7 +1349,7 @@ async fn a_re_claim_of_a_record_with_no_recorded_owner_is_refused(
 
 // (24) The unauthenticated FIRST claim writes description and type, and does NOT re-activate or
 //      recategorize. Its only proof is a preimage of a PUBLIC commitment, and `is_active = 0` is
-//      always something the service observed: the 30-day archiver, or a reorg that took the
+// always something the service observed: the 30-day archiver, or a reorg that took the
 //      discovery block off the selected chain (which also sets reorged = 1). A claim is an
 //      assertion, not an observation, so it cannot undo either - least of all leave reorged = 1
 //      standing beside is_active = 1.
@@ -1433,7 +1433,7 @@ async fn seed_covenant_without_creator(db: &db::Db, tx_id: &str) {
 }
 
 // (19) A covenant that is not indexed at all cannot have a page published for it, even by a
-//      caller holding a perfectly valid signed challenge. This is the hole: the old code asked
+// caller holding a perfectly valid signed challenge. This is the hole: the old code asked
 //      only that a signer string be PRESENT here, so any wallet could publish HTML on any id,
 //      including ids that had not indexed yet.
 #[sqlx::test(migrations = false)]
@@ -1476,7 +1476,7 @@ async fn terminal_config_refused_for_an_unindexed_covenant_even_when_signed(
 
 // (20) Same refusal for a covenant that IS indexed but carries an empty creator_addr. This is
 //      the shape the live indexer produces now that it no longer records the covenant's own
-//      script address as its creator, and it is the interaction worth pinning: an unknown
+// script address as its creator, and it is the interaction worth pinning: an unknown
 //      deployer is a fact, and the honest response to it is a refusal with a reason, not a
 //      publish by whoever asked first.
 #[sqlx::test(migrations = false)]
@@ -1652,7 +1652,7 @@ async fn middleware_rate_limiter_trips_after_capacity(
     assert_ne!(first_status.unwrap(), StatusCode::TOO_MANY_REQUESTS);
     // The bucket capacity is 20, so at least the first 20 pass...
     assert!(allowed >= 20, "expected >= 20 allowed, got {allowed}");
-    // ...and the burst remainder trips the limiter with HTTP 429 + its JSON error body.
+    //...and the burst remainder trips the limiter with HTTP 429 + its JSON error body.
     assert!(
         limited >= 1,
         "limiter should trip after capacity, got {limited}"
@@ -1903,12 +1903,12 @@ async fn a_claim_that_omits_the_kind_still_records_the_script_kind(
 
 // (15) THE CONFIG IS MERGED, NEVER REPLACED.
 //
-//      /terminal-config/:id has three independent callers and each sends only its own slice:
+// /terminal-config/:id has three independent callers and each sends only its own slice:
 //      the Studio sends { name, description, theme, puck_data }, the Terminal sends the
 //      economics plus the resolution fields plus custom_ui_code, and the covenant page
 //      transparency publisher sends { custom_ui_code, name, description }. The handler used to
 //      rebuild the stored config from the REQUEST ALONE, so whichever surface saved last erased
-//      the fields the other two own. The two failures this test pins:
+// the fields the other two own. The two failures this test pins:
 //
 //        - a Terminal save carries no puck_data, so the PUBLISHED STUDIO PAGE was set to null
 //          and vanished from the covenant page, unrecoverably;
@@ -2081,7 +2081,7 @@ async fn terminal_config_rejects_stale_tabs_and_ignores_newer_non_terminal_rows(
 
 // (16) The resolution block moves as one unit, so switching away from a mode really clears it.
 //      `Option<String>` cannot distinguish an absent field from an explicit null, and the
-//      Terminal sends custom_oracle_key: null when the creator leaves that
+// Terminal sends custom_oracle_key: null when the creator leaves that
 //      mode. If the merge treated those nulls as "leave alone", a covenant would keep a stale
 //      resolver key forever. So a request that NAMES a resolution_mode is authoritative over
 //      the whole block, and one that does not name a mode (every Studio publish) leaves it be.

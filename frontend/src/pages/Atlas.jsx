@@ -213,7 +213,7 @@ function KindCard({ atlas, kind, tone }) {
       </p>
 
       <div className="mt-auto flex flex-wrap gap-2 pt-5">
-        {/* grokbot3 CC-55 (owner t220u): Build has no built-in locks, so the Atlas only explains and spends. */}
+        {/* Build has no built-in locks, so the Atlas only explains and spends. */}
         {branches.map((branch) => (
           <Link
             key={branch.name}

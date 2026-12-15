@@ -27,7 +27,7 @@
 //   (c) Treasury painted every tier one hardcoded amber and the covenant page
 //       painted BUILDER sky;
 //   (d) 'ON-CHAIN ENFORCED', 'Resolver attested', 'On-chain ZK (KIP-16)', 'Hybrid'
-//       and 'zk . oracle-verified' were all live badge-word literals.
+// and 'zk. oracle-verified' were all live badge-word literals.
 
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';

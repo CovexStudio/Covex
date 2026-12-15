@@ -453,13 +453,13 @@ mod tests {
     /// NUMBER. It asserts the invariants that must hold for EVERY price table an operator can
     /// write, which is strictly stronger than pinning today's figures:
     ///
-    ///   1. one table: what `get_tiers` advertises is what the credit rule charges, and the
+    /// 1. one table: what `get_tiers` advertises is what the credit rule charges, and the
     ///      KAS figure and the sompi figure describe the same amount;
-    ///   2. money in -> tier out: paying a tier's advertised price credits SOME tier, never
+    /// 2. money in -> tier out: paying a tier's advertised price credits SOME tier, never
     ///      nothing;
-    ///   3. nobody is credited less than they paid for: the tier credited ranks at or above the
+    /// 3. nobody is credited less than they paid for: the tier credited ranks at or above the
     ///      tier whose advertised price was paid;
-    ///   4. underpay stays fail-closed: one sompi below the cheapest paid price, and zero,
+    /// 4. underpay stays fail-closed: one sompi below the cheapest paid price, and zero,
     ///      credit nothing at all.
     ///
     /// (2) is the half that caught the defect this test exists for: the paid tiers once shipped

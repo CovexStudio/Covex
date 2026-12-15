@@ -1,4 +1,4 @@
-// cardStyle.js (owner t60u, t61u, t63u). The creator designs the Explore card of an event.
+// cardStyle.js. The creator designs the Explore card of an event.
 // "style" mode: Covex draws the card from the creator's choices. "code" mode: the creator's own
 // HTML/CSS/SVG/JS card runs sealed (lib/platform/cardFrame.js). In both, Covex draws one thing on
 // top, the action button into the event page. Nothing else is added: figures such as the pot or
@@ -95,7 +95,7 @@ export function normalizeCard(raw) {
     mode, accent: hexOf(accent), label, button, button_fg: hexOf(buttonFg), bg, bg_a: hexOf(bgA), bg_b: hexOf(bgB), angle,
     fit, focus_x: pct(raw.focus_x, 50), focus_y: pct(raw.focus_y, 50), title: hexOf(readableOn(titleIn, body, 4.5)), badge, hover, show,
   };
-  // Owner t255u: a cover video, one .mp4 or .webm file of the event's own site.
+  // a cover video, one.mp4 or.webm file of the event's own site.
   const video = String(raw.video ?? '').trim();
   if (video) {
     if (video.length > 160 || !/^[A-Za-z0-9._/-]+\.(mp4|webm)$/i.test(video) || video.startsWith('/') || video.includes('..') || video.includes('//')) throw new Error('The cover video is an .mp4 or .webm file in the event files, named by its path.');
@@ -214,7 +214,7 @@ export function cardCodeProblem(text, size = new TextEncoder().encode(String(tex
   return '';
 }
 
-/** An empty card page: the bare page and the data hook, no design (owner t306u: nothing pre-made). */
+/* * An empty card page: the bare page and the data hook, no design. */
 export const CARD_CODE_STARTER = `<!doctype html>
 <html>
 <head>

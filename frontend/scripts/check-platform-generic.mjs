@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// check-platform-generic.mjs (grokbot3 CC-55, owner t219u and t220u). The creator tools stay pure:
+// check-platform-generic.mjs. The creator tools stay pure:
 // no event specific code in Studio, no starter code, and no new per kind routes. Legacy code that
 // still serves live instances is listed in scripts/legacy-quarantine.json, and that list may only
 // shrink: a file may not gain kind mentions, a route may not be added, and an entry that is not in
@@ -86,7 +86,7 @@ export function checkPlatformGeneric({ snapshot = false } = {}) {
   if (!/export const STUDIO_EXAMPLES = Object\.freeze\(\[\]\);/.test(ex)) problems.push('Build ships starter code again: STUDIO_EXAMPLES must stay empty');
   const ar = readFileSync(join(src, 'lib/argentStudio.js'), 'utf8');
   if (!/export const ARGENT_EXAMPLES = Object\.freeze\(\[\]\);/.test(ar)) problems.push('Build ships starter code again: ARGENT_EXAMPLES must stay empty');
-  // No ties to any outside data service (owner t221u): the creator declares every signer.
+  // No ties to any outside data service: the creator declares every signer.
   for (const rel of surfaceFiles()) {
     if (/koracle/i.test(readFileSync(join(src, rel), 'utf8'))) problems.push(`Studio file names an outside data service: src/${rel}`);
   }

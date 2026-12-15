@@ -1,4 +1,4 @@
-// CC-47 (owner t31u): generic multi covenant calls from a creator's own site UI.
+// generic multi covenant calls from a creator's own site UI.
 import { describe, expect, it, vi } from 'vitest';
 import { buildCallPlan } from '../claimCall.js';
 import { p2shAddressOf, scriptHashOf } from '../claimModel.js';
@@ -9,7 +9,7 @@ const TX = 'ab'.repeat(32);
 const PARENT_ID = 'cd'.repeat(32);
 const WALLET = 'kaspa:qrmft2yka0q9h2ajvf3u9q4mhrtjds89gx86wu5c6uyhwv29uh9wkx3aekhwm';
 const XONLY = 'f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caeb';
-// A parent with an 8 byte int state at offset 1 (OP_TRUE, push 8, value, OP_DROP ...).
+// A parent with an 8 byte int state at offset 1 (OP_TRUE, push 8, value, OP_DROP...).
 const PARENT = `51080100000000000000750000`;
 const CHILD = `5108090000000000000075${'00'.repeat(4)}`;
 const addrOf = (r) => p2shAddressOf(scriptHashOf(r));

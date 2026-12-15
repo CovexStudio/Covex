@@ -878,7 +878,7 @@ export default function Sandbox() {
         </div>
         <div className="build-head-tools relative z-10">
           <CompilerToggle value={compilerMode} onChange={setCompilerMode} />
-          <Link to="/developers" className="studio-for-agents" data-testid="studio-for-agents" aria-label="For agents: API, machine-readable guide and agent brief">For agents</Link>
+          <Link to="/developers" className="studio-for-agents" data-testid="studio-for-agents" aria-label="Developers: the public API">API</Link>
         </div>
       </div>
 
@@ -1094,7 +1094,7 @@ export default function Sandbox() {
           {compiled?.result?.success && !compiled?.stale && compiled.result.script_hex ? (
             <BuildCustomFund compiled={compiled} source={code} onFunded={() => setFundTick((n) => n + 1)} />
           ) : null}
-          {/* grokbot3 CC-55 (owner t219u, t220u): no built-in locks in Build. Creators fund their own code. */}
+          {/* no built-in locks in Build. Creators fund their own code. */}
           <div className="lg:hidden">
             <BuildStudioSync compiled={compiled} source={code} />
           </div>
@@ -1226,7 +1226,7 @@ export default function Sandbox() {
           ) : null}
 
           {/* Footer: the language reference, quiet, after every action above. Claiming a covenant
-              made elsewhere is its own small section near the top of Build (CC-CLAIM). */}
+              made elsewhere is its own small section near the top of Build . */}
           <footer className="space-y-2 border-t border-white/10 px-2 pt-4 light:border-slate-200" data-build-fund-footer="1">
             {/* Closed by default. Copy only, never writes to the editor. */}
             <SilverReference />
@@ -1252,19 +1252,19 @@ export default function Sandbox() {
         ) : null}
       </div>
 
-      {/* grokbot3 CS-30 (owner t246u): run any entry of this covenant on the engine before deploying.
+      {/* run any entry of this covenant on the engine before deploying.
           Full width under the workspace so the forms have room. */}
       <div className="build-bench-slot" data-slot="cs30-bench" hidden={buildStage === 'design'}>
         <BuildTestBench source={code} compiled={compiled.result?.success && !compiled.stale ? compiled.result : null} />
       </div>
 
-      {/* CC-CLAIM (grokbot2): a covenant made elsewhere joins Build here, one quiet line under the
+      {/* a covenant made elsewhere joins Build here, one quiet line under the
           workspace so the page still opens on the title, the steps and the editor. */}
       <div className="build-claim-slot" data-slot="cc-claim" hidden={buildStage === 'design'}>
         <BuildClaim compiled={compiled} source={code} onLoad={loadClaimed} />
       </div>
 
-      {/* grokbot3 CS-30 R2: the review card under the editor holds the one Deploy on Kaspa button on every width. */}
+      {/* the review card under the editor holds the one Deploy on Kaspa button on every width. */}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-// Browser adapter for the live .k registry: HTTP node, Covex Wallet signer,
+// Browser adapter for the live.k registry: HTTP node, Covex Wallet signer,
 // and the extra 1 KAS creator output on each reveal made through this hall.
 
 import { Dotk, OwnerType } from '@dotk/sdk';

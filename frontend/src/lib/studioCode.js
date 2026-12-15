@@ -232,7 +232,7 @@ export function buildCodeDocument({ html = '', css = '', script = '', markdown =
 
 /**
  * Check a message from the frame. Only the listed types pass, and a wallet request
- * must name locks and entries the page has. Returns { ok, kind, ... } or { ok:false, reason }.
+ * must name locks and entries the page has. Returns { ok, kind,... } or { ok:false, reason }.
  */
 export function validateSdkMessage(data, model) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return { ok: false, reason: 'Not a Studio message.' };

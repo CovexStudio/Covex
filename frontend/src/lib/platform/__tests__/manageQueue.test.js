@@ -1,4 +1,4 @@
-// grokbot3 R4: /studio/manage queue, dates and list state.
+// R4: /studio/manage queue, dates and list state.
 import { describe, it, expect } from "vitest";
 import { makeQueue, utcDate, listState } from "../manageHelpers.js";
 

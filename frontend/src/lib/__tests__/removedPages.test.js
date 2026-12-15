@@ -1,4 +1,4 @@
-// Owner t273u, t277u: a fully spent covenant shows no cover and no event anywhere on Covex.
+// a fully spent covenant shows no cover and no event anywhere on Covex.
 import { describe, expect, it } from 'vitest';
 import { isRemovedPage, noteFor, parseRemovedPages } from '../removedPages.js';
 

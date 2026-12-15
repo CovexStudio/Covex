@@ -40,9 +40,9 @@ describe('the Kaspire mobile path is not offered yet, and says why', () => {
     expect(reason).toBeTruthy();
     // It must state the unverified part plainly...
     expect(reason).toMatch(/no covenant signature has been seen/i);
-    // ...and must not leave a phone visitor with nothing: the working path is named.
+    //...and must not leave a phone visitor with nothing: the working path is named.
     expect(reason).toMatch(/in-browser key/i);
-    // ...and must never read as an offer while it is off.
+    //...and must never read as an offer while it is off.
     expect(reason).not.toMatch(/tap to pair|scan to pair|connect now/i);
   });
 

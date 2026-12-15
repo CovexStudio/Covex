@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prove the self-check's deploy-freshness and public-surface checks can go RED, before anyone
 # trusts a green. These checks replaced the retired hosted-CI watchdog on 2026-08-10, and a
-# watchdog that has never been watched failing is decoration (AGENTS.md rule 6). The rest of the
+# watchdog that has never been watched failing is decoration (the check rule). The rest of the
 # self-check (backups, units, TLS, egress) keeps its fixture hooks for manual falsification as
 # documented in ALERTING.md; this file grades the two blocks added with the retirement, plus the
 # status-fixture plumbing they depend on, the console-port check added with the admin console

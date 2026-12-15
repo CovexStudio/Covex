@@ -1,4 +1,4 @@
-// argentStudio.test.js (grokbot3 gb3argent). The Argent test terminal: request, answer reading, starters,
+// argentStudio.test.js. The Argent test terminal: request, answer reading, starters,
 // warning copy, hooks for agents, and the agent files.
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -115,19 +115,13 @@ describe('hooks and agent documents', () => {
     expect(sandbox).toContain('ArgentPanel');
     expect(read('components/SilverTerminal.jsx')).toContain('autoCompileKey');
   });
-  it('llms.txt, the guide, the brief and Developers all describe the Argent compiler', () => {
-    const llms = read('../public/llms.txt');
-    const guide = JSON.parse(read('../public/agent-guide.json'));
-    expect(llms).toContain('"compiler":"argent"');
-    expect(llms).toMatch(/test\s+environment/);
-    expect(llms).toMatch(/might not be fully finished yet/);
-    expect(guide.experimental_compilers.argent.request.compiler).toBe('argent');
-    expect(guide.experimental_compilers.argent.status).toMatch(/test environment/);
-    expect(agentBrief()).toContain('"compiler":"argent"');
+  it('the brief and Developers describe the Argent compiler', () => {
+    const brief = agentBrief();
+    expect(brief).toContain('"compiler":"argent"');
+    expect(brief).toMatch(/test\s+environment/);
+    expect(brief).toMatch(/might not be fully finished yet/);
     expect(read('pages/Developers.jsx')).toContain('data-testid="developers-argent-note"');
-    for (const text of [llms, JSON.stringify(guide), agentBrief()]) {
-      expect(text).not.toMatch(DASH);
-      expect(text).not.toMatch(/template/i);
-    }
+    expect(brief).not.toMatch(DASH);
+    expect(brief).not.toMatch(/template/i);
   });
 });

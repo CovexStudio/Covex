@@ -18,9 +18,9 @@
 //   - Every 'ok' render carries the persistent banner "Preview only. Deploy
 //     is not yet wired for composed covenants." so the preview can never be
 //     mistaken for a deploy path.
-//   - Golden coverage is labeled both ways: shapes pinned to the captured
+// - Golden coverage is labeled both ways: shapes pinned to the captured
 //     Rust ground truth say byte-checked; every other shape says NOT
-//     golden-verified, never silence (plan section 1: extrapolated shapes).
+// golden-verified, never silence (plan section 1: extrapolated shapes).
 //   - Emitter refusals render the designed error state with the engine's
 //     message verbatim.
 

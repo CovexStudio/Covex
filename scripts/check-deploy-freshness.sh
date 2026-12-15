@@ -37,7 +37,7 @@
 # fixture rather than believed - see scripts/check-deploy-freshness.selftest.sh)
 #   COVEX_STATUS_URL             the health endpoint to ask (default the production API)
 #   COVEX_STATUS_JSON            read that JSON from a FILE instead, so the test needs no network
-#   COVEX_REPO_DIR               the repository to compare against (default: this one)
+# COVEX_REPO_DIR the repository to compare against (default: this one)
 #   COVEX_MAIN_REF               the ref that is "what should be live" (default origin/main, then main)
 #   COVEX_MAX_DEPLOY_LAG_HOURS   how long a pending deploy may stay pending (default 24)
 #

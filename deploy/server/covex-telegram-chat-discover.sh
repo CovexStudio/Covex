@@ -135,7 +135,7 @@ PY
 case "$pick" in
   NONE)    log "no chat yet"; exit 0 ;;
   CHAT\ *) ;;
-  *)       die "${pick:-getUpdates answer could not be parsed}" ;;
+  *) die "${pick:-getUpdates answer could not be parsed}" ;;
 esac
 # shellcheck disable=SC2086
 set -- $pick

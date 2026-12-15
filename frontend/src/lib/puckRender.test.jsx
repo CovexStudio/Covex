@@ -8,8 +8,8 @@ import { safePuckData } from './puckSafe.js';
 
 // Server-render creator-authored data through Puck's <Render> with mock live metadata,
 // the SAME path the public covenant page uses. Proves blocks render real DOM, honesty
-// labels are correct, and the theme-aware .cvx-* surfaces are emitted (they flip
-// in light mode via .light overrides in covexPuck.css).
+// labels are correct, and the theme-aware.cvx-* surfaces are emitted (they flip
+// in light mode via.light overrides in covexPuck.css).
 const LIVE = {
   name: 'Test Covenant', status: 'Active', network: 'mainnet',
   amount_kaspa: 1234, total_locked: '1,234 KAS', tx_count: 7,

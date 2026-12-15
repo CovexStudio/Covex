@@ -51,7 +51,7 @@ describe('prepareSendAmount: the amount dialect each wallet actually accepts', (
   });
 
   // forbole/kastle api/background/handlers/kaspa/sendSompi.ts:
-  //   sompi: z.number().min(Number(0.2 * 10 ** 8), "sompi must be greater than 0.2 KAS")
+  // sompi: z.number().min(Number(0.2 * 10 ** 8), "sompi must be greater than 0.2 KAS")
   it('Kastle refuses below its own 0.2 KAS minimum, with an explanation, before any popup', () => {
     expect(KASTLE_MIN_SEND_SOMPI).toBe(20_000_000n);
     expect(() => prepareSendAmount('Kastle', 19_999_999n)).toThrow(/0\.2 KAS|its own minimum/i);

@@ -1,29 +1,29 @@
 #!/usr/bin/env bash
 # deploy/takedown-display-name.selftest.sh - proves deploy/takedown-display-name.sh can go red
-# before anyone trusts its green (AGENTS.md rule 6). No box, no database, no service: sudo, psql
+# before anyone trusts its green (the check rule). No box, no database, no service: sudo, psql
 # and curl are stand-ins on PATH, scripted per case, and every SQL statement the script sends is
 # captured so the selftest can read it.
 #
 # Cases, and what each proves:
-#   1. normal: the delete succeeds, the re-select is empty, the service serves no name -> exit 0,
+# 1. normal: the delete succeeds, the re-select is empty, the service serves no name -> exit 0,
 #      and the DELETE the stand-in psql received names the profile table and carries the address
 #      as a psql variable, never interpolated into the SQL text;
-#   2. refused delete: psql rejects the DELETE -> exit 1, and nothing after it runs (no
+# 2. refused delete: psql rejects the DELETE -> exit 1, and nothing after it runs (no
 #      after-select, no curl), so the script cannot talk itself into a green;
-#   3. still served: the delete succeeds but the service still answers with the name -> exit 1,
+# 3. still served: the delete succeeds but the service still answers with the name -> exit 1,
 #      the case the whole script exists for;
-#   4. brake: the service answers ok:false -> exit 2, never 0;
-#   5. down: curl fails -> exit 2, never 0;
-#   6. --attestation: both tables are deleted, a still-served attested name is exit 1, and without
+# 4. brake: the service answers ok:false -> exit 2, never 0;
+# 5. down: curl fails -> exit 2, never 0;
+# 6. --attestation: both tables are deleted, a still-served attested name is exit 1, and without
 #      the flag an attested name is not this script's concern;
-#   6c. the deny list: the script reads COVEX_DISPLAY_NAME_DENY_ADDRESSES from the backend's
+# 6c. the deny list: the script reads COVEX_DISPLAY_NAME_DENY_ADDRESSES from the backend's
 #      environment file before deleting, says whether this address is on it, warns and names
 #      the deny-first order when it is not, and says CANNOT CHECK when the file is missing.
-#      Advisory throughout: the exit code never moves;
-#   6b. nothing to take down: an address with no row (and no claim, with --attestation) is exit 2
+# Advisory throughout: the exit code never moves;
+# 6b. nothing to take down: an address with no row (and no claim, with --attestation) is exit 2
 #      and never prints TAKEDOWN DONE, because a typo'd address otherwise produces exactly the
 #      output of a success;
-#   7. bad input: a malformed address, an address carrying a quote, and no address at all are
+# 7. bad input: a malformed address, an address carrying a quote, and no address at all are
 #      refused before psql is ever called -> exit 2.
 #
 # Exit: 0 every case behaved, 1 a demand failed, 2 could not observe.

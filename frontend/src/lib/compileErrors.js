@@ -1,9 +1,9 @@
-// compileErrors.js (grokbot3 gb3studio2). Turns a silverc diagnostic into a line, a column, one plain
+// compileErrors.js. Turns a silverc diagnostic into a line, a column, one plain
 // sentence and an optional hint. The raw compiler text is kept so it can sit behind a disclosure.
 //
 // Verified against the live compiler:
-//   compile error: parse error:  --> 5:27 ... = error: expected unary ... help: statements must end with ';'
-//   compile error: unsupported feature: checkSig() argument 'publicKey' expects pubkey, got unknown
+// compile error: parse error: --> 5:27... = error: expected unary... help: statements must end with ';'
+// compile error: unsupported feature: checkSig() argument 'publicKey' expects pubkey, got unknown
 
 const PLAIN = [
   [/^expected unary$/i, 'An expression is missing here.'],

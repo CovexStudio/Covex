@@ -34,10 +34,10 @@ export const DAA_UNAVAILABLE_FALLBACK_REASON = 'no live network reading is avail
 
 /**
  * The verdict record the readout renders:
- *   { state: 'empty' }                                nothing to validate yet
- *   { state: 'unavailable', reason }                  DAA missing/failed/stale: fail-closed
- *   { state: 'valid', nowDaa }                        engine passed at this live nowDaa
- *   { state: 'invalid', errors, nowDaa }              engine errors, verbatim
+ * { state: 'empty' } nothing to validate yet
+ * { state: 'unavailable', reason } DAA missing/failed/stale: fail-closed
+ * { state: 'valid', nowDaa } engine passed at this live nowDaa
+ * { state: 'invalid', errors, nowDaa } engine errors, verbatim
  */
 export function readValidation(root, daaReading, atMs = Date.now()) {
   if (!root) return { state: 'empty' };

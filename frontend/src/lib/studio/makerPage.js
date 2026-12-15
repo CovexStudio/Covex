@@ -99,7 +99,7 @@ export function renderMakerPage({
   .n { color: var(--accent); font-weight: 700; }
   #make, #renew { background: rgba(10,10,14,.72); border: 1px solid rgba(255,255,255,.12); border-radius: 28px; padding: 22px; box-shadow: 0 30px 80px rgba(0,0,0,.35); }
   #renew { margin-top: 18px; }
-  #renew h2, .panel h2 { margin: 8px 0 12px; font-size: clamp(32px, 5vw, 48px); line-height: 1.02; letter-spacing: -.03em; }
+  #renew h2,.panel h2 { margin: 8px 0 12px; font-size: clamp(32px, 5vw, 48px); line-height: 1.02; letter-spacing: -.03em; }
   label { display: block; margin: 0 0 14px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #f3f6f4; }
   input { display: block; width: 100%; margin-top: 8px; border: 1px solid rgba(255,255,255,.14); background: rgba(0,0,0,.45);
     color: white; border-radius: 14px; padding: 14px 16px; font: inherit; font-size: 16px; letter-spacing: 0; text-transform: none; font-weight: 500; }

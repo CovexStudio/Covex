@@ -101,7 +101,7 @@ rm -rf "$TMP/repo/backend"
 rc=$(run_gate); note "no backend/src tree" 2 "$rc"
 grep -q 'CANNOT VERIFY' "$TMP/out" || { fail=$((fail + 1)); echo "SELFTEST FAIL: exited 2 without saying CANNOT VERIFY"; }
 
-# --- a backend/src with no .rs files must refuse too --------------------------------------------------
+# --- a backend/src with no.rs files must refuse too --------------------------------------------------
 setup
 rm -f "$TMP/repo/backend/src"/*.rs
 rc=$(run_gate); note "backend/src with no .rs files" 2 "$rc"

@@ -1,4 +1,4 @@
-// Owner t53u: game covers must be factually correct boards.
+// game covers must be factually correct boards.
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Chess } from 'chess.js';

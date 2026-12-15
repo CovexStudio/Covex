@@ -7,7 +7,7 @@
 # It is an ABSOLUTE check on the current backend source (not a diff), because the disavowal
 # is a present-tense claim. Prose / comments and the tests that ASSERT the circuit is gone
 # (is_none / "must not be" / "was removed") are allowed; only live dispatch is forbidden:
-#   - registering privacy_mixer_v1 in the oracle verifier registry (m.insert("privacy_mixer_v1", ...))
+# - registering privacy_mixer_v1 in the oracle verifier registry (m.insert("privacy_mixer_v1",...))
 #   - branching on circuit_type == "privacy_mixer_v1" in a handler
 #   - listing "privacy_mixer_v1" in the no-binding allowlist matches!(...) arm
 #   - a compiler emit case "privacy_mixer_v1" =>
@@ -35,7 +35,7 @@ hit() { echo "FAIL: $1"; echo "$2" | sed 's/^/    /'; fail=1; }
 
 # 0) SERVED / COMMITTED ARTIFACT RESIDUE (runs regardless of a backend/src tree). The no-mixer
 #    disavowal is only "fully done" when NO privacy_mixer artifact remains in any served or
-#    committed path: a vkey, wasm, zkey, demo_proof, the verify_privacy_mixer.js verifier, or a
+# committed path: a vkey, wasm, zkey, demo_proof, the verify_privacy_mixer.js verifier, or a
 #    privacy_mixer* directory, under the ZK source tree (zk/) or the served frontend trees
 #    (frontend/public/zk, frontend/dist/zk). The backend refuses the circuit (checks 1-4 below),
 #    but the audit found the static vkey/dir still 200-served; this catches all locations so the
@@ -76,11 +76,11 @@ strip_comments() { sed -E 's://.*$::' "$1"; }
 #
 #     m.insert(
 #         "privacy_mixer_v1",
-#         Box::new(crate::mixer::PrivacyMixerVerifier::new(vkey_bytes())),
+# Box::new(crate::mixer::PrivacyMixerVerifier::new(vkey_bytes())),
 #     );
 #
 # returned "OK: no privacy_mixer_v1 signing dispatch" and exit 0, while the identical code on one
-# line correctly exited 1. rustfmt is mandatory in this repo and there are real multi-line .insert(
+# line correctly exited 1. rustfmt is mandatory in this repo and there are real multi-line.insert(
 # call sites in backend/src, so the split form is the LIKELY shape of a resurrection, not an exotic
 # one. tr and grep are everywhere, so this has no tool dependency to lose.
 #

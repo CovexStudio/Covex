@@ -5,7 +5,7 @@
 # it prints "0 passed" and returns success. covenant/tui.sh drives exactly that command, so a
 # filter that stops matching - a renamed test, a deleted one, a typo in the menu - turns the
 # TUI into a machine that reports a successful mainnet covenant run having executed no test at
-# all. That is the AGENTS.md rule 7 failure shape (silence indistinguishable from success)
+# all. That is the the check rule failure shape (silence indistinguishable from success)
 # pointed straight at the one oracle that proves covenants against real consensus with real KAS,
 # and it is the oracle every wallet release that touches signing has to pass.
 #
@@ -24,7 +24,7 @@
 #       release build - the classic cause is an onchain_<kind>.rs committed without its
 #       #[path] hook in covenant_builder.rs, which compiles nothing and again hands cargo a
 #       filter that matches zero tests. Source grep cannot see that, only the build can, so
-#       this check is OPT-IN: set COVEX_TUI_CARGO_LIST_FILE to a file holding the output of
+# this check is OPT-IN: set COVEX_TUI_CARGO_LIST_FILE to a file holding the output of
 #         cargo test --release --bin covex-backend -- --ignored --list
 #       and every menu filter must then match at least one registered test row in it. Unset,
 #       the gate says so out loud and grades sources only (never silently).
@@ -62,7 +62,7 @@ if [ "${#sources[@]}" -eq 0 ]; then
   exit 2
 fi
 
-# Grade EVERY filter the menu can hand to cargo, not just the FILTERS=( ... ) array. The
+# Grade EVERY filter the menu can hand to cargo, not just the FILTERS=(... ) array. The
 # menu's [s] recovery action calls the runner directly with `mainnet_covenant_recover`, which
 # never appears in that array - so an array-only gate left the one action an operator reaches
 # for when KAS is already stranded completely ungraded. Collect both shapes and dedupe.
@@ -95,7 +95,7 @@ fi
 echo "  ok      NAMES/FILTERS index-aligned ($names_count entries each)"
 
 # ---- optional registration cross-check against the release build ------------------------
-# COVEX_TUI_CARGO_LIST_FILE points at saved `cargo test --release ... -- --ignored --list`
+# COVEX_TUI_CARGO_LIST_FILE points at saved `cargo test --release... -- --ignored --list`
 # output. Promised but unreadable/empty is exit 2 (never a silent pass); a filter absent
 # from the listing is exit 1 even when the source grep below would clear it, because the
 # menu hands the filter to cargo, and cargo only sees what the build REGISTERED.

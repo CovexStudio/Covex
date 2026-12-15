@@ -4,8 +4,8 @@
  * run a hand-rolled allowlist sanitizer that:
  *   - keeps ONLY p, strong, em, b, i, ul, ol, li, a, code, br;
  *   - drops every attribute except href on <a>;
- *   - forces every <a> to https:// (rejects http:, javascript:, data:, vbscript:,
- *     mailto:, relative, protocol-relative) and stamps it
+ * - forces every <a> to https:// (rejects http:, javascript:, data:, vbscript:,
+ * mailto:, relative, protocol-relative) and stamps it
  *     target="_blank" rel="noopener noreferrer nofollow";
  *   - strips <script>/<style>/<iframe>/<svg>/<img> and any on* handler outright.
  *

@@ -1,4 +1,0 @@
-pragma silverscript ^0.1.0;
-contract F34(pubkey oracle) {
-    entry attest(datasig os, byte[] msg) { require(checkDataSig(os, msg, oracle)); }
-}

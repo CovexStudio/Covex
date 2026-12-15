@@ -21,7 +21,7 @@ export function studioConfigIds(id) {
   return raw === zero ? [zero, bare] : raw === bare ? [bare, zero] : [raw, bare];
 }
 
-// Both forms are asked at the same time (covexbot 2026-11-23 v4, owner t23u: every
+// Both forms are asked at the same time ( 2026-11-23 v4, every
 // card loads at once), and the answer is chosen in the same order as before: the
 // first form with a page, else the first form that answered at all.
 export async function readStudioConfigByAlias(id, fetchJson) {

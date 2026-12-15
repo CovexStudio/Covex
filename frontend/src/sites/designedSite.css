@@ -1,4 +1,4 @@
-/* designedSite.css (grokbot3 UI Studio). One stylesheet for the UI Studio preview and the live
+/* designedSite.css ( UI Studio). One stylesheet for the UI Studio preview and the live
    /studio/s/<id> page. Container queries make the preview's Desktop, Tablet and Mobile widths
    behave like real screens. No list markers, no bars or dashes next to labels. */
 .ds-site { position: relative; container-type: inline-size; color: var(--ds-text); font-family: var(--ds-font); min-height: 100%; isolation: isolate; }

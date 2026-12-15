@@ -13,11 +13,11 @@
 // HOW THE WASM GETS INLINED (the important part)
 // ----------------------------------------------
 // kaspa-wasm is wasm-bindgen "--target web" output. Two files matter:
-//   - kaspa.js          the ESM glue: `export class PrivateKey ...`, `export function
-//                       createInputSignature ...`, and an init footer exporting
+// - kaspa.js the ESM glue: `export class PrivateKey...`, `export function
+// createInputSignature...`, and an init footer exporting
 //                       `initSync` + a default `__wbg_init`. The default init resolves
 //                       the wasm via `new URL('kaspa_bg.wasm', import.meta.url)` (a
-//                       NETWORK / module fetch) - which file:// cannot do. We never call
+// NETWORK / module fetch) - which file:// cannot do. We never call
 //                       the default with no args; instead the page calls
 //                       initSync(compiledModule) with bytes WE inline, exactly as the
 //                       app's WalletContext does today.
@@ -27,15 +27,15 @@
 //   1. __KASPA_WASM_B64__       -> base64(kaspa_bg.wasm.bin), parked in a
 //                                  <script type="text/plain"> so the page can decode it
 //                                  to bytes and WebAssembly.compile() it locally.
-//   2. __KASPA_WASM_GLUE_MODULE__ -> the body of an inline <script type="module"> that:
-//        (a) embeds kaspa.js as a base64 ESM and imports it from a BLOB url. A blob: ESM
-//            import works under file:// (it is same-page, not a network fetch), and it
+// 2. __KASPA_WASM_GLUE_MODULE__ -> the body of an inline <script type="module"> that:
+// (a) embeds kaspa.js as a base64 ESM and imports it from a BLOB url. A blob: ESM
+// import works under file:// (it is same-page, not a network fetch), and it
 //            keeps `import.meta.url` valid inside the glue. We import the NAMESPACE
 //            (`import * as K`), so we get every named export (PrivateKey, Transaction,
-//            initSync, createInputSignature, payToScriptHash*, RpcClient, Resolver, ...).
+// initSync, createInputSignature, payToScriptHash*, RpcClient, Resolver,...).
 //        (b) assigns that namespace to window.__KASPA_WASM__. The page's initWasm() then
 //            calls K.initSync(compiledModule) - so the glue's own network-fetching
-//            default init is NEVER invoked. No .wasm sibling fetch, no Covex, no network.
+// default init is NEVER invoked. No.wasm sibling fetch, no Covex, no network.
 //
 // Why a blob ESM import and not just pasting the glue inline: kaspa.js is a real ES
 // module (top-level export/import statements) and uses import.meta.url; pasting it raw
@@ -60,9 +60,9 @@ const REDEEMER_SRC = resolve(__dirname, '..', '..', 'src', 'lib', 'redeemer', 'c
 
 // Derive the cold tool's per-kind { offline, note } shape from the canonical KIND_CLAIM_MATRIX.
 // honest mapping:
-//   - offlineClaimable true                         -> offline: true
-//   - not offlineClaimable, has an offline refund    -> offline: 'refund-only'
-//   - not offlineClaimable, no offline branch         -> offline: false
+// - offlineClaimable true -> offline: true
+// - not offlineClaimable, has an offline refund -> offline: 'refund-only'
+// - not offlineClaimable, no offline branch -> offline: false
 // The `note` is the canonical `liveness` string verbatim (already worded "external resolver"
 // / "deployer-bound resolver"), so the tool's claimability copy is the redeemer's, not a copy.
 function deriveColdMatrix(KIND_CLAIM_MATRIX) {

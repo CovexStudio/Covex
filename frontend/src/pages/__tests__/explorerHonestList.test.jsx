@@ -11,7 +11,7 @@ import { covenantIdCandidates, normalizeSearchTerm } from '../../lib/covenantId.
 // never add a card:
 //
 //   "Verified only" -> 0 cards, header "2,211 funded on-chain", Load more (2,211)
-//   "Sort: Oldest"  -> 0 cards, header "3,273 funded on-chain", Load more (3,269)
+// "Sort: Oldest" -> 0 cards, header "3,273 funded on-chain", Load more (3,269)
 //
 // The cause is a split brain, not a bad number. `listTotal` is the SERVER's count for
 // the query; the grid renders `survivingCovenants`, which is that payload after three

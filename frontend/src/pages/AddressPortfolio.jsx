@@ -22,7 +22,7 @@ import {
  * Only an active paid tier is shown, and only as a short line. An address with no
  * tier, a lapsed tier, or a tier service that did not answer used to each get their
  * own sentence in the header. The owner asked that this page only show a name, a
- * .kas domain or a tier when one actually exists.
+ *.kas domain or a tier when one actually exists.
  */
 function TierLine({ tier }) {
   if (!tier || tier.state !== TIER_STATE_ACTIVE) return null;

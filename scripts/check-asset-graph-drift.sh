@@ -9,7 +9,7 @@
 #      the reader is cross-checked against an independent count of `<Route` tags so a router
 #      refactor cannot shrink the measured set quietly. Every static HTML page in the artifact
 #      is measured too, including the generated cold-recovery tool.
-#   2. EVERY MEASURED PAGE REALLY LOADED. Evidence floors: the document answered, the app shell
+# 2. EVERY MEASURED PAGE REALLY LOADED. Evidence floors: the document answered, the app shell
 #      mounted (or the route redirected), the app's own script loaded, the catch-all rendered
 #      the not-found page, a flag-gated route stayed off, the creator page rendered its srcdoc
 #      frame and the probe reported from it.
@@ -37,7 +37,7 @@
 # every line of its output that the regeneration was supplied, not performed. --skip-browser
 # runs only the browser-free checks and says so; it exists for the selftest's structural
 # mutations and is NEVER a pass on its own. The other overrides exist for the selftest, which
-# feeds this gate mutated copies and demands red (AGENTS.md rule 6).
+# feeds this gate mutated copies and demands red (the check rule).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 

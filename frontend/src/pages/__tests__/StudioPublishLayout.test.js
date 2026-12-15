@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { flowSteps } from '../StudioPublish.jsx';
 
-// Deploy to Covex is a short step flow (owner t46u): a stepper, one hint per step, long rules behind
+// Deploy to Covex is a short step flow: a stepper, one hint per step, long rules behind
 // Details, optional parts folded, a Deploy button with a one line reason.
 const src = readFileSync(join(process.cwd(), 'src/pages/StudioPublish.jsx'), 'utf8');
 const css = readFileSync(join(process.cwd(), 'src/pages/studioPublish.css'), 'utf8');

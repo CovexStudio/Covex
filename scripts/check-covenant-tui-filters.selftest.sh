@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # check-covenant-tui-filters.selftest.sh - prove the TUI filter gate can go red.
 #
-# AGENTS.md rule 6: a gate is not trusted until you have watched it fail. This builds
+# the check rule: a gate is not trusted until you have watched it fail. This builds
 # synthetic kits that carry each defect the gate exists to catch and demands the matching
 # exit code, plus a healthy kit that must pass. Runs against fixtures in a temp dir, so it
 # never touches the real covenant/ folder.

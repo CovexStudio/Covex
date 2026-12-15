@@ -16,7 +16,7 @@ import { MAINNET_TREASURY_ADDRESS } from '../config/treasury.js';
 //
 //   1. Render when the build turned it off. The flag defaults ON (lib/renewalPrompt/flag.js);
 //      only '0' or 'false' turn it off.
-//   2. Render unless the backend said `prompt: "due"`. Not-due, unknown, or a body from an
+// 2. Render unless the backend said `prompt: "due"`. Not-due, unknown, or a body from an
 //      older backend with no renewal object all render nothing. The fail-closed direction is
 //      silence, which costs the customer a reminder and never a charge.
 //   3. Offer the control before the disclosure is complete. The amount (KAS, and EUR when
@@ -38,7 +38,7 @@ import { MAINNET_TREASURY_ADDRESS } from '../config/treasury.js';
 export default function RenewalPrompt({
   status = null,
   // The served tier object for the tier the prompt is about, straight off /api/tiers
-  // ({ price_kas, price_eur, ... }), or null when that read has not landed or failed.
+  // ({ price_kas, price_eur,... }), or null when that read has not landed or failed.
   quote = null,
   onRenew = null,
   onDisable = null,

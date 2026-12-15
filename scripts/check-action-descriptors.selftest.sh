@@ -1,25 +1,25 @@
 #!/usr/bin/env bash
 # Selftest for check-action-descriptors.mjs: watch every refusal path go red before trusting
-# a green run (AGENTS.md rule 6 - a gate never seen red proves nothing).
+# a green run (the check rule - a gate never seen red proves nothing).
 #
-#   red 1 (exit 1): an action names a branch the kind does not have  -> fabricated affordance.
-#   red 2 (exit 1): an input binds a role no decoded param carries   -> fabricated field.
-#   red 3 (exit 1): a descriptor appears for an unknown kind          -> fabricated kind.
-#   red 4 (exit 1): an anti-false-positive expectation is flipped to a verified match
+# red 1 (exit 1): an action names a branch the kind does not have -> fabricated affordance.
+# red 2 (exit 1): an input binds a role no decoded param carries -> fabricated field.
+# red 3 (exit 1): a descriptor appears for an unknown kind -> fabricated kind.
+# red 4 (exit 1): an anti-false-positive expectation is flipped to a verified match
 #                   -> the gate itself must fail, proving the zero-renderable assertion bites.
-#   red 5 (exit 1): a condition_format drifts one character from the Atlas branch condition.
-#   red 6 (exit 2): the registry is missing                           -> CANNOT VERIFY.
-#   red 7 (exit 1): a prototype-named key (toString) smuggles a payment-destination string
+# red 5 (exit 1): a condition_format drifts one character from the Atlas branch condition.
+# red 6 (exit 2): the registry is missing -> CANNOT VERIFY.
+# red 7 (exit 1): a prototype-named key (toString) smuggles a payment-destination string
 #                   -> both the walker's own-property check and the destination scan bite
 #                   (the phase 1 hostile-critic review found the `in`-operator hole this pins).
-#   red 8 (exit 1): an action strips its inputs to []                 -> satisfier-derived
+# red 8 (exit 1): an action strips its inputs to [] -> satisfier-derived
 #                   completeness refuses a claim button with no fields.
-#   red 9 (exit 1): certainty vocabulary lands in an effect string.
-#   red 10 (exit 1): a fixture vector names a kind outside the roster -> ungraded junk.
-#   red 11 (exit 1): a witness token names a role the kind does not decode.
-#   red 12 (exit 1): the witness and the declared inputs disagree (selector dropped).
-#   red 13 (exit 1): an unknown witness token appears.
-#   green:          the real tree passes.
+# red 9 (exit 1): certainty vocabulary lands in an effect string.
+# red 10 (exit 1): a fixture vector names a kind outside the roster -> ungraded junk.
+# red 11 (exit 1): a witness token names a role the kind does not decode.
+# red 12 (exit 1): the witness and the declared inputs disagree (selector dropped).
+# red 13 (exit 1): an unknown witness token appears.
+# green: the real tree passes.
 set -u
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 GATE="$HERE/scripts/check-action-descriptors.mjs"

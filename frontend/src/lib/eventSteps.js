@@ -1,4 +1,4 @@
-// eventSteps.js - every step after the deposits for price_event, pool_event and guess_cent (grokbot3, owner t41u).
+// eventSteps.js - every step after the deposits for price_event, pool_event and guess_cent.
 //
 // Each function returns the prepare-move body the server turns into an unsigned plan. The
 // numbers follow the contract text line by line (price_event.sil, guess_cent.sil): the script
@@ -6,7 +6,7 @@
 // transaction before a Send button appears. Nothing here decides an outcome.
 import { NETWORK_FEE_SOMPI, RECEIPT_VALUE_SOMPI, p2pkScript } from './gamePlay.js';
 import { keyHex } from './keyHex.js';
-/** Keyless guess_pips propose verifies a Koracle signature (~150k units, budget 17). */
+/* * Keyless guess_pips propose verifies a price signature (~150k units, budget 17). */
 export const PIPS_PROPOSE_FEE_SOMPI = 3000000;
 export function pipsStepFee(entry, networkFee = NETWORK_FEE_SOMPI) {
   return Math.max(networkFee, entry === 'propose' ? PIPS_PROPOSE_FEE_SOMPI : 0);
@@ -58,7 +58,7 @@ function textHex(s) {
   return Array.from(new TextEncoder().encode(String(s)), (x) => x.toString(16).padStart(2, '0')).join('');
 }
 
-/** The witness args of one signed koracle round ("koracle-price:v2:KAS-USD:price:conf:ts:round"). */
+/* * The witness args of one signed koracle round ("koracle-price:v2:KAS-USD:price:conf:ts:round"). */
 export function roundArgs(round) {
   const m = String(round?.message || '').split(':');
   if (m.length !== 7 || m[0] !== 'koracle-price' || m[1] !== 'v2') throw new Error('This is not a signed price round.');

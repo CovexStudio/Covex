@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { stepNeedsReceipt, availableSteps, eventStepBody } from '../eventSteps.js';
 
-// The finished guess pool the owner needs to close (owner t253u): phase 3, the closest guess is recorded,
+// The finished guess pool the owner needs to close: phase 3, the closest guess is recorded,
 // pay_daa has passed. Its pay entry spends the pool coin alone, so the page must offer it without a receipt.
 const OWNER = 'f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caeb';
 const pool = {

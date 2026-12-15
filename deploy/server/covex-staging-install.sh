@@ -1,8 +1,8 @@
 #!/bin/bash
 # Install the STAGING auto-deploy on the box. Run as root, from the directory holding these files.
 #
-#   sudo ./covex-staging-install.sh                              # install scripts and units
-#   printf %s '<read-only token>' | sudo ./covex-staging-install.sh --with-ci-token
+# sudo./covex-staging-install.sh # install scripts and units
+# printf %s '<read-only token>' | sudo./covex-staging-install.sh --with-ci-token
 #
 # The timer is enabled ONLY once a CI token exists. A timer that runs every fifteen minutes and
 # exits 78 "not configured" every time is a unit that is permanently failed for a reason that is

@@ -378,7 +378,7 @@ recent_attempts() {
 
 #
 # THE LISTING IS FED AS A HERE-STRING, NOT THROUGH A PIPE, AND THAT IS THE WHOLE POINT.
-# This was `printf '%s\n' "$lsr" | grep -q ...` until 2026-09-11, and that form silently
+# This was `printf '%s\n' "$lsr" | grep -q...` until 2026-09-11, and that form silently
 # stops working as the tag list grows:
 #
 #   grep -q exits the instant it matches. If the match is near the START of the listing,
@@ -448,7 +448,7 @@ if [ -e "$KILL_SWITCH" ]; then
     ACTIVE*)  say "REFUSED: structured pause active: ${PAUSE_VERDICT#ACTIVE }"; exit 0 ;;
     EXPIRED*) say "NOTICE: structured pause expired, deployment may proceed: ${PAUSE_VERDICT#EXPIRED }" ;;
     INVALID*) say "FATAL: invalid pause control at $KILL_SWITCH: ${PAUSE_VERDICT#INVALID }"; exit 2 ;;
-    *)        say "FATAL: pause control returned an unknown verdict: $PAUSE_VERDICT"; exit 2 ;;
+    *) say "FATAL: pause control returned an unknown verdict: $PAUSE_VERDICT"; exit 2 ;;
   esac
 fi
 
@@ -489,7 +489,7 @@ case "$CRED_VERDICT" in
   OK) : ;;
   DIE*)    rm -f "$HEAD_BODY"; die "${CRED_VERDICT#DIE }" ;;
   REFUSE*) rm -f "$HEAD_BODY"; refuse "${CRED_VERDICT#REFUSE }" ;;
-  *)       rm -f "$HEAD_BODY"; die "credential_verdict returned an unreadable verdict: $CRED_VERDICT" ;;
+  *) rm -f "$HEAD_BODY"; die "credential_verdict returned an unreadable verdict: $CRED_VERDICT" ;;
 esac
 HEAD_JSON=$(cat "$HEAD_BODY" 2>/dev/null)
 rm -f "$HEAD_BODY"
@@ -743,7 +743,7 @@ if [ -e "$KILL_SWITCH" ]; then
     ACTIVE*)  refuse "deployment was paused while this build ran: ${MUTATION_PAUSE#ACTIVE }" ;;
     EXPIRED*) say "NOTICE: structured pause expired before mutation: ${MUTATION_PAUSE#EXPIRED }" ;;
     INVALID*) die "invalid pause control appeared while this build ran: ${MUTATION_PAUSE#INVALID }" ;;
-    *)        die "pause control returned an unknown pre-mutation verdict: $MUTATION_PAUSE" ;;
+    *) die "pause control returned an unknown pre-mutation verdict: $MUTATION_PAUSE" ;;
   esac
 fi
 

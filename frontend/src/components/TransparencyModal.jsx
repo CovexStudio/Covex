@@ -18,7 +18,7 @@ import { useDialog } from '../lib/useDialog';
  *
  * Honest by construction: every claim is grounded in a real endpoint or served artifact, and the
  * panel is explicit about what CANNOT be proven in the browser. Two modes:
- *   - covenant : opened from an explorer / detail TrustBadge     (props.covenant = the covenant object)
+ * - covenant : opened from an explorer / detail TrustBadge (props.covenant = the covenant object)
  */
 
 // Exported so lib/__tests__/realityCopyAgreement.test.js can pin this table against
@@ -50,7 +50,7 @@ const isMarketLeg = (covenant) => /binary_oracle_select|parimutuel_bid|condition
 // redeem_kind values whose redeem script literally commits the resolver's x-only pubkey as the
 // FIRST 32-byte data push, so it is hashed into the on-chain P2SH commitment (mirrors
 // OnChainLockSection.ORACLE_BOUND_KINDS): oracle:2 (OracleEnforced 2-of-2 [resolver, winner]) and
-// oracle_escrow (<resolver> OpCheckSigVerify ...).
+// oracle_escrow (<resolver> OpCheckSigVerify...).
 const ORACLE_BOUND_KINDS = new Set(['oracle:2', 'oracle_escrow']);
 
 // Extract the first 32-byte data push (0x20 + 32 bytes) from a redeem script hex (mirrors

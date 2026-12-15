@@ -27,7 +27,7 @@ describe('no status dots, bullets or bars before labels', () => {
     const pricing = read('pages/Pricing.jsx');
     expect(pricing).toContain('pricing-feature');
     expect(pricing).not.toMatch(/<Check size=\{14\}/);
-    expect(read('pages/Sandbox.jsx')).toMatch(/<Terminal size=\{18\}/); // owner t60u restored the kicker chip
+    expect(read('pages/Sandbox.jsx')).toMatch(/<Terminal size=\{18\}/); // restored the kicker chip
   });
 });
 

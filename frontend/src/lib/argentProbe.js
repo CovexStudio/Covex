@@ -1,16 +1,16 @@
 // Recognizes Argent source and SilverScript. This module does not run the
-// Argent compiler, lower a .ag file, fund a lock, or build a runtime transaction.
+// Argent compiler, lower a.ag file, fund a lock, or build a runtime transaction.
 
-// The .ag text and the .sil text are the checked-in pair from
+// The.ag text and the.sil text are the checked-in pair from
 // argent-lang/argent tests/fixtures/emit/single_actor_self_consume.
-// argentc commit 0cf5b30b3e9c443bea378cab9175c3638092ef94 lowered that .ag to this .sil with an empty diff.
+// argentc commit 0cf5b30b3e9c443bea378cab9175c3638092ef94 lowered that.ag to this.sil with an empty diff.
 // Pinned silverc then emitted 189 bytes. This module does not run argentc.
 // The same commit lowered tests/fixtures/emit/entry_range_outputs Account.sil.
 // silverc compiled that Account contract to 34 bytes. The Batch contract in
 // that file is not compiled here. The same commit lowered
 // tests/fixtures/emit/in_app_observe_routes Target.sil. silverc compiled that
 // Target contract to 36 bytes. Foreign and Local in that file are not compiled
-// here. Other .ag files stay off this page.
+// here. Other.ag files stay off this page.
 
 export const ARGENT_HOLD_WITNESS = '04c5350aa3';
 

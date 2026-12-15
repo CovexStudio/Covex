@@ -173,8 +173,8 @@ function hexField(value, field) {
  * @param {object} p
  * @param {number} [p.version=0]                 - tx version (u16)
  * @param {Array<{transactionId:string,index:number,amountSompi:bigint|number|string,
- *                sequence?:bigint|number|string,sigOpCount:number,
- *                prevSpkVersion?:number,prevSpkHex:string}>} p.inputs - EVERY input, in tx order
+ * sequence?:bigint|number|string,sigOpCount:number,
+ * prevSpkVersion?:number,prevSpkHex:string}>} p.inputs - EVERY input, in tx order
  * @param {Array<{valueSompi:bigint|number|string,scriptVersion?:number,scriptHex:string}>} p.outputs
  *        - EVERY output, in tx order
  * @param {bigint|number|string} [p.lockTime=0]
@@ -335,13 +335,13 @@ export function calcTxSighashEcdsaHex(p) {
  * @param {number} p.index              - outpoint index
  * @param {bigint|number|string} p.amountSompi - the spent UTXO's value
  * @param {string} p.redeemHex          - redeem script hex (input spk = P2SH(redeem), version 0)
- * @param {string} [p.destAddr]         - destination address (decoded locally), OR:
+ * @param {string} [p.destAddr] - destination address (decoded locally), OR:
  * @param {string} [p.outputScriptHex]  - explicit output script hex
  * @param {number} [p.outputScriptVersion] - explicit output script version (default 0)
  * @param {bigint|number|string} p.outputValueSompi - the sole output's value
  * @param {bigint|number|string} [p.lockTime=0]
  * @param {bigint|number|string} [p.sequence=0]
- * @param {number} p.sigOpCount         - the committed sig-op count (multisig: total N)
+ * @param {number} p.sigOpCount - the committed sig-op count (multisig: total N)
  * @param {string} [p.payloadHex='']    - the tx payload as hex. DEFAULT empty -> native+empty
  *   commits payload_hash = ZERO_HASH (the browser-built spend, matched by the wasm signer). A
  *   non-empty payload (e.g. the backend marker b"covex-p2sh-spend") commits
@@ -426,7 +426,7 @@ export function calcSpendSighashHex(p) {
  *
  * @param {object} plan - the `spend_plan` from /covenant/p2sh/prepare-spend
  * @param {{ intendedDest: string, payloadHex?: string }} opts - payloadHex selects the payload term
- *   (see calcSpendSighashHex). DEFAULT empty: correct for a BROWSER-built spend (multiparty co-sign /
+ * (see calcSpendSighashHex). DEFAULT empty: correct for a BROWSER-built spend (multiparty co-sign /
  *   offline recovery), whose buildUnsignedSpend uses an empty payload. For a spend the BACKEND
  *   prepared and will broadcast (games/pot), pass the marker the plan carries (`plan.payload_hex`,
  *   b"covex-p2sh-spend") so the recomputed sighash matches the server's non-empty-payload sighash.
@@ -487,7 +487,7 @@ const DEPLOY_INPUT_SIG_OP_COUNT = 1;
  *   - the redeem script itself must equal `opts.intendedRedeemHex`, the lock the CALLER built on
  *     this device from the spec it sent and the key it owns. This is the root of the whole
  *     rebuild and it is REQUIRED, because everything below used to be derived from the server's
- *     own `redeem_hex` and then compared back to values that same response supplied: a plan whose
+ * own `redeem_hex` and then compared back to values that same response supplied: a plan whose
  *     redeem locks to someone else's key is internally consistent at every other step, and the
  *     user's wallet would sign a funding transaction paying a covenant only that someone can open;
  *   - the covenant lock script is derived from that PROVEN redeem (P2SH(blake2b(redeem))) and
@@ -506,8 +506,8 @@ const DEPLOY_INPUT_SIG_OP_COUNT = 1;
  * @param {object} plan - prepare-deploy's `deploy_plan`
  * @param {object} opts
  * @param {string} opts.signerXonly           - the deployer's 32-byte x-only key (64 hex)
- * @param {string} opts.intendedRedeemHex     - REQUIRED: the covenant lock built on THIS device
- * @param {string} opts.deployerAddress       - REQUIRED: the connected funding address
+ * @param {string} opts.intendedRedeemHex - REQUIRED: the covenant lock built on THIS device
+ * @param {string} opts.deployerAddress - REQUIRED: the connected funding address
  * @param {bigint|number|string} opts.stakeSompi - REQUIRED: the stake the UI showed
  * @param {bigint|number|string} [opts.maxFeeSompi] - fee ceiling override (defaults to 1 KAS)
  * @returns {string[]} one lowercase 64-hex sighash per funding input, in input order

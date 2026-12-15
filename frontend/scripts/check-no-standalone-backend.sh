@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# check-no-standalone-backend.sh (owner t227u to t231u). Fails if the backend serves creator HTML
+# check-no-standalone-backend.sh. Fails if the backend serves creator HTML
 # outside the event frame, keeps a standalone site upload, or lets a record pick its listing.
 # Usage: check-no-standalone-backend.sh <backend src dir>
 set -u

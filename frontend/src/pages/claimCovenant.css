@@ -1,4 +1,4 @@
-/* claimCovenant.css (grokbot3 CC-14, owner t99u). Claim page and claimed sites. Built on covenantSite.css. */
+/* claimCovenant.css. Claim page and claimed sites. Built on covenantSite.css. */
 .cl-page { min-height: calc(100vh - 64px); background: radial-gradient(90% 50% at 85% 0%, color-mix(in srgb, var(--cs-accent) 13%, transparent), transparent 65%), var(--cs-bg); }
 .cl-wrap { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 16px; }
 @media (min-width: 768px) { .cl-wrap { padding: 0 28px; } }
@@ -179,7 +179,7 @@ textarea.cl-input { min-height: 0; }
 .cx-swatch[aria-pressed="true"] { border-color: #fff; }
 .cx-proof li { overflow-wrap: anywhere; }
 
-/* CC-14 claim gaps: the call panel on a claimed site */
+/* claim gaps: the call panel on a claimed site */
 .cx-call { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08); display: grid; gap: 10px; }
 .cx-out { display: grid; gap: 8px; padding: 10px; border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; }
 .cx-out .cl-row { flex-wrap: wrap; }

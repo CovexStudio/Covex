@@ -78,7 +78,7 @@ describe('the covenant list is funded websites', () => {
   });
 
   it('paints standing websites immediately and keeps published hopped locks on Open', () => {
-    // covexbot 2026-11-23 v4 (owner t23u): the grid waits for every card read, then shows them together.
+    // 2026-11-23 v4: the grid waits for every card read, then shows them together.
     expect(EXPLORER).toContain('const listBusy = (loading && publicEvents.length === 0)');
     expect(EXPLORER).toContain('CARDS_READY_CAP_MS');
     expect(EXPLORER).toContain('isPublishedExploreSite');

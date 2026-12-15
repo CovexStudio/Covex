@@ -1,4 +1,4 @@
-// Named-attestor bookings (Koracle on this host). A paid request publishes two
+// Named-attestor bookings. A paid request publishes two
 // blake2b hashes. The winning secret is revealed after the deadline. Covex
 // never holds that secret. The script binds the hashes, not a signing key.
 

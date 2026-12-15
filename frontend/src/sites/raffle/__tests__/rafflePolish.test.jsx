@@ -1,4 +1,4 @@
-// CC-POLISH-RAFFLE (grokbot2): plain kicker, the draw time as DAA score plus UTC in one sentence,
+// plain kicker, the draw time as DAA score plus UTC in one sentence,
 // solid countdown tiles.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';

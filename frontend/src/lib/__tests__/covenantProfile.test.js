@@ -364,8 +364,8 @@ describe('a script on file is not proof it opens THIS covenant', () => {
 
 describe('the aa20 collision trap', () => {
   // The P2SH LOCK script and a HASHLOCK redeem script begin with the same three tokens:
-  //     lock:     aa 20 <32-byte hash> 87   (OP_BLAKE2B, push32, OP_EQUAL)
-  //     hashlock: aa 20 <32-byte hash> 88 20 <32-byte key> ac
+  // lock: aa 20 <32-byte hash> 87 (OP_BLAKE2B, push32, OP_EQUAL)
+  // hashlock: aa 20 <32-byte hash> 88 20 <32-byte key> ac
   // They differ only at byte 34: OP_EQUAL (0x87) versus OP_EQUALVERIFY (0x88). A reader that
   // matched on the opening bytes alone would report every covenant's own LOCK as a hashlock
   // whose "committed secret hash" is really the script hash, which is a fabricated release

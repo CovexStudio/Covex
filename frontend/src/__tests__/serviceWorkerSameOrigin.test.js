@@ -6,9 +6,9 @@ import vm from 'node:vm';
 // THE SERVICE WORKER ANSWERED FOR OTHER PEOPLE'S ORIGINS.
 //
 // Measured on the live site with the SW in control:
-//   fetch('https://<dead-host>/data.json')
-//     -> { status: 200, ok: true, type: 'basic', content-type: 'text/html',
-//          url: 'https://covex.studio/', body: '<!doctype html>...' }
+// fetch('https://<dead-host>/data.json')
+// -> { status: 200, ok: true, type: 'basic', content-type: 'text/html',
+// url: 'https://covex.studio/', body: '<!doctype html>...' }
 //
 // A cross-origin URL missed the /api/ branch and missed the asset regex, landed in
 // the app-shell branch, and its offline fallback handed back Covex's own cached
@@ -107,7 +107,7 @@ describe('the service worker never answers for another origin', () => {
       const { respondWithCalled } = handleFetch(listeners, { url, mode: 'navigate' });
       expect(respondWithCalled, `same-origin ${url} was not handled`).toBe(true);
     }
-    // covexbot 2026-11-23 v4 (owner t23u): API reads go straight to the network.
+    // 2026-11-23 v4: API reads go straight to the network.
     expect(handleFetch(listeners, { url: `${ORIGIN}/api/covenants`, mode: 'cors' }).respondWithCalled).toBe(false);
   });
 });
@@ -171,7 +171,7 @@ describe('the worker is not registered on a dev origin', () => {
   it('gates registration on a production build', () => {
     // A dev-origin worker outlives the dev server that installed it and answers
     // Vite's own requests out of cache, which white-screens the dev build with no
-    // message: the registration swallows its own errors with .catch(() => {}).
+    // message: the registration swallows its own errors with.catch(() => {}).
     expect(main).toMatch(/import\.meta\.env\.PROD && 'serviceWorker' in navigator/);
   });
 

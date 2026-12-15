@@ -3,32 +3,32 @@
 # off the trust surfaces, and no NEW use of them enters anywhere in the tree.
 #
 # The clusters (named neutrally below so this gate's own output stays clean):
-#   cluster-1-chance      : chance-product nouns (stake products, chance phrasing)
-#   cluster-2-market      : market-outcome framing (frames frozen resolver kinds as live)
-#   cluster-3-performance : financial-performance promises (nobody enforces them)
-#   cluster-4-custody     : custody grammar (the platform as the subject of a money-moving
+# cluster-1-chance : chance-product nouns (stake products, chance phrasing)
+# cluster-2-market : market-outcome framing (frames frozen resolver kinds as live)
+# cluster-3-performance : financial-performance promises (nobody enforces them)
+# cluster-4-custody : custody grammar (the platform as the subject of a money-moving
 #                           verb). Until iter-02 this was four fixed phrases, and the policy's
 #                           OWN three canonical Wrong sentences all passed it clean. It now
-#                           enforces the grammar RULE in three shapes:
+# enforces the grammar RULE in three shapes:
 #                             4a the platform name + a release/refund/pay/send/transfer verb;
 #                             4b the platform name + a hold/keep verb taking a POSITIVE money
 #                                object (funds, KAS, keys, balances, deposits, value);
 #                             4c the hand-your-money-over phrasing, with words allowed in
 #                                between so "<verb> your KAS with <platform>" is caught.
-#                           Negated non-custody statements stay legal by construction: the
+# Negated non-custody statements stay legal by construction: the
 #                           patterns key on the positive object word and on the verb sitting
 #                           IMMEDIATELY after the platform name, so an intervening "never",
 #                           "cannot", "does not" or a "no <object>" object breaks the match.
-#                           That is why the ~20 shipped "holds no ..." sentences stay green.
-#   cluster-5-retired     : the retired outcome-service vocabulary. The service that replayed
+# That is why the ~20 shipped "holds no..." sentences stay green.
+# cluster-5-retired : the retired outcome-service vocabulary. The service that replayed
 #                           a signed log and re-derived a result was deleted outright (no
 #                           signing key, no route, a CI gate on its return), so copy that
 #                           resurrects it re-tells the platform's one forbidden story. Covers
 #                           the re-derivable-outcome adjective, the hyphenated platform-run
 #                           and platform-engine formulations, and the PRESENT-TENSE re-derive
-#                           verbs. Past tense is deliberately NOT matched: the whitepaper's
-#                           honest historical disclosure ("the historical path where ... was
-#                           re-derived ... is preserved only on a deferred branch") is the
+# verbs. Past tense is deliberately NOT matched: the whitepaper's
+# honest historical disclosure ("the historical path where... was
+# re-derived... is preserved only on a deferred branch") is the
 #                           truth-telling shape, and only a present-tense claim asserts the
 #                           service is running today.
 #
@@ -62,26 +62,26 @@
 #   - the 3-letter stake noun is matched only as a whole word (singular/plural), so
 #     "s..t"/"de..t" style containers never trip it;
 #   - the 3-letter wager verb likewise, so "..ter"/"alpha..t" never trip it;
-#   - the dwelling word is banned only in its chance-product phrasings: "the <word>",
+# - the dwelling word is banned only in its chance-product phrasings: "the <word>",
 #     "a <word>", "<word> edge|wins|cut". Bare negations like "or <word>," stay legal
 #     because the approved Terms boundary copy uses them;
 #   - the participants noun is banned in the plural only, so "two-<singular>" phrasing
 #     in technical docs stays usable;
-#   - the financial-gains noun is banned only in its NOUN shape: a qualifier
-#     ("guaranteed", "passive", "monthly", "your", ...) immediately before it, or a
+# - the financial-gains noun is banned only in its NOUN shape: a qualifier
+# ("guaranteed", "passive", "monthly", "your",...) immediately before it, or a
 #     number immediately after "... of". The bare plural was banned until iter-03, and
-#     that was a false-positive machine: the third-person verb is the single most
+# that was a false-positive machine: the third-person verb is the single most
 #     common word in this repository's own comments ("the backend retur''ns the raw
 #     category", "Retur''ns '' when the covenant binds no resolver") and a JSDoc
 #     "@retur''ns {string}" tag failed the forward layer on an honest line. A gate that
 #     reddens on the truth gets switched off and takes the real findings with it
-#     (AGENTS.md rule 6), so the noun sense is what is banned and the selftest pins
-#     both directions: "guaranteed <noun>" red, "@<verb> {string}" green;
+# (the check rule), so the noun sense is what is banned and the selftest pins
+# both directions: "guaranteed <noun>" red, "@<verb> {string}" green;
 #   - cluster 4's verb must follow the platform name directly (one optional NON-negating
 #     adverb is tolerated, so "<platform> automatically releases" is still caught). Adding
 #     a negation adverb to that tolerated list would silently unenforce the whole rule;
 #   - cluster 5's platform-run fragment ends at a word boundary, so the extremely common
-#     and honest "<platform> runs no ..." / "<platform> runs on Kaspa" stay green while the
+# and honest "<platform> runs no..." / "<platform> runs on Kaspa" stay green while the
 #     hyphenated adjective form goes red.
 #
 # Three layers in one script:
@@ -90,7 +90,7 @@
 #                     approved README negations, and code lines that match backend enum
 #                     values rather than display copy. DIR overrides the scan root (the
 #                     selftest uses this); default is the repo toplevel.
-#   C (--tree [DIR])  runs with A: the ratchet over RATCHET_SURFACES, files that ship
+# C (--tree [DIR]) runs with A: the ratchet over RATCHET_SURFACES, files that ship
 #                     user-visible copy and are not clean yet. Each is pinned to its exact
 #                     hit count; more fails, and fewer also fails until the baseline is
 #                     lowered.
@@ -99,7 +99,7 @@
 #                     so nothing new enters anywhere while legacy feature-surface hits
 #                     await their owners. The same allowlist applies, so re-indenting an
 #                     approved line cannot trip it.
-#   (no argument)     all three: tree scan and ratchet over the real repo, then the local
+# (no argument) all three: tree scan and ratchet over the real repo, then the local
 #                     diff form (staged, then unstaged, then the last commit).
 #
 # Exit codes: 0 pass, 1 violation, 2 cannot verify (no git where git is required, a
@@ -209,7 +209,7 @@ frontend/src/components/CovexTerminal.jsx
 #              read, one of which is the per-side multiplier field;
 #   line ~1024 the OddsBar block reading that same field off `metadata.live`;
 #              pages/CovenantInteractive.jsx WRITES it, and the lines that write it are in
-#              this gate's exact-line allowlist under group (d) for exactly this reason:
+# this gate's exact-line allowlist under group (d) for exactly this reason:
 #              it is a field in the covenant metadata contract and a template token name,
 #              shared with the backend and with already-published creator pages. Renaming
 #              it is a data-model change with its own audience, not a copy change.
@@ -240,17 +240,17 @@ RATCHET_PUCKCONFIG=2
 # ---- exact-line allowlist (content compared after trimming whitespace) -------------------------
 # Every entry is an EXACT line, never a pattern: an allowlist that takes patterns is a second
 # gate nobody reviews. Four groups, each justified:
-#   (a) Terms.jsx boundary + disclaimer sentences: approved legal negations. They say what
+# (a) Terms.jsx boundary + disclaimer sentences: approved legal negations. They say what
 #       Covex is NOT and what the Service does NOT offer; the language policy approves them.
-#       Refreshed 2026-08-12 when the final v1.0 Terms landed: the entries quote the
+# Refreshed 2026-08-12 when the final v1.0 Terms landed: the entries quote the
 #       published sentences verbatim (the prohibited-content and acceptable-use clauses that
 #       BAN chance and market products, and the disclaimers that DENY investment framing),
 #       and the entries quoting the retired bracketed draft were pruned so they cannot
 #       greenlight a reintroduction.
-#   (b) README launch-scope negations: the MVP-scope and out-of-scope statements.
+# (b) README launch-scope negations: the MVP-scope and out-of-scope statements.
 #   (c) Code lines matching backend enum values / category regexes, not display copy. The
 #       frontend must recognize the backend's covenant_type strings to label them honestly.
-#       Added in iter-03 when the surface list widened: the Explorer category icon map and
+# Added in iter-03 when the surface list widened: the Explorer category icon map and
 #       category filter groups, the two reality-kind category regexes in HonestLimits.jsx
 #       and OnChainLockSection.jsx, and the TemplateLibrary relabel map, whose LEFT side is
 #       the backend's raw category and whose right side is the honest label shown instead.
@@ -395,7 +395,7 @@ run_ratchet() {
 # EVERY exit from this layer names the range it read and how many added lines it saw. Until
 # iter-03 two shapes of "I read nothing" printed "OK [diff layer]: no added lines to inspect"
 # and let the gate close with "clean": an unreachable base silently fell through to HEAD~1,
-# and a clean working tree in local mode produced an empty diff. Both are AGENTS.md rule 7
+# and a clean working tree in local mode produced an empty diff. Both are the check rule
 # violations, and the second one shipped: a recorded run of this gate is two lines long,
 # "OK [diff layer]: no added lines to inspect." then "BANNED-VOCAB GATE: clean." It had
 # graded zero lines, and it looked exactly like a pass.
@@ -403,10 +403,10 @@ run_ratchet() {
 # The line the distinction is drawn on is whether the RANGE held a change at all, which is
 # not the same question as whether there were lines to grade:
 #   - the range holds nothing (an unreachable or identical base, an empty commit, a clean
-#     tree with no history): the layer had no input. CANNOT VERIFY, exit 2.
+# tree with no history): the layer had no input. CANNOT VERIFY, exit 2.
 #   - the range holds a change, but no added line survives (a pure deletion, or a commit
 #     touching only this gate and its selftest, which are excluded by pathspec because the
-#     allowlist below must quote approved sentences verbatim): the layer read the change and
+# allowlist below must quote approved sentences verbatim): the layer read the change and
 #     there was honestly nothing in it to grade. That is a pass, and it says which case it
 #     was, because a gate that reddens on the truth gets switched off.
 # EXCL is the pathspec; ALL is the same range WITHOUT it, and exists only to tell those two
@@ -464,7 +464,7 @@ run_diff() {
   if [ -z "$ALL" ]; then
     echo "CANNOT VERIFY [diff layer]: $range holds no change at all, so this layer had no input"
     echo "to read. A check that could not observe what it grades exits 2 and never looks like a"
-    echo "pass (AGENTS.md rule 7)."
+    echo "pass (the check rule)."
     exit 2
   fi
   added=$(printf '%s\n' "$DIFF" | grep -E '^\+([^+]|$)' | sed 's/^+//' | tr -d '\r' || true)

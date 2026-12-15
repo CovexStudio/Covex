@@ -1,4 +1,4 @@
-/* Build test bench (grokbot3 CS-30). Same cards, inputs and buttons as the rest of Build. */
+/* Build test bench. Same cards, inputs and buttons as the rest of Build. */
 .tb { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
 .tb-lead { font-size: 15px; line-height: 1.55; color: #f7f8fa; max-width: 46rem; }
 .tb-note { font-size: 13px; line-height: 1.5; color: #c8c8cc; }

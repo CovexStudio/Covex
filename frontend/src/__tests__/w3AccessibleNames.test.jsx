@@ -1,4 +1,4 @@
-// W3 regression (owner t39u): every Build and Studio control rendered here has an
+// W3 regression: every Build and Studio control rendered here has an
 // accessible name. A button needs text or aria-label; an input, select or textarea
 // needs a label, aria-label or aria-labelledby (a placeholder is not a name).
 import { describe, expect, it, vi } from 'vitest';
@@ -42,7 +42,7 @@ export function unnamedControls(html) {
     if (attr(open, 'aria-label') || attr(open, 'aria-labelledby')) continue;
     const id = attr(open, 'id');
     if (id && labelFor.has(id)) continue;
-    // wrapped in a <label> ... </label>
+    // wrapped in a <label>... </label>
     const before = html.slice(0, m.index);
     const lastOpen = before.lastIndexOf('<label');
     const lastClose = before.lastIndexOf('</label>');

@@ -1,10 +1,10 @@
-// studioExamples.js (grokbot3 gb3studio2, CC-55). Helpers for constructor values in the Build editor.
+// studioExamples.js. Helpers for constructor values in the Build editor.
 // Values marked '@wallet' fill from the connected wallet's key. Build ships no starter code
-// (owner t220u), so STUDIO_EXAMPLES is empty and the editor opens blank.
+//, so STUDIO_EXAMPLES is empty and the editor opens blank.
 
 export const WALLET_VALUE = '@wallet';
 
-// grokbot3 CC-55 (owner t220u): Build ships no starter code. The editor opens blank.
+// Build ships no starter code. The editor opens blank.
 export const STUDIO_EXAMPLES = Object.freeze([]);
 
 export const exampleById = (id) => STUDIO_EXAMPLES.find((e) => e.id === id) || null;

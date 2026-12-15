@@ -1,5 +1,5 @@
 // SiteCreateFlow.jsx - Studio Create inside each covenant site, as a guided step flow
-// (grokbot3, owner t45u). The server builds the covenant from these values, the Covex Wallet
+//. The server builds the covenant from these values, the Covex Wallet
 // shows and signs the funding, the engine gate replays it (check only), then Send. Limits come
 // from GET /games/kinds and the contract rules; nothing here decides anything.
 import { useEffect, useId, useMemo, useState } from 'react';

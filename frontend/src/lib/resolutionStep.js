@@ -1,4 +1,4 @@
-// resolutionStep.js (owner t296u). One plain sentence for a spend of a covenant that carries Build's
+// resolutionStep.js. One plain sentence for a spend of a covenant that carries Build's
 // result settings, read from the plan itself (the entry it calls, its signed values, the coin's
 // state). The Covex page shows it before Covex Wallet opens and Covex Wallet shows it again, so a
 // post, a challenge with a bond, a backup decision or a refund is never a mystery to sign.

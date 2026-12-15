@@ -7,7 +7,7 @@
 // known-eager members so drift in either copy goes red).
 //
 // Semantics (identical to the source test):
-//   - static `import ... from`, `export ... from`, and bare `import 'spec'`
+// - static `import... from`, `export... from`, and bare `import 'spec'`
 //     edges count; dynamic import('spec') is the lazy boundary and does NOT.
 //   - '@/' resolves to src/; css/svg/asset specifiers are skipped;
 //     bare package specifiers are recorded as package edges.

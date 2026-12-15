@@ -12,7 +12,7 @@
 //
 // So: no display surface may carry an address literal any more. Every one of them imports
 // MAINNET_TREASURY_ADDRESS from here, and this module does not carry a literal either - it embeds
-// ./mainnet-treasury.address, a one-line committed text file, at BUILD time. The backend embeds a
+//./mainnet-treasury.address, a one-line committed text file, at BUILD time. The backend embeds a
 // byte-identical file at COMPILE time (backend/src/mainnet_treasury.address, see
 // backend/src/dev_wallets.rs), and scripts/check-treasury-address-agreement.sh fails CI if the two
 // files ever disagree. The backend additionally refuses to boot when the address it is about to

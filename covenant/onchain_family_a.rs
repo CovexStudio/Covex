@@ -5,7 +5,7 @@
 //! claim the stake back. Fee complaints are retried away and NEVER count as proof.
 //!
 //! The five kinds and the two refund debts:
-//!   timedecay ladder   3 keys: all-of-3 anytime, 2-of-3 after H1, 1-of-3 after H2. The
+//! timedecay ladder 3 keys: all-of-3 anytime, 2-of-3 after H1, 1-of-3 after H2. The
 //!                      deepest rung (single key after H2) is the standard-opcode escape
 //!                      hatch - nothing can strand.
 //!   inheritance ladder owner key anytime; 2-of-3 heirs after T1; executor after T2. [2W]
@@ -13,22 +13,22 @@
 //!                      past a CSV delta - the solo branch IS the escape hatch. [2W]
 //!   vesting tranches   two tranches, each `OpIf <clawback> OpCheckSig OpElse <unlock>
 //!                      CLTV <beneficiary> OpCheckSig OpEndIf` (the switch shape deployed
-//!                      in the vesting pattern): tranche 1 is clawed back BEFORE unlock,
+//! in the vesting pattern): tranche 1 is clawed back BEFORE unlock,
 //!                      tranche 2 is claimed by the beneficiary AFTER unlock.
 //!   cancelable payment sender may revoke until the receiver claims after T (the switch
-//!                      shape again, honestly documented: script logic cannot express
+//! shape again, honestly documented: script logic cannot express
 //!                      "only before T", so revoke stays possible after T until claimed).
 //!   refund debts       the HTLC CLTV refund branch and the binary select CSV refund
 //!                      branch have engine proofs but had never been SPENT on mainnet.
 //!                      The two debt tests below close that gap with receipts.
 //!
 //! RECOVERY lines print before any KAS moves, always. Branch selectors for the [s] sweep:
-//!   ladder kinds: "" = rung 0 (all keys / owner), "true,false" = mid rung, "false,false"
+//! ladder kinds: "" = rung 0 (all keys / owner), "true,false" = mid rung, "false,false"
 //!   = deepest rung (single key; set the spend lock_time at or past its CLTV height).
-//!   cosigner escape: "true" = cooperative 2-of-2, "false" = solo (set the sequence to the
-//!   CSV delta once the UTXO has aged). switch-shaped kinds: "true" = clawback/sender,
-//!   "false" = beneficiary/receiver after maturity. htlc: "false" = sender refund after
-//!   CLTV. select: "false,false" = CSV refund tail.
+//! cosigner escape: "true" = cooperative 2-of-2, "false" = solo (set the sequence to the
+//! CSV delta once the UTXO has aged). switch-shaped kinds: "true" = clawback/sender,
+//! "false" = beneficiary/receiver after maturity. htlc: "false" = sender refund after
+//! CLTV. select: "false,false" = CSV refund tail.
 
 use super::covenant_onchain_mainnet::{explorer_tx, CLAIM_FEE_SOMPI, STAKE_SOMPI};
 use super::covenant_onchain_suite::{

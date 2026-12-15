@@ -1,4 +1,4 @@
-/* grokbot3 CC-29: site themes, subtitle, typed call form and the Build steps added in Phase 2B. */
+/* site themes, subtitle, typed call form and the Build steps added in Phase 2B. */
 .cx-sub { margin: 10px 0 0; max-width: 64ch; color: #E6EBF2; font-size: clamp(17px, 2.2vw, 22px); line-height: 1.35; font-weight: 600; letter-spacing: -0.01em; }
 .cs-site[data-theme="obsidian"] { --cs-bg: #05050A; --cs-surface: #0B0C14; --cs-surface-2: #10121C; }
 .cs-site[data-theme="mint"] { --cs-bg: #04100E; --cs-surface: #0A1A17; --cs-surface-2: #0E2420; --cs-line: rgba(94, 224, 176, 0.14); --cs-line-2: rgba(94, 224, 176, 0.26); }

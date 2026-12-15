@@ -10,7 +10,7 @@ import { apiUrl } from './apiBase.js';
 
 export const RECORD_GENESIS_PATH = '/covenant/p2sh/record-genesis-deploy';
 // Milliseconds between tries. The live node and index took about 7 seconds to catch up in the mainnet proofs.
-// grokbot3 CS-30 R4: two longer waits at the end, so a slow index (409 not yet, 503 index 404) still lands.
+// two longer waits at the end, so a slow index (409 not yet, 503 index 404) still lands.
 export const RECORD_BACKOFF_MS = Object.freeze([1500, 2500, 4000, 6000, 8000, 10000, 12000, 15000, 20000]);
 export const RECORD_TOTAL_MS = RECORD_BACKOFF_MS.reduce((n, x) => n + x, 0);
 

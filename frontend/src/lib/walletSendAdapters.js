@@ -5,23 +5,23 @@
 // wallets' OWN published code, and both broke the connected-wallet payment path outright:
 //
 //   1. AMOUNT TYPE. Every Kaspa wallet's sendKaspa takes a JS `number` (or a decimal string),
-//      never a BigInt, and each one hard-fails on a BigInt BEFORE the popup opens:
-//        - KasWare  (kasware-wallet/extension, src/content-script/pageProvider/index.ts):
+// never a BigInt, and each one hard-fails on a BigInt BEFORE the popup opens:
+// - KasWare (kasware-wallet/extension, src/content-script/pageProvider/index.ts):
 //          `_request` runs `const request = JSON.stringify(data, null, 2);` on EVERY call.
-//          JSON.stringify throws "TypeError: Do not know how to serialize a BigInt", so the
+// JSON.stringify throws "TypeError: Do not know how to serialize a BigInt", so the
 //          promise rejects and the user is told the wallet "could not complete the payment".
-//          Its documented signature is `sendKaspa(toAddress: string, sompi: number, options?)`.
-//        - Kastle   (forbole/kastle, api/background/handlers/kaspa/sendSompi.ts):
-//          `sompi: z.number().min(Number(0.2 * 10 ** 8), "sompi must be greater than 0.2 KAS")`.
+// Its documented signature is `sendKaspa(toAddress: string, sompi: number, options?)`.
+// - Kastle (forbole/kastle, api/background/handlers/kaspa/sendSompi.ts):
+// `sompi: z.number().min(Number(0.2 * 10 ** 8), "sompi must be greater than 0.2 KAS")`.
 //          A BigInt fails z.number() and `sendSompiPayloadSchema.parse` throws in the page
 //          context. Note the 0.2 KAS MINIMUM, which is Kastle-specific and enforced below.
-//        - Kasperia (jeanku/kasperia-extension, src/content-script/pageProvider/index.ts):
-//          `sendKaspa = async (toAddress: string, amount: string, options: any)` and it
+// - Kasperia (jeanku/kasperia-extension, src/content-script/pageProvider/index.ts):
+// `sendKaspa = async (toAddress: string, amount: string, options: any)` and it
 //          validates `Number.isInteger(Number(amount)) && num > 0`. It wants a STRING.
 //
 //   2. RETURN SHAPE. KasWare's sendKaspa does NOT return a txid. In
 //      src/background/controller/wallet.ts it pushes `transaction.serializeToSafeJSON()` and
-//      returns that string (`return txSeralizedJSONs[len > 0 ? len - 1 : 0];`) - its own docs
+// returns that string (`return txSeralizedJSONs[len > 0 ? len - 1 : 0];`) - its own docs
 //      call it "Serialized transaction JSON with `id` field". Kastle and Kasperia DO return a
 //      bare transaction id string. Passing the KasWare blob straight through meant the UI
 //      rendered a multi-kilobyte JSON document as the "transaction id" and built a dead
@@ -158,7 +158,7 @@ function txIdFromObject(obj) {
 // Normalize whatever a wallet's send returned into a real transaction id, or null when the
 // wallet reported no readable id. Handles the three real shapes:
 //   - a bare 64-hex transaction id string   (Kastle, Kasperia)
-//   - a serialized-transaction JSON string  (KasWare: transaction.serializeToSafeJSON())
+// - a serialized-transaction JSON string (KasWare: transaction.serializeToSafeJSON())
 //   - an object carrying id/transactionId/txId/txid (defensive; undocumented providers)
 // Returns null rather than guessing, so a caller never renders a JSON blob as a txid or builds
 // an explorer link that cannot resolve.
@@ -200,7 +200,7 @@ export async function sendWithProvider(provider, walletId, recipient, amountSomp
   let raw;
   const note = typeof options?.note === 'string' ? options.note.trim() : '';
   if (note) {
-    // PAYMENT NOTE (owner t184u): the note decides who a payment credits, so it is never
+    // PAYMENT NOTE: the note decides who a payment credits, so it is never
     // dropped. Only a wallet with sendKaspaWithNote (Covex Wallet) can carry it; any other
     // wallet refuses here, before anything is signed, and the caller offers the exact
     // amount path instead.

@@ -1,4 +1,4 @@
-/* CC-51 integrated event shell (grokbot3 CS-30 R3). A site that declares
+/* integrated event shell. A site that declares
    <meta name="covex:layout" content="integrated"> gets one Covex row painted in its own theme:
    Back, the event name by its creator, and Details. No trust strip, no cover block, no card
    around the frame. Covex draws the row outside the frame, so a site cannot remove it. */

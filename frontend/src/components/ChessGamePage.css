@@ -1,4 +1,4 @@
-/* ChessGamePage.css - Covex chess board (grokbot3 gb3chessui). Dark Covex tokens, accent #49EACB. */
+/* ChessGamePage.css - Covex chess board. Dark Covex tokens, accent #49EACB. */
 .chg-page { padding-bottom: 48px; }
 .chg-wrap { max-width: 1120px; margin: 0 auto; color: var(--tok-text, #F3F5F8); }
 .chg-head { margin: 4px 0 16px; }
@@ -61,7 +61,7 @@
 .chg-waiting li { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.10); background: rgba(255, 255, 255, 0.03); }
 @media (prefers-reduced-motion: reduce) { .chg-hint, .chg-sq.is-capture::after, .chg-clock.is-low.is-running .chg-clock-time { animation: none; } }
 
-/* ===== Chess tournament hall (owner t54u): deep ebony and gold, serif display, walnut and ivory board,
+/* ===== Chess tournament hall: deep ebony and gold, serif display, walnut and ivory board,
    brass-rimmed clocks. Scoped to .chg-hall so it never touches the other game sites. ===== */
 .chg-hall {
   --hall-ebony: #0b0907; --hall-ebony-2: #14100b; --hall-ebony-3: #1c160f;
@@ -159,7 +159,7 @@ main.chg-hall {
   .chg-board-frame.is-turning .chg-board { animation: none; }
 }
 
-/* File and rank labels live outside the board edge (owner t107u). */
+/* File and rank labels live outside the board edge. */
 .chg-rails {
   display: grid;
   grid-template-columns: 1.6rem minmax(0, 1fr);
@@ -227,7 +227,7 @@ main.chg-hall {
   .chg-wrap.is-play .chg-board-frame { padding: 4px; }
 }
 
-/* CC-13 pass 3 (owner 13:29): live chess fills the screen. In play the board is sized to the
+/* pass 3: live chess fills the screen. In play the board is sized to the
    screen height so the whole board and both clocks show at once; the clocks are compact. */
 .chg-wrap.is-play .chg-board-col { scroll-margin-top: 72px; max-width: min(100%, calc(100dvh - 250px)); min-width: min(100%, 240px); margin: 0 auto; gap: 6px; }
 .chg-wrap.is-play .chg-clock { padding: 6px 12px; gap: 0 12px; }
@@ -240,7 +240,7 @@ main.chg-hall {
   .chg-wrap.is-play .chg-board-col { max-width: min(100%, calc(100dvh - 250px)); margin: 0 auto; }
 }
 
-/* CC-13 pass 4 (owner 14:13): phone landscape. The screen is too short for clock, board, clock in
+/* pass 4: phone landscape. The screen is too short for clock, board, clock in
    one column, so the board sits left and the two clocks stand to its right, opponent on top and
    the bottom side below, both fully on screen with margin. */
 @media (orientation: landscape) and (max-height: 520px) {
@@ -253,10 +253,10 @@ main.chg-hall {
   .chg-wrap.is-play .chg-board-col > .chg-clock .chg-clock-time { grid-row: auto; grid-column: 1; }
 }
 
-/* covexbot 2026-11-30: a paid game says Paid, as a word in Kaspa teal. */
+/* 2026-11-30: a paid game says Paid, as a word in Kaspa teal. */
 .chg-paid { margin: 6px 0 4px; font-weight: 800; font-size: 22px; letter-spacing: -0.01em; color: #70C7BA; }
 
-/* gb3ux (owner pt147u): on a 390px phone the chess board squares were 33px. The hall page pad,
+/* on a 390px phone the chess board squares were 33px. The hall page pad,
    the board column pad and the frame pad are tightened so the squares are at least 40px. */
 @media (max-width: 600px) {
   main.sg-page.chg-hall { padding-left: 12px; padding-right: 12px; }
@@ -265,7 +265,7 @@ main.chg-hall {
   .chg-hall .chg-rails { grid-template-columns: 1.2rem minmax(0, 1fr); column-gap: 4px; }
 }
 
-/* CC-POLISH-CHESS (grokbot2): open games keep their buttons readable (no broken words), the board
+/* open games keep their buttons readable (no broken words), the board
    link looks like a button, the start steps sit on the hall surface instead of grey boxes, and on
    desktop the title and rules stay in view next to the long Create column. Colours unchanged. */
 .chg-waiting-act { display: flex; flex-wrap: wrap; gap: 8px; }

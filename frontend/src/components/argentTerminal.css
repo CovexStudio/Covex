@@ -1,4 +1,4 @@
-/* Argent terminal on Build (gb3build). One big editor in the same glass as the SilverScript terminal. */
+/* Argent terminal on Build. One big editor in the same glass as the SilverScript terminal. */
 .argent-toggle { display: inline-flex; gap: 4px; padding: 4px; border-radius: 14px; border: 1px solid var(--sc-line, rgba(73, 234, 203, 0.22)); background: var(--sc-glass, rgba(10, 18, 22, 0.55)); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); max-width: 100%; }
 .argent-toggle-btn { min-height: 44px; padding: 0 20px; border-radius: 10px; border: 1px solid transparent; background: transparent; color: var(--sc-muted, #9db3b0); font-size: 15px; font-weight: 700; letter-spacing: -0.01em; cursor: pointer; transition: border-color .15s, background .15s, color .15s; }
 .argent-toggle-btn:hover { color: var(--sc-text, #eaf6f4); }
@@ -71,7 +71,7 @@
 }
 .argent-shell .argent-editor, .argent-shell .argent-editor:focus, .argent-shell .argent-editor:focus-visible { border: 0 !important; outline: none !important; box-shadow: none !important; background: transparent !important; }
 
-/* gb3fix (owner t168u): one clean Covex terminal. No line gutter, deep glass, mint actions,
+/* one clean Covex terminal. No line gutter, deep glass, mint actions,
    a quiet amber note, and a calm disabled Compile. Shared look with the SilverScript terminal. */
 .argent-panel { gap: 10px; }
 .argent-warning { display: flex; align-items: flex-start; gap: 10px; padding: 9px 12px; border-radius: 12px; border: 1px solid rgba(245, 184, 74, 0.28); border-left: 1px solid rgba(245, 184, 74, 0.28); background: rgba(245, 184, 74, 0.05); }
@@ -119,7 +119,7 @@
 html body .argent-shell .argent-compile:disabled { color: rgba(73, 234, 203, 0.55) !important; background: rgba(73, 234, 203, 0.08) !important; }
 @media (max-width: 639px) { .argent-foot:has(> .argent-status-quiet) { display: none; } }
 
-/* gb3overlap (owner t174u, t178u): one cursor. While the empty editor is not focused a thin Kaspa green bar
+/* one cursor. While the empty editor is not focused a thin Kaspa green bar
    blinks; once it is focused the native caret takes over in the same colour, so there are never two. */
 .argent-scroll { position: relative; }
 .argent-caret { position: absolute; top: calc(18px + 0.2em); left: 20px; display: block; width: 2px; height: 1.3em; margin: 0; padding: 0; border-radius: 1px; background: #49eacb; box-shadow: none; pointer-events: none; z-index: 1; font-size: 15px; line-height: 1; }

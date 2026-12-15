@@ -16,12 +16,12 @@
 // these two.
 //
 // VARIANTS. Four:
-//   site   the app: every route the router serves, and everything else under `location /`;
+// site the app: every route the router serves, and everything else under `location /`;
 //   embed  the /embed/ carve-out, which other sites are meant to frame (frame-ancestors *, and
 //          no X-Frame-Options, because that header cannot say "any ancestor");
-//   tools  the static pages under /tools/: the offline cold-recovery signer and the DAA
+// tools the static pages under /tools/: the offline cold-recovery signer and the DAA
 //          converter. Plain HTML outside the SPA with inline scripts of their own, WebAssembly
-//          compiled on load and a blob: module import, none of which belongs in the app's policy.
+// compiled on load and a blob: module import, none of which belongs in the app's policy.
 //   creator the sandbox-only creator document runner. It permits inline creator code inside an
 //          opaque-origin iframe while denying network fetches, forms, popups, storage access,
 //          parent-origin access, and top navigation. The parent app keeps its strict site policy.
@@ -46,7 +46,7 @@
 //   without the tools variant, which broke both static tool pages in production; the fix is
 //   below and is the reason this file's enforced policy is not simply the old four directives.
 //
-// Plain .mjs: the renderer, the gates, the measurement and the browser smoke test all read it.
+// Plain.mjs: the renderer, the gates, the measurement and the browser smoke test all read it.
 
 /** The header names this file owns, in the order they are written. */
 export const MANAGED_HEADERS = Object.freeze([

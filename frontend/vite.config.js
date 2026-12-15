@@ -20,7 +20,7 @@ import { HOSTED_VERSION } from './src/wallet/hosted/protocol.js';
 // deploy/nginx-covex-staging.conf carries X-Robots-Tag "noindex, nofollow, noarchive" on every
 // response AND serves its own robots.txt that disallows everything, deliberately independent of
 // what the bundle ships. deploy/install-frontend.sh asserts both after every staging install.
-// Backup copies (name.bak-*, .orig, ~, .old, .backup) that sit next to files in public/ must never
+// Backup copies (name.bak-*,.orig, ~,.old,.backup) that sit next to files in public/ must never
 // reach the web root, where anyone could download them. Removed from the build output only.
 const BACKUP_FILE = /(\.bak([-_.]|$)|\.orig([-_.]|$)|~$|\.old$|\.backup$)/i
 function dropBackupFiles() {
@@ -84,8 +84,8 @@ function siteOriginHtml() {
 }
 
 
-// gb3tv: every fixed px length in the built CSS becomes rem, so the whole interface scales with one
-// root font size (see "gb3tv" in src/styles/covex-ds.css). At the default 16px root nothing changes;
+// every fixed px length in the built CSS becomes rem, so the whole interface scales with one
+// root font size (see "" in src/styles/covex-ds.css). At the default 16px root nothing changes;
 // on 1080p and 4K screens the root grows, so text and controls stay comfortable instead of tiny.
 // Media and support conditions, url() and quoted strings are left alone.
 function pxToRem() {
@@ -113,7 +113,7 @@ export default defineConfig({
     chunkSizeWarningLimit: 1500,
     rollupOptions: {
       output: {
-        // gb3ev2: CSS file names carry a suffix so every CSS URL is new. The asset hash is taken before the
+        // CSS file names carry a suffix so every CSS URL is new. The asset hash is taken before the
         // px to rem step, so an unchanged chunk kept its old name and the edge kept serving the old px copy.
         // covexx 2026-12-05: the edge (Cloudflare) cached a 404 for the first publish's JS names for a
         // year, so those exact names can never be served again. This banner changes every JS file's content,
@@ -158,12 +158,12 @@ export default defineConfig({
       },
     },
   },
-  // Vitest's default `include` is **/*.{test,spec}.* , which sweeps up frontend/e2e/**. Those are
+  // Vitest's default `include` is **/*.{test,spec}.*, which sweeps up frontend/e2e/**. Those are
   // PLAYWRIGHT specs: they import a Playwright `test` object and need a browser, so collecting
   // them here does not merely fail, it fails with a stack trace from inside Playwright's runner
   // that says nothing about the actual problem. The two runners own disjoint directories:
   //   vitest     src/**            jsdom unit and integration tests   (npm test)
-  //   playwright frontend/e2e/**   real browser journeys              (npm run test:e2e)
+  // playwright frontend/e2e/** real browser journeys (npm run test:e2e)
   test: {
     exclude: ['**/node_modules/**', '**/dist/**', 'e2e/**'],
   },

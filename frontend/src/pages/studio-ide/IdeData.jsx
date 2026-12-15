@@ -1,4 +1,4 @@
-// IdeData.jsx (runtime stream, owner t307u). Live data for the site and cover: any public HTTPS
+// IdeData.jsx (runtime stream). Live data for the site and cover: any public HTTPS
 // JSON API, fields picked by JSON path, a refresh interval, a test fetch through Covex, and
 // bindings that show a value anywhere in the site with no code. Saved as covex-data.json.
 // What the site shows from an API is information for visitors only. It never settles the covenant.

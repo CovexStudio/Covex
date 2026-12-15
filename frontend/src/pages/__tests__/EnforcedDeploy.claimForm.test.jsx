@@ -65,7 +65,7 @@ describe('/claim is a form, not a hero', () => {
     expect(oneSignature).toContain('Your key');
     expect(html).toContain('aria-label="Choose a lock"');
     expect(html).toContain('Choose a different lock');
-    // Declutter pass (owner t39u): only locks this page can spend are offered. The fold of
+    // Declutter pass: only locks this page can spend are offered. The fold of
     // dim chips for locks it cannot spend, and the fold that repeated the chip list, are gone.
     expect(typeButtons.filter((button) => button.includes('data-claim-type=')).length).toBe(13);
     expect(typeButtons.filter((button) => button.includes('data-claim-closed="1"')).length).toBe(0);

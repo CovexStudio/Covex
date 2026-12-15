@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { checkVisitorCopy, copyStrings, problemsIn } from '../../scripts/check-visitor-copy.mjs';
 
-// grokbot2 CC-AUDIT-COPY (owner t44u, t45u): the RULES.md copy rules as a gate on every file the
+// the RULES.md copy rules as a gate on every file the
 // site bundles. Also run by scripts/check-no-premade.mjs on every publish.
 describe('visitor copy gate', () => {
   it('finds no dash, banned word or outside service name in site copy', () => {

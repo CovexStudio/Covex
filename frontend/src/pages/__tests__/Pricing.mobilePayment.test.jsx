@@ -8,10 +8,10 @@ import { fileURLToPath } from 'node:url';
 // with ONE standardized tier note (tierPaymentMessage), and mobile-with-no-provider gets the
 // honest payment path (tappable kaspa: link + copy-address) instead of a live Send button
 // that could only fail. Covers:
-//   - no-provider mobile render: Send button hidden, no "Connect Your Wallet First" +
-//     DevConnectPanel dead end, kaspa: anchor carries the standardized URI
+// - no-provider mobile render: Send button hidden, no "Connect Your Wallet First" +
+// DevConnectPanel dead end, kaspa: anchor carries the standardized URI
 //   - the pay sheet itself (QR, any wallet for any address) is pinned in Pricing.tierPaySheet.test.jsx
-//   - the kaspa: URI and the sendPayment memo come from the SAME builder (no drift)
+// - the kaspa: URI and the sendPayment memo come from the SAME builder (no drift)
 //   - the needs-wallet sendPayment fallback renders the URI alternative, not a bare
 //     "Payment failed"
 //

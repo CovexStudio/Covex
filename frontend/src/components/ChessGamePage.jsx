@@ -1,4 +1,4 @@
-// ChessGamePage.jsx - play a Covex chess table game on Kaspa (grokbot3 gb3chessui, owner O-08 card t44s2).
+// ChessGamePage.jsx - play a Covex chess table game on Kaspa (owner O-08 card t44s2).
 //
 // /studio/games/chess/:hash/:gtx. The board, both DAA clocks and the result come from the game coin
 // the server indexed (GET /chess/table/:hash/games). Every move is two covenant transactions:
@@ -39,7 +39,7 @@ import { fetchAddressTransactions } from '../lib/kaspaPublicApi.js';
 import { explorerTxUrl } from '../lib/explorer';
 import SiteBackBar from '../sites/SiteBackBar.jsx';
 
-// grokbot3 CC-13 (owner t86u): a wallet action button is never dead when no wallet is connected; it opens the Covex Wallet drawer.
+// a wallet action button is never dead when no wallet is connected; it opens the Covex Wallet drawer.
 const openWalletDrawer = () => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('covex:open-wallet-drawer')); };
 
 const TOKENS = { '--tok-bg': '#05050A', '--tok-text': '#F3F5F8', '--tok-muted': '#9AA4B2', '--tok-accent': '#49EACB' };
@@ -67,7 +67,7 @@ function useMe() {
 }
 
 
-// covexbot 2026-11-30: a finished game whose game coin is already spent was paid
+// 2026-11-30: a finished game whose game coin is already spent was paid
 // (the payout sender or anyone sent the payout step). Name the spending transaction.
 export function findSpendingTx(txs, coin) {
   const id = String(coin?.tx_id || '').toLowerCase();
@@ -307,7 +307,7 @@ export function ChessGameView({ hash, gtx, data }) {
   const [manualSecret, setManualSecret] = useState('');
   const secretToUse = String(manualSecret || savedSecret || '').trim().toLowerCase();
   const status = Number(fields?.status ?? -1);
-  // covexbot 2026-11-30: hooks stay above every early return.
+  // 2026-11-30: hooks stay above every early return.
   const coinPaid = status >= 1 && status <= 3 && row?.current_coin?.unspent === false;
   const payoutTx = usePayoutTx(coinPaid ? row.current_coin : null);
   const white = row?.white_pk || fields?.white_player || '';

@@ -1,4 +1,4 @@
-// Owner t40u: every event page has one Details control, drawn by Covex at the top right, that opens
+// every event page has one Details control, drawn by Covex at the top right, that opens
 // the compiled code and the event facts, whether or not the creator wrote anything.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';

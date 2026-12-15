@@ -7,12 +7,12 @@ import { useMemo, useState, useRef, useCallback } from 'react';
  * all. This picks the right archetype from the covenant's circuit/kind and renders a
  * model + visual that actually applies:
  *
- *   pot         winner-takes-all pots (games, 2-player escrow pots): EV vs win-rate curve,
+ * pot winner-takes-all pots (games, 2-player escrow pots): EV vs win-rate curve,
  *               pot = stake*players, winner = whole pot (0 on-chain rake).
- *   parimutuel  YES/NO prediction markets: winner multiplier = (1-f)+(1-f-r)*(L/P),
+ * parimutuel YES/NO prediction markets: winner multiplier = (1-f)+(1-f-r)*(L/P),
  *               break-even L/P = f/(1-f-r); the pool fee + loser rebate ARE on-chain.
  *   release     conditional-release primitives (HTLC, timelock, multisig, channel,
- *               dead-man, relative timelock, oracle escrow, eligibility-gated): no win-rate, a
+ * dead-man, relative timelock, oracle escrow, eligibility-gated): no win-rate, a
  *               branch flow showing who can claim what, under which condition, and when.
  *
  * Every number is derived from the same formulas the backend uses; nothing is fabricated.

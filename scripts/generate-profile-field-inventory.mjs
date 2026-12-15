@@ -6,13 +6,13 @@
 // (its provenance) and therefore by how far a profile page may trust it:
 //
 //   chain-derived      observed from this service's own node (the rpc client)
-//   covex-derived      computed by this service: its clock, its pricing, its generators, its
+// covex-derived computed by this service: its clock, its pricing, its generators, its
 //                      own indexed rows, a constant or a decision in its code, a schema
 //                      default, or a hand-run operator script replaying its own store
 //   resolver-attested  arrived over the wire from an external service that the backend
 //                      reaches through a *_BASE environment variable, or that an operator
 //                      script fetched before writing
-//   user-supplied      arrived in an HTTP request body, path or query string: a stranger chose it
+// user-supplied arrived in an HTTP request body, path or query string: a stranger chose it
 //
 // ZERO HAND-WRITTEN ROWS. This script names no table, no column and no resolver field. The
 // schema is parsed from backend/migrations/*.sql. The writers of every column are found by
@@ -34,8 +34,8 @@
 // about any particular field:
 //   RECEIVER  a method call or field access inherits the provenance of its receiver
 //             (entry.amount is whatever entry is); the call's arguments are lookup keys;
-//   SOURCE    a call into the store (an async fn of db::, anything of sqlx::, pricing::,
-//             site_config::), the node (wrpc::, a function returning the rpc client), an
+// SOURCE a call into the store (an async fn of db::, anything of sqlx::, pricing::,
+// site_config::), the node (wrpc::, a function returning the rpc client), an
 //             attestor's remote function, or the clock IS the provenance of its result, and
 //             its arguments are keys, not values;
 //   VALUES    a macro (including the {ident} captures inside a format string), a constructor,
@@ -57,7 +57,7 @@
 //
 // Refusal discipline (same as generate-covenant-atlas.mjs):
 //   exit 2  a scan input is missing, has unbalanced brackets, or a scan came back empty - CANNOT VERIFY,
-//           never an inventory built from less (AGENTS.md rule 7);
+// never an inventory built from less (the check rule);
 //   exit 1  a cross-check failed (a writer names a column the schema does not declare, a column
 //           zero or several modules read the ident-resolver variable) - the inventory is RED,
 //           not smaller.
@@ -321,7 +321,7 @@ function codeSlice(file, from, to) {
 }
 
 /** Every fn declaration in a file with its signature, parameters, return type and body extent.
- *  The parameter list is read with its comments removed: a comma inside a trailing comment
+ * The parameter list is read with its comments removed: a comma inside a trailing comment
  *  must not become a parameter. */
 function fnDecls(file) {
   const { src, A } = file;
@@ -375,7 +375,7 @@ function enclosingFn(file, i) {
 
 /** Local bindings inside a fn body, each with the position it was made at: `let PAT = INIT;`,
  *  `PAT = INIT;` (assignment), `for PAT in INIT {`, `if/while let PAT = INIT {`, every
- *  `match INIT { PAT => ... }` arm, and `x.insert(v)`-style container mutations (the receiver
+ * `match INIT { PAT =>... }` arm, and `x.insert(v)`-style container mutations (the receiver
  *  carries the argument). A tuple pattern against a tuple literal binds element by element. */
 function localBindings(file, fn) {
   if (fn.locals) return fn.locals;
@@ -392,7 +392,7 @@ function localBindings(file, fn) {
         const vs = splitTop(v.slice(1, -1));
         if (ps.length === vs.length) { ps.forEach((pp, i) => add(pp, vs[i], pos, end)); return; }
       }
-      // `let (a, b) = match X { P => (x, y), Q => { ...; (z, w) } }` binds a to every arm's
+      // `let (a, b) = match X { P => (x, y), Q => {...; (z, w) } }` binds a to every arm's
       // first element and b to every arm's second (an arm that is a block gives its tail).
       if (/^match\b/.test(v)) {
         const open = v.indexOf('{');
@@ -567,7 +567,7 @@ for (const f of rsFiles) {
 const FN_INDEX = new Map(); // ident -> [fn]
 for (const file of FILES.values()) for (const fn of file.fns) { if (!FN_INDEX.has(fn.ident)) FN_INDEX.set(fn.ident, []); FN_INDEX.get(fn.ident).push(fn); }
 
-// Routed handlers: every fn ident that appears as get(x) / post(x) / ... in a .route() chain.
+// Routed handlers: every fn ident that appears as get(x) / post(x) /... in a.route() chain.
 const ROUTED = new Set();
 for (const file of FILES.values()) {
   for (const m of file.src.matchAll(/\b(?:get|post|put|delete|patch|any)\(\s*(?:[a-z_0-9]+::)*([a-z_][a-z0-9_]*)\s*\)/g)) {
@@ -1042,9 +1042,9 @@ function bindChain(file, litEnd) {
 }
 
 /** SQL assembled with format!: every `{}` / `{ident}` placeholder becomes a synthetic bind
- *  ($9001, $9002, ...) whose value is the matching format! argument or captured identifier, so
+ * ($9001, $9002,...) whose value is the matching format! argument or captured identifier, so
  *  an interpolated value is traced like a bound one. A placeholder in the table or column
-   *  position is a dynamic identifier, which no inventory can honestly carry: exit 1. */
+   * position is a dynamic identifier, which no inventory can honestly carry: exit 1. */
 const FMT_BASE = 9000;
 function formatArgsFor(file, lit) {
   const before = codeSlice(file, Math.max(0, lit.start - 40), lit.start);
@@ -1095,7 +1095,7 @@ for (const file of FILES.values()) {
     if (!/^\s*(INSERT INTO|UPDATE)\b/i.test(lit.text)) continue;
     const fn = enclosingFn(file, lit.start);
     if (fn) { addWriter(file, fn, lit, lit.end); continue; }
-    // A module-level `const NAME: &str = "UPDATE ..."`: the writer is every fn that hands NAME
+    // A module-level `const NAME: &str = "UPDATE..."`: the writer is every fn that hands NAME
     // to a query call, and its binds follow that call.
     const decl = /const\s+([A-Z][A-Z0-9_]*)\s*:\s*&(?:'static\s+)?str\s*=\s*$/.exec(codeSlice(file, Math.max(0, lit.start - 80), lit.start));
     if (!decl) continue;
@@ -1123,7 +1123,7 @@ for (const w of WRITERS) {
 // Operator scripts: SQL run by hand on the box. A script that fetches over the wire before
 // writing (curl/wget) writes third-party data; any other script writes an operator decision
 // or a replay of the service's own store. Three statement shapes are read: INSERT, UPDATE,
-// and a psql copy (`\copy app.T (cols) FROM ...`), including the shell-variable form where
+// and a psql copy (`\copy app.T (cols) FROM...`), including the shell-variable form where
 // the table iterates an array and the column list comes from a `T) echo "..."` case arm.
 const SCRIPT_WRITES = [];
 function walkSh(dir, acc) {
@@ -1400,7 +1400,7 @@ function blockValue(file, fn, inner, depth, env, at, returnsAreValues) {
   return { value: combine(parts), diverged };
 }
 
-/** Arms of `match X { P => body, ... }`: [{ pattern, body }] split at depth 0. */
+/** Arms of `match X { P => body,... }`: [{ pattern, body }] split at depth 0. */
 function matchArms(block) {
   const arms = [];
   let i = 0;

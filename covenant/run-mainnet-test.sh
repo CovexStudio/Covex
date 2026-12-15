@@ -2,7 +2,7 @@
 # Run a MAINNET on-chain covenant test - MANUAL ONLY. Nothing schedules this; it runs when a
 # human runs it (directly or via covenant/tui.sh). There is deliberately no timer, no loop.
 #
-#   usage: run-mainnet-test.sh [--dry-run] [--wallet 1|2] [TEST_FILTER]
+# usage: run-mainnet-test.sh [--dry-run] [--wallet 1|2] [TEST_FILTER]
 #     --dry-run      everything except the cargo test (proves env/preflight wiring; 0 KAS)
 #     --wallet N     sign with dev wallet 1 (default) or 2
 #     TEST_FILTER    cargo test filter; default covenant_onchain_mainnet (the hashlock proof)
@@ -10,7 +10,7 @@
 # Env resolution (first hit wins), so nothing needs exporting by hand:
 #   1. variables already exported in the calling environment
 #   2. covenant/.env               (working-dir env; gitignored, never committed)
-#   3. /etc/covex/onchain-test.env (root:root 0600; canonical on the box)
+# 3. /etc/covex/onchain-test.env (root:root 0600; canonical on the box)
 # The file carries both dev wallets - either the hex inline (COVEX_DEV_WALLET_N_KEY) or a
 # path to a root-readable file holding the hex (COVEX_DEV_WALLET_N_KEY_FILE) - plus the two
 # ack strings. Pasting them there once IS the standing human authorization; this script never
@@ -42,7 +42,7 @@ fail() { echo "REFUSING TO RUN: $*" >&2; exit 1; }
 
 echo "=== covenant on-chain test (mainnet, wallet $WALLET, filter '$FILTER', $MODE) ==="
 
-# ---- 1. Env: shell exports win; else working-dir .env; else the canonical box file. ----
+# ---- 1. Env: shell exports win; else working-dir.env; else the canonical box file. ----
 if [ -z "${COVEX_DEV_WALLET_1_KEY:-}${COVEX_DEV_WALLET_1_KEY_FILE:-}" ]; then
     for f in "$LOCAL_ENV" "$ENV_FILE"; do
         if [ -r "$f" ]; then

@@ -562,7 +562,7 @@ contract VisualCovenant {
             let payout = (locked_total * ${winnerShare}) / 100;
             VerifyPayout(treasury, player_a, payout);
         }
-        // ... the remaining branches follow the same shape
+        //... the remaining branches follow the same shape
         state.resolved = true;
     }
 }`;

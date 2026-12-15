@@ -25,7 +25,7 @@ describe('the footer does not print a third covenant count', () => {
   it('keeps the hero on holding_count and holding_sompi', () => {
     expect(EXPLORER).toContain('holding_count');
     expect(EXPLORER).toContain('holding_sompi');
-    // covexbot v4 (owner rule: no totals): the hero figures are gone.
+    // v4: the hero figures are gone.
     expect(EXPLORER.slice(EXPLORER.indexOf('covex-first-screen relative'), EXPLORER.indexOf('id="explorer-results"'))).not.toContain('Locked now');
     expect(EXPLORER).not.toContain('<HeroStats');
     expect(EXPLORER).not.toMatch(/third-party index \(display only\)/);

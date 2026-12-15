@@ -1,4 +1,4 @@
-// testBench.js (grokbot3 CS-30, owner t246u). Runs a creator's own test cases on the Kaspa engine
+// testBench.js. Runs a creator's own test cases on the Kaspa engine
 // through POST /api/covenant/exec: any entry, typed arguments, signatures from named test keys that
 // really sign the simulated transaction, the coin amount, the lock time and the outputs (the same
 // covenant, the same covenant with new state, or any redeem). Nothing is broadcast. Knows no kind.
@@ -41,7 +41,7 @@ export function kasText(sompi) {
   return f ? `${w}.${f}` : `${w}`;
 }
 
-/** The constructor parameters of `contract Name(type a, ...)`, each with its shape resolved
+/** The constructor parameters of `contract Name(type a,...)`, each with its shape resolved
  *  against the same source (structs, constant sizes) for the shared encoder (buildform G1). */
 export function ctorParamsOf(source) {
   const s = String(source || '').replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
@@ -98,7 +98,7 @@ function withTestKeys(shape, raw, keyFor) {
 }
 
 /** Text values to silverc constructor arguments, every type through the shared encoder.
- *  `keyFor` turns a "key:alice" value into a pubkey, at any depth. */
+ * `keyFor` turns a "key:alice" value into a pubkey, at any depth. */
 export function ctorArgs(params, values, keyFor = (n) => testKey(n).pubkey) {
   return params.map((p) => {
     const shape = p.shape || shapeOf(p.type);

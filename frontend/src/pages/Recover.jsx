@@ -207,7 +207,7 @@ function CopyRow({ label, value }) {
 //
 // TYPE SCALE. The title was a 13px uppercase micro-label, which put every word on this page
 // between 10px and 13px and left the 24px h1 with nothing beneath it: a two-step scale reads as
-// one shouted line followed by fine print. It is .h-section now (index.css, the canonical scale
+// one shouted line followed by fine print. It is.h-section now (index.css, the canonical scale
 // the rest of the site pulls from), so the page runs h-page -> h-section -> body -> label
 // instead of hand-rolled text-[11.5px] fractions.
 function Step({ n, title, hint, children }) {
@@ -800,7 +800,7 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
       const privHex = resolvePrivKey();
 
       // 1) FAIL-CLOSED named-key binding: prove the key is the chain-checked key for this branch.
-      //    Multisig has no single named seat: membership is checked against the parsed
+      // Multisig has no single named seat: membership is checked against the parsed
       //    member keys instead (a non-member key may still coordinate, contributing no seat).
       const xonly = await deriveXonly(privHex);
       let boundIndex = null;

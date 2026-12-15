@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Selftest for check-console-port-not-proxied.sh: every refusal path seen red before the green
-# run is trusted (AGENTS.md rule 6).
+# run is trusted (the check rule).
 #
-#   red 1 (exit 1): proxy_pass to the console port planted in an nginx configuration copy
-#   red 2 (exit 1): an upstream block naming the console port
-#   red 3 (exit 2): DEFAULT_CONSOLE_BIND removed from console.rs         -> CANNOT VERIFY
-#   red 4 (exit 2): no *.conf under deploy/                               -> CANNOT VERIFY
-#   red 5 (exit 2): the backend port proxied nowhere (a scan of nothing)  -> CANNOT VERIFY
-#   red 6 (exit 1): console port set equal to the backend port
-#   ignored by design: the console port inside a '#' comment stays green
-#   green:          the real tree passes
+# red 1 (exit 1): proxy_pass to the console port planted in an nginx configuration copy
+# red 2 (exit 1): an upstream block naming the console port
+# red 3 (exit 2): DEFAULT_CONSOLE_BIND removed from console.rs -> CANNOT VERIFY
+# red 4 (exit 2): no *.conf under deploy/ -> CANNOT VERIFY
+# red 5 (exit 2): the backend port proxied nowhere (a scan of nothing) -> CANNOT VERIFY
+# red 6 (exit 1): console port set equal to the backend port
+# ignored by design: the console port inside a '#' comment stays green
+# green: the real tree passes
 set -u
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 GATE="$HERE/scripts/check-console-port-not-proxied.sh"

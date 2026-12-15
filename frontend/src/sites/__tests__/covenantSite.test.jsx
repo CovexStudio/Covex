@@ -84,7 +84,7 @@ describe('live numbers', () => {
     expect(nextDeadline('price_event', pe, 3000)).toEqual(['Refunds open', 9000]);
     expect(phaseLabel('price_event', pe)).toBe('Open for deposits');
   });
-  it('turns Koracle rounds into chart points and places a price in a range', () => {
+  it('turns signed price rounds into chart points and places a price in a range', () => {
     const pts = koraclePoints({ rounds: [{ ts: 20, price_e8: 3000000, round: 2, verified: true }, { ts: 10, price_e8: 2500000, round: 1, verified: true }, { ts: 30, price_e8: 1, round: 3, verified: false }] });
     expect(pts).toEqual([[10, 0.025, 1], [20, 0.03, 2]]);
     expect(rangeOf(0.025, [0.02, 0.03, 0.05])).toBe(1);

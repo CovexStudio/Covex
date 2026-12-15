@@ -3,11 +3,11 @@
 // agree in BOTH directions.
 //
 //   forward   every source value in every directive of every variant's report-only policy has a
-//             measured line behind it: a host must be an origin the measurement recorded (a
+// measured line behind it: a host must be an origin the measurement recorded (a
 //             request from a page of that variant, a frame it opened, a socket it opened, or a
 //             literal in the shipped code); a hash must be an inline script or style the
 //             measurement hashed on a page of that variant; 'wasm-unsafe-eval' needs WebAssembly
-//             evidence; blob: and data: need the browser to have reported that scheme against
+// evidence; blob: and data: need the browser to have reported that scheme against
 //             that directive family. A value nobody measured a need for does not ship.
 //   reverse   every origin the measurement saw a page contact, frame or connect to appears in a
 //             directive of that page's variant; every origin literal in the shipped code that
@@ -16,7 +16,7 @@
 //             navigation-only, with a reason, in scripts/check-csp-origins.mjs.
 //   the traps 'unsafe-inline' is red in any script directive and permitted only in
 //             style-src-attr and the legacy style-src fallback; 'unsafe-eval' is red anywhere;
-//             a wildcard or a bare scheme (`https:`, `*`) is red anywhere.
+// a wildcard or a bare scheme (`https:`, `*`) is red anywhere.
 //
 // Exit codes: 0 pass; 1 a value without a line or a line without a value; 2 cannot verify (the
 // measurement or the source missing, or a policy that parses to nothing).

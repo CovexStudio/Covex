@@ -323,7 +323,7 @@ fn drop_role(database_url: &str, role: &str, rt: &tokio::runtime::Runtime) {
 fn the_console_answers_on_loopback_and_refuses_every_other_interface() {
     let database_url = match std::env::var("DATABASE_URL") {
         Ok(u) if !u.trim().is_empty() => u,
-        _ => panic!("CANNOT VERIFY: DATABASE_URL is not set, so the console cannot be booted for real; export the gate's database (AGENTS.md rule 5) and re-run"),
+        _ => panic!("CANNOT VERIFY: DATABASE_URL is not set, so the console cannot be booted for real; export the gate's database (the check rule) and re-run"),
     };
     let (console_url, role, rt) = powerless_role(&database_url);
     let others = non_loopback_addresses();

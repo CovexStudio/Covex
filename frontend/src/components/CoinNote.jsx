@@ -1,4 +1,4 @@
-// CoinNote (owner t273u): an honest plain English note on the page of a coin that is not a Studio
+// CoinNote: an honest plain English note on the page of a coin that is not a Studio
 // publish and still holds KAS. The text comes from the server (GET /api/explore/removed-pages).
 import { noteFor, useRemovedPages } from '../lib/removedPages.js';
 

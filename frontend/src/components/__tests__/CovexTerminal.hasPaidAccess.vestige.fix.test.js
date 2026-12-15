@@ -9,10 +9,10 @@ import { fileURLToPath } from 'node:url';
 // COMPONENT scope, so the standalone export threw a ReferenceError; a hotfix
 // added the destructured parameter. The gating it fed was then deliberately
 // removed under the tier model pinned at CovexTerminal.jsx ~line 947:
-//   "ALL build capability is FREE for everyone ... Paid tiers buy ONLY
-//    priority placement / featured listing ... they never unlock a circuit
+// "ALL build capability is FREE for everyone... Paid tiers buy ONLY
+// priority placement / featured listing... they never unlock a circuit
 //    or feature" and, inside both generators, "ZK resolution is FREE for
-//    everyone ... resolution is never downgraded."
+// everyone... resolution is never downgraded."
 // So the parameter is VESTIGIAL: nothing in the generated output may depend
 // on it, and the dead destructure must go (callers may still pass the key;
 // it is simply ignored).
@@ -79,7 +79,7 @@ describe('generateSilverScriptForConfig: hasPaidAccess is vestigial and removed'
     const omitted = generateSilverScriptForConfig({ ...base });
     // The chosen resolution renders for everyone...
     expect(withPaid).toContain('Resolution: Custom Oracle');
-    // ...and the tier flag changes NOTHING (resolution is never downgraded).
+    //...and the tier flag changes NOTHING (resolution is never downgraded).
     expect(withoutPaid).toBe(withPaid);
     expect(omitted).toBe(withPaid);
   });

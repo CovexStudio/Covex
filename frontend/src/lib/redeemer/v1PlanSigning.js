@@ -69,7 +69,7 @@ function checkPlan(plan) {
  * @param {string} [opts.coinCovenantId]    - covenant id of the coin being spent (KIP-20), if known
  * @param {string|number} [opts.coinDaaScore] - DAA score of that coin, if known (not hashed)
  * @param {Array}  [opts.extraInputs]       - wallet funding inputs, already in safe JSON input shape
- * @param {Array}  [opts.extraOutputs]      - e.g. change: { value, scriptPublicKey: '0000<script>' }
+ * @param {Array} [opts.extraOutputs] - e.g. change: { value, scriptPublicKey: '0000<script>' }
  * @param {number[]} [opts.signExtra]       - indexes into extraInputs this wallet also signs
  * @param {string} [opts.game]              - plain name for the review screen
  */

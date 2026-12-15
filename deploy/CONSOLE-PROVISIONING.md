@@ -102,11 +102,11 @@ not what this page says.
 
 ```bash
 sudo -u covex-console psql -U covex_console_login -d covex_app -c "INSERT INTO app.events (event_type) VALUES ('provisioning-probe');"
-#   expected: ERROR:  permission denied for table events
+# expected: ERROR: permission denied for table events
 sudo -u covex-console psql -U covex_console_login -d covex_app -c "SELECT token FROM app.auth_tokens LIMIT 1;"
-#   expected: ERROR:  permission denied for table auth_tokens
+# expected: ERROR: permission denied for table auth_tokens
 sudo -u covex-console psql -U covex_console_login -d covex_app -tAc "SELECT current_user, count(*) FROM app.accounts;"
-#   expected: covex_console_login|<a number>
+# expected: covex_console_login|<a number>
 ```
 
 The refusals are the point. A console whose role can write is not the console this track

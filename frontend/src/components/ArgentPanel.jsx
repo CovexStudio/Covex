@@ -1,4 +1,4 @@
-// ArgentPanel.jsx (grokbot3 gb3build, gb3fix, gb3term2: same header as SilverScript). The Argent terminal on Build: one big editor with the shared bar (language,
+// ArgentPanel.jsx (,: same header as SilverScript). The Argent terminal on Build: one big editor with the shared bar (language,
 // byte count, examples, clear, Compile), a short plain warning, and a result line with the actor picker.
 // Compile asks the server to run argentc, then hands the SilverScript of one actor to the Build page,
 // which compiles it with the pinned silverc and shows Details and the site preview. This panel sends
@@ -49,7 +49,7 @@ export default function ArgentPanel({ active = true, source = '', onSource, onLo
   const taRef = useRef(null);
   const tabIndents = useRef(true);
 
-  const exampleFor = () => null; // CC-55: no starter code ships, so nothing was loaded from one.
+  const exampleFor = () => null; //  no starter code ships, so nothing was loaded from one.
 
   const clearResult = () => {
     setLowered(null);

@@ -81,10 +81,10 @@ const DUST_THRESHOLD: u64 = TX_FEE;
 // The arithmetic below is the vendored consensus calculator's, restated over the SHAPE of a
 // transaction (byte lengths and sig-op counts) so a fee can be priced before signatures
 // exist. Two facts pin it to reality rather than to hope, both enforced in tests:
-//   - fee_mass_matches_vendored_calculator: this arithmetic equals
-//     MassCalculator::calc_tx_compute_mass on a constructed transaction, so it cannot drift
+// - fee_mass_matches_vendored_calculator: this arithmetic equals
+// MassCalculator::calc_tx_compute_mass on a constructed transaction, so it cannot drift
 //     from the consensus copy silently;
-//   - fee_reproduces_the_rejected_deploy: the rejected deploy's shape prices to EXACTLY
+// - fee_reproduces_the_rejected_deploy: the rejected deploy's shape prices to EXACTLY
 //     mass 2115 - the node's own number - and its minimum fee covers the node's 211500.
 //
 // The RATE is how many sompi this node demands per gram: 211500 / 2115 = 100, read straight
@@ -1308,8 +1308,8 @@ pub(crate) fn script_number_of(op: u8, payload: Option<&[u8]>) -> Option<i64> {
 }
 
 /// Parse every KIP-10 output-binding block out of a bound redeem, in script order. Each block is
-/// the exact choreography emit_output_binding writes: `... OpTxInputAmount PUSH(fee) OpSub ...
-/// OpTxOutputSpk PUSH36(000020<recipient>ac) ...`. Returns one (baked fee, bound recipient) per
+/// the exact choreography emit_output_binding writes: `... OpTxInputAmount PUSH(fee) OpSub...
+/// OpTxOutputSpk PUSH36(000020<recipient>ac)...`. Returns one (baked fee, bound recipient) per
 /// block: winner_bound has 1; escrow_bound has 2, branch A first. The spend path MUST build the
 /// transaction from these values - the redeem commits them, so a different fee or destination
 /// signs a spend consensus is guaranteed to reject (critic F4). Fails closed on any structural
@@ -1433,7 +1433,7 @@ pub fn redeem_escrow_bound(
 }
 
 /// Redeem script for an N-of-M multisig, built by kaspa-txscript:
-/// `OP_required <pk1> .. <pkM> OP_M OpCheckMultiSig`. To spend, the satisfier must
+/// `OP_required <pk1>.. <pkM> OP_M OpCheckMultiSig`. To spend, the satisfier must
 /// push exactly `required` signatures in the same relative order as their pubkeys.
 pub fn redeem_multisig(pubkeys: &[[u8; 32]], required: usize) -> BResult<Vec<u8>> {
     kaspa_txscript::multisig_redeem_script(pubkeys.iter(), required)
@@ -2255,9 +2255,9 @@ pub enum BinarySelectBranch {
 /// Build the input `idx` signature_script that spends a `BinaryOracleSelect` covenant.
 /// The witness selectors mirror the nested IF/ELSE - the OUTER condition is consumed first
 /// so it sits on TOP of the stack (pushed last). Stack order bottom->top:
-///   RevealA: <sig_a> <preimage_a> OP_TRUE                  (outer IF taken; inner never runs)
-///   RevealB: <sig_b> <preimage_b> OP_TRUE OP_FALSE         (inner TRUE, outer FALSE on top)
-///   Refund:  <sig_refund> OP_FALSE OP_FALSE                (spend input.sequence must be >= min_sequence)
+/// RevealA: <sig_a> <preimage_a> OP_TRUE (outer IF taken; inner never runs)
+/// RevealB: <sig_b> <preimage_b> OP_TRUE OP_FALSE (inner TRUE, outer FALSE on top)
+/// Refund: <sig_refund> OP_FALSE OP_FALSE (spend input.sequence must be >= min_sequence)
 /// `keypair` is winner_a (RevealA), winner_b (RevealB), or the refund key (Refund); the
 /// preimage is required for the two reveal branches and ignored for the refund.
 pub fn build_binary_oracle_select_signature_script(
@@ -2546,7 +2546,7 @@ pub fn p2sh_script_pubkey(redeem: &[u8]) -> ScriptPublicKey {
     kaspa_txscript::pay_to_script_hash_script(redeem)
 }
 
-/// The kaspa P2SH address (`kaspa:` / `kaspatest:` ...) for a redeem script.
+/// The kaspa P2SH address (`kaspa:` / `kaspatest:`...) for a redeem script.
 pub fn p2sh_address(redeem: &[u8], prefix: Prefix) -> BResult<Address> {
     kaspa_txscript::extract_script_pub_key_address(&p2sh_script_pubkey(redeem), prefix)
         .map_err(|e| format!("p2sh address: {e}"))
@@ -2697,7 +2697,7 @@ pub(crate) fn push65(sig: &[u8; 64]) -> Vec<u8> {
 /// IDENTICAL to the custodial build_* satisfiers - only the signatures' provenance differs.
 ///
 /// - `members`: pubkeys parsed from the redeem in SCRIPT order (multisig: [pk1..pkn];
-///   channel: [p1, p2, p1]; htlc: [receiver, sender]).
+/// channel: [p1, p2, p1]; htlc: [receiver, sender]).
 /// - `sigs`: signer x-only pubkey hex -> 64-byte signature, as each wallet produced it.
 /// - `solo`: the single signature for one-signer kinds (singlesig/hashlock/timelock and the
 ///   single-signer HTLC/channel branches), when the caller passed `signature_hex`.
@@ -3058,9 +3058,9 @@ fn assemble_noncustodial_satisfier(
         }
         // ── KIP-10 output-bound 2-party escrow (spec section 3). IF/IF/ELSE choreography identical
         // to binary_oracle_select; each payout branch is output-bound by introspection in the redeem.
-        //   branch A (winner_is_a, !refund): <sig_a> OP_TRUE
-        //   branch B (!winner_is_a, !refund): <sig_b> OP_TRUE OP_FALSE  (OP_FALSE on top = outer ELSE)
-        //   refund (branch_refund):           <sig_refund> OP_FALSE OP_FALSE
+        // branch A (winner_is_a, !refund): <sig_a> OP_TRUE
+        // branch B (!winner_is_a, !refund): <sig_b> OP_TRUE OP_FALSE (OP_FALSE on top = outer ELSE)
+        // refund (branch_refund): <sig_refund> OP_FALSE OP_FALSE
         // No oracle_sig is ever consumed (the key difference vs the oracle_escrow arm). ──
         "escrow_bound" => {
             let s = solo
@@ -3333,7 +3333,7 @@ pub struct RedeemSpec {
     #[serde(default)]
     pub fee_bps: Option<u16>,
     /// Frozen ticket list. Accepts either `{yes:[], no:[]}` (Markets freeze shape)
-    /// or a flat `[{side, xonly_hex, stake_sompi}, ...]`.
+    /// or a flat `[{side, xonly_hex, stake_sompi},...]`.
     #[serde(default)]
     pub participants: Option<serde_json::Value>,
     #[serde(default)]
@@ -3415,7 +3415,7 @@ pub struct P2shDeployRequest {
 /// support already exist).
 ///
 /// `owner_xonly` is the deployer's own x-only key (the default single-signer / refund / winner key).
-/// `dev_xonly` is `Some(&[k1, k2, ...])` only for the custodial dev-mode path (the two dev wallets'
+/// `dev_xonly` is `Some(&[k1, k2,...])` only for the custodial dev-mode path (the two dev wallets'
 /// x-only pubkeys, pre-derived); it is `None` for the wallet path, so the dev fallbacks error exactly
 /// as the old wallet builder did when explicit pubkeys were omitted. The parser is network-blind:
 /// the mainnet / activation gates that need the request context (the shared oracle freeze,
@@ -6608,7 +6608,7 @@ pub struct ClaimCovenantInput {
 /// builder resolves a signing key for (`owner_addr`) and rewrites the covenant's public
 /// description, so a re-claim needs BOTH halves and there is no third branch:
 ///   * the record carries a non-empty `owner_addr` (an empty one is refused outright, see the
-///     case (a) comment: there is nothing to bind a signature to, so no signature can prove
+/// case (a) comment: there is nothing to bind a signature to, so no signature can prove
 ///     ownership of such a row); AND
 ///   * a signature over a server-issued single-use challenge verifies for THAT address.
 ///
@@ -9193,7 +9193,7 @@ mod tests {
     ///      on-chain behavior is unchanged and only the signature's provenance differs;
     ///  (b) RevealA / RevealB / Refund each pass with the branch's named key + correct selectors;
     ///  (c) the Refund branch needs the input aged >= min_sequence (CSV/BIP68) and fails below it;
-    ///  (d) FAIL CLOSED: a signer whose x-only pubkey does not match the branch's named key is
+    /// (d) FAIL CLOSED: a signer whose x-only pubkey does not match the branch's named key is
     ///      rejected at assembly (a loser cannot reorder branches), AND the engine rejects a
     ///      loser's sig supplied under the named key (anti-redirect via the on-chain OpCheckSig).
     #[test]
@@ -12098,7 +12098,7 @@ mod tests {
 
     /// The P2PK address a secret key ACTUALLY controls, on a given network.
     ///
-    /// This exists because the comment beside the old `let dev_addr = ...DEV_WALLET_1_ADDRESS_TN12`
+    /// This exists because the comment beside the old `let dev_addr =...DEV_WALLET_1_ADDRESS_TN12`
     /// read "Sanity: the key derives the expected dev address (P2PK)" while the code simply
     /// assigned a constant. Nothing derived anything and nothing compared anything. A wrong key in
     /// the environment would build and sign transactions against an address it does not control,
@@ -12115,7 +12115,7 @@ mod tests {
 
     /// M13: Covex must never invent an oracle key.
     ///
-    /// "Covex holds no oracle key" is the product's central claim: it is in AGENTS.md, in
+    // / "Covex holds no oracle key" is the product's central claim: it is in the contributor notes, in
     /// CONTRIBUTING.md, in the catalog copy, and in this function's own doc comment. A hostile
     /// critic replaced the error arm below with `Ok([0x02u8; 32])` on 2026-08-10, so every oracle
     /// covenant deployed without an explicit resolver would have locked to a key baked into the

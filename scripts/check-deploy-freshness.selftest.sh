@@ -72,7 +72,7 @@ FIXTURE="$FIXTURE_SAVE"
 status_file() { # <file> <git_commit value or RAW:...>
   case "$2" in
     RAW:*) printf '%s' "${2#RAW:}" > "$1" ;;
-    *)     printf '{"status":"ok","app":"Covex v1.0.0","git_commit":"%.8s","git_commit_full":"%s","node_connected":true}' "$2" "$2" > "$1" ;;
+    *) printf '{"status":"ok","app":"Covex v1.0.0","git_commit":"%.8s","git_commit_full":"%s","node_connected":true}' "$2" "$2" > "$1" ;;
   esac
   printf '%s' "$1"
 }

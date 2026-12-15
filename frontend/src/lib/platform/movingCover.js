@@ -1,19 +1,19 @@
-// movingCover.js (owner t36u). A Studio event's card image may be a moving SVG: shapes drawn and
+// movingCover.js. A Studio event's card image may be a moving SVG: shapes drawn and
 // animated with CSS or SMIL, nothing loaded from elsewhere and no script. Covex shows it as an
 // image, so no code in it ever runs, and fills the live tokens from the event's own coins:
 //   {{pot}}   KAS locked in the event's unspent coins, for example "12.5 KAS"
 //   {{open}}  instances in an open phase      {{live}}  instances in a live phase
 //   {{done}}  instances in a done phase       {{coins}} unspent coins of the event
 // A creator can add live values of their own. The cover carries its own definitions in a
-// <metadata> block, one JSON object with a "covex_values" key (owner t269u), for example:
-//   {"covex_values":{"total":{"from":"field:units","contract":"Counter","op":"sum","scale":"100000000","format":"kas"}}}
+// <metadata> block, one JSON object with a "covex_values" key, for example:
+// {"covex_values":{"total":{"from":"field:units","contract":"Counter","op":"sum","scale":"100000000","format":"kas"}}}
 // and then writes {{total}} anywhere in the SVG text. Each value is read from the event's own unspent coins:
-//   from    "value" (the coin's KAS in sompi) or "field:<name>" (a number in the coin's declared state)
+// from "value" (the coin's KAS in sompi) or "field:<name>" (a number in the coin's declared state)
 //   contract  only coins of this contract (optional)      op  sum, max, min, first, last or count (default sum)
 //   scale   multiply the result by this whole number      offset  add this whole number (may be negative)
 //   format  kas ("12.5 KAS"), int ("1,200") or text (the plain number, default)
 // A value that cannot be read shows as 0. Nothing here runs code and nothing leaves the page.
-// Live data (owner t307u): from "data:<source>.<field>" shows a field of one of the event's data
+// Live data: from "data:<source>.<field>" shows a field of one of the event's data
 // sources (covex-data.json), with format number, int, kas or text, and optional decimals, prefix,
 // suffix and fallback (shown while the value is missing or stale). Information only; the covenant
 // settles itself.

@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
 # Selftest for check-no-automatic-charge-claims.mjs: watch it go red before trusting a green run
-# (AGENTS.md rule 6 - a gate never seen red proves nothing).
+# (the check rule - a gate never seen red proves nothing).
 #
 # The cases that matter, and why each one is here:
-#   red   1: the exact sentence the accounts master prompt names as the failure to prevent,
+# red 1: the exact sentence the accounts master prompt names as the failure to prevent,
 #            "Subscription active - renews automatically each month". At launch nothing renews by
-#            itself: the wallet prompts and the person signs.
-#   red   2: a different wording of the same promise, so the gate is not pinned to one sentence.
-#   red   3: the claim inside a shipped component rather than prose, because that is where a
+# itself: the wallet prompts and the person signs.
+# red 2: a different wording of the same promise, so the gate is not pinned to one sentence.
+# red 3: the claim inside a shipped component rather than prose, because that is where a
 #            customer actually reads it.
-#   red   4: the claim at the EXACT PATH the renewal prompt component lives at, and
-#   red   5: at the exact path of the module that writes its disclosure text. Those two files are
+# red 4: the claim at the EXACT PATH the renewal prompt component lives at, and
+# red 5: at the exact path of the module that writes its disclosure text. Those two files are
 #            the only place in the product where a renewal is described to a customer, so a green
 #            run of this gate means nothing unless they are inside its scan. The gate skips
-#            anything matching __tests__, .test. or .spec.; these two cases prove the renewal
+# anything matching __tests__,.test. or.spec.; these two cases prove the renewal
 #            paths are not skipped in the same way, and would go green (and fail this selftest)
 #            the day someone excluded them.
-#   green 6: the denial this repository ships today. It contains the very words a blocklist
+# green 6: the denial this repository ships today. It contains the very words a blocklist
 #            would ban, which is why this gate reads meaning rather than keeping a word list.
-#   green 7: the honest FORM of the claim, from the same master prompt: a renewal that says the
+# green 7: the honest FORM of the claim, from the same master prompt: a renewal that says the
 #            person approves it is exactly what this product does and must stay legal to say.
 # Plus the refusals: a tree with no shipped surface cannot be graded, and bad flags are refused.
 #
@@ -83,7 +83,7 @@ run_case 'the claim inside a shipped component' 'frontend/src/pages/Page.jsx' \
 
 # -- red 4 and 5: the claim at the two paths the renewal copy really lives at ----------------------
 # These are the files a customer reads a renewal in. If either ever fell outside the scan, the
-# gate would report OK over the one surface it exists for, which is the failure shape AGENTS.md
+# gate would report OK over the one surface it exists for, which is the failure shape the contributor notes
 # rule 6(a) records: a green gate reading a set that could not contain a violation.
 run_case 'the claim at the renewal prompt path' 'frontend/src/components/RenewalPrompt.jsx' \
   '// Your tier renews automatically each month.' \

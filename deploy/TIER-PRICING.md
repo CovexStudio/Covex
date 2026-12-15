@@ -147,7 +147,7 @@ The file must therefore be readable by `covex`, exactly like `backend.env` besid
 
 ```bash
 sudo ls -la /etc/covex/tier-pricing.json
-# -rw-r----- 1 root covex ...     <- correct
+# -rw-r----- 1 root covex... <- correct
 ```
 
 `sudo nano` on the existing file preserves this. Anything that REPLACES the file writes a new one

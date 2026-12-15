@@ -7,17 +7,17 @@
 #   1. NO DRIFT. Regenerating from the current tree must reproduce the committed inventory
 #      byte for byte. A hand edit, a stale inventory after a schema or writer change, or a
 #      generator change without a regeneration all land here as exit 1. That is what makes
-#      the inventory honest: a new column, a new INSERT, or a new route that writes a string
+# the inventory honest: a new column, a new INSERT, or a new route that writes a string
 #      cannot appear in the tree without its provenance row appearing beside it.
 #   2. NO HAND-WRITTEN ROWS. The generator must not name any table, column or resolver field,
 #      quoted OR bare, in code OR in a comment, and must not carry the machinery a disguised
-#      row needs: character decoders, hashes, environment reads, hex-keyed tables, or
+# row needs: character decoders, hashes, environment reads, hex-keyed tables, or
 #      positional indexing into the table list. The canary list is extracted from the
 #      committed inventory itself, so the scan grows with the schema and this script never
 #      has to name a canary verbatim. The generator therefore may not use a field name even
 #      as an identifier or in prose; rename, never weaken the scan.
 #
-#      Known limit, stated so nobody mistakes the scan for a boundary: a row selected by
+# Known limit, stated so nobody mistakes the scan for a boundary: a row selected by
 #      arithmetic position, or a name assembled from split literals, passes this scan. Those
 #      shapes are caught by reading the diff (the phase-1 hostile critic reads this file),
 #      not by grep. The scan raises the cost of a hand-written row and catches every natural
@@ -29,7 +29,7 @@
 #   scripts/check-profile-inventory-drift.sh [--inventory FILE] [--generator FILE] [--root DIR]
 #
 # The overrides exist for the selftest, which feeds this gate mutated copies and demands red
-# (AGENTS.md rule 6: a gate never seen red proves nothing).
+# (the check rule: a gate never seen red proves nothing).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 

@@ -11,7 +11,7 @@
 # the drift between an installed copy and the repo is precisely the rot this avoids.
 #
 # Exit: the repo script's own exit code (0 done, 6 retraction cap refused, 7 lock
-# held, ...), or 2 when there is no checkout to run from. Every non-zero exit fails
+# held,...), or 2 when there is no checkout to run from. Every non-zero exit fails
 # covex-reclassify.service, and OnFailure= raises a tracked issue with the journal.
 set -euo pipefail
 

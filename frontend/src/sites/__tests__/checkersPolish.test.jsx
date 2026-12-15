@@ -1,4 +1,4 @@
-// CC-POLISH-CHECKERS (grokbot2): deposit wording, one primary action in the hero and start panel,
+// deposit wording, one primary action in the hero and start panel,
 // the real event fee, and a plain words summary without board encodings.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';

@@ -1,4 +1,4 @@
-// ideChecks.js (design stream, owner t306u t308u). Checks a site's own files before publish:
+// ideChecks.js (design stream, t308u). Checks a site's own files before publish:
 // links, accessibility, colour contrast, phone fit and a size budget. Pure functions, no network,
 // so vitest grades them and the Checks panel runs them on every edit.
 

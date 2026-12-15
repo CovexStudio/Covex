@@ -1,4 +1,4 @@
-// grokbot3 CC-29: the generic genesis of any compiled covenant (stateless P2SH and stateful KIP-20).
+// the generic genesis of any compiled covenant (stateless P2SH and stateful KIP-20).
 import { describe, expect, it } from 'vitest';
 import vault from './fixtures/compile-vault.json';
 import counter from './fixtures/compile-counter.json';

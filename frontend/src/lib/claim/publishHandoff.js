@@ -1,4 +1,4 @@
-// publishHandoff.js (grokbot3 CC-29). What Build knows about a covenant it just created, kept in
+// publishHandoff.js. What Build knows about a covenant it just created, kept in
 // this tab's session storage so the Claim page and the claimed site can pick up where Build
 // stopped: the source, its constructor values, the script, the address and the covenant id.
 // Never a key, never a signature.
@@ -19,7 +19,7 @@ export function handoffFrom({ source, constructorArgs, redeemHex, scriptHash, ad
     covenant_id: HEX64.test(String(covenantId || '').toLowerCase()) ? String(covenantId).toLowerCase() : '',
     genesis_tx_id: HEX64.test(String(genesisTxId || '').toLowerCase()) ? String(genesisTxId).toLowerCase() : '',
     contract: String(contract || ''),
-    // A covenant claimed in Build (grokbot2 CC-CLAIM): its open coin now, which may be later
+    // A covenant claimed in Build: its open coin now, which may be later
     // than the genesis output, and the script that coin holds.
     ...(HEX64.test(coinTx) ? { coin: { tx_id: coinTx, index: Number(coin.index) || 0, redeem_hex: String(coin.redeem_hex || '').toLowerCase() } } : {}),
     ...(claimed ? { claimed: true } : {}),
@@ -50,12 +50,12 @@ export const siteKeyOf = (x) => String(x?.covenant_id || x?.script_hash || '').t
 /** Where the site opens, in edit mode. */
 export const sitePathOf = (x, { edit = true } = {}) => `/studio/s/${siteKeyOf(x)}${edit ? '?edit=1' : ''}`;
 
-/** Build's claim section (owner t238u: there is no Claim page), optionally filled with an
+/* * Build's claim section, optionally filled with an
  *  address or id to look up. */
 export const buildClaimPath = (q = '') => (String(q || '').trim() ? `/sandbox?claim=${encodeURIComponent(String(q).trim())}#claim` : '/sandbox#claim');
 export const claimPathOf = (h) => buildClaimPath(h?.address || '');
 
-// Build to Deploy (owner t237). Build is the one place to write and compile. Once a contract
+// Build to Deploy. Build is the one place to write and compile. Once a contract
 // compiles, Build saves it here and opens Deploy at Coins. When Deploy sends a stored contract
 // back to Build for editing, `edit` names the event and the contract, so Deploy puts the edited
 // source back in place. Public data only: source, constructor values, names.

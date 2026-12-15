@@ -1,4 +1,4 @@
-// tabBarScroll.js - keeps the active tab of a sideways scrolling tab bar fully visible (grokbot3, owner pt147u).
+// tabBarScroll.js - keeps the active tab of a sideways scrolling tab bar fully visible.
 //
 // On a 390px phone an event with six tabs is a few pixels wider than the screen, so the bar scrolls
 // sideways. The active tab (Details from a #details link, or any tab the visitor picks) must never sit

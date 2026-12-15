@@ -116,7 +116,7 @@ window="$TMP/offsite-window"
 make_encrypted_generation "$window" "${yesterday}T010203Z"
 make_encrypted_generation "$window" "${today}T010203Z"
 # A later partial run of an unrelated database must not displace yesterday's latest complete app
-# restore point. The old selector picked the latest stamp from any .age filename and silently
+# restore point. The old selector picked the latest stamp from any.age filename and silently
 # collapsed a two-day app window to one day in exactly this shape.
 printf 'age-encryption.org/v1\npartial unrelated archive\n' \
   > "$window/covex_metrics_${yesterday}T235959Z.dump.age"

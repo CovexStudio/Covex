@@ -1,4 +1,4 @@
-// grokbot3 UI Studio (owner t165u): Build step 2, the design spec, and the one renderer shared by
+// UI Studio: Build step 2, the design spec, and the one renderer shared by
 // the Build preview and /studio/s/<id>.
 import { describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';

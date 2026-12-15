@@ -1,4 +1,4 @@
-// Owner t227u, t231u: a creator event is placed by exactly the rules every event uses (paid tier
+// a creator event is placed by exactly the rules every event uses (paid tier
 // window, then locked KAS, then newest), with no special casing either way.
 import { describe, it, expect } from 'vitest';
 import { applyCreatorPlacement, sortPublicEvents, exploreRowKey } from '../../eventOrder.js';

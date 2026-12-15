@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves tools/design-scan.mjs can go red (AGENTS.md rule 6): plants one violation
+# Proves tools/design-scan.mjs can go red (the check rule): plants one violation
 # per hard rule and demands exit 1 exactly, proves the allow-marker contract in every
 # direction (reason required, rule scoping, CRLF files, pinned budget), asserts the
 # warn counters count, and proves an empty or missing tree is "could not observe"

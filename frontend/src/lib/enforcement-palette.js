@@ -81,7 +81,7 @@ export const BADGE_ACCENT = {
 };
 
 /** Chip classes per badge word, dark plus explicit light: overrides so the honesty
- *  palette stays >= 4.5:1 against white in both themes. */
+ * palette stays >= 4.5:1 against white in both themes. */
 export const BADGE_CHIP = {
   'on-chain': 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 light:bg-emerald-50 light:text-emerald-700 light:border-emerald-600/60',
   'resolver-attested': 'bg-amber-500/10 border-amber-500/30 text-amber-300 light:bg-amber-50 light:text-amber-700 light:border-amber-600/60',
@@ -90,7 +90,7 @@ export const BADGE_CHIP = {
 
 /** The softer chip weight used by the assistant
  *  pills, split so those surfaces can compose it with their own layout classes.
- *  Kept as literal strings: Tailwind's JIT only emits classes it can see in source,
+ * Kept as literal strings: Tailwind's JIT only emits classes it can see in source,
  *  so a computed `bg-${hue}-500/12` would silently render unstyled. */
 export const BADGE_SOFT = {
   'on-chain': { bg: 'bg-emerald-500/12', border: 'border-emerald-500/35' },
@@ -144,7 +144,7 @@ export const KIND_TO_BADGE = {
 
 /** Server-side enforcement_reality strings (covex_catalog::reality_for_script), resolved
  *  to the same three words. The retired proof-settled strings are deliberately ABSENT
- *  rather than remapped: the backend enum can no longer emit them, and an unrecognised
+ * rather than remapped: the backend enum can no longer emit them, and an unrecognised
  *  string falls through to `metadata`, the word that claims nothing, which is the safe
  *  direction for a row nobody can classify any more. */
 export const REALITY_TO_BADGE = {
@@ -161,7 +161,7 @@ export const REALITY_TO_BADGE = {
 export const ENFORCEMENT_KINDS = Object.keys(KIND_TO_BADGE);
 
 /** Resolve a BADGE WORD itself, a classifier kind, or a server reality string to one
- *  of the three words. The identity case matters: a surface that already speaks the
+ * of the three words. The identity case matters: a surface that already speaks the
  *  canonical vocabulary (the About page's example cards) must not have its own word
  *  downgraded to `metadata`, which is what happened when this only knew the two maps.
  *  Anything genuinely unknown falls back to `metadata`, the one word that claims nothing. */

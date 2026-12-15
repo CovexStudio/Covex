@@ -1,4 +1,4 @@
-// SiteExploreCard.jsx - the Explore card for the seven covenant sites (grokbot3, owner t55u, t58u).
+// SiteExploreCard.jsx - the Explore card for the seven covenant sites.
 // A full-bleed cover in the site's own style, then only the name, the status or stake, and one action.
 // The fee and the other details live on the site itself.
 import { Link } from 'react-router-dom';

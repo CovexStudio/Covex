@@ -1,4 +1,4 @@
-// grokbot3 CC-14 claim gaps 2: yes or no arguments, readable names, the tight network fee.
+// claim gaps 2: yes or no arguments, readable names, the tight network fee.
 import { describe, expect, it } from 'vitest';
 import { buildCallPlan, callFeeMass, encodeState, encodeWitness, tightCallFee } from '../claimCall.js';
 import { fieldLabel, readableText, siteModel, typeLabel } from '../claimModel.js';

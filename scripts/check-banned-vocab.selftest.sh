@@ -156,7 +156,7 @@ W3="Cove""x refunds you after the deadline."
 
 # Lines that MUST stay green. These are the exact shapes the real trust surfaces ship in,
 # and they are what stops the cluster-4 and cluster-5 patterns from being over-broad:
-#   G_NEG   the non-custody negations (about 20 live "holds no ..." sentences depend on it);
+# G_NEG the non-custody negations (about 20 live "holds no..." sentences depend on it);
 #   G_RUNS  the platform name + "runs", which cluster 5's word boundary must not catch;
 #   G_PAST  the honest PAST-TENSE historical disclosure that the retired service is gone.
 G_NEG="Cove""x holds no keys of any kind, cannot move your funds, and never refunds anyone."

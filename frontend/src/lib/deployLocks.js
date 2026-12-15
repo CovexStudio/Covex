@@ -18,9 +18,9 @@ import { blake2b } from '@noble/hashes/blake2b';
 //      (LOCALLY_REBUILDABLE_DEPLOY_KINDS in redeemer/intendedDeployRedeem.js).
 //   3. The backend allows it on mainnet (MAINNET_CAPABLE_KINDS in multiparty/deployGating.js).
 //   4. A spend path exists that can redeem it afterwards. This is the one that is easy to forget
-//      and the only one that strands funds: the backend keeps NONCUSTODIAL_WALLET_KINDS
+// and the only one that strands funds: the backend keeps NONCUSTODIAL_WALLET_KINDS
 //      (covenant_builder.rs) and refuses a prepare-spend for anything outside it, which is exactly
-//      why pay-list and refreshing lock stay deploy-frozen: prepare-spend still
+// why pay-list and refreshing lock stay deploy-frozen: prepare-spend still
 //      names them unknown, so a funded coin could not be opened.
 //
 // Product offers are asserted to be a subset of construction and capability in the tests, so adding a lock here

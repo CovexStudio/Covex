@@ -77,9 +77,9 @@ const locked = (reason) => ({ state: 'locked', reason: reason || PREVIEW_LOCK_RE
 
 /**
  * The preview record the panel renders:
- *   { state: 'locked', reason }                      verdict is not a live 'valid'
- *   { state: 'error', error }                        the engine refused to emit bytes
- *   { state: 'ok', redeemHex, byteLength,            artifacts, plus the honest
+ * { state: 'locked', reason } verdict is not a live 'valid'
+ * { state: 'error', error } the engine refused to emit bytes
+ * { state: 'ok', redeemHex, byteLength, artifacts, plus the honest
  *     p2shScriptHex, payloadHex, canonicalForm,      golden-coverage flag
  *     goldenPinned, shape }
  */

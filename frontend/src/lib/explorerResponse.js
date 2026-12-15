@@ -45,7 +45,7 @@ export function readSnapshotStats(data, prev = null) {
     return Number.isFinite(n) ? n : fallback;
   };
   // The network-wide total reported by the public third-party covenant index, riding along
-  // from the backend's external cross-check as an OBJECT ({covenants, source, ...}) or null.
+  // from the backend's external cross-check as an OBJECT ({covenants, source,...}) or null.
   // DELIBERATELY never merged with our own counts: when the block is absent the value stays
   // null (or the previous third-party reading) and the hero renders N/A. Falling back to our
   // indexed subset here would silently swap the number's source, which is the one lie the

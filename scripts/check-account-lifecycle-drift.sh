@@ -8,7 +8,7 @@
 #      for byte. A hand edit, a stale table after a source change, or a generator change
 #      without a regeneration all land here as exit 1.
 #   2. NO HAND-WRITTEN ROWS. The generator itself must not contain, as a quoted literal, an
-#      object key, or a regex fragment, anything the table reports on: every state, client
+# object key, or a regex fragment, anything the table reports on: every state, client
 #      state constant, enum variant, payment label, wire key, column and index name, every
 #      function name in every section, every route it resolves, every fixture it credits, and
 #      every line of copy it quotes. The canary list is extracted from the committed JSON
@@ -23,7 +23,7 @@
 #   scripts/check-account-lifecycle-drift.sh [--json FILE] [--md FILE] [--generator FILE] [--root DIR]
 #
 # The overrides exist for the selftest, which feeds this gate mutated copies and demands
-# red (AGENTS.md rule 6: a gate never seen red proves nothing).
+# red (the check rule: a gate never seen red proves nothing).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -106,7 +106,7 @@ compare_one "$MD" "$FRESH_MD" "markdown twin" || exit 1
 # hand-written table quotes its rows. The object-key form is narrower on purpose, because a
 # gate that reddens on honest code is a gate that gets switched off:
 #   * it is matched only in CODE positions, with strings and comments masked out, so prose in
-#     a template literal ("- heading: ...") can never trip it;
+# a template literal ("- heading:...") can never trip it;
 #   * it is applied only to identifier-shaped names (carrying an underscore or a capital),
 #     because a single lowercase English word is as likely to be an honest key of the
 #     generator's own data as a planted row. Those names keep all four quoted forms.
@@ -164,7 +164,7 @@ const gen = fs.readFileSync(process.argv[2], "utf8").replace(/\r\n/g, "\n");
 // contain a quote (matching a quoted literal in a source file), and a mask that treats that
 // quote as the start of a string desynchronizes for the rest of the file: the scan then runs
 // over a mask that is offset from the text, and whole regions stop being scanned at all
-// without anything saying so. That is the shape AGENTS.md rule 6 is written about.
+// without anything saying so. That is the shape the check rule is written about.
 const masked = (() => {
   const out = gen.split("");
   const blank = (x, y) => { for (let k = x; k < y; k++) if (out[k] !== "\n") out[k] = " "; };

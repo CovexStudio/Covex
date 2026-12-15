@@ -13,12 +13,12 @@
  * first time the IconPicker mounts or the first time a creator icon needs to render.
  *
  * Resolution is honest about timing:
- *  - lucideByNameSync(name): returns the icon component if the barrel is ALREADY
+ * - lucideByNameSync(name): returns the icon component if the barrel is ALREADY
  *    loaded, else null. Safe for synchronous/SSR callers (they degrade to null).
- *  - DynamicLucideIcon: a React component that renders null (or an emoji fallback)
+ * - DynamicLucideIcon: a React component that renders null (or an emoji fallback)
  *    until the barrel resolves, then re-renders the real icon. This is what render
  *    paths use so a creator never loses their icon choice.
- *  - loadLucide(): the cached promise; await it to populate the catalog (used by
+ * - loadLucide(): the cached promise; await it to populate the catalog (used by
  *    the IconPicker to list all ~1960 icon names once).
  */
 import * as React from 'react';

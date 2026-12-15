@@ -1,11 +1,11 @@
-// /studio/manage: a creator's own events (CC-54, owner t253u). Two general tools, for any event:
+// /studio/manage: a creator's own events. Two general tools, for any event:
 // 1. Close and withdraw: spend one of your event's coins through any entry its covenant has,
 //    with the arguments and outputs you choose. The covenant on Kaspa decides whether the spend is
 //    allowed; Covex checks it on the engine first and Covex Wallet signs it. Nothing is built for
-//    a particular event: entries, arguments and state come from your compiled contracts.
+// a particular event: entries, arguments and state come from your compiled contracts.
 // Below the events: "Other open coins" lists coins this wallet opened on Covex tables that are not
 // Studio events (the old chess tables), and spends them through the entries the table's covenant has.
-// Events cannot be unlisted or hidden (owner t271u): every Studio event stays on the list, in Open or Spent.
+// Events cannot be unlisted or hidden: every Studio event stays on the list, in Open or Spent.
 //    Its page and Details stay up so every coin can still settle, refund and claim.
 import ConnectedAccount from '../components/ConnectedAccount.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';

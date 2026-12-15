@@ -11,7 +11,7 @@
 //
 // It also refuses to pass when it cannot grade: a missing schema, an unparseable value, or a
 // token present in one theme and absent from the other exits 2, never 0. A gate that grades
-// nothing must not look like a gate that found nothing wrong (AGENTS.md rule 7).
+// nothing must not look like a gate that found nothing wrong (the check rule).
 //
 // Exit: 0 pass, 1 a real violation, 2 could not verify.
 import { THEMES, ACCENT_HUE, NEUTRAL_HUE, HUE_TOLERANCE, ROLE, THEME_INVARIANT } from './tokens.mjs';

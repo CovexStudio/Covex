@@ -15,7 +15,7 @@
 // So the commercial hues are chosen from what the honesty palette does not own:
 //   BUILDER = blue      #3B82F6   (blue is unused by enforcement)
 //   PRO     = rose      #F43F5E   (was Kaspa gold, which is the same hue as the
-//                                  resolver-attested amber: an unfixable collision)
+// resolver-attested amber: an unfixable collision)
 //   MAX     = fuchsia   #D946EF   (was purple, which read as an honesty violet the
 //                                  enforcement palette carried until 2026-09-07)
 //   FREE    = neutral   #6B7280   (see below)
@@ -57,7 +57,7 @@ export const TIER_CHIP = {
   MAX:     'bg-fuchsia-500/10 text-fuchsia-300 border-fuchsia-500/30 light:bg-fuchsia-50 light:text-fuchsia-700 light:border-fuchsia-600/50',
 };
 
-/** Text-only tier colour (row labels, price units). The .tier-text-* classes in
+/** Text-only tier colour (row labels, price units). The.tier-text-* classes in
  *  index.css carry the same hues with AA-safe light-mode values. */
 export const TIER_TEXT_CLASS = {
   FREE:    'text-gray-400 light:text-slate-600',
@@ -70,18 +70,18 @@ export const TIER_TEXT_CLASS = {
  *  in the tier hue, and nothing else.
  *
  *  WHAT THIS REPLACED, AND WHY IT IS NOT COMING BACK
- *  This module used to export TIER_CARD: a per-tier saturated gradient, a coloured card
+ * This module used to export TIER_CARD: a per-tier saturated gradient, a coloured card
  *  border and a glow class, painted across the whole covenant card. On white those washes
  *  (fuchsia, rose, blue) covered the top third of every paid card and sat millimetres from
  *  the enforcement palette, which is the one colour system in the product that MEANS
  *  something. Two colour systems competing on one card is how a premium index reads as a
  *  skin. The contract's rule is that at most two hues appear on a card and one of them must
  *  be the enforcement hue, so the commercial half gives up its chrome and keeps its word.
- *  The enforcement palette was not touched: when the two collide the COMMERCIAL side moves.
+ * The enforcement palette was not touched: when the two collide the COMMERCIAL side moves.
  *
  *  Light uses the -700 ramp and dark the -400 ramp, both AA on their own background
- *  (fuchsia-700 #a21caf 6.4:1, rose-700 #be123c 6.4:1, blue-700 #1d4ed8 7.0:1 on white).
- *  FREE renders no mark at all: the absence of a purchase is not a badge. */
+ * (fuchsia-700 #a21caf 6.4:1, rose-700 #be123c 6.4:1, blue-700 #1d4ed8 7.0:1 on white).
+ * FREE renders no mark at all: the absence of a purchase is not a badge. */
 export const TIER_MARK = {
   FREE:    '',
   BUILDER: 'text-blue-400 light:text-blue-700',

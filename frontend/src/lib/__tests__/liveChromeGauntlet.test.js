@@ -69,7 +69,7 @@ describe('live chrome gauntlet', () => {
     const button = read('../../components/WalletButton.jsx');
     expect(button).toContain('id="wallet-account-popover"');
     expect(button).not.toContain('overflow-y-auto rounded-2xl border border-white/10 bg-[#0c0c12]');
-    // covexbot 2026-11-30 (owner t32u): the account menu is one quiet card (wallet-menu).
+    // 2026-11-30: the account menu is one quiet card (wallet-menu).
     expect(button).toContain('wallet-menu-pop absolute');
     expect(button).toContain('overflow-visible');
     expect(button).not.toContain('max-h-[min(28rem,calc(100dvh-5.5rem))]');

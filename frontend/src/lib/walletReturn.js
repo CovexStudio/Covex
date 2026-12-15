@@ -37,7 +37,7 @@ function pagePath(win) {
 }
 
 /** Record where this tab is going from. Returns what the wallet needs, or null when the tab
- *  cannot keep a record (then the caller must not leave: nobody could be sent back). */
+ * cannot keep a record (then the caller must not leave: nobody could be sent back). */
 export function beginWalletRedirect(win = typeof window !== 'undefined' ? window : null) {
   if (!win) return null;
   try {

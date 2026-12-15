@@ -72,7 +72,7 @@ export function VideoFacade({ src, title, provider, caption, aspect, initialPlay
 
 // Render a stored lucide icon name -> component, with an optional emoji fallback
 // (legacy blocks stored an emoji string). Honest, inert, no markup injected. The
-// lucide barrel is loaded LAZILY (see ./lucideLazy.jsx) so it never lands on the
+// lucide barrel is loaded LAZILY (see./lucideLazy.jsx) so it never lands on the
 // homepage critical path; DynamicLucideIcon repaints once the chunk arrives, so a
 // creator's chosen icon always appears on the live covenant page.
 export function IconOrEmoji({ name, emoji, size = 22, className }) {

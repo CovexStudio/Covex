@@ -1,4 +1,4 @@
-// chessTable.js - pure helpers for the chess board page (grokbot3 gb3chessui, owner O-08 card t44s2).
+// chessTable.js - pure helpers for the chess board page (owner O-08 card t44s2).
 //
 // The covenant state is the truth: board bytes (64 squares, a1 first, codes 1-6 white P N B R Q K,
 // 9-14 black), side to move, castle rights, en passant square, clocks in DAA. This file turns that

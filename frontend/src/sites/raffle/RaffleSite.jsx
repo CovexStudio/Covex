@@ -1,4 +1,4 @@
-// RaffleSite.jsx - the New Years Raffle site (grokbot3, owner t70u, 2026-11-26).
+// RaffleSite.jsx - the New Years Raffle site (, 2026-11-26).
 //
 // /studio/c/raffle lists every raffle on chain; /studio/c/raffle/:covenantId is one raffle: the live
 // prize, tickets sold, the countdown, buy any number of tickets with your own Covex Wallet, your
@@ -201,7 +201,7 @@ function Proof({ f }) {
   );
 }
 
-// Owner t69u, t76u, t77u: the raffle fee is paid to the event's one fee vault (a keyless sweep once
+// the raffle fee is paid to the event's one fee vault (a keyless sweep once
 // every ticket stub is back). Only the event creator withdraws from that vault: the shared Event fee
 // vault panel (99.9% keeps the event open, 100% closes it only with no live raffle and no locked KAS).
 function CreatorPanel({ row, f, me, rows }) {

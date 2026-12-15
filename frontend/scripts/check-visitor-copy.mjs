@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// check-visitor-copy.mjs (grokbot2, CC-AUDIT-COPY, owner t44u, t45u): the copy rules in
+// check-visitor-copy.mjs: the copy rules in
 // /srv/covex/studio/tasks/RULES.md, as a gate. It reads every source file the site bundles
 // (an import graph from src/main.jsx, tests left out) and checks the words a visitor can be
 // shown: JSX text, and every string or template literal with three or more words. Class names,
@@ -10,7 +10,7 @@
 // runs"; an outside service name (Koracle). Legal pages and source code shown as code may quote a word on purpose; each such string
 // is listed in scripts/visitor-copy-allow.json with its reason, and that list may only shrink.
 //
-// Usage: node scripts/check-visitor-copy.mjs [--report]   (exit 1 on any problem)
+// Usage: node scripts/check-visitor-copy.mjs [--report] (exit 1 on any problem)
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join, dirname, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,7 +25,7 @@ const { parse } = require('@babel/parser');
 export const DASH = /[\u2013\u2014]/;
 export const BANNED = /\b(bets?|betting|wager(?:s|ing)?|odds|jackpots?|gambl(?:e|es|ing|er|ers)|casinos?|lotter(?:y|ies)|pots?|gates?|stakes?|staking|staked|templates?|parimutuel|prediction markets?|winner takes)\b/i;
 export const COVEX_RUNS = /\bCovex (?:built|builds|runs|ran)\b/;
-// Owner 2026-12-14: what Studio builds is never a website or site. Paths and tokens (/site-sdk/, {{site}}, .site-header) are not words.
+// Owner 2026-12-14: what Studio builds is never a website or site. Paths and tokens (/site-sdk/, {{site}},.site-header) are not words.
 export const SITE_WORD = /(?<![-./{_\w])(?:web ?sites?|sites?)(?![-_}/\w]|\.\w)/i;
 export const OUTSIDE_FACTS = /\boutside facts\b/i;
 const SITE_SKIP = [];
@@ -33,7 +33,7 @@ const SITE_SKIP = [];
 // Flag Koracle / koracle.xyz and Cloudflare in prose. Do not flag protocol tokens (koracle-price,
 // koracle_pk) or the functional /koracle/ API path the app still calls.
 export const OUTSIDE = /(?<![\w./])(?:koracle|cloudflare)(?![-_\w/])/i;
-// Build (/sandbox) belongs to grokbot3 release work; its copy is reported, not gated, until it
+// Build (/sandbox) belongs to release work; its copy is reported, not gated, until it
 // is reviewed there. Generated data carries its own source of truth.
 const SKIP = [/^pages\/Sandbox\.jsx$/, /^components\/Build[A-Z]\w*\.jsx$/, /^components\/ArgentPanel\.jsx$/, /^generated\//];
 

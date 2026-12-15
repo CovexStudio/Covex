@@ -1,4 +1,4 @@
-// One tap Covex Wallet payment from the pay sheet (owner t192u).
+// One tap Covex Wallet payment from the pay sheet.
 //
 // The main button on the first screen pays the plain tier price with Covex Wallet, which writes
 // the payment note naming the Placement for address (tier_intent.rs parse_tier_note). There is no

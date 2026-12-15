@@ -1,7 +1,7 @@
-// sitePages.js (owner 2026-12-09, multi-page sites). A creator site can have any number of .html
+// sitePages.js (owner 2026-12-09, multi-page sites). A creator site can have any number of.html
 // pages. pages.json in the site (optional) gives their order and titles for the site's own nav:
 // [{ "path": "index.html", "title": "Home" }, { "path": "rules.html", "title": "Rules" }].
-// Without it every .html file is a page, home first. Deep links use ?page=<path without .html>.
+// Without it every.html file is a page, home first. Deep links use ?page=<path without.html>.
 // Knows no event and no kind; it only reads file names and titles.
 import { PAGE_PATH } from './bridge.js';
 
@@ -50,7 +50,7 @@ export function readPagesJson(text) {
 }
 
 /**
- * The page list of a set of files { path: { text } }: pages.json order first, then any other .html
+ * The page list of a set of files { path: { text } }: pages.json order first, then any other.html
  * file in name order, home always first. Each page gets its title from pages.json or its <title>.
  */
 export function pageList(files) {

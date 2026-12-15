@@ -23,7 +23,7 @@
 //!   * every character of every planted XSS vector is outside it (`<`, `>`, `"`, `'`, `&`, `/`
 //!     and `=` are all rejected), so a script tag or an event-handler attribute cannot be
 //!     stored in the first place;
-//!   * `:` is outside it, so a name can never be read as a scheme and can never be mistaken
+//! * `:` is outside it, so a name can never be read as a scheme and can never be mistaken
 //!     for an address, which always carries one;
 //!   * every non-ASCII code point is outside it, which excludes in one stroke the bidi
 //!     overrides that reverse rendered text, the zero-width characters that hide content, the
@@ -36,7 +36,7 @@
 //! the SAME name: `Alice`, `alice`, `a.l.i.c.e` and `A_L-I C E` all fold to the key `alice`,
 //! and migration 0013 holds one address per key with a unique index over exactly that fold.
 //! `name_key` below is the Rust side of that fold and MUST stay byte for byte equivalent to the
-//! SQL expression `translate(lower(display_name), ' ._-', '')`; a database test compares the
+//! SQL expression `translate(lower(display_name), '._-', '')`; a database test compares the
 //! two over a corpus so they cannot drift apart. The stored name is still what the person
 //! typed: the key is a comparison form, never a display form.
 //!
@@ -186,7 +186,7 @@ fn is_allowed(c: char) -> bool {
 }
 
 /// The key of a name: the form uniqueness is decided on. Lowercase, with every character in
-/// `KEY_IGNORED_CHARS` removed. This is `translate(lower(display_name), ' ._-', '')` from
+/// `KEY_IGNORED_CHARS` removed. This is `translate(lower(display_name), '._-', '')` from
 /// migration 0013, in Rust, and it is only meaningful for strings that passed the character
 /// policy (ASCII), where `lower` and `to_ascii_lowercase` agree. Never store or render a key.
 pub fn name_key(name: &str) -> String {

@@ -128,7 +128,7 @@ describe('the 75s timeout copy states only what this page can know', () => {
 
 describe('the banner is mounted where a payer actually lands', () => {
   it('Pricing still writes the broadcast marker the Build page banner reads', () => {
-    // gb3tierpay (owner t176u): after a send the pay sheet stays open and its live status line
+    // after a send the pay sheet stays open and its live status line
     // follows the payment to confirmed, so the payer is no longer moved to /premium. The marker
     // is still written, so the Build page acknowledges the payment whenever they go there.
     expect(PRICING).toMatch(/sessionStorage\.setItem\('payment_broadcast_tx'/);
@@ -166,7 +166,7 @@ describe('the banner is mounted where a payer actually lands', () => {
 // Both writers of the marker set `address: connectedAddress`, and JSON.stringify DROPS a key
 // whose value is undefined. Paying while the wallet context had no address therefore wrote a
 // marker with a txid and no address. The effect began `if (!pending?.address || !pending?.txid)
-// return undefined` while the render began `if (!pending || !pending.txid ...) return null`.
+// return undefined` while the render began `if (!pending || !pending.txid...) return null`.
 // Those two guards disagree on exactly that marker: the effect bailed out, so nothing polled
 // and the 75s timer was never even armed, while the render happily drew "awaiting on-chain
 // confirmation" forever. No amount of waiting, reloading, paying, or swapping wallets could

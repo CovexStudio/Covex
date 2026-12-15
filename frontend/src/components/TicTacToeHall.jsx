@@ -177,7 +177,7 @@ export function TttHallProvider({ children, tableId = '' }) {
 
   const create = async () => {
     if (busy) return;
-    // Owner t15u to t18u: no new deposit into the unfinished grid script (lib/tttFence.js).
+    // no new deposit into the unfinished grid script (lib/tttFence.js).
     if (UNSAFE_TTT_FENCED) { toast.error(TTT_FENCE_NOTE); return; }
     const house = match?.status === 'house' ? match : null;
     const n = house ? Number(house.stakeKas) : Number(stake);

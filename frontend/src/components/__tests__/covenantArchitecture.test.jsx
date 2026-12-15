@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 
-// Owner t27u, t39u and t42u: Build has no preset programs or templates. The editor
+// Build has no preset programs or templates. The editor
 // opens empty, the terminal and the opcode side are the tools, and a redeem you
 // already have is pasted on the Opcodes tab. These used to pin the preset list as
 // product behavior; they now pin its absence.
@@ -24,7 +24,7 @@ describe('Build has no preset programs', () => {
     expect(editor).toBeLessThan(lock);
     expect(lock).toBeLessThan(rail);
     expect(SANDBOX).toContain('id="build-fund"');
-    expect(SANDBOX).not.toContain('WitnessDock'); // owner t59u: Oracle lives only as a rule card
+    expect(SANDBOX).not.toContain('WitnessDock'); // Oracle lives only as a rule card
     // The fund step opens from the compile review and the Fund this covenant button (Review the deploy step was retired).
     expect(SANDBOX).toContain('<BuildCompileReview');
     expect(SANDBOX).toContain('Deploy on Kaspa');

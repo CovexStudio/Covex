@@ -72,7 +72,7 @@ vi.mock('@onekeyfe/kaspa-wasm', () => {
 
   // Mirror the Rust pay_to_script_hash_signature_script tail: emit the satisfier bytes
   // followed by a canonical data push of the redeem script. The satisfier already contains
-  // the push65 framing from the pure core, so the test can locate [0x41 .. sig .. 0x01].
+  // the push65 framing from the pure core, so the test can locate [0x41.. sig.. 0x01].
   function payToScriptHashSignatureScript(redeemBytes, satisfierBytes) {
     const redeemPush = redeemBytes.length <= 75
       ? Uint8Array.from([redeemBytes.length, ...redeemBytes])
@@ -183,7 +183,7 @@ describe('wasm wrappers: end-to-end singlesig claim (build -> sign -> assemble)'
     });
     const sig64 = await signInput(tx, 0, PRIV_HEX);
 
-    // The pure core re-frames the bare 64-byte sig via push65 -> [0x41 .. sig .. 0x01].
+    // The pure core re-frames the bare 64-byte sig via push65 -> [0x41.. sig.. 0x01].
     const satisfier = buildSatisfier({ kind: 'singlesig', sig65: sig64 });
     const sigScript = await assembleSigScript(SINGLESIG_REDEEM_HEX, satisfier);
 

@@ -8,15 +8,15 @@
 // "the wallet could not sign this covenant spend".
 //
 // Sources for every expectation below:
-//   KasWare  docs.kasware.xyz .../kaspa/kaspa-transaction: signPskt({ txJsonString, options:
-//            { signInputs: [{ index, sighashType }] } }); SighashType.All === 1. Mirrored in
+// KasWare docs.kasware.xyz.../kaspa/kaspa-transaction: signPskt({ txJsonString, options:
+// { signInputs: [{ index, sighashType }] } }); SighashType.All === 1. Mirrored in
 //            kasware-wallet/extension src/content-script/pageProvider/index.ts.
-//   Kastle   forbole/kastle lib/wallet/wallet-interface.ts:
-//              ScriptOption = { inputIndex: number; scriptHex?: string; signType?: SignType }
-//            forbole/kastle lib/kaspa.ts: SignType = keyof SIGN_TYPE ('All' | 'None' | ...)
+// Kastle forbole/kastle lib/wallet/wallet-interface.ts:
+// ScriptOption = { inputIndex: number; scriptHex?: string; signType?: SignType }
+// forbole/kastle lib/kaspa.ts: SignType = keyof SIGN_TYPE ('All' | 'None' |...)
 //            forbole/kastle lib/wallet/account/hot-wallet-account.ts signTxInputWithScript()
 //              reads script.inputIndex and indexes tx.inputs[script.inputIndex].
-//            forbole/kastle api/browser.ts: signTx(networkId, txJson, scripts?) => Promise<string>
+// forbole/kastle api/browser.ts: signTx(networkId, txJson, scripts?) => Promise<string>
 //
 // NOT PROVEN HERE: that a live extension popup accepts these arguments and returns a valid
 // signature. No extension can be installed or clicked in CI. This proves the WIRE FORMAT only.

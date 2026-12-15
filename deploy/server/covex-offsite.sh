@@ -36,10 +36,10 @@
 #   one generation = covex_app 16.88 MB + covex_wallets/history/backup ~1.4 KB each = 16.89 MB
 #   DAYS=3           ->  3 x 16.89 MB  =  50.7 MB today
 #
-#   covex_app growth, measured over the plaintext dump series 2026-07-24 to 2026-08-05:
+# covex_app growth, measured over the plaintext dump series 2026-07-24 to 2026-08-05:
 #     5,688,389 B -> 16,881,616 B over 12 days = 932,769 B/day = 0.889 MB/day
 #
-#   projected destination size after 12 months (365 d) at that rate:
+# projected destination size after 12 months (365 d) at that rate:
 #     per generation  16.88 + 365 x 0.889  =  341.4 MB
 #     destination     3 x 341.4 MB         =  1,024 MB  (about 1.02 GB)
 #   at the slower median daily delta (0.578 MB/day) the same arithmetic gives 683 MB.
@@ -64,7 +64,7 @@
 # end to end, not staged copy to remote. A push that "worked" but stored the wrong bytes, or stored
 # nothing, is caught here and reported loudly.
 #
-# Exit codes:  0 = verified   1 = real failure   2 = could not verify.
+# Exit codes: 0 = verified 1 = real failure 2 = could not verify.
 # 2 is deliberately not 0. A check that inspected nothing is not a pass.
 #
 # Install with:
@@ -232,9 +232,9 @@ for f in "${SRC_FILES[@]}"; do
 done
 
 # ---- refuse to push anything that is not ciphertext ----
-# This reads the CONTENT. Checking that a staged name ends in .age could never fire, because the
+# This reads the CONTENT. Checking that a staged name ends in.age could never fire, because the
 # copy above only ever copies files already matched as *.age - the check would be inspecting a set
-# it had itself filtered, and would pass a file NAMED .age whose contents are plaintext. Every age
+# it had itself filtered, and would pass a file NAMED.age whose contents are plaintext. Every age
 # file begins with the literal header below; reading it catches both a stray plaintext file and the
 # far more dangerous mislabelled one. A plaintext leak to a remote is irreversible.
 for f in "$WORK/archives"/*; do

@@ -1,4 +1,4 @@
-// W3 (owner t39u): Build and Studio state lives in the address, the Build checklist
+// W3: Build and Studio state lives in the address, the Build checklist
 // says where a person stands, and /studio opens a covenant by pasted id.
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -160,16 +160,9 @@ describe('Studio panel in the URL and names for library controls', () => {
   });
 });
 
-describe('agent guide', () => {
-  it('serves /agents.md and links it from /llms.txt, with no secrets and site copy rules kept', () => {
-    const guide = read('../../public/agents.md');
-    const llms = read('../../public/llms.txt');
-    expect(llms).toContain('/agents.md');
-    for (const s of ['/sandbox?step=fund', '/covenant/<id>/studio?panel=preview', 'POST https://covex.studio/api/compile', 'covex.page.signPskt', 'covex.page.signMessage', 'covex.page.disconnect', 'getPublicKey', 'getBalance', 'sendKaspa']) {
-      expect(guide).toContain(s);
-    }
-    expect(guide).not.toMatch(/[\u2013\u2014]/);
-    expect(guide).not.toMatch(/\b(bet|wager|odds|jackpot|gamble|casino|lottery|pot|stake|parimutuel)\b/i);
-    expect(guide).not.toMatch(/BEGIN [A-Z ]*PRIVATE KEY|mnemonic:|xprv/i);
+describe('agent prompt files', () => {
+  it('does not publish agents.md or llms.txt', () => {
+    expect(() => read('../../public/agents.md')).toThrow();
+    expect(() => read('../../public/llms.txt')).toThrow();
   });
 });

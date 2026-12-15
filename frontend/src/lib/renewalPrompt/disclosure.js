@@ -5,15 +5,15 @@
 // disclosure can be stated from a source, never invented:
 //
 //   amount    the price in KAS, and in EUR when the priced API serves one, read off /api/tiers
-//             (price_kas, price_eur). EUR absent: KAS only. KAS absent or zero: "Price
+// (price_kas, price_eur). EUR absent: KAS only. KAS absent or zero: "Price
 //             unavailable" and NO control, because the exact KAS amount is what the wallet sends
 //             and a customer who sends "some amount" is credited nothing.
 //   period    how long the payment buys, read off /api/paid-status (validity_secs). Never typed.
 //   address   where the payment goes, from the committed treasury file (config/treasury.js)
 //             and nowhere else.
-//   expiry    what happens when the window ends: placement drops, published content stays, and
+// expiry what happens when the window ends: placement drops, published content stays, and
 //             there is no grace period.
-//   opt-out   how to stop being asked: one signed message, changing nothing else.
+// opt-out how to stop being asked: one signed message, changing nothing else.
 //   tier      which tier the question is about, from the renewal object the backend served.
 //
 // This module is a pure function of its inputs so a unit test can prove each missing element
@@ -29,7 +29,7 @@ function money(v) {
 }
 
 /**
- * Read the two prices off one tier object as /api/tiers serves it ({ price_kas, price_eur, ... }).
+ * Read the two prices off one tier object as /api/tiers serves it ({ price_kas, price_eur,... }).
  * Null-safe in every direction: a missing object, a missing field, a string, NaN or a negative
  * number all read as "not served".
  */

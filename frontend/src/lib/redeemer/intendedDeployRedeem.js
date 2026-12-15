@@ -118,9 +118,9 @@ function committedHash(spec, missing) {
 
 export function intendedDeployRedeemHex(spec, ownerXonlyHex) {
   const kind = normalizeSpecKind(spec && spec.kind);
-  // Owner t15u to t18u: the chess event script has no live winner path, so it takes no deposit (lib/chessFence.js).
+  // the chess event script has no live winner path, so it takes no deposit (lib/chessFence.js).
   if (kind === 'zk_chess_event') refuseChessFunding('intendedDeployRedeemHex');
-  // Owner t15u to t18u: the unfinished grid script takes no new deposit (lib/tttFence.js).
+  // the unfinished grid script takes no new deposit (lib/tttFence.js).
   if (kind === 'tictactoe_grid') refuseTttFunding('intendedDeployRedeemHex');
   // Compiled SilverScript is already the redeem. The browser's job is to refuse a
   // prepare-deploy whose redeem_hex is not exactly the script this device compiled,

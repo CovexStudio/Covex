@@ -1,7 +1,0 @@
-pragma silverscript ^0.1.0;
-contract F42(int k) {
-    entry p(byte[32] blockHash) {
-        byte[32] c = OpChainblockSeqCommit(blockHash);
-        require(c != blockHash);
-    }
-}

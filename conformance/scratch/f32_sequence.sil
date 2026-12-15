@@ -1,9 +1,0 @@
-pragma silverscript ^0.1.0;
-contract F32(int k) {
-    entry p() {
-        byte[8] sq = OpTxInputSeq(this.activeInputIndex);
-        int d = OpTxInputDaaScore(this.activeInputIndex);
-        require(d >= k);
-        require(byte[](sq) != byte[](sq));
-    }
-}

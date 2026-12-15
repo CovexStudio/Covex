@@ -1,4 +1,4 @@
-// Owner t277u: "Dont show covers and events for spent covenants." Gate on the source of the
+// "Dont show covers and events for spent covenants." Gate on the source of the
 // front page list, the event rows and the route gates.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';

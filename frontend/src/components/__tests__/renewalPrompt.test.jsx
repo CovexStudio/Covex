@@ -20,13 +20,13 @@ import { MAINNET_TREASURY_ADDRESS } from '../../config/treasury.js';
 // WHAT THIS FILE PINS. The renewal prompt is a QUESTION and the surface that asks it must:
 //
 //   1. render unless the build turned it off, and turn off ONLY on '0' or 'false';
-//   2. render nothing unless the backend said `prompt: "due"`, so an older backend with no
+// 2. render nothing unless the backend said `prompt: "due"`, so an older backend with no
 //      renewal object, a not-due answer, or a turned-off setting all produce silence;
 //   3. state the whole disclosure (amount in KAS and EUR, period, destination address, what
 //      happens at expiry, how to turn the prompt off) ABOVE the control, and withhold the
 //      control while any sourced element is missing, so signing is unreachable without it;
 //   4. never claim, anywhere in its copy, that anything renews or charges by itself;
-//   5. leave the terms paragraph UNGATED: the terms describe the prompt whether or not a build
+// 5. leave the terms paragraph UNGATED: the terms describe the prompt whether or not a build
 //      shows it, and only the prompt reads the flag.
 //
 // The flag is read through import.meta.env, so the component is imported fresh per case with
@@ -384,7 +384,7 @@ describe('RenewalPrompt', () => {
     // copy of its reasoning.
     //
     // Exit 2 is the script's "could not observe what it grades" verdict and is not a pass here
-    // either (AGENTS.md rule 7): a run that found no shipped surface must fail this case rather
+    // either (the check rule): a run that found no shipped surface must fail this case rather
     // than quietly satisfy it.
     const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
     const gate = fileURLToPath(

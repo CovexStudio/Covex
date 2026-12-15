@@ -1132,44 +1132,6 @@ mod tests {
     }
 
     #[test]
-    fn claim_accepts_under_the_indexed_covenant_id_without_submitting() {
-        let source = include_str!("../../covenant/chess/ChessTimeout.sil");
-        let pubkey = "4f355bdcb7cc0af728ef3cceb9615d90684bb5b2ca5f859ab0f0b704075871aa";
-        let pubkey_bytes = (0..32)
-            .map(|i| u8::from_str_radix(&pubkey[i * 2..i * 2 + 2], 16).unwrap())
-            .collect::<Vec<_>>();
-        let fee_key = vec![0x22u8; 32];
-        let mut request = req("claim", source);
-        request.constructor_args = Some(serde_json::json!([
-            {"kind":"bytes","value":pubkey_bytes,"data":pubkey_bytes},
-            {"kind":"int","value":100,"data":100},
-            {"kind":"int","value":900,"data":900},
-            {"kind":"int","value":100,"data":100},
-            {"kind":"bytes","value":fee_key,"data":fee_key}
-        ]));
-        request.witness_hex = Some("41db6001a1d0d94ff753b72d23e5fc85f534d255c1c32da46a6dc54ba6d306e8636a92b3552667a41818b26e21abdb02eaa71dfe71b1b55a746be8f1779e2021c40104dd9ab092".into());
-        request.covenant_id = Some("c529b877249a830b9c93b1ba0104e994e39c65302085dd2ae85b127b3026f8f8".into());
-        request.tx_version = Some(0);
-        request.lock_time = Some(474_165_565);
-        request.input_amount = Some(1000);
-        request.outputs = Some(vec![
-            CovenantOutputIn { amount: 900, redeem_hex: None },
-            CovenantOutputIn { amount: 100, redeem_hex: Some("51".into()) },
-        ]);
-        let body = covenant_exec(&request);
-        assert_eq!(body["engineAccepted"], true, "{body}");
-        assert_eq!(body["submitted"], false);
-        assert_eq!(body["broadcast"], false);
-        assert_eq!(body["indexed"], false);
-        assert_eq!(body["exec_verified"], false);
-        assert_eq!(body["redeemBytes"], 82);
-        assert_eq!(body["covenantId"], "c529b877249a830b9c93b1ba0104e994e39c65302085dd2ae85b127b3026f8f8");
-        assert_eq!(body["simulationCovenantId"], false);
-        assert!(body["reason"].as_str().unwrap().contains("does not submit"));
-        assert!(body.get("node_url").is_none());
-    }
-
-    #[test]
     fn touch_refuses_under_a_caller_covenant_id_and_echoes_it() {
         let source = "pragma silverscript ^0.1.0;\n\ncontract Sibling(int marker) {\n    int tag = marker;\n\n    entry touch() {\n        byte[32] covid = OpInputCovenantId(this.activeInputIndex);\n        int n = OpCovInputCount(covid);\n        require(n >= 2);\n    }\n}\n";
         let id = "c5".repeat(32);

@@ -7,17 +7,17 @@ import { MARKET_FEE_KAS } from '../../lib/zkmarket/jobsApi';
 
 // ZkMarketHandoff - the post-proof-due handoff (docs/ZK-MARKET.md). Pins:
 //   1. Both choice buttons render, with the fee figure imported from jobsApi
-//      (never re-typed): "Prove Myself (Free)" / "Send to ZK Market (5 KAS)".
+// (never re-typed): "Prove Myself (Free)" / "Send to ZK Market (5 KAS)".
 //   2. The job modal opens on click. This project's vitest config uses the
 //      default node environment (no jsdom devDep, no testing-library), the
 //      same deliberate non-dependency RecoveryKitModal.test.jsx documents, so
 //      the click is pinned against the source (onClick sets the open state)
 //      and the OPEN state is rendered via the initialMarketOpen SSR seam.
-//   3. The open modal is honest: circuit id and public inputs read-only, the
+// 3. The open modal is honest: circuit id and public inputs read-only, the
 //      fee line, the total line, the mainnet gating sentence, and a DISABLED
 //      Create button with user-facing copy ("ZK Market is not taking jobs yet")
 //      while the market routes do not exist (availability defaults to false; the
-//      client-side probe can only ever flip it to true). The copy is USER copy:
+// client-side probe can only ever flip it to true). The copy is USER copy:
 //      no repo, doc-file or release-pipeline vocabulary reaches a visitor.
 //   4. The prove-free path opens a plain honest note (in-browser proving is not
 //      switched on yet), never a spinner and never a fake prover.

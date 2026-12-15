@@ -1,9 +1,0 @@
-pragma silverscript ^0.1.0;
-contract F37(int[] init) {
-    int[] totals = init;
-    entry keep(int amt) {
-        require(totals.length == 3);
-        require(totals[0] + amt >= 0);
-        validateOutputState(0, State { totals: totals });
-    }
-}

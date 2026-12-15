@@ -10,13 +10,13 @@
 // What this pins:
 //  1. Default = the dev-wallet demo (zero regression, SSR-pinned like I1), with an
 //     additive mode toggle to "Real heir (non-custodial)".
-//  2. Real mode: the owner is the CONNECTED key (the backend derives the owner
+// 2. Real mode: the owner is the CONNECTED key (the backend derives the owner
 //     branch from deployer_addr - no owner key ever travels in the spec), the heir
 //     comes from a locally-decoded address, and the copy states the exact DAA-based
 //     timeout semantics + the extension/raw-key/recovery-bundle boundary truths.
-//  3. The external-covenant panel advertises deadman:DAA (deep-linked open via
+// 3. The external-covenant panel advertises deadman:DAA (deep-linked open via
 //     ?panel=external, SSR-safe).
-//  4. Testnet-first: the deadman tile stays disabled on mainnet, exactly as strict
+// 4. Testnet-first: the deadman tile stays disabled on mainnet, exactly as strict
 //     as before; the mainnet banner stops claiming deadman is dev-wallet-only.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';

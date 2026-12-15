@@ -1,4 +1,4 @@
-// secretCommit.js (grokbot3 CS-30 R3). A creator secret and its commit, for a constructor value such
+// secretCommit.js. A creator secret and its commit, for a constructor value such
 // as a committed seed. Pure: the secret never leaves the browser through this module.
 import { blake2b } from '@noble/hashes/blake2b';
 import { sha256 } from '@noble/hashes/sha256';

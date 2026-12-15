@@ -1,4 +1,4 @@
-// grokbot3 CS-30: the Build test bench renders for any compiled SilverScript covenant and only then.
+// the Build test bench renders for any compiled SilverScript covenant and only then.
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';

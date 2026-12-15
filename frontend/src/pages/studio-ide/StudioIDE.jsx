@@ -42,7 +42,7 @@ import { companionsOf } from '../../lib/platform/companions.js';
 import './ide.css';
 import ConnectedAccount from '../../components/ConnectedAccount.jsx';
 import { CovexMark } from '../../components/CovexLogo';
-// design stream (owner t306u t308u): editor-side tools.
+// design stream: editor-side tools.
 import IdeSearch from './IdeSearch.jsx';
 import IdeAssets from './IdeAssets.jsx';
 import IdeChecks, { useChecks } from './IdeChecks.jsx';
@@ -629,7 +629,7 @@ export default function StudioIDE() {
   const uploadAssets = async (list) => {
     for (const file of Array.from(list || [])) {
       if (/\.zip$/i.test(file.name)) {
-        // A whole site in one .zip: its files land in the tree, a single top folder is dropped.
+        // A whole site in one.zip: its files land in the tree, a single top folder is dropped.
         try {
           // buildform G14: every unreadable file is named, and every readable one is imported.
           const { files: got, problems: zipProblems } = await readZipReport(file);
@@ -1093,7 +1093,7 @@ export default function StudioIDE() {
   const endGuide = () => { setGuide(-1); try { localStorage.setItem('covex:studio-guide', 'done'); } catch { void 0; } };
 
   if (!cid) {
-    // /studio with no covenant: the workspace shell with a compact picker (owner t314u).
+    // /studio with no covenant: the workspace shell with a compact picker.
     return createPortal(
       <div className="ide-root ide-picker-root" data-testid="studio-ide">
         <header className="ide-top">

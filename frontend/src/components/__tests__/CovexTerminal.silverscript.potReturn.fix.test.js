@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 // but the generated SilverScript IGNORED it. The backend DSL compiler
 // (backend/src/compiler.rs parse_dsl) reads the reserve return from the generated
 // text via the directive
-//     ;; PotReturn: <number>
+// ;; PotReturn: <number>
 // and SILENTLY DEFAULTS to 2.0 when absent - so a creator who configured a 7%
 // reserve return got a covenant compiled at 2%. Covenant semantics (backend
 // payout math + every arena preview): the reserve return is a % of the locked

@@ -1,4 +1,4 @@
-// kindJson.js (grokbot3 CS-30 R4). The Instances settings of an event written as JSON, in the same
+// kindJson.js. The Instances settings of an event written as JSON, in the same
 // form the signed record stores (slug, title, instance, action, fields, phases), both ways.
 import { buildRecord } from './workbench.js';
 

@@ -1,4 +1,4 @@
-// frameCall.js (covexstudio CC-47, owner t31u and t33u). One generic covenant call asked for by a
+// frameCall.js (covexstudio ). One generic covenant call asked for by a
 // creator's own site UI (the sandboxed creator frame, bridge message COVENANT_CALL), for ANY
 // compiled SilverScript covenant: call one entry of one covenant coin, keep the coin in the
 // covenant with new state, pay out, and start new covenants in the same call (spawn outputs,
@@ -235,7 +235,7 @@ export async function runFrameCall(req, deps) {
         gp.postJson(`/covenant-coin/${coin.covenant_id}/observe`, { tx_id: txid, index: keepAt }, fetchImpl).catch(() => {});
       }
     }
-    // CC-49: tell Covex about every covenant this call started, so GET /covenant-coin/:id, observe
+    // tell Covex about every covenant this call started, so GET /covenant-coin/:id, observe
     // and the successor keeper follow it for every visitor (the server proves the parent's spend;
     // it is never listed on Explore on its own). Not awaited: the reply to the frame never waits on it.
     const record = typeof deps?.record === 'function' ? deps.record : recordGenesisDeploy;

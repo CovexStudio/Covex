@@ -3,7 +3,7 @@
 #
 # That script is the last gate between "CI proved this binary" and "this binary is the money
 # daemon", and it will spend almost all of its life printing PASS on healthy deploys. A gate is
-# not trusted until it has been watched failing (AGENTS.md rule 6), so this drives the REAL
+# not trusted until it has been watched failing (the check rule), so this drives the REAL
 # installer, unmodified, through the paths listed below and demands each one goes red - plus
 # the happy path, which must stay green, because a gate that cannot pass gets switched off and
 # takes the real findings with it.
@@ -465,7 +465,7 @@ must "restart fail: status FAIL says ROLLED BACK" status_has "ROLLED BACK"
 # ---- 6b. the rollback lands but the service is STILL unhealthy ------------------------------------
 # The dual failure: the new binary refuses to start, the previous binary reinstalls and restarts
 # cleanly, and then the health endpoint never answers (curl rc=7, connection refused, no body).
-# This is the worst state the installer can end in while a .prev exists, and it must scream
+# This is the worst state the installer can end in while a.prev exists, and it must scream
 # MANUAL INTERVENTION rather than report the rollback as if it had fixed anything. This arm of
 # rollback() was the one path no drill and no demand ever watched go red until this scenario.
 new_sandbox rollbacksick; seed_live

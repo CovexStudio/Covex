@@ -1,8 +1,0 @@
-pragma silverscript ^0.1.0;
-contract F23(int initV) {
-    int v = initV;
-    entry merge(int other) {
-        State s = readInputState(other);
-        validateOutputState(0, State { v: v + s.v });
-    }
-}

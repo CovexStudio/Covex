@@ -1,6 +1,6 @@
 // Which compiled redeems may be funded from Build.
 //
-// grokbot3 CC-29 (owner pt150u): any well formed compiled redeem can be funded. The Fund step
+// any well formed compiled redeem can be funded. The Fund step
 // builds the genesis transaction (lib/claim/genesisPlan.js), the connected wallet signs it, the
 // server engine replays it with check_only, and only an accepted check sends it.
 // `inFundableSet` stays the older, narrower fact: these exact bytes have a tested spend (the probe

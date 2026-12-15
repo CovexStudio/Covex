@@ -2,7 +2,7 @@
 //
 // WHY THIS FILE EXISTS (the __wbindgen_add_to_stack_pointer outage, 2026-08-12): the
 // @onekeyfe/kaspa-wasm package is a wasm-bindgen "--target web" build, so EVERY export
-// (Transaction, PrivateKey, createInputSignature, ...) is dead until the wasm binary has
+// (Transaction, PrivateKey, createInputSignature,...) is dead until the wasm binary has
 // been instantiated. (This list used to name verifyInputSignature. That export does not
 // exist in this package at all, which is a separate bug the wallet money paths hit; see
 // redeemer/verifySchnorr.js. Naming a function the package does not have, in the file that
@@ -33,10 +33,10 @@ async function initModule() {
   const mod = await import('@onekeyfe/kaspa-wasm');
   // (1) Already initialized by another consumer? (The kasflow bridge's static import can
   //     init the wasm first in the browser; the wasm-parity tests initSync the REAL module
-  //     themselves.) Probe by constructing a cheap wasm class: on a live wasm this works,
+  // themselves.) Probe by constructing a cheap wasm class: on a live wasm this works,
   //     on an uninitialized one it throws the wbindgen TypeError, and on a test double
   //     without the class the access itself throws (vitest module mocks throw on undefined
-  //     exports). Any throw means "not proven usable": fall through to explicit init.
+  // exports). Any throw means "not proven usable": fall through to explicit init.
   try {
     const probe = new mod.ScriptBuilder();
     if (probe && typeof probe.free === 'function') probe.free();
@@ -68,7 +68,7 @@ async function initModule() {
   // is about 11.5 MB, so initSync ALWAYS threw here:
   //
   //   "WebAssembly.Instance is disallowed on the main thread, if the buffer size
-  //    is larger than 8MB. Use WebAssembly.instantiate ..."
+  // is larger than 8MB. Use WebAssembly.instantiate..."
   //
   // which surfaced to users as "the in-browser Kaspa signer failed to initialize"
   // on every single deploy. The async default() path is the supported answer; it

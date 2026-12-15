@@ -1,4 +1,4 @@
-// CC-54: pure helpers of the creator's own events page.
+// pure helpers of the creator's own events page.
 import { describe, it, expect } from 'vitest';
 import { kasToSompi, lockOf, argsFrom } from '../../lib/platform/manageHelpers.js';
 

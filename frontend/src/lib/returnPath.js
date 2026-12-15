@@ -1,4 +1,4 @@
-// grokbot3 CC-13 (owner t102u): connecting a wallet must always bring the player back to the
+// connecting a wallet must always bring the player back to the
 // exact event page (path, tab, query and scroll), never to home or Explore.
 //
 // The event tab itself never navigates during a connect: Covex Wallet opens in its own named

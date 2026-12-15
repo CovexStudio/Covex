@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Selftest for check-asset-graph-drift.sh: watch every refusal path go red before trusting a
-# green run (AGENTS.md rule 6 - a gate never seen red proves nothing).
+# green run (the check rule - a gate never seen red proves nothing).
 #
 #   red 1  (exit 1) a route deleted from a copy of the measurement      -> ROUTE COVERAGE
 #   red 2  (exit 1) a phantom route added to the copy                   -> ROUTE COVERAGE

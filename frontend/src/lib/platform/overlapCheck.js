@@ -1,4 +1,4 @@
-// overlapCheck.js: the overlap warning in Studio publish "Run the checks" (owner request, grokbot3).
+// overlapCheck.js: the overlap warning in Studio publish "Run the checks".
 // The creator's site pages and card are drawn in script free srcdoc iframes at seven phone to desktop
 // widths. The PARENT page measures them (the frames are sandboxed with allow-same-origin and no
 // allow-scripts, so nothing inside runs and the parent can read their layout). Elements that overlap each

@@ -1,5 +1,5 @@
-// siteBoards.jsx - the visual parts of the covenant sites (grokbot3, owner t45u).
-// Charts read only the numbers they are given (chain state or signed Koracle rounds). The
+// siteBoards.jsx - the visual parts of the covenant sites.
+// Charts read only the numbers they are given (chain state or signed price rounds). The
 // practice boards run in this browser only, use the same move rules the site's builders use,
 // and never sign or send anything.
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -11,7 +11,7 @@ import { kasText } from '../lib/covenantGames.js';
 
 const fmtUsd = (v) => (v >= 1 ? `$${v.toFixed(2)}` : `$${v.toFixed(4)}`);
 
-/** Live KAS-USD chart from signed Koracle rounds, with the event's line or ranges drawn on it. */
+/* * Live KAS-USD chart from signed price rounds, with the event's line or ranges drawn on it. */
 export function PriceChart({ points = [], lines = [], hitIndex = null, height = 220, label = 'KAS-USD, signed price rounds' }) {
   const W = 640;
   const H = height;

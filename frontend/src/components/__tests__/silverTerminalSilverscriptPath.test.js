@@ -5,11 +5,11 @@ import { readFileSync } from 'node:fs';
 // tell them apart or it repeats a true sentence in a place where it is false.
 //
 //   covex-dsl      parse_dsl scrapes the source and the backend EMITS its own
-//                  SilverScript from a template. The bytes are metadata: the
+// SilverScript from a template. The bytes are metadata: the
 //                  payload is the bare aa20 marker plus the script, there is no
 //                  32-byte commitment, and no lock is ever built from them.
 //   silverscript   the source went to silverc unaltered. The bytes ARE a redeem
-//                  script: a P2SH lock exists over them and the payload carries
+// script: a P2SH lock exists over them and the payload carries
 //                  the commitment followed by the script.
 //
 // The older sibling of this test (silverTerminalPayloadHonesty.fix.test.js)

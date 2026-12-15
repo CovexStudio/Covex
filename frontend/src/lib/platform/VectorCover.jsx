@@ -1,4 +1,4 @@
-// VectorCover.jsx (owner t263u): a moving SVG cover drawn as live vector artwork at the screen's full
+// VectorCover.jsx: a moving SVG cover drawn as live vector artwork at the screen's full
 // resolution. An SVG shown through <img> is rasterized with its filters at one device pixel per CSS
 // pixel by WebKit (every iPhone), so shadows, glows and the text inside them turn soft. Here the
 // reviewed SVG (no script, no outside loads, no event handlers) is drawn inline inside a shadow root:

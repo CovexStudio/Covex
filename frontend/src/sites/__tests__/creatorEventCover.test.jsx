@@ -1,4 +1,4 @@
-// CC-COVER (grokbot2): a creator event shows its reviewed card image on its Explore card and at the
+// a creator event shows its reviewed card image on its Explore card and at the
 // top of its page. Without a reviewed image the card draws Covex art from the event id (no stock
 // image) and the page draws nothing at all.
 import { describe, it, expect } from 'vitest';

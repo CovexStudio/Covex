@@ -51,7 +51,7 @@ describe('the DAA calculator empty state is reachable again', () => {
     // The shipped sentence that was false for every value the classifier rejects.
     expect(SRC).not.toContain('? <span className="text-kaspa-green light:text-teal-700 font-semibold">a DAA score</span>');
     expect(SRC).not.toContain('A DAA lock must stay below it.');
-    // ... and the honest version of it for an out-of-range value.
+    //... and the honest version of it for an out-of-range value.
     expect(locktimeReading(-17_354_202_381).label).toBe('not a usable locktime');
   });
 });

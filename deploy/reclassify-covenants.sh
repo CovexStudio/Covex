@@ -4,18 +4,18 @@
 # (deleted with this script's introduction), which only ever touched source='import' rows
 # and predates the index publishing per-record templates.
 #
-# WHY: the index now serves a per-record `template` ("KRC-20-transfer", "KNS-create", ...)
+# WHY: the index now serves a per-record `template` ("KRC-20-transfer", "KNS-create",...)
 # and a structured `constructor` for every REVEALED inscription, which is real, content-based
 # classification. Before this script, 81k of our 90k rows rendered as an undifferentiated
 # "Script Commitment", crawler-observed rows never received any classification at all, and
 # KRC-721 / KNS rows sat wrongly lumped under 'Inscriptions'.
 #
 # WHAT IT WRITES, per index record with classificationKind == 'inscription':
-#   covenant_type := lower(template)                  when the index matched a template
+# covenant_type := lower(template) when the index matched a template
 #                    lower(inscriptionProtocol)       else, when the protocol is known
 #                    'inscription'                    else
-#   category      := 'KRC-20' | 'KRC-721' | 'KNS' by protocol, else 'Inscriptions'
-#   classification_source := 'external-index'   (migration 0006; the covenant page uses it
+# category := 'KRC-20' | 'KRC-721' | 'KNS' by protocol, else 'Inscriptions'
+# classification_source := 'external-index' (migration 0006; the covenant page uses it
 #                                                to say the classification is adopted,
 #                                                never our own chain observation)
 # claimVerified records with a claimedTemplate map to category 'Claimed Covenants' (the
@@ -40,16 +40,16 @@
 # classification no longer misrepresents who saw the covenant.
 #
 # Same politeness + honesty contract as deploy/import-archival-covenants.sh:
-#   * BOUNDED: pages of PAGE_LIMIT, hard page cap; a finite pass, never a poller.
-#   * POLITE: one request every THROTTLE_SECS, retries with backoff, named UA.
-#   * NO SILENT TRUNCATION: hitting the page cap while the source has more refuses
+# * BOUNDED: pages of PAGE_LIMIT, hard page cap; a finite pass, never a poller.
+# * POLITE: one request every THROTTLE_SECS, retries with backoff, named UA.
+# * NO SILENT TRUNCATION: hitting the page cap while the source has more refuses
 #     loudly (exit 5) instead of reporting a partial pass as done.
-#   * IDEMPOTENT: the new values are a pure function of the index records, so
+# * IDEMPOTENT: the new values are a pure function of the index records, so
 #     re-running converges to the same state. Re-run it whenever the index has had
 #     time to classify newly revealed scripts; each run is a fresh full derivation.
 #
-#   usage: sudo ./reclassify-covenants.sh [<psql-dsn>]
-#     env: MAX_PAGES, PAGE_LIMIT, THROTTLE_SECS, RETRIES, API_BASE all overridable
+# usage: sudo./reclassify-covenants.sh [<psql-dsn>]
+# env: MAX_PAGES, PAGE_LIMIT, THROTTLE_SECS, RETRIES, API_BASE all overridable
 #          RECLASSIFY_MAX_RETRACT_PCT (default 20), RECLASSIFY_RETRACT_FLOOR (default 100),
 #          RECLASSIFY_FORCE_RETRACT=1 to apply a mass retraction you have verified by hand
 #          RECLASSIFY_DRY_RUN=1 to derive everything and print what WOULD change without
@@ -82,7 +82,7 @@ fi
 #   current - replaceable index-derived rows in the database right now
 #   cap_pct - largest tolerated retraction, percent of current
 #   floor   - below this many current rows the cap is meaningless (tiny installs,
-#             first runs): always allow
+# first runs): always allow
 #   force   - operator override after verifying a mass retraction by hand
 # RECLASSIFY-VERDICT-BEGIN (extracted verbatim by the selftest; keep the markers)
 retraction_verdict() {

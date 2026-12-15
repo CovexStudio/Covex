@@ -20,7 +20,7 @@ import { kindAliases, mainnetPinReconciliation } from '../../lib/atlas.js';
 //
 // NON-VACUITY IS TESTED HERE, PERMANENTLY, not just once by hand: `expectRendersEveryKind`
 // is run a second time against a roster carrying a planted extra kind, and is required to
-// throw. An assertion that cannot fail is decoration (AGENTS.md rule 6).
+// throw. An assertion that cannot fail is decoration (the check rule).
 
 const HERE = dirname(fileURLToPath(import.meta.url));           // src/pages/__tests__
 const REPO = resolve(HERE, '..', '..', '..', '..');             // repo root

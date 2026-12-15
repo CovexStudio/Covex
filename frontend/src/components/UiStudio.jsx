@@ -1,4 +1,4 @@
-// UiStudio.jsx (grokbot3, owner t165u). Step 2 of Build: design the UI and website of the covenant
+// UiStudio.jsx. Step 2 of Build: design the UI and website of the covenant
 // that just compiled. Left: content, style, per action copy, sections and the JSON spec. Right: the
 // live page, drawn by the same renderer /studio/s/<id> uses. Actions and fields come from the
 // compiled code; this step only changes how the page reads and looks, never the covenant.

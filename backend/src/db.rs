@@ -3,15 +3,15 @@
 //! Ported from the original SQLite/rusqlite layer (see backend/migrations/
 //! MIGRATION-PLAN.md for the file-anchored translation record). Design points:
 //!
-//!   * `Db` IS a `sqlx::PgPool` (cheaply cloneable, internally pooled). The old
-//!     r2d2 `lock()`/`conn()`/`conn_or_log()`/`blocking()` shims are gone: sqlx
+//! * `Db` IS a `sqlx::PgPool` (cheaply cloneable, internally pooled). The old
+//! r2d2 `lock()`/`conn()`/`conn_or_log()`/`blocking()` shims are gone: sqlx
 //!     queries are async and non-blocking, so callers `.await` directly and a
-//!     pool-exhaustion error surfaces as `sqlx::Error::PoolTimedOut` from the
+//! pool-exhaustion error surfaces as `sqlx::Error::PoolTimedOut` from the
 //!     acquire timeout (read handlers degrade to empty results, money gates fail
 //!     CLOSED - same degrade contract as before, one mechanism instead of three).
 //!   * The schema lives in `backend/migrations/0001_schema.sql` (schema `app`),
-//!     applied via `sqlx::migrate!` at startup. `open_db` no longer owns any DDL.
-//!   * LOAD-BEARING: every query below uses UNQUALIFIED table names. They resolve
+//! applied via `sqlx::migrate!` at startup. `open_db` no longer owns any DDL.
+//! * LOAD-BEARING: every query below uses UNQUALIFIED table names. They resolve
 //!     into schema `app` because the pool sets `search_path=app,public` on every
 //!     connection at connect time (see `open_db`). Do not remove that option.
 //!   * All INTEGER-as-bool columns are `smallint` in Postgres; queries keep the
@@ -35,7 +35,7 @@ pub async fn open_db(database_url: &str) -> anyhow::Result<Db> {
     let connect_opts = database_url
         .parse::<sqlx::postgres::PgConnectOptions>()?
         // LOAD-BEARING: the Rust code queries UNQUALIFIED table names
-        // (`FROM covenants`, ...). This sends `-c search_path=app,public` in the
+        // (`FROM covenants`,...). This sends `-c search_path=app,public` in the
         // startup packet of EVERY pooled connection, so those names resolve to
         // app.<table> no matter which connection serves the query. Removing this
         // breaks every query in this file at runtime.
@@ -181,7 +181,7 @@ pub const DISPLAY_NAME_KEY_COLLISION_REFUSAL: &str =
 /// display-name key.
 ///
 /// WHAT GOES WRONG WITHOUT IT (hostile critic, 2026-09-07, B1). `0013_display_name_unique.sql`
-/// creates a UNIQUE index over `translate(lower(display_name), ' ._-', '')`. sqlx applies it at
+/// creates a UNIQUE index over `translate(lower(display_name), '._-', '')`. sqlx applies it at
 /// boot, and `CREATE UNIQUE INDEX` fails if two rows already share that key. The owner runs a
 /// pre-check before landing, but the check and the deploy are not one act: an anonymous stranger
 /// with two wallets can set `Alice` on one and `alice` on the other in the window between them,
@@ -984,7 +984,7 @@ fn covenant_sort_order(sort: Option<&str>) -> &'static str {
 ///
 ///   funded  - the chain says there is value there right now
 ///   spent   - we LOOKED and it was empty (checked_at > 0), not merely "archived"
-///   listed  - still in the explorer's default view: not archived, not reorged (the old 'active')
+/// listed - still in the explorer's default view: not archived, not reorged (the old 'active')
 ///   all     - no clause
 fn covenant_state_filter(state: Option<&str>) -> Option<&'static str> {
     match state {
@@ -1572,7 +1572,7 @@ pub async fn platform_stats(db: &Db, network: Option<&str>) -> anyhow::Result<se
 
     // ── Daily activity timeline over the retained event window ──
     // One row per (day, event_type); the frontend pivots into stacked series.
-    // date(timestamp,'unixepoch') -> to_char(to_timestamp(...) AT TIME ZONE 'UTC', ...)
+    // date(timestamp,'unixepoch') -> to_char(to_timestamp(...) AT TIME ZONE 'UTC',...)
     // (plan 3e): SQLite yielded a UTC YYYY-MM-DD string; AT TIME ZONE 'UTC' preserves
     // that exact day boundary. GROUP BY on the output alias is valid Postgres.
     let timeline: Vec<serde_json::Value> = {
@@ -1839,7 +1839,7 @@ pub async fn get_custom_ui_id_set_cached(
 /// The `p2sh_covenants` key for a covenant id, and the ONE copy of that rule.
 ///
 /// `covenants.tx_id` carries a DUAL convention: the builder deploy paths store
-/// "<txid>:<outpoint_index>" (see the `format!("{}:0", ...)` sites in covenant_builder.rs)
+/// "<txid>:<outpoint_index>" (see the `format!("{}:0",...)` sites in covenant_builder.rs)
 /// while the crawler, the indexer and the signer store the bare txid. `p2sh_covenants` is
 /// keyed by the bare txid ONLY (it is the primary key), so every lookup against it must strip
 /// a ":N" suffix first. The covenant detail handler in main.rs calls this too, so the rule
@@ -1861,10 +1861,10 @@ pub fn p2sh_key_for(covenant_id: &str) -> &str {
 ///
 ///   interactive - a `p2sh_covenants` row exists AND its `spent_tx_id` is NULL. The redeem
 ///                 script is known to us and the covenant has not been spent through us, so it
-///                 can genuinely be acted on: prepare-spend builds against it, the claim handler
+/// can genuinely be acted on: prepare-spend builds against it, the claim handler
 ///                 creates it after a hash match, and a real UI can be shown.
-///   indexed     - no such row: either nothing was ever recorded (a plain UTXO lock our node
-///                 observed and labeled) or the covenant has been spent. DISPLAY ONLY:
+/// indexed - no such row: either nothing was ever recorded (a plain UTXO lock our node
+/// observed and labeled) or the covenant has been spent. DISPLAY ONLY:
 ///                 not claimable, not spendable through us, and no surface may imply it is.
 ///
 /// The `spent_tx_id IS NULL` half is not optional and must stay in lockstep with
@@ -1895,7 +1895,7 @@ pub async fn get_redeemable_id_set(db: &Db) -> anyhow::Result<std::collections::
 ///   after a spend             - a spent covenant still reads `interactive` for up to 15
 ///                               seconds. This one OVERSTATES, so a list-driven affordance can
 ///                               offer a claim that prepare-spend immediately refuses with
-///                               "covenant already spent in tx ...".
+/// "covenant already spent in tx...".
 ///
 /// The overstating window is bounded, self-healing, and NOT a money gate: every spend path does
 /// its own live `get_p2sh_covenant` and still requires the real redeem script, and the detail
@@ -2064,7 +2064,7 @@ pub async fn reconcile_placement_with_paid_window(
 /// Sort weight for a verified tier. The SINGLE source of truth for the `tier_rank`
 /// column: `insert_covenant`, `upgrade_covenant_record`, and the list ORDER BY all agree
 /// on these exact values (MAX=100, PRO=50, BUILDER=10, else 0), which are identical to
-/// the old `CASE verified_tier ...` expression so the returned ordering is unchanged.
+/// the old `CASE verified_tier...` expression so the returned ordering is unchanged.
 pub fn tier_rank_for(verified_tier: &str) -> i64 {
     match verified_tier {
         "MAX" => 100,
@@ -2789,9 +2789,9 @@ pub async fn get_highest_paid_tier_for_address(
 ///   Lapsed   - nothing resolves now, but this address DID pay; `tier`/`expired_at` say what and
 ///              when. Distinct from Free, and the difference is the customer-facing message.
 ///   Free     - this address has no paid tier on this network and never had one.
-///   (the fourth, "we could not read the database", is NOT in this type on purpose: it is the
+/// (the fourth, "we could not read the database", is NOT in this type on purpose: it is the
 ///   `Err` arm, so a caller physically cannot collapse an outage into Free. See
-///   `paid_status_handler`, which maps it to `status: "unavailable"`.)
+/// `paid_status_handler`, which maps it to `status: "unavailable"`.)
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PaidTierStatus {
     /// A paid tier is in force. `paid_at` is the timestamp the window was measured from and
@@ -3628,7 +3628,7 @@ pub async fn insert_p2sh_covenant(
 ///   * `spent_tx_id` is absent from the SET list, so an existing marker is preserved, never
 ///     cleared;
 ///   * the DO UPDATE carries `WHERE p2sh_covenants.spent_tx_id IS NULL`, so a spent row is not
-///     touched AT ALL. That is the backstop for the handler's own spent check: a claim that
+/// touched AT ALL. That is the backstop for the handler's own spent check: a claim that
 ///     raced between the read and the write still cannot land.
 ///
 /// `created_at` is preserved for the same reason: a claim does not re-date the deploy.
@@ -4162,7 +4162,7 @@ pub fn is_name_collision(e: &anyhow::Error) -> bool {
         })
 }
 
-/// Record which .kas domain an address claims. One row per address: claiming again replaces the
+/// Record which.kas domain an address claims. One row per address: claiming again replaces the
 /// claim rather than accumulating, because an address represents itself with one name.
 ///
 /// This stores a POINTER, not a name. Nothing that reads it may render the value as an attested
@@ -4568,7 +4568,7 @@ mod address_attestation_tests {
     }
 
     /// Clearing one kind of name must leave the other alone. This is the case a person hits when
-    /// they remove a display name and expect their .kas domain to survive it.
+    /// they remove a display name and expect their.kas domain to survive it.
     #[sqlx::test(migrations = false)]
     async fn clearing_one_kind_of_name_leaves_the_other(
         pool_opts: sqlx::postgres::PgPoolOptions,
@@ -6069,7 +6069,7 @@ mod covenant_class_tests {
     //   interactive - an UNSPENT p2sh_covenants row exists for the covenant's txid, so the
     //                 redeem script is on record and the covenant can be authorized, verified
     //                 against this database, and claimed.
-    //   indexed     - no such row: either a UTXO lock our node merely observed, or a covenant we
+    // indexed - no such row: either a UTXO lock our node merely observed, or a covenant we
     //                 did hold the script for that has since been spent. Display only. NOT
     //                 claimable.
     //
@@ -6948,7 +6948,7 @@ mod paid_tier_window_tests {
     /// discarded all of it against the Toccata floor. Serving rows the product can never show
     /// also made `total` overstate the catalogue. The floor now lives in the query.
     /// THE SILENT PRODUCTION FAILURE THIS PINS. From the Postgres migration (2026-07-24) until
-    /// 2026-08-16, every crawler_state upsert failed at PLAN time with "column reference ... is
+    /// 2026-08-16, every crawler_state upsert failed at PLAN time with "column reference... is
     /// ambiguous" (unqualified GREATEST over a column that exists on both the target and
     /// `excluded`), and every caller was `let _ =`, so nothing logged. Production consequences,
     /// all observed on the box: no mainnet row was ever created; the forward watermark read 0 on
@@ -7511,7 +7511,7 @@ mod paid_tier_window_tests {
         );
 
         // (3) TESTNET IS NEVER SERVED, under any filter combination this endpoint accepts.
-        //     expect_mainnet carries the positive control for each case: without it, a query
+        // expect_mainnet carries the positive control for each case: without it, a query
         //     that returned nothing at all would satisfy the testnet assertion vacuously, which
         //     is the exact shape of gate rot this repository keeps finding.
         #[allow(clippy::type_complexity)]
@@ -9260,7 +9260,7 @@ mod renewal_prompt_tests {
     ///
     /// The reads compute their own clock, so the first half brackets one read between two clock
     /// samples and grades ONLY an observation that provably happened inside second T. A run that
-    /// never lands one fails loudly instead of passing on silence (AGENTS.md rule 7): a boundary
+    // / never lands one fails loudly instead of passing on silence (the check rule): a boundary
     /// case that quietly graded nothing is the exact shape of a gate that rots into decoration.
     #[sqlx::test(migrations = false)]
     async fn a_window_is_in_force_at_its_last_second_and_lapsed_one_second_later(

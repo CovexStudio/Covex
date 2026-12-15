@@ -32,7 +32,7 @@ const SRC_ROOT = join(HERE, '..', '..');
 
 const ctxSrc = readFileSync(join(SRC_ROOT, 'components', 'WalletContext.jsx'), 'utf8');
 
-// Matches a STATIC import of the specifier (`import ... from '<spec>...'` or a
+// Matches a STATIC import of the specifier (`import... from '<spec>...'` or a
 // bare side-effect `import '<spec>...'`). A dynamic `import('<spec>')` call
 // deliberately does NOT match: dynamic imports are the fix, not the bug.
 function staticImportRe(spec) {

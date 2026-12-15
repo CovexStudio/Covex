@@ -18,7 +18,7 @@ import { OPCODES, push65, pushData } from '../redeemer/covenantRedeemer';
  * Selector bytes that navigate a right-nested OP_IF/OP_ELSE ladder to branch k of n,
  * in PUSH order (bottom of the selector group first, outermost selector on top).
  *
- * Ladder `IF b0 ELSE IF b1 ELSE ... ELSE b_{n-1}` has n-1 IFs. Reaching b0 needs the
+ * Ladder `IF b0 ELSE IF b1 ELSE... ELSE b_{n-1}` has n-1 IFs. Reaching b0 needs the
  * outermost IF to pop TRUE; reaching b_{k>0} needs it to pop FALSE then the inner
  * (n-1)-way ladder to reach k-1. So selectors(n,k) = selectors(n-1,k-1) ++ [FALSE], with
  * selectors(n,0)=[TRUE]. Verified against the bos goldens: A=[T], B=[T,F], refund=[F,F].
@@ -46,9 +46,9 @@ function cat(parts) {
 // The satisfier inputs a single LEAF consumes, in stack-push order (bottom first). Mirrors
 // the existing per-kind arms exactly. `inp` carries the signature(s) + optional preimage the
 // spender provides for THIS leaf.
-//   singlesig / timelock / rcsv : [ push65(sig) ]
-//   hashlock                    : [ push65(sig), pushData(preimage) ]   (preimage on top)
-//   multisig                    : [ push65(sig) for each member sig, in script order ]
+// singlesig / timelock / rcsv : [ push65(sig) ]
+// hashlock : [ push65(sig), pushData(preimage) ] (preimage on top)
+// multisig : [ push65(sig) for each member sig, in script order ]
 function leafSatisfier(kind, inp) {
   switch (kind) {
     case 'singlesig':
@@ -73,9 +73,9 @@ function leafSatisfier(kind, inp) {
  * Recursively build the satisfier for a composition `node` along the chosen branch `plan`.
  *
  * plan mirrors the tree:
- *   LEAF: { sig, preimage?, sigs? }            - the inputs for this leaf
- *   AND:  { children: [plan per child] }       - ALL children satisfied; output is REVERSED
- *   OR:   { take: k, child: plan }             - branch k chosen; child plan satisfies it
+ * LEAF: { sig, preimage?, sigs? } - the inputs for this leaf
+ * AND: { children: [plan per child] } - ALL children satisfied; output is REVERSED
+ * OR: { take: k, child: plan } - branch k chosen; child plan satisfies it
  *
  * AND reverses child order so child[0]'s inputs end up on TOP of the stack (its Verify runs
  * first). OR appends branchSelectors(n,k) after the chosen child's satisfier.

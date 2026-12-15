@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
 // Incident 2026-12-08 163022Z: WalletContext used COVENANT_WALLET_IDS, which was only re-exported
-// (`export { X } from ...` creates no local binding). SSR smoke never reached that line because no
+// (`export { X } from...` creates no local binding). SSR smoke never reached that line because no
 // wallet is connected during SSR, so every page with a remembered wallet crashed. This runs the
 // same no-undef check the publish gate runs.
 describe('no undefined identifiers in src (publish gate check-no-undef)', () => {

@@ -105,7 +105,7 @@ function p2pkInputs(selected, payer) {
 }
 
 export function planFundSeeking({ utxos, fromAddress, whiteKey, feeKey, stakeSompi, nowDaa, colorCommit: commit, clockDaa }) {
-  // Owner t15u to t18u: this machine never checks the new state, so no deposit goes in (lib/chessFence.js).
+  // this machine never checks the new state, so no deposit goes in (lib/chessFence.js).
   refuseChessFunding('planFundSeeking');
   const payer = payerOf(fromAddress);
   const opened = redeemSeeking({

@@ -10,10 +10,10 @@ import { humanizeCovenantType } from '../lib/covenantType.js';
  * document via dangerouslySetInnerHTML - a CSS-injection / data-exfiltration
  * surface (a creator could style :root, @import a remote sheet, set
  * background:url(...) beacons, or break out with </style>). Now we:
- *   - reject the whole sheet if it contains @import, expression(), behavior:,
- *     -moz-binding, javascript:, </style, or non-https/non-data url() values;
+ * - reject the whole sheet if it contains @import, expression(), behavior:,
+ * -moz-binding, javascript:, </style, or non-https/non-data url() values;
  *   - prefix EVERY top-level selector with the unique #scopeId of THIS preview,
- *     so nothing can reach outside the card (no global :root / html / body / *).
+ * so nothing can reach outside the card (no global :root / html / body / *).
  * The result only ever styles this component's own subtree.
  */
 function sanitizeAndScopeCss(css, scopeSel) {

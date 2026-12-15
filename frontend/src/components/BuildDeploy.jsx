@@ -7,7 +7,7 @@ import { Button } from './ui/Button';
 import { useWallet, getCurrentNetwork } from './WalletContext';
 import { requireAcceptance } from '../lib/legalGate';
 import { buildDeploySignatures } from '../lib/deploySignatures';
-// covexbot 2026-11-23: the signer loads on demand (like WalletContext), so the entry never
+// 2026-11-23: the signer loads on demand (like WalletContext), so the entry never
 // modulepreloads walletSigner (overlay gate: 'walletSigner' must not be in index.html).
 import { intendedDeployRedeemHex, fundingKeyXonly } from '../lib/redeemer/intendedDeployRedeem';
 import { apiUrl } from '../lib/apiBase';
@@ -87,7 +87,7 @@ function fundClosedReason(id) {
  *
  * A fresh SilverScript compile is funded from BuildCustomFund (the Fund step
  * above this panel on Build). This panel funds the built-in locks (key,
- * timelock, hashlock, ...), each with the unlocking stack Covex knows for it.
+ * timelock, hashlock,...), each with the unlocking stack Covex knows for it.
  */
 // A wallet popup the user never sees (blocked, behind a window, extension hung)
 // left the Deploy button spinning FOREVER with no words: the promise from the
@@ -263,7 +263,7 @@ function LockParamFields({ lock, lockValues, setLockValues, onNeedDaa, secretSav
 /**
  * What to say when the deploy was signed and sent and the answer never came back.
  *
- * AGENTS.md records the backend's own standard for exactly this shape on the relay
+ * the contributor notes records the backend's own standard for exactly this shape on the relay
  * path: a silent node is reported as "outcome unknown" (504), never as a rejection.
  * The person deploying was the one party never told.
  */
@@ -550,7 +550,7 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
     let redeemSpec;
     try {
       if (lockId === 'compiled') {
-        // Owner t15u to t18u: ChessMatch and ChessTimeout never take KAS, even after compiled funding opens.
+        // ChessMatch and ChessTimeout never take KAS, even after compiled funding opens.
         const chessFenced = chessSourceRefusal(source);
         if (chessFenced) { setError(chessFenced); return; }
         const tttFenced = tttSourceRefusal(source);

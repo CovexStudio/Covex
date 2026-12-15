@@ -1,4 +1,4 @@
-/* grokbot3 2026-12-09 (owner t275u): the shared shell never overlaps and never leaves a hard edge.
+/* 2026-12-09: the shared shell never overlaps and never leaves a hard edge.
    1. The mobile header always fits between 320 and 767 wide: the logo keeps its size, the tools take
       what is left, and a connected address is shortened in the middle in a pill with a ceiling.
    2. The footer keeps its own side padding on every screen.

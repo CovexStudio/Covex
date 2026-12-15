@@ -18,9 +18,9 @@ const ORACLE_REALITIES = new Set(['oracle-attested', 'hybrid']);
 
 // redeem_kind values whose redeem script literally commits the resolver's
 // x-only pubkey as a script member (it is hashed into the on-chain P2SH commitment):
-//   oracle:2      -> OracleEnforced 2-of-2 [resolver, winner] (resolver is member #1)
-//   oracle_escrow -> <resolver> OpCheckSigVerify ... (resolver is the leading data push)
-// In both, the resolver's 32-byte key is the FIRST push-32 (0x20 ...) in the script,
+// oracle:2 -> OracleEnforced 2-of-2 [resolver, winner] (resolver is member #1)
+// oracle_escrow -> <resolver> OpCheckSigVerify... (resolver is the leading data push)
+// In both, the resolver's 32-byte key is the FIRST push-32 (0x20...) in the script,
 // so we can extract it and prove it equals the disclosed resolver pubkey - the chain
 // itself (via the P2SH hash) is bound to exactly this key, not just an off-chain claim.
 const ORACLE_BOUND_KINDS = new Set(['oracle:2', 'oracle_escrow']);

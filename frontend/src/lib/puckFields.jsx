@@ -7,7 +7,7 @@
  * the page JSON. No raw HTML, markup, or destination is ever stored or forwarded.
  *
  * Light + dark + mobile aware: fields use the app's theme tokens and stay usable
- * at 375px. The icon picker loads the lucide barrel LAZILY (see ./lucideLazy.jsx),
+ * at 375px. The icon picker loads the lucide barrel LAZILY (see./lucideLazy.jsx),
  * so a stored name resolves to a real React component once that chunk arrives. The
  * barrel (~154KB gzip) is never on the homepage critical path; it is fetched only
  * when the IconPicker mounts or a creator icon first renders.

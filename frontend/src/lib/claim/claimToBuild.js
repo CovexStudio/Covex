@@ -1,4 +1,4 @@
-// claimToBuild.js (grokbot2 CC-CLAIM, owner t238u). A covenant made elsewhere and claimed in
+// claimToBuild.js. A covenant made elsewhere and claimed in
 // Build leaves Build in the same state as one compiled and funded there: its source and
 // constructor values in the editor, the same publish handoff in this tab (source, values,
 // script, address, covenant id, genesis), and the same Continue to deploy path. Pure, so the

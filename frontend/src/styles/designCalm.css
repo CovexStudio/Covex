@@ -1,4 +1,4 @@
-/* designCalm.css: one calm visual layer for the public pages (owner t84u). Loaded last in main.jsx.
+/* designCalm.css: one calm visual layer for the public pages. Loaded last in main.jsx.
    Rules live in /workspace/covex-board/design-review/RULES-VISUAL.md. Not used by the Studio IDE or the wallet. */
 :root {
   --dc-line: rgba(255, 255, 255, 0.07);
@@ -87,7 +87,7 @@ html body :is(.cl-hero-go, .cx-btn, .cx-btn-mint, .instrument-page:not(:has(.ide
 /* Build: inline actions keep a 44px target. */
 html body .build-progress-act { display: inline-flex; align-items: center; min-height: 44px; padding: 0 0.25rem; }
 
-/* Global divider purge (owner t84u, 2026-12-14): no hairlines between list items, rows or sections on platform pages.
+/* Global divider purge: no hairlines between list items, rows or sections on platform pages.
    Space and type separate things. Cards keep their one outer edge; editor chrome and fields keep theirs. */
 html.dark body main.instrument-page:not(:has(.ide-root)) :is(li, div, article, section, p, dl, ol, ul, dt, dd, header, aside, figure, footer, nav)[class*="border-b"]:not(.silver-shell *):not(.silver-title):not(.silver-foot):not(.cs-site *),
 html.dark body main.instrument-page:not(:has(.ide-root)) :is(li, div, article, section, p, dl, ol, ul, dt, dd, header, aside, figure, footer, nav)[class*="border-t"]:not(.silver-shell *):not(.silver-title):not(.silver-foot):not(.cs-site *) { border-top-width: 0 !important; border-bottom-width: 0 !important; }

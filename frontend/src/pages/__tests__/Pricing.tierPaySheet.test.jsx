@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-// gb3tierpay (owner t176u): pay for placement from any Kaspa wallet, for any address, with a QR.
+// pay for placement from any Kaspa wallet, for any address, with a QR.
 // SSR only (no jsdom), so each step of the sheet is rendered with fixed props.
 vi.mock('../../components/LazyQRCode.jsx', () => ({
   default: (props) => React.createElement('div', { 'data-marker': 'qr-stub', 'data-qr-value': props.value, 'data-qr-size': props.size }),

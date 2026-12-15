@@ -90,7 +90,7 @@ import { schnorrXonlyHexFromAddress } from '../lib/multiparty/kaspaAddress.js';
  *   1. It POSTed `{source}` and nothing else, so a contract declaring
  *      constructor parameters answered "declares 1 constructor parameter(s) but
  *      0 were supplied" and could not be compiled here by any route. That is
- *      most real covenants: a vault has an owner, an escrow has two parties.
+ * most real covenants: a vault has an owner, an escrow has two parties.
  *      The API has accepted `constructor_args` throughout; only this editor had
  *      no way to send them. The Parameters panel is that way.
  *   2. It was a bare textarea, so a 60 line covenant was 60 lines of one colour
@@ -108,10 +108,10 @@ import { schnorrXonlyHexFromAddress } from '../lib/multiparty/kaspaAddress.js';
  * gave no feedback for either:
  *
  *   - where navigator.clipboard is undefined the optional chain short-circuits the
- *     WHOLE chain, `.then` included, so the click is a no-op: nothing is copied and
+ * WHOLE chain, `.then` included, so the click is a no-op: nothing is copied and
  *     nothing on screen changes. Non-secure contexts, which includes a plain http
  *     preview, land here.
- *   - where the write is REJECTED there is no .catch, so it is an unhandled rejection
+ * - where the write is REJECTED there is no.catch, so it is an unhandled rejection
  *     and again the button just sits there looking like it worked.
  *
  * copyToClipboard never throws, falls back to a hidden textarea, and returns a boolean,
@@ -164,7 +164,7 @@ function OutRow({ label, value }) {
 
 const LAST_COMPILE_KEY = 'covex:build:last-compile:v1';
 
-/** All constructor values at once: write or paste JSON, load a .json file, or copy the current values. */
+/** All constructor values at once: write or paste JSON, load a.json file, or copy the current values. */
 function CtorJson({ params, args, onApply }) {
   const [text, setText] = useState('');
   const [note, setNote] = useState({ ok: true, msg: '' });
@@ -872,7 +872,7 @@ export default function SilverTerminal({
   useEffect(() => {
     onCompiled({
       result: state.result,
-      // covexbot 2026-11-23 v4: a refused compile reaches the Build progress line.
+      // 2026-11-23 v4: a refused compile reaches the Build progress line.
       error: state.loading ? null : (state.error || null),
       compiledFor,
       stale,
@@ -880,7 +880,7 @@ export default function SilverTerminal({
     });
   }, [state.result, state.error, state.loading, compiledFor, stale, scriptDeploy, onCompiled]);
 
-  // grokbot3 CS-30 R2: a compile survives leaving Build in this tab. Coming back (a reload, Deploy
+  // a compile survives leaving Build in this tab. Coming back (a reload, Deploy
   // on Kaspa from another page, /studio/publish?from=build) shows the same result for the same
   // source and values, so the deploy step never says to compile again right after a compile.
   const restoredRef = useRef(false);
@@ -915,8 +915,8 @@ export default function SilverTerminal({
    * "Go to line 47" was a button that visibly did nothing.
    *
    * The metrics are READ FROM THE DOM rather than retyped from index.css, so a
-   * change to .silver-code moves this with it instead of silently desyncing
-   * (AGENTS.md rule 6b). The fallbacks are that rule's current values.
+   * change to.silver-code moves this with it instead of silently desyncing
+   * (the check rule). The fallbacks are that rule's current values.
    */
   const jumpToLine = (line) => {
     const range = lineRange(code, line);

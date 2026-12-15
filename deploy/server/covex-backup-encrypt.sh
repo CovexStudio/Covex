@@ -38,7 +38,7 @@ while IFS= read -r f; do
 done < <(find "$BACKUP_ROOT" -type f \( "${PATTERNS[@]}" \) ! -name '*.age' ! -name '*.age.tmp')
 
 # The invariant that can actually FAIL. A count threshold cannot: a legitimate re-run encrypts
-# nothing, so `n > 0` would be red for a correct run. "The newest plaintext archive has a .age
+# nothing, so `n > 0` would be red for a correct run. "The newest plaintext archive has a.age
 # beside it" is true after every correct run and false the moment the pipeline breaks.
 newest_plain=$(find "$BACKUP_ROOT" -type f \( "${PATTERNS[@]}" \) ! -name '*.age' ! -name '*.age.tmp' \
                  -printf '%T@ %p\n' | sort -rn | head -1 | cut -d' ' -f2-)

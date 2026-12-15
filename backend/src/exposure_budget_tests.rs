@@ -11,7 +11,7 @@
 //! the budget exists to prevent. The drift gate (scripts/check-exposure-budget-drift.sh) proves
 //! the budget matches the generator; this test proves the generator matches the database.
 //! Compiled only under `cargo test`; needs the DATABASE_URL the full local gate exports
-//! (AGENTS.md rule 5). What it does NOT compare: column defaults and key kinds; the budget says so.
+// ! (the check rule). What it does NOT compare: column defaults and key kinds; the budget says so.
 
 use std::collections::BTreeMap;
 

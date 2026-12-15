@@ -18,12 +18,12 @@
 // between a gate people trust and a gate people switch off:
 //
 //   * Rust generics are not markup. An early version tested each line for `<...>` and flagged
-//     `display_name: Option<String>` and `row.try_get::<String, _>(3)`. Markup is now only
+// `display_name: Option<String>` and `row.try_get::<String, _>(3)`. Markup is now only
 //     recognised inside a STRING LITERAL, so type syntax cannot look like a tag.
 //   * Escaping happens in the argument list, not on the template line. `ui_generator.rs` writes
 //     the markup in one string and escapes in `category = html_escape(&config.category)` fifteen
 //     lines later. A line-scoped check calls that a violation, which is exactly backwards. The
-//     unit here is therefore the whole `format!( ... )` call.
+// unit here is therefore the whole `format!(... )` call.
 //
 // AND ONE THING THE TREE TAUGHT IT: there is not one escaper. There are three, all defined in
 // this repository: `html_escape` (ui_generator.rs), `og_escape` and `svg_escape` (main.rs), for
@@ -54,7 +54,7 @@
 //                                               [--inventory FILE]
 //
 // The overrides exist for the selftest, which feeds this gate trees with planted violations and
-// demands red for each (AGENTS.md rule 6: a gate never seen red proves nothing).
+// demands red for each (the check rule: a gate never seen red proves nothing).
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -79,7 +79,7 @@ const die = (code, msg) => { console.error(msg); process.exit(code); };
 // the product or the chain assigns, and putting one of those in a link is correct behaviour.
 const FREE_TEXT_COLUMNS = [
   'display_name',
-  // The .kas domain an address CLAIMS (profile track, phase 2). Stored as a pointer a person
+  // The.kas domain an address CLAIMS (profile track, phase 2). Stored as a pointer a person
   // typed, so it is user-supplied; the name actually rendered is the resolver's answer, and
   // that answer passes the same character policy before it can leave the backend.
   'kas_domain',
@@ -248,7 +248,7 @@ for (const file of files) {
 
 // ---- 4. the backend, at the format! boundary ---------------------------------------------------
 //
-// NOT a parse, and it does not pretend to be. It finds each `format!( ... )` call, matches its
+// NOT a parse, and it does not pretend to be. It finds each `format!(... )` call, matches its
 // parentheses with an awareness of string and character literals, and grades the WHOLE call:
 // if the markup lives in the template and the escaping lives in the argument list, both are in
 // scope together, which is the thing a line-scoped check gets wrong.

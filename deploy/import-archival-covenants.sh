@@ -6,12 +6,12 @@
 # before that sit outside our retention window and can never be recovered from our own disk. This
 # script closes that historical gap, politely, and with visible provenance:
 #
-#   * BOUNDED: pages of PAGE_LIMIT, hard page cap. A finite import, never a standing poller.
-#   * POLITE: one request every THROTTLE_SECS; stops on the first short or empty page.
-#   * HONEST: every row lands with source='import' and a description naming the origin. The
+# * BOUNDED: pages of PAGE_LIMIT, hard page cap. A finite import, never a standing poller.
+# * POLITE: one request every THROTTLE_SECS; stops on the first short or empty page.
+# * HONEST: every row lands with source='import' and a description naming the origin. The
 #     crawler's own rows are never touched (ON CONFLICT DO NOTHING).
-#   * IDEMPOTENT-SAFE: re-running skips every already-present tx_id.
-#   * NO SILENT TRUNCATION: if the page cap is reached while the source still has more, the run
+# * IDEMPOTENT-SAFE: re-running skips every already-present tx_id.
+# * NO SILENT TRUNCATION: if the page cap is reached while the source still has more, the run
 #     says so loudly and exits non-zero, rather than reporting a partial import as a success.
 #
 # THE CAP IS NOT A CONSTANT, AND THAT IS THE LESSON HERE.
@@ -22,8 +22,8 @@
 # before trusting any number this produces, and let MAX_PAGES be the safety net rather than the
 # thing that decides how much data you get.
 #
-#   usage: sudo ./import-archival-covenants.sh [<psql-dsn>]
-#     env: MAX_PAGES, PAGE_LIMIT, THROTTLE_SECS, API_BASE, NETWORK all overridable
+# usage: sudo./import-archival-covenants.sh [<psql-dsn>]
+# env: MAX_PAGES, PAGE_LIMIT, THROTTLE_SECS, API_BASE, NETWORK all overridable
 #          (dsn defaults to local-socket covex_app as the postgres superuser)
 set -euo pipefail
 

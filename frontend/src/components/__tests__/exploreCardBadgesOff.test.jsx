@@ -1,4 +1,4 @@
-// owner t63u: Covex does not add FREE or price badges on Explore cards.
+// Covex does not add FREE or price badges on Explore cards.
 import { createElement as h } from 'react';
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';

@@ -1,4 +1,4 @@
-// Runtime stream, owner t307u and t308u: live data sources, chain feeds, bindings, time, QR,
+// Runtime stream, live data sources, chain feeds, bindings, time, QR,
 // dialogs, sound and languages. Pure checks; browser runs are in gap-fixes/runtime/pw.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';

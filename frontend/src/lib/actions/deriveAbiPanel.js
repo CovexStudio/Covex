@@ -74,7 +74,7 @@ export function readAbiActions(doc) {
 
 /**
  * Derive the tier B panel model from a silverc output document.
- * Accepts the flat `{abi, contract_name, ...}` document and the portable v1
+ * Accepts the flat `{abi, contract_name,...}` document and the portable v1
  * document production silverc writes. Returns null when neither schema is present.
  * A signature argument stays an unknown type: this panel does not collect one.
  */

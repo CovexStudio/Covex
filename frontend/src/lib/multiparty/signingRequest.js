@@ -14,13 +14,13 @@
 //
 // FAIL-CLOSED DISCIPLINE (money path - same bar as multisigSpend.js):
 //   - parseSigningRequest verifies in layers, and NOTHING from the container may
-//     be rendered or signed until every layer passes:
+// be rendered or signed until every layer passes:
 //       0. real JSON, a plain object            (truncation/paste damage)
 //       1. exact version match                  (unknown formats are refused,
 //                                                never guessed at)
-//       2. content hash: blake2b-256 over the canonical field string - catches
+// 2. content hash: blake2b-256 over the canonical field string - catches
 //          truncation and naive tampering BEFORE any value is surfaced
-//       3. semantic cross-checks: the quorum MUST equal what the redeem script
+// 3. semantic cross-checks: the quorum MUST equal what the redeem script
 //          itself says (parseMultisigRedeem), the destination prefix MUST match
 //          the network, output MUST equal amount - fee, sig_op_count MUST equal
 //          the member total
@@ -29,7 +29,7 @@
 //          internally consistent (rehashed) but lies about destination, amount,
 //          fee, lockTime or sequence dies on this check, because the sighash
 //          commits all of them.
-//   - The residual risk is honest: a middleman who rewrites EVERYTHING
+// - The residual risk is honest: a middleman who rewrites EVERYTHING
 //     consistently produces a container that verifies - for a DIFFERENT spend.
 //     The defense is that the co-signer now SEES who-pays-what-where in plain
 //     language and can compare the sighash with the coordinator over a second
@@ -37,7 +37,7 @@
 //     the UI copy carries this truth.
 //   - The signed response binds the signature to the request (sighash + content
 //     hash), and normalizeCosigEntries surfaces a response signed over different
-//     parameters as an error entry - which POISONS collectQuorum (I2 semantics:
+// parameters as an error entry - which POISONS collectQuorum (I2 semantics:
 //     nothing is silently dropped).
 //
 // Gates: __tests__/signingRequest.test.js (round-trip, the full tamper matrix,
@@ -127,7 +127,7 @@ export function requestContentHash(container) {
  * can never disagree without this function throwing.
  *
  * @param {object} p
- * @param {string} p.network        - app network id ('testnet-10', 'mainnet', ...)
+ * @param {string} p.network - app network id ('testnet-10', 'mainnet',...)
  * @param {string} p.transactionId  - 64-hex funding outpoint txid
  * @param {number} p.index          - outpoint index
  * @param {bigint|number|string} p.amountSompi - the spent UTXO's value

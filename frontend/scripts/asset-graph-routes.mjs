@@ -13,19 +13,19 @@
 //
 // What is read: every `<Route path="...">` inside src/App.jsx. Each entry records
 //   path       the path string exactly as the router declares it, parameters and the
-//              catch-all star included (never quoted here: the gate's canary scan forbids any
+// catch-all star included (never quoted here: the gate's canary scan forbids any
 //              measured route path as a literal in this file, comments included)
 //   redirect   the `<Navigate to="...">` target when the element is a redirect, else null
-//   gated_by   the boolean expression guarding the Route (`{composerEnabled() && <Route ...`),
-//              else null. A gated route is still a route: when its flag is off the path
+// gated_by the boolean expression guarding the Route (`{composerEnabled() && <Route...`),
+// else null. A gated route is still a route: when its flag is off the path
 //              falls through to the catch-all, and the measurement visits it either way so
 //              the document says what the site serves there.
 //
 // NON-VACUITY. A reading that finds zero routes is not "no routes", it is a broken reader
-// (the router moved, the attribute quoting changed), and per AGENTS.md rule 7 that is a
+// (the router moved, the attribute quoting changed), and per the check rule that is a
 // refusal (exit 2 from the CLI, a thrown error from the API), never an empty list.
 //
-// CLI:  node scripts/asset-graph-routes.mjs [--root <repo root>]   (prints JSON, one route per line)
+// CLI: node scripts/asset-graph-routes.mjs [--root <repo root>] (prints JSON, one route per line)
 
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -43,7 +43,7 @@ export const ROUTER_FILE = join('frontend', 'src', 'App.jsx');
  */
 export function extractRoutes(src) {
   const routes = [];
-  // One <Route ...> element per match, attributes in any order. The element may span lines.
+  // One <Route...> element per match, attributes in any order. The element may span lines.
   const re = /<Route\b([^>]*?)\/?>/g;
   let m;
   while ((m = re.exec(src)) !== null) {

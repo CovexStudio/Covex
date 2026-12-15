@@ -10,7 +10,7 @@
 // prebuild that regenerates the tool into public/, copied into dist/).
 //
 // Checks, fail-closed:
-//   1. the built dist tool exists and carries a `const CLAIMABILITY = { ... };` object;
+// 1. the built dist tool exists and carries a `const CLAIMABILITY = {... };` object;
 //   2. its kind set EQUALS the canonical KIND_CLAIM_MATRIX kind set;
 //   3. each kind's `offline` flag (true | false | 'refund-only') equals what the canonical
 //      matrix derives to (offlineClaimable -> true; else offline refund -> 'refund-only';
@@ -51,7 +51,7 @@ function deriveExpected(KIND_CLAIM_MATRIX) {
   return out;
 }
 
-// Extract `const CLAIMABILITY = { ... };` from the built HTML and parse it. The injected
+// Extract `const CLAIMABILITY = {... };` from the built HTML and parse it. The injected
 // object is pretty-printed JSON, so we slice from the assignment to the matching `};` and
 // JSON.parse it. (The build emits valid JSON-as-object-literal, so this is safe + dependency-free.)
 function extractMatrix(html) {

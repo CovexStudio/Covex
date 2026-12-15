@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { claimInputHint, parseClaimInput } from '../../lib/claim/claimModel.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-// grokbot2 CC-CLAIM (owner t238u): the Claim page is gone; its lookup and proof are ClaimForm in Build.
+// the Claim page is gone; its lookup and proof are ClaimForm in Build.
 const page = readFileSync(path.join(here, '../../components/ClaimForm.jsx'), 'utf8');
 const section = readFileSync(path.join(here, '../../components/BuildClaim.jsx'), 'utf8');
 const sectionCss = readFileSync(path.join(here, '../../components/buildClaim.css'), 'utf8');

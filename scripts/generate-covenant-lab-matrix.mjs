@@ -10,7 +10,7 @@
 // and nothing notices. This script SCANS the sources of truth (registered routes, test names,
 // e2e spec files, the wallet context) and then REFUSES to emit:
 //   - exit 2 when a scan source is missing or a scan comes back empty (a matrix built from
-//     nothing must not look like a matrix - the cannot-verify rule, AGENTS.md rule 7);
+// nothing must not look like a matrix - the cannot-verify rule, the check rule);
 //   - exit 1 when any row's proof does not exist (a file that is not on disk, or a route that
 //     is not in the scanned route set). A proof that cannot be checked is not a proof.
 //
@@ -86,7 +86,7 @@ if (walletOps.length === 0) die(2, 'CANNOT VERIFY: zero wallet operations matche
 
 // ── Classification: the authored judgment, every claim pinned to a checkable proof ───────────
 // website: 'yes' | 'no' | 'refused-by-design' (the site says no honestly, which is a feature)
-// proof:   { file } must exist on disk; { route } must be in the scanned route set.
+// proof: { file } must exist on disk; { route } must be in the scanned route set.
 const ROWS = [
   // -- covenant tests ---------------------------------------------------------------------------
   { group: 'Covenant test', item: 'Compile DSL or SilverScript source', website: 'yes',
@@ -170,7 +170,7 @@ for (const t of ignoredTests) {
 // them. This scan exists because the matrix was generated ONCE without it and did not notice:
 // the mainnet kit landed in covenant/ (about 1,855 lines of on-chain tests across three Rust
 // files plus three shell steps) and the row count did not move, because nothing here read that
-// directory. That is AGENTS.md rule 6(a) exactly, a gate whose input is pre-filtered by its own
+// directory. That is the check rule(a) exactly, a gate whose input is pre-filtered by its own
 // caller, and the fix is not just to add the rows but to make their ABSENCE red.
 //
 // So: if covenant/ exists and carries test functions, they become rows. If it exists and this
@@ -233,10 +233,10 @@ const kitRows = [];
 
 // ── Proof verification: every row must point at something that exists AND that git tracks ────
 // Disk existence alone is a trap this generator fell into once: it pinned a proof to the built
-// cold-recovery tool, which .gitignore forbids committing, so the run was green on a built
+// cold-recovery tool, which.gitignore forbids committing, so the run was green on a built
 // checkout and red on every fresh clone - the "graded the checkout, not the code" failure this
 // repository has been bitten by before. A proof git does not know is not a committed proof.
-// If git cannot be asked, that is CANNOT VERIFY, never a pass (AGENTS.md rule 7;
+// If git cannot be asked, that is CANNOT VERIFY, never a pass (the check rule;
 // check-doc-links.sh set the precedent that requiring git is acceptable for exactly this).
 let tracked;
 try {

@@ -1,4 +1,4 @@
-/* One focus style for every text field (owner t66u): a single thin mint ring, no glow,
+/* One focus style for every text field: a single thin mint ring, no glow,
    no second rectangle. A field that sits inside a styled wrapper shows the ring on the
    wrapper and nothing on the input itself. Loaded last so it wins over older rules. */
 :root { --focus-ring: rgba(73, 234, 203, 0.75); }

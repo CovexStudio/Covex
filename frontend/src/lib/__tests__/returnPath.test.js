@@ -1,4 +1,4 @@
-// grokbot3 CC-13 (owner t102u): connect always returns to the same event page.
+// connect always returns to the same event page.
 import { describe, it, expect } from 'vitest';
 import { saveReturnPath, readReturnPath, restoreReturnPathOnBoot, RETURN_MAX_AGE_MS } from '../returnPath.js';
 

@@ -1,4 +1,4 @@
-// claimModel.js (grokbot3 CC-14, owner t99u, 2026-11-26). Pure helpers for the Claim page and
+// claimModel.js (, 2026-11-26). Pure helpers for the Claim page and
 // for the site of a claimed covenant: input parsing, script hashing, pushes and keys, state
 // decoding, constructor values for silverc, and the site model built from the spec. No I/O.
 import { blake2b } from '@noble/hashes/blake2b';

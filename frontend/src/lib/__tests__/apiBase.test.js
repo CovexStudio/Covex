@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url';
 // Two things are pinned:
 //   1. the URL builders themselves, including the WS-DIRECT rule (an ABSOLUTE VITE_API_BASE
 //      must be targeted directly rather than through the page origin);
-//   2. the sweep: no shipped module may hand-roll a '/api/...' string or a
-//      `${proto}://${location.host}/api/ws` socket URL any more. That is the invariant that
+// 2. the sweep: no shipped module may hand-roll a '/api/...' string or a
+// `${proto}://${location.host}/api/ws` socket URL any more. That is the invariant that
 //      makes VITE_API_BASE actually mean something - a single missed literal silently pins
 //      that one call to the page origin.
 //

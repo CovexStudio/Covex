@@ -75,48 +75,22 @@ describe('compile error formatter', () => {
   });
 });
 
-describe('agent files', () => {
-  const llms = readFileSync(resolve(SRC, '..', 'public', 'llms.txt'), 'utf8');
-  const guide = JSON.parse(readFileSync(resolve(SRC, '..', 'public', 'agent-guide.json'), 'utf8'));
-  it('agent-guide.json lists the same five steps as the page and the brief', () => {
-    expect(guide.lifecycle.map((s) => s.id)).toEqual(AGENT_STEPS.map((s) => s.id));
-    expect(new Set(guide.lifecycle.map((s) => s.id)).size).toBe(5);
-    expect(guide.base_url).toBe('https://covex.studio/api');
-  });
-  it('every step path is in llms.txt and in the guide', () => {
-    const guideText = JSON.stringify(guide);
-    for (const s of AGENT_STEPS) {
-      // A WEB step happens on the site itself (Studio is the only publish path), so it is a page URL.
-      const path = s.method === 'WEB' ? `https://covex.studio${s.path}` : `/api${s.path}`;
-      expect(llms).toContain(path);
-      expect(guideText).toContain(path);
-    }
-    for (const word of ['check_only', 'constructor_args', 'covenant_id', 'latest_script_hex', '/api/claims/by-cid/<covenant_id>/advance']) {
-      expect(llms).toContain(word);
-      expect(JSON.stringify(guide)).toContain(word);
-    }
-    // Events reach Covex only through Studio (owner rule), so no file documents an API publish.
-    for (const gone of ['/api/claim/site-digest', 'POST /api/claim/site/']) {
-      expect(llms).not.toContain(gone);
-      expect(JSON.stringify(guide)).not.toContain(gone);
-    }
-  });
-  it('states the rules agents hit, in both files and in the brief', () => {
-    for (const text of [llms, JSON.stringify(guide), agentBrief()]) {
-      expect(text).toMatch(/36 bytes/);
-      expect(text).toMatch(/lockTime/);
-      expect(text).toMatch(/check_only/);
-    }
+describe('build path', () => {
+  it('the brief names the five steps and the rules', () => {
+    const text = agentBrief();
+    for (const s of AGENT_STEPS) expect(text).toContain(s.path);
     expect(AGENT_RULES.length).toBeGreaterThanOrEqual(5);
+    expect(text).toMatch(/36 bytes/);
+    expect(text).toMatch(/lockTime/);
+    expect(text).toMatch(/check_only/);
+    expect(text).not.toMatch(DASH);
+    expect(text).not.toMatch(/template/i);
+    expect(text).not.toMatch(/BEGIN [A-Z ]*PRIVATE KEY|mnemonic:|xprv/i);
   });
-  it('has no dashes, no template wording and no secrets', () => {
-    for (const text of [llms, JSON.stringify(guide), agentBrief()]) {
-      expect(text).not.toMatch(DASH);
-      expect(text).not.toMatch(/template/i);
-      expect(text).not.toMatch(/BEGIN [A-Z ]*PRIVATE KEY|mnemonic:|xprv/i);
-    }
-    expect(llms).toContain('Only covenants that users publish appear on Covex.');
-    expect(llms).toContain('/agents.md');
+  it('the public tree does not ship agent prompt files', () => {
+    expect(() => readFileSync(resolve(SRC, '..', 'public', 'llms.txt'), 'utf8')).toThrow();
+    expect(() => readFileSync(resolve(SRC, '..', 'public', 'agents.md'), 'utf8')).toThrow();
+    expect(() => readFileSync(resolve(SRC, '..', 'public', 'agent-guide.json'), 'utf8')).toThrow();
   });
 });
 
@@ -134,8 +108,8 @@ describe('hooks for browser agents', () => {
     has('sites/ClaimedSite.jsx', 'data-testid={`call-${a.name}`}', 'data-testid={`call-arg-${p.name}`}', 'data-testid="site-publish"', 'data-testid="site-name"', 'data-testid="site-subtitle"');
     has('sites/ClaimCallPanel.jsx', 'data-testid="call-check"', 'data-testid="call-send"');
   });
-  it('Developers has the brief button and both links', () => {
-    has('pages/Developers.jsx', 'data-testid="copy-agent-brief"', 'data-testid="link-llms"', 'data-testid="link-agent-guide"', 'Copy agent brief');
+  it('Developers shows the build path', () => {
+    has('pages/Developers.jsx', 'data-testid="developers-agents"', 'How a covenant is built');
   });
 });
 

@@ -19,16 +19,16 @@
 // would agree on. They do NOT, because the divergence is BROADER than the
 // "native + EMPTY payload" case that doc describes:
 //
-//   - Backend (vendored kaspa-consensus-core, Toccata HF): for a native tx the
+// - Backend (vendored kaspa-consensus-core, Toccata HF): for a native tx the
 //     payload is committed in every input's sighash as
 //     payload_hash = blake2b(write_var_bytes(payload)).
-//   - Browser (@onekeyfe/kaspa-wasm 1.0.2, a PRE-Toccata rusty-kaspa build):
+// - Browser (@onekeyfe/kaspa-wasm 1.0.2, a PRE-Toccata rusty-kaspa build):
 //     for a native-subnetwork tx it uses payload_hash = ZERO_HASH and never
 //     commits the payload bytes at all - even when the payload is non-empty.
 //
 // So the SAME tx hashes to two different sighashes:
-//   backend / consensus golden : d4eeaa044dfa960a72dae4d51d4e4e69a7a5a9d93ff4238b11c9f1620a3121b3
-//   browser kaspa-wasm value   : 68e350d5074f3531b153103f3d445d83fca969061f503685fd45e2b44739463b
+// backend / consensus golden : d4eeaa044dfa960a72dae4d51d4e4e69a7a5a9d93ff4238b11c9f1620a3121b3
+// browser kaspa-wasm value : 68e350d5074f3531b153103f3d445d83fca969061f503685fd45e2b44739463b
 // The single differing term is payload_hash (everything else - tx version, the
 // prev-outputs/sequences/sig-op-count sub-hashes, the input outpoint, the P2SH
 // input scriptPublicKey, amount, the outputs sub-hash, lock_time, subnetwork id,
@@ -122,7 +122,7 @@ function calcSighashSingle({ txid, inputIndex, sequence, sigOpCount, inSpkVersio
 
 let fixture;
 beforeAll(() => {
-  // Init the wasm from the on-disk .wasm.bin bytes (vitest runs under Node; there is
+  // Init the wasm from the on-disk.wasm.bin bytes (vitest runs under Node; there is
   // no browser fetch). initSync accepts the raw module bytes and compiles them.
   const wasmPath = fileURLToPath(new URL('../../../../node_modules/@onekeyfe/kaspa-wasm/kaspa_bg.wasm.bin', import.meta.url));
   initSync({ module: new Uint8Array(readFileSync(wasmPath)) });

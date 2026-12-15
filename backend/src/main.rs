@@ -54,11 +54,7 @@ mod parimutuel_script;
 mod payer_resolver;
 mod payment_verifier;
 mod placement;
-#[allow(dead_code)]
-mod pool10k;
 mod pricing;
-#[allow(dead_code)]
-mod raffle;
 mod rate;
 mod resolve;
 mod dotk_proxy;
@@ -278,7 +274,7 @@ pub const SERVER_SIGNING_KEY_VARS: [&str; 3] = [
 /// The first signing-key variable that is present and non-empty, if any.
 ///
 /// Pure, and separated from `main` for one reason: so it can be tested. This is the single
-/// promise the whole product rests on, it is stated in README, CONTRIBUTING and AGENTS.md, and
+// / promise the whole product rests on, it is stated in README, CONTRIBUTING and the contributor notes, and
 /// until 2026-08-10 nothing asserted it - a repo-wide grep for `COVEX_ORACLE_KEY` found only
 /// `main.rs` and three prose documents. It sat inside `async fn main()`, where no test could
 /// reach it.
@@ -320,12 +316,12 @@ async fn main() {
     // --- Console mode? ---
     // `covex-backend --console` is the admin console (console.rs): a second, loopback-only
     // process over the read-only database role. It shares the two guards below (a signing key or
-    // a testnet label is wrong in any mode of this binary) and nothing else: no .env (the unit
-    // hands it its own environment, and a developer's .env would carry the writer DATABASE_URL,
+    // a testnet label is wrong in any mode of this binary) and nothing else: no.env (the unit
+    // hands it its own environment, and a developer's.env would carry the writer DATABASE_URL,
     // which the console refuses), no BIND_ADDR, no node, no workers.
     let console_mode = console::requested(std::env::args().skip(1));
 
-    // --- Load .env ---
+    // --- Load.env ---
     if !console_mode {
         let _ = dotenvy::dotenv();
     }
@@ -740,10 +736,10 @@ fn app_router(db: db::Db, client: Arc<kaspa_wrpc_client::KaspaRpcClient>) -> Rou
         .merge(live::live_routes())
         .route("/events", get(events_handler))
         .route("/address/:addr", get(address_summary_handler))
-        // Smart-resolve: classifies a query (KNS .kas / address / txid|covenant / keyword)
-        // and resolves .kas ownership via KNS. Read-only; powers the search bar + AI callers.
+        // Smart-resolve: classifies a query (KNS.kas / address / txid|covenant / keyword)
+        // and resolves.kas ownership via KNS. Read-only; powers the search bar + AI callers.
         .merge(resolve::resolve_routes().layer(Extension(db.clone())))
-        // Same-origin GET proxy for the public .k directory. Production CSP
+        // Same-origin GET proxy for the public.k directory. Production CSP
         // connect-src does not list api.dotk.name, so the names hall asks here.
         .nest("/dotk", crate::dotk_proxy::dotk_proxy_routes())
         .route("/openapi.json", get(openapi_handler))
@@ -819,7 +815,7 @@ fn app_router(db: db::Db, client: Arc<kaspa_wrpc_client::KaspaRpcClient>) -> Rou
         .merge(parimutuel::market_routes().layer(Extension(db.clone())))
         .merge(chess_table::routes().layer(Extension(db.clone())))
         // ZK Market is parked until vProgs / L1-verified proofs are a product.
-        // .merge(zkmarket::zkmarket_routes().layer(Extension(db.clone())))
+        //.merge(zkmarket::zkmarket_routes().layer(Extension(db.clone())))
         .layer(app)
         // Per-IP token bucket on expensive routes (oracle verifies spawn Node, compile
         // spawns silverc, /broadcast hits wRPC). GETs on list endpoints are cheap
@@ -2053,7 +2049,7 @@ async fn covenants_handler(
     // Optional class filter, same whitelist discipline as sort/state (db::covenant_class_filter):
     // class=interactive -> only covenants whose redeem script is on record AND unspent (so an
     //                      action can genuinely be offered),
-    // class=indexed     -> everything else: observed UTXO locks and already-spent covenants
+    // class=indexed -> everything else: observed UTXO locks and already-spent covenants
     //                      alike (display only). Anything else, including a hostile string, maps
     //                      to no clause and serves today's unfiltered list.
     // NOTE the freshness seam: this filter runs as LIVE SQL while the per-row `interactive` flag
@@ -2323,7 +2319,7 @@ async fn covenant_by_id_handler(
             //   after a deploy or claim - detail says interactive, the list still says indexed;
             //   after a spend           - detail says indexed, the list still says interactive,
             //                             so the list can offer a claim that prepare-spend then
-            //                             refuses with "covenant already spent in tx ...".
+            // refuses with "covenant already spent in tx...".
             // It self-heals within the TTL and neither value is a money gate (every spend path
             // re-reads p2sh_covenants itself and still requires the real redeem script), but a
             // surface that ENABLES A BUTTON off the list's flag must re-check this endpoint
@@ -3186,7 +3182,7 @@ fn paid_status_json(status: &db::PaidTierStatus, now: i64) -> serde_json::Value 
 ///
 ///   prompt_enabled  bool         the customer's setting; ON unless they turned it off
 ///   prompt          "due" | "not_due"
-///   reason          why not due: "turned_off" | "no_paid_tier" | "not_yet"; null when due
+/// reason why not due: "turned_off" | "no_paid_tier" | "not_yet"; null when due
 ///   tier            the tier the question is about, when due
 ///   ends_at         unix seconds the window ends or ended, when due or not yet
 ///   lead_secs       how far ahead of the end the prompt becomes due
@@ -3615,23 +3611,23 @@ async fn save_terminal_config_handler(
     // id that had not indexed yet. There is nothing to bind such a save to, so it is refused.
     //
     // WHO THIS AFFECTS, stated here rather than left to be discovered in support:
-    //   * A covenant that has not been crawled yet: refused UNTIL it is indexed. Temporary,
+    // * A covenant that has not been crawled yet: refused UNTIL it is indexed. Temporary,
     //     and the error says so.
-    //   * A covenant discovered by the live indexer: refused permanently, because that path
+    // * A covenant discovered by the live indexer: refused permanently, because that path
     //     honestly records "creator unknown". It never had a usable creator - it used to store
     //     the covenant's OWN P2SH script address, which can never verify a signature, so the
     //     signer==creator compare could only ever be satisfied by a string that then failed the
     //     signature check. Those rows were already unpublishable by everyone including the real
     //     deployer; this is the same outcome with an honest reason attached, not a new lockout.
-    //   * A covenant deployed through Covex: UNAFFECTED. All three deploy writers record the
+    // * A covenant deployed through Covex: UNAFFECTED. All three deploy writers record the
     //     signing wallet as creator_addr, so the deployer publishes exactly as before.
-    //   * A covenant found by the crawler: it depends on the deploy shape, and the earlier
+    // * A covenant found by the crawler: it depends on the deploy shape, and the earlier
     //     version of this comment said "unaffected, records the real deployer" for all of them,
     //     which was wrong. The crawler reads output[0] and records a wallet only when that
     //     output is a Schnorr P2PK - the legacy self-payment shape. For the P2SH shape this
     //     repository's own builder produces, output[0] IS the covenant, so there is no deployer
     //     to derive and `crawler_creator_addr` records the same honest empty string the indexer
-    //     does: refused, with the message above. It used to record the covenant's own P2SH
+    // does: refused, with the message above. It used to record the covenant's own P2SH
     //     address there, so the real deployer hit the FORBIDDEN branch below instead - the same
     //     refusal wearing a wrong reason.
     //   * A row written BEFORE that fix still holds a script address in creator_addr, and there
@@ -4924,17 +4920,17 @@ const MAX_ADDRESS_BYTES: usize = 128;
 //   1. Only the controller of an address may name it. Proof is a wallet signature over a
 //      server-issued, single-use nonce, checked with the same real-schnorr verifier the
 //      covenant ownership path uses. No key ever reaches this server; a signature does.
-//   2. The signed message carries its OWN prefix, `covex-name:`, distinct from the
-//      `covex-config:` prefix the covenant path signs and the `covex-attest:` prefix the
+// 2. The signed message carries its OWN prefix, `covex-name:`, distinct from the
+// `covex-config:` prefix the covenant path signs and the `covex-attest:` prefix the
 //      attested-name path signs. Without that separation a signature collected for one purpose
 //      would be replayable for the other.
-//   3. The signed message commits to the INTENT: `set:<the exact name>` or `clear`. The first
+// 3. The signed message commits to the INTENT: `set:<the exact name>` or `clear`. The first
 //      landed version signed only the address and nonce, so one signed challenge, obtained by
 //      handing a person an opaque string to sign, authorised any name or a clear. The hostile
 //      critic found that. Now the wallet shows the person the name they are about to set, and a
 //      signature over it authorises that one outcome and nothing else.
 //   4. (phase 4) Names are PUBLIC BY ADDRESS, by owner decision, and four controls came with
-//      that: a name's KEY is held by one address at a time (migration 0013; a collision is
+// that: a name's KEY is held by one address at a time (migration 0013; a collision is
 //      refused below in plain words), names this product keeps for itself are refused as
 //      reserved (display_name.rs), an operator deny list of addresses and of names is read
 //      ONCE at boot from the environment and refuses at the challenge and at the write, and an
@@ -5264,13 +5260,13 @@ async fn set_display_name_handler(
 // properties hold here and each is tested:
 //
 //   1. Only the controller of an address may claim a domain for it, and the signed message
-//      commits to the exact claim (`claim:<domain>`) or to clearing (`clear`), under this
-//      route's own `covex-attest:` prefix. A signature over one change authorises that change
+// commits to the exact claim (`claim:<domain>`) or to clearing (`clear`), under this
+// route's own `covex-attest:` prefix. A signature over one change authorises that change
 //      and nothing else, and a signature collected to set a display name cannot be replayed
 //      here.
 //   2. A claim is accepted only after the resolver confirms, LIVE and ignoring any remembered
 //      answer, that the domain is owned by this address. If the resolver cannot be reached the
-//      claim is REFUSED, not queued: a claim nobody could check is not a claim this platform
+// claim is REFUSED, not queued: a claim nobody could check is not a claim this platform
 //      will store.
 //   3. Reading never trusts the stored claim. It asks the resolver again within the stated
 //      freshness, and every path that is not a fresh matching confirmation renders no name.
@@ -5287,7 +5283,7 @@ fn attest_challenge_message(address: &str, nonce: &str, intent: &str) -> String 
 }
 
 /// Turn a submitted domain into the intent the signature must cover. Blank means clear;
-/// anything else must be a plain .kas domain first.
+/// anything else must be a plain.kas domain first.
 fn attest_intent(submitted: Option<&str>) -> Result<(String, Option<String>), &'static str> {
     let raw = submitted.unwrap_or("");
     if raw.trim().is_empty() {
@@ -5341,7 +5337,7 @@ async fn attest_challenge_handler(
 #[derive(Deserialize)]
 struct AttestedNameInput {
     address: String,
-    /// The .kas domain to claim. Absent, null or blank CLEARS the claim.
+    /// The.kas domain to claim. Absent, null or blank CLEARS the claim.
     #[serde(default)]
     kas_domain: Option<String>,
     signature: String,
@@ -5350,7 +5346,7 @@ struct AttestedNameInput {
 
 /// POST /api/profile/attested-name
 ///
-/// Claims or clears the .kas domain an address represents itself with. Writes nothing until the
+/// Claims or clears the.kas domain an address represents itself with. Writes nothing until the
 /// domain parses, the signature over exactly that change verifies, the nonce is spent, AND the
 /// resolver confirms ownership live.
 async fn set_attested_name_handler(
@@ -6428,7 +6424,7 @@ async fn save_covenant_metadata_inner(
     //       signature here proves only that the caller controls the address they named, NOT that
     //       the covenant is theirs. Still required (it is what stops an anonymous pre-plant), but
     //       NEVER featured. Unlike the terminal-config save, which publishes raw HTML to every
-    //       visitor and therefore refuses this case outright, a (b) write here is inert: it is a
+    // visitor and therefore refuses this case outright, a (b) write here is inert: it is a
     //       stored blob with no visibility, so being authenticated-but-unbound is survivable.
     let signer = input.signer_address.as_deref().unwrap_or("");
     let sig = input.signature.as_deref().unwrap_or("");
@@ -6593,7 +6589,7 @@ async fn save_covenant_metadata_inner(
 ///
 /// These pin the PREDICATE. `tests/boot_refusal.rs` pins the CALL SITE by spawning the real
 /// binary, because a correct predicate that nothing calls is exactly the defect shape this
-/// repository keeps meeting (see AGENTS.md rules 6 and 7).
+// / repository keeps meeting (see the contributor notes rules 6 and 7).
 /// The default network is MAINNET, and it is asserted rather than assumed.
 ///
 /// This constant decides which chain an unconfigured process believes it is on. It was

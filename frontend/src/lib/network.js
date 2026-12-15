@@ -11,7 +11,7 @@
  * (WalletContext/WalletButton/walletSigner) owns its own mainnet gating and is intentionally
  * NOT routed through here.
  *
- * @param {string|null|undefined} net - a network id ('mainnet', 'mainnet-1', 'testnet-10', ...)
+ * @param {string|null|undefined} net - a network id ('mainnet', 'mainnet-1', 'testnet-10',...)
  * @returns {boolean} true for any mainnet-prefixed network
  */
 export const isMainnet = (net) => String(net ?? '').startsWith('mainnet');

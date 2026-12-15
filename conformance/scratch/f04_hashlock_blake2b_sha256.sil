@@ -1,5 +1,0 @@
-pragma silverscript ^0.1.0;
-contract F04(byte[32] h1, byte[32] h2) {
-    entry open(byte[] pre) { require(blake2b(pre) == h1); }
-    entry openSha(byte[] pre) { require(sha256(pre) == h2); }
-}

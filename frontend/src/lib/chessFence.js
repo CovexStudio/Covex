@@ -1,9 +1,9 @@
-// Fence for the unsafe chess scripts (owner t15u to t18u, 2026-11-23).
+// Fence for the unsafe chess scripts.
 //
 // The ply machine in lib/chessMachine.js checks the mover's signature, the amount and the
 // state length, but never what the new state says, so a modified page can rewrite the seat
-// keys, the clocks or the deposit field. covenant/chess/ChessMatch.sil checks output values
-// only, never where they go. The chess event script (zk_chess_event) has no live winner path.
+// keys, the clocks, or the deposit field. A chess script that checks output values
+// only, and never where they go, is in the same class. The chess event script has no live winner path.
 // None of them may take KAS. Coins that already exist keep their exits (moves, flags,
 // payouts, refunds); only new deposits are refused here.
 //

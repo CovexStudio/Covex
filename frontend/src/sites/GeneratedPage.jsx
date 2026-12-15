@@ -1,4 +1,4 @@
-// GeneratedPage.jsx (creator platform, D5 merge, owner t220u: tools only). When a project has no
+// GeneratedPage.jsx (creator platform, D5 merge, tools only). When a project has no
 // live site, Covex shows this page generated from the creator's own code: a card per coin with
 // readouts from its state and each entry as an action. Calls are built from the compiled code by
 // the generic call builder, signed in Covex Wallet, checked by the engine, then sent.

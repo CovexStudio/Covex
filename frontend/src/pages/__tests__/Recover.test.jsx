@@ -8,8 +8,8 @@ import { MemoryRouter } from 'react-router-dom';
 // project's component-test pattern) and assert the load-bearing safety behaviors:
 //   1. The page states the key-no-leak guarantee ("never transmits a private key", signs in-browser).
 //   2. ClaimFlow for an OFFLINE-claimable kind (singlesig) enables Sign-and-broadcast / export.
-//   3. ClaimFlow for an ORACLE kind (oracle_escrow, offlineClaimable:false) DISABLES the spend
-//      actions: the winning payout needs the resolver co-signature, so a holder cannot be misled
+// 3. ClaimFlow for an ORACLE kind (oracle_escrow, offlineClaimable:false) DISABLES the spend
+// actions: the winning payout needs the resolver co-signature, so a holder cannot be misled
 //      into a non-custodial claim that cannot complete. This is the fail-closed routing.
 //   4. The paste-key path on mainnet shows the real-risk warning; the key is used locally only.
 //   5. No private key hex is ever rendered into the markup.

@@ -5,7 +5,7 @@ import { MARKET_FEE_KAS, listJobs, createJob } from '../lib/zkmarket/jobsApi';
 // ZkMarketHandoff - the two paths a player chooses between the moment a
 // covenant's proof comes due (docs/ZK-MARKET.md):
 //
-//   1. "Prove Myself (Free)" - the client-side proving flow. HONESTY: the
+// 1. "Prove Myself (Free)" - the client-side proving flow. HONESTY: the
 //      in-browser prover was removed 2026-08-12 (the circuit registry was
 //      deleted), so until the registry is restored this button opens a plain
 //      inline note saying proofs are generated outside the browser and pasted

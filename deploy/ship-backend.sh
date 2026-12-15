@@ -27,7 +27,7 @@
 #      (the artifact only exists if fmt + build + test + clippy were green for that sha)
 #   2. verifies the downloaded bytes against the sha256 CI published beside them
 #   3. copies the binary AND deploy/install-binary.sh from THIS checkout to the box
-#   4. runs install-binary.sh there as root: it re-verifies the sha256, checks the ELF and the
+# 4. runs install-binary.sh there as root: it re-verifies the sha256, checks the ELF and the
 #      shared libraries, installs atomically, restarts, waits for /status to report the expected
 #      commit, and rolls back to the previous binary if it does not
 #   5. re-checks from OUTSIDE, over the public API, that the commit now serving is the one shipped
@@ -36,7 +36,7 @@
 #   COVEX_GITHUB     a GitHub token that can read this repo's Actions artifacts
 #   COVEX_HOST       the ssh destination, already including the user (user@host)
 #   COVEX_SSH_KEY    path to the private key for that destination
-#   COVEX_API        public API base for the final external check (default https://api.covex.studio)
+# COVEX_API public API base for the final external check (default https://api.covex.studio)
 #   COVEX_REPO_SLUG  owner/repo to pull artifacts from (default CovexStudio/covex)
 set -uo pipefail
 
@@ -177,7 +177,7 @@ $SCP "$REPO_ROOT/deploy/install-binary.sh" "$HOST:/tmp/covex-install-binary.sh" 
 # ---- 4. Install on the box (or just prove it would install) -------------------------------------
 if [ "$CHECK_ONLY" = "1" ]; then
   say "CHECK-ONLY: verifying the binary is installable on the box, restarting nothing"
-  # `sudo env VAR=1 ...` rather than `sudo VAR=1 ...`: sudo refuses the second form outright unless
+  # `sudo env VAR=1...` rather than `sudo VAR=1...`: sudo refuses the second form outright unless
   # sudoers grants SETENV, and the dry run must not fail for a reason that has nothing to do with
   # the binary.
   $SSH "$HOST" "sudo env COVEX_DEPLOY_CHECK_ONLY=1 bash /tmp/covex-install-binary.sh /tmp/covex-backend.incoming $EXPECTED_SHA $FULL"

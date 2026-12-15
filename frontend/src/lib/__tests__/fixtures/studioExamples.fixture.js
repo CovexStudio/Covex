@@ -1,4 +1,4 @@
-// Test fixture only (grokbot3 CC-55, owner t220u). Build ships no starter code;
+// Test fixture only. Build ships no starter code;
 // these sources stay here so the helper tests keep real inputs.
 export const WALLET_VALUE = '@wallet';
 

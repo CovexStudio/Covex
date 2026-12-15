@@ -694,28 +694,28 @@ mod tests {
     // use wasm_bindgen_test::wasm_bindgen_test;
     // #[wasm_bindgen_test]
     // pub fn test_wasm_serde_spk_constructor() {
-    //     let str = "kaspa:qpauqsvk7yf9unexwmxsnmg547mhyga37csh0kj53q6xxgl24ydxjsgzthw5j";
-    //     let a = Address::constructor(str);
+    // let str = "kaspa:qpauqsvk7yf9unexwmxsnmg547mhyga37csh0kj53q6xxgl24ydxjsgzthw5j";
+    // let a = Address::constructor(str);
     //     let value = to_value(&a).unwrap();
     //
-    //     assert_eq!(JsValue::from_str("string"), value.js_typeof());
-    //     assert_eq!(value, JsValue::from_str(str));
+    // assert_eq!(JsValue::from_str("string"), value.js_typeof());
+    // assert_eq!(value, JsValue::from_str(str));
     //     assert_eq!(a, from_value(value).unwrap());
     // }
     //
     // #[wasm_bindgen_test]
     // pub fn test_wasm_js_serde_spk_object() {
-    //     let expected = Address::constructor("kaspa:qpauqsvk7yf9unexwmxsnmg547mhyga37csh0kj53q6xxgl24ydxjsgzthw5j");
+    // let expected = Address::constructor("kaspa:qpauqsvk7yf9unexwmxsnmg547mhyga37csh0kj53q6xxgl24ydxjsgzthw5j");
     //
-    //     use web_sys::console;
-    //     console::log_4(&"address: ".into(), &expected.version().into(), &expected.prefix().into(), &expected.payload().into());
+    // use web_sys::console;
+    // console::log_4(&"address: ".into(), &expected.version().into(), &expected.prefix().into(), &expected.payload().into());
     //
-    //     let obj = Object::new();
-    //     obj.set("version", &JsValue::from_str("PubKey")).unwrap();
-    //     obj.set("prefix", &JsValue::from_str("kaspa")).unwrap();
-    //     obj.set("payload", &JsValue::from_str("qpauqsvk7yf9unexwmxsnmg547mhyga37csh0kj53q6xxgl24ydxjsgzthw5j")).unwrap();
+    // let obj = Object::new();
+    // obj.set("version", &JsValue::from_str("PubKey")).unwrap();
+    // obj.set("prefix", &JsValue::from_str("kaspa")).unwrap();
+    // obj.set("payload", &JsValue::from_str("qpauqsvk7yf9unexwmxsnmg547mhyga37csh0kj53q6xxgl24ydxjsgzthw5j")).unwrap();
     //
-    //     assert_eq!(JsValue::from_str("object"), obj.js_typeof());
+    // assert_eq!(JsValue::from_str("object"), obj.js_typeof());
     //
     //     let obj_js = obj.into_js_result().unwrap();
     //     let actual = from_value(obj_js).unwrap();
@@ -724,13 +724,13 @@ mod tests {
     //
     // #[wasm_bindgen_test]
     // pub fn test_wasm_serde_spk_object() {
-    //     use wasm_bindgen::convert::IntoWasmAbi;
+    // use wasm_bindgen::convert::IntoWasmAbi;
     //
-    //     let expected = Address::constructor("kaspa:qpauqsvk7yf9unexwmxsnmg547mhyga37csh0kj53q6xxgl24ydxjsgzthw5j");
-    //     let wasm_js_value: JsValue = expected.clone().into_abi().into();
+    // let expected = Address::constructor("kaspa:qpauqsvk7yf9unexwmxsnmg547mhyga37csh0kj53q6xxgl24ydxjsgzthw5j");
+    // let wasm_js_value: JsValue = expected.clone().into_abi().into();
     //
-    //     // use web_sys::console;
-    //     // console::log_4(&"address: ".into(), &expected.version().into(), &expected.prefix().into(), &expected.payload().into());
+    // // use web_sys::console;
+    // // console::log_4(&"address: ".into(), &expected.version().into(), &expected.prefix().into(), &expected.payload().into());
     //
     //     let actual = from_value(wasm_js_value).unwrap();
     //     assert_eq!(expected, actual);

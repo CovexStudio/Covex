@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Selftest for check-security-headers-parity.sh: watch every refusal path go red before trusting
-# a green run (AGENTS.md rule 6 - a gate never seen red proves nothing).
+# a green run (the check rule - a gate never seen red proves nothing).
 #
-#   red 1 (exit 1): a generated header line is edited in a copy of the site config
-#   red 2 (exit 1): the header source is edited (Referrer-Policy) without re-rendering
-#   red 3 (exit 2): the site config is missing
-#   red 4 (exit 1): a managed block is stripped of its managed headers (nginx footgun 1: a
+# red 1 (exit 1): a generated header line is edited in a copy of the site config
+# red 2 (exit 1): the header source is edited (Referrer-Policy) without re-rendering
+# red 3 (exit 2): the site config is missing
+# red 4 (exit 1): a managed block is stripped of its managed headers (nginx footgun 1: a
 #                   location that sets any header inherits none, so a bare block serves none)
-#   red 5 (exit 2): a config with no managed block at all (the renderer graded nothing)
-#   green:          the real tree
+# red 5 (exit 2): a config with no managed block at all (the renderer graded nothing)
+# green: the real tree
 set -u
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 GATE="$HERE/scripts/check-security-headers-parity.sh"

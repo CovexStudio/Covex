@@ -1,4 +1,4 @@
-// CC-POLISH-CHESS (grokbot2): smallest deposit from KIP-9 storage mass (0.7 KAS; 0.1 was refused
+// smallest deposit from KIP-9 storage mass (0.7 KAS; 0.1 was refused
 // in wallet run 02), readable open game buttons, plain rule wording.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';

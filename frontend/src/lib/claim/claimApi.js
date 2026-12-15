@@ -1,4 +1,4 @@
-// claimApi.js (grokbot3 CC-14, owner t99u). Network calls for the Claim page and claimed sites.
+// claimApi.js. Network calls for the Claim page and claimed sites.
 // Every read names where it came from. Writes are signed by the wallet; this file never holds a key.
 import { apiUrl } from '../apiBase';
 import { isNodeBusy, NODE_CATCHING_UP, pacedFetch } from '../edgeReadPace.js';

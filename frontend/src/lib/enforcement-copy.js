@@ -73,7 +73,7 @@ export const KNOWN_REALITIES = new Set(['on-chain', 'hybrid', 'oracle-attested']
 // agreement, so the three sources cannot drift apart on what these tiers honestly are: an
 // an off-chain dependency, an instruction to inspect the exact artifact, and the
 // fact that the result is not trustless. One pin carries a backend fact:
-//   - oracle-attested pins 'not script-gated': the backend applies this label from script
+// - oracle-attested pins 'not script-gated': the backend applies this label from script
 //     shape (covenant_catalog.rs reality_for_script), never from a proven resolver-key
 //     commitment; the kinds whose redeem script DOES commit the resolver key
 //     (oracle_enforced / oracle_escrow / binary_oracle_select) are labelled hybrid by

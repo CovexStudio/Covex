@@ -1,4 +1,4 @@
-// CS-17: opcode grouping is indexed once. It used to rebuild the whole button list for every
+// opcode grouping is indexed once. It used to rebuild the whole button list for every
 // opcode of a compiled script, on every render, and froze Build for tens of seconds.
 import { describe, it, expect } from 'vitest';
 import { compilingOpcodeButtons, opcodeGroupId, opcodeGroupLabel, opcodeIsEngineExecutable } from '../buildOpcodeButtons.js';

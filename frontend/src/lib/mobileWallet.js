@@ -5,15 +5,15 @@
 //
 // Amount unit VERIFIED against Kaspium's own deep-link parser (github.com/azbuky/kaspium_wallet,
 // checked 2026-07-06):
-//   - lib/kaspa/types/kaspa_uri.dart: the 'amount' query param is parsed with
+// - lib/kaspa/types/kaspa_uri.dart: the 'amount' query param is parsed with
 //     Decimal.tryParse(value) then wrapped as Amount.value(amountValue); 'label' and 'message'
-//     params are read verbatim; the address (including its 'kaspa:' prefix) is the URI head,
-//     parsed via Address.tryParse(uriParts.first, expectedPrefix: prefix).
-//   - lib/kaspa/types/amount.dart: Amount.value(Decimal) => raw = value.shift(tokenInfo.decimals)
+// params are read verbatim; the address (including its 'kaspa:' prefix) is the URI head,
+// parsed via Address.tryParse(uriParts.first, expectedPrefix: prefix).
+// - lib/kaspa/types/amount.dart: Amount.value(Decimal) => raw = value.shift(tokenInfo.decimals)
 //     with Kaspa decimals = 8. So the URI amount is a WHOLE-KAS decimal ('1.5' = 1.5 KAS =
 //     150,000,000 sompi), NOT sompi.
 //   - android/app/src/main/AndroidManifest.xml (intent-filter) and ios/Runner/Info.plist
-//     (CFBundleURLSchemes) register the kaspa: scheme, so kaspa: links open Kaspium natively
+// (CFBundleURLSchemes) register the kaspa: scheme, so kaspa: links open Kaspium natively
 //     on both Android and iOS.
 
 import { isMobile, detectWallet, walletPrimaryAction } from './walletProviderCore.js';
@@ -77,13 +77,13 @@ function normalizeKasAmount(amountKas) {
 
 // Build a validated 'kaspa:<address>?amount=<KAS decimal>' payment URI (the exact dialect
 // Kaspium parses, see the verification block at the top of this file).
-//   - address: mainnet kaspa: address, with or without the 'kaspa:' prefix. A duplicated
-//     prefix ('kaspa:kaspa:...', e.g. from naive concatenation) is cleaned then rebuilt, the
+// - address: mainnet kaspa: address, with or without the 'kaspa:' prefix. A duplicated
+// prefix ('kaspa:kaspa:...', e.g. from naive concatenation) is cleaned then rebuilt, the
 //     same clean-then-rebuild pattern startPaymentForTier uses in CovexTerminal.jsx. Any
-//     non-mainnet prefix throws: payment URIs are mainnet only.
-//   - amountKas: optional positive KAS decimal (string or number), max 8 fraction digits,
+// non-mainnet prefix throws: payment URIs are mainnet only.
+// - amountKas: optional positive KAS decimal (string or number), max 8 fraction digits,
 //     validated BigInt-safe. Omit it for an address-only URI (wallet asks for the amount).
-//   - label / message: optional strings, URL-encoded into the matching query params
+// - label / message: optional strings, URL-encoded into the matching query params
 //     (Kaspium reads both).
 export function buildKaspaUri({ address, amountKas, label, message } = {}) {
   if (typeof address !== 'string' || !address.trim()) {
@@ -173,7 +173,7 @@ export function kaspaUriQrProps(uri, { size = 180, ariaLabel } = {}) {
 //   mobileApp           an official mobile app exists
 //   mobileDapp          that app has a WORKING in-app dApp browser that connects to Covex
 //                       today (false until verified working, never "probably")
-//   kaspaUriHandler     the app registers the kaspa: URI scheme (payment links open it)
+// kaspaUriHandler the app registers the kaspa: URI scheme (payment links open it)
 //   paymentsOnly        can fund/pay an address but can never sign covenants
 //   rosterTier          'primary' | 'secondary' (runtime-detect only) | 'payments'
 //   installUrl          real install/store page (only shown where it is not a dead end)
@@ -383,20 +383,20 @@ export const WALLET_FACTS = deepFreeze({
 
 // ── Connect action resolver ──
 // Decide the HONEST action for a wallet on the CURRENT device, for the connect UI to render.
-// Accepts a wallet id string or an object with an .id (e.g. an ALL_WALLETS entry). Returns
+// Accepts a wallet id string or an object with an.id (e.g. an ALL_WALLETS entry). Returns
 // exactly one of:
-//   { kind: 'provider', walletId, label, canSignCovenants, signMethod }
+// { kind: 'provider', walletId, label, canSignCovenants, signMethod }
 //       the wallet's own injected provider is detected RIGHT NOW (desktop extension, or a
 //       mobile in-app browser that injected it); one-tap connect. For OKX the label is the
 //       honest "detected in your browser" phrasing, never "documented"/"full support".
-//   { kind: 'kaspaUri', walletId, label, canSignCovenants: false, note }
-//       the app registers the kaspa: scheme (Kaspium): render a buildKaspaUri() link + local
+// { kind: 'kaspaUri', walletId, label, canSignCovenants: false, note }
+// the app registers the kaspa: scheme (Kaspium): render a buildKaspaUri() link + local
 //       QR (kaspaUriQrProps) + copy-address fallback. Payments only; it cannot sign covenants
 //       and the note says so plainly.
-//   { kind: 'hint', walletId, message }
+// { kind: 'hint', walletId, message }
 //       no working connect path on this device; show the honest hint, never a fake link.
-//   { kind: 'install', walletId, url, label }
-//       desktop, extension not installed: a real install page that is not a dead end.
+// { kind: 'install', walletId, url, label }
+// desktop, extension not installed: a real install page that is not a dead end.
 export function mobileConnectAction(wallet) {
   const id = typeof wallet === 'string' ? wallet : (wallet && wallet.id) || null;
   const facts = id ? WALLET_FACTS[id] : null;

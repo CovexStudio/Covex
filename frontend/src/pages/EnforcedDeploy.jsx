@@ -12,7 +12,7 @@ import MultisigCosignPanel from '../components/MultisigCosignPanel';
 import { ShieldCheck, Lock, KeyRound, Clock, Users, Loader2, ExternalLink, Copy, Check, Download, ArrowLeftRight, Network, HeartPulse, Timer, Hourglass, Scale, Gavel, Palette, Share2, AlertTriangle, Plus, X } from '../lib/routeIcons.js';
 import { useWallet, getCurrentNetwork } from '../components/WalletContext';
 import { buildDeploySignatures } from '../lib/deploySignatures';
-// covexbot 2026-11-23: the signer loads on demand (like WalletContext), so the entry never
+// 2026-11-23: the signer loads on demand (like WalletContext), so the entry never
 // modulepreloads walletSigner (overlay gate: 'walletSigner' must not be in index.html).
 import { intendedDeployRedeemHex, fundingKeyXonly } from '../lib/redeemer/intendedDeployRedeem';
 // Re-exported for the never-leaks-the-key pin test (EnforcedDeploy.test.jsx imports it

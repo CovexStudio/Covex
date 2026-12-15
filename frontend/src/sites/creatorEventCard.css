@@ -1,21 +1,21 @@
 .cs-xcard-cover .cx-ev-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
-/* gb3covers (owner t255u): a card image of another shape shows whole, over a soft fill of itself,
+/* a card image of another shape shows whole, over a soft fill of itself,
    so nothing is ever cut. A cover video plays over the image only while the card is on screen. */
 .cs-xcard-cover .cx-ev-fill { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; filter: blur(24px) saturate(1.1) brightness(0.55); clip-path: inset(0); pointer-events: none; }
 /* The cover box may let text spill (textVisible.css); its pictures never leave it. */
 .cs-xcard-cover > .cx-ev-fill, .cs-xcard-cover > .cx-ev-cover, .cs-xcard-cover > .cx-ev-video { clip-path: inset(0); }
-/* gb3covers (owner t263u): a vector cover fills the cover box; its soft fill is a still, blurred copy. */
+/* a vector cover fills the cover box; its soft fill is a still, blurred copy. */
 .cs-xcard-cover > .cx-vector { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
 .cs-xcard-cover > .cx-ev-fill-vec { filter: blur(24px) saturate(1.1) brightness(0.55); }
 .cs-xcard-cover .cx-ev-video { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: contain; background: transparent; pointer-events: none; }
 .cs-xcard-cover .cx-ev-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
-/* Owner t36u: the Covex art moves too. Each tile breathes in a wave across the field. */
+/* the Covex art moves too. Each tile breathes in a wave across the field. */
 .cs-xcard-cover .cx-ev-art rect { transform-box: fill-box; transform-origin: center; animation: cx-ev-wave 5.6s ease-in-out infinite; animation-delay: calc((var(--i, 0) + var(--j, 0)) * -0.35s); }
 @keyframes cx-ev-wave { 0%, 100% { transform: scale(0.82); filter: brightness(0.85); } 50% { transform: scale(1); filter: brightness(1.35); } }
 @media (prefers-reduced-motion: reduce) { .cs-xcard-cover .cx-ev-art rect { animation: none; transform: none; } }
 
-/* Owner t60u, t61u, t63u: creator designed cards. The selectors repeat .cs-site so they win over
+/* creator designed cards. The selectors repeat.cs-site so they win over
    the uniform card rules; values come from the creator's stored card (cardVars). Covex keeps the
    card size, the font and the one action button. */
 .cs-site.cs-site.cs-site.cs-site.cs-site.cxc-card { background: var(--cxc-bg, #0A0D11) !important; }
@@ -87,7 +87,7 @@
 .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta-tier[data-event-tier='SLOT'] { background: #0d1117; }
 .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta-tvl { display: inline-flex; align-items: center; flex: 0 1 auto; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 13px; line-height: 1; background: #0a0d11; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24); }
 
-/* Covex's own line on an older or finished event card (owner t270u, t273u): plain text, no dots,
+/* Covex's own line on an older or finished event card: plain text, no dots,
    on a solid dark chip so it reads on any card colour. */
 .cs-site.cs-site .cx-ev-listnote,
 .cx-ev-listnote {

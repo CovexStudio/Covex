@@ -472,7 +472,7 @@ export function formatLocalClock(when, { locale, timeZone } = {}) {
  * endpoint on the day of the change:
  *
  *   require(tx.daa >= 487234567);      compiles, 29 bytes
- *   require(tx.locktime >= 487234567); "unsupported feature: field access on
+ * require(tx.locktime >= 487234567); "unsupported feature: field access on
  *                                       transaction introspection"
  *
  * There is no spelling both compilers accept, so this line and the binary are

@@ -1,4 +1,4 @@
-// grokbot3 CS-30: the Build test bench logic with a recorded engine.
+// the Build test bench logic with a recorded engine.
 import { describe, it, expect, vi } from 'vitest';
 import FX from './covenantKit.fixtures.json';
 import { schnorr } from '@noble/curves/secp256k1';

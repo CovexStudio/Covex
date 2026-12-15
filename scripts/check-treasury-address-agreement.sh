@@ -14,7 +14,7 @@
 # There is no address literal in either codebase any more. Two committed one-line text files hold
 # the address, and each side EMBEDS its file at build time:
 #   frontend/src/config/mainnet-treasury.address  -> frontend/src/config/treasury.js (Vite ?raw)
-#   backend/src/mainnet_treasury.address          -> dev_wallets::TREASURY_ADDRESS_MAINNET
+# backend/src/mainnet_treasury.address -> dev_wallets::TREASURY_ADDRESS_MAINNET
 #                                                    (include_str!, compile time)
 # Two files rather than one because the two build contexts are physically disjoint: the frontend is
 # deployed by uploading frontend/ alone, and the backend image copies backend/ alone, so a single

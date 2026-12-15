@@ -128,7 +128,7 @@ ACTUAL_SHA=$(sha256sum "$BUNDLE" | cut -d' ' -f1)
 say "sha256 verified: $ACTUAL_SHA"
 
 # ---- 2. Refuse a tarball that would write outside the release directory -------------------------
-# A bundle is an archive from elsewhere, and tar will happily follow an absolute path or a ..
+# A bundle is an archive from elsewhere, and tar will happily follow an absolute path or a..
 # segment out of the directory it was pointed at. This is checked BEFORE anything is written,
 # because "extract and then look" is not a check.
 # Every grep below reads a here-string rather than a pipe. `grep -q` closes the pipe the moment it

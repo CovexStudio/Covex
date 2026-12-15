@@ -184,7 +184,7 @@ export function createEdgeReadPacer({
   }
 
   async function rawPacedFetch(url, rawInit = {}, { priority = 1, timeoutMs = 0 } = {}) {
-    // covexbot 2026-11-23 v4 (owner t23u): API reads are never answered from the
+    // 2026-11-23 v4: API reads are never answered from the
     // browser cache. A caller can still ask for another mode explicitly.
     // covexx: GET/HEAD also retry 502/504 (node stall) and a client timeout, so
     // a 60s gateway wait is not the only answer. Writes are not retried here.

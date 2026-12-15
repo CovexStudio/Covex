@@ -1,8 +1,0 @@
-pragma silverscript ^0.1.0;
-contract F22(int marker) {
-    int tag = marker;
-    entry keep() {
-        byte[32] covid = OpInputCovenantId(this.activeInputIndex);
-        require(OpOutputCovenantId(0) == covid);
-    }
-}

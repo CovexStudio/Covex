@@ -1,4 +1,4 @@
-// CC-54 (owner t253u): built-in kinds open nothing new. Their pages stay only so coins opened
+// built-in kinds open nothing new. Their pages stay only so coins opened
 // before can finish, refund and claim; every new event is creator code made in Studio.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';

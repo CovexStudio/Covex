@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Selftest for check-covenant-packs.mjs: the five planted violations the phase oracle
-# demands, each seen red before the gate's green is trusted (AGENTS.md rule 6).
+# demands, each seen red before the gate's green is trusted (the check rule).
 #
-#   red 1 (exit 1): bad schema (version outside the contract).
-#   red 2 (exit 1): commitment mismatch (one redeem byte flipped; the recomputed
+# red 1 (exit 1): bad schema (version outside the contract).
+# red 2 (exit 1): commitment mismatch (one redeem byte flipped; the recomputed
 #                   blake2b-256 no longer matches the committed commitment).
-#   red 3 (exit 1): an XSS string (markup in a display label).
-#   red 4 (exit 1): a banner-override attempt (a reality-labeled key).
-#   red 5 (exit 1): an oversize pack (over the 65536-byte cap).
-#   green:          the real tree (the neutral fixture, Rust-graded on every CI run).
+# red 3 (exit 1): an XSS string (markup in a display label).
+# red 4 (exit 1): a banner-override attempt (a reality-labeled key).
+# red 5 (exit 1): an oversize pack (over the 65536-byte cap).
+# green: the real tree (the neutral fixture, Rust-graded on every CI run).
 set -u
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 GATE="$HERE/scripts/check-covenant-packs.mjs"

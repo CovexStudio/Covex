@@ -30,7 +30,7 @@ function walk(dir) {
   return out;
 }
 
-// Extract whole <iframe ...> tags, quote and brace aware.
+// Extract whole <iframe...> tags, quote and brace aware.
 //
 // The previous matcher was /<iframe\b[\s\S]*?\/?>/g, which stops at the FIRST '>' in the source.
 // Any '>' inside an attribute value truncates the captured tag and hides every attribute after it
@@ -121,7 +121,7 @@ for (const file of files) {
   }
 
   // ── Check 4: a file that injects creator HTML into an iframe via a Blob/object URL
-  // (iframeRef.current.src = URL.createObjectURL(... custom_ui_html ...)) MUST also
+  // (iframeRef.current.src = URL.createObjectURL(... custom_ui_html...)) MUST also
   // declare a sandbox= on an <iframe> somewhere in the same file. ──
   const blobsCreator = /URL\.createObjectURL/.test(src) && /custom_ui_html|custom_ui_code/.test(src) && /\.src\s*=/.test(src);
   if (blobsCreator && !/\bsandbox\s*=/.test(src)) {

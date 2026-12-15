@@ -1,4 +1,4 @@
-// grokbot3 CC-14 claim (owner t99u): the pure parts of the Claim page and claimed sites.
+// claim: the pure parts of the Claim page and claimed sites.
 import { describe, expect, it } from 'vitest';
 import { addressOfXonly, ctorArgsFrom, ctorValuesFromRecord, decodeState, namedKeys, p2shAddressOf, parseClaimInput, scriptHashOf, siteModel, xonlyOfAddress } from '../claimModel.js';
 

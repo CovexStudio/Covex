@@ -1,4 +1,4 @@
-/* grokbot3 CS-30 R2: which account signs, one quiet row. */
+/* which account signs, one quiet row. */
 .cx-account { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
 .cx-account-line { margin: 0; font-size: 13px; color: #cfdcd8; }
 .cx-account-line b { color: #fff; font-weight: 600; }

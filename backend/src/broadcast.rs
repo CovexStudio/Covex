@@ -15,24 +15,24 @@
 //! The JSON these routes answer with MIRRORS the public indexer's, field for field, so the one
 //! parser in the frontend reads both sources and neither can drift from the other unnoticed:
 //!
-//! * `GET /address/{addr}/balance`   -> `{ "address": "kaspa:...", "balance": <sompi>, "network": "mainnet" }`
-//! * `GET /address/{addr}/utxos`     -> `[ { "address", "outpoint": { "transactionId", "index" },
-//!   "utxoEntry": { "amount": "<sompi as a decimal string>", "scriptPublicKey": { "scriptPublicKey": "<hex>" },
-//!   "blockDaaScore": "<string>", "isCoinbase": bool, "covenantId"?: "<64 hex>" } }, ... ]`
+//! * `GET /address/{addr}/balance` -> `{ "address": "kaspa:...", "balance": <sompi>, "network": "mainnet" }`
+//! * `GET /address/{addr}/utxos` -> `[ { "address", "outpoint": { "transactionId", "index" },
+//! "utxoEntry": { "amount": "<sompi as a decimal string>", "scriptPublicKey": { "scriptPublicKey": "<hex>" },
+//! "blockDaaScore": "<string>", "isCoinbase": bool, "covenantId"?: "<64 hex>" } },... ]`
 //!   `covenantId` is present only when the node entry has a 32-byte covenant id.
 //! * `GET /address/balances?addresses=a,b,c` -> `{ "network": "mainnet", "balances": [ { "address", "balance" } ] }`
 //!   (at most 50 addresses; an address the node gave no answer for is simply absent, never 0)
-//! * `POST /broadcast` `{ "transaction": { ...the public REST transaction shape... } }` -> `{ "transactionId": "<hex>" }`
-//!   (the legacy `{ "tx_hex": "<borsh hex>" }` body is still accepted)
+//! * `POST /broadcast` `{ "transaction": {...the public REST transaction shape... } }` -> `{ "transactionId": "<hex>" }`
+//! (the legacy `{ "tx_hex": "<borsh hex>" }` body is still accepted)
 //!
 //! # The rules every handler keeps
 //!
 //! * **No answer is not an answer.** A refused request is HTTP 400 with an `error`; a node that
-//!   is down, slow or erroring is HTTP 503 with an `error`. One exception carries its own code:
+//! is down, slow or erroring is HTTP 503 with an `error`. One exception carries its own code:
 //!   a broadcast the node accepted for submission but never answered inside the bound is HTTP
 //!   504, because the transaction MAY be in the mempool by then, and the caller must treat that
 //!   as "outcome unknown, look at an explorer" rather than as an invitation to submit it
-//!   somewhere else. A balance of 0 is only ever sent when the node said 0. The previous handlers answered `{ "balance": 0, "error": ... }` at 200 on
+//! somewhere else. A balance of 0 is only ever sent when the node said 0. The previous handlers answered `{ "balance": 0, "error":... }` at 200 on
 //!   every failure, and 0 is a POSITIVE "this address is empty" finding downstream (it moves a
 //!   covenant into the spent bucket), so that shape was a lie waiting to be believed.
 //! * **Mainnet only.** Any other `network` label, and any address whose prefix is not mainnet,
@@ -46,7 +46,7 @@
 //! * **The relay MOVES NOTHING by itself.** `POST /broadcast` accepts a transaction the CLIENT
 //!   already signed and hands it to the node exactly as the public indexer's submit endpoint
 //!   would. No key, no signing, no database write, no crediting; a transaction this server
-//!   could not have produced is the only kind it will forward. AGENTS.md (the money gate) says
+// ! could not have produced is the only kind it will forward. the contributor notes (the money gate) says
 //!   the same in the terms that gate uses.
 //!
 //! # How it is tested

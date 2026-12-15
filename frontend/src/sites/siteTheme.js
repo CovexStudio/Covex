@@ -1,4 +1,4 @@
-// Which colours an event site wears (CC-POLISH, grokbot2). The owner is choosing between each event
+// Which colours an event site wears. The owner is choosing between each event
 // keeping its own theme (siteThemes.css, keyed on data-theme=<kind>) and one dark green Covex theme
 // for every event. Switching is this one line: 'kind' or 'covex'. Layout does not depend on it:
 // eventLayout.css keys on data-site-kind, which always names the kind.

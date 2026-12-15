@@ -71,7 +71,7 @@ export const DEPLOY_COPY = {
 
 /** The honest reach of a covenant KIND, as the full rendered shape, so no surface re-derives
  *  the wording. `canDeploy` is the one boolean a UI needs to decide whether a deploy
- *  affordance is honest to show at all. Fail-closed: a kind the gating data does not
+ * affordance is honest to show at all. Fail-closed: a kind the gating data does not
  *  recognise is DEPLOY_SANDBOX, never a deploy claim. */
 export function kindDeployment(kind) {
   const declared = deployReachFor(kind);

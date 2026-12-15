@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Selftest for check-covenant-atlas-drift.sh: watch every refusal path go red before trusting
-# a green run (AGENTS.md rule 6 - a gate never seen red proves nothing).
+# a green run (the check rule - a gate never seen red proves nothing).
 #
-#   red 1 (exit 1): one committed row is edited          -> DRIFT, named as drift.
-#   red 2 (exit 1): a fake kind is added to a scratch copy -> DRIFT.
-#   red 3 (exit 1): a literal row table is planted in the generator -> hand-written row scan.
-#   red 4 (exit 2): the committed Atlas is missing       -> CANNOT VERIFY, never a pass.
-#   red 5 (exit 2): the generator cannot see its sources -> CANNOT VERIFY, nothing emitted.
-#   green:          the real tree passes.
+# red 1 (exit 1): one committed row is edited -> DRIFT, named as drift.
+# red 2 (exit 1): a fake kind is added to a scratch copy -> DRIFT.
+# red 3 (exit 1): a literal row table is planted in the generator -> hand-written row scan.
+# red 4 (exit 2): the committed Atlas is missing -> CANNOT VERIFY, never a pass.
+# red 5 (exit 2): the generator cannot see its sources -> CANNOT VERIFY, nothing emitted.
+# green: the real tree passes.
 set -u
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 GATE="$HERE/scripts/check-covenant-atlas-drift.sh"

@@ -3,15 +3,15 @@
 //
 // The panel is where a REMOTE co-signer lands with a portable signing-request
 // container. The honesty contract this file pins:
-//   - verify-then-sign framing: the panel says plainly that it refuses to render
+// - verify-then-sign framing: the panel says plainly that it refuses to render
 //     or sign a request that fails its integrity/sighash checks (no blind signing);
-//   - a VERIFIED container renders who-pays-what-where in plain language: the KAS
+// - a VERIFIED container renders who-pays-what-where in plain language: the KAS
 //     amount leaving the covenant, the exact destination, the fee, the quorum,
 //     the network, and the locally recomputed sighash;
 //   - a TAMPERED container renders the refusal and NONE of the container's values
-//     (fail-closed: a lying destination must never reach the co-signer's eyes as
+// (fail-closed: a lying destination must never reach the co-signer's eyes as
 //     if it were verified);
-//   - key handling truths: the raw key is used only to sign locally, never
+// - key handling truths: the raw key is used only to sign locally, never
 //     transmitted, never persisted, cleared after signing; no browser extension
 //     can sign a covenant spend today;
 //   - a mainnet request carries a real-value warning.

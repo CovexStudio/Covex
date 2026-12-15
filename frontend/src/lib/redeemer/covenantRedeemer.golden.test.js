@@ -45,9 +45,9 @@ const PRE = hexToBytes(fi.preimage);
 
 // Map (kind, branch) -> the buildSatisfier args that route the FIXED placeholders into the
 // slots the branch consumes. Mirrors the backend test's slot mapping exactly:
-//   channel close: p1=sig_a, p2=sig_b (the satisfier pushes sig_p2 then sig_p1)
-//   multisig 2-of-2: member-order sigs [sig_a, sig_b]
-//   oracle kinds: winner=sig_a, server oracle=sig_oracle
+// channel close: p1=sig_a, p2=sig_b (the satisfier pushes sig_p2 then sig_p1)
+// multisig 2-of-2: member-order sigs [sig_a, sig_b]
+// oracle kinds: winner=sig_a, server oracle=sig_oracle
 function argsFor(kind, branch) {
   switch (`${kind}:${branch}`) {
     case 'singlesig:claim':

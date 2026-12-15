@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prove the cargo-audit gate can go red BEFORE trusting it (AGENTS.md rule 6).
+# Prove the cargo-audit gate can go red BEFORE trusting it (the check rule).
 #
 # The known failure to plant is the real one this gate first caught: RUSTSEC-2023-0071 sits in
 # backend/Cargo.lock and is suppressed only by the documented exception in

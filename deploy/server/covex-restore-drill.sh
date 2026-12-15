@@ -18,10 +18,10 @@
 #   * a database with NO tables is reported as SKIPPED, not OK   -> never counted as verified
 #   * at least one database must be verified                     -> zero verified is a FAILURE
 #   * covex_app's covenant ROWS must come back, and be non-zero  -> the real payload check
-#   * continuity: every one of the last 6 days must have a covex_app dump, so a week of failures
+# * continuity: every one of the last 6 days must have a covex_app dump, so a week of failures
 #     cannot hide behind one good Saturday night
 #
-# Install with:  install -m 700 deploy/server/covex-restore-drill.sh /usr/local/sbin/covex-restore-drill.sh
+# Install with: install -m 700 deploy/server/covex-restore-drill.sh /usr/local/sbin/covex-restore-drill.sh
 set -uo pipefail
 DEST=${BACKUP_ROOT:-/var/backups/covex}
 STATUS="$DEST/last-restore-drill.txt"
@@ -96,7 +96,7 @@ for db in covex_app covex_wallets covex_history covex_backup; do
 
   # The payload check: for covex_app, tables matching is not enough - the ROWS must come back.
   #
-  # Compare against the count recorded WHEN THE DUMP WAS TAKEN (the .rows sidecar written by
+  # Compare against the count recorded WHEN THE DUMP WAS TAKEN (the.rows sidecar written by
   # covex-backup.sh), never against the live table. app.covenants grows all day as the crawler
   # indexes, so a live comparison is guaranteed to fail - measured on 2026-07-30, live 29534 against
   # a four-hour-old dump's 29410. A gate that can never pass gets switched off, exactly like one

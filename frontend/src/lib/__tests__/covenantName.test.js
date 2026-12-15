@@ -14,7 +14,7 @@ import { covenantDisplayName, humanCovenantName, hasHumanName, isMachineTypeId, 
 // shapes, taken from the backend serializer and the archival import:
 //   - the word `unknown` (covenant_summary_json sets "name" to covenant_type, and an
 //     imported row's covenant_type is literally `unknown`)
-//   - a raw stem:parameter machine id (`timelock:112640000`, `multisig:3`, `htlc:86400`)
+// - a raw stem:parameter machine id (`timelock:112640000`, `multisig:3`, `htlc:86400`)
 //   - an empty string
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');

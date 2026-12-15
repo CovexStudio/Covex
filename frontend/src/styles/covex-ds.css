@@ -1,4 +1,4 @@
-/* Covex design system, shared layer (grokbot3 CC-18, 2026-11-26).
+/* Covex design system, shared layer (2026-11-26).
    Tokens first. Event sites may read the --cx-* tokens; the chrome rules below are
    scoped to html[data-cx-chrome="1"], which App sets only when the Covex header shows,
    so no event site picks up these looks by accident. */
@@ -300,25 +300,25 @@ html[data-cx-chrome="1"] .cx-step {
 }
 
 /* ---------- Build: empty notes column (pass 2) ---------- */
-#build-editor .editor-notes .cx-notes-empty { display: grid; gap: 12px; padding: 4px 2px 8px; }
-#build-editor .editor-notes .cx-notes-empty .cx-notes-empty-title { color: #f5f7fa !important; font-size: 14px !important; font-weight: 600; letter-spacing: -0.01em; font-family: Inter, ui-sans-serif, system-ui, sans-serif !important; }
-#build-editor .editor-notes .cx-notes-empty-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-#build-editor .editor-notes .cx-notes-empty-list li {
+#build-editor.editor-notes.cx-notes-empty { display: grid; gap: 12px; padding: 4px 2px 8px; }
+#build-editor.editor-notes.cx-notes-empty.cx-notes-empty-title { color: #f5f7fa !important; font-size: 14px !important; font-weight: 600; letter-spacing: -0.01em; font-family: Inter, ui-sans-serif, system-ui, sans-serif !important; }
+#build-editor.editor-notes.cx-notes-empty-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+#build-editor.editor-notes.cx-notes-empty-list li {
   display: grid; grid-template-columns: 22px 1fr; gap: 10px; align-items: start;
   color: rgba(245, 247, 250, 0.72) !important; font-size: 13px; line-height: 1.5;
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
 }
-#build-editor .editor-notes .cx-notes-empty-list li span {
+#build-editor.editor-notes.cx-notes-empty-list li span {
   display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 8px;
   font-size: 12px; font-weight: 700; color: #49eacb !important; background: rgba(73, 234, 203, 0.1);
   box-shadow: inset 0 0 0 1px rgba(73, 234, 203, 0.3); font-family: "JetBrains Mono", ui-monospace, monospace;
 }
-#build-editor .editor-notes a.cx-notes-empty-link {
+#build-editor.editor-notes a.cx-notes-empty-link {
   justify-self: start; display: inline-flex; align-items: center; min-height: 44px;
   color: #49eacb !important; font-size: 13px; font-weight: 600; text-underline-offset: 4px;
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
 }
-#build-editor .editor-notes a.cx-notes-empty-link:hover { text-decoration: underline; }
+#build-editor.editor-notes a.cx-notes-empty-link:hover { text-decoration: underline; }
 
 /* ---------- Claim: the two closing notes as cards (pass 2) ---------- */
 html[data-cx-chrome="1"] .cl-foot { border-top: 0; padding-top: 8px; gap: 12px; }
@@ -333,7 +333,7 @@ html[data-cx-chrome="1"] .cl-foot > div {
 }
 html[data-cx-chrome="1"] .cl-pick:hover { box-shadow: 0 16px 40px -24px rgba(73, 234, 203, 0.45); }
 
-/* ================= Pass 3 (CC-18, owner pt124u) ================= */
+/* ================= Pass 3  ================= */
 
 /* Header between 768 and 1023: the links, pause and wallet fit inside the bar. */
 @media (min-width: 768px) and (max-width: 1023px) {
@@ -351,7 +351,7 @@ html[data-cx-chrome="1"] .cl-pick:hover { box-shadow: 0 16px 40px -24px rgba(73,
     padding-right: clamp(16px, 4vw, 32px) !important;
   }
 }
-/* gb3hero: the zero side padding on phones is gone; the gutter lives in the Explore hero block at the end of this file. */
+/* the zero side padding on phones is gone; the gutter lives in the Explore hero block at the end of this file. */
 
 /* Wallet sheet back: icon only, 44px square. */
 html .wallet-connect-back.cx-icon-back {
@@ -426,7 +426,7 @@ html.dark main.legal-page header p.font-mono { color: rgba(245, 247, 250, 0.56) 
 html.dark main.legal-page section h3 { color: #fff !important; }
 html.dark main.legal-page section p, html.dark main.legal-page section li { color: rgba(245, 247, 250, 0.82) !important; }
 
-/* ================= Pass 4 (CC-18, owner pt124u) ================= */
+/* ================= Pass 4  ================= */
 
 /* Explore event cards: kind and live badges on the art, the locked amount under the title. */
 .cs-xcard .cx-xcard-badges {
@@ -594,7 +594,7 @@ html.dark main.legal-page section p, html.dark main.legal-page section li { colo
 }
 
 
-/* ===== gb3hero: Explore first view (hero), phone and desktop =====
+/* =====: Explore first view (hero), phone and desktop =====
    One gutter for the whole hero: 20px minimum on phones (safe-area aware), a centred
    72rem column on desktop. The live DAG shows through: only soft, fading radials sit
    behind the words, no panels. */
@@ -723,7 +723,7 @@ html .instrument-page .covex-community-cta-copy {
   html .instrument-page .covex-first-screen .covex-scroll-cue { animation: none; }
 }
 
-/* gb3hero2: one action. Full width on phones, natural width from 640px. */
+/* one action. Full width on phones, natural width from 640px. */
 @media (min-width: 640px) {
   html .instrument-page .covex-hero-actions { width: auto; flex-wrap: nowrap; }
   html .instrument-page .covex-hero-actions .covex-build-cta { flex: 0 0 auto; min-width: 12rem; }
@@ -760,7 +760,7 @@ ul > li::marker { content: none; }
   .lx-learnbar-strip { order: -1; }
 }
 
-/* covexx pass 4 (owner t12u): Learn tiles read as one document. Rows with hairlines,
+/* covexx pass 4: Learn tiles read as one document. Rows with hairlines,
    not boxes inside boxes; plain mono numbers; one accent, no rainbow side bars. */
 .cx-tiles { gap: 0; }
 .cx-tiles > li, .cx-tiles > article, .cx-tiles > div, .cx-tiles > p {
@@ -779,7 +779,7 @@ ul > li::marker { content: none; }
 .cx-flow-step:hover, .cx-flow-step:focus-visible { transform: none; }
 html.light .cx-tiles > li, html.light .cx-tiles > article, html.light .cx-tiles > div, html.light .cx-tiles > p { box-shadow: inset 0 1px 0 rgba(15, 23, 42, 0.1) !important; }
 
-/* gb3tv (owner t145u): one root font size for every screen, from 360px phones to 4K TVs.
+/* one root font size for every screen, from 360px phones to 4K TVs.
    The build turns every fixed px length in the CSS into rem (vite.config.js, pxToRem), so this
    one value scales text, buttons, spacing and containers together. pt is used on purpose:
    1pt is 4/3 px and the build leaves it alone, so 12pt is the usual 16px. It also ignores a TV
@@ -811,14 +811,14 @@ html { font-size: 12pt; }
 html.dark .covex-explore-band { max-width: 112rem; margin-inline: auto; }
 
 /* ============================================================================================
-   gb3p4 (owner pt145u): Explore cards, reading pages, one calm hierarchy on every width.
+   : Explore cards, reading pages, one calm hierarchy on every width.
    Only --cx-* tokens and the px to rem build step, so TV scaling keeps working.
    ============================================================================================ */
 
 /* Explore cards: every cover has the same shape, the text block grows to fill the card, the
    button sits on the bottom edge. Title, one status line pair, one action. */
 .cs-site.cs-site.cs-site.cs-site.cs-xcard { border-radius: var(--cx-r-lg); box-shadow: var(--cx-shadow); }
-/* gb3covers (owner t255u): one cover shape, 16 by 10, on every width, the same frame Studio previews. */
+/* one cover shape, 16 by 10, on every width, the same frame Studio previews. */
 .cs-site.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-cover { flex: 0 0 auto; aspect-ratio: 16 / 10; min-height: 0; }
 .cs-site.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-body { flex: 1 1 auto; display: flex; flex-direction: column; gap: 6px; }
 .cs-site.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-title {
@@ -834,7 +834,7 @@ html.dark .covex-explore-band { max-width: 112rem; margin-inline: auto; }
 @media (max-width: 639px) {
   .cs-site.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-cover { aspect-ratio: 16 / 10; }
 }
-/* gb3covers (owner 09:03): the card title at full contrast and allowed to wrap; the creator's line
+/* the card title at full contrast and allowed to wrap; the creator's line
    wraps in full instead of ending in an ellipsis. Cards in a row keep one height through the grid. */
 .cs-site.cs-site.cs-site.cs-site.cs-site.cs-xcard:not(.cxc-card) .cs-xcard-title { color: #f5f7fa !important; opacity: 1 !important; }
 .cs-site.cs-site.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-title { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
@@ -865,19 +865,19 @@ main.learn-page h2.h-page { letter-spacing: -0.02em; }
 .explorer-live-sites > article.cs-xcard { height: auto; max-height: none; }
 .explorer-live-sites > article.cs-xcard > a.cs-xcard-cover { height: auto !important; min-height: 0 !important; }
 
-/* gb3ux (owner pt147u): the smallest labels (the Terms notice mark, Copy words, label-xs eyebrows) were
+/* the smallest labels (the Terms notice mark, Copy words, label-xs eyebrows) were
    12.8 to 13.4px on a 1080p TV. pt is left alone by the px to rem step, so this floor is 14px there. */
 @media (min-width: 1600px) and (min-height: 800px) {
   html .welcome-notice-mark, html .label-xs { font-size: max(0.7rem, 10.5pt); }
 }
 
-/* gb3ux (owner pt147u): the Terms and Risk Disclosure links in the notice are 15px tall text on a phone.
+/* the Terms and Risk Disclosure links in the notice are 15px tall text on a phone.
    Pad the tap area to 43px and cancel it with negative margins, so the lines do not move. */
 @media (max-width: 767px), (pointer: coarse) {
   .welcome-notice-text a { display: inline-block; padding: 14px 3px; margin: -14px -3px; }
 }
 
-/* gb3ux (owner pt147u): the live DAG shows on every page, Build included. The editor, the compile
+/* the live DAG shows on every page, Build included. The editor, the compile
    panels and the side notes keep their own opaque surface so code stays easy to read; only the page
    behind them is no longer a solid black slab. */
 html.dark body:has(.build-page) .dag-background { visibility: visible; }

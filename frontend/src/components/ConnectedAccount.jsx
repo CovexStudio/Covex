@@ -1,4 +1,4 @@
-// ConnectedAccount (grokbot3 CS-30 R2). One line in Studio that says which wallet and which account
+// ConnectedAccount. One line in Studio that says which wallet and which account
 // will sign, with a way to use another one. Nothing here signs or moves KAS.
 import { useWallet } from './WalletContext';
 import ChainId from './ChainId.jsx';

@@ -67,7 +67,7 @@ export const METHODS = Object.freeze({
     && (p.encoding === undefined || ['text', 'hex'].includes(p.encoding)) ? '' : 'message, hash personal|sha256|blake2b, scheme schnorr|ecdsa, encoding text|hex'),
   'tx.send': (p) => (isObj(p) && isObj(p.body) && isObj(p.body.transaction) && (p.check_only === undefined || typeof p.check_only === 'boolean') ? '' : 'body with a transaction'),
   'tx.hint': (p) => (isObj(p) && HEX32.test(String(p.txid || '')) && (p.payload_hex === undefined || (str(p.payload_hex, 120000) && HEX.test(p.payload_hex))) && (p.outputs === undefined || (Array.isArray(p.outputs) && p.outputs.length <= 16 && p.outputs.every((o) => isObj(o) && uint(o.index) && str(o.contract, 48) && str(o.state_hex, 20000) && HEX.test(o.state_hex)))) ? '' : 'txid, outputs or payload_hex'),
-  // On-chain chat (chat stream, owner t303u): the Covex page holds the chat key and checks everything.
+  // On-chain chat (chat stream): the Covex page holds the chat key and checks everything.
   'chat.cost': () => '',
   'chat.key': (p) => (chatRoomOk(p) ? '' : CHAT_ROOM),
   'chat.setup': (p) => (chatRoomOk(p) && (p.fund_sompi === undefined || /^[0-9]{1,12}$/.test(String(p.fund_sompi))) ? '' : `${CHAT_ROOM}, fund_sompi`),
@@ -92,17 +92,17 @@ export const METHODS = Object.freeze({
   'storage.text': () => '',
   'storage.estimate': () => '',
   'live.state': () => '',
-  // Owner t307u: live data by name (creator sources from covex-data.json and Covex chain feeds).
+  // live data by name (creator sources from covex-data.json and Covex chain feeds).
   'data.get': (p) => (isObj(p) && typeof p.name === 'string' && DATA_NAME.test(p.name) ? '' : 'name of a data source or chain feed'),
   'data.watch': (p) => (isObj(p) && typeof p.name === 'string' && DATA_NAME.test(p.name) ? '' : 'name of a data source or chain feed'),
   'data.unwatch': (p) => (isObj(p) && typeof p.name === 'string' && DATA_NAME.test(p.name) ? '' : 'name of a data source or chain feed'),
   'data.list': () => '',
-  // Owner t308u: QR codes, a dialog on the Covex page, and haptics.
+  // QR codes, a dialog on the Covex page, and haptics.
   'ui.qr': (p) => (isObj(p) && str(p.text, 600) && p.text.length > 0 && (p.size === undefined || (uint(p.size) && p.size >= 64 && p.size <= 1024)) ? '' : 'text up to 600 characters and size 64 to 1024'),
   'ui.modal': (p) => (isObj(p) && (p.title === undefined || str(p.title, 80)) && str(p.text, 1000) && (p.ok === undefined || str(p.ok, 24)) && (p.cancel === undefined || str(p.cancel, 24)) ? '' : 'title up to 80, text up to 1000, ok and cancel up to 24 characters'),
   'ui.haptic': (p) => (isObj(p) && Array.isArray(p.pattern) && p.pattern.length >= 1 && p.pattern.length <= 10 && p.pattern.every((x) => uint(x) && x <= 1000) ? '' : 'pattern of 1 to 10 times up to 1000 ms'),
   'ui.resize': (p) => (isObj(p) && uint(p.height) && p.height <= 20000 ? '' : 'height in pixels'),
-  // Covex info inside the creator's design (CC-51 integrated shell). Nothing here can hide the
+  // Covex info inside the creator's design ( integrated shell). Nothing here can hide the
   // Covex row or Details: the page draws those outside the frame.
   'page.info': () => '',
   'page.share': () => '',
@@ -145,7 +145,7 @@ export function messageSize(v, depth = 0) {
   return n;
 }
 
-/** A site page path: one or more name parts and .html, for example about.html or docs/intro.html. */
+/** A site page path: one or more name parts and.html, for example about.html or docs/intro.html. */
 export const PAGE_PATH = /^[A-Za-z0-9_-]{1,60}(?:\/[A-Za-z0-9_-]{1,60}){0,3}\.html$/;
 
 /** A site asking the Covex page to open another of its pages: { cvx: 1, page: 'about.html' }. */

@@ -141,7 +141,7 @@ describe('buildUnsignedSpend hoisted branch/kind normalization (redeem-path P1)'
 
   it("deadman branch 'heir' (the honest ELSE label) folds to refund and throws on a missing lockTime", async () => {
     await expect(buildUnsignedSpend({ ...base, kind: 'deadman', branch: 'heir' })).rejects.toThrow(/lockTime/);
-    // ... even when the kind string carries a param suffix.
+    //... even when the kind string carries a param suffix.
     await expect(buildUnsignedSpend({ ...base, kind: 'deadman:475165565', branch: 'heir' })).rejects.toThrow(/lockTime/);
   });
 

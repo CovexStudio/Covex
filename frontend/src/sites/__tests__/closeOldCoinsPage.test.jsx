@@ -1,4 +1,4 @@
-// Closing old coins (owner t253u): a finished guess pool shows its Pay step with no receipt in this
+// Closing old coins: a finished guess pool shows its Pay step with no receipt in this
 // browser, and a finished price event with no receipt shows the owner fee withdraw for its creator.
 import { describe, it, expect, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';

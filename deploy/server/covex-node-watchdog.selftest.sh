@@ -8,7 +8,7 @@
 #
 #   * THE LIVE FALSE ALARM. Case 10 below is the real /status body and the real kaspad journal
 #     captured from the production box on 2026-08-08, byte for byte, while it was mid-IBD after an
-#     unclean stop: tip frozen for 9525 seconds, stalled=true, and completely healthy. If this
+# unclean stop: tip frozen for 9525 seconds, stalled=true, and completely healthy. If this
 #     check ever calls that an outage the operator learns to dismiss the alarm, and the next real
 #     one is dismissed with it. That case is the whole reason this file exists.
 #

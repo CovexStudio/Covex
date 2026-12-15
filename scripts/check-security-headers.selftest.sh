@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Selftest for check-security-headers.sh. AGENTS.md rule 6: a gate is not trusted until it has been
+# Selftest for check-security-headers.sh. the check rule: a gate is not trusted until it has been
 # watched failing.
 #
 # The failure this must prove catchable is the one that already happened on this config: a header
@@ -9,14 +9,14 @@
 # what that block's frame-ancestors * permits, un-embedding every covenant widget on other people's
 # sites with no error anywhere.
 #
-#   red 1 (exit 1): Permissions-Policy dropped from one block
-#   red 2 (exit 1): X-Frame-Options dropped from one non-embed block
-#   red 3 (exit 1): X-Frame-Options ADDED to the /embed/ block
-#   red 4 (exit 1): frame-ancestors * removed from /embed/
-#   red 5 (exit 1): an enforcing CSP dropped from one block
-#   red 6 (exit 2): the config is missing            -> CANNOT VERIFY
-#   red 7 (exit 2): a config with no header blocks   -> it graded nothing
-#   green:          the real config
+# red 1 (exit 1): Permissions-Policy dropped from one block
+# red 2 (exit 1): X-Frame-Options dropped from one non-embed block
+# red 3 (exit 1): X-Frame-Options ADDED to the /embed/ block
+# red 4 (exit 1): frame-ancestors * removed from /embed/
+# red 5 (exit 1): an enforcing CSP dropped from one block
+# red 6 (exit 2): the config is missing -> CANNOT VERIFY
+# red 7 (exit 2): a config with no header blocks -> it graded nothing
+# green: the real config
 #
 # Exit 0 all cases behaved, 1 any case did not.
 set -uo pipefail

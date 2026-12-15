@@ -1,4 +1,4 @@
-// ClaimRoute.jsx (grokbot3 CC-54, owner D5). /studio/s/:hash keeps every claimed site working.
+// ClaimRoute.jsx. /studio/s/:hash keeps every claimed site working.
 // When the claimer has published a project whose compiled script is this claim's script, the
 // event page Covex assigned is the one place for it now, so the old address opens that page. Otherwise the
 // claimed site renders exactly as before.

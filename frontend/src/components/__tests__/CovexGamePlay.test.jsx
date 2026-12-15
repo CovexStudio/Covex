@@ -1,5 +1,5 @@
 // CovexGamePlay.test.jsx - boards render from the listed row with only the actions the covenant
-// allows for the viewer (grokbot3, owner t26u, t40u). Wallet mocked; nothing is signed or sent.
+// allows for the viewer. Wallet mocked; nothing is signed or sent.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import fx from '../../lib/__tests__/covexGames.fixture.json';

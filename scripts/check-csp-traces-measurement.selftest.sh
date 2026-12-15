@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Selftest for check-csp-traces-measurement.mjs: watch every refusal path go red before trusting
-# a green run (AGENTS.md rule 6 - a gate never seen red proves nothing).
+# a green run (the check rule - a gate never seen red proves nothing).
 #
-#   red 1 (exit 1): an origin nobody measured is planted in connect-src        -> forward
-#   red 2 (exit 1): a MEASURED origin is removed from the policy               -> reverse
-#   red 3 (exit 1): a fallback origin is removed from the policy                -> shipped code
-#   red 4 (exit 1): 'unsafe-inline' is planted in script-src                   -> the trap
-#   red 5 (exit 1): a hash nobody measured is planted in script-src            -> forward
-#   red 6 (exit 2): the measurement is missing                                 -> cannot verify
-#   green:          the real tree
+# red 1 (exit 1): an origin nobody measured is planted in connect-src -> forward
+# red 2 (exit 1): a MEASURED origin is removed from the policy -> reverse
+# red 3 (exit 1): a fallback origin is removed from the policy -> shipped code
+# red 4 (exit 1): 'unsafe-inline' is planted in script-src -> the trap
+# red 5 (exit 1): a hash nobody measured is planted in script-src -> forward
+# red 6 (exit 2): the measurement is missing -> cannot verify
+# green: the real tree
 #
 # WHY RED 2 PLANTS INTO THE MEASUREMENT INSTEAD OF EDITING THE POLICY (2026-09-07).
 # It used to remove a real third-party origin from the policy and rely on the measurement still
@@ -17,7 +17,7 @@
 # anchors died the same way, a day apart, because the whole point of the work was to stop
 # contacting those hosts on a page load: the DAG frame on 2026-09-06 and the font provider on
 # 2026-09-07. Each time, the gate still went red but on a DIFFERENT message than the one asserted
-# here, which is failure shape (b) in AGENTS.md rule 6 exactly, a check pinned to a literal that
+# here, which is failure shape (b) in the check rule exactly, a check pinned to a literal that
 # stops matching. Red 3 was the third casualty of the same rot: it planted against the DAG frame
 # until 2026-09-08, when the backdrop moved behind this origin and the visualizer host left the
 # policy and the bundle together. It is anchored now on a FALLBACK socket, which is a shape that
@@ -55,7 +55,7 @@ echo "$out" | grep -q "never measured" || fail "unmeasured origin: refusal must 
 echo "ok   [origin nobody measured planted in connect-src]: red, exit 1"
 
 # -- red 2: a MEASURED origin the policy does not name (planted into a copy of the measurement) ----------
-# The host is a .invalid name, so it can never resolve and can never be a real contact; what is
+# The host is a.invalid name, so it can never resolve and can never be a real contact; what is
 # under test is that the gate reads the measurement's own governed_requests and demands a
 # directive for every origin in it.
 DOC="$HERE/docs/security/asset-graph.local.json"

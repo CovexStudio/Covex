@@ -12,7 +12,7 @@ import { STUDIO_TOOL_IDS } from '../studioTools.jsx';
 //
 // Both directions are real defects, with different symptoms:
 //   - a component in the REGISTRY but not the CATALOG is invisible in the palette, so the
-//     one-click "Add" path can never reach it (GoldenGrid was in this state: registered,
+// one-click "Add" path can never reach it (GoldenGrid was in this state: registered,
 //     filed under the layout category, and unreachable from the palette);
 //   - an id in the CATALOG but not the REGISTRY is worse, because the palette shows an Add
 //     button for it and CovenantStudio's onAddBlock validates against the registry and

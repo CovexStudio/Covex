@@ -908,7 +908,7 @@ html.dark .instrument-page #covex-driver .driver-bar-fill {
   background: #49eacb;
 }
 
-/* Build deploy column (owner t21u). The fund column is a real grid column with an
+/* Build deploy column. The fund column is a real grid column with an
    opaque surface, so the decorative graph never shows between its cards, and it
    scrolls with the page instead of inside its own box. */
 html.dark .instrument-page .build-page #build-fund.build-fund-column {
@@ -982,8 +982,8 @@ html.dark .instrument-page .build-page .build-workspace[data-build-stage="fund"]
   min-width: 0;
 }
 .covex-field-grid > * { min-width: 0; }
-#build-editor .editor-notes,
-#build-editor .editor-values { min-width: 0; overflow-wrap: anywhere; }
+#build-editor.editor-notes,
+#build-editor.editor-values { min-width: 0; overflow-wrap: anywhere; }
 main label,
 main legend,
 main dt { overflow-wrap: anywhere; min-width: 0; }

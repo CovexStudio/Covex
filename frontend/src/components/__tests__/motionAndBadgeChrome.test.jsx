@@ -74,7 +74,7 @@ describe('TrustBadge pill', () => {
     const start = src.indexOf('flex items-center justify-between gap-2 mb-3 min-h-[20px]');
     expect(start, 'the card meta row must exist').toBeGreaterThan(-1);
     const row = src.slice(start, start + 1400);
-    // Owner pt5u: the meta row carries one tag, the creator's tier (Free, Pro or Max).
+    // the meta row carries one tag, the creator's tier (Free, Pro or Max).
     expect(row).toContain('creatorTierLabel(c.creator_tier)');
     expect(row).not.toContain('<TrustBadge');
     expect(row).not.toContain('YOURS');

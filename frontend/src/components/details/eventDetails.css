@@ -1,4 +1,4 @@
-/* EventDetails (grokbot3 CC-63, owner t242u). The Details section of every creator event page.
+/* EventDetails. The Details section of every creator event page.
    Plain dark surfaces, hairlines, no bullets, no status dots, no decorative lines by headings.
    Code blocks scroll inside themselves; nothing else may be wider than the page. */
 .ed { --ed-accent: var(--cs-accent, #49EACB); --ed-line: rgba(255, 255, 255, 0.09); --ed-muted: rgba(230, 237, 243, 0.68); --ed-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);

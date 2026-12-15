@@ -1,4 +1,4 @@
-# Ops decisions (recorded by grokbot3, CC-13)
+# Ops decisions (recorded by )
 
 ## 2026-11-26 (11:09 UTC): payout sender may fail over to public Kaspa nodes
 Owner decision. Supersedes the 2026-08-10 "no public node failover" rule for the payout sender ONLY.
@@ -26,7 +26,7 @@ What runs: /srv/covex/payout-sender/failover.mjs, called from the live submit st
 - Tests: failover.test.mjs (10 of 10). Live check failover-live-test.mjs (dry run, nothing broadcast):
   own health, local id, known and unknown id lookups, 3 public nodes resolved, websocket handshake,
   FAILOVER then FAILOVER_DRYRUN then FAILBACK, zero sends.
-- Rollback: cp payout-sender.mjs.bak-gb3failover-20261126T111624Z payout-sender.mjs and
+- Rollback: cp payout-sender.mjs.bak--20261126T111624Z payout-sender.mjs and
   systemctl restart covex-payout-sender (failover.mjs can stay, it is unused then).
 - Note: the gate (check_only) and step planning still need covex-backend. If the backend itself is down,
   nothing is planned and nothing is sent, which is the safe side.
@@ -43,7 +43,7 @@ ciphertext.
   600). An off-server copy of the ciphertext is on the box in /home/box/covex-raffle-backup; pull.sh
   there fetches new files and checks each decrypts to the server digest, printing only MATCH or MISMATCH.
 - Round trip tested 2026-11-26: decrypt on the box matched the server digest; the server cannot decrypt.
-- Rollback: restore /usr/local/sbin/covex-state-backup.sh.bak-gb3raffleenc-<stamp>, remove
+- Rollback: restore /usr/local/sbin/covex-state-backup.sh.bak--<stamp>, remove
   /usr/local/sbin/covex-raffle-draw-backup.sh and /root/.covex-raffle-gpg; the ciphertexts can stay.
 - Restore: on the box, gpg --decrypt the newest file (GNUPGHOME above) and untar into
   /srv/covex/payout-sender/ as root, mode 700 directory, never printing the files.

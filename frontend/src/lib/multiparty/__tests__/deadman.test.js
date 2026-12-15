@@ -2,7 +2,7 @@
 // deploy config (real owner = the DEPLOYER's key, heir = a user-supplied address).
 //
 // THE BACKEND CONTRACT (covenant_builder.rs build_redeem_from_spec "deadman", ~5451):
-//   redeem spec = { kind: 'deadman', pubkeys_hex: [heir_xonly], lock_daa }
+// redeem spec = { kind: 'deadman', pubkeys_hex: [heir_xonly], lock_daa }
 //   owner       = the DEPLOYER's x-only pubkey, derived server-side from
 //                 deployer_addr - the spec must NOT carry an owner key at all.
 //   script      = OP_IF <owner> OpCheckSig

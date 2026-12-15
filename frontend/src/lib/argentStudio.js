@@ -1,4 +1,4 @@
-// argentStudio.js (grokbot3 gb3argent). The Argent test terminal on Build. Argent is an actor language
+// argentStudio.js. The Argent test terminal on Build. Argent is an actor language
 // (argent-lang/argent) whose compiler, argentc, writes one plain SilverScript contract per actor. The
 // server runs argentc, then the pinned silverc compiles the actor you pick. This module only builds the
 // request and reads the answer. It compiles nothing itself. Argent is a test environment and might not be fully finished yet.
@@ -15,7 +15,7 @@ export const ARGENT_STORAGE_KEY = 'covex.studio.argent.source';
 
 export const WALLET_VALUE = '@wallet';
 
-// grokbot3 CC-55 (owner t220u): Build ships no starter code. The Argent editor opens blank.
+// Build ships no starter code. The Argent editor opens blank.
 export const ARGENT_EXAMPLES = Object.freeze([]);
 
 /** The request body for POST /api/compile with the Argent compiler. */

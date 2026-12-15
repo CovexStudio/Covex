@@ -1,4 +1,4 @@
-/* gb3textvis: text must stay readable everywhere. Loaded last. Palette: dark glass, mint #49eacb,
+/* text must stay readable everywhere. Loaded last. Palette: dark glass, mint #49eacb,
    filled mint controls use dark ink, outlined controls use mint, secondary text stays at or above 4.5:1. */
 
 /* 1. Filled mint controls inside instrument pages: the page-wide white rule must not win. */
@@ -78,7 +78,7 @@ html body .dev-page .api-section li.flex > * { min-width: 0; max-width: 100%; wh
 @media (max-width: 480px) { html body .cs-lob-glyph { font-size: 17px; white-space: nowrap; } }
 html body .cs-lob-art { overflow: visible; }
 
-/* 14. Header on phones (owner t207u, t208u; keeps CC-39 200% Connect rules):
+/* 14. Header on phones:
    keep the wordmark at least as large as before this residual, pin it left,
    and pin Pause / wallet / menu flush right at the same page padding. A long
    connected address must shrink in the middle (CSS middle truncate), not

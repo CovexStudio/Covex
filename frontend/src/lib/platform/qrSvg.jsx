@@ -1,4 +1,4 @@
-// qrSvg.jsx (runtime stream, owner t308u): a QR code as SVG text for Covex.ui.qr and
+// qrSvg.jsx (runtime stream): a QR code as SVG text for Covex.ui.qr and
 // data-covex-qr. Drawn by the Covex page with the same QR library as the rest of Covex.
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';

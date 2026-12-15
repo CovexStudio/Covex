@@ -7,10 +7,10 @@
 //! public hostname, and everything below is shaped by that choice:
 //!
 //! * LOOPBACK ONLY, AND NEVER THE BACKEND'S PORT, refused at boot. [`DEFAULT_CONSOLE_BIND`] is
-//!   `127.0.0.1:3007`, and any `COVEX_CONSOLE_BIND` that is not a loopback IP literal, or that
+//! `127.0.0.1:3007`, and any `COVEX_CONSOLE_BIND` that is not a loopback IP literal, or that
 //!   names the backend's own port, is a FATAL refusal before the database, before the listener,
 //!   before anything (tests/console_loopback.rs spawns the real binary and proves it). The
-//!   second half of that rule was added by the hostile critic of 2026-09-07 (A1): a loopback
+//! second half of that rule was added by the hostile critic of 2026-09-07 (A1): a loopback
 //!   bind on the backend's port is the one loopback address that IS reachable from the
 //!   internet, because nginx proxies it. The unit adds the kernel's opinion
 //!   (`IPAddressDeny=any`), nginx never proxies the console's own port
@@ -19,7 +19,7 @@
 //!   holds, each with a test.
 //! * THE READ-ONLY ROLE, and nothing else, PROVEN AGAINST THE SERVER. The pool is built from
 //!   `COVEX_CONSOLE_DATABASE_URL` only. The backend's `DATABASE_URL` present in this process's
-//!   environment is itself a FATAL refusal: that URL carries the writer role, and the console
+//! environment is itself a FATAL refusal: that URL carries the writer role, and the console
 //!   must never be one typo away from it. What the role can and cannot read is decided by
 //!   deploy/pg-console-role.sql, generated from the exposure budget and proven by
 //!   console_role_tests.rs; every query here names only columns the budget grants. And because
@@ -29,17 +29,17 @@
 //!   (hostile critic, 2026-09-07, A2, which walked in as a login role created IN ROLE a writer
 //!   group).
 //! * NO SCRIPT, EVERY VALUE ESCAPED. The panels are plain server-rendered HTML with one
-//!   stylesheet served from this process. `Content-Security-Policy: default-src 'none';
+//! stylesheet served from this process. `Content-Security-Policy: default-src 'none';
 //!   style-src 'self'` is set on every response, so even a value that slipped past [`esc`]
 //!   could not run; nothing does slip past it, because every cell of every table goes through
 //!   it unconditionally.
 //! * ROUTE-LEVEL ACCESS LOG ONLY (owner decision 20). One journal line per request: method,
 //!   route TEMPLATE, status, duration, loopback peer port. Never a path value, never a query
 //!   value, never an address, never a transaction id. A test renders a request carrying both
-//!   and asserts the line carries neither. There is no query log, by design: a log of what
+//! and asserts the line carries neither. There is no query log, by design: a log of what
 //!   was read is a second copy of the data.
 //! * NO WIDENING. The backend's default bind and CORS allowlist are pinned by tests here
-//!   because the console must not move them: `no_backend_setting_moved`.
+//! because the console must not move them: `no_backend_setting_moved`.
 //!
 //! What the pipeline panel can honestly say, and what it cannot: the verifier writes only
 //! `pending` and `confirmed`, and a payment it refuses stays `pending` and is retried. The
@@ -163,7 +163,7 @@ pub fn parse_loopback_bind(raw: &str) -> Result<SocketAddr, String> {
 /// `http://[::1]@somewhere.example/status` handed it `::1`, a loopback literal, while the host a
 /// client would actually connect to is `somewhere.example`. Rather than teach the parser about
 /// userinfo, the whole shape is refused: this URL names a loopback address on this box, and
-/// there is no reason for it to carry credentials at all (AGENTS.md rule 10).
+// / there is no reason for it to carry credentials at all (the check rule).
 pub fn check_loopback_http_url(raw: &str) -> Result<(), String> {
     let rest = raw.trim().strip_prefix("http://").ok_or_else(|| {
         format!("{BACKEND_STATUS_URL_VAR} must start with http:// and name a loopback IP literal")
@@ -952,7 +952,7 @@ pub enum PricingComparability {
     /// The sources differ. The counts were computed against prices the backend is not using.
     Different,
     /// The backend's `/status` was not read, or carries no pricing source, so nothing says
-    /// either way. Never rendered as agreement (AGENTS.md rule 7).
+    // / either way. Never rendered as agreement (the check rule).
     Unknown,
 }
 
@@ -1402,7 +1402,7 @@ async fn style_handler() -> Response {
 /// 200 only when the console reaches its database AND the role it reached it as is still
 /// powerless. The second half is not decoration: the boot check runs once, and a `GRANT` made
 /// against a running console would otherwise never be noticed by anything (A2). A probe that
-/// could not run is 503, never 200 (AGENTS.md rule 7).
+// / could not run is 503, never 200 (the check rule).
 async fn healthz_handler(State(st): State<ConsoleState>) -> Response {
     let plain = [(header::CONTENT_TYPE, "text/plain; charset=utf-8")];
     let role = match current_role(st.pool()).await {

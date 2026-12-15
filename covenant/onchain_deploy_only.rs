@@ -33,7 +33,7 @@ use kaspa_addresses::Version;
 /// FIELD NAMES ARE A CONTRACT with the frontend: `RecoveryKitModal.jsx` writes this same
 /// object shape, and `normalizeKit()` in `frontend/src/pages/Recover.jsx` reads
 /// `covenant.{tx_id, network, p2sh_address, redeem_kind, redeem_script_hex, revealed_secret,
-/// ...}` when a holder pastes a kit. A silent rename here would make the paste degrade (for
+///...}` when a holder pastes a kit. A silent rename here would make the paste degrade (for
 /// example, a lost `revealed_secret` stops the preimage prefilling), so the field set is
 /// pinned by `recovery_kit_field_names_match_the_recover_page` below.
 pub(crate) fn hashlock_recovery_kit(

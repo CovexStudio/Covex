@@ -1,4 +1,4 @@
-// ctorJson.js (grokbot3 CS-30 R2, buildform G1). Constructor values written as JSON. Accepts an object
+// ctorJson.js (buildform G1). Constructor values written as JSON. Accepts an object
 // keyed by parameter name, a positional array, or silverc's own [{ kind, value }] form, for every type:
 // numbers, bools, text, bytes as hex or a list of numbers, lists (nested, fixed or any length) and
 // structs as objects. Each value becomes what the field holds: text for a scalar, a list for a list

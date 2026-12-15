@@ -7,8 +7,8 @@
 // padding change in one theme only is precisely the job.
 //
 // HOW IT GRADES, and the mistake worth not repeating. The first version of this gate compared
-// theme-scoped rules only to each other and flagged `.light .poker-seat-avatar { border: 1.5px
-// solid ... }` as drift. It is not drift: the unscoped base rule one line above declares the
+// theme-scoped rules only to each other and flagged `.light.poker-seat-avatar { border: 1.5px
+// solid... }` as drift. It is not drift: the unscoped base rule one line above declares the
 // same 1.5px, and the light rule is restating the width while changing only the colour. A gate
 // that cannot see the base rule cannot tell "changed the geometry" from "kept the geometry and
 // repainted it", and it will cry wolf on every well-written theme override in the sheet.
@@ -36,7 +36,7 @@
 // Adding to KNOWN to make your own change pass is the one move that defeats this gate. KNOWN
 // records what was already broken when the gate was written; it is not an escape hatch. A KNOWN
 // entry that stops matching is reported as CANNOT VERIFY, never silently ignored, because a pin
-// that quietly stops matching is exactly how the backfill guard rotted (AGENTS.md rule 6b).
+// that quietly stops matching is exactly how the backfill guard rotted (the check rule).
 //
 // Exit: 0 pass, 1 a real violation, 2 could not verify.
 import { readFileSync, statSync } from 'node:fs';
@@ -46,7 +46,7 @@ import { THEMES, SHADOW } from './tokens.mjs';
 const ROOT = path.resolve(process.argv[2] || '.');
 const CSS = path.join(ROOT, 'frontend', 'src', 'index.css');
 
-/** Leading theme scope on a single selector, e.g. ".light .card" -> ".card". */
+/** Leading theme scope on a single selector, e.g. ".light.card" -> ".card". */
 const SCOPE = /^(?:html)?\.(dark|light)\s+|^(?:html)?\.(dark|light)(?=[:.[])|^\[data-theme[~^$*|]?="?(dark|light)"?\]\s*/i;
 
 /** Properties that carry no geometry at all. Prefix match covers -webkit- and per-side forms. */
@@ -77,7 +77,7 @@ const SHORTHAND = [
 // refusing to ignore a stale pin.
 //
 // Three border overrides came off this list the same way, for the other reason: `.light
-// .field-shell input { border: 0 }` and its two siblings have no base rule in this sheet, so
+//.field-shell input { border: 0 }` and its two siblings have no base rule in this sheet, so
 // their counterpart width lives in a Tailwind utility on the element and cannot be read from
 // here. They are counted as UNRESOLVED in the pass line rather than recorded as divergences,
 // because asserting either way would be a guess.

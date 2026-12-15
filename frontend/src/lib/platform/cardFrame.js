@@ -1,4 +1,4 @@
-// cardFrame.js (owner t61u, t63u). A creator's custom card runs in Covex's sealed creator frame
+// cardFrame.js. A creator's custom card runs in Covex's sealed creator frame
 // (/creator-frame.html): sandbox allow-scripts without allow-same-origin, its own policy with no
 // network (connect-src 'none') and no forms, and the frame takes no pointer events, so the Covex
 // button on top always gets the click. If the card tries to move its frame elsewhere, the card is
@@ -6,7 +6,7 @@
 // The card reads its event through a read only API that Covex hands in by postMessage:
 //   covexCard.on(fn)  fn(data) now and on every update     covexCard.data  the latest data
 // data = { event: { id, name, line }, locked, assets: [{ symbol, decimals, amount, text }],
-//          counts: { open, live, done }, coins, instances: [{ contract, covenant_id, txid, index,
+// counts: { open, live, done }, coins, instances: [{ contract, covenant_id, txid, index,
 //          value, state_hex, unspent }], tier, reducedMotion, buttonZone }
 // Text tokens are filled before the card starts: {{locked}} (also {{pot}}) {{open}} {{live}} {{done}} {{coins}}
 // {{name}} {{line}} {{tier}}.
@@ -30,7 +30,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 /** Put the token values in (escaped); an unknown token becomes nothing. */
 export function fillCardTokens(html, values = {}) {
   return String(html ?? '')
-    // Owner t307u: {{data.<source>.<field>}} is a field of one of the event's data sources.
+    // {{data.<source>.<field>}} is a field of one of the event's data sources.
     .replace(/\{\{\s*data\.([A-Za-z][A-Za-z0-9_-]{0,31})\.([A-Za-z][A-Za-z0-9_-]{0,31})\s*\}\}/g, (_, src, f) => {
       const v = values.data?.[src]?.fields?.[f];
       return v === undefined || v === null ? '' : esc(typeof v === 'object' ? JSON.stringify(v) : String(v));
@@ -61,7 +61,7 @@ export function cardData(row, { tier = 'Free', reducedMotion = false } = {}) {
     })),
     tier: String(tier || 'Free'),
     site: siteFolder(p),
-    // Owner t307u: the event's data sources, { name: { fields, at, stale } }. Information only.
+    // the event's data sources, { name: { fields, at, stale } }. Information only.
     data: row?.data && typeof row.data === 'object' ? row.data : {},
     reducedMotion: !!reducedMotion,
     buttonZone: CARD_BUTTON_ZONE,

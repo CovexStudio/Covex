@@ -312,7 +312,7 @@
 .ide-root[data-phone='1'] .ide-crumb { min-width: 0; flex: 1 1 auto; }
 .ide-root[data-phone='1'] .ide-grow { display: none; }
 
-/* CS-30 R3: what a deploy from the IDE carries, plain stacked rows. */
+/* what a deploy from the IDE carries, plain stacked rows. */
 .ide-carry { margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .ide-carry > div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
 .ide-carry dt { color: #9fb0aa; }

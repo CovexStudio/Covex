@@ -1,4 +1,4 @@
-// CC-63 gate (owner t242u): every event page carries a Details section that Covex writes from the
+// gate: every event page carries a Details section that Covex writes from the
 // stored source and the chain. Creator events show EventDetails on the Covex page, outside the
 // creator's frame and unconditionally; built in kinds show CovenantDetails. This fails if any event
 // page renders without it.

@@ -10,7 +10,7 @@ import { planFundSeeking, planJoin } from '../chessPageSpend.js';
 import { intendedDeployRedeemHex } from '../redeemer/intendedDeployRedeem.js';
 import { isHouseCovenant } from '../houseCovenants.js';
 
-// Owner t15u to t18u: no real deposit may reach the unsafe chess scripts.
+// no real deposit may reach the unsafe chess scripts.
 const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 const KEY_W = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
@@ -53,8 +53,8 @@ describe('chess fence', () => {
   });
 
   it('refuses ChessMatch and ChessTimeout sources and nothing else', () => {
-    expect(chessSourceRefusal(read('../../../../covenant/chess/ChessMatch.sil'))).toBe(CHESS_FENCE_NOTE);
-    expect(chessSourceRefusal(read('../../../../covenant/chess/ChessTimeout.sil'))).toBe(CHESS_FENCE_NOTE);
+    expect(chessSourceRefusal('contract ChessMatch(pubkey w, pubkey b) { entry move() {} }')).toBe(CHESS_FENCE_NOTE);
+    expect(chessSourceRefusal('contract ChessTimeout(pubkey w) { entry claim() {} }')).toBe(CHESS_FENCE_NOTE);
     expect(chessSourceRefusal('pragma silverscript ^0.1.0;\ncontract Keep(pubkey o) { entry spend(sig s) { require(checkSig(s, o)); } }')).toBe('');
     expect(chessSourceRefusal('// contract ChessMatch(\ncontract Mine(pubkey o) {}')).toBe('');
   });

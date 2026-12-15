@@ -7,15 +7,15 @@
 // never silently reach byte emission or deploy (flag-flip criterion 5).
 //
 // SOURCE OF TRUTH - derived, never hand-listed:
-//   - modelable + the kind universe: the engine's own LEAF_KINDS table (tree.js). That
+// - modelable + the kind universe: the engine's own LEAF_KINDS table (tree.js). That
 //     table is exactly what validate.js allowlists and describe.js labels, so membership
 //     IS modelability.
-//   - redeem-emittable: PROBED by actually calling redeem.js redeemLeaf(kind, ...) with
+// - redeem-emittable: PROBED by actually calling redeem.js redeemLeaf(kind,...) with
 //     synthetic well-formed params and observing whether it returns script bytes or
-//     throws its own "has no redeem fragment in this slice" sentinel (redeem.js:72).
-//   - satisfier-emittable: PROBED the same way through satisfier.js
+// throws its own "has no redeem fragment in this slice" sentinel (redeem.js:72).
+// - satisfier-emittable: PROBED the same way through satisfier.js
 //     buildComposedSatisfier on a single-leaf tree with a universal spend plan,
-//     observing bytes vs the "is not satisfiable in this slice" sentinel (satisfier.js:68).
+// observing bytes vs the "is not satisfiable in this slice" sentinel (satisfier.js:68).
 //
 // The engine exposes no introspectable emitter table (its capability lives in switch
 // statements), so live probing of the emitters is the narrowest available source of
@@ -135,7 +135,7 @@ const DEFAULT_ENGINE = Object.freeze({
 /**
  * Derive the full capability answer from an engine surface. Returns a deeply frozen
  * { kinds: { [kind]: { kind, modelable, redeemEmittable, satisfierEmittable, support } },
- *   deployEmittable: [...], satisfierOnly: [...], modelOnly: [...] }.
+ * deployEmittable: [...], satisfierOnly: [...], modelOnly: [...] }.
  * Kinds are processed in sorted order so the lists are deterministic.
  */
 export function deriveComposerSupport(engine = DEFAULT_ENGINE) {

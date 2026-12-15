@@ -1,4 +1,4 @@
-// raffleMath.js - pure helpers for the raffle site (grokbot3, owner t70u, 2026-11-26).
+// raffleMath.js - pure helpers for the raffle site (, 2026-11-26).
 // Every number comes from the chain listing (GET /events/templates). Nothing here decides:
 // the raffle covenant on Kaspa draws the winner and pays it.
 import { getDaaRate, DEFAULT_MEASURED_DAA_PER_SECOND } from '../../lib/daa.js';

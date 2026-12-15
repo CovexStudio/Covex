@@ -7,7 +7,7 @@
 // initializes via initSync(WebAssembly.compile(fetched kaspa_bg.wasm.bin)). Replacing the glue
 // with this stub
 // removes the duplicate 11.5MB payload from the vendor-kaspa-wasm chunk (the binary still ships
-// exactly once as the served .bin asset that initSync fetches).
+// exactly once as the served.bin asset that initSync fetches).
 //
 // Exported as the default so rolldown's CJS-interop hands it back to the package's
 // require("./kaspa_bg.wasm.js"). If something ever calls it, throw loudly rather than silently

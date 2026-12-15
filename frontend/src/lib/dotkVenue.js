@@ -1,4 +1,4 @@
-// Page-creator venue for a Studio .k names board.
+// Page-creator venue for a Studio.k names board.
 //
 // The live registry still receives the posted tier at destfund_spk. This hall
 // adds one extra 1 KAS output on the reveal (activate) transaction. That extra

@@ -12,15 +12,15 @@
 // It imports nothing but node builtins, so rows cannot hide in a sibling module either.
 //
 // What the output can never contain, by construction and by the gate:
-//   - GRANT ... ON ALL TABLES (a future table would be readable on day one);
+// - GRANT... ON ALL TABLES (a future table would be readable on day one);
 //   - ALTER DEFAULT PRIVILEGES (same failure, deferred);
 //   - INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES or TRIGGER on anything;
-//   - membership: the role is granted to nobody here and is a member of nothing;
+// - membership: the role is granted to nobody here and is a member of nothing;
 //   - LOGIN, SUPERUSER, CREATEDB, CREATEROLE, REPLICATION or BYPASSRLS.
 // The LOGIN role that connects as this role is provisioned by the operator on the box, over
 // peer authentication with no password (deploy/CONSOLE-PROVISIONING.md), never by this file.
 //
-// Refusal discipline (AGENTS.md rule 7):
+// Refusal discipline (the check rule):
 //   exit 2  the budget is missing or unreadable - CANNOT VERIFY, nothing emitted;
 //   exit 1  the budget carries no grant plan, a name in it is not a plain identifier, a granted
 //           table is also listed under no_grant, or the role name is not a plain identifier.

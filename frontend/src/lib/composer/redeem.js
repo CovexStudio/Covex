@@ -347,7 +347,7 @@ export function redeemParimutuelBid(p) {
  * Build the redeem script for a composition node.
  *   LEAF -> redeemLeaf(terminal)
  *   AND  -> concat children; non-final children VERIFY-form, final child inherits `terminal`
- *   OR   -> OP_IF b0 OP_ELSE ( b1 ... ) OP_ENDIF, right-nested; each branch terminal
+ * OR -> OP_IF b0 OP_ELSE ( b1... ) OP_ENDIF, right-nested; each branch terminal
  */
 export function buildComposedRedeem(node, terminal = true) {
   if (!node || typeof node !== 'object') throw new Error('bad node');

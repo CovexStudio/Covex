@@ -1,10 +1,10 @@
-// check-no-standalone.mjs (owner t227u to t231u). No creator site, project page or chosen path
+// check-no-standalone.mjs. No creator site, project page or chosen path
 // ever stands on its own, and creator events are never listed outside Explore's one events list.
 // Run on every publish by check-no-premade.mjs and in vitest (noStandaloneGate.test.js).
 //   1. Only the Covex event page frames creator UI (/site-bundle/); nothing else references it.
-//   2. /studio/p/:key is a redirect only. There is no Claim page (owner t238u): /claim only
+// 2. /studio/p/:key is a redirect only. There is no Claim page: /claim only
 //      redirects to Build's claim section, and Deploy has no claim option of its own.
-//   3. Explore has no separate creator block: creator rows go through sortPublicEvents with the rest.
+// 3. Explore has no separate creator block: creator rows go through sortPublicEvents with the rest.
 //   4. No frontend call to the retired site endpoints, and no Studio wording for a free site.
 //   5. Studio offers no field that picks a path, a slot, a position or a listing switch.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';

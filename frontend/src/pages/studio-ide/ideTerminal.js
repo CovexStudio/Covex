@@ -54,7 +54,7 @@ export function isCommand(line) {
   return new RegExp(`^\\s*${w}(\\s|$)`).test(String(line));
 }
 
-/** Builds a bench test from `test <entry> name=value ...`. Throws a plain reason. */
+/** Builds a bench test from `test <entry> name=value...`. Throws a plain reason. */
 export function testFromWords(rest, entries) {
   const [entryName, ...pairs] = rest;
   const names = Object.keys(entries || {});

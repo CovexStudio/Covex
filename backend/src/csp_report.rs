@@ -217,7 +217,7 @@ pub fn parse_reports(body: &[u8]) -> Vec<Violation> {
                 }
             }
         }
-        // Reporting API: [{"type":"csp-violation","body":{...}}, ...]
+        // Reporting API: [{"type":"csp-violation","body":{...}},...]
         Value::Array(items) => {
             for item in items.iter().take(50) {
                 if let Value::Object(entry) = item {

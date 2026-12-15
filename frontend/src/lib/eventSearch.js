@@ -340,7 +340,7 @@ export function scoreSearchRow(covenant, catalog, raw) {
 }
 
 export function rankSearchRows(rows, catalog, raw, nowSeconds = Math.floor(Date.now() / 1000)) {
-  // Owner t73u: search results use the same Max, Pro, TVL, newest order as Explore.
+  // search results use the same Max, Pro, TVL, newest order as Explore.
   // The keyword score only breaks remaining ties so a matching page stays ahead of a mute one.
   const list = Array.isArray(rows) ? rows : [];
   const scored = [...list].sort((a, b) => {

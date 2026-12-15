@@ -1,4 +1,4 @@
-// eventDetails.js (grokbot3 CC-63, owner t242u). The Details section Covex writes for every event
+// eventDetails.js. The Details section Covex writes for every event
 // deployed from Studio. Everything here comes from what Covex already stores for the event (the
 // signed record with every contract source, the pinned compiler's output, the deploy log) and from
 // the chain. The creator writes none of it and cannot hide it. Nothing here knows any event or kind.
@@ -167,7 +167,7 @@ export function buildEventDetails(project, { instances = [], tip = null, history
   const rec = project?.record || {};
   const compiled = project?.compiled || {};
   const enums = declaredEnums(project);
-  // Owner t53u: sources Covex wrote show only the code; third-party sources show as recorded.
+  // sources Covex wrote show only the code; third-party sources show as recorded.
   const ownSource = COVEX_SOURCE_OWNERS.has(String(project?.owner_address || ''));
   const contracts = (rec.contracts || []).map((c) => {
     const comp = compiled[c.name] || {};

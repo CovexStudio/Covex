@@ -139,7 +139,7 @@ without rendering. It applies to token values as much as to layouts.
 
 ## The four gates
 
-All four exit `0` pass, `1` a real violation, `2` could not verify, per AGENTS.md rule 7.
+All four exit `0` pass, `1` a real violation, `2` could not verify, per the check rule.
 
 | Gate | Asserts | Current verdict |
 |---|---|---|

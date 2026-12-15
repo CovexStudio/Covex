@@ -13,8 +13,8 @@ import { isScriptAddress } from '../../lib/covenantId.js';
 // total 0, and the panel read:
 //
 //   No Results
-//   No covenants found for wallet: kaspa:ppwn9mz7ht2p...drppm5
-//   Search instead by an address, a .kas name, a category
+// No covenants found for wallet: kaspa:ppwn9mz7ht2p...drppm5
+// Search instead by an address, a.kas name, a category
 //
 // Both halves of that were wrong. The string is not a wallet, it is the covenant's
 // own P2SH address, and the advice recommended the very thing that had just been
@@ -60,7 +60,7 @@ describe('a covenant address pasted from a card is searched as a covenant', () =
     // The fix must not cost the creator search: a kaspa:q... paste still lists every
     // covenant that address deployed.
     expect(EXPLORER).toMatch(/runWalletSearch\(q, net\);/);
-    // A .k name resolves through the same /resolve route, then the same wallet
+    // A.k name resolves through the same /resolve route, then the same wallet
     // search. It must not add a second creator= query of its own.
     expect(EXPLORER).toMatch(/classifyDotk\(q\)/);
     expect(EXPLORER).toMatch(/const isKasName = q\.toLowerCase\(\)\.endsWith\('\.kas'\) && q\.length > 4;/);
@@ -83,7 +83,7 @@ describe('a miss on a covenant address says what actually missed', () => {
   });
 
   it('carries the flag from the dispatch to the message', () => {
-    // A dead parameter would leave the keyword sentence ("No covenants match ...") on
+    // A dead parameter would leave the keyword sentence ("No covenants match...") on
     // a covenant address, which is a second wrong answer wearing different words.
     expect(EXPLORER).toMatch(/const runKeywordSearch = \(term, \{ idFallback = false, scriptAddress = false \} = \{\}\) =>/);
   });

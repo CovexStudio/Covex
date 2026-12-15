@@ -1,4 +1,4 @@
-// Fence for the unfinished grid scripts (owner t15u to t18u, 2026-11-23).
+// Fence for the unfinished grid scripts.
 //
 // Same rule as the chess fence (lib/chessFence.js): no new deposits, because this
 // table is not a finished covenant for other wallets' KAS. Coins that already exist

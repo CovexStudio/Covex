@@ -1,4 +1,4 @@
-// covexbot 2026-11-23 v4 (owner t32u): the wallet menu was stuck on "Disconnecting..."
+// 2026-11-23 v4: the wallet menu was stuck on "Disconnecting..."
 // because the site waited for a hosted wallet reply that a phone never delivered.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { revokeWithin } from '../walletProviderCore.js';

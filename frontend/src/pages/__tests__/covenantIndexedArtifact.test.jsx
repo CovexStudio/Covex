@@ -16,7 +16,7 @@ import { MemoryRouter } from 'react-router-dom';
 //     nobody here holds, that is not a dead control, it is an invitation to pay into an
 //     address this site cannot help anyone unlock again.
 //   - the sticky rail offered the same action as its one primary button.
-//   - the lifecycle panel printed "Creator portfolio: <the covenant's OWN address>" and
+// - the lifecycle panel printed "Creator portfolio: <the covenant's OWN address>" and
 //     linked to a portfolio for it, because the display helper fell back to c.address
 //     when creator_addr was '' (the column default on every imported row). That is the
 //     fabricated attribution the explorer card removed, still live one click away.

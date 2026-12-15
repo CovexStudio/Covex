@@ -1,4 +1,4 @@
-// grokbot3 CC-29: Build steps 03, 04 and 05 for any compiled SilverScript covenant.
+// Build steps 03, 04 and 05 for any compiled SilverScript covenant.
 import { describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -46,7 +46,7 @@ describe('step rail', () => {
   });
   it('opens Studio after a create, keyed by the script hash', () => {
     const handoff = handoffFrom({ source: SRC, redeemHex: ok.result.script_hex, scriptHash: 'ab'.repeat(32), address: 'kaspa:pabc', contract: 'Counter' });
-    expect(claimPathOf(handoff)).toBe('/sandbox?claim=kaspa%3Apabc#claim'); // CC-CLAIM: claiming lives in Build
+    expect(claimPathOf(handoff)).toBe('/sandbox?claim=kaspa%3Apabc#claim'); //  claiming lives in Build
     const s = buildProgressState({ source: SRC, compiled: ok, stage: 'fund', handoff });
     expect(s.reached).toBe(3);
     expect(s.action).toMatchObject({ kind: 'link', to: `/studio/w/${'ab'.repeat(32)}`, label: 'Open Studio' });

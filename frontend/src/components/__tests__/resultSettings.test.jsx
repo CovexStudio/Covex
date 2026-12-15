@@ -1,4 +1,4 @@
-// Owner t296u: the signature rule's settings panel renders both modes and its plain summary.
+// the signature rule's settings panel renders both modes and its plain summary.
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ResultSettings, { budgetFor } from '../ResultSettings.jsx';

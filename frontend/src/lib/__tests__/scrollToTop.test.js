@@ -12,7 +12,7 @@ import { scrollToTop, shouldResetScroll } from '../scrollToTop.js';
 //      nowhere (scrollToHash.js handles a fragment and nothing else). Pressed from
 //      the footer, the click delivered /recover scrolled a page-height down.
 //   2. Same-route. The card renders ON /recover too, so the click is a navigation
-//      to the path already showing: nothing unmounts, nothing scrolls, and the
+// to the path already showing: nothing unmounts, nothing scrolls, and the
 //      reader stays exactly where they were.
 //
 // The scroll is therefore issued by the click rather than inferred from a route

@@ -14,12 +14,12 @@
 //      decompiler itself uses, one hop removed. Branch names, condition text (byte-for-byte),
 //      input role bindings and types, precondition roles, and the simulatable flag all must
 //      match the Atlas, and the kind set must be complete in BOTH directions.
-//   3. NO STORED REALITY. Descriptors are data for buttons, never for trust copy: keys or
+// 3. NO STORED REALITY. Descriptors are data for buttons, never for trust copy: keys or
 //      strings that try to carry enforcement-reality or certainty wording fail the gate.
 //   4. ANTI-FALSE-POSITIVE. tests/fixtures/atlas_antifp_vectors.json holds mutated redeems
 //      whose recorded verdicts (graded by the real decompiler in
-//      backend/src/decompiler.rs::atlas_antifp_tests, wired into the ci-local fast slice)
-//      must be matched:false or verified:false - and this gate asserts every such verdict
+// backend/src/decompiler.rs::atlas_antifp_tests, wired into the ci-local fast slice)
+// must be matched:false or verified:false - and this gate asserts every such verdict
 //      maps to ZERO renderable actions. A mutated script never grows buttons.
 //
 // Exit codes: 0 pass; 1 violation; 2 cannot verify. Exit 2 is never a pass.

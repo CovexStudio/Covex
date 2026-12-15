@@ -39,7 +39,7 @@ export const NONCUSTODIAL_TESTNET_KINDS = ['multisig', 'deadman'];
  *    'testnet-custodial' dev-wallet route only, and not on the product list.
  *    null                not a deployable kind here at all.
  *
- *  Fail-closed: an unknown kind is null, never a deploy claim. */
+ * Fail-closed: an unknown kind is null, never a deploy claim. */
 export function deployReachFor(kind) {
   if (!kind || typeof kind !== 'string') return null;
   if (MAINNET_CAPABLE_KINDS.includes(kind)) return 'mainnet';

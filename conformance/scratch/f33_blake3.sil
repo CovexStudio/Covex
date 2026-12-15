@@ -1,4 +1,0 @@
-pragma silverscript ^0.1.0;
-contract F33(byte[32] h) {
-    entry open(byte[] pre) { require(blake3(pre) == h); }
-}

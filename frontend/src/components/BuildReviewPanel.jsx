@@ -1,4 +1,4 @@
-// BuildReviewPanel.jsx (grokbot3 CC-29, UI Studio t165u). The compact compiled summary under the
+// BuildReviewPanel.jsx (UI Studio t165u). The compact compiled summary under the
 // editor: Details read from the code and the actions visitors get, then the way on to step 2,
 // UI Studio, where the site itself is designed and previewed. Nothing here is typed by hand: it is the same extractor and site model the claimed
 // site uses. Covex lists what the code says. It does not write or decide the covenant.

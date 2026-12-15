@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 
-/* Risk Disclosure, v1.8, effective 2026-12-10 (owner t315u: copy brought up to date for launch).
+/* Risk Disclosure, v1.8, effective 2026-12-10.
    The one place on Covex that lists the risks. Cross-links to /terms and /privacy. */
 
 function H2({ children }) {

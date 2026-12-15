@@ -8,7 +8,7 @@ import { Button } from './ui/Button';
  * Premium right-rail on desktop / bottom-sheet on mobile for covenant pages.
  *
  * - Desktop (lg+): fixed right-rail, sticky position via top-24, 280px wide.
- * - Mobile  (<lg): fixed bottom-sheet, full-width, safe-area-inset-bottom
+ * - Mobile (<lg): fixed bottom-sheet, full-width, safe-area-inset-bottom
  *   padding, slides up on scroll. prefers-reduced-motion drops the slide.
  *
  * Honesty: this rail does not assert that any action is "trustless". The

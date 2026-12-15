@@ -1,4 +1,4 @@
-// gb3fix (owner t167u, t168u): clean terminals with no line gutter, and ids that cannot leave their card.
+// clean terminals with no line gutter, and ids that cannot leave their card.
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';

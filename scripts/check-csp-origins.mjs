@@ -18,11 +18,11 @@
 // the live site by listening for securitypolicyviolation while the report-only policy was
 // deployed:
 //
-//   wss://api.kaspa.org/borsh          connect-src      in-browser recovery path, PRIMARY node
-//   wss://kas.fyi/borsh                connect-src      in-browser recovery path, fallback node
-//   https://rsms.me/inter/inter.css    style-src-elem   Covenant Studio stylesheet
-//   https://www.youtube-nocookie.com   frame-src        creator video embeds
-//   https://player.vimeo.com           frame-src        creator video embeds
+// wss://api.kaspa.org/borsh connect-src in-browser recovery path, PRIMARY node
+// wss://kas.fyi/borsh connect-src in-browser recovery path, fallback node
+// https://rsms.me/inter/inter.css style-src-elem Covenant Studio stylesheet
+// https://www.youtube-nocookie.com frame-src creator video embeds
+// https://player.vimeo.com frame-src creator video embeds
 //
 // The first two are the sharp ones. `connect-src` listed `https://api.kaspa.org`, and a
 // reasonable reading of the spec's scheme matching says an https source also covers wss on the

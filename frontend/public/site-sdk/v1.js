@@ -78,7 +78,7 @@
       });
     } catch (e) { /* ignore */ }
   }
-  // Pages (owner 2026-12-09). A site can be many .html pages. A link to another page of the site is
+  // Pages (owner 2026-12-09). A site can be many.html pages. A link to another page of the site is
   // handed to the Covex page, which opens it at the top with its own address (?page=), so every
   // page can be shared and the back button works. Covex.pages.go(path) does the same from code.
   var PAGE_RE = /^[A-Za-z0-9_-]{1,60}(?:\/[A-Za-z0-9_-]{1,60}){0,3}\.html$/;
@@ -406,7 +406,7 @@
     var p = String(path || '').replace(/^\.?\//, '');
     return pb ? window.location.origin + pb.base + p : p;
   }
-  // A worker from one of the site's .js files. The frame may start workers from blob: URLs only,
+  // A worker from one of the site's.js files. The frame may start workers from blob: URLs only,
   // so the kit reads the file and starts it from a blob. Inside it, self.COVEX_BASE is this site
   // version's folder, and fetch() of a relative path or of a file in that folder is answered by
   // the page through a private channel (Safari does not let a blob worker fetch them itself).
@@ -456,7 +456,7 @@
     return Promise.resolve(go.call(node)).then(function () { return true; });
   }
 
-  // ---- Runtime additions (owner t307u, t308u 2026-12-10): live data, bindings, time, QR,
+  // ---- Runtime additions: live data, bindings, time, QR,
   // dialogs, sound, haptics and languages. Data from APIs is information for visitors only; it
   // never settles the covenant. ------------------------------------------------------------------
   var dataFns = {};
@@ -570,10 +570,10 @@
 
   // No-code bindings. Any element with data-covex-value shows a live value:
   //   <span data-covex-value="price.usd" data-format="number" data-decimals="2" data-prefix="$" data-fallback="..."></span>
-  //   data-format: number, kas (sompi to KAS), compact, percent, text, utc, local, json
+  // data-format: number, kas (sompi to KAS), compact, percent, text, utc, local, json
   //   data-rate="price.usd" multiplies by another live value (KAS to a currency, for example).
   //   data-covex-countdown="<DAA>" counts down to a DAA score with its UTC estimate.
-  //   data-covex-qr="kaspa:..." draws a QR code. data-covex-connect opens Covex Wallet on a tap.
+  // data-covex-qr="kaspa:..." draws a QR code. data-covex-connect opens Covex Wallet on a tap.
   //   data-covex-t="key" puts the text of the visitor's language (Covex.i18n).
   var bound = typeof WeakSet === 'function' ? new WeakSet() : null;
   function attr(el, n) { var v = el.getAttribute(n); return v === null ? undefined : v; }
@@ -648,14 +648,14 @@
   }
 
   // ---- Runtime increment 2: route values, the event's history, and their no-code bindings -----------
-  // Routing:   Covex.pages.params() reads the values in the address, Covex.pages.set({tab: 'rules'})
-  //   changes them without reloading the page, Covex.pages.go('board.html', {level: 3}) opens a page
+  // Routing: Covex.pages.params() reads the values in the address, Covex.pages.set({tab: 'rules'})
+  // changes them without reloading the page, Covex.pages.go('board.html', {level: 3}) opens a page
   //   with values, Covex.pages.link(...) gives a shareable address, Covex.pages.back() goes back and
   //   Covex.pages.on(fn) hears every change. Every page change opens at the top.
   //   <button data-covex-go="board.html" data-covex-p-level="3">  opens a page with values.
   //   <button data-covex-param="tab=rules">  sets a value (aria-current while it is set).
   //   <section data-covex-when="tab=rules|prizes">  is shown only while the value matches.
-  // History:  Covex.history.list / stats / leaderboard read the full on-chain history of the event.
+  // History: Covex.history.list / stats / leaderboard read the full on-chain history of the event.
   //   <div data-covex-leaderboard="received" data-limit="10">   <div data-covex-history="20">
   //   <span data-covex-stat="txs">  with txs, players, deposited, received, first_time, last_time.
   //   All of it is information for visitors. It never settles the covenant.
@@ -1061,7 +1061,7 @@
       due: function () { return call('steps.due', {}); },
       run: function (label, covenantId) { return call('steps.run', { label: String(label), covenant_id: String(covenantId) }); }
     }),
-    /* On-chain chat (chat stream, owner t303u). Each message is a small Kaspa transaction from a chat
+    /* On-chain chat (chat stream). Each message is a small Kaspa transaction from a chat
        key the Covex page keeps for this event, room and seat. Player to player messages are end to
        end encrypted; open messages are signed and readable by anyone. The Covex page checks every
        signature and the link from each chat key to a player wallet. The site gets plain text only:

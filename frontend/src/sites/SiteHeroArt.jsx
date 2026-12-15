@@ -1,4 +1,4 @@
-// SiteHeroArt.jsx - full-bleed moving covers for the covenant sites (grokbot3, owner t20u, t45u).
+// SiteHeroArt.jsx - full-bleed moving covers for the covenant sites.
 // Pure SVG and CSS. Motion stops under prefers-reduced-motion (covenantSite.css).
 import { createContext, useContext, useEffect, useState } from 'react';
 

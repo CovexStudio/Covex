@@ -3,9 +3,9 @@
 // Every backend call goes through apiUrl()/wsUrl(). Callers pass a path WITHOUT the /api
 // prefix (apiUrl('/status'), apiUrl(`/covenants/${id}`)), because the backend registers BARE
 // routes (/status, /covenants, /ws). The prefix is an edge concern, owned here:
-//   - default (no VITE_API_BASE): '/api', so calls are same-origin and the edge strips /api
+// - default (no VITE_API_BASE): '/api', so calls are same-origin and the edge strips /api
 //     before forwarding to the backend (nginx does it with a trailing slash on proxy_pass).
-//   - VITE_API_BASE set to an absolute origin (e.g. https://api.covex.studio): calls go
+// - VITE_API_BASE set to an absolute origin (e.g. https://api.covex.studio): calls go
 //     straight there, no rewrite in the path.
 // Trailing slashes are stripped so `${API_BASE}${path}` never produces a double slash.
 //

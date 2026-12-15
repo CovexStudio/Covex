@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-// /readme is "How Covex works" (owner t315u copy pass). It explains how an event works once,
+// /readme is "How Covex works". It explains how an event works once,
 // and links out for opcodes (/opcodes), prices (/pricing), risks (/risk) and recovery (/recover).
 const SRC = readFileSync(fileURLToPath(new URL('../Readme.jsx', import.meta.url)), 'utf8');
 

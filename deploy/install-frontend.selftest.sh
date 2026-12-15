@@ -160,7 +160,7 @@ assert "TERM restores the raw enabled target" test "$(readlink "$ENABLED3")" = '
 assert "TERM removes the candidate release" test ! -e "$CASE3/releases/candidate"
 
 # A failed full activation must restore the exact config, enabled link, root target, and prior
-# .prev bytes. This models a swap failure or signal after config mutation.
+#.prev bytes. This models a swap failure or signal after config mutation.
 CASE4="$TMP/full-existing"
 mkdir -p "$CASE4/sites-available" "$CASE4/sites-enabled" "$CASE4/releases/previous"
 SITE4="$CASE4/sites-available/covex.conf"

@@ -47,6 +47,19 @@ Build is the compiler. Studio is the page. Explore is the index of coins that ar
 
 A covenant here is a Kaspa UTXO whose script says how that coin may move. A timelock, a hashlock, a threshold of keys, a refund after a delay, a continuation that carries the next state. The page can be beautiful. The page cannot move the coin. Only a transaction the node accepts can do that.
 
+## How it runs
+
+A person writes SilverScript in the browser. The API compiles it with the pinned silverc and stores the page. The wallet on another origin signs the spend. Kaspa nodes run the script.
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 720px)" srcset="assets/readme/runtime-narrow.png">
+    <img src="assets/readme/runtime.png" alt="Browser writes the rule and binds a page. The API runs the pinned silverc and Postgres, and holds no signing key. The wallet reviews the spend and keeps the key. Kaspa runs the script, or the node refuses it." width="1050">
+  </picture>
+</p>
+
+The repository is the studio, the indexer, the compiler route, and the wallet. Programs for events already on the chain stay with those events. The chain has the script.
+
 ## Why this is Kaspa
 
 Covex is built on Kaspa because the network can do both of the things a covenant needs at once. The spend rule is enforced by proof of work, and a block arrives fast enough that the people on the page are still there when it confirms.
@@ -77,8 +90,7 @@ DAGKnight is the next consensus proposal. It is not the protocol ordering blocks
 | `frontend/` | The site. React, Vite, Build, Studio, Explore, and the wallet library at `frontend/src/wallet`. |
 | `backend/` | The Rust indexer and API. Compile, catalog, covenant records, Postgres. No signing key. |
 | `wallet/` | Hosted wallet (`web/`) and browser extension (`extension/`). |
-| `covenant/` | Covenant programs and notes that ship with the studio. |
-| `contracts-next/` | Contracts being brought up beside the live set. |
+| `covenant/` | Checks used when standing a covenant up on a node you run. |
 | `conformance/` | Checks that a build still matches the rules the site claims. |
 | `docs/` | Handbook, restore steps, operator runbook, developer guide. |
 | `deploy/` | Nginx samples, install scripts, and how to stand a host up. |
@@ -115,7 +127,9 @@ The cold-recovery HTML is produced by `frontend` `prebuild` and is gitignored in
 
 Seeds, private keys, the production env file, database dumps, and TLS keys. The backend is written to exit if an oracle or referee key is set. A publish of this tree does not make Covex able to spend your coin.
 
-Internal agent scratch, coordination logs, and server backups are not the product, so they are not in this repository either.
+Programs for events already on the chain are not in this repository. The studio can still compile a script you write, index a coin, and serve the page. The spend rule of an event that is already live is the script on that coin.
+
+Prompt files, session notes, and server backups are not the product, so they are not in this repository either.
 
 ## License
 

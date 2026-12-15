@@ -1,4 +1,4 @@
-/* buildClaim.css (grokbot2 CC-CLAIM, owner t238u). Build's small claim section: one quiet line
+/* buildClaim.css. Build's small claim section: one quiet line
    that opens in place. Dark, no filled boxes, hairlines only. */
 .bclaim { position: relative; z-index: 10; min-width: 0; }
 /* The slot Build leaves (.build-claim-slot) draws the hairline and sets the type size. */

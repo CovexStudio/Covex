@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 // gen-covenant-spec.mjs. Runs before every frontend build.
-// Reads the live operator registries and their SilverScript sources, recompiles every source on
-// the pinned silverc, checks the compiled template against the registry (source verification),
-// runs the shared extractor (src/lib/covenantSpec/extract.js) and writes public/covenant-spec/*.json
-// plus every verified source under public/covenant-src/v/<sha256>.sil. The Details panel renders
-// only from these files and the chain. Never fails the build: on any error it keeps the previous
+// When an operator registry is present on the machine, this recompiles the sources named there
+// on the pinned silverc, checks them against that registry, and writes public/covenant-spec.
+// Programs for events already on the chain are not stored in this repository. A registry beside
+// the build supplies those sources. Never fails the build: on any error it keeps the previous
 // output and prints why. Holds no key, sends nothing.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -76,7 +75,7 @@ function reconcileCtor(srcPath, ctor, got, want) {
 }
 
 /** One contract version: source, sha, compile check, spec. */
-// Owner t43u: visitors read the code only. The published copy is the pinned source with every
+// visitors read the code only. The published copy is the pinned source with every
 // comment taken out, and every compile check below runs on that copy, so a pass proves the file a
 // visitor downloads compiles to the script Kaspa holds.
 const published = new Set();
@@ -227,7 +226,7 @@ function chessKind(reg) {
     const mk = (m, fileIn, role) => {
       let file = fileIn;
       const key = `${file}:${m.template_hash}`;
-      // pick the vendored source whose sha256 the registry pins (chess_mux.sil, chess_mux_v7.sil, ...)
+      // pick the source file whose sha256 the registry pins (chess_mux.sil, chess_mux_v7.sil, ...)
       const stem = file.replace(/\.sil$/, '');
       const alt = fs.readdirSync(CHESS_SRC).filter((f) => f.startsWith(stem) && f.endsWith('.sil')).find((f) => sha256(fs.readFileSync(path.join(CHESS_SRC, f))) === m.source_sha256);
       if (alt) file = alt;
@@ -242,7 +241,7 @@ function chessKind(reg) {
   return { kind: 'chess', title: 'Kaspa Chess', contract: 'ChessOpen', shared_template: true, fee: pickFee(reg.tables?.[0]?.fee), versions, linked: [] };
 }
 
-/** CC-10: the EventListing coin and the listing fee vault every published event uses, checked
+/* *: the EventListing coin and the listing fee vault every published event uses, checked
  * byte for byte against a house listing in the registry. Third party events are verified by the
  * backend gate against their own coin and served at /api/events/listing/<id>/source. */
 function listingBlock(reg, base) {
@@ -265,7 +264,7 @@ function listingBlock(reg, base) {
   return out.versions.length ? out : null;
 }
 
-/** v9 (owner pt126u): a kind whose house listing is an EventListing v9. Kaspa itself enforces the
+/* * v9: a kind whose house listing is an EventListing v9. Kaspa itself enforces the
  * original creator fee there: the listing coin checks every game start (game script, fee vault of
  * the original creator, fee). One block per kind, checked byte for byte like the v8 block. */
 function listingV9Blocks(reg, base) {
@@ -304,7 +303,11 @@ function main() {
     try { kinds.push(...listingV9Blocks(reg, base)); } catch (e) { log('listing v9 failed:', e.message); }
   } else log('no event registry at', EVREG);
   if (fs.existsSync(CHESSREG)) {
-    try { kinds.push(chessKind(JSON.parse(fs.readFileSync(CHESSREG, 'utf8')))); } catch (e) { log('chess failed:', e.message); }
+    if (!fs.existsSync(path.join(CHESS_SRC, 'chess_open.sil'))) {
+      log('chess program sources are not in this repository');
+    } else {
+      try { kinds.push(chessKind(JSON.parse(fs.readFileSync(CHESSREG, 'utf8')))); } catch (e) { log('chess failed:', e.message); }
+    }
   }
   if (!kinds.length) { log('nothing extracted, keeping previous output'); return; }
   fs.mkdirSync(OUT, { recursive: true });
@@ -319,7 +322,7 @@ function main() {
   fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify(cleanDev(index), null, 1));
 }
 
-// Registry notes carry the owner's request ids (owner t77u, pt126u) and batch names. Visitors get
+// Registry notes carry the owner's request ids and batch names. Visitors get
 // the rule itself, never the history of how it was asked for.
 function cleanText(t) {
   return t

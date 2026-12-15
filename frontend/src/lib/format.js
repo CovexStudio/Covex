@@ -3,7 +3,7 @@
  * truncated hashes/addresses across the app.
  *
  * Before this, KAS was formatted three different ways (Explorer's formatKaspa,
- * CovenantEmbed's formatKas, and raw .toLocaleString() call sites) and hashes
+ * CovenantEmbed's formatKas, and raw.toLocaleString() call sites) and hashes
  * were truncated by ~6 hand-rolled helpers that disagreed on the ellipsis (ascii
  * "..." vs the unicode "…") and the head/tail lengths. That drift read as a bug.
  * Centralising it here means the headline value figures and the short-hash chips
@@ -33,8 +33,8 @@ export const ELLIPSIS = '…';
  *
  * @param {number|string|null|undefined} kas amount in KAS (not sompi)
  * @param {{ unit?: boolean, fallback?: string }} [opts]
- *   unit: append " KAS" (Explorer headline style). Default false (bare number).
- *   fallback: returned for null/undefined/non-finite input. Default '0'.
+ * unit: append " KAS" (Explorer headline style). Default false (bare number).
+ * fallback: returned for null/undefined/non-finite input. Default '0'.
  */
 export function formatKas(kas, opts = {}) {
   const { unit = false, fallback = '0' } = opts;
@@ -62,7 +62,7 @@ export function formatKas(kas, opts = {}) {
  * Rules, all load-bearing:
  *   - grouped thousands, always
  *   - two decimals when there is a fractional part, none when there is not
- *   - DUST: 0 < v < 0.01 prints up to 8 decimals with trailing zeros trimmed
+ * - DUST: 0 < v < 0.01 prints up to 8 decimals with trailing zeros trimmed
  *     (0.00021), because rounding dust to 0.00 turns a real holding into a zero, and
  *     a zero is a fact that must not be fabricated
  *

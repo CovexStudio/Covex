@@ -110,6 +110,6 @@ html body .bd-amount input, html body .bd-amount input:focus, html body .bd-amou
 .bd-block > .bd-sec-k { display: block; margin: 0; padding-top: 2px; line-height: 1.4; }
 .bd-name { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.02em; color: #8fa09a; }
 @media (max-width: 560px) { .bd-amount { flex: none; width: 100%; } .bd-seg { width: 100%; } }
-/* grokbot3 CS-30 R2: which compiled contract Deploy on Kaspa funds. */
+/* which compiled contract Deploy on Kaspa funds. */
 .bd-pick { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 12px; font-size: 13px; color: #cfdcd8; }
 .bd-pick select { box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid #26333a; background: #070a0c; color: #fff; font-size: 14px; }

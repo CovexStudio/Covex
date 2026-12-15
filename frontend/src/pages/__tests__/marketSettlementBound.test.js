@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (path) => readFileSync(join(root, path), 'utf8');
-// One bound for every page that explains settlement (owner t315u copy pass): the covenant
+// One bound for every page that explains settlement: the covenant
 // settles itself, so Covex never sends a settlement on its own.
 const LIMIT = 'never broadcasts a settlement on its own';
 

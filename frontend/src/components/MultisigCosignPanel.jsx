@@ -6,10 +6,10 @@
 //   - shows the EXACT signing parameters (sighash, destination, fee, lockTime,
 //     sequence) so every co-signer signs identical parameters;
 //   - true m-of-n progress, per-member seat status;
-//   - the hard capability truths: no browser wallet extension can sign a covenant
+// - the hard capability truths: no browser wallet extension can sign a covenant
 //     spend today; the in-browser raw-key wallet is UNENCRYPTED localStorage (weaker
 //     custody than an extension); members hand over signatures, never keys;
-//   - session context: the prepare-spend session is short-lived server memory.
+// - session context: the prepare-spend session is short-lived server memory.
 //
 // Purely presentational + controlled: all validation lives in
 // lib/multiparty/multisigSpend.js (collectQuorum), all state in the parent.

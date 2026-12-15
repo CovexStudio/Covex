@@ -36,7 +36,7 @@ const kaspaJs = readFileSync(JS_PATH, 'utf8');
 
 // Every name the installed package declares as an export. Covers the shapes wasm-bindgen emits:
 // `export function X`, `export class X`, `export enum X`, `export interface X`, `export const X`,
-// `export type X`, and the `export declare ...` variants.
+// `export type X`, and the `export declare...` variants.
 function declaredExports(source) {
   const names = new Set();
   const re = /^export\s+(?:declare\s+)?(?:abstract\s+)?(?:function|class|enum|interface|const|let|var|type)\s+([A-Za-z_$][\w$]*)/gm;

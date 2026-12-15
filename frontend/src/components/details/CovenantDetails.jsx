@@ -1,4 +1,4 @@
-// CovenantDetails.jsx (grokbot3, owner t74u, 2026-11-26). The Details panel of every covenant
+// CovenantDetails.jsx (, 2026-11-26). The Details panel of every covenant
 // site and instance. It renders only from /covenant-spec/<kind>.json (written at build time by
 // scripts/gen-covenant-spec.mjs from the SilverScript source, recompiled on the pinned silverc and
 // matched to the registry) and from the chain (the listing row, the public Kaspa API). No line of
@@ -59,7 +59,7 @@ function matchContract(versions, redeemHex) {
   return null;
 }
 
-// gb3final: a legacy (v8) coin compiles its values into its code, so it is proven by compiling the
+// a legacy (v8) coin compiles its values into its code, so it is proven by compiling the
 // legacy source with the event's own values and comparing with the lock the genesis holds on chain.
 const legacyChecks = new Map();
 function useLegacyMatch(row, versions, matched, silvercSha) {
@@ -151,7 +151,7 @@ function useHistory(row) {
 
 // ---- small pieces ---------------------------------------------------------------------------
 
-// ---- CC-10: network clock, event listing source ----------------------------------------------
+// ----: network clock, event listing source ----------------------------------------------
 
 let daaNowCache = null;
 /** The current virtual DAA score from the public Kaspa API, to turn deadlines into a UTC estimate. */
@@ -210,7 +210,7 @@ function useListingSource(l) {
 }
 
 
-// gb3ev: a non-game kind (switch, raffle, price, pool, guess) never reads game words, even where the shared
+// a non-game kind (switch, raffle, price, pool, guess) never reads game words, even where the shared
 // EventListing source and its comments say "game". Display only; the source and its hash are untouched.
 const GAME_LISTING_KINDS = new Set(['tic_match', 'connect4', 'checkers', 'chess']);
 function neutralWords(kind, text) {
@@ -227,7 +227,7 @@ function neutralWords(kind, text) {
 function EventListingSection({ listing, keyValues }) {
   const src = useListingSource(listing);
   const { spec: v8house } = useCovenantSpec(listing?.house ? '_listing' : '');
-  // v9 (owner pt126u): the house listing of this kind may be an EventListing v9 that Kaspa checks at every game start.
+  // v9: the house listing of this kind may be an EventListing v9 that Kaspa checks at every game start.
   const { spec: v9house } = useCovenantSpec(listing?.house && listing?.kind ? `_listing_${listing.kind}` : '');
   const enforced = !!(v9house?.enforced && listing?.listing_cid_hex && v9house.listing_cid_hex === listing.listing_cid_hex);
   const house = enforced ? v9house : v8house;
@@ -531,7 +531,7 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
   const legacyVerified = !!legacyHit.version;
   const instanceVerified = !!(row && (matched || legacyVerified) && coin.match && (contract?.verified || legacyVerified));
   const templateVerified = !!ver?.verified && linked.every((l) => l.verified);
-  // Owner t43u: no written explanation, only the code, the chain facts and what the creator wrote.
+  // no written explanation, only the code, the chain facts and what the creator wrote.
   const creatorText = String(eventListing?.description || eventListing?.summary || '').trim();
   const codeHex = redeem || ver?.pin_redeem_hex || (contract?.suffix_hex != null && contract?.prefix_hex != null ? `${contract.prefix_hex}${'00'.repeat(Number(contract.state_len || 0))}${contract.suffix_hex}` : '');
   const codeNote = redeem ? '' : ver?.pin_redeem_hex ? 'Built with the values the registry pins. Each event compiles its own values into the code.' : Number(contract?.state_len || 0) ? `The ${contract.state_len} state bytes are shown as zeros. Each coin carries its own state there.` : '';

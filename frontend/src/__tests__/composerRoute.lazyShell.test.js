@@ -20,7 +20,7 @@ const HERE = dirname(fileURLToPath(import.meta.url)); // src/__tests__
 const SRC_ROOT = resolve(HERE, '..'); // src
 const ENTRY = join(SRC_ROOT, 'main.jsx');
 
-// Static `import ... from 'spec'`, `export ... from 'spec'` and bare
+// Static `import... from 'spec'`, `export... from 'spec'` and bare
 // side-effect `import 'spec'`. Dynamic import('spec') is deliberately NOT
 // matched: dynamic imports are the lazy boundary, not a leak.
 function staticSpecifiers(source) {

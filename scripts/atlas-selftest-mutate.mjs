@@ -4,7 +4,7 @@
 // registry name or a fragile inline node program.
 //
 //   one-char   <in> <out>    copy <in> to <out> with exactly ONE character changed. The smallest
-//                            hand edit there is, which is the point: the gate must catch it.
+// hand edit there is, which is the point: the gate must catch it.
 //   plant-name <atlas> <file> append an inert comment line to <file> carrying a registry name
 //                            LIFTED OUT OF <atlas>, in a quoted shape. Nothing here names it.
 //

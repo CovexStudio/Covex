@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# check-backend-generic.sh (grokbot3 CC-55, owner t219u and t220u). The backend gains no new per
+# check-backend-generic.sh. The backend gains no new per
 # kind code: every route path or module that names an event kind must be in the legacy quarantine,
 # the generic creator platform modules name no kind at all, and with --live the event and game
 # registries hold no kind outside the quarantine. The quarantine may only shrink.

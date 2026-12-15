@@ -51,7 +51,7 @@ pub fn is_payment_final(confirmations: u64) -> bool {
 ///     the upgrade to `from_address == creator_addr`, so a WRONG address never upgrades a covenant
 ///     it did not create);
 ///   * the payer is not the treasury itself (`treasury_address`) -- a treasury self-spend, or a
-///     payer misattributed AS the treasury, is REJECTED. This axis is the 2026-08-17 incident pin:
+/// payer misattributed AS the treasury, is REJECTED. This axis is the 2026-08-17 incident pin:
 ///     the loop once read the UTXO's owning address as the payer, and every sale on mainnet
 ///     upgraded the treasury's own account while the paying customer stayed FREE.
 ///

@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 
-/* Terms, v1.8, effective 2026-12-10 (owner t315u: copy brought up to date for launch).
+/* Terms, v1.8, effective 2026-12-10.
    Plain and accurate. Cross-links to /privacy, /risk, /pricing and /readme. */
 
 const EMAIL = 'covexstudio@gmail.com';

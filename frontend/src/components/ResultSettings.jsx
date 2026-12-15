@@ -1,4 +1,4 @@
-// ResultSettings.jsx (owner t296u). The settings of Build's signature rule (the Oracle rule in Who
+// ResultSettings.jsx. The settings of Build's signature rule (the Oracle rule in Who
 // signs). By default the signer signs the spend, as before. Switched to a value, several signers
 // attest to a value the covenant reads: how many must agree, how close their values must be and how
 // the covenant settles them, bounds, a challenge window with conflict proofs, a bond and backup

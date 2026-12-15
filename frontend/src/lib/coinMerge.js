@@ -1,4 +1,4 @@
-// grokbot3 CC-13 (owner t86u, t87u): covenant funding takes ONE wallet coin, so a wallet whose KAS is
+// covenant funding takes ONE wallet coin, so a wallet whose KAS is
 // split across several smaller coins could not create, open or join even with plenty of balance.
 // When no single coin is big enough but the coins together are, ask Covex Wallet for one plain
 // transfer to the player's own address (network fee only), which leaves one coin of the size needed.

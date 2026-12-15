@@ -3,7 +3,7 @@ import IntentPaths from '../components/IntentPaths.jsx';
 
 /*
   /readme: "How Covex works". The one page that explains how an event works from start to finish
-  (owner t315u). Each topic is explained once here and links out for the rest:
+  . Each topic is explained once here and links out for the rest:
   opcodes live in /opcodes, prices in /pricing, risks in /risk, the Kaspa background in /kaspa
   and the technical design in /whitepaper. Plain English, no em or en dashes, no bullets.
 */

@@ -68,7 +68,7 @@ describe('home hero doors and CTAs', () => {
     expect(EXPLORER).toContain('scroll-mt-[4rem]');
     expect(EXPLORER).not.toContain('aria-label="Filter by kind"');
     expect(EXPLORER).not.toContain('id="covenant-type-panel"');
-    expect(EXPLORER).not.toContain('Search by any word, kind, or address'); // owner t56u: empty field, aria-label Search
+    expect(EXPLORER).not.toContain('Search by any word, kind, or address'); // empty field, aria-label Search
     expect(EXPLORER).toContain('data-community-hook="1"');
     expect(EXPLORER).toContain('See what the');
     expect(EXPLORER).toContain('className="covex-community-cta-kaspa">Kaspa</span> community');
@@ -142,7 +142,7 @@ describe('home hero doors and CTAs', () => {
     const door = EXPLORER.slice(doorAt - 800, doorAt + 80);
     expect(doorAt).toBeGreaterThan(-1);
     expect(door).toContain('to="/sandbox"');
-    // covexbot 2026-11-23 (owner t13u): one button, no box around it. The mint fill
+    // 2026-11-23: one button, no box around it. The mint fill
     // and 48px height live in index.css under a.covex-build-door.
     expect(door).toContain('covex-build-door');
     expect(door).not.toContain('bg-[#12161e]');
@@ -170,14 +170,14 @@ describe('Explore chrome', () => {
     expect(EXPLORER).not.toContain('${exactCount(listTotal)} in this view');
     expect(EXPLORER).not.toContain('<HeroStats');
     expect(EXPLORER).not.toContain('9,866');
-    // covexbot 2026-11-23: no count in the filter row (no totals).
+    // 2026-11-23: no count in the filter row (no totals).
     expect(EXPLORER).not.toContain('exactCount(interactiveShown)');
     expect(EXPLORER).not.toContain('Interactive is above Indexed. Both counts stay as the index returned them.');
   });
 
   it('has no Open and Spent list filters (owner t277u) and no Indexed tab', () => {
     expect(EXPLORER).toContain('Indexed: this output is on record here, but its redeem script is not, so Covex cannot spend it.');
-    expect(EXPLORER).not.toContain('covex-mint-control'); // owner t277u: the Open and Spent chips are gone
+    expect(EXPLORER).not.toContain('covex-mint-control'); // the Open and Spent chips are gone
     expect(EXPLORER).not.toContain('border-[#49eacb] bg-[#49eacb] text-black');
     expect(EXPLORER).toContain('const interactiveShown = publicEvents.length');
     expect(EXPLORER).not.toContain("['indexed', 'Indexed'");
@@ -193,13 +193,13 @@ describe('Explore chrome', () => {
     expect(EXPLORER).toContain('id="explorer-search"');
     expect(controls).not.toContain('Search by any word');
     expect(controls).toContain('aria-label="Search"');
-    expect(controls).not.toContain('type="submit"'); // owner t56u: no visible Search word, Enter submits the form
+    expect(controls).not.toContain('type="submit"'); // no visible Search word, Enter submits the form
     expect(controls).not.toContain('raffle, basketball');
     expect(controls).not.toContain('focus-within:ring');
     expect(controls).not.toContain('focus-visible:ring');
     expect(controls).toContain('type="text"');
     expect(controls).toContain('text-[#f7f8fa] caret-[#f7f8fa]');
-    expect(controls).not.toContain('tracking-wide text-white'); // owner t56u: no visible Search word
+    expect(controls).not.toContain('tracking-wide text-white'); // no visible Search word
     expect(controls).not.toContain('text-white/70');
     expect(controls).not.toContain('disabled:opacity-40');
     expect(EXPLORER).toContain('id="explorer-search"');
@@ -226,8 +226,8 @@ describe('Explore chrome', () => {
     );
     expect(filterRow).not.toContain('bg-[var(--ds-surface-2)]');
     expect(filterRow).toContain('bg-transparent');
-    expect(filterRow).not.toContain('covex-mint-control'); // owner t277u: the Open and Spent chips are gone
-    expect(filterRow).not.toContain('explorer-funding'); // owner t277u: the Open and Spent group is gone
+    expect(filterRow).not.toContain('covex-mint-control'); // the Open and Spent chips are gone
+    expect(filterRow).not.toContain('explorer-funding'); // the Open and Spent group is gone
     expect(filterRow).toContain('explorer-search-form');
     expect(filterRow).not.toContain('explorer-slot-count m-0');
     expect(filterRow).not.toContain('border-[#49eacb] bg-[#49eacb]/[0.12]');
@@ -243,7 +243,7 @@ describe('Explore chrome', () => {
     expect(searchCss).toContain('border: 1px solid rgba(73, 234, 203, 0.8)');
     expect(searchCss).toContain('border-radius: 1rem');
     expect(read('index.css')).toMatch(/\.explorer-search-form\s*\{[^}]*width:\s*min\(100%,\s*22rem\)/s);
-    expect(filterRow).not.toContain('focus-visible:ring-[#49eacb]'); // owner t277u: that focus ring belonged to the Open and Spent chips
+    expect(filterRow).not.toContain('focus-visible:ring-[#49eacb]'); // that focus ring belonged to the Open and Spent chips
   });
 
   it('uses search as the kind filter and does not render a kind list', () => {

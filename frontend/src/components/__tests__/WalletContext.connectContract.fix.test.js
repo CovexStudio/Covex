@@ -51,7 +51,7 @@ describe('fix 1: connectWallet result contract (no rethrow)', () => {
 
   it('connectWallet resolves an explicit result object on every path', () => {
     // Success path returns the connect result; every fallback path returns
-    // { success: false, ... } so callers can branch without try/catch.
+    // { success: false,... } so callers can branch without try/catch.
     expect(connectWalletSrc).toMatch(/return result/);
     expect((connectWalletSrc.match(/success:\s*false/g) || []).length).toBeGreaterThanOrEqual(4);
   });
@@ -175,7 +175,7 @@ describe('direct-provider payments fail closed', () => {
     expect(autoConnect).toBeGreaterThan(missingProvider);
     expect(connectorSend).toBeGreaterThan(autoConnect);
     expect(sendPaymentSrc).toContain('providerWalletId = joined.walletId || null');
-    // gb3tierpay3 (owner t184u): the call now spans lines and passes the payment note option.
+    // the call now spans lines and passes the payment note option.
     expect(sendPaymentSrc).toMatch(/sendWithProvider\(\s*provider,\s*providerWalletId,/);
   });
 });

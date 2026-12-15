@@ -36,7 +36,7 @@ function ColdRecoveryRedirect() {
   return null;
 }
 
-// gb3p4: /c/chess/<table hash>/<game tx id> opens that board. Anything that is not two 64 character
+// /c/chess/<table hash>/<game tx id> opens that board. Anything that is not two 64 character
 // hex ids goes to the chess page, as /c/chess always did.
 function ChessShortRedirect() {
   const { hash, gtx } = useParams();
@@ -111,8 +111,8 @@ const CovenantStudio = lazy(() => import('./pages/CovenantStudio'));
 const StudioWorkspace = lazy(() => import('./pages/StudioWorkspace'));
 const StudioGames = lazy(() => import('./pages/StudioGames.jsx'));
 const CovenantSite = lazy(() => import('./sites/CovenantSite.jsx'));
-const ClaimRoute = lazy(() => import('./sites/ClaimRoute.jsx')); // grokbot3 CC-54 (owner D5): claimed site, or its project
-// Owner t238u (grokbot2 CC-CLAIM): there is no Claim page. Claiming a covenant made elsewhere is a
+const ClaimRoute = lazy(() => import('./sites/ClaimRoute.jsx')); //  claimed site, or its project
+// there is no Claim page. Claiming a covenant made elsewhere is a
 // small section in Build, so an old /claim link lands there, with ?q= filling its lookup.
 function ClaimToBuild() {
   const { search } = useLocation();
@@ -121,25 +121,25 @@ function ClaimToBuild() {
 }
 const RaffleSite = lazy(() => import('./sites/raffle/RaffleSite.jsx')); // RAFFLE t70u
 const StudioKindRoute = lazy(() => import('./sites/StudioKindRoute.jsx'));
-const ProjectSite = lazy(() => import('./sites/ProjectSite.jsx')); // retired: redirects to the event page (owner t231u)
-const CreatorEventPage = lazy(() => import('./sites/CreatorEventPage.jsx')); // events deployed from Studio (owner t231u)
+const ProjectSite = lazy(() => import('./sites/ProjectSite.jsx')); // retired: redirects to the event page
+const CreatorEventPage = lazy(() => import('./sites/CreatorEventPage.jsx')); // events deployed from Studio
 // /studio/c/:kind serves every event: a built-in kind opens its site, a Covex assigned event id
 // (64 hex, from the deploy) opens that event's page. A creator never chooses this path.
-import RemovedPageGate from './components/RemovedPageGate.jsx'; // owner t273u, t277u
+import RemovedPageGate from './components/RemovedPageGate.jsx';
 
 function EventRoute() {
   const { kind } = useParams();
   if (/^[0-9a-f]{64}$/.test(String(kind || ''))) return <Suspense fallback={null}><CreatorEventPage /></Suspense>;
   return <Suspense fallback={null}><CovenantSite /></Suspense>;
 }
-const StudioPublish = lazy(() => import('./pages/StudioPublish.jsx')); // grokbot3 creator platform (owner t219u)
+const StudioPublish = lazy(() => import('./pages/StudioPublish.jsx')); // creator platform
 function DeployRedirect() {
   const { search } = useLocation();
   const c = new URLSearchParams(search).get('claim') || '';
   return <Navigate to={/^[0-9a-f]{64}$/i.test(c) ? `/sandbox?claim=${c.toLowerCase()}#claim` : '/sandbox?step=fund'} replace />;
 }
 const MyCovenants = lazy(() => import('./pages/MyCovenants.jsx'));
-const StudioManage = lazy(() => import('./pages/StudioManage.jsx')); // CC-54 creator Close and withdraw, Unlist
+const StudioManage = lazy(() => import('./pages/StudioManage.jsx')); // creator Close and withdraw, Unlist
 const StudioIDE = lazy(() => import('./pages/studio-ide/StudioIDE.jsx'));
 function PublishRoute() {
   const { search } = useLocation();
@@ -369,7 +369,7 @@ function learnPage(pathname) {
 }
 
 function instrumentPage(pathname) {
-  if (pathname.startsWith('/studio/c/')) return false; // covenant sites are not instrument pages (grokbot3 CC-SITES)
+  if (pathname.startsWith('/studio/c/')) return false; // covenant sites are not instrument pages
   if (pathname === '/' || pathname === '/pricing' || pathname === '/sandbox') return true;
   if (learnPage(pathname)) return true;
   if (pathname === '/studio' || pathname.startsWith('/studio/')) return true;
@@ -380,7 +380,7 @@ function AppChrome() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [drawerLearnOpen, setDrawerLearnOpen] = useState(false);
   const location = useLocation();
-  const navSec = navSection(location.pathname); // owner t234: one table lights the nav item
+  const navSec = navSection(location.pathname); // one table lights the nav item
   const { hosted, settled, pageChrome } = useHostedSiteChrome();
   const studioWork = (/\/studio(\/|$)/.test(location.pathname) && !location.pathname.startsWith('/studio/c/')) || location.pathname === '/sandbox' || location.pathname.startsWith('/sandbox');
   // The page editor only. Sandbox shares studioWork (it hides the footer) but
@@ -656,7 +656,7 @@ function AppChrome() {
               <Route path="/privacy" element={<Privacy />} />
               <Route path="/risk" element={<Risk />} />
               <Route path="/cosign" element={<Suspense fallback={null}><CosignPage /></Suspense>} />
-              {/* Owner t238u: no Claim page. /claim and /claim?q=... open Build's claim section. */}
+              {/* no Claim page. /claim and /claim?q=... open Build's claim section. */}
               <Route path="/claim" element={<ClaimToBuild />} />
               <Route path="/studio/s/:hash" element={<Suspense fallback={null}><ClaimRoute /></Suspense>} />
               <Route path="/studio/p/:key" element={<Suspense fallback={null}><ProjectSite /></Suspense>} />
@@ -678,13 +678,13 @@ function AppChrome() {
               <Route path="/premium" element={<Navigate to="/sandbox?paid=1" replace />} />
               {/* Retired standalone routes keep old bookmarks working. Covenant pages are
                   designed with Studio tools at /covenant/:id/studio. */}
-              {/* design stream (owner t313u, t314u): /studio is the workspace shell; with no covenant it shows the picker. */}
+              {/* design stream: /studio is the workspace shell; with no covenant it shows the picker. */}
               <Route path="/studio" element={<Suspense fallback={null}><StudioIDE /></Suspense>} />
               <Route path="/studio/games" element={<StudioGames />} />
               <Route path="/studio/games/chess/:hash/:gtx" element={<RemovedPageGate params={["gtx"]}><ChessGamePage /></RemovedPageGate>} />
               {import.meta.env.DEV ? <Route path="/dev/chess-play" element={<ChessPlayFixturePage />} /> : null}
               <Route path="/studio/games/:kind" element={<StudioKindRoute />} />
-              {/* CC-54: the built-in raffle lobby is gone; single old raffles keep their page to settle. */}
+              {/* the built-in raffle lobby is gone; single old raffles keep their page to settle. */}
               <Route path="/studio/c/raffle" element={<Navigate to="/explore" replace />} />
               <Route path="/studio/c/raffle/:covenantId" element={<RemovedPageGate params={["covenantId"]}><RaffleSite /></RemovedPageGate>} />
               <Route path="/c" element={<ShortSiteRedirect />} />
@@ -755,13 +755,13 @@ function AppChrome() {
 
           {siteMode || studioWork ? null : (
           <footer className="site-footer relative z-10 mt-16 text-xs text-white/80">
-            {/* Same Covex lockup as the header, as a quiet brand block above the columns (owner t62u). No line or back-to-top button (owner t57u). */}
+            {/* Same Covex lockup as the header, as a quiet brand block above the columns. No line or back-to-top button. */}
             <div className="site-footer-bg" aria-hidden="true" />
             <div className="relative max-w-6xl mx-auto px-5 sm:px-6 pt-14 pb-10 lg:pt-20 lg:pb-12">
               <Link to="/" aria-label="Covex home" className="site-footer-brand mb-8 lg:mb-10 inline-flex min-h-11 items-center">
                 <CovexLogo size={32} />
               </Link>
-              {/* Four groups, each a short list (owner t13u). Two columns on a phone, four on
+              {/* Four groups, each a short list. Two columns on a phone, four on
                   a wide screen; headings in Kaspa teal. The offline tool sits with the other
                   ways to move coins, so there is no separate Offline column. */}
               <div className="site-footer-groups grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-4 lg:gap-x-10 text-left">

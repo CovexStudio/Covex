@@ -1,4 +1,4 @@
-// kaspaLogo.test.js - owner t38u: the Kaspa mark is the official one from kaspa.org/assets, stored
+// kaspaLogo.test.js - the Kaspa mark is the official one from kaspa.org/assets, stored
 // locally, and no homemade K stands in for it on the site wallet menu or in the wallet.
 import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';

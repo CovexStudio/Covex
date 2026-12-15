@@ -1,4 +1,4 @@
-// CC-POLISH-CONNECT4 (grokbot2): labelled ids on one line in the live state panel, and the hero
+// labelled ids on one line in the live state panel, and the hero
 // board left out wherever the hero is one column.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';

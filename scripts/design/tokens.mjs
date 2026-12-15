@@ -6,16 +6,16 @@
 // between what the gates grade and what the browser paints.
 //
 // WHAT THE AUDIT FOUND, and therefore what these values fix (numbers in CHANGES.md):
-//   - The neutral ramps sat 177.5 degrees apart in hue: the dark surface #05050A is
+// - The neutral ramps sat 177.5 degrees apart in hue: the dark surface #05050A is
 //     oklch(0.118 0.014 284) - a blue-violet near-black - while the light surface #ecece4 is
 //     oklch(0.941 0.011 107), a warm cream. Opposite sides of the wheel. That single fact is
 //     why the two themes read as two products.
-//   - The accent sat 7.7 degrees apart: #49EACB at 177 in dark, #0d9488 at 184.7 in light,
+// - The accent sat 7.7 degrees apart: #49EACB at 177 in dark, #0d9488 at 184.7 in light,
 //     and 0.247 apart in lightness, so the "same" green was neither the same hue nor the
 //     same weight.
 //
 // THE ANCHORS, and why these and not the ones the brief suggested:
-//   - Accent hue 177, not the brief's 168. #49EACB IS the shipped brand mark: it is the
+// - Accent hue 177, not the brief's 168. #49EACB IS the shipped brand mark: it is the
 //     colour inside CovexLogo.jsx. Moving the accent to 168 would have re-hued the logo's
 //     own green, and the owner has said the logo stays exactly as is. 177 keeps the brand
 //     and still unifies the themes, because the light accent moves to meet it.

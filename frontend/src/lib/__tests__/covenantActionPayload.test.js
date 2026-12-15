@@ -28,17 +28,17 @@
 // lib/puckConfig.jsx takes three of these seven tests red at once, verbatim:
 //
 //   x every CTA in the catalog posts exactly the permitted keys, and nothing else
-//   AssertionError: the COVENANT_ACTION payload posted by handler 1 of 6 (block HeroImage)
+// AssertionError: the COVENANT_ACTION payload posted by handler 1 of 6 (block HeroImage)
 //   carries keys the creator-configured button is not allowed to send. A spend destination
 //   is ALWAYS derived server-side from the indexed covenant record, never from the button
-//   the creator configured.: expected [ 'action', 'address', ...(3) ] to deeply equal
-//   [ 'action', 'amountKas', ...(2) ]
+// the creator configured.: expected [ 'action', 'address',...(3) ] to deeply equal
+// [ 'action', 'amountKas',...(2) ]
 //     [ "action", + "address", "amountKas", "outcome", "type" ]
 //   x no key anywhere in a posted payload is address shaped
-//   AssertionError: block HeroImage posts an address shaped field; the destination is
-//   derived server-side: expected [ 'address' ] to deeply equal []
+// AssertionError: block HeroImage posts an address shaped field; the destination is
+// derived server-side: expected [ 'address' ] to deeply equal []
 //   x no value anywhere in a posted payload looks like an address, a script hash or a key
-//   AssertionError: block HeroImage posts "kaspa:qqxyz", which is shaped like a destination
+// AssertionError: block HeroImage posts "kaspa:qqxyz", which is shaped like a destination
 //
 // Reverting the plant returns the file to 7 passed. A test nobody has watched fail is not a
 // test, so if you change what this grades, break it again and watch it again.
@@ -64,7 +64,7 @@ const read = (rel) => readFileSync(resolve(SRC, rel), 'utf8');
 const ALLOWED_KEYS = ['action', 'amountKas', 'outcome', 'type'];
 
 /** A key name that could plausibly carry a destination. This is belt and braces beside the
- *  set equality above: set equality is what actually fails first, and this names WHY it
+ * set equality above: set equality is what actually fails first, and this names WHY it
  *  matters when it does. Every permitted key is asserted clean against it below, so the
  *  pattern cannot be quietly loosened until it matches nothing. */
 const ADDRESS_SHAPED_KEY = /addr|dest|recipient|payee|payto|payout|refund|change|script|utxo|pubkey|treasury|wallet/i;
@@ -99,7 +99,7 @@ function collectClickHandlers(node, out = [], seen = new Set()) {
 }
 
 /** Render every block in the catalog with its own defaultProps and return every onClick in
- *  the whole catalog. Rendering is NOT wrapped in a try/catch on purpose: a block that
+ * the whole catalog. Rendering is NOT wrapped in a try/catch on purpose: a block that
  *  throws here must fail this suite rather than silently shrink the set being graded. */
 function everyCatalogClickHandler() {
   const handlers = [];
@@ -113,7 +113,7 @@ function everyCatalogClickHandler() {
 
 /** Invoke a handler with window.parent.postMessage stubbed, and return what it posted.
  *  ctaClick swallows its own errors, so this deliberately reports the count of posts and
- *  the caller asserts on it: a stub that was never reached must not read as a pass. */
+ * the caller asserts on it: a stub that was never reached must not read as a pass. */
 function postedBy(handler) {
   const posted = [];
   const hadWindow = Object.prototype.hasOwnProperty.call(globalThis, 'window');

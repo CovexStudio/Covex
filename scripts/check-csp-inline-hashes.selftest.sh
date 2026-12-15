@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Selftest for check-csp-inline-hashes.mjs. AGENTS.md rule 6: a gate is not trusted until it has
+# Selftest for check-csp-inline-hashes.mjs. the check rule: a gate is not trusted until it has
 # been watched failing.
 #
 # What this gate protects is unusually sharp. The script policy pins the sha256 of each executable
@@ -9,16 +9,16 @@
 # The failure this file must prove catchable is therefore the SILENT one, a build whose inline
 # script changed while the config kept the old hash.
 #
-#   red 1 (exit 1): an inline script changes      -> the new hash is unpinned, the old one is stale
-#   red 2 (exit 1): the config pins nothing       -> every inline script would be blocked
-#   red 3 (exit 1): the config pins a hash for html that no longer contains it (stale only)
-#   red 3b (exit 1): a served recovery-tool script has no pin
-#   red 3c (exit 1): its pin exists, but only outside the /tools/ policy
-#   red 4 (exit 2): the html to grade is missing  -> CANNOT VERIFY, never a pass
-#   red 5 (exit 2): the html carries no script    -> it graded nothing, so it must not pass
-#   red 6 (exit 2): a STALE build                 -> dist and source disagree, so grading dist
+# red 1 (exit 1): an inline script changes -> the new hash is unpinned, the old one is stale
+# red 2 (exit 1): the config pins nothing -> every inline script would be blocked
+# red 3 (exit 1): the config pins a hash for html that no longer contains it (stale only)
+# red 3b (exit 1): a served recovery-tool script has no pin
+# red 3c (exit 1): its pin exists, but only outside the /tools/ policy
+# red 4 (exit 2): the html to grade is missing -> CANNOT VERIFY, never a pass
+# red 5 (exit 2): the html carries no script -> it graded nothing, so it must not pass
+# red 6 (exit 2): a STALE build -> dist and source disagree, so grading dist
 #                                                    proves nothing about the next deploy
-#   green:          the real tree
+# green: the real tree
 #
 # Exit 0 all cases behaved, 1 any case did not.
 set -uo pipefail

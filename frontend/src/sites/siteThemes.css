@@ -1,4 +1,4 @@
-/* Covenant site identities (grokbot3, owner t54u). One look per kind on top of covenantSite.css.
+/* Covenant site identities. One look per kind on top of covenantSite.css.
    Fonts are self hosted in /fonts/sites (SIL OFL 1.1, see OFL-NOTICE.txt there). */
 @font-face { font-family: 'CS Bungee'; src: url('/fonts/sites/bungee.woff2') format('woff2'); font-weight: 400; font-display: swap; }
 @font-face { font-family: 'CS Rubik'; src: url('/fonts/sites/rubik.woff2') format('woff2'); font-weight: 400 800; font-display: swap; }
@@ -235,7 +235,7 @@
   .cs-art-coin-rim, .cs-art-guilloche, .cs-art-coin-glint, .cs-art-reel-coin, .cs-art-dial, .cs-site .cs-c4 .cs-disc, .cs-site.cs-site.cs-site[data-theme='price_event'] .cs-title::after, .cs-site.cs-site.cs-site[data-theme='dead_switch'] .cs-ring-pulse { animation: none !important; }
 }
 
-/* ===================== Layouts: each site has its own arrangement (owner t63u) ===================== */
+/* ===================== Layouts: each site has its own arrangement ===================== */
 /* Higher or lower: dense terminal. Short hero, text left, wide chart column. */
 .cs-site.cs-site.cs-site[data-theme='price_event'] .cs-hero { min-height: min(70svh, 600px); }
 @media (min-width: 1024px) {
@@ -320,7 +320,7 @@
 .cs-site.cs-site.cs-site[data-theme='dead_switch'] .cgp-btn-solid { background: #FF3B30; }
 .cs-site.cs-site.cs-site[data-theme='tic_match'] .cgp-btn { border: 2px solid #E8EBF4; }
 
-/* Overflow safety at narrow widths (owner t98u). Keep each theme's look, never clip the title or chips. */
+/* Overflow safety at narrow widths. Keep each theme's look, never clip the title or chips. */
 .cs-site .cs-hero-in, .cs-site .cs-hero-copy { min-width: 0; max-width: 100%; }
 .cs-site .cs-title, .cs-site .cs-lede, .cs-site .cs-kicker { max-width: 100%; overflow-wrap: break-word; }
 @media (max-width: 430px) {

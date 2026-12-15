@@ -1,29 +1,29 @@
 #!/usr/bin/env bash
 # Selftest for check-console-grants-drift.sh: watch every refusal path go red before trusting a
-# green run (AGENTS.md rule 6 - a gate never seen red proves nothing).
+# green run (the check rule - a gate never seen red proves nothing).
 #
 # The phase 1 oracle names the planted reds that matter most: a reclassified column (the budget
 # moves, the SQL does not) and a planted GRANT ON ALL TABLES. Both are here (red 1 and red 2).
 # The rest prove the shapes that would widen the role without the budget noticing:
 #
-#   red 1  (exit 1): a granted column is RECLASSIFIED in a budget copy      -> DRIFT
-#   red 2  (exit 1): GRANT SELECT ON ALL TABLES IN SCHEMA app is planted    -> widening shape
-#   red 3  (exit 1): GRANT UPDATE on a live table is planted                 -> widening shape
-#   red 4  (exit 1): ALTER DEFAULT PRIVILEGES is planted                     -> refused
-#   red 5  (exit 1): a membership grant (GRANT <group> TO role) is planted   -> widening shape
-#   red 6  (exit 1): NOLOGIN becomes LOGIN                                   -> refused
-#   red 7  (exit 1): ALTER ROLE ... SUPERUSER is planted                     -> refused
-#   red 8  (exit 1): a MUTATED GENERATOR grants a no_grant table; its own output
+# red 1 (exit 1): a granted column is RECLASSIFIED in a budget copy -> DRIFT
+# red 2 (exit 1): GRANT SELECT ON ALL TABLES IN SCHEMA app is planted -> widening shape
+# red 3 (exit 1): GRANT UPDATE on a live table is planted -> widening shape
+# red 4 (exit 1): ALTER DEFAULT PRIVILEGES is planted -> refused
+# red 5 (exit 1): a membership grant (GRANT <group> TO role) is planted -> widening shape
+# red 6 (exit 1): NOLOGIN becomes LOGIN -> refused
+# red 7 (exit 1): ALTER ROLE... SUPERUSER is planted -> refused
+# red 8 (exit 1): a MUTATED GENERATOR grants a no_grant table; its own output
 #                    matches it byte for byte (no drift), so only the budget
 #                    cross-check can catch it                                -> no_grant contradiction
-#   red 9  (exit 2): the committed SQL is missing                            -> CANNOT VERIFY
-#   red 10 (exit 2): the SQL header names no role                            -> CANNOT VERIFY
-#   red 11 (exit 1): the generator imports a sibling module                  -> refused
-#   red 12 (exit 1): a quoted schema name is planted in the generator        -> hand-written row scan
-#   red 13 (exit 1): a column is hand-removed from a GRANT line              -> DRIFT
-#   red 14 (exit 1): a GRANT for a table the budget does not grant           -> DRIFT (regeneration differs)
-#   red 15 (exit 1): the SQL header names ANOTHER role (a superuser)         -> refused
-#   green:           the real tree passes.
+# red 9 (exit 2): the committed SQL is missing -> CANNOT VERIFY
+# red 10 (exit 2): the SQL header names no role -> CANNOT VERIFY
+# red 11 (exit 1): the generator imports a sibling module -> refused
+# red 12 (exit 1): a quoted schema name is planted in the generator -> hand-written row scan
+# red 13 (exit 1): a column is hand-removed from a GRANT line -> DRIFT
+# red 14 (exit 1): a GRANT for a table the budget does not grant -> DRIFT (regeneration differs)
+# red 15 (exit 1): the SQL header names ANOTHER role (a superuser) -> refused
+# green: the real tree passes.
 set -u
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 GATE="$HERE/scripts/check-console-grants-drift.sh"

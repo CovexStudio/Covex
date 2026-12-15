@@ -1,4 +1,4 @@
-/* raffle.css - New Years Raffle (grokbot3, owner t70u): midnight blue, champagne gold, fireworks. */
+/* raffle.css - New Years Raffle: midnight blue, champagne gold, fireworks. */
 .rf-site { --rf-ink: #f7f1e1; --rf-dim: #c9c3e6; --rf-gold: #f5c25a; --rf-gold2: #fff1b8; --rf-rose: #ff7ac3; --rf-ice: #8fe9ff;
   --cs-bg: #05071a; --cs-text: var(--rf-ink); --cs-muted: var(--rf-dim); --cs-accent: var(--rf-gold); --cs-line: rgba(245, 194, 90, 0.25);
   min-height: 100vh; color: var(--rf-ink); background: radial-gradient(1200px 600px at 50% -10%, #2a2470 0%, #0b0f2e 45%, #05071a 100%);
@@ -95,7 +95,7 @@
 .rf-vault:empty { display: none; }
 .rf-vault > section { background: rgba(14, 18, 52, 0.85); border: 1px solid rgba(245, 194, 90, 0.35); border-radius: 16px; padding: 18px; color: #f3ecd8; }
 
-/* CC-POLISH-RAFFLE (grokbot2): solid dark countdown tiles instead of grey glass, summary labels on
+/* solid dark countdown tiles instead of grey glass, summary labels on
    one line, and the rule lines spaced apart so each reads as its own rule. Colours unchanged. */
 .rf-cd-cell { background: #0b0c16; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
 .rf-sum dt { white-space: nowrap; }

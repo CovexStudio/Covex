@@ -1,5 +1,5 @@
 // walletBridge.js (Studio phase 1). Wallet methods a creator site can ask the Covex page for, for
-// any wallet Covex can connect (KasWare, Kastle, OKX, Covex Wallet, ...). Nothing here signs or
+// any wallet Covex can connect (KasWare, Kastle, OKX, Covex Wallet,...). Nothing here signs or
 // holds a key; it only reads which wallet is connected and opens the wallet panel when asked.
 
 export const CONNECT_WAIT_MS = 120000;

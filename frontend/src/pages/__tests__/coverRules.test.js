@@ -1,4 +1,4 @@
-// CC-COVER (grokbot2): the card image rules Deploy applies before anything is signed, the same
+// the card image rules Deploy applies before anything is signed, the same
 // ones the server's review_cover applies: PNG, JPEG or WebP, at most 600 KB, at least 480 by 240,
 // at most 4096 on a side, wider than tall and at most 3 to 1.
 import { describe, it, expect } from 'vitest';

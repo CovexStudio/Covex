@@ -9,7 +9,7 @@
 //    (the staged release, where nginx needs a file to serve the client redirect), a
 //    removed folder may only hold index.html files byte-identical to the root shell;
 //  - JS reachable from the root index.html carries a house site name or hall label as
-//    visible copy: a whole string literal ('Name', "Name", `Name`) or HTML text (>Name<).
+// visible copy: a whole string literal ('Name', "Name", `Name`) or HTML text (>Name<).
 // Names come from scripts/no-premade-denylist.json.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -86,13 +86,13 @@ const entryName = (html.match(/assets\/(index-[A-Za-z0-9_-]{8}\.js)/) || [])[1];
 const entryText = entryName && existsSync(join(assets, entryName)) ? readFileSync(join(assets, entryName), 'utf8') : '';
 for (const path of deny.entryApiDeny || []) if (entryText.includes(`'${path}'`) || entryText.includes(`"${path}"`) || entryText.includes(`\`${path}\``)) problems.push(`entry chunk still calls ${path}`);
 
-// grokbot3 CC-55: the creator tools stay generic (scripts/check-platform-generic.mjs).
+// the creator tools stay generic (scripts/check-platform-generic.mjs).
 const generic = checkPlatformGeneric();
 for (const n of generic.notes) console.log(`check-platform-generic: note: ${n}`);
 problems.push(...generic.problems);
-// Owner t227u to t231u: no standalone creator site, page, path or list (scripts/check-no-standalone.mjs).
+// no standalone creator site, page, path or list (scripts/check-no-standalone.mjs).
 problems.push(...checkNoStandalone().problems);
-// grokbot2 CC-AUDIT-COPY (owner t44u, t45u): visitor copy keeps the RULES.md copy rules (scripts/check-visitor-copy.mjs).
+// visitor copy keeps the RULES.md copy rules (scripts/check-visitor-copy.mjs).
 const copy = checkVisitorCopy();
 for (const n of copy.notes) console.log(`check-visitor-copy: note: ${n}`);
 problems.push(...copy.problems.map((x) => `visitor copy: src/${x.file}:${x.line}: ${x.problems.join(', ')}: ${x.text}`));

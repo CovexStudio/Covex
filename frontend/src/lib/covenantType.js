@@ -1,22 +1,22 @@
 // covenantType - the one place a machine covenant_type id becomes a human label.
 //
 // The backend serves three id families:
-//   - deploy-record kinds from covenant_builder.rs kind_str(): bare stems
-//     (singlesig, hashlock) or stem:parameter forms (timelock:110524301,
-//     multisig:3, htlc:86400, winner_bound:1). The parameter is deploy data
+// - deploy-record kinds from covenant_builder.rs kind_str(): bare stems
+// (singlesig, hashlock) or stem:parameter forms (timelock:110524301,
+// multisig:3, htlc:86400, winner_bound:1). The parameter is deploy data
 //     (a DAA score, a key count, a sequence), never part of the type name.
 //     The deploy insert path prefixes the stem as 'p2sh-<stem>' on covenants
 //     rows; humanize strips that prefix and resolves the stem, so both
 //     spellings of one deploy kind land on the same label.
 //   - archival classification types written by deploy/reclassify-covenants.sh
-//     from the public index's revealed-inscription data: per-template ids
-//     (krc-20-transfer, kns-create, ...), protocol-only fallbacks (krc-20,
+// from the public index's revealed-inscription data: per-template ids
+// (krc-20-transfer, kns-create,...), protocol-only fallbacks (krc-20,
 //     krc-721, kns) and bare 'inscription'.
 //   - the honest opaque ids (p2sh-commitment, unknown, '').
 //
 // A "p2sh-commitment" is a hashed script whose contents stay undisclosed until
 // the covenant is spent, so it reads as "Script Commitment" (never "Verified
-// ..." or a type we cannot see). Anything unmapped falls back to Title Case of
+//..." or a type we cannot see). Anything unmapped falls back to Title Case of
 // the hyphen/underscore id, exactly as the Explorer always did.
 
 export const COVENANT_TYPE_LABEL = {
@@ -109,7 +109,7 @@ export function humanizeCovenantType(t) {
     if (COVENANT_TYPE_LABEL[stem] !== undefined) return COVENANT_TYPE_LABEL[stem];
   }
   // 'p2sh-<stem>': the deploy insert path's spelling of a deploy-record kind
-  // (covenant_builder writes p2sh-singlesig, p2sh-rcsv, ...). Resolve the stem so
+  // (covenant_builder writes p2sh-singlesig, p2sh-rcsv,...). Resolve the stem so
   // both spellings share one label. 'p2sh-commitment' never reaches here: it is
   // in the map above, and its 'commitment' stem is deliberately NOT a map key.
   if (key.startsWith('p2sh-')) {

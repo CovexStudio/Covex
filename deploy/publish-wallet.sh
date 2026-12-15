@@ -18,7 +18,7 @@
 #
 # EXIT CODES, and they are the contract:
 #   0  published to a root nginx named, or one the caller/operator configured explicitly
-#   3  published to a GUESSED root: it worked, but nothing verified it is the right place
+# 3 published to a GUESSED root: it worked, but nothing verified it is the right place
 #   1  not published, with the reason on stdout
 # The caller treats every non-zero as "the wallet may be stale" and must never fail the SITE
 # deploy over any of them.
@@ -197,7 +197,7 @@ if [ "$PRINT_ONLY" -eq 1 ]; then printf '%s\n' "$TARGET"; exit 0; fi
 case "$TARGET_SOURCE" in
   nginx) say "target root: $TARGET (nginx names this root for ${WALLET_HOST_PREFIX}*)" ;;
   guess) say "target root: $TARGET (A GUESS: nginx named no root for ${WALLET_HOST_PREFIX}*)" ;;
-  *)     say "target root: $TARGET (from the $TARGET_SOURCE)" ;;
+  *) say "target root: $TARGET (from the $TARGET_SOURCE)" ;;
 esac
 
 # ---- validate the write target ------------------------------------------------------------------

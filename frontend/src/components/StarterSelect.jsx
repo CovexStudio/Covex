@@ -1,4 +1,4 @@
-// StarterSelect.jsx (grokbot3 gb3build, gb3term2). One compact example picker that sits in a terminal bar. It
+// StarterSelect.jsx. One compact example picker that sits in a terminal bar. It
 // loads an example source into the editor. These are examples, not a limit on what you can write. It compiles nothing and sends nothing.
 export default function StarterSelect({ items = [], activeId = '', onPick, testid = 'studio-starter', label = 'Examples', wrapTestid = '', groupLabel = 'Load an example into the editor' }) {
   const active = items.find((item) => item.id === activeId) || null;

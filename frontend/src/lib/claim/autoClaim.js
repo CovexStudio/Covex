@@ -1,4 +1,4 @@
-// autoClaim.js (grokbot3 CC-29). Step 05 Publish: once the covenant coin is on chain, claim it
+// autoClaim.js. Step 05 Publish: once the covenant coin is on chain, claim it
 // from Build with the same proof the Claim page uses (the source recompiles to this exact
 // script, signed by the creating wallet) and carry the covenant id and the genesis transaction.
 import { challenge, lookupTarget, prove } from './claimApi.js';

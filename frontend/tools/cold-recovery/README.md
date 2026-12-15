@@ -63,7 +63,7 @@ Cold-recovery tool built.
   SHA-256: <hex>
 ```
 
-### How the wasm is inlined (so the artifact needs no sibling .wasm fetch)
+### How the wasm is inlined (so the artifact needs no sibling.wasm fetch)
 
 `@onekeyfe/kaspa-wasm` is wasm-bindgen `--target web` output: an ESM glue (`kaspa.js`) and
 a binary (`kaspa_bg.wasm.bin`). Under `file://` the glue's default initializer cannot fetch

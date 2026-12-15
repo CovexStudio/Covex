@@ -5,7 +5,7 @@
 //   - signature extraction from a wallet's signed tx / PSKT, in the { index, signature_hex }
 //     shape /submit-deploy and /submit-signed expect;
 //   - byte-parity with the shared cross-language golden fixture
-//     (tests/fixtures/satisfier_golden.json): the 64-byte BIP340 signature a wallet returns,
+// (tests/fixtures/satisfier_golden.json): the 64-byte BIP340 signature a wallet returns,
 //     once extracted, MUST match the same golden placeholder the dev-key path frames via push65.
 //     This is the same byte the buildSatisfier golden test pins, so a drift on either side fails.
 //   - fail-closed rejections (unparseable blob, unsigned input, malformed push, wrong length);
@@ -276,7 +276,7 @@ describe('extractWalletSignatures - PSKT partialSigs (real signPskt shape)', () 
     const out = extractWalletSignatures(pskt, [0], SIGNER_XONLY);
     // (a) a 64-byte BIP340 signature was extracted...
     expect(hexToBytes(out[0].signature_hex).length).toBe(64);
-    // (b) ...and it is the partial sig recorded under the EXPECTED signer's key.
+    // (b)...and it is the partial sig recorded under the EXPECTED signer's key.
     expect(out).toEqual([{ index: 0, signature_hex: SIG_A_HEX }]);
   });
 
@@ -681,7 +681,7 @@ describe('signWithKasware / signWithKastle: fail-closed verify wiring (redeem-pa
     await expect(verifyWalletSignedSpend(SPEND_PLAN, HONEST_SPEND_SIG, optsWithSplit)).rejects.toThrow(
       /does not verify against the covenant spend/i,
     );
-    // ...and a signature over the independently rebuilt TWO-output digest does pass.
+    //...and a signature over the independently rebuilt TWO-output digest does pass.
     const okSig = bytesToHex(schnorr.sign(splitSpendDigest(split), DEPLOYER_PRIV));
     await expect(verifyWalletSignedSpend(SPEND_PLAN, okSig, optsWithSplit)).resolves.toBe(true);
   });

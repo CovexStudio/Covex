@@ -16,7 +16,7 @@
 //
 // Refusal discipline (same as generate-covenant-lab-matrix.mjs):
 //   exit 2  a scan source is missing or a scan came back empty - CANNOT VERIFY, never an
-//           Atlas built from less (AGENTS.md rule 7);
+// Atlas built from less (the check rule);
 //   exit 1  a cross-check between scans failed (a template with no construct arm, a roster
 //           kind with no params or branches) - the Atlas is RED, not smaller.
 //
@@ -77,7 +77,7 @@ function byteNameArms(body) {
   return out;
 }
 
-/** The byte set expressed by a matches! alternation (single bytes and ..= ranges). */
+/** The byte set expressed by a matches! alternation (single bytes and..= ranges). */
 function byteSet(body) {
   const out = new Set();
   for (const m of body.matchAll(/0x([0-9a-fA-F]{2})(?:\s*\.\.=\s*0x([0-9a-fA-F]{2}))?/g)) {

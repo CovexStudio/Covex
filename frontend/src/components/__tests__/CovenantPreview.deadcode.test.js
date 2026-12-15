@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-// Regression guard: CovenantPreview contained a `{false && ...}` widgets block
+// Regression guard: CovenantPreview contained a `{false &&...}` widgets block
 // that called renderWidgetPreview(), a function that is not defined or
 // imported anywhere (the VisualDesigner feature was removed). The block never
 // rendered, but re-enabling the gate would throw a ReferenceError at render

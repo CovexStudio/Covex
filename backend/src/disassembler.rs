@@ -5,11 +5,11 @@
 //!
 //! Design notes:
 //!  - The token walk is keyed on the OPCODE BYTE, never on a v0.15.0 enum name, so
-//!    it stays correct across the covenant-era opcode renames/additions (KIP-16/17/20):
+//! it stays correct across the covenant-era opcode renames/additions (KIP-16/17/20):
 //!    a byte that reads as `OpUnknown178` today renders as `OpTxVersion` once the
 //!    `toccata` flag is set, with no change to the parsing.
 //!  - The push-data walk replicates kaspa-txscript 0.15.0's consensus tokenizer
-//!    exactly: `OpData1..=OpData75` carry a fixed N data bytes; `OpPushData1/2/4`
+//! exactly: `OpData1..=OpData75` carry a fixed N data bytes; `OpPushData1/2/4`
 //!    carry a little-endian length prefix (1/2/4 bytes) then that many data bytes;
 //!    every other opcode is a single byte. The test `matches_consensus_tokenizer`
 //!    cross-checks every token (opcode value + pushed data) against the crate's own
@@ -25,17 +25,17 @@
 //!    v2.0.1 node binary; only bytes the KIPs assign a concrete value are mapped, and
 //!    anything uncertain is left as `OpUnknown*` rather than mislabeled.
 //!  - Activation tags follow production kaspad 2.0.1 (rusty-kaspa tag v2.0.1) after
-//!    Toccata DAA 474165565, with covenants enabled:
+//! Toccata DAA 474165565, with covenants enabled:
 //!      * The 7 KIP-10 introspection opcodes (OpTxInputCount 0xb3, OpTxOutputCount 0xb4,
 //!        OpTxInputIndex 0xb9, OpTxInputAmount 0xbe, OpTxInputSpk 0xbf,
-//!        OpTxOutputAmount 0xc2, OpTxOutputSpk 0xc3) carry `kip: "KIP-10"` and
-//!        `mainnet_live: true`.
+//! OpTxOutputAmount 0xc2, OpTxOutputSpk 0xc3) carry `kip: "KIP-10"` and
+//! `mainnet_live: true`.
 //!      * Every other named covenant-era byte (KIP-16 OpZkPrecompile 0xa6, the rest of
 //!        KIP-17 including OpBlake3 and OpCheckSigFromStack, and KIP-20 covenant ids)
-//!        also carries `mainnet_live: true`. The v2.0.1 engine executes them when
-//!        covenants are enabled. Names were checked against that tag's opcode list:
+//! also carries `mainnet_live: true`. The v2.0.1 engine executes them when
+//! covenants are enabled. Names were checked against that tag's opcode list:
 //!        0xd7 is OpCheckSigFromStack, 0xd9 is OpBlake3.
-//!      * Disabled after Toccata, and flagged `disabled`: OpLeft, OpRight, Op2Mul,
+//! * Disabled after Toccata, and flagged `disabled`: OpLeft, OpRight, Op2Mul,
 //!        Op2Div, OpLShift, OpRShift. OpCat, OpSubstr, OpInvert, OpAnd, OpOr, OpXor,
 //!        OpMul, OpDiv, and OpMod execute.
 //!      * Bytes the engine rejects as InvalidOpcode stay `reserved_unknown`

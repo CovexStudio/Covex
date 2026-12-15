@@ -29,7 +29,7 @@ export function tableSpec(raw = {}) {
 /** The clock a table fixes, as text, when it fixes one in DAA (field clock_initial). */
 export function tableClockText(table) {
   const daa = table?.fixed?.clock_initial;
-  // covexbot 2026-11-30: a table setting is a nominal length (10 or 30 minutes), so it is
+  // 2026-11-30: a table setting is a nominal length (10 or 30 minutes), so it is
   // named at the 10 per second target, not the measured live rate (which printed 30:01).
   return Number.isSafeInteger(daa) && daa > 0 ? daaToClockText(daa, DAA_PER_SECOND) : '';
 }

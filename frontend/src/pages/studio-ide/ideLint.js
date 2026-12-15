@@ -1,4 +1,4 @@
-// ideLint.js (design stream, owner t308u). Inline errors and Format for the Studio code editor,
+// ideLint.js (design stream). Inline errors and Format for the Studio code editor,
 // built on the editor's own parsers: every language CodeMirror parses marks the spots it cannot
 // read, so the same code finds them in HTML, CSS, JavaScript, JSON and SVG. Pure over EditorState.
 import { ensureSyntaxTree, indentRange, syntaxTree } from '@codemirror/language';

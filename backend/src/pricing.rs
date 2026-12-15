@@ -27,12 +27,12 @@
 //!
 //! THREE TABLES, AND WHICH ONE A CALLER WANTS
 //!
-//!   * [`Pricing`], from [`current`]: what the FILE says. Currency, euro prices, list prices,
+//! * [`Pricing`], from [`current`]: what the FILE says. Currency, euro prices, list prices,
 //!     and in KAS mode the KAS prices. Nothing here depends on a rate.
-//!   * [`Quoted`], from [`quoted`]: what a customer is told RIGHT NOW. In KAS mode it is the
+//! * [`Quoted`], from [`quoted`]: what a customer is told RIGHT NOW. In KAS mode it is the
 //!     file; in EUR mode it is the file's euro prices at the last published rate, or nothing
 //!     at all when there is no fresh rate. `/api/tiers`, the signer and the crawler read this.
-//!   * [`CreditTable`], built by the payment verifier: what a payment is GRADED against. In
+//! * [`CreditTable`], built by the payment verifier: what a payment is GRADED against. In
 //!     KAS mode it is the file; in EUR mode it is the LOWEST figure quoted for each tier
 //!     inside the quote window, read back from the database, so a payer who sent what the
 //!     page said is credited even if the rate moved before the payment confirmed.
@@ -40,7 +40,7 @@
 //! ENVIRONMENT
 //!
 //!   COVEX_TIER_PRICING_FILE   Path to the pricing file.
-//!                             Default: `tier-pricing.json` in the process working directory.
+//! Default: `tier-pricing.json` in the process working directory.
 //!                             The box sets this to an absolute path under /etc.
 //!
 //! FILE FORMAT
@@ -49,8 +49,8 @@
 //!
 //! ```json
 //! { "currency": "EUR",
-//!   "tiers": { "EXPLORER": 0, "BUILDER": 20, "PRO": 20, "MAX": 20 },
-//!   "list":  { "BUILDER": 50, "PRO": 50, "MAX": 50 } }
+//! "tiers": { "EXPLORER": 0, "BUILDER": 20, "PRO": 20, "MAX": 20 },
+//! "list": { "BUILDER": 50, "PRO": 50, "MAX": 50 } }
 //! ```
 //!
 //! KAS prices (no `currency` key; prices may be fractional; `list` is refused):
@@ -471,7 +471,7 @@ pub fn pricing_path() -> PathBuf {
 /// they need different fixes and one of them is nearly invisible without saying so out loud:
 ///
 /// * `Unreadable` - the file EXISTS but this process cannot open it, almost always ownership.
-///   The service reads it as its own user, so a file written by root as `root:root` is silently
+/// The service reads it as its own user, so a file written by root as `root:root` is silently
 ///   unreadable. That case then falls back to the built-in defaults, and if those defaults
 ///   happen to match what the operator typed, the file looks like it is working while doing
 ///   nothing at all. This bit an operator on 2026-08-10, which is why it is its own variant.

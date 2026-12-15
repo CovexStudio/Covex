@@ -1,4 +1,4 @@
-// grokbot3 CC-29: a sig parameter reads "Signed by your wallet", not "which this build does not speak".
+// a sig parameter reads "Signed by your wallet", not "which this build does not speak".
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import DeclaredLogicPanel from '../../../components/DeclaredLogicPanel.jsx';

@@ -1,4 +1,4 @@
-// StudioCardDesigner.jsx (owner t60u, t61u, t63u). The creator designs the event's Explore card in
+// StudioCardDesigner.jsx. The creator designs the event's Explore card in
 // Studio, with a live preview of the real card. Two ways: Simple (colours, button, background,
 // cover crop, corner badge, hover, which figures to show) or Custom code (the creator's own HTML,
 // CSS, SVG and script, run sealed with a read only data API). Covex adds only its button on top.

@@ -42,9 +42,9 @@ export const MAX_BROADCAST_ATTEMPTS = 3;
 
 /**
  * Decide what a failed broadcast means for the fee. Exactly one of:
- *   { retry: true,  fee }     - rebuild + re-sign the spend with `fee` and broadcast again
- *   { retry: false, reason }  - stop, with the honest reason to show the holder
- *   { retry: false, reason: null } - not a fee problem; surface the ORIGINAL error untouched
+ * { retry: true, fee } - rebuild + re-sign the spend with `fee` and broadcast again
+ * { retry: false, reason } - stop, with the honest reason to show the holder
+ * { retry: false, reason: null } - not a fee problem; surface the ORIGINAL error untouched
  *
  * A co-signed spend (multisig quorum, channel cooperative close) is never retried: every
  * collected signature commits the fee, so a silent fee change would invalidate the lot.

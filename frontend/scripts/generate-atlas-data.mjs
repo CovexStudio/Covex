@@ -17,7 +17,7 @@
 //   src/generated/covenant-atlas.core.json  the same document with exactly one key removed,
 //                                           `opcodes.table`, re-serialized in the source's own
 //                                           formatting. The /atlas route imports this
-//                                           statically: it is everything the page shows before
+// statically: it is everything the page shows before
 //                                           anyone asks for an opcode.
 //
 // HAND-EDITING EITHER COPY IS WHAT THE GATE CATCHES. scripts/check-atlas-frontend-copy.sh
@@ -34,7 +34,7 @@
 //
 // No timestamps and no commit stamps, so a regeneration on an identical tree is byte-identical.
 //
-// Exit codes (AGENTS.md rule 7: "cannot verify" is never a pass)
+// Exit codes (the check rule: "cannot verify" is never a pass)
 //   0  both files written
 //   1  nothing (there is no partial-success verdict here)
 //   2  the source is missing, unparseable, or the projection could not be proven
@@ -68,7 +68,7 @@ const SOURCE = join(root, SOURCE_REL);
 if (!existsSync(SOURCE)) die(2, `CANNOT VERIFY: the Atlas source is missing: ${SOURCE}`);
 
 // Read as bytes and decode as UTF-8 without touching line endings: the copy has to be the
-// source, not a normalization of it. .gitattributes pins both to LF for this reason.
+// source, not a normalization of it..gitattributes pins both to LF for this reason.
 const sourceBytes = readFileSync(SOURCE);
 const sourceText = sourceBytes.toString('utf8');
 

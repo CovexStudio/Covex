@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
 # Selftest for check-profile-strings.mjs: every refusal path watched red before the green is
-# trusted (AGENTS.md rule 6 - a gate never seen red proves nothing).
+# trusted (the check rule - a gate never seen red proves nothing).
 #
 # The gate is fed fixture trees through its --frontend / --backend / --inventory overrides while
 # --root still points at the real checkout, because the parser lives under frontend/node_modules
 # there. Nothing in the repository is modified.
 #
-#   red 1 (exit 1): a person-composed name in a JSX href.
-#   red 2 (exit 1): the same name in dangerouslySetInnerHTML.
-#   red 3 (exit 1): the same name assigned into .innerHTML.
-#   red 4 (exit 1): a Rust format! that builds markup with the name and no escaper.
-#   red 5 (exit 2): the field inventory is missing.
-#   red 6 (exit 2): a graded name is no longer user-supplied in the inventory (the anti-rot pin).
-#   red 7 (exit 2): a frontend with no URL or markup positions at all (non-vacuity).
-#   red 8 (exit 2): a backend with no markup-building format! at all (non-vacuity).
-#   red 9 (exit 2): the parser is not installed.
-#   green A:        the SAME Rust markup, escaped, passes - so the escaper is what makes the
+# red 1 (exit 1): a person-composed name in a JSX href.
+# red 2 (exit 1): the same name in dangerouslySetInnerHTML.
+# red 3 (exit 1): the same name assigned into.innerHTML.
+# red 4 (exit 1): a Rust format! that builds markup with the name and no escaper.
+# red 5 (exit 2): the field inventory is missing.
+# red 6 (exit 2): a graded name is no longer user-supplied in the inventory (the anti-rot pin).
+# red 7 (exit 2): a frontend with no URL or markup positions at all (non-vacuity).
+# red 8 (exit 2): a backend with no markup-building format! at all (non-vacuity).
+# red 9 (exit 2): the parser is not installed.
+# green A: the SAME Rust markup, escaped, passes - so the escaper is what makes the
 #                   difference, not the absence of the name.
-#   green B:        the real tree.
+# green B: the real tree.
 set -u
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 GATE="$HERE/scripts/check-profile-strings.mjs"

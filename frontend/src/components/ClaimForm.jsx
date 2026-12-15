@@ -1,6 +1,6 @@
-// ClaimForm.jsx (grokbot2 CC-CLAIM, owner t238u). The lookup and proof behind Build's small
+// ClaimForm.jsx. The lookup and proof behind Build's small
 // "Made a covenant elsewhere? Claim it" section. Moved out of the retired Claim page
-// (grokbot3 CC-14, owner t99u) with the same proof: a signature from a key the script names, or
+// with the same proof: a signature from a key the script names, or
 // the SilverScript source that recompiles to the exact script on chain. Covex reads the chain and
 // checks the proof; nothing moves on Kaspa. When the claim is proved (or is already yours),
 // onClaimed gets it and Build carries on exactly as after a compile and a funding.

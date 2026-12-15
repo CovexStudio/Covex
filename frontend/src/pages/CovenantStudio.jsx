@@ -2474,7 +2474,7 @@ function BlockSearch({ children, paletteOpen = false, onClosePalette, onAddBlock
       .filter((id) => isLiveBoardId(id) && !liveBoardAllowed(id, allowedRecipeId))
       .map((id) => String(puckConfig.components[id]?.label || id).toLowerCase())
       .filter((label) => label.length > 6);
-    // covexbot 2026-11-23 v4: the Tools chips above already place these blocks,
+    // 2026-11-23 v4: the Tools chips above already place these blocks,
     // so the block list below does not repeat them until the creator searches.
     const toolLabels = new Set(STUDIO_TOOL_ROWS.map((row) => String(puckConfig.components?.[row.id]?.label || row.id).trim().toLowerCase()));
     let hits = 0;

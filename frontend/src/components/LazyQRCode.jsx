@@ -24,7 +24,7 @@ function QrFallback({ size = 64 }) {
   );
 }
 
-// Drop-in replacement for `<QRCodeSVG .../>`: same props, but the heavy module loads on demand.
+// Drop-in replacement for `<QRCodeSVG.../>`: same props, but the heavy module loads on demand.
 export default function LazyQRCode(props) {
   return (
     <Suspense fallback={<QrFallback size={props.size} />}>

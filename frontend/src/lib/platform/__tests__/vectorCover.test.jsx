@@ -1,4 +1,4 @@
-// gb3covers (owner t263u): vector covers are drawn inline, not through a bitmap image.
+// vector covers are drawn inline, not through a bitmap image.
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import VectorCover, { fitSvg } from '../VectorCover.jsx';

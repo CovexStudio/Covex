@@ -99,10 +99,10 @@ export async function uploadEventUi({ projectId, entry, files, onProgress = () =
 
 /** Sends the card image the signed record declares (bytes: Uint8Array). */
 export const uploadCover = ({ projectId, type, bytes }, o) => req(`/platform/projects/${projectId}/cover`, { method: 'POST', body: { type, data: toBase64(bytes) }, ...o });
-// Owner t61u: a creator's custom card file, read as text and run only in Covex's sealed card frame.
+// a creator's custom card file, read as text and run only in Covex's sealed card frame.
 export const uploadCardCode = ({ projectId, bytes }, o) => req(`/platform/projects/${projectId}/card`, { method: 'POST', body: { data: toBase64(bytes) }, ...o });
 export const cardCodeUrl = (p) => (p?.card_code?.review === 'passed' && p?.record?.card?.mode === 'code' ? apiUrl(`/platform/projects/${p.id}/card?v=${String(p.card_code.sha256).slice(0, 16)}`) : '');
-/** The event's cover video (owner t255u): the one .mp4 or .webm file of its own live site that record.card.video names. */
+/* * The event's cover video: the one.mp4 or.webm file of its own live site that record.card.video names. */
 export function coverVideoUrl(p) {
   const v = String(p?.record?.card?.mode === 'code' ? '' : (p?.record?.card?.video || ''));
   const ver = Number(p?.ui?.version);

@@ -1,4 +1,4 @@
-// grokbot3 CC-13 (owner t86u): an in page Connect button must open exactly one wallet drawer.
+// an in page Connect button must open exactly one wallet drawer.
 import { describe, it, expect, vi } from 'vitest';
 import { registerDrawerOpener, dispatchDrawerOpen } from '../WalletButton.jsx';
 

@@ -171,7 +171,7 @@ async function inflateRaw(bytes, max) {
   return out;
 }
 
-/** Unpacks a .zip in the browser into { files, problems } (stored and deflated entries only).
+/** Unpacks a.zip in the browser into { files, problems } (stored and deflated entries only).
  * buildform G14: one bad file no longer stops the read. Each file that is encrypted, too large, in an
  * unknown method or with a wrong checksum is left out and named in `problems`, and every other file
  * is read, so the bundle check can list everything at once. Only a zip that cannot be read at all
@@ -216,7 +216,7 @@ export async function readZipReport(input) {
   return { files: tidyPaths(entries), problems };
 }
 
-/** Unpacks a .zip into { path: Uint8Array }. Throws the first problem; readZipReport lists them all. */
+/** Unpacks a.zip into { path: Uint8Array }. Throws the first problem; readZipReport lists them all. */
 export async function readZip(input) {
   const r = await readZipReport(input);
   if (r.problems.length) throw new Error(r.problems[0]);

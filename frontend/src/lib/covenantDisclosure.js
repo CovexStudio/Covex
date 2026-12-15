@@ -226,10 +226,10 @@ export function isAnswered(value) {
  * Grade what has been disclosed for this covenant.
  *
  * @param {object} cov      covenant record, or an already-computed profile
- * @param {object} answers  { [fieldId]: string }, as stored in custom_ui_config.disclosure
+ * @param {object} answers { [fieldId]: string }, as stored in custom_ui_config.disclosure
  * @returns {{
- *   kind: string, fields: Array, answered: Array, missing: Array,
- *   criticalMissing: Array, score: number, band: string, complete: boolean,
+ * kind: string, fields: Array, answered: Array, missing: Array,
+ * criticalMissing: Array, score: number, band: string, complete: boolean,
  * }}
  */
 export function gradeDisclosure(cov, answers = {}) {

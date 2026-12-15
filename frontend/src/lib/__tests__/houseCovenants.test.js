@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HOUSE_COVENANT_IDS, HOUSE_CREATOR_ADDRESSES, bareCovenantId, isHouseCovenant } from '../houseCovenants.js';
 
-// Owner t5u, 2026-11-23: hide these two old personal locks from Explore by id
+//, 2026-11-23: hide these two old personal locks from Explore by id
 // only. Their /covenant/:id pages still show Claim and Recover.
 const SECRET_OR_REFUND = 'cdbc5b9dd81b0bfc0b15e63e7dc5319093677f6c23d60e22e1fe3798fc081cf4';
 const TIME_LOCK = '554f84fb36e9a504e2d59b87d1f5c234d2f4dc662df3e1243c5eb607abf9c976';

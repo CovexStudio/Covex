@@ -1,4 +1,4 @@
-// /studio/games: the template "Start a game" picker is removed (owner t80u).
+// /studio/games: the template "Start a game" picker is removed.
 // Events are authored in Studio by writing SilverScript, compiling, and
 // building the website. /studio/games redirects there. Chess keeps its event
 // page at /studio/games/chess (and live boards at /studio/games/chess/:hash/:gtx).

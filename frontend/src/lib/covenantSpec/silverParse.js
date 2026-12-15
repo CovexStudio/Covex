@@ -1,4 +1,4 @@
-// covenantSpec/silverParse.js (Covenant Creator, details stream, owner t298u t300u, 2026-12-10).
+// covenantSpec/silverParse.js (Covenant Creator, details stream, t300u, 2026-12-10).
 // A full parser for SilverScript source, written from the pinned compiler's grammar
 // (silverscript.pest). The Details explainer reads what a covenant does from this tree, never
 // from one-line text shapes. Pure, no I/O, runs in Node and the browser. When a part of the

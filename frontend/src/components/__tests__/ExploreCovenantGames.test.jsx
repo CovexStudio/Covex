@@ -29,7 +29,7 @@ describe('covenant games inside the Explore list (owner t37u)', () => {
 
   it('lists chain rows waiting first', () => {
     const items = gameInstanceItems(listedGames(BODY));
-    expect(items.map((x) => [x.game.key, x.row.placement])).toEqual([['tic_match', 'active']]); // guess_cent rows are Legacy only (CC-11, v8)
+    expect(items.map((x) => [x.game.key, x.row.placement])).toEqual([['tic_match', 'active']]); // guess_cent rows are Legacy only (v8)
   });
 
   it('a template card is the site card: artwork, name, tagline and one start action (owner t58u)', () => {

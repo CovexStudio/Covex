@@ -31,7 +31,7 @@ export default function BuildChecklist({ source, compiled, onStep }) {
             : current
               ? { boxShadow: `inset 0 0 0 1px ${MINT}`, color: MINT }
               : { boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.25)', color: '#f7f8fa' };
-        // covexbot 2026-11-23 (owner t8u): no radio-style ring. A small check shows
+        // 2026-11-23: no radio-style ring. A small check shows
         // only when the item is done; otherwise there is no mark at all.
         const mark = done ? (
           <span aria-hidden="true" className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold" style={markStyle}>

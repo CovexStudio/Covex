@@ -1,4 +1,4 @@
-// claimCall.js (grokbot3 CC-14, owner 2026-11-26). Build a version 1 call of one entry of a
+// claimCall.js (owner 2026-11-26). Build a version 1 call of one entry of a
 // claimed covenant, as an unsigned plan in the same shape the backend prepare routes return,
 // so the existing wallet adapter (v1PlanSigning) and the engine gate (POST /covenant/broadcast
 // with check_only) handle it. Pure: no I/O, no keys, no signing. The covenant checks every rule;
@@ -205,9 +205,9 @@ export function redeemWithState(redeemHex, span, stateBytes) {
 /**
  * The unsigned version 1 plan for one call.
  * coin: { tx_id, index, value_sompi }; outputs: [{ address, sompi } | { redeemHex, sompi, keep: true }
- *   | { redeemHex, sompi, spawn: true, group }]
+ * | { redeemHex, sompi, spawn: true, group }]
  *
- * CC-47 (owner t31u): a spawn output starts a NEW covenant in the same call (KIP-20 genesis
+ *: a spawn output starts a NEW covenant in the same call (KIP-20 genesis
  * authorized by input 0, the called coin). Its covenant id is the genesis id of that outpoint over
  * every spawn output of the same group (index, value, script), exactly as a wallet genesis
  * (genesisPlan.js) computes it. With one spawned script the payload carries it (aa20 hash, redeem),

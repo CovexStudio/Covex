@@ -12,7 +12,7 @@ import { readTierQuote } from '../../lib/tierQuote.js';
 describe('TierTransparency', () => {
   it('presents the product rule as a text-only editorial ledger', () => {
     const html = renderToStaticMarkup(<TierTransparency />);
-    // Declutter pass (owner t39u): the ledger no longer repeats the Pricing hero or the tier cards.
+    // Declutter pass: the ledger no longer repeats the Pricing hero or the tier cards.
     expect(html).toContain('Every tier gets the same tools.');
     expect(html).not.toContain('Build freely. Pay only for placement.');
     expect(html).not.toContain('One clear product rule');

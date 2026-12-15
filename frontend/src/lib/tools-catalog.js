@@ -6,11 +6,11 @@ import { STUDIO_TOOL_ROWS } from './studioTools.jsx';
  *
  * Two flat arrays that drive the Tools Palette UI:
  *
- *   LOGIC_PRIMITIVES: the 12 covenant logic kinds shipped by EnforcedDeploy.jsx
+ * LOGIC_PRIMITIVES: the 12 covenant logic kinds shipped by EnforcedDeploy.jsx
  *     (kept in sync with its KINDS array). Each entry routes into the Sandbox at
  *     the logic phase preselected. The `reality` label is the ENFORCEMENT TRUTH
  *     for that primitive and must match the EnforcedDeploy tile copy and the
- *     server-derived enforcement_reality:
+ * server-derived enforcement_reality:
  *       - "consensus-enforced"  the Kaspa script itself enforces the spend
  *         conditions; no off-chain co-signer is required.
  *       - "oracle-cosigned"     the script is a 2-of-2 of (configured outcome key,
@@ -19,7 +19,7 @@ import { STUDIO_TOOL_ROWS } from './studioTools.jsx';
  *       - "metadata"            (unused here, reserved for entries whose spend
  *         path is not script-enforced and is recorded as data only).
  *
- *   PAGE_BLOCKS: the Studio tool set (studioTools.jsx). LEGACY_PAGE_BLOCKS lists the older
+ * PAGE_BLOCKS: the Studio tool set (studioTools.jsx). LEGACY_PAGE_BLOCKS lists the older
  *     blocks that stay registered only so a saved page still renders. Before the tool set,
  *     PAGE_BLOCKS was every component registered in puckConfig.jsx, grouped by
  *     category so the palette can show them under headings. These are dragged
@@ -32,7 +32,7 @@ import { STUDIO_TOOL_ROWS } from './studioTools.jsx';
  *   - Demo-wallet primitives say so.
  *   - A one-liner that names a hash algorithm must name the one the redeem builder in
  *     backend/src/covenant_builder.rs actually emits. The hashlock one-liner said SHA256
- *     while redeem_hashlock emits OpBlake2b, which is spend-blocking copy: a reader who
+ * while redeem_hashlock emits OpBlake2b, which is spend-blocking copy: a reader who
  *     trusts it computes the wrong preimage and cannot move their own funds. Pinned by
  *     __tests__/toolsCatalogHashOpcode.test.js against the builder source.
  */

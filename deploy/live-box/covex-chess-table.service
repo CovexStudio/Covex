@@ -7,7 +7,7 @@ After=network.target
 Type=simple
 User=deploy
 Group=deploy
-ExecStart=/usr/bin/python3 /srv/covex/app/chess-table-store.py
+ExecStart=/usr/bin/python3 /srv/covex/app/scripts/chess-table-store.py
 Restart=always
 RestartSec=1
 Environment=COVEX_CHESS_DIR=/var/lib/covex/chess-tables

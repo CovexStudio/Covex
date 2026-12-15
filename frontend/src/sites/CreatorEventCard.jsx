@@ -1,10 +1,10 @@
-// CreatorEventCard.jsx (owner t227u to t231u, t60u, t61u, t63u). The Explore card of an event
+// CreatorEventCard.jsx. The Explore card of an event
 // deployed from Studio. The creator designs it (lib/platform/cardStyle.js): in style mode Covex
 // draws it from the creator's choices; in code mode the creator's own card runs sealed
 // (lib/platform/cardFrame.js). Covex adds one thing on top, always: the button into the event
-// page. No tier or locked KAS badges unless the creator picks them (owner t63u). Without a card
+// page. No tier or locked KAS badges unless the creator picks them. Without a card
 // image the cover shows Covex art drawn from the event id.
-// Owner t36u: a moving SVG card image plays as an image (no script runs in it) with the live
+// a moving SVG card image plays as an image (no script runs in it) with the live
 // numbers filled in (lib/platform/movingCover.js); it holds still for reduced motion.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -68,7 +68,7 @@ export function MovingCover({ url, row, id, style, fill = false }) {
   const reduced = useReducedMotion();
   const src = useSvgCover(url, row, reduced);
   if (!src) return <span className="cs-art"><EventArt id={id} /></span>;
-  // Owner t263u: drawn as a vector at the full screen resolution. The soft fill is only for a cover
+  // drawn as a vector at the full screen resolution. The soft fill is only for a cover
   // whose shape is not the card's 16 by 10, and it holds still so only one picture is animated.
   const vb = svgViewBox(src);
   const odd = !vb || Math.abs(vb.width / vb.height - 1.6) / 1.6 > 0.02;
@@ -82,7 +82,7 @@ export function MovingCover({ url, row, id, style, fill = false }) {
 }
 
 /**
- * A cover video (owner t255u): muted, looped, inline. It plays only while the card is on screen
+ * A cover video: muted, looped, inline. It plays only while the card is on screen
  * and the tab is visible, so a list of cards stays light. Reduced motion shows the card image.
  */
 export function CoverVideo({ src, fit = 'contain', pos = '50% 50%' }) {
@@ -198,7 +198,7 @@ export function PlatformActions({ to, label, onClick, detailsTo }) {
 export default function CreatorEventCard({ row, preview = null }) {
   const p = row.project;
   const f = eventCardFacts(row);
-  // Owner t63u: the line under the title is the creator's own words; Covex adds no figures.
+  // the line under the title is the creator's own words; Covex adds no figures.
   const line = String(p.record?.summary || '').trim();
   const title = p.record?.name || p.record?.kind?.title || 'Event';
   const card = preview ? preview.card : storedCard(p.record);
@@ -215,7 +215,7 @@ export default function CreatorEventCard({ row, preview = null }) {
   const to = preview ? '#' : f.to;
   const detailsTo = preview ? '#' : `${f.to}${String(f.to).includes('?') ? '&' : '?'}details`;
   const vars = cardVars(card, img && !svgCover ? img : '');
-  // Owner t255u: without the creator's own choice the whole card image shows, never cropped.
+  // without the creator's own choice the whole card image shows, never cropped.
   const fit = card ? card.fit : 'contain';
   const imgStyle = { objectFit: fit, objectPosition: card ? `${card.focus_x}% ${card.focus_y}%` : '50% 50%' };
   const video = preview ? (preview.videoSrc || '') : coverVideoUrl(p);

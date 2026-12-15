@@ -1,6 +1,6 @@
-// gamePlay.js - every covenant game action through the player's own Covex Wallet (owner t40u).
+// gamePlay.js - every covenant game action through the player's own Covex Wallet.
 //
-// The chain decides everything (owner t27u). This module only:
+// The chain decides everything. This module only:
 //   1. asks a backend prepare route for the UNSIGNED version 1 transaction,
 //   2. adds the player's own coin(s) for the deposit and the network fee, with change back,
 //   3. hands the exact transaction to the wallet (signPskt), which shows it and signs,
@@ -17,7 +17,7 @@ import { blake2b } from '@noble/hashes/blake2b';
 import { apiUrl } from './apiBase';
 import { commitOfSecret, joinerIsFirst, randomHex32 } from './commitReveal.js';
 
-// Owner t22s1: a covenant spend that carries the player's own fee or deposit coin (join, move,
+// s1: a covenant spend that carries the player's own fee or deposit coin (join, move,
 // resign, timeout) is enabled only after the join flow passes the engine tests AND the server's
 // engine accept gate replays a signed join. Until then those buttons explain why they wait.
 // One step rollback: set this back to false and publish.
@@ -130,7 +130,7 @@ export function genesisPayloadHex(redeemHex) {
 
 /** prepare-create body funding block for one wallet coin. */
 /**
- * v9 (owner pt126u): the network fee a create needs. A game of an event with an enforced creator fee
+ * v9: the network fee a create needs. A game of an event with an enforced creator fee
  * also spends the event listing coin, whose signature script carries the game code, so the create is
  * much larger than a plain genesis. Same relay rule as estimateSpendFee (100 sompi per gram of
  * max(compute mass, 2 x size), 15 percent margin), never below NETWORK_FEE_SOMPI.
@@ -344,7 +344,7 @@ export async function postJson(path, body, fetchImpl = globalThis.fetch) {
 /** The engine verdict of a check_only broadcast, in plain words. */
 export function verdictOf(reply) {
   const b = reply?.body || {};
-  // grokbot3 CC-13 (owner t86u): a check_only pass from POST /covenant/broadcast is
+  // a check_only pass from POST /covenant/broadcast is
   // { checked: true, may_submit: true, accepted: false } because nothing was submitted;
   // reading only `accepted` refused every create, join and move on every event site.
   const checkPassed = (reply?.ok !== false) && b.checked === true && b.may_submit === true && !b.error;
@@ -389,7 +389,7 @@ export function ticToMove(state) {
 }
 
 /** Outputs for claim (anyone may send it; the script fixes who gets what). */
-/** v7 tic (owner t77u): the fee is paid as its own coin to the event fee vault, P2SH(owner_pk). */
+/* * v7 tic: the fee is paid as its own coin to the event fee vault, P2SH. */
 export function ticPaysVault(row) {
   return !!row && row.legacy !== true && row.state?.commit != null && /^[0-9a-f]{64}$/i.test(String(row.state?.owner_pk || ''));
 }

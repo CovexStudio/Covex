@@ -1,4 +1,4 @@
-// resolutionWords.js (owner t296u). Plain words for the result settings Build's signature rule
+// resolutionWords.js. Plain words for the result settings Build's signature rule
 // writes (resolutionRule.js). The Studio panel and every event's Details use the same sentences, so
 // what a creator reads while building is what a visitor reads later. Knows no event and no format.
 import { SETTLE_RULES } from './resolutionRule.js';

@@ -170,11 +170,11 @@ export function paymentWindowGate(prepareWalletWindow) {
 // Hoisted to module scope (a component defined inside Pricing would remount on every parent
 // render) and exported so the mobile-payment test can SSR-render it directly with controlled
 // props. Renders the full "Complete Your Payment" surface for one tier:
-//   - desktop / provider present: copy-address + the live Send button;
-//   - mobile with NO injected provider (mobileNoProvider): the Send button is hidden (it could
-//     only fail) and the tappable kaspa: link + copy-address ARE the payment path;
-//   - paymentStatus type 'needs-wallet' (sendPayment fell through with needsWallet + uri):
-//     renders the kaspa:-link alternative instead of a bare "Payment failed".
+// - desktop / provider present: copy-address + the live Send button;
+// - mobile with NO injected provider (mobileNoProvider): the Send button is hidden (it could
+// only fail) and the tappable kaspa: link + copy-address ARE the payment path;
+// - paymentStatus type 'needs-wallet' (sendPayment fell through with needsWallet + uri):
+// renders the kaspa:-link alternative instead of a bare "Payment failed".
 export function PaymentConfirmationView({
   tier,
   connectedAddress = null,
@@ -189,7 +189,7 @@ export function PaymentConfirmationView({
   // How long this payment carries its add-ons, in seconds, straight off /api/paid-status.
   validitySecs = null,
 }) {
-  // gb3tierpay (owner t176u): the sheet is components/TierPaySheet.jsx. It asks who the
+  // the sheet is components/TierPaySheet.jsx. It asks who the
   // placement is for, issues a payment intent (backend tier_intent.rs) and shows the exact
   // amount, the treasury on one line, a QR and a live status. Any wallet can pay for any address.
   return (
@@ -217,7 +217,7 @@ export function PaymentConfirmationView({
 //   EUR, no rate   the euro price is still known and shown; the KAS line says the amount is
 //                  unavailable, never a number, and the card's button is disabled
 //   free           "Free", whatever the currency
-//   unknown        "--": no pricing file, or the tiers call has not answered or failed
+// unknown "--": no pricing file, or the tiers call has not answered or failed
 // Every word about money comes from lib/tierQuote.js, the one reader of /api/tiers, so this
 // block, the payment sheet, the terminal and the transparency block cannot disagree.
 export function TierPriceHero({ tier, validitySpan }) {
@@ -285,7 +285,7 @@ const Pricing = () => {
   //   1. `validity_secs`, the length of the benefit window a payment buys. Every body
   //      this endpoint serves carries it, including the address-less one, so the page
   //      can state the period to a visitor who has no wallet connected at all. That is
-  //      why the number is never written into this file: it is served, so it is read.
+  // why the number is never written into this file: it is served, so it is read.
   //   2. `status` for the connected wallet, so a customer whose tier already lapsed is
   //      told so here, on the page that would otherwise just invite them to pay again
   //      with no explanation of what happened to the last payment.
@@ -456,7 +456,7 @@ const Pricing = () => {
     return false;
   }, [address, signMessage, prepareWalletWindow]);
 
-  // Owner t192u: one tap Covex Wallet payment. The sheet (components/TierPaySheet.jsx) runs the
+  // one tap Covex Wallet payment. The sheet (components/TierPaySheet.jsx) runs the
   // steps in lib/tierPayFlow.js: inside the click it raises the wallet window (connected) or
   // starts the Covex Wallet connect (not connected), then fetches the permanent intent for the
   // Placement for address and sends. These two callbacks are the only wallet calls it makes.

@@ -8,7 +8,7 @@
 // an invented number. The Explore card draws the same art from the list row it has.
 //
 // Nine art forms, any of which a creator may put on any coin:
-//   seal    an engraved seal: guilloche bands set by the key bytes, the address on its rim
+// seal an engraved seal: guilloche bands set by the key bytes, the address on its rim
 //   ledger  a block score ruler from the score the coin landed at to the score it opens at
 //   rings   growth rings, one ring per step of the age the rule asks for, filled as it ages
 //   cipher  the 32 byte hash as a sealed grid of hex cells

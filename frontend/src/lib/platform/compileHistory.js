@@ -1,4 +1,4 @@
-// compileHistory.js (grokbot3 CS-30 R2). The contracts compiled in this tab, newest first, so
+// compileHistory.js. The contracts compiled in this tab, newest first, so
 // Deploy on Kaspa can fund any of them, not only the one in the editor. Session storage, no keys.
 const KEY = 'covex:build:compiled:v1';
 const MAX = 8;

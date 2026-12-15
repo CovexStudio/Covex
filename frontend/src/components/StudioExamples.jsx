@@ -1,4 +1,4 @@
-// StudioExamples.jsx (grokbot3 gb3studio2). The Examples row on Build. Loads real, working SilverScript
+// StudioExamples.jsx. The Examples row on Build. Loads real, working SilverScript
 // and its constructor values into the editor. It compiles nothing and sends nothing.
 import { STUDIO_EXAMPLES } from '../lib/studioExamples.js';
 

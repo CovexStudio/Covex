@@ -1,5 +1,5 @@
 {
-  "rule": "Visitor strings that may keep a word check-visitor-copy.mjs refuses, each with its reason. Entries may only be removed; baseline is the count when the gate was added (2026-12-05, grokbot2 CC-AUDIT-COPY).",
+  "rule": "Visitor strings that may keep a word check-visitor-copy.mjs refuses, each with its reason. Entries may only be removed. The baseline is the count when the gate was added on 2026-12-05.",
   "baseline": 0,
   "allow": []
 }

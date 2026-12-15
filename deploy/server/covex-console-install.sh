@@ -2,7 +2,7 @@
 # Install the Covex admin console unit, its journal namespace and its environment template.
 # Run as root, from the directory that holds the files next to this script.
 #
-#   sudo ./covex-console-install.sh
+# sudo./covex-console-install.sh
 #
 # What it installs:
 #   covex-console.service            -> /etc/systemd/system/covex-console.service
@@ -18,7 +18,7 @@
 #     lines print the two commands that remain.
 #   - It never restarts covex-backend, covex-kaspad, postgresql or nginx. Installing an operator
 #     tool is never a reason to bounce a live money service.
-#   - It writes no secret anywhere. The environment template carries none: the console
+# - It writes no secret anywhere. The environment template carries none: the console
 #     authenticates by operating-system identity over the Postgres socket.
 #   - It does not install the binary. The console is a MODE of the backend binary
 #     (`covex-backend --console`), which the autodeploy already ships; the unit runs whatever

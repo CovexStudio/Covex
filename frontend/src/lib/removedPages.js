@@ -1,4 +1,4 @@
-// removedPages.js (owner t273u, t277u). GET /api/explore/removed-pages is the server side list of
+// removedPages.js. GET /api/explore/removed-pages is the server side list of
 // pages Covex no longer shows: every covenant that is fully spent (Studio publishes included), and
 // every page that is not a Studio publish once its coin is spent. The same answer carries honest
 // notes for coins that are not Studio publishes and still hold KAS.

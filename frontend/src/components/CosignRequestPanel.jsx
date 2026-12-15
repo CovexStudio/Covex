@@ -4,7 +4,7 @@
 // A REMOTE co-signer lands here with a portable signing-request container (JSON,
 // copy-paste or file). This panel:
 //   1. runs the FULL fail-closed verification (lib/multiparty/signingRequest.js
-//      parseSigningRequest): version, content hash, quorum-vs-redeem-script,
+// parseSigningRequest): version, content hash, quorum-vs-redeem-script,
 //      network/destination, output = amount - fee, and the load-bearing check -
 //      the claimed sighash MUST equal the one THIS browser recomputes from the
 //      container's own tx parameters (the extracted, wasm-proven spendSighash

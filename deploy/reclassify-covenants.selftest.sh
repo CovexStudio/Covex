@@ -16,10 +16,10 @@
 #     commitment must never gain a claimed type);
 #   * a verified template claim -> 'Claimed Covenants';
 #   * a duplicate txid and a txid-less record are dropped, not double-written.
-#   * MUTATION PROOF: a poisoned copy of the mapping (KRC-721 bucket rerouted to
+# * MUTATION PROOF: a poisoned copy of the mapping (KRC-721 bucket rerouted to
 #     'Inscriptions') MUST be caught by the same comparison, or the comparison
 #     is decoration and this selftest exits 1.
-#   * THE RETRACTION-CAP VERDICT, every branch: allow at zero, allow exactly at the
+# * THE RETRACTION-CAP VERDICT, every branch: allow at zero, allow exactly at the
 #     cap, refuse one row over it, refuse a blanked index, allow under force, allow
 #     under the floor. The verdict is what stands between a regressed upstream and a
 #     mass downgrade of correct labels, so all six edges are demanded.

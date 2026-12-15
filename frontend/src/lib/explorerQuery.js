@@ -9,7 +9,7 @@
 // stored covenant_type ids that the backend genuinely writes (deploy-record
 // kind stems from covenant_builder.rs kind_str(), plus the structural ids), so
 // a chip can only ever find rows the backend could have produced. The old
-// keyword fictions ('DeFi', 'Flash Covenants', 'ZK Proofs', 'Auctions', ...)
+// keyword fictions ('DeFi', 'Flash Covenants', 'ZK Proofs', 'Auctions',...)
 // matched nothing in the index and are gone. Token, collectible and name
 // activity (KRC-20 / KRC-721 / KNS / Inscriptions) stays indexed but is NOT a
 // covenant and does not render in this explorer at all (second ruling, same
@@ -18,7 +18,7 @@
 // Covenant-type filters: pipe-separated OR terms sent as the server-side q=
 // search, which matches covenant_type (among other columns) in backend db.rs.
 // Terms are the machine id stems the backend writes ('p2sh-singlesig',
-// 'timelock:110524301', 'oracle_escrow', ...), so each chip is a genuine
+// 'timelock:110524301', 'oracle_escrow',...), so each chip is a genuine
 // covenant-type search, not a vibe. A chip that finds nothing shows the honest
 // empty state: most deploy kinds have few or zero live rows today.
 export const CATEGORY_QUERY = {

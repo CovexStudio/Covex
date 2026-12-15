@@ -42,7 +42,7 @@ ALLOW='frontend/src/lib/icons\.js|frontend/src/lib/routeIcons\.js|frontend/src/l
 # is just `*` and the literal `/` between it and `*.jsx` is still REQUIRED: the pattern only
 # ever matched a file at least one directory deep. frontend/src/App.jsx and
 # frontend/src/main.jsx - the eager entry pair, the exact chunk this gate exists to keep the
-# 603KB barrel off - were never scanned, and neither were the five .ts/.tsx sources. Verified
+# 603KB barrel off - were never scanned, and neither were the five.ts/.tsx sources. Verified
 # 2026-08-06: a `import { Zap } from "lucide-react"` planted in App.jsx left the gate printing
 # OK and exiting 0; the same line in pages/About.jsx went red. Nothing else covers it - no
 # frontend test mentions lucide at all.
@@ -51,7 +51,7 @@ ALLOW='frontend/src/lib/icons\.js|frontend/src/lib/routeIcons\.js|frontend/src/l
 # where it is plain text matching with no pathspec semantics to get wrong. Adding a source
 # extension here is a one-word edit; adding a directory level is not needed at all.
 # scripts/check-no-lucide-barrel.selftest.sh plants the barrel import in the top-level entry,
-# in a nested file and in a .tsx file and demands the gate go red for each.
+# in a nested file and in a.tsx file and demands the gate go red for each.
 #
 # STATIC barrel imports only: `... from 'lucide-react'` / `import 'lucide-react'`.
 # A dynamic `import('lucide-react')` (lucideLazy) does NOT match this and is fine.

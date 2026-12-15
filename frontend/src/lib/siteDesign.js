@@ -1,4 +1,4 @@
-// siteDesign.js (grokbot3 UI Studio, owner t165u). The site spec a covenant's public page is drawn
+// siteDesign.js ( UI Studio). The site spec a covenant's public page is drawn
 // from: content, style, per action copy and modular sections. Pure and strict: every value is
 // picked from a fixed list, capped, or dropped, so a pasted spec can never carry HTML, script or
 // raw CSS. The same normalize runs in Build (UI Studio) and on /studio/s/<id>.

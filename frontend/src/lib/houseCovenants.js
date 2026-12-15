@@ -11,7 +11,7 @@ import { isUnsafeTttCovenant } from './tttFence.js';
 export const HOUSE_CREATOR_ADDRESSES = new Set([
   // standingEvents.js DRAW_CREATOR_ADDRESS (draw, ticket seed and outcome doors).
   'kaspa:qzndvzfdmma2q9zce0fszuencaqpjlds5h09xngrhkj0qav92rtzswaygcmk4',
-  // dotkVenue.js NAMES_HALL_CREATOR_ADDRESS (chess, grid and .k venue rooms).
+  // dotkVenue.js NAMES_HALL_CREATOR_ADDRESS (chess, grid and.k venue rooms).
   'kaspa:qzy92k0zrazjjlahckaqlkt00xavrlr6kmms4fxtwm95adrsphmjv2wd2eszv',
   // Research R4-G1, checked 2026-11-23: this wallet created exactly three covenants,
   // all pre-made room pages (a ticket raffle, a price pick and a riddle vault).
@@ -44,7 +44,7 @@ export const HOUSE_COVENANT_IDS = new Set([
   '100b20f93b35900a1acd37c331f78d1fd015b404c4d67671b046bf98922794be',
   'c758dc803c3689c08603aa6dcf72a71ae80b9576e35f9dfdf4842596dbdc935d',
   'f0e1daba64cd7101eb68beb12d685db164bd4f5b897b50fda71e56433631553f',
-  // Owner t5u, 2026-11-23: two old personal locks to hide from Explore by id
+  //, 2026-11-23: two old personal locks to hide from Explore by id
   // only. Do not add their creator wallet to HOUSE_CREATOR_ADDRESSES.
   'cdbc5b9dd81b0bfc0b15e63e7dc5319093677f6c23d60e22e1fe3798fc081cf4',
   '554f84fb36e9a504e2d59b87d1f5c234d2f4dc662df3e1243c5eb607abf9c976',

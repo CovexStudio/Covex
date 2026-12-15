@@ -35,7 +35,7 @@
 //   node scripts/check-no-automatic-charge-claims.mjs [--root DIR]
 //
 // The --root override exists for the selftest, which feeds this gate trees carrying planted
-// claims and demands red (AGENTS.md rule 6: a gate never seen red proves nothing).
+// claims and demands red (the check rule: a gate never seen red proves nothing).
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 

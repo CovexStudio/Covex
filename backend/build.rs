@@ -61,7 +61,7 @@ fn main() {
     println!("cargo:rustc-env=COVEX_BUILD_GIT_COMMIT={commit}");
 
     // Cargo runs build scripts from the package root. This repository's package is in backend/,
-    // and linked worktrees use a .git pointer file, so literal .git paths do not identify the
+    // and linked worktrees use a.git pointer file, so literal.git paths do not identify the
     // repository metadata. Ask Git for the real per-worktree paths instead.
     watch_git_path("HEAD");
     if let Some(reference) = git_stdout(&["symbolic-ref", "-q", "HEAD"]) {

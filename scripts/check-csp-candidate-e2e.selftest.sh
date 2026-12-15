@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Selftest for check-csp-candidate-e2e.sh: the browser must be able to say no.
 #
-#   red (exit 1): 'self' is removed from script-src, so the app's OWN scripts are refused; every
+# red (exit 1): 'self' is removed from script-src, so the app's OWN scripts are refused; every
 #                 measured page loads them, so violations must appear on every one of them.
-#   green:        the real candidate, zero enforceable violations.
+# green: the real candidate, zero enforceable violations.
 #
 # Both legs drive the browser (about 45 s each). Structural mutations are the traces gate's job.
 #
@@ -14,7 +14,7 @@
 # click-to-load on 2026-09-06 a mutated candidate had nothing left to block, so the gate went
 # GREEN on a policy that had lost an origin and this selftest passed on an exit code alone. The
 # anchor moved to the font provider, and on 2026-09-07 the fonts moved onto this origin and it
-# broke again. That is failure shape (b) in AGENTS.md rule 6, twice.
+# broke again. That is failure shape (b) in the check rule, twice.
 #
 # A page load now reaches no third party at all, and that is the goal state rather than a passing
 # phase, so there is no third-party anchor left to move to. The leg is anchored on the app's own

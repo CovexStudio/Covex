@@ -1,6 +1,6 @@
 // walletSignerFixtures.js - shared, REAL fixtures for the wallet money-path suites.
 //
-// NOT a test file (no .test. in the name, so vitest does not collect it). It exists because
+// NOT a test file (no.test. in the name, so vitest does not collect it). It exists because
 // the wallet suites used to run on placeholder data: a signature that was 64 bytes of 0x11, an
 // address that was not a decodable address, and a vi.mock that injected a FAKE
 // verifyInputSignature returning a boolean the test chose. Nothing about the actual

@@ -3,12 +3,12 @@
  * code. It draws nothing by itself: it gives you a sharp canvas, a loop that respects reduced
  * motion, a fit helper that never crops, and a WebGL helper for full screen shaders.
  *
- *   Sites:  <script src="/site-sdk/gfx.js"></script>
- *   Cards:  <script src="{{kit}}/gfx.js"></script>
+ * Sites: <script src="/site-sdk/gfx.js"></script>
+ * Cards: <script src="{{kit}}/gfx.js"></script>
  *
  *   var c = CovexGfx.canvas('#art');                 // sharp at any screen density, follows resize
- *   CovexGfx.loop(function (t, dt) { c.ctx.clearRect(0, 0, c.width, c.height); ... }, { stillAt: 1.2 });
- *   var g = CovexGfx.gl('#shader', { fragment: 'precision mediump float; uniform float u_time; ...' });
+ * CovexGfx.loop(function (t, dt) { c.ctx.clearRect(0, 0, c.width, c.height);... }, { stillAt: 1.2 });
+ * var g = CovexGfx.gl('#shader', { fragment: 'precision mediump float; uniform float u_time;...' });
  *   CovexGfx.loop(function (t) { g.set('u_time', t); g.render(); });
  *
  * Nothing here loads a file or talks to a network. Information shown with it is for visitors only.

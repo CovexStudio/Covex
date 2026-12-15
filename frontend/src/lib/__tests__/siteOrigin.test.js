@@ -131,7 +131,7 @@ describe('no shipped module hard-codes the production site host', () => {
     const planted = stripCommentLines('const x = "https://covex.studio/deploy";\n');
     const hits = [...planted.matchAll(/(['"`])https:\/\/(www\.)?covex\.studio[^'"`\n]*\1/g)];
     expect(hits).toHaveLength(1);
-    // ...and a comment is correctly ignored, so the pass above is not just leniency.
+    //...and a comment is correctly ignored, so the pass above is not just leniency.
     const commented = stripCommentLines('// see "https://covex.studio/deploy" for details\n');
     expect([...commented.matchAll(/(['"`])https:\/\/covex\.studio[^'"`\n]*\1/g)]).toHaveLength(0);
   });

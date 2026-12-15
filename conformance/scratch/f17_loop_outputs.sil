@@ -1,9 +1,0 @@
-pragma silverscript ^0.1.0;
-contract F17(int minOut) {
-    int constant MAXN = 8;
-    entry each(int n) {
-        require(n <= MAXN);
-        for(i, 0, n, MAXN) { require(tx.outputs[i].value >= minOut); }
-        require(tx.outputs.length == n);
-    }
-}

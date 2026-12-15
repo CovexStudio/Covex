@@ -26,7 +26,7 @@
  * entriesFor(lockId)
  *   Returns the entries for that lock, from the ABI or compile output the
  *   parent already has. Sync or Promise. Each entry is
- *   { name, args: [{ name, type }], opcodes?: string[] }.
+ * { name, args: [{ name, type }], opcodes?: string[] }.
  *
  * readLock(lockId)
  *   State and coin values via the parent's existing read path. Sync or
@@ -39,7 +39,7 @@
  *   cannot sign. This callback must not sign or send either.
  *
  * value
- *   The Code tab state: { files: { [path]: string }, entry: string }.
+ * The Code tab state: { files: { [path]: string }, entry: string }.
  *   Use parseCode() to read it from a layout file, serializeCode() to write
  *   it to the `code` field of covex.studio.layout.v1.
  *

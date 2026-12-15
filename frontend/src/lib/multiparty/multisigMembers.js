@@ -46,7 +46,7 @@ const fail = (error) => ({ ok: false, error });
  *
  * @param {string[]} memberInputs - one address or 64-hex x-only pubkey per member
  * @param {number|string} required - m of the m-of-n quorum
- * @param {string} networkId - app network id ('testnet-10', 'mainnet', ...)
+ * @param {string} networkId - app network id ('testnet-10', 'mainnet',...)
  */
 export function validateMultisigConfig(memberInputs, required, networkId) {
   const inputs = Array.isArray(memberInputs) ? memberInputs.map((s) => String(s ?? '').trim()) : [];

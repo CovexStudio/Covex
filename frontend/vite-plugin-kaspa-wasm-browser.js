@@ -3,7 +3,7 @@
 // THE OUTAGE THIS FIXES. Deploying a covenant died at the wallet step with:
 //
 //   "WebAssembly.Instance is disallowed on the main thread, if the buffer size is
-//    larger than 8MB. Use WebAssembly.instantiate ..."
+// larger than 8MB. Use WebAssembly.instantiate..."
 //
 // kasSigner.js initialized the signer with `initSync(compiledModule)`, and initSync
 // is synchronous by definition: it ends in `new WebAssembly.Instance(...)`. This

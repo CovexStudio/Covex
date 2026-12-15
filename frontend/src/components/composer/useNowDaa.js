@@ -11,7 +11,7 @@
 //     NOW_DAA_REFRESH_MS; fetchNowDaa never rejects, so a failed poll REPLACES
 //     the reading with an honest 'unavailable' instead of silently keeping the
 //     old number.
-//   - a network switch resets to pending immediately: a reading from the
+// - a network switch resets to pending immediately: a reading from the
 //     previous network must never validate a tree against the new one.
 //   - each load takes a ticket; a response only lands if it is still the
 //     NEWEST request (ticket === seq), so a slow old fetch can never overwrite

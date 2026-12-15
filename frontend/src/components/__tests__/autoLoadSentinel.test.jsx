@@ -1,4 +1,4 @@
-// Owner t60u: Explore pages by infinite scroll. Behaviour in a browser is checked by
+// Explore pages by infinite scroll. Behaviour in a browser is checked by
 // the Playwright pass; this pins the markup states and the observer contract.
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";

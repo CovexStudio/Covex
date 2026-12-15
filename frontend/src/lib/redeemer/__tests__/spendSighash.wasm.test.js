@@ -10,7 +10,7 @@
 //      initSync, exactly like sighash_parity.test.js - the bare specifier the app uses
 //      is vi.mock-aliased to that same initialized namespace), then
 //   2. runs the ACTUAL buildUnsignedSpend + signInput for a 2-of-3 multisig covenant
-//      spend (the I2 shape: sigOpCount = total = 3), and
+// spend (the I2 shape: sigOpCount = total = 3), and
 //   3. asserts the wasm signature verifies against calcSpendSighashHex over the same
 //      parameters - and does NOT verify against a wrong-parameter hash.
 //

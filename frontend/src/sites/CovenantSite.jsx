@@ -1,5 +1,5 @@
-import CoinNote from '../components/CoinNote.jsx'; // owner t273u
-// CovenantSite.jsx - one full site per covenant kind (grokbot3, owner t45u, 2026-11-25).
+import CoinNote from '../components/CoinNote.jsx';
+// CovenantSite.jsx - one full site per covenant kind (, 2026-11-25).
 //
 // /c/:kind is the kind's site: moving cover, live block score, a board or chart, the guided
 // Create flow, how it works and pays, every live and finished instance, and a Terminal with
@@ -193,7 +193,7 @@ function Hero({ kind, game, row, daa, onLive, counts }) {
           {row ? <div><dt>In the covenant</dt><dd>{kasText(row.current_coin?.value_sompi) || '0 KAS'}</dd></div> : <><div><dt>Live</dt><dd>{counts.live}</dd></div><div><dt>Finished</dt><dd>{counts.finished}</dd></div></>}
         </dl>
         <div className="cs-hero-cta">
-          {/* CC-54 (owner t253u): built-in kinds take no new events, so the hero only opens what exists. */}
+          {/* built-in kinds take no new events, so the hero only opens what exists. */}
           {row ? (
             <button type="button" className="cs-btn cs-btn-solid" onClick={onLive}>{heroPrimaryLabel(kind, row)}</button>
           ) : (
@@ -287,7 +287,7 @@ function KoracleNote({ points }) {
 }
 
 /** The Check in tab before a switch is opened: the connected wallet's own switches with their real
- *  deadlines, or how to get there. No browser clock: every number here is read from the chain. */
+ * deadlines, or how to get there. No browser clock: every number here is read from the chain. */
 function SwitchCheckIn({ game, daa }) {
   const { address } = useWallet();
   const mine = address ? xonlyOfAddress(address) : '';
@@ -434,7 +434,7 @@ function PlayTab({ kind, game, row, daa, points, history, onStart }) {
             <div><dt>Waiting</dt><dd className="cs-mono">{(game?.waiting || []).filter((r) => !ticBelowMinimum(kind, r)).length}</dd></div>
             <div><dt>{EVENT_KIND_SET.has(kind) ? 'Running' : kind === 'dead_switch' ? 'Armed' : 'In play'}</dt><dd className="cs-mono">{(game?.active || []).length}</dd></div>
           </dl>
-          {/* CC-54: no built-in create button; new events are made in Studio. */}
+          {/* no built-in create button; new events are made in Studio. */}
           <div className="cs-side-wallet"><WalletPill quiet /></div>
         </section>
         <InstanceList kind={kind} game={game} compact />
@@ -482,7 +482,7 @@ function Lobby({ kind, game, daa, current, onStart }) {
           <p className="cs-label">{listSectionLabel(kind)}, read from the chain</p>
           <h2 className="cs-lob-title">{ev ? 'Live events' : sw ? 'Switches' : 'Open tables'}</h2>
         </div>
-        {/* CC-54: no built-in create button; new events are made in Studio. */}
+        {/* no built-in create button; new events are made in Studio. */}
       </div>
       <p className="cs-fine">{ev ? 'Enter any event that is open for deposits. Each entry is signed in your wallet, checked against the covenant on Kaspa, and then sent.' : sw ? 'Every switch on chain, with the time left before the heir can be paid.' : 'Join any open table with the same deposit as its opener.'}</p>
       {ev ? (
@@ -749,7 +749,7 @@ export default function CovenantSite() {
   const row = useMemo(() => (game ? findRow(game, covenantId) : null), [game, covenantId]);
   const daa = useLiveDaa(body?.virtual_daa_score);
   const points = useKoracle(EVENT_KIND_SET.has(kind));
-  // Details is the fixed control at the top right now (owner t40u), so the bar leaves it out.
+  // Details is the fixed control at the top right now, so the bar leaves it out.
   const tabs = siteTabLabels(kind, { instance: !!covenantId }).filter(([id]) => id !== 'terminal').filter(([id]) => id !== 'create');
   const homeTab = covenantId ? 'play' : 'games';
   // ?tab= wins; a #details (or #create, #how, #history) fragment names a tab too.

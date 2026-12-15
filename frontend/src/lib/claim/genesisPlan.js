@@ -1,4 +1,4 @@
-// genesisPlan.js (grokbot3 CC-29, owner pt150u/pt151u). Build the version 1 genesis transaction that
+// genesisPlan.js (/pt151u). Build the version 1 genesis transaction that
 // creates ANY compiled SilverScript covenant on Kaspa: the output pays the compiled P2SH lock
 // (a stateless lock as a plain P2SH output, a stateful or covenant-introspecting script bound to a
 // KIP-20 covenant id), the rest of the wallet coin(s) return as change, the network fee is the

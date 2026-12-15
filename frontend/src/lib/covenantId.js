@@ -4,17 +4,17 @@
 // live right now:
 //
 //   c23935a160c343032cf209c7e07ee6e3c5211ed56919e479b34c07d149989c08     (bare tx hash)
-//   19af318729e54aa9da3cdac7998daa99702f8131bf8bd0a793bf608c60672dd5:0   (outpoint)
+// 19af318729e54aa9da3cdac7998daa99702f8131bf8bd0a793bf608c60672dd5:0 (outpoint)
 //
 // Measured against the live index on 2026-08-15: on a page of 100 funded rows,
 // 96 to 98 carry the BARE shape and the rest carry ':0'. `GET /covenants/<id>`
 // is an exact-id match, so guessing one shape and only that shape 404s on the
 // majority of covenants. Two surfaces did exactly that, in opposite directions:
 //
-//   - The explorer search box rewrote every bare 64-hex paste to '<hash>:0',
+// - The explorer search box rewrote every bare 64-hex paste to '<hash>:0',
 //     so searching a covenant's own txid failed for ~96% of covenants while
 //     pasting that same covenant's URL succeeded.
-//   - The recovery-kit modal STRIPPED the ':0' before linking to /recover, so
+// - The recovery-kit modal STRIPPED the ':0' before linking to /recover, so
 //     the break-glass page reported "Covenant not found" for covenants whose
 //     kit was open on screen at the time.
 //
@@ -84,8 +84,8 @@ export function covenantIdArg(idArg, fallback = '') {
  * the search path should look for. Humans paste links and raw hashes constantly;
  * meet them where they are.
  *
- *   https://covex.studio/?search=foo        -> "foo"
- *   https://covex.studio/covenant/<id>%3A0  -> "<id>:0"
+ * https://covex.studio/?search=foo -> "foo"
+ * https://covex.studio/covenant/<id>%3A0 -> "<id>:0"
  *   <64-hex>                                -> "<64-hex>"  (lowercased, NOT suffixed)
  *
  * The bare hash is deliberately returned UNCHANGED except for case. It used to

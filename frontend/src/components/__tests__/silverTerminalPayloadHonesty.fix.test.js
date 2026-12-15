@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs';
 // The rule graded here is the bytes, not the sentence: every aa20-shaped byte
 // string the note attributes to the payload must actually be a prefix of a
 // payload the compiler returns. Pinning the old wording would rot at the next
-// rewrite (AGENTS.md rule 6b); this survives one.
+// rewrite (the check rule); this survives one.
 
 const TERMINAL_SRC = readFileSync(new URL('../SilverTerminal.jsx', import.meta.url), 'utf8');
 

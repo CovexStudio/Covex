@@ -1,4 +1,4 @@
-// Owner t60u, t61u, t63u: creator designed cards. The rules mirror platform.rs normalize_card and
+// creator designed cards. The rules mirror platform.rs normalize_card and
 // review_card_code, and the custom card document is sealed (lib/platform/cardFrame.js).
 import { describe, it, expect } from 'vitest';
 import {

@@ -2,32 +2,6 @@
 
 This is the longer runbook: what the product is, how a covenant page is built, the public API, tiers, and how to run the stack. The repository front door is [README.md](../README.md). Where a sentence here and the code disagree, the code is the one to trust. Live numbers move. Read them from [covex.studio](https://covex.studio) and `GET /api/status`.
 
-<div align="center">
-
-  <h1>Covex</h1>
-
-  <br><br>
-
-  <a href="https://covex.studio"><img src="https://img.shields.io/website?url=https%3A%2F%2Fcovex.studio&label=covex.studio&up_message=live&down_message=down&style=flat-square" alt="Live site"></a>
-  <img src="https://img.shields.io/badge/network-Kaspa%20·%20covenants%20live-1f6feb?style=flat-square" alt="Network: Kaspa, covenants live">
-  <img src="https://img.shields.io/badge/backend-Rust%20·%20Axum-b7410e?style=flat-square" alt="Backend">
-  <img src="https://img.shields.io/badge/frontend-React%2019%20·%20Vite-61dafb?style=flat-square" alt="Frontend">
-  <img src="https://img.shields.io/badge/data-100%25%20on--chain%2C%20zero%20placeholders-2da44e?style=flat-square" alt="Data policy">
-
-  <h3>The Covenant Explorer &amp; Studio for Kaspa</h3>
-
-  <p><strong>Index every covenant. Make every covenant interactive. Design, verify, and ship covenants and the beautiful websites people use to act on them. Covenants are live on Kaspa.</strong></p>
-
-  <p>
-    <a href="https://covex.studio"><b>covex.studio</b></a> ·
-    <a href="https://covex.studio/api/openapi.json">API (OpenAPI)</a> ·
-    <a href="https://covex.studio/whitepaper">Whitepaper</a> ·
-    <a href="https://covex.studio/treasury">Treasury</a> ·
-  </p>
-</div>
-
----
-
 > **Status.** Covex runs on Kaspa mainnet. The live backend, covenant indexer, site, hosted wallet, and Studio are deployed together from one identified commit. `/api/status` is the live source for node connection, sync, network, and build identity.
 
 > **Move the origin.** To stand this stack up on Azure (or any new VM) after the current box is gone, follow [deploy/HOSTING.md](deploy/HOSTING.md). Live nginx and systemd as of 29 Oct 2026 are under [deploy/live-box/](deploy/live-box/).
@@ -38,7 +12,7 @@ This is the longer runbook: what the product is, how a covenant page is built, t
 
 > **What the explorer shows.** No placeholder data, ever, but "real" is not the same as "created on Covex". Archival imports carry their provenance and conservative enforcement label. Counts and balances move, so use the live API rather than a dated README snapshot.
 
-> **Script engine.** The in-tree Atlas is 256 opcode bytes: 210 engine-executable, 6 disabled (`OpLeft`, `OpRight`, `Op2Mul`, `Op2Div`, `OpLShift`, `OpRShift`), 38 reserved-unknown, and 2 always-illegal (`OpVerIf`, `OpVerNotIf`). The execution oracle is rusty-kaspa v2.0.1 with covenants enabled. The production node binary is kaspad 2.1.0 as of 2026-09-30. Script construction stays on kaspa-txscript 0.15.0. The public gap is [frontend/public/GAP.md](frontend/public/GAP.md). The changelog is [frontend/public/changelog.md](frontend/public/changelog.md). [SHIP.md](SHIP.md) is the handoff. Those files are not installed on the live site by being written here.
+> **Script engine.** The in-tree Atlas is 256 opcode bytes: 210 engine-executable, 6 disabled (`OpLeft`, `OpRight`, `Op2Mul`, `Op2Div`, `OpLShift`, `OpRShift`), 38 reserved-unknown, and 2 always-illegal (`OpVerIf`, `OpVerNotIf`). The execution oracle is rusty-kaspa v2.0.1 with covenants enabled. The production node binary is kaspad 2.1.0 as of 2026-09-30. Script construction stays on kaspa-txscript 0.15.0. The changelog is [frontend/public/changelog.md](frontend/public/changelog.md). It is a record of the site, not a second copy of the code.
 
 ---
 
@@ -324,10 +298,10 @@ Verification is a fact, not a purchase: the VERIFIED badge means an on-chain tie
 ```bash
 # Backend (Rust); needs a Kaspa wRPC node
 cd backend && cargo build --release
-#   BIND_ADDR=127.0.0.1:3006                                       # the default; loopback only
+# BIND_ADDR=127.0.0.1:3006 # the default; loopback only
 #   KASPA_NETWORK=mainnet
-#   DATABASE_URL=postgresql://covex_priv@127.0.0.1:5432/covex_app   # REQUIRED; no fallback
-#   (there is NO signing-key variable: see below)
+# DATABASE_URL=postgresql://covex_priv@127.0.0.1:5432/covex_app # REQUIRED; no fallback
+# (there is NO signing-key variable: see below)
 
 # Frontend
 cd frontend && npm install && npm run dev   # Vite proxies /api -> 127.0.0.1:3006

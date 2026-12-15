@@ -12,11 +12,11 @@ import {
 // Guessing one shape is a 404 for whichever covenants use the other, and two surfaces
 // guessed in OPPOSITE directions:
 //
-//   - Explorer search rewrote every bare 64-hex paste to '<hash>:0'. Measured on the
+// - Explorer search rewrote every bare 64-hex paste to '<hash>:0'. Measured on the
 //     live index, 96 to 98 of every 100 funded rows carry the BARE id, so searching a
 //     covenant's own txid failed for nearly all of them while pasting that covenant's
 //     URL worked, because the URL path returned the id unmodified.
-//   - RecoveryKitModal STRIPPED ':0' before linking to /recover, so the break-glass
+// - RecoveryKitModal STRIPPED ':0' before linking to /recover, so the break-glass
 //     page said "Covenant not found" for a covenant whose kit was open on screen.
 //
 // These tests pin the shared answer: never rewrite, enumerate.

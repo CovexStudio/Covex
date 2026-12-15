@@ -9,18 +9,18 @@
 // Contract:
 //  - animates on FIRST PAINT (0 -> target, FIRST_MS) and on a GENUINE target
 //    change (value currently on screen -> target, CHANGE_MS). An unchanged
-//    target does nothing at all: no rAF, no state write, so a poll that changes
+// target does nothing at all: no rAF, no state write, so a poll that changes
 //    nothing costs zero frames.
 //  - interrupts re-target from the value CURRENTLY ON SCREEN, never from zero.
 //  - always lands on the exact target (tweenTo returns `to` by identity at
 //    p >= 1; see lib/countUp.js).
 //  - prefers-reduced-motion snaps. No window / no requestAnimationFrame snaps
-//    (SSR-safe: renderToStaticMarkup shows the truth immediately).
+// (SSR-safe: renderToStaticMarkup shows the truth immediately).
 //  - a setTimeout(duration + 500) guard forces the truth if rAF is throttled
 //    (background tab), mirroring the guard the old Explorer hook had.
 //
 // Deliberately JSX-free: the hook returns a number and the caller owns the
-// <span>, so this file stays out of the eager-smoke COVERAGE table's .jsx sweep.
+// <span>, so this file stays out of the eager-smoke COVERAGE table's.jsx sweep.
 
 import { useEffect, useRef, useState } from 'react';
 import usePrefersReducedMotion from './usePrefersReducedMotion';

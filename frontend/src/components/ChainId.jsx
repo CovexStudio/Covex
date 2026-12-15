@@ -1,5 +1,5 @@
 // One shared display for every kaspa address, covenant id, txid, script hash
-// and public key (owner t96u). The value never wraps mid-string. If the full
+// and public key. The value never wraps mid-string. If the full
 // string fits, it stays on one line (the font may scale down). If it does not,
 // the middle is truncated, the last characters stay, and a copy button plus
 // title/hover/tap expose the full value.
@@ -26,7 +26,7 @@ export function ChainId({
   label,
   copy = true,
 }) {
-  // gb3fix (owner t167u): the shortening is pure CSS now. The value is split in two spans, the head
+  // the shortening is pure CSS now. The value is split in two spans, the head
   // shrinks with an ellipsis and the last characters always stay, so it can never push past its card
   // whatever the parent measures. JS only notes whether the head is cut, for tap to copy.
   const raw = value == null ? '' : String(value);
@@ -84,7 +84,7 @@ export function ChainId({
         className="cvx-id-text"
         title={raw}
         aria-label={`${aria}: ${raw}`}
-        // covexbot 2026-11-30 (owner t32u): with copy off (the header account pill) a click on a
+        // 2026-11-30: with copy off (the header account pill) a click on a
         // shortened address must reach the parent button, or the account menu never opens.
         onClick={!fitted && copy ? onCopy : undefined}
       >

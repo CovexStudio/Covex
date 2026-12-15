@@ -15,7 +15,7 @@
  *      two ways, and adding a type here fixes it everywhere at once.
  *   2. The function is TOTAL and never echoes its input. An unknown identifier
  *      resolves to a neutral label, not to a humanized version of the
- *      identifier's own words: humanizing `game_update` still prints "Game",
+ * identifier's own words: humanizing `game_update` still prints "Game",
  *      which is the token that should never have reached the card. The row's
  *      `detail` string, which is human copy, still carries the specifics.
  *

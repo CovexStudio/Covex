@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 // HTML assertions, default node env, no jsdom).
 //
 // These are REAL safety assertions, not smoke tests. The load-bearing invariants pinned here:
-//   1. On mainnet the page shows the fail-closed dead-end banner: only the non-custodial
+// 1. On mainnet the page shows the fail-closed dead-end banner: only the non-custodial
 //      single-signer primitives can deploy; the dev-wallet primitives are disabled (no custodial
 //      signing path is offered).
 //   2. Every dev-wallet kind tile is `disabled` on mainnet (the mainnet dead-end guard).
@@ -301,7 +301,7 @@ describe('external resolver is required on every oracle kind (Covex holds no ora
     expect(guard).toMatch(/if \(!rk\) \{/);
     expect(guard).toMatch(/setError\(/);
     expect(guard).toMatch(/return;/);
-    // ...and the message must say plainly why there is no fallback.
+    //...and the message must say plainly why there is no fallback.
     expect(guard).toContain('The server has no default private key');
     expect(guard).toContain('Confirm the provider identity and relationship');
   });

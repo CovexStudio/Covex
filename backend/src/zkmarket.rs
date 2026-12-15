@@ -6,16 +6,16 @@
 //
 // Contract notes that are load-bearing:
 //   * The shipped frontend (frontend/src/lib/zkmarket/jobsApi.js) treats HTTP 404 as
-//     "the market has not landed yet", so NO route here may 404 for a domain error:
-//     everything answers 200 with {"ok": false, "error": ...} (the claim-path shape).
-//   * A job's state is NEVER a stored column. It is derived per query from evidence:
+// "the market has not landed yet", so NO route here may 404 for a domain error:
+// everything answers 200 with {"ok": false, "error":...} (the claim-path shape).
+// * A job's state is NEVER a stored column. It is derived per query from evidence:
 //     the existence of a zkmarket_proofs row and p2sh_covenants.spent_tx_id (the
-//     liveness-model rule: the flag the API advertises is computed from the same
+// liveness-model rule: the flag the API advertises is computed from the same
 //     columns the refusing handler reads).
-//   * Job creation parses the DEPLOYED redeem script (covenant_builder::
+// * Job creation parses the DEPLOYED redeem script (covenant_builder::
 //     parse_zk_market_escrow, which round-trips through the builder) and re-reads the
 //     escrow UTXO on-node before the row exists, so a job cannot be faked without
-//     locking funds. "Could not check" is a refusal, never a pass (AGENTS.md rule 7).
+// locking funds. "Could not check" is a refusal, never a pass (the check rule).
 
 use axum::{
     extract::{Path, Query},
@@ -1639,7 +1639,7 @@ mod tests {
         // All claims consistent: the ON-NODE gate is next, and with no node route configured
         // in tests (the mainnet-only wRPC selector refuses testnet-12) creation REFUSES.
         // Fail-closed is the contract: a job row must never exist without a node-verified
-        // escrow (AGENTS.md rule 7: cannot-verify is not a pass).
+        // escrow (the check rule: cannot-verify is not a pass).
         let v = create(json!({"network": "testnet-12", "deploy_tx_id": "zkmreal000000001"})).await;
         assert_eq!(v["ok"], false);
         assert!(

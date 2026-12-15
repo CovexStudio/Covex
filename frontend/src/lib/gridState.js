@@ -89,7 +89,7 @@ export function gridDiff(before, after) {
 /**
  * Picked cells to entry argument values, by rules the builder sets in Studio, for example
  * { from_x: 'pick0.col', from_y: 'pick0.row', to_x: 'pick1.col', to_y: 'pick1.row',
- *   selector: 'pick0.value:map' } with valueMap { "1": 0, "9": 0, ... }.
+ * selector: 'pick0.value:map' } with valueMap { "1": 0, "9": 0,... }.
  * Returns { ok, args | reason }. Unknown rules are refused, never guessed.
  */
 export function argsFromPicks(picks, rules = {}, valueMap = {}) {

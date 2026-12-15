@@ -1,4 +1,4 @@
-// gb3overlap (owner t174u): the terminal header wraps safely, Argent has the SilverScript caret, and the overlap safety sheet is loaded.
+// the terminal header wraps safely, Argent has the SilverScript caret, and the overlap safety sheet is loaded.
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';

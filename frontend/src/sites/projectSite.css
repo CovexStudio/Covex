@@ -35,7 +35,7 @@
 .ps-totals dd { margin: 0; font-variant-numeric: tabular-nums; }
 .ps-sheet-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .ps-sheet-actions .cs-btn { flex: 1 1 160px; }
-/* The sheets render outside .cs-site (portal into body), so their buttons get their own look: a solid primary and an outlined ghost. */
+/* The sheets render outside.cs-site (portal into body), so their buttons get their own look: a solid primary and an outlined ghost. */
 .ps-sheet-actions .cs-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 18px; border-radius: 12px; border: 1px solid #49eacb; background: #49eacb; color: #04110d; font: inherit; font-weight: 700; cursor: pointer; box-sizing: border-box; }
 .ps-sheet-actions .cs-btn:hover { background: #6ff0d7; border-color: #6ff0d7; }
 .ps-sheet-actions .cs-btn:focus-visible { outline: 2px solid #49eacb; outline-offset: 2px; }
@@ -55,7 +55,7 @@
 .gp-reads dd { margin: 0; overflow-wrap: anywhere; min-width: 0; }
 .ps-trust-tvl { font-size: 0.85rem; font-variant-numeric: tabular-nums; white-space: nowrap; opacity: 0.9; }
 
-/* CC-COVER (grokbot2): the reviewed card image at the top of the event page, under the trust bar.
+/* the reviewed card image at the top of the event page, under the trust bar.
    Covers are wider than tall and at most 3 to 1, so a fixed band with object-fit keeps every one
    the same height on a phone and on a wide screen. No cover, no band. */
 .ps-cover { margin: 0; width: 100%; overflow: hidden; background: #07090c; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }

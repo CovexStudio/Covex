@@ -5,7 +5,7 @@ import { humanCovenantName, covenantDisplayName, creatorConfig } from '../../lib
 // THE STUDIO READS AND WRITES THE CREATOR'S DETAILS, NOT THE RECORD'S MACHINE FIELDS.
 //
 // The defect, end to end:
-//   GET /api/covenants/:id serializes "name" as the covenant_type verbatim
+// GET /api/covenants/:id serializes "name" as the covenant_type verbatim
 //   (backend covenant_summary_json) and "description" as the deploy-time summary, and NOTHING
 //   writes a creator's saved values back to those columns. So for a Covex-deployed covenant the
 //   record always reads name="p2sh-hashlock", description="Script-enforced hashlock covenant,
@@ -15,7 +15,7 @@ import { humanCovenantName, covenantDisplayName, creatorConfig } from '../../lib
 //   1. liveData.name rendered `p2sh-hashlock` into every {{name}} token in the creator's own
 //      preview, while the public page rendered `Hashlock` through covenantDisplayName. The
 //      preview whose entire promise is fidelity was the one surface that lied.
-//   2. save() posted `name: covenant.name`, so the first Publish AFTER A RELOAD overwrote the
+// 2. save() posted `name: covenant.name`, so the first Publish AFTER A RELOAD overwrote the
 //      creator's real saved name with the machine id. Their page title was destroyed by
 //      pressing Publish.
 //   3. The "a page must have a name and description" gate tested those same machine fields,

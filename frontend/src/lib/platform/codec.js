@@ -1,4 +1,4 @@
-// codec.js (creator platform, owner t219u, t220u). Generic covenant byte work: hex, script
+// codec.js (creator platform). Generic covenant byte work: hex, script
 // numbers, pushes, a state decoder driven by the compiler's state layout, the CVX1 payload that
 // lets anyone follow a covenant's state from chain data, and P2SH locks. Knows no event kind.
 import { blake2b } from '@noble/hashes/blake2b';

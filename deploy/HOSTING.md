@@ -16,7 +16,7 @@ Do not copy secrets out of `/etc/covex`. Recreate them.
 | nginx | TLS, `/` static, `/api` strip-prefix proxy, `/_wallet` | `deploy/nginx-covex-site.conf`, `nginx-covex-api.conf`, `nginx-covex-wallet.conf` |
 | Node 20+ | Hosted wallet build; PRO license server optional | `wallet/` |
 | `silverc` | `/api/compile` | `/usr/local/bin/silverc` (Kaspa SilverScript). Live sha256 `1548bbdd442ae3bc0c554dcc224384c738ae0fa40fe679b09bd5ac443fa65a2f` |
-| `chess-table-store.py` | `/chess` lobby documents | `chess-table-store.py`, unit `deploy/live-box/covex-chess-table.service` |
+| `scripts/chess-table-store.py` | `/chess` lobby documents | Installed as `/srv/covex/app/scripts/chess-table-store.py`. Unit: `deploy/live-box/covex-chess-table.service` |
 
 Optional: `covex-pro` (Wallet PRO licenses), console (SSH-tunnel only), backups, kaspad watchdog. Units live under `deploy/server/` and `deploy/live-box/`.
 

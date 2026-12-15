@@ -1,4 +1,4 @@
-// chat/bridge.js (chat stream, owner t302u t303u). The Covex page side of Covex.chat. The site
+// chat/bridge.js (chat stream, t303u). The Covex page side of Covex.chat. The site
 // asks; the Covex page holds the chat key, asks the person before anything leaves their wallet,
 // encrypts, signs, sends and reads. A site only ever reaches the chat of its own event, because the
 // event id comes from the page, never from the site. Generic: no game words, no widget.
@@ -52,11 +52,11 @@ function sigHexOf(r) {
 /**
  * deps: {
  *   projectId, store,                    the event id from the page and the chat key store
- *   me(): { address, xonly },            the connected wallet, or throws
- *   signText(text): signature,           Covex Wallet personal message signature (only Covex Wallet)
- *   confirm(kind, info): boolean,        the Covex page sheet
- *   fund({ chatXonly, sompi, payloadHex }): body   a wallet send to the chat key, approved in Covex Wallet
- *   api: { send(body), list(room, after), relay(body) }, utxos(xonly): [{ txid, index, amount, daa }]
+ * me(): { address, xonly }, the connected wallet, or throws
+ * signText(text): signature, Covex Wallet personal message signature (only Covex Wallet)
+ * confirm(kind, info): boolean, the Covex page sheet
+ * fund({ chatXonly, sompi, payloadHex }): body a wallet send to the chat key, approved in Covex Wallet
+ * api: { send(body), list(room, after), relay(body) }, utxos(xonly): [{ txid, index, amount, daa }]
  *   addressOf(xonly), now()
  * }
  */

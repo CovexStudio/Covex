@@ -2,7 +2,7 @@
 # Prove the auto-deployer's two decision functions can REFUSE, by feeding them the shapes a real
 # box produces when it is unwell. Needs no root, no network, no systemd, so it runs in the local gate.
 #
-# Rule 6 in AGENTS.md: a gate is not trusted until you have watched it fail. The dangerous failure
+# Rule 6 in the contributor notes: a gate is not trusted until you have watched it fail. The dangerous failure
 # for this particular gate is the silent-yes: a /status that is truncated, malformed, or missing the
 # sync block being read as "healthy" and a deploy proceeding onto a node that is still resyncing.
 # Every case below that expects REFUSE is a real way that has happened or could.
@@ -21,7 +21,7 @@ export COVEX_AUTODEPLOY_LIB_ONLY=1
 unset COVEX_AUTODEPLOY_LIB_ONLY
 
 # $PY is resolved by the sourced script (python3, falling back to python). Exit 2, not 0: a grader
-# that cannot grade must never look like a pass (AGENTS.md rule 7).
+# that cannot grade must never look like a pass (the check rule).
 [ -n "${PY:-}" ] || { echo "FATAL: no python interpreter, so this cannot grade anything"; exit 2; }
 type node_verdict   >/dev/null 2>&1 || { echo "FATAL: node_verdict was not defined"; exit 1; }
 type post_install_verdict >/dev/null 2>&1 || { echo "FATAL: post_install_verdict was not defined"; exit 1; }
@@ -261,7 +261,7 @@ g_check no  "a sha shorter than 12 chars is refused, not prefix-matched" \
 # 0, so nothing anywhere went red.
 #
 # Every case above uses a handful of short lines, which is precisely why none of them could
-# ever see it: the gate's input could not contain the failure (AGENTS.md rule 6a). This one
+# ever see it: the gate's input could not contain the failure (the check rule). This one
 # builds a listing past the pipe buffer so the match is early and a large remainder is still
 # unwritten. It fails 20/20 against the piped implementation and passes against the
 # here-string, and it only gets more representative over time, because every landed commit
@@ -276,7 +276,7 @@ BIG_LISTING=$(
   done
 )
 g_check yes "present EARLY in a listing larger than the pipe buffer" "$BIG_LISTING" "$SHA"
-# ...and the same listing must still say no when the tag genuinely is not in it, so the case
+#...and the same listing must still say no when the tag genuinely is not in it, so the case
 # above cannot pass by the function simply having stopped reading its input.
 g_check no  "absent from a listing larger than the pipe buffer" \
   "$(printf '%s\trefs/tags/gate-pass/f%011d\n' "$WRONG_OID" 1; printf '%s' "$BIG_LISTING" | tail -n +2)" \
@@ -356,7 +356,7 @@ else FAIL=$((FAIL+1)); echo "FAIL  covex-autodeploy.sh does not parse"; fi
 if bash -n ./covex-autodeploy-control.sh; then PASS=$((PASS+1)); echo "ok    covex-autodeploy-control.sh parses"
 else FAIL=$((FAIL+1)); echo "FAIL  covex-autodeploy-control.sh does not parse"; fi
 
-# Invoked as `bash ./covex-autodeploy.sh`, never `./covex-autodeploy.sh`. Everything in
+# Invoked as `bash./covex-autodeploy.sh`, never `./covex-autodeploy.sh`. Everything in
 # deploy/server/ is committed 0644 (the installer sets the real mode with `install -m 0700` on the
 # box), so a direct execution exits 126 Permission denied in a fresh checkout. That is what happened
 # on the first CI run of this selftest, while it passed locally only because the working copy had

@@ -339,7 +339,7 @@ export function ChessHallProvider({ children, tableId = '' }) {
 
   const create = async () => {
     if (busy) return;
-    // Owner t15u to t18u: no new deposit into the ply machine (lib/chessFence.js).
+    // no new deposit into the ply machine (lib/chessFence.js).
     if (UNSAFE_CHESS_FENCED) { toast.error(CHESS_FENCE_NOTE); return; }
     const n = Number(stake);
     if (!Number.isFinite(n) || n < MIN_STAKE) { toast.error(`Amount at least ${MIN_STAKE} KAS.`); return; }

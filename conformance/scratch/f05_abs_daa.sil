@@ -1,4 +1,0 @@
-pragma silverscript ^0.1.0;
-contract F05(pubkey owner, int after) {
-    entry spend(sig s) { require(tx.daa >= after); require(checkSig(s, owner)); }
-}

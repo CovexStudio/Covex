@@ -1,9 +1,9 @@
 #!/bin/bash
 # Install (or refresh) the box-side auto-deployer. Run as root, from the directory holding it.
 #
-#   sudo ./covex-autodeploy-install.sh              # install, timer ENABLED and started
-#   sudo ./covex-autodeploy-install.sh --paused --pause-operator NAME \
-#     --pause-reason TEXT --pause-until YYYY-MM-DDTHH:MM:SSZ
+# sudo./covex-autodeploy-install.sh # install, timer ENABLED and started
+# sudo./covex-autodeploy-install.sh --paused --pause-operator NAME \
+# --pause-reason TEXT --pause-until YYYY-MM-DDTHH:MM:SSZ
 #
 # A paused install keeps the timer enabled and active so the watchdog can prove the loop exists.
 # Each tick refuses through a structured record that says who paused it, why, and until when.
@@ -79,7 +79,7 @@ command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1 || missi
 # The Rust toolchain the sandboxed unit uses lives OUTSIDE any HOME (ProtectHome=true): a system
 # install at /opt. If it is absent, install it first (one-time, as root):
 #   mkdir -p /opt/rustup /opt/cargo
-#   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh
+# curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh
 #   RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo sh /tmp/rustup-init.sh -y --profile minimal \
 #     --default-toolchain stable --no-modify-path && rm /tmp/rustup-init.sh
 RUST_TC_BIN="${COVEX_RUST_TC_BIN:-/opt/rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin}"

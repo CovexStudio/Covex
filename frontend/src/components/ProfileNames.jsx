@@ -3,7 +3,7 @@
  * be mistaken for one another.
  *
  * A self-chosen name is a label a person typed about their own address; nobody vouches for
- * it. An attested name is a .kas domain the resolver confirmed, moments ago, belongs to this
+ * it. An attested name is a.kas domain the resolver confirmed, moments ago, belongs to this
  * address. The whole value of the second kind is that somebody else vouches for it, so this
  * component renders them with DIFFERENT badge variants from this repository's enforcement palette,
  * which already carries exactly these two meanings:

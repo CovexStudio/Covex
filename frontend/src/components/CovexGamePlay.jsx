@@ -1,5 +1,5 @@
 // CovexGamePlay.jsx - play panel for one listed Connect 4, checkers or dead man's switch coin
-// (grokbot3, owner t26u, t27u, t40u). Mounted by the Explore games sheet under a listed row.
+//. Mounted by the Explore games sheet under a listed row.
 // The board offers only moves the covenant accepts; the covenant on Kaspa decides. Signed
 // moves go through the connected wallet; claim, timeout, trigger and challenge need no key.
 import { useCallback, useMemo, useState } from 'react';
@@ -52,7 +52,7 @@ export function CovexCoverArt({ art }) {
     );
   }
   if (art === 'chessboard') {
-    // Owner t55u: a factual board. The art is lib/chessCoverArt.js, drawn from covers/boards.py: a1 dark, h1 light,
+    // a factual board. The art is lib/chessCoverArt.js, drawn from covers/boards.py: a1 dark, h1 light,
     // White at the bottom, the full start position, then 1.e4 e5 2.Nf3 Nc6 3.Bb5 a6 4.Ba4 Nf6 5.O-O Be7, legal moves only.
     return <span className="cgp-chess-art" style={{ display: 'block' }} dangerouslySetInnerHTML={{ __html: CHESS_COVER_SVG }} />;
   }

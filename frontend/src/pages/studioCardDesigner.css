@@ -1,4 +1,4 @@
-/* Studio card designer (owner t60u, t61u). Calm controls on the left, the real card on the right. */
+/* Studio card designer. Calm controls on the left, the real card on the right. */
 .sp-cd { display: grid; gap: 12px; }
 .sp-cd-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 22px; align-items: start; }
 @media (max-width: 860px) { .sp-cd-grid { grid-template-columns: minmax(0, 1fr); } }

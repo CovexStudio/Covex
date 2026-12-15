@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # gates.selftest.sh - proves the four design gates can go red.
 #
-# AGENTS.md rule 6: a gate is not trusted until you have watched it fail. Each case below plants
+# the check rule: a gate is not trusted until you have watched it fail. Each case below plants
 # one specific defect the gate exists to catch, demands a non-zero exit, then confirms the same
 # gate is green on the unmutated tree. A gate that stays green here is decoration, and this
 # script fails loudly rather than letting it be trusted.
@@ -10,7 +10,7 @@
 #   (a) a raw hex in a component style          -> token-lint red
 #   (b) a +30 degree hue shift on a dark accent -> hue-lock  red
 #   (c) a 3px padding change in light only      -> parity    red
-#   (d) an ink-muted value failing 4.5:1        -> contrast  red
+# (d) an ink-muted value failing 4.5:1 -> contrast red
 #
 # Everything happens in a sandbox copy. The real tree is never mutated, so an interrupted run
 # cannot leave a planted defect behind - the failure mode that makes selftests dangerous.

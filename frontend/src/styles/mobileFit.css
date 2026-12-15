@@ -32,7 +32,7 @@ main,
 .cs-site :is(p, h1, h2, h3, h4, li, dd, dt, label, .cs-panel-lede, .cs-fine, .cg-fine, .cg-note-title, .cs-note-title, .cs-label, .cs-empty),
 .rf-site :is(p, h1, h2, h3, li, .rf-sub),
 .sg-page :is(p, h1, h2, h3, li, .cg-fine, .cg-sheet-lede),
-#root :is(.lede, .h-display, .h-page) {
+#root :is(.lede,.h-display,.h-page) {
   overflow-wrap: anywhere;
   max-width: 100%;
 }
@@ -95,7 +95,7 @@ main,
   max-width: 100%;
 }
 
-/* covexx DAG fill 29 Nov (owner t33u): on phones the live DAG frame was only as wide as the
+/* covexx DAG fill 29 Nov: on phones the live DAG frame was only as wide as the
    screen, so the visualizer drew the newest blocks in a narrow column at the left and the rest
    of the screen read as an empty black page. Draw the frame wider and line its newest edge up
    with the right side of the screen, so its history fills the whole phone. The box clips the
@@ -110,7 +110,7 @@ main,
   }
 }
 
-/* CC-AUDIT-MOBILE (grokbot2, 2026-12-05): fixes found by the 360 to 1280 route audit. */
+/* (2026-12-05): fixes found by the 360 to 1280 route audit. */
 @media (max-width: 379px) {
   /* Event heroes: the four facts stay on one row instead of three plus one. */
   .cs-site.cs-site .cs-hero-facts { gap: 10px 14px; }

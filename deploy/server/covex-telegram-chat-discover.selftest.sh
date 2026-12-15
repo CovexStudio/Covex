@@ -12,7 +12,7 @@
 #                                                  token + chat, read back before the swap, exit 0
 #   the chat is already sealed                  -> exit 0, prints nothing, no API call
 #   HTTP failure, curl failure                  -> exit 1, seal untouched
-#   ok:false, or a non-JSON answer              -> exit 1, seal untouched
+# ok:false, or a non-JSON answer -> exit 1, seal untouched
 #   the confirmation is refused                 -> exit 1, seal untouched (confirm BEFORE record)
 #   a group /start, a newer private "hello",
 #   an older private /start                     -> the private /start wins
@@ -20,7 +20,7 @@
 #   the KEY=VALUE credential shape, chat empty  -> discovery proceeds, re-sealed as two bare lines
 #   no token at all                             -> exit 1
 #
-# ...and the property that outranks them: the token is in curl's stdin config, never in argv,
+#...and the property that outranks them: the token is in curl's stdin config, never in argv,
 # never in a plaintext file, and never in anything the script prints - including the curl error
 # path, where curl echoes the URL.
 #
@@ -93,7 +93,7 @@ case "$method" in
   getUpdates)  cp "$FAKE_UPDATES" "$out" ;;
   sendMessage) printf '{"ok":true,"result":{"message_id":7}}' > "$out"
                if [ -n "${FAKE_SEND_HTTP:-}" ]; then printf '%s' "$FAKE_SEND_HTTP"; exit 0; fi ;;
-  *)           printf '{"ok":false,"description":"unknown method"}' > "$out" ;;
+  *) printf '{"ok":false,"description":"unknown method"}' > "$out" ;;
 esac
 printf '%s' "${FAKE_HTTP:-200}"
 FAKE

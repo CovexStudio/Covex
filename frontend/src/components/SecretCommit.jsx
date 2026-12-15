@@ -1,4 +1,4 @@
-// A creator secret and its commit, for a constructor value (grokbot3 CS-30 R3). The secret stays in
+// A creator secret and its commit, for a constructor value. The secret stays in
 // this browser and in a file the creator saves; only the commit goes into the covenant.
 import { useState } from 'react';
 import { makeSecret, secretBytes, commitOf, keepSecret, toHex } from '../lib/platform/secretCommit.js';

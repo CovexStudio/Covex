@@ -53,7 +53,7 @@
   position: sticky;
 }
 
-/* CC-POLISH (grokbot2): on phones the back button scrolls away with the hero instead of floating
+/* on phones the back button scrolls away with the hero instead of floating
    over the headline and lede. The site header keeps the way back to Explore on screen. */
 @media (max-width: 767px) {
   .cs-backbar,

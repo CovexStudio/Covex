@@ -1,5 +1,5 @@
 {
-  "comment": "Manifest of real product captures (anti-slop roster tell 18, decision D-DEMOS). Every entry is a screenshot of THIS repository's frontend actually running, never a mockup and never a stub fixture. owner_signed attests that the owner looked at the file and confirmed it is a genuine capture of the product.",
+  "comment": "Screenshots of this repository's frontend, taken while it was running. Each file is a capture of the product, not a mockup.",
   "captured_how": "npm run build && npm run preview in frontend/, then Playwright chromium at a 1440x900 viewport with reducedMotion set to reduce. No backend was attached: vite preview serves the built bundle only, so every figure the page would fetch from the API renders as its honest empty state. Nothing in these images is stubbed, mocked or retouched.",
   "captured_from": "branch design/glow-removed-and-antislop-decisions, the tree that removed every coloured glow and collapsed the radius scale",
   "referenced_by": "Nothing yet. These are manifested only. About and Pricing do not show them, because the Explorer capture's three headline figures read N/A with no backend attached, and putting that on a marketing page would advertise an empty state. A page reference is a separate decision, and wants a capture taken against a live backend.",

@@ -20,7 +20,7 @@
 //         const sig = ensureBytes('signature', signature, 64);
 //         const m = ensureBytes('message', message);
 //         const pub = ensureBytes('publicKey', publicKey, 32);
-//         try { ...
+// try {...
 //
 // so a wrong-length signature, a 33-byte compressed pubkey, or a non-hex string THROWS out
 // of the library instead of returning false. A caller that wrapped the call in a try and
@@ -31,7 +31,7 @@
 import { schnorr } from '@noble/curves/secp256k1';
 import { hexToBytes, bytesToHex } from './covenantRedeemer.js';
 
-// Strip a 66-byte push-framed signature [0x41, ...sig64, 0x01] or a 65-byte
+// Strip a 66-byte push-framed signature [0x41,...sig64, 0x01] or a 65-byte
 // [...sig64, sighashtype] down to the bare 64-byte BIP340 signature. Mirrors the
 // normalization in covenantRedeemer.signInput so an extracted wallet signature is in the
 // SAME canonical form the dev-key path returns (the form push65() re-frames).

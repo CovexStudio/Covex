@@ -1,4 +1,4 @@
-// gb3covers (owner t255u): cover framing and cover video rules.
+// cover framing and cover video rules.
 import { describe, it, expect } from 'vitest';
 import { coverVideoUrl } from '../api.js';
 import { normalizeCard, draftCard } from '../cardStyle.js';

@@ -34,7 +34,7 @@
 //!   default.
 //! * FAIL CLOSED: no resolution means the payment stays pending and is retried later;
 //!   nothing is ever credited on a guess. And the one address a resolution must never
-//!   credit is the treasury itself: `classify_tier_upgrade` rejects that outright.
+//! credit is the treasury itself: `classify_tier_upgrade` rejects that outright.
 
 use std::time::Duration;
 
@@ -43,7 +43,7 @@ use std::time::Duration;
 pub const SOURCE_LABEL: &str = "api.kaspa.org (public Kaspa REST index)";
 
 /// Default base URL. Overridable ONLY so tests and ops selftests can point at a fixture;
-/// production never sets the variable. Documented in .env.example.
+/// production never sets the variable. Documented in.env.example.
 const DEFAULT_BASE: &str = "https://api.kaspa.org";
 
 /// Per-request timeout. The verifier loop is serial, so this is also the longest a single
@@ -248,7 +248,7 @@ mod tests {
         assert_eq!(resolve_backoff(2), Duration::from_secs(10));
         assert_eq!(resolve_backoff(3), Duration::from_secs(20));
         assert_eq!(resolve_backoff(4), Duration::from_secs(40));
-        // ...and then it is capped, so a long index outage is a slow poll, never a hammer.
+        //...and then it is capped, so a long index outage is a slow poll, never a hammer.
         assert_eq!(resolve_backoff(5), RESOLVE_RETRY_MAX);
         assert_eq!(resolve_backoff(50), RESOLVE_RETRY_MAX);
         assert_eq!(resolve_backoff(u32::MAX), RESOLVE_RETRY_MAX);

@@ -443,7 +443,7 @@ if [ -n "$OVERRIDDEN" ]; then
 fi
 case "$BIN_DIR" in
   /*) : ;;
-  *)  die "COVEX_DEPLOY_BIN_DIR must be an absolute path, got '$BIN_DIR'. Refusing: a relative
+  *) die "COVEX_DEPLOY_BIN_DIR must be an absolute path, got '$BIN_DIR'. Refusing: a relative
        binary directory resolves against whatever directory the caller happened to be in." ;;
 esac
 case "$HEALTH" in

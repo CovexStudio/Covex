@@ -70,10 +70,10 @@ const isHttpsLink = (u) => typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/i.te
 export const parseVideoEmbed = (raw) => {
   const v = String(raw || '').trim();
   if (!v) return null;
-  // YouTube: watch?v=ID | youtu.be/ID | /embed/ID  (ID is exactly 11 url-safe chars)
+  // YouTube: watch?v=ID | youtu.be/ID | /embed/ID (ID is exactly 11 url-safe chars)
   let m = v.match(/^https:\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?:[?&#].*)?$/i);
   if (m) return { src: `https://www.youtube-nocookie.com/embed/${m[1]}`, title: 'YouTube video' };
-  // Vimeo: vimeo.com/ID | player.vimeo.com/video/ID  (ID is digits)
+  // Vimeo: vimeo.com/ID | player.vimeo.com/video/ID (ID is digits)
   m = v.match(/^https:\/\/(?:www\.)?(?:vimeo\.com\/|player\.vimeo\.com\/video\/)(\d{6,12})(?:[?&#].*)?$/i);
   if (m) return { src: `https://player.vimeo.com/video/${m[1]}`, title: 'Vimeo video' };
   return null;
@@ -1213,7 +1213,7 @@ export const puckConfig = {
         const live = puck?.metadata?.live || {};
         const its = (items || []).map((i) => resolveTokens(i.text, live)).filter(Boolean);
         if (its.length === 0) return null;
-        // Duplicate the row so the -50% scroll wraps seamlessly (matches .ticker-track).
+        // Duplicate the row so the -50% scroll wraps seamlessly (matches.ticker-track).
         const loop = [...its, ...its];
         return (
           <div className="mx-2 md:mx-4 mb-5">
@@ -1559,7 +1559,7 @@ export const puckConfig = {
         // ── NO TWO-SIDED SPLIT MEANS SAY SO, NOT 50/50 ──
         // Both liveData producers set pool_yes / pool_no to the EMPTY STRING whenever the
         // record carries no real split (hasSides requires poolA + poolB > 0), and
-        // toNum('') is 0. The old fallback was `pctA = total > 0 ? ... : 50`, so a timelock,
+        // toNum('') is 0. The old fallback was `pctA = total > 0 ?... : 50`, so a timelock,
         // an escrow, a vesting vault, and every market before its first stake all painted a
         // half-and-half bar reading "YES 50%" / "50% NO" over "pool 0". A visitor reads that
         // as a real, evenly matched market. Every other live block in this file has a proper

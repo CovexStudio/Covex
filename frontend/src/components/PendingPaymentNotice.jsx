@@ -27,13 +27,13 @@ import { getCurrentNetwork } from './WalletContext';
 //   3) Never outlive its usefulness. The marker expires by age on read, the banner can be
 //      dismissed, and a marker with no address at all goes straight to the timed-out copy
 //      instead of claiming a chain wait it cannot verify. Every one of those three is a
-//      separate report of this banner being stuck: for days, across a wallet change, and
+// separate report of this banner being stuck: for days, across a wallet change, and
 //      finally with no wallet connected at all.
 //   4) Time out visibly at 75s. A failed broadcast or a wrong-network tx must not
 //      leave someone on an eternal spinner; after the timeout the copy switches to
 //      "Payment not credited yet" and points at the explorer. The timeout is a LOCAL
-//      timer, so the copy states only what this page can know: it never claims the
-//      chain lacks the tx (the 2026-08-17 lesson: it said exactly that to a payer
+// timer, so the copy states only what this page can know: it never claims the
+// chain lacks the tx (the 2026-08-17 lesson: it said exactly that to a payer
 //      whose tx had been final for over a minute, while the real fault was
 //      server-side crediting).
 //

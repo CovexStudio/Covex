@@ -1,4 +1,4 @@
-// BuildClaim.jsx (grokbot2 CC-CLAIM, owner t238u). Build's one small section for a covenant made
+// BuildClaim.jsx. Build's one small section for a covenant made
 // somewhere else: "Made a covenant elsewhere? Claim it". The lookup and proof are ClaimForm, the
 // same proof the retired Claim page used. Once claimed, Build holds the covenant exactly as if it
 // had just been compiled here and its coin funded: the source and constructor values go into the

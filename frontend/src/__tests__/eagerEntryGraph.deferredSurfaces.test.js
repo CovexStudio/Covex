@@ -19,7 +19,7 @@ const HERE = dirname(fileURLToPath(import.meta.url)); // src/__tests__
 const SRC_ROOT = resolve(HERE, '..'); // src
 const ENTRY = join(SRC_ROOT, 'main.jsx');
 
-// Static `import ... from 'spec'`, `export ... from 'spec'` (re-export edges
+// Static `import... from 'spec'`, `export... from 'spec'` (re-export edges
 // count), and bare side-effect `import 'spec'`. Dynamic import('spec') is
 // deliberately NOT matched by the eager walker: dynamic imports are the lazy
 // boundary, not a leak. Anchored at line starts so commented-out examples inside

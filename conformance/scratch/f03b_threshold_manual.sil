@@ -1,7 +1,0 @@
-pragma silverscript ^0.1.0;
-contract F03b(pubkey a, pubkey b, pubkey c) {
-    entry two(sig s1, sig s2, sig s3) {
-        int n = (checkSig(s1, a) as int) + (checkSig(s2, b) as int) + (checkSig(s3, c) as int);
-        require(n >= 2);
-    }
-}

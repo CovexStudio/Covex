@@ -7,7 +7,7 @@
 //   tip     { daa, at }                    the Kaspa virtual DAA score, about every two seconds
 //   coin    { covenant_id, txid, index, value, contract, state_hex, unspent }
 //                                          a coin of this event appeared, changed or was spent
-//   live    { state: 'open' | 'polling' | 'closed' }
+// live { state: 'open' | 'polling' | 'closed' }
 //                                          how updates arrive right now
 //   lagged  null                           some events were dropped; read the state again
 // Any later type (for example a chat message carried on chain) arrives the same way: the

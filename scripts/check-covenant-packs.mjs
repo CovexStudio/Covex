@@ -6,19 +6,19 @@
 // shared/covenant-packs/registry/ and frontend/src/packs/) and holds five promises, each
 // with a planted-red selftest:
 //
-//   1. SCHEMA: the pack validates against shared/covenant-packs/pack.schema.json (walker
+// 1. SCHEMA: the pack validates against shared/covenant-packs/pack.schema.json (walker
 //      refuses unknown keywords with exit 2, so the schema cannot outgrow its gate).
-//   2. COMMITMENT TRUTH: every script_commitment is recomputed from the carried redeem
+// 2. COMMITMENT TRUTH: every script_commitment is recomputed from the carried redeem
 //      with this gate's own blake2b-256. The implementation self-checks against the
 //      platform's blake2b-512 on a known vector at startup (exit 2 on mismatch), and is
 //      pinned to the CONSENSUS blake2b256 through the neutral fixture, which the Rust
-//      grader covenant_builder::tests::covenant_pack_fixtures verifies with the real
+// grader covenant_builder::tests::covenant_pack_fixtures verifies with the real
 //      thing on every CI run. Two implementations, one committed fixture, no drift.
-//   3. NO MARKUP: no pack string carries an angle bracket; rendering additionally escapes
+// 3. NO MARKUP: no pack string carries an angle bracket; rendering additionally escapes
 //      to the ui_generator standard, but the gate refuses at the source.
-//   4. NO STORED REALITY: keys matching enforcement-reality or banner wording are
+// 4. NO STORED REALITY: keys matching enforcement-reality or banner wording are
 //      violations; a pack can never restyle what the chain enforces.
-//   5. SIZE CAP: a pack file over 65536 bytes is refused.
+// 5. SIZE CAP: a pack file over 65536 bytes is refused.
 //
 // Also: descriptor_kind must be a decompiler roster kind (from the generated Atlas), no
 // pack string may look like a payment destination, and the Rust twin must stay wired into
@@ -26,7 +26,7 @@
 //
 // Exit codes: 0 pass; 1 violation; 2 cannot verify.
 //
-// Usage: node scripts/check-covenant-packs.mjs [--pack FILE ...] [--root DIR]
+// Usage: node scripts/check-covenant-packs.mjs [--pack FILE...] [--root DIR]
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';

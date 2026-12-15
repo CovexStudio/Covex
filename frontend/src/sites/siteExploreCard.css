@@ -1,4 +1,4 @@
-/* Explore cards for the covenant sites (owner t58u): artwork first, three lines of text. */
+/* Explore cards for the covenant sites: artwork first, three lines of text. */
 .cs-site.cs-xcard { position: relative; min-height: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden; border-radius: 18px; border: 1px solid var(--cs-line-2); background: var(--cs-bg); isolation: isolate; transition: transform 220ms ease, box-shadow 220ms ease, border-color 220ms ease; }
 .cs-site.cs-xcard:hover { transform: translateY(-3px); border-color: var(--cs-accent); box-shadow: 0 22px 44px -26px var(--cs-accent); }
 .cs-xcard-cover { position: relative; display: block; flex: 1 1 0; min-height: 0; overflow: hidden; isolation: isolate; text-decoration: none; }
@@ -27,7 +27,7 @@
 .cs-site.cs-site.cs-site.cs-xcard { background: var(--cs-bg); }
 .cs-site.cs-site.cs-site.cs-xcard[data-theme='tic_match'] { background: #0D1017; }
 
-/* Chess Explore card: uses the exact same .cs-xcard shell as the 7 covenant site cards. */
+/* Chess Explore card: uses the exact same.cs-xcard shell as the 7 covenant site cards. */
 .cs-site.cs-site.cs-site[data-theme='chess'] {
   --cs-bg: #070B0E;
   --cs-surface: #0D1419;
@@ -79,7 +79,7 @@
 .cd-id-line .cvx-id { min-width: 0; }
 .cd-instance-line .cvx-id { display: inline-flex; max-width: 16rem; vertical-align: middle; }
 
-/* covexx pass 4 (owner t12u): every Explore card shares one body under its own art.
+/* covexx pass 4: every Explore card shares one body under its own art.
    Same title face and size, same status line, same button, same surface. */
 .cs-site.cs-site.cs-site.cs-site.cs-xcard { background: #0A0D11 !important; border: 1px solid rgba(255,255,255,0.08); border-radius: 18px; }
 .cs-site.cs-site.cs-site.cs-site.cs-xcard:hover { border-color: color-mix(in srgb, var(--cs-accent) 55%, transparent); box-shadow: 0 24px 48px -30px color-mix(in srgb, var(--cs-accent) 70%, transparent); }

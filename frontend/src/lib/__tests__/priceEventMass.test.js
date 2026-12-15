@@ -16,7 +16,7 @@ function lastPay(open, steps, stepFee, owed) {
 }
 
 describe('price event opening coin and storage mass', () => {
-  it('price_event and pool_event open with 1 KAS (owner t34u, grokbot2 audit)', () => {
+  it('price_event and pool_event open with 1 KAS', () => {
     const ctx = { daa: 600000000, creator: K };
     expect(EVENT_OPEN_SOMPI).toBe(100000000);
     expect(createBody('price_event', { feePercent: '2', lineUsd: '0.03' }, ctx).stakeSompi).toBe(100000000);

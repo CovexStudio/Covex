@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const APP = readFileSync(fileURLToPath(new URL('../../App.jsx', import.meta.url)), 'utf8');
 const FOOT = APP.slice(APP.indexOf('site-footer-groups'), APP.indexOf('Funds sit in covenants'));
 
-// covexbot 2026-11-23 (owner t13u): the Offline column folded into "Use Covex" as one
+// 2026-11-23: the Offline column folded into "Use Covex" as one
 // "Offline tool" link to /tool (which opens the offline page and its download). Four
 // groups, Kaspa teal headings, two columns on a phone, four on a wide screen.
 describe('footer groups', () => {

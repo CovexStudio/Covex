@@ -1,4 +1,4 @@
-/* buildTerminal.css (grokbot3 gb3build). The Build page workspace: a compact head, one big terminal for
+/* buildTerminal.css. The Build page workspace: a compact head, one big terminal for
    SilverScript and for Argent, and the review beside it once something compiles. Loaded after
    studioCraft.css on purpose; the selectors repeat its weight. */
 
@@ -68,7 +68,7 @@ html body .build-page.build-page.build-page #build-editor#build-editor .silver-f
 
 /* values under the editor, in a roomy grid */
 html body .build-page.build-page.build-page #build-editor#build-editor .silver-stage.is-wide .covex-field-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
-/* gb3wallet (owner t179u): constructor values always fit their card, at any text size. Hex stays on one
+/* constructor values always fit their card, at any text size. Hex stays on one
    line and scrolls inside its own field; hints wrap. The wallet key button reads mint on dark glass. */
 html body .build-page.build-page.build-page #build-editor#build-editor .covex-field-grid > *,
 html body .build-page.build-page.build-page #build-editor#build-editor .covex-field-grid input,
@@ -129,7 +129,7 @@ html body .build-page.build-page.build-page #build-editor#build-editor .editor-v
 .build-publish-back { min-height: 38px; padding: 0 14px; border-radius: 10px; font-size: 13.5px; font-weight: 600; color: #e6ebf0; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14); }
 .build-page.build-page-wide { max-width: 1760px; }
 
-/* gb3fix (owner t168u): the SilverScript terminal gets the same clean look as Argent. No line
+/* the SilverScript terminal gets the same clean look as Argent. No line
    gutter, deep glass, balanced padding, mint Compile with a calm disabled state, quiet footer. */
 html body .build-page.build-page.build-page #build-editor#build-editor .silver-shell.silver-shell { border-radius: 16px !important; border: 1px solid rgba(73, 234, 203, 0.18) !important; background: linear-gradient(180deg, rgba(10, 16, 21, 0.92), rgba(4, 7, 10, 0.94)) !important; box-shadow: 0 22px 60px -32px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.04) !important; }
 html body .build-page.build-page.build-page #build-editor#build-editor .silver-shell.silver-shell:focus-within { border-color: rgba(73, 234, 203, 0.42) !important; box-shadow: 0 22px 60px -32px rgba(0, 0, 0, 0.95), 0 0 0 3px rgba(73, 234, 203, 0.08) !important; }
@@ -161,7 +161,7 @@ html body .build-page.build-page.build-page #build-editor#build-editor .silver-f
   html body .build-page.build-page.build-page #build-editor#build-editor .silver-foot:not(:has(.silver-status)) { display: none; }
 }
 
-/* gb3term2 (owner t172u, t173u): Argent uses the same bar classes and the same sizes as SilverScript. */
+/* Argent uses the same bar classes and the same sizes as SilverScript. */
 html body .build-page.build-page.build-page .argent-shell .silver-title { flex-wrap: wrap !important; gap: 8px; padding: 10px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important; background: rgba(255, 255, 255, 0.02) !important; }
 html body .build-page.build-page.build-page .argent-shell .silver-bytes { font-size: 13px; letter-spacing: 0.1em; }
 html body .build-page.build-page.build-page .argent-shell .silver-act { height: 44px !important; min-height: 44px !important; border-radius: 10px !important; font-size: 13px !important; padding: 0 14px !important; }
@@ -178,7 +178,7 @@ html body .build-page.build-page.build-page .argent-shell .silver-lane-btn { cur
   html body .build-page.build-page.build-page .argent-shell .silver-act, html body .build-page.build-page.build-page .argent-shell .silver-compile { font-size: 17px !important; height: 50px !important; min-height: 50px !important; }
 }
 
-/* gb3overlap (owner t174u): the terminal header never overlaps or clips, at any text size or zoom.
+/* the terminal header never overlaps or clips, at any text size or zoom.
    Every part may shrink to zero width, the row wraps, the Examples label sits above the select when the
    row is short, and long text ends in an ellipsis instead of running under its neighbour. */
 html body .build-page.build-page.build-page :is(#build-editor#build-editor, .argent-shell) .silver-shell,
@@ -199,13 +199,13 @@ html body .build-page.build-page.build-page :is(#build-editor#build-editor, .arg
   html body .build-page.build-page.build-page :is(#build-editor#build-editor, .argent-shell) .silver-clear { flex: 0 1 auto; }
 }
 
-/* gb3overlap (owner t178u): the SilverScript caret is the same thin Kaspa green bar as Argent, and the native one
+/* the SilverScript caret is the same thin Kaspa green bar as Argent, and the native one
    (same colour, bar not block) takes over while the editor is focused. */
 html body .build-page.build-page.build-page #build-editor#build-editor .silver-prompt-caret { display: inline-block; width: 2px; height: 1.3em; margin: 0; border-radius: 1px; background: #49eacb; box-shadow: none; vertical-align: text-bottom; }
 html body .build-page.build-page.build-page #build-editor#build-editor .silver-scroll:focus-within .silver-prompt-caret { display: none; }
 html body .build-page.build-page.build-page #build-editor#build-editor textarea.silver-code.silver-code { caret-color: #49eacb !important; caret-shape: bar !important; }
 
-/* gb3overlap: on a wide screen the header sits on one row at its natural size; the stretching is for phones only */
+/* on a wide screen the header sits on one row at its natural size; the stretching is for phones only */
 @media (min-width: 640px) {
   html body .build-page.build-page.build-page :is(#build-editor#build-editor, .argent-shell) .silver-lane-tabs { flex: 0 1 auto; }
   html body .build-page.build-page.build-page :is(#build-editor#build-editor, .argent-shell) .silver-lane-btn.silver-lane-btn { flex: 0 1 auto; }

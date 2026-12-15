@@ -13,12 +13,12 @@ import { fileURLToPath } from 'node:url';
 //    whose own comment reads "Only genuine creator UIs count as has custom UI.
 //    The indexer auto-writes an EXPLORER-tier [blob]". The DETAIL flag is just
 //    `!custom_ui_html.is_empty()`, which is TRUE for that auto blob on EVERY
-//    covenant. Measured on one covenant against production: list said false,
+// covenant. Measured on one covenant against production: list said false,
 //    detail said true with 4128 chars of auto-generated HTML.
 //    The realtime websocket inserts DETAIL-shaped rows, so every live arrival
 //    claimed a custom UI and went wide.
 // 2. `interactive` was ORed into the same decision, and it is not a design
-//    signal at all: it means the redeem script is on record and unspent, i.e.
+// signal at all: it means the redeem script is on record and unspent, i.e.
 //    the covenant is CLAIMABLE. Ordinary crawled commitments qualify.
 
 const EXPLORER = readFileSync(fileURLToPath(new URL('../Explorer.jsx', import.meta.url)), 'utf8');
@@ -49,7 +49,7 @@ describe('the wide card is reserved for Studio-built pages', () => {
     expect(EXPLORER).toMatch(/hasStudioUI\(c, catalog\) \? 'Edit interface' : \(builtOnCovex\(c\) \? 'Continue in Studio' : 'Build the interface'\)/);
   });
 
-  // covexbot 2026-11-23 v4 (owner t23u): cards render together once every read answers.
+  // 2026-11-23 v4: cards render together once every read answers.
   it('paints every Interactive card together once the Studio pages answer', () => {
     expect(EXPLORER).toContain('STUDIO_PREFETCH_IDS');
     expect(EXPLORER).toContain('placementReady');

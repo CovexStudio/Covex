@@ -5,7 +5,7 @@
 //   OP_FALSE                       # Groth16 winner claim is NOT live this session
 // OP_ELSE
 //   <min_sequence> OpCheckSequenceVerify
-//   KIP-10: exactly 1 input, exactly 2 outputs of `stake` to p1 and p2
+// KIP-10: exactly 1 input, exactly 2 outputs of `stake` to p1 and p2
 //   OP_IF <p1> OpCheckSig OP_ELSE <p2> OpCheckSig OP_ENDIF
 // OP_ENDIF
 //

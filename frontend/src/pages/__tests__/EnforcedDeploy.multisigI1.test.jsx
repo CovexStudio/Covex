@@ -9,14 +9,14 @@
 // under test is the REAL EnforcedDeploy.
 //
 // What this pins:
-//  1. The multisig tile gains a real-member mode: member address/pubkey fields,
+// 1. The multisig tile gains a real-member mode: member address/pubkey fields,
 //     an m-of-n "required" selector, and an additive mode toggle - the dev-wallet
 //     demo stays available and stays labeled a demo (zero regression).
-//  2. Honest boundaries: demo mode says the stake comes from the server's shared
+// 2. Honest boundaries: demo mode says the stake comes from the server's shared
 //     testnet faucet; real mode says deploy is non-custodial BUT spending from
 //     this app today still needs every member signature (m-of-n spend is I2) and
 //     that no browser extension can sign a covenant spend.
-//  3. Testnet-first: on mainnet the multisig tile stays disabled ("Testnet only"),
+// 3. Testnet-first: on mainnet the multisig tile stays disabled ("Testnet only"),
 //     exactly as strict as before this change.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';

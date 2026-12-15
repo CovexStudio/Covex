@@ -28,7 +28,7 @@ describe('Build workspace', () => {
     expect(SRC).not.toContain('lg:grid-cols-3');
     expect(SRC).toContain('data-added-rule={rule.id}');
     expect(SRC).toContain('Remove');
-    expect(SRC).not.toContain('Or fund a built-in lock'); // CC-55: no built-in locks in Build
+    expect(SRC).not.toContain('Or fund a built-in lock'); //  no built-in locks in Build
     expect(SRC).toContain("document.getElementById('build-editor')?.scrollIntoView({");
     expect(SRC).toContain("document.getElementById('add-a-rule')");
     expect(SRC).toContain("node.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })");

@@ -26,12 +26,12 @@ export function covenantIdFromPath(pathname) {
 
 /**
  * Contract consumed by BuildStepsRail:
- *   current : the step NUMBER (1..4) or null when no step matches
- *   step    : the step object (or null) for callers that want metadata
- *   idx     : index in BUILD_STEPS or -1
- *   all     : BUILD_STEPS
- *   isDone  : (n) => true when the current flow position is past step n
- *   goTo    : (n) => Script goes to /sandbox. Site and Share move only when the
+ * current : the step NUMBER (1..4) or null when no step matches
+ * step : the step object (or null) for callers that want metadata
+ * idx : index in BUILD_STEPS or -1
+ * all : BUILD_STEPS
+ * isDone : (n) => true when the current flow position is past step n
+ * goTo : (n) => Script goes to /sandbox. Site and Share move only when the
  *             URL already names a covenant.
  */
 export function useBuildStep() {

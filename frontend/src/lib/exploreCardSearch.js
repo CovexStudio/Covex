@@ -1,4 +1,4 @@
-// exploreCardSearch.js (Covex.studio, owner t34u). Explore keyword search must find the cards the
+// exploreCardSearch.js (Covex.studio). Explore keyword search must find the cards the
 // grid already shows. The grid is built from the live reads (templates, Studio events, the
 // /api/explore/events allowlist), so this filters those same rows and keeps no list of its own.
 // It reads each card's title, kind and description and nothing else.

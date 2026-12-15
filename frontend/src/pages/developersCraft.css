@@ -1,4 +1,4 @@
-/* developersCraft.css (grokbot3 gb3studio2). The agent section on /developers. */
+/* developersCraft.css. The agent section on /developers. */
 .dev-agent { margin-top: 28px; }
 .dev-agent-card { position: relative; padding: 22px 24px; border-radius: 20px; border: 1px solid rgba(73, 234, 203, 0.2); background: rgba(7, 11, 15, 0.62); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 24px 60px -36px rgba(0, 0, 0, 0.9); }
 .dev-agent-card::before { content: ''; position: absolute; left: 24px; right: 24px; top: 0; height: 1px; background: linear-gradient(90deg, rgba(73, 234, 203, 0.5), transparent 70%); }

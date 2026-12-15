@@ -1,4 +1,4 @@
-// gb3final: legacy (v8) events compile their values into the code, so the code bytes of a live v8
+// legacy (v8) events compile their values into the code, so the code bytes of a live v8
 // coin cannot be compared to the one pinned build. The proof for them is the same one anybody can
 // run: compile the published legacy source with this event's own constructor values on the pinned
 // silverc and compare the lock to the output Kaspa holds from the genesis transaction.
@@ -7,7 +7,7 @@ import { sha256 } from '@noble/hashes/sha256';
 const hex = (b) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
 const stripComments = (s) => String(s || '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
 
-/** [{type, name}] of the contract header: `contract Name(byte[32] a, int b, ...)`. */
+/** [{type, name}] of the contract header: `contract Name(byte[32] a, int b,...)`. */
 export function ctorParamsOf(source) {
   const m = /\bcontract\s+\w+\s*\(([^)]*)\)/.exec(stripComments(source));
   if (!m) return [];

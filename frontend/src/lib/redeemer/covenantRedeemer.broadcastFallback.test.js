@@ -2,14 +2,14 @@
 // public REST endpoint second, the wRPC walk last (owner decision, 2026-09-06).
 //
 // The rules under test, each a real failure mode:
-//   1. The site relayed: done, nobody else is asked.
-//   2. The site could not relay (503 node down, 404 no API, a transport failure): the public
+// 1. The site relayed: done, nobody else is asked.
+// 2. The site could not relay (503 node down, 404 no API, a transport failure): the public
 //      endpoint is asked next, and a success there never reaches the wRPC walk.
-//   3. A 400 from the site is the node's verdict on this exact transaction: final, in the
+// 3. A 400 from the site is the node's verdict on this exact transaction: final, in the
 //      node's own words, parseable by the fee-adaptive claim loop; nothing else is asked.
-//   4. A 504 from the site means the node took the transaction and went silent: final, says
+// 4. A 504 from the site means the node took the transaction and went silent: final, says
 //      the outcome is unknown; resubmitting elsewhere could spend the same coins twice.
-//   5. Both REST endpoints down: the wRPC walk runs exactly as before.
+// 5. Both REST endpoints down: the wRPC walk runs exactly as before.
 //
 // The wasm loader is mocked at the kasSigner boundary; REST via opts.fetchImpl.
 

@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 
 /* Privacy Policy, v1.8, effective 2026-12-10. Same facts as v1.7, plus what the new Studio
    tools keep (drafts, chat, co-signing, live data). Front-of-site network named only as a CDN
-   (owner t49u, t53u). */
+   . */
 
 const EMAIL = 'covexstudio@gmail.com';
 

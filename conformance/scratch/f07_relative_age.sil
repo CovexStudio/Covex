@@ -1,4 +1,0 @@
-pragma silverscript ^0.1.0;
-contract F07(pubkey owner, int age) {
-    entry spend(sig s) { require(this.ageDaa >= age); require(checkSig(s, owner)); }
-}

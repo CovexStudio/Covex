@@ -46,10 +46,10 @@ export function gatedKinds(atlas) {
  *
  *   covered    the pin entries a mainnet-capable roster kind claims, in pin order
  *   unlisted   pin entries no roster kind claims (a kind the live network allows that this page
- *              would not show: the page says so out loud rather than rendering a short list)
+ * would not show: the page says so out loud rather than rendering a short list)
  *   unpinned   mainnet-capable roster kinds whose aliases are on no pin entry (impossible while
  *              the Atlas derives the flag FROM the pin, which is exactly why it is worth
- *              asserting: it is the shape a future generator change would break)
+ * asserting: it is the shape a future generator change would break)
  *
  * The page's mainnet list is `covered`, so a test can compare it with mainnet_pin.kinds and the
  * comparison means something.
@@ -105,7 +105,7 @@ export function statusRow(atlas, kind) {
 }
 
 /** How many of `kinds` answer yes in each status column. Used for the honest summary over the
- *  kinds the live network refuses: every number on that band is counted here, never typed. */
+ * kinds the live network refuses: every number on that band is counted here, never typed. */
 export function statusTally(atlas, kinds) {
   return statusColumns(atlas).map((key) => ({
     key,

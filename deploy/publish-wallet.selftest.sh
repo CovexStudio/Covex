@@ -33,7 +33,7 @@ printf 'NEW-ICON\n'  > "$SRC/icons/icon-192.png"
 #
 # Two bugs lived here. First it wrote to one shared path, so every DUMP variable held the same
 # filename and each case silently read whatever the LAST fixture had written. The obvious fix, a
-# counter, did not work either: conf is called as $(conf ...), which runs in a SUBSHELL, so every
+# counter, did not work either: conf is called as $(conf...), which runs in a SUBSHELL, so every
 # increment was discarded and every call still produced file number one. mktemp is unique per
 # call regardless of which shell it runs in.
 #

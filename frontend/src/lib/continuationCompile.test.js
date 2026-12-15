@@ -31,7 +31,7 @@ describe('the 1,000 ticket draw compiles in Studio', () => {
     expect(compileContinuation('pragma silverscript ^0.1.0;\ncontract Signed() { entry spend() {} }\n')).toBe(null);
   });
 
-  // Owner t42u: no pre-made pages. The continuation result is described in
+  // no pre-made pages. The continuation result is described in
   // general terms and links nowhere.
   it('describes the continuation result without naming a product page', () => {
     expect(TERMINAL).toContain('data-continuation-engine="accepted"');

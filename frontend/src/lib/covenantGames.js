@@ -1,4 +1,4 @@
-// covenantGames.js - Explore "Covenant games" (grokbot3, owner t18u/t20u, 2026-11-25).
+// covenantGames.js - Explore "Covenant games" (/t20u, 2026-11-25).
 //
 // Pure helpers for the Explore section that lists the covenant templates Covex can open
 // (chess tables, tic tac toe matches, KAS higher or lower, KAS nearest cent) and the
@@ -114,7 +114,7 @@ export const DAY_DAA = 864000;
 /** The opening coin of an event, in units of 0.01 KAS (0.2 KAS). */
 export const EVENT_SEED_UNITS = 20;
 /**
- * The opening coin of a price event (Higher or lower, Price ranges): 1 KAS (owner t34u, grokbot2 audit
+ * The opening coin of a price event (Higher or lower, Price ranges): 1 KAS (audit
  * docs-drafts/PRICE_MARKET_STORAGE_MASS_AUDIT.md). It pays the keyless close, propose and finalize
  * steps (about 0.025 KAS each on chain, up to 0.05 KAS if someone burns the most the script allows), and
  * what is left of it stays in the covenant with the event fee for the last payout. That coin is a
@@ -174,7 +174,7 @@ export function groupTemplates(body) {
     const legacy = [];
     for (const t of own) {
       const rowKind = t.kind || meta.key;
-      // CC-11 audit: guess_cent is closed and keeps its old fee rule, so its rows are shown only
+      // audit: guess_cent is closed and keeps its old fee rule, so its rows are shown only
       // as Legacy (their own pages still open), never in the lobby lists.
       if (rowKind === 'guess_cent') {
         for (const k of ['waiting', 'active', 'finished']) for (const row of arr(t.instances?.[k])) legacy.push({ ...row, table: t.title, kind: rowKind, legacy: true, legacy_from: k });
@@ -353,7 +353,7 @@ export function createBody(kind, form, { daa, creator, feeOwner, commitHex = '',
     const line = usdToE8(form?.lineUsd ?? '0.03');
     if (line == null) return { error: 'The line is a USD price such as 0.03.' };
     const close = now + closeIn;
-    // The Koracle round that decides it is the first one after the close (10 DAA a second),
+    // The signed price round that decides it is the first one after the close (10 DAA a second),
     // plus 10 minutes, inside a one hour window; refunds open a day after the close.
     const resolveTs = unixAtDaa(close, now, nowUnix) + 600;
     return {

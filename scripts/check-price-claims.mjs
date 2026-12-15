@@ -6,7 +6,7 @@
 // only ever catches that number.
 //
 //   RULE 1, ARITHMETIC. Wherever a percentage and two money amounts of the same currency are
-//   stated together, the gate COMPUTES whether they agree: the smaller amount must be the larger
+// stated together, the gate COMPUTES whether they agree: the smaller amount must be the larger
 //   one reduced by that percentage. It reports the sum it did. "60 percent off EUR 50, now EUR 20"
 //   is arithmetically false (60 percent off 50 is 20 exactly - that one passes), while
 //   "67 percent off EUR 50, now EUR 20" is false because 67 percent off 50 is 16.50. The gate
@@ -16,7 +16,7 @@
 //   price the server is charging, so it has to arrive from the priced API and be rendered. A
 //   currency amount typed into a component, in a context that presents it as a price, is a second
 //   copy of a number that lives in the pricing file, free to drift from what the payment verifier
-//   actually credits. That drift is not hypothetical here: a tier once advertised a price ten
+// actually credits. That drift is not hypothetical here: a tier once advertised a price ten
 //   times too small and customers paid it and were credited nothing.
 //
 // WHY THE TWO RULES HAVE DIFFERENT SCOPES. Rule 2 applies to the shipped interface, which must
@@ -32,7 +32,7 @@
 //   node scripts/check-price-claims.mjs [--root DIR]
 //
 // The --root override exists for the selftest, which feeds this gate trees carrying planted
-// claims and demands red (AGENTS.md rule 6: a gate never seen red proves nothing).
+// claims and demands red (the check rule: a gate never seen red proves nothing).
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 

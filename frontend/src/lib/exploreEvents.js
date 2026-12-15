@@ -1,4 +1,4 @@
-// Explore v4 (covexbot 2026-11-30, owner t23u, t26u): the Explore grid lists a
+// Explore v4 ( 2026-11-30): the Explore grid lists a
 // published covenant only when GET /api/explore/events names it. That endpoint is
 // the server side allowlist (Cache-Control: no-store): a deploy-record covenant
 // with a TERMINAL page published by its deployer, test wallet events included.

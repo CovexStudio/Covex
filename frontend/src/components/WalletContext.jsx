@@ -330,10 +330,10 @@ export function walletDisabledReason(walletId) {
 //
 // So capability is stated at the level the evidence supports, and one tier says so out loud:
 //
-//   'in-browser'  Covex owns BOTH sides: it signs with BIP340 Schnorr in this tab and verifies
+// 'in-browser' Covex owns BOTH sides: it signs with BIP340 Schnorr in this tab and verifies
 //                 the result itself. The only tier that needs no hedge.
 //   'documented'  the wallet PUBLISHES the signing method Covex drives, and Covex drives exactly
-//                 that method. What is not claimed: that any covenant signature from it has been
+// that method. What is not claimed: that any covenant signature from it has been
 //                 watched reaching the chain. Covex rebuilds the transaction on this device and
 //                 refuses anything that does not verify against it, so the residual is a refusal,
 //                 never a bad broadcast.
@@ -426,9 +426,9 @@ const COVENANT_BADGE_LABEL = Object.freeze({
 // gate lives in covenantSignCapability() (inside the provider); this is the BY-ID equivalent the
 // drawer uses to render an HONEST badge BEFORE connecting. A wallet can be offered as a covenant
 // signer iff it is in a known signer family AND that family supports `appNetwork`:
-//   - kasware family (KasWare / Kaspire / OKX / InApp): all selectable networks.
-//   - kastle family: mainnet (COVEX_TO_KASTLE_NETWORK is mainnet-only, like the app). The
-//     networkLimited flag survives as defense in depth: if the app network ever regressed off
+// - kasware family (KasWare / Kaspire / OKX / InApp): all selectable networks.
+// - kastle family: mainnet (COVEX_TO_KASTLE_NETWORK is mainnet-only, like the app). The
+// networkLimited flag survives as defense in depth: if the app network ever regressed off
 //     mainnet, the badge degrades to a muted "Unsupported network" chip instead of overclaiming.
 // What it returns, and what each field is FOR:
 //   canSign        this wallet is offered as a covenant signer here (green chip)
@@ -533,37 +533,37 @@ function humanizeExtensionError(err) {
 // ── All wallets unified (the VERIFIED roster, checked 2026-07-06) ──
 // The single fact table behind this roster lives in lib/mobileWallet.js (WALLET_FACTS); every
 // field below matches it. Roster policy, sourced from official docs / the wallets' own repos:
-//   - KasWare (PRIMARY): extension injecting window.kasware; covenant signing is
+// - KasWare (PRIMARY): extension injecting window.kasware; covenant signing is
 //     DOCUMENTED (signPskt with per-input signInputs + sighashType). On a phone it is offered
 //     only when a compatible browser has actually injected its provider.
-//   - Kastle (PRIMARY): desktop extension injecting window.kastle; covenant signing is
+// - Kastle (PRIMARY): desktop extension injecting window.kastle; covenant signing is
 //     DOCUMENTED (signTx(networkId, txJson, scripts)). Its mobile app EXISTS but the in-app
 //     dApp browser is officially "coming soon" (docs.kastle.cc FAQ). An injected extension
 //     can still be connected in an extension-capable phone browser; an absent one is hidden.
-//   - OKX (SECONDARY, detection-gated): Kaspa is supported at WALLET level (store/send/swap),
+// - OKX (SECONDARY, detection-gated): Kaspa is supported at WALLET level (store/send/swap),
 //     but OKX's official provider docs cover 17 chains and none is Kaspa; the KasWare-shaped
 //     window.okxwallet.kaspa is undocumented. detectedOnly => the picker lists OKX only while
 //     that provider is REALLY injected in this browser, labeled "Detected in your browser".
 //     No mobile deep link (the in-app dApp-browser claim is unverified); the sign path stays
 //     fail-closed in walletSigner if the provider lacks signPskt.
-//   - Kaspire (PRIMARY): desktop extension injecting window.kaspire (marked isKaspire === true,
+// - Kaspire (PRIMARY): desktop extension injecting window.kaspire (marked isKaspire === true,
 //     announced by a 'kaspire#initialized' event for late injection). It exposes ONE entry point,
-//     kaspire.request({ method, params }), over a bounded method registry: requestAccounts /
+// kaspire.request({ method, params }), over a bounded method registry: requestAccounts /
 //     getAccounts / getNetwork / getPublicKey / signMessage / signPskt / sendKaspa / getBalance /
 //     getUtxoEntries / pushTx / disconnect, plus accountsChanged / networkChanged / disconnect
-//     events. Covenant signing is DOCUMENTED: signPskt takes
-//     { sender, txJsonString, options: { signInputs: [{ index, sighashType }] } } - the same shape
+// events. Covenant signing is DOCUMENTED: signPskt takes
+// { sender, txJsonString, options: { signInputs: [{ index, sighashType }] } } - the same shape
 //     AND the same consensus sighash numbering KasWare uses (All = 1), which is why it joins the
 //     'kasware' signer family above and needs no translation, only the envelope unwrap in
 //     lib/walletAdapters.js. NOT detection-gated (its provider is documented, unlike OKX's), and
 //     no mobile deep link. Its install URL is the wallet's own site, for the reason recorded at
 //     WALLET_INSTALL_URLS. Its logo asset is public/wallets/kaspire.png (this note used to say
-//     there was none and that logo: '' was deliberate; the file exists and the entry points at it).
-//   - Kaspium (PAYMENTS ONLY): the official Kaspa mobile wallet (azbuky/kaspium_wallet). NO
+// there was none and that logo: '' was deliberate; the file exists and the entry points at it).
+// - Kaspium (PAYMENTS ONLY): the official Kaspa mobile wallet (azbuky/kaspium_wallet). NO
 //     injected provider and NO dApp browser, so it can never connect or sign covenants; it DOES
-//     register the kaspa: URI scheme on Android + iOS, so payment surfaces reach it with
+// register the kaspa: URI scheme on Android + iOS, so payment surfaces reach it with
 //     buildKaspaUri() links + QR codes. paymentsOnly => the picker says so plainly.
-//   - REMOVED: Tangem (no provider, no kaspa: handler), KSPR (custodial Telegram bot, site
+// - REMOVED: Tangem (no provider, no kaspa: handler), KSPR (custodial Telegram bot, site
 //     down), Kasanova (kasanova.app is live but documents neither a dApp browser nor its old
 //     /dapp?url= deep link), Kasperia (no confirmed dApp provider).
 // `canSignCovenants` is a CAPABILITY ADVERTISEMENT, not a proof: the actual sign path is
@@ -691,7 +691,7 @@ export async function deriveFromMnemonic(phrase, networkId = 'mainnet') {
   // in-browser key path - generate and import, desktop and phone alike - at the last step,
   // after the mnemonic and the private key had already been produced. The failure surfaced as
   // a bare "Generation failed" because the wasm rejection is not an Error and carries no
-  // .message. 'mainnet' is the accepted network TYPE and the address it returns still starts
+  //.message. 'mainnet' is the accepted network TYPE and the address it returns still starts
   // with the kaspa: prefix, which is what the 'kaspa' string was reaching for.
   const addrNetwork = 'mainnet';
   let address = derived.toPrivateKey().toAddress(addrNetwork);
@@ -725,7 +725,7 @@ export async function deriveFromPrivateKey(hexKey, networkId = 'mainnet') {
   // in-browser key path - generate and import, desktop and phone alike - at the last step,
   // after the mnemonic and the private key had already been produced. The failure surfaced as
   // a bare "Generation failed" because the wasm rejection is not an Error and carries no
-  // .message. 'mainnet' is the accepted network TYPE and the address it returns still starts
+  //.message. 'mainnet' is the accepted network TYPE and the address it returns still starts
   // with the kaspa: prefix, which is what the 'kaspa' string was reaching for.
   const addrNetwork = 'mainnet';
   let address = pk.toAddress(addrNetwork);
@@ -1137,7 +1137,7 @@ function WalletBridge({ children }) {
   // ── ONE unified connect entry ──
   // (a) this wallet's own provider detected -> requestAccounts, one-click connect;
   // (b) payments-only wallet (Kaspium) -> the honest payments explainer, never a fake connect
-  //     and never a store bounce (its kaspa: links live on the payment surfaces);
+  // and never a store bounce (its kaspa: links live on the payment surfaces);
   // (c) not detected + mobile -> the honest per-wallet hint from the verified fact table
   //     (lib/mobileWallet.js). No wallet in the roster has a VERIFIED mobile deep link, so no
   //     deep link is ever rendered or navigated;
@@ -1315,7 +1315,7 @@ function WalletBridge({ children }) {
         clearWalletSession();
       }
     }
-    // covexbot 2026-11-23 v4 (owner t32u): disconnect always completes here, at once.
+    // 2026-11-23 v4: disconnect always completes here, at once.
     // On a phone the hosted wallet opens in another tab and its revoke reply often never
     // comes back, which left the menu on "Disconnecting..." forever. This site now forgets
     // the account immediately and asks the wallet to revoke in the background, with a
@@ -1710,7 +1710,7 @@ function WalletBridge({ children }) {
     const walletId = connectedSessionRef.current.walletId || activeWalletId;
     const sessionAddress = connectedSessionRef.current.address || activeAddress;
     if (!walletId || !sessionAddress) return { ok: false, family: null, reason: 'No wallet connected.' };
-    // Covenant steps are Covex Wallet only (owner t61u). Other wallets may pay a placement or a
+    // Covenant steps are Covex Wallet only. Other wallets may pay a placement or a
     // tier, never sign a covenant deploy, spend or call.
     if (!COVENANT_WALLET_IDS.has(walletId)) return { ok: false, family: null, reason: 'Covenant steps are signed in Covex Wallet. Tap Connect to open it.' };
     const family = COVENANT_SIGNER_FAMILY[walletId];

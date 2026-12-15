@@ -1,4 +1,4 @@
-// CC-AUDIT-MOBILE (grokbot2): the narrow screen fixes stay in place. The live check is
+// the narrow screen fixes stay in place. The live check is
 // e2e/overflow (npm run test:e2e:overflow); this guards the source of each fix.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';

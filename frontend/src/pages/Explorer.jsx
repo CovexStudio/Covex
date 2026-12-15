@@ -1,4 +1,4 @@
-import CreatorEventCard, { PlatformMeta, PlatformActions } from '../sites/CreatorEventCard.jsx'; // owner t227u to t231u: Studio events in the one events list
+import CreatorEventCard, { PlatformMeta, PlatformActions } from '../sites/CreatorEventCard.jsx'; // Studio events in the one events list
 import { useCreatorEvents } from '../lib/platform/useCreatorEvents.js';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -80,7 +80,7 @@ import { adaptLegacyStudioDocument } from '../lib/studioDocument.js';
 import { readStudioConfigByAlias } from '../lib/studioConfigAlias.js';
 import { exploreAllowed } from '../lib/exploreAllowlist.js';
 import { exploreEventListed, useExploreEvents } from '../lib/exploreEvents.js';
-import { exploreCardHits } from '../lib/exploreCardSearch.js'; // owner t34u: search finds the cards the grid shows
+import { exploreCardHits } from '../lib/exploreCardSearch.js'; // search finds the cards the grid shows
 import { coverFactsFromRow } from '../lib/studioCover.jsx';
 
 import { useWallet, getCurrentNetwork } from '../components/WalletContext';
@@ -99,7 +99,7 @@ import { useWallet, getCurrentNetwork } from '../components/WalletContext';
  *      SELECT DISTINCT covenant_id FROM generated_uis WHERE tier != 'EXPLORER'
  *    ("only genuine creator UIs count"). The DETAIL flag is just
  *    `!custom_ui_html.is_empty()`, which is TRUE for the EXPLORER-tier blob the
- *    indexer auto-writes for EVERY covenant. Verified on one covenant: the list
+ * indexer auto-writes for EVERY covenant. Verified on one covenant: the list
  *    said false, the detail said true with 4128 chars of auto HTML.
  *    The realtime stream inserts DETAIL-shaped rows, which is exactly why only
  *    the freshly-arrived "NEW" cards were wide. So when a row carries the
@@ -508,7 +508,7 @@ function studioCatalogIds(covenants, eventIndex) {
   return out;
 }
 
-// covexbot 2026-11-23 v4 (owner t23u): Explore keeps no card snapshot. There is
+// 2026-11-23 v4: Explore keeps no card snapshot. There is
 // no session cache and no TTL for Studio pages: every visit reads every card's
 // page fresh, in one parallel wave, and the grid waits for all of them.
 
@@ -554,7 +554,7 @@ function usePaidCreatorCovenants(network, paidKey) {
 }
 
 const NAMED_STUDIO_COVENANT_IDS = Object.freeze([...HOUSE_COVENANT_IDS]);
-// Owner t55u (2026-11-25): the four early demo pages (Secret drop, Age capsule, Block score
+// (2026-11-25): the four early demo pages (Secret drop, Age capsule, Block score
 // capsule, Keepsake) leave the Explore list. Their coins and their own /covenant/ pages stay.
 const EXPLORE_RETIRED_DEMO_IDS = new Set([
   '725ffa3076d999dcf5521e2934f612b17a6be8ad09fafe6c86ddd2f9a33e9f2e',
@@ -773,7 +773,7 @@ import { classifyDotk } from '../lib/dotkName.js';
 import { isExploreNoise } from '../lib/exploreNoise.js';
 import { GameTemplateCard, exploreGames, useTemplates } from '../components/ExploreCovenantGames.jsx'; // RAFFLE t70u
 import { gameLiveTvlKas, gameNewestTimestamp } from '../lib/covenantGames.js';
-import { isRemovedPage, useRemovedPages } from '../lib/removedPages.js'; // owner t273u, t277u
+import { isRemovedPage, useRemovedPages } from '../lib/removedPages.js';
 
 // Middle-truncate a long address/hash for a compact resolved-chip readout
 // (kaspa:qpz2…n4uk5a) via the shared formatter, so the ellipsis and head/tail
@@ -833,7 +833,7 @@ function exactCount(n) {
   return Math.round(v).toLocaleString('en-US');
 }
 
-// covexbot 2026-11-23 v4 (owner rule: no totals): the hero no longer shows the
+// 2026-11-23 v4: the hero no longer shows the
 // locked KAS figure or the funded-lock count. The first screen is the hook, the
 // headline, and the live sites peeking in under it.
 
@@ -988,10 +988,10 @@ export default function Explorer() {
   const [searchResults, setSearchResults] = useState(null);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState(null);
-  // Shown when a .kas or .k name resolves to an address. The caption says which
+  // Shown when a.kas or.k name resolves to an address. The caption says which
   // service answered, and a subname says the address is the parent's entry.
   const [resolvedChip, setResolvedChip] = useState(null);
-  // Latched true once every card on the first page can render together (owner t23u).
+  // Latched true once every card on the first page can render together.
   const [cardsShown, setCardsShown] = useState(false);
   // Default view is ALL FUNDED (owner directive 2026-08-13, reversing 2026-08-12's
   // verified-only default): every covenant currently holding value on-chain renders,
@@ -1039,10 +1039,10 @@ export default function Explorer() {
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const { body: templatesBody, error: templatesError, loading: templatesLoading } = useTemplates();
-  // covexbot 2026-11-30 Explore v4: the server allowlist, read fresh on every visit.
+  // 2026-11-30 Explore v4: the server allowlist, read fresh on every visit.
   const exploreEvents = useExploreEvents();
   const creatorEvents = useCreatorEvents();
-  const removedPages = useRemovedPages(); // owner t273u, t277u
+  const removedPages = useRemovedPages();
   const housePlacement = useHousePlacement();
   const eventGames = useMemo(() => exploreGames(templatesBody).map((game) => withGroupPlacement(game, housePlacement)), [templatesBody, housePlacement]);
 
@@ -1323,7 +1323,7 @@ export default function Explorer() {
       net = switchNetwork('mainnet');
     }
 
-    // .kas (KNS) and .k (dotk) both resolve through the same-origin /resolve route,
+    //.kas (KNS) and.k (dotk) both resolve through the same-origin /resolve route,
     // then the existing creator-address search runs for that owner. A subname uses
     // the parent owner's entry and says so. A spelling the name rules refuse is
     // explained here and is not searched as a keyword. Nothing in this branch sends
@@ -1333,7 +1333,7 @@ export default function Explorer() {
     // (testnet-12) returns resolved:false and the backend never sends a network_hint.
     // Recovery: when the current-network resolve fails and we are not already on
     // mainnet, retry the resolve on mainnet and use that. Only error if mainnet also
-    // fails. The optional network_hint is still honored when present. .k is mainnet
+    // fails. The optional network_hint is still honored when present..k is mainnet
     // only, so it does not retry on another network.
     const dotkTry = classifyDotk(q);
     const isKasName = q.toLowerCase().endsWith('.kas') && q.length > 4;
@@ -1382,7 +1382,7 @@ export default function Explorer() {
           }
 
           // Failed on the current network. KNS lives on mainnet, so retry there
-          // (unless we already tried mainnet). .k does not have a second network.
+          // (unless we already tried mainnet)..k does not have a second network.
           if (!dotkTry && net !== 'mainnet' && searchNet !== 'mainnet') {
             return resolveOn('mainnet').then(dm => {
               if (dm && dm.resolved && dm.address) {
@@ -1705,7 +1705,7 @@ export default function Explorer() {
   //   - Splitting on the LIVE reading alone made the page SHRINK. The balances
   //     arrive one address at a time from a rate-limited public node, so every
   //     reload resolved a different subset before paint and a different number of
-  //     covenants survived: a page of 60 could render as four.
+  // covenants survived: a page of 60 could render as four.
   //   - Splitting on the SERVER state alone kept the page full but pinned drained
   //     covenants to the TOP of a view labelled "All funded", showing 0 KAS and a
   //     SPENT badge above covenants that still hold money.
@@ -1882,8 +1882,8 @@ export default function Explorer() {
     }),
   ).filter((item) => {
     if (item.kind === 'event_template') return true;
-    // Owner t270u: Spent shows the Studio events whose coins are all spent, Open shows the rest.
-    // Owner t277u: a Studio event whose coins are all spent is not shown, in any list.
+    // Spent shows the Studio events whose coins are all spent, Open shows the rest.
+    // a Studio event whose coins are all spent is not shown, in any list.
     if (item.kind === 'creator_event') return item.spent !== true;
     if (item.kind === 'standing' || item.kind === 'market') return false;
     const name = explorerDisplayName(item.covenant, studioCatalog);
@@ -1893,7 +1893,7 @@ export default function Explorer() {
     if (!exploreAllowed(item.covenant, studioCatalog?.[bareTx(item.covenant?.tx_id)])) return false;
     // Explore v4: GET /api/explore/events must name it too (deploy-record + TERMINAL by the deployer).
     if (!exploreEventListed(exploreEvents.ids, item.covenant?.tx_id)) return false;
-    // Owner t273u: a page that is not a Studio publish and whose coin is spent is not listed.
+    // a page that is not a Studio publish and whose coin is spent is not listed.
     if (isRemovedPage(removedPages, [item.covenant?.tx_id])) return false;
     if (!showSpentHistory && PARTICIPATION_CLOSED.has(name)) return false;
     return true;
@@ -1918,7 +1918,7 @@ export default function Explorer() {
       : searchResults.data.filter((c) => !isHiddenMarketPair(c, studioCatalog) && catalogueEligible(c));
   // Owner rule: search on Explore never surfaces a row the grid blocks.
   const allowedSearchCovenants = visibleSearchCovenants.filter((c) => exploreAllowed(c, studioCatalog?.[bareTx(c?.tx_id)]));
-  // Owner t34u: a keyword search also reads the cards the grid shows right now (the same rows, no list of
+  // a keyword search also reads the cards the grid shows right now (the same rows, no list of
   // its own), so a card on the page is never answered with No results.
   const searchCardHits = searchResults?.query
     ? exploreCardHits(
@@ -1959,7 +1959,7 @@ export default function Explorer() {
   const allRowsFiltered = covenants.length > 0 && survivingCovenants.length === 0;
   const placementCreators = pageCreatorKey ? pageCreatorKey.split('\n').filter(Boolean) : [];
   const placementReady = placementCreators.every((addr) => Object.prototype.hasOwnProperty.call(placementByAddress, addr));
-  // covexbot 2026-11-23 v4 (owner t23u): every card appears at the same time, in
+  // 2026-11-23 v4: every card appears at the same time, in
   // its latest form. Skeletons stay up until the list, every Studio page and the
   // creator placements have answered on this visit, then the whole grid renders
   // at once. One slow read cannot hold the grid past CARDS_READY_CAP_MS.
@@ -2057,7 +2057,7 @@ export default function Explorer() {
 
       <div id="explorer-results" className="covex-explore-band relative z-10 w-full px-3 sm:px-6 lg:px-8 pb-14 scroll-mt-[4rem]">
         <div className="explorer-toolbar bg-transparent">
-          {/* Owner t277u: no Spent tab. A covenant that is fully spent shows no cover and no event anywhere. */}
+          {/* no Spent tab. A covenant that is fully spent shows no cover and no event anywhere. */}
           {/* No count in the filter row (owner rule: no totals). */}
           <form
             onSubmit={(e) => { setActiveTab('search'); handleSearch(e); }}
@@ -2135,7 +2135,7 @@ export default function Explorer() {
                 <ArrowRight size={12} /> Portfolio
               </button>
             </form>
-            {/* Resolved chip: a .kas or .k name that resolved to an address. The caption
+            {/* Resolved chip: a.kas or.k name that resolved to an address. The caption
                 names the source. A subname caption says the address is an entry, not a
                 chain-proven owner. */}
             {resolvedChip && !searchLoading && (
@@ -2432,17 +2432,17 @@ export default function Explorer() {
                       </div>
                     )}
 
-                    {/* Owner t277u: no history of spent covenants. */}
+                    {/* no history of spent covenants. */}
                   </>
                 )}
-                {/* Infinite scroll (owner t60u). There is no button and no server total:
+                {/* Infinite scroll. There is no button and no server total:
                     the total counts rows this list filters out. While filters leave the
                     grid short the sentinel stays near the viewport and keeps asking, one
                     paced request at a time, until the server has no more. */}
                 <AutoLoadSentinel key={showSpentHistory ? 'spent' : 'open'} hasMore={hasMore} loading={loadingMore} onLoad={loadMore} countVisible={countExplorerCards} />
 
                 {/* Below the list, clear of the header. One door into Build: a single
-                    button on the solid list background, no box around it (owner t13u). */}
+                    button on the solid list background, no box around it . */}
                 {(showSpentHistory || publicEvents.length >= 4) && <div className="explore-build-band mt-8 flex justify-center px-2">
                   <Link
                     to="/sandbox"
@@ -2526,7 +2526,7 @@ export default function Explorer() {
 // 2. It fetches immediately when a featured card mounts, and only for covenants the list already
 //    flagged. The list endpoint omits both heavy payloads, so this costs one detail request per
 //    featured card, and there is normally a handful in a page of results. The block renderer is
-//    imported dynamically for the same reason: the explorer must not carry the whole component
+// imported dynamically for the same reason: the explorer must not carry the whole component
 //    catalog on every visit just in case a designed covenant appears.
 //
 // 3. The preview is inert. pointer-events are off and the frame is not focusable: this is a
@@ -2831,7 +2831,7 @@ export function CovenantCard({ covenant: c, liveBalance, ownerAddress, featured 
 
       {(!featured || detailsOpen) && (
         <>
-      {/* covexbot 2026-11-23 (owner t5u): title, amount, one short line, Open.
+      {/* 2026-11-23: title, amount, one short line, Open.
           At most two quiet badges: the class or enforcement chip, and a status only
           when it is known. An unknown status shows nothing. */}
       <div className="flex items-center justify-between gap-2 mb-3 min-h-[20px]">

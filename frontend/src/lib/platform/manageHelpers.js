@@ -1,4 +1,4 @@
-// CC-54: pure helpers of /studio/manage (a creator's own events).
+// pure helpers of /studio/manage (a creator's own events).
 import { p2pkLock } from './covenantKit.js';
 
 const SOMPI = 100000000n;
@@ -39,7 +39,7 @@ export function argsFrom(entry, form) {
 }
 
 
-// grokbot3 R4: the page asks the API for many coins at once. One shared queue keeps it to a few
+// R4: the page asks the API for many coins at once. One shared queue keeps it to a few
 // requests at a time and waits and tries again when the API answers 429 or 503.
 export function makeQueue(limit = 2, { tries = 5, waitMs = 900, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   let running = 0;
@@ -60,7 +60,7 @@ export function makeQueue(limit = 2, { tries = 5, waitMs = 900, sleep = (ms) => 
   return (fn) => new Promise((resolve, reject) => { waiting.push({ fn, resolve, reject }); next(); });
 }
 
-/** fetch JSON that throws with .status on a non 2xx answer, so the queue can retry 429s. */
+/** fetch JSON that throws with.status on a non 2xx answer, so the queue can retry 429s. */
 export async function fetchJson(url, init) {
   const r = await fetch(url, init);
   if (!r.ok) { const e = new Error(`HTTP ${r.status}`); e.status = r.status; throw e; }
@@ -81,7 +81,7 @@ export function utcDate(sec) {
 /** Listed, as the event list sees the project. */
 export function listState(project) {
   if (!project) return "";
-  // Owner t271u: no event can be unlisted. A stored hidden flag from before is ignored.
+  // no event can be unlisted. A stored hidden flag from before is ignored.
   return project.listed_now === false ? "Not on the list yet" : "Listed";
 }
 

@@ -52,7 +52,7 @@ cant() { CHECKED=$((CHECKED+1)); UNVERIFIED=$((UNVERIFIED+1)); echo "CANNOT VERI
 #
 # The optional 4th argument is the unit that WRITES the file, and it exists because of a real false
 # alarm on 2026-08-05. The backup scripts deliberately write a pessimistic
-# "FAIL ... run started but did not complete" line BEFORE they start work, so that a power loss or
+# "FAIL... run started but did not complete" line BEFORE they start work, so that a power loss or
 # a SIGKILL cannot leave a stale PASS behind. That is correct. But it means that for the seconds
 # the backup is running, its status file honestly says FAIL - and a self-check that happens to run
 # in that window reports a failure that is not one. The hourly backup and this check both land near
@@ -105,11 +105,11 @@ check_status_file "$BACKUPS/last-restore-drill.txt" 216 "restore drill"    covex
 #
 # Leaving it a warning now would mean a MISSING file reads as healthy forever. Falsified on the
 # box on 2026-08-05: against a fixture, an aged last-offsite.txt correctly failed, but a DELETED
-# one produced "warn ... covex selfcheck PASS, exit 0". Staleness was caught, deletion was not,
+# one produced "warn... covex selfcheck PASS, exit 0". Staleness was caught, deletion was not,
 # and deletion is the shape a script that quietly stopped writing takes.
 #
 # The owning unit is passed for the same reason as the three checks above: covex-offsite.sh writes
-# a pessimistic "FAIL ... run started but did not complete" line BEFORE it starts work, so a check
+# a pessimistic "FAIL... run started but did not complete" line BEFORE it starts work, so a check
 # landing mid-run reads a FAIL that is not one. The two schedules do not normally collide, but both
 # timers carry Persistent=true, so a reboot fires both catch-up runs at the same moment - which is
 # exactly when they would.
@@ -179,7 +179,7 @@ print("BAD "+"; ".join(p) if p else "GOOD")
   case "$verdict" in
     GOOD)  ok "health: status ok, node connected" ;;
     BAD*)  bad "health: ${verdict#BAD }" ;;
-    *)     bad "health: could not parse $HEALTH response ($verdict)" ;;
+    *) bad "health: could not parse $HEALTH response ($verdict)" ;;
   esac
 fi
 
@@ -226,7 +226,7 @@ fi
 #      commit are compared against origin/main as the deployer's own checkout last fetched it,
 #      using deploy_scope - the same pure function the deployer decides with, sourced from the
 #      same file, so this check and the deployer cannot drift apart (the watchdog block above
-#      delegates for the same reason). A gap inside the grace period is reported, not judged:
+# delegates for the same reason). A gap inside the grace period is reported, not judged:
 #      the gate-pass tag or the next tick may simply not have happened yet. A gap older than
 #      the grace period means the automation is refusing or broken, and THAT is the alarm.
 #
@@ -238,7 +238,7 @@ fi
 #                                         build seen on this box, so only a dead timer or a
 #                                         wedged run reaches it.
 #   COVEX_MAX_DEPLOY_LAG_HOURS        24  Same knob name and default the retired off-box
-#                                         watchdog used, for the same reason: short enough to
+# watchdog used, for the same reason: short enough to
 #                                         bound drift at about a day, long enough that a
 #                                         legitimate refusal window (a node resync is the
 #                                         common one) does not fire it while other checks are
@@ -518,12 +518,12 @@ elif [ -n "$CRED_PROBE_FIX" ] || systemd-creds decrypt --name=covex_alert_token 
   # From 2026-09-02 to 2026-09-04 it printed that ok directly beneath "FAIL alert delivery",
   # because the token had been regenerated elsewhere and every delivery was coming back 401. A
   # credential check that cannot observe expiry or revocation is a check that grades the wrong
-  # thing (AGENTS.md rule 6).
+  # thing (the check rule).
   #
   # So spend one authenticated call on the cheapest endpoint there is. /user needs no scope at
   # all, which is what makes it the right probe: a 200 proves the identity is live without
   # proving anything about permissions, and a 401 is unambiguous. The value is read into a
-  # variable, passed as a header and never echoed, logged or written (AGENTS.md rule 10).
+  # variable, passed as a header and never echoed, logged or written (the check rule).
   #
   # The response HEADERS are kept as well as the status code, because GitHub states the token's
   # own deadline in github-authentication-token-expiration on every authenticated request. That
@@ -535,7 +535,7 @@ elif [ -n "$CRED_PROBE_FIX" ] || systemd-creds decrypt --name=covex_alert_token 
   #
   # The acceptance verdict and the expiry verdict are graded SEPARATELY and on purpose. Folded
   # into one line, a live token would report ok while its remaining lifetime was never looked at,
-  # which is the same shape of blindness this block was already caught in once (AGENTS.md rules
+  # which is the same shape of blindness this block was already caught in once (the contributor notes rules
   # 6 and 7).
   if [ -n "$CRED_PROBE_FIX" ]; then
     _cred_resp=$(cat "$CRED_PROBE_FIX" 2>/dev/null)
@@ -593,9 +593,9 @@ fi
 # host, which is the one channel where the first thing you learn is that it is already too late.
 #
 # Measured on this box, 2026-08-08, with everything below reading only local sources:
-#   * outbound since 2026-07-22: 16.13 GB of a 21,990 GB monthly allowance (0.073%)
+# * outbound since 2026-07-22: 16.13 GB of a 21,990 GB monthly allowance (0.073%)
 #   * port 53 is bound only on 127.0.0.53 and 127.0.0.54 - there is no open resolver
-#   * established OUTBOUND sockets: kaspad 8-10, everything else 0-2
+# * established OUTBOUND sockets: kaspad 8-10, everything else 0-2
 #   * the failover supervisor logs a mode heartbeat every 600s
 # The thresholds below are set off those numbers and justified where they are defined.
 #
@@ -623,7 +623,7 @@ EG_JOURNAL_FIX=${COVEX_SELFCHECK_JOURNAL_FIXTURE:-}
 #                             trips far ahead of provider exhaustion, while covering the measured
 #                             0.14-1.386 Mbit/s mainnet-node range (about 45-449 GB over 30 days).
 #                             Rate spikes remain a separate hard failure at 50 Mbit/s below.
-#   EGRESS_RATE_MAX_MBIT  50  The monthly cap alone is a slow detector: a 10 Mbit/s leak takes ~3
+# EGRESS_RATE_MAX_MBIT 50 The monthly cap alone is a slow detector: a 10 Mbit/s leak takes ~3
 #                             days to trip it. This is the fast one. Baseline is 0.088 Mbit/s
 #                             averaged and ~0.045 Mbit/s right now, so 50 Mbit/s is ~500x normal,
 #                             yet only 1/20th of the NIC - an amplification flood saturates the
@@ -635,7 +635,7 @@ EG_JOURNAL_FIX=${COVEX_SELFCHECK_JOURNAL_FIXTURE:-}
 #   EGRESS_MAX_CONNS_PER_PROC 40  Measured maximum is kaspad at 8-10 (its outbound peer target is
 #                             8); every other process sits at 0-2. 40 is ~4x the busiest real
 #                             process, and far below the hundreds-to-thousands a scanner or a
-#                             fan-out flood holds open. NOTE this counts concurrency, not churn: a
+# fan-out flood holds open. NOTE this counts concurrency, not churn: a
 #                             loop that opens and closes one connection very fast is caught by the
 #                             rate check above, not by this one.
 #   EGRESS_MAX_PUBLIC_MODE_S 3600  Prolonged PUBLIC mode is the state that produces sustained
@@ -643,19 +643,19 @@ EG_JOURNAL_FIX=${COVEX_SELFCHECK_JOURNAL_FIXTURE:-}
 #                             60s, so a healthy recovery completes within ~90s of our node coming
 #                             back; an hour is 40x that and can only mean our node has been down
 #                             the whole time. On 2026-08-07 this box sat on public resolver nodes
-#                             from 04:39 until the 03:04 reboot the next morning - 22h with no
+# from 04:39 until the 03:04 reboot the next morning - 22h with no
 #                             RECOVERED line. This check is what turns that into an alert.
 #   EGRESS_MAX_FAILOVERS   8  UNHEALTHY_AGE(150) + SWITCH_COOLDOWN(120) allow a theoretical ~320
 #                             failovers/day. Normal is 0; the busiest real day in the journal
 #                             (2026-07-26) had 5. 8 is 1.6x that - unambiguously flapping, still
 #                             not twitchy. It also closes the obvious way to slip past the check
-#                             above: repeatedly sitting on public nodes for just under an hour.
+# above: repeatedly sitting on public nodes for just under an hour.
 #   EGRESS_WARN_PUBLIC_PCT 25 Not a gate, a WARNING, printed on the mode line. The gate is the
 #                             CONTINUOUS run, because that is what is true while the bad state is
 #                             happening and false once it clears; a cumulative gate over a 24h
 #                             window stays red for a day after the incident is already over, and
 #                             an alarm that cannot be cleared is how alerting gets switched off
-#                             (see ALERTING.md). The percentage is still worth saying out loud:
+# (see ALERTING.md). The percentage is still worth saying out loud:
 #                             on 2026-08-08 it read 94%, which is the whole reason this block
 #                             exists.
 #   EGRESS_SUP_MAX_SILENCE_S 1800  HEARTBEAT_EVERY is 600s, so this tolerates two consecutive
@@ -730,7 +730,7 @@ fi
 #   * a configured bind that is not loopback is a hard failure;
 #   * a configured bind on the backend's port is a hard failure, loopback or not;
 #   * anything else sets the port this block then watches.
-# An environment file that exists but cannot be read is CANNOT CHECK (AGENTS.md rule 7), never a
+# An environment file that exists but cannot be read is CANNOT CHECK (the check rule), never a
 # pass. No file at all is fine: the unit is optional, and the default is what the process uses.
 CONSOLE_ENV=${COVEX_SELFCHECK_CONSOLE_ENV:-/etc/covex/console.env}
 CONSOLE_BACKEND_PORT=${COVEX_SELFCHECK_BACKEND_PORT:-3006}

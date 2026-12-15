@@ -79,7 +79,7 @@ redact() {
 # The last two rules replaced one that looked equivalent and was not, and the self-test below is
 # what found it rather than an incident:
 #
-#   the old pattern was `(keyword)([=:][[:space:]]*|[[:space:]]+)[^[:space:]"]+`, which on the line
+# the old pattern was `(keyword)([=:][[:space:]]*|[[:space:]]+)[^[:space:]"]+`, which on the line
 #   `password = correcthorsebatterystaple` matched "password" + " " + "=" and rewrote it to
 #   `password=***REDACTED***  correcthorsebatterystaple`. The word REDACTED appeared, the secret
 #   was still there, and every eye that skimmed the alert would have read it as safe.

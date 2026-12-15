@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 # Selftest for check-account-lifecycle-drift.sh: watch every refusal path go red before
-# trusting a green run (AGENTS.md rule 6 - a gate never seen red proves nothing).
+# trusting a green run (the check rule - a gate never seen red proves nothing).
 #
 # The gate's own paths:
-#   red  1 (exit 1): one committed row edited, in the JSON and in the markdown -> DRIFT.
-#   red  2 (exit 1): a fake state added, in the JSON and in the markdown       -> DRIFT.
-#   red  3 (exit 1): each of the five hand-written-row forms planted           -> canary scan.
-#   red  4 (exit 2): the committed table is missing                            -> CANNOT VERIFY.
-#   red  5 (exit 2): the committed markdown twin is missing                    -> CANNOT VERIFY.
-#   red  6 (exit 2): the gate pointed at an empty root                         -> CANNOT VERIFY.
-#   red  7 (exit 1): the generator fails outright                              -> gate exit 1.
-#   red  8 (exit 2): a flag given without a value                              -> CANNOT VERIFY.
-#   red  9 (exit 2): an unknown argument                                       -> CANNOT VERIFY.
-#   red 10 (exit 2): the generator file is missing                             -> CANNOT VERIFY.
-#   red 11 (exit 1): the canary count moved down                               -> the ratchet.
-#   red 12 (exit 1): the canary count moved up                                 -> the ratchet.
+# red 1 (exit 1): one committed row edited, in the JSON and in the markdown -> DRIFT.
+# red 2 (exit 1): a fake state added, in the JSON and in the markdown -> DRIFT.
+# red 3 (exit 1): each of the five hand-written-row forms planted -> canary scan.
+# red 4 (exit 2): the committed table is missing -> CANNOT VERIFY.
+# red 5 (exit 2): the committed markdown twin is missing -> CANNOT VERIFY.
+# red 6 (exit 2): the gate pointed at an empty root -> CANNOT VERIFY.
+# red 7 (exit 1): the generator fails outright -> gate exit 1.
+# red 8 (exit 2): a flag given without a value -> CANNOT VERIFY.
+# red 9 (exit 2): an unknown argument -> CANNOT VERIFY.
+# red 10 (exit 2): the generator file is missing -> CANNOT VERIFY.
+# red 11 (exit 1): the canary count moved down -> the ratchet.
+# red 12 (exit 1): the canary count moved up -> the ratchet.
 # NOT watched here, and named so nobody reads this list as the gate's whole set: node absent,
 # a path conversion returning empty, the generator exiting 0 without writing both outputs,
 # canary extraction failing, and zero canaries extracted. Each needs a broken environment
@@ -22,14 +22,14 @@
 #
 # The GENERATOR's own cross-checks, which the gate reports but does not itself perform. An
 # exit-1 promise nobody has watched fail is a promise, not a gate:
-#   red 13 (exit 1): the anchored state-table list disagrees with the derivation's reads.
-#   red 14 (exit 1): a wire state the client does not recognise.
-#   red 15 (exit 1): an em or en dash reaches the output.
-#   red 16 (exit 2): the copy component's line array cannot be derived.
+# red 13 (exit 1): the anchored state-table list disagrees with the derivation's reads.
+# red 14 (exit 1): a wire state the client does not recognise.
+# red 15 (exit 1): an em or en dash reaches the output.
+# red 16 (exit 2): the copy component's line array cannot be derived.
 # And two greens that must NOT be red:
-#   green a: an identifier merely CONTAINING a canary is not a hand-written row.
-#   green b: a faithful copy of the scanned sources reproduces the committed table.
-#   green c: the real tree.
+# green a: an identifier merely CONTAINING a canary is not a hand-written row.
+# green b: a faithful copy of the scanned sources reproduces the committed table.
+# green c: the real tree.
 #
 # Source-mutation cases follow the generator cross-checks: a stale table after a real source
 # change, and each anti-vacuity refusal driven from the sources rather than from a mutated

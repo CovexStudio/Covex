@@ -23,8 +23,8 @@
 //! Required env (all three; the key alone is NOT enough - the acks are deliberate friction
 //! because this signs with real KAS):
 //!   COVEX_DEV_WALLET_1_KEY           hex secp256k1 secret key (64 hex chars, no 0x needed)
-//!   COVEX_ONCHAIN_TEST_ACK           must be exactly: yes-run-onchain-tests
-//!   COVEX_ONCHAIN_TEST_MAINNET_ACK   must be exactly: i-understand-this-spends-real-kas
+//! COVEX_ONCHAIN_TEST_ACK must be exactly: yes-run-onchain-tests
+//! COVEX_ONCHAIN_TEST_MAINNET_ACK must be exactly: i-understand-this-spends-real-kas
 //! Optional:
 //!   KASPA_WRPC_URL_MAINNET           node wRPC (borsh) URL; defaults per client_for_network()
 //!   COVEX_ONCHAIN_RECEIPT_DIR        if set, a JSON receipt with every txid is written there

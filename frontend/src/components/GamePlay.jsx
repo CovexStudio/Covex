@@ -1,4 +1,4 @@
-// GamePlay.jsx - play a covenant game coin with your own Covex Wallet (grokbot3, owner t40u).
+// GamePlay.jsx - play a covenant game coin with your own Covex Wallet.
 //
 // Every button: the backend builds the unsigned version 1 transaction, your wallet shows and
 // signs it, the server engine replays the signed transaction (check only), and only then a
@@ -23,7 +23,7 @@ import { keyHex } from '../lib/keyHex.js';
 import { postUntilOnChain, receiptPath, syncSavedReceipts } from '../lib/receiptSync.js';
 import { mergeCoinsOrThrow } from '../lib/coinMerge.js';
 
-// grokbot3 CC-13 (owner t86u): a wallet action button is never dead when no wallet is connected; it opens the Covex Wallet drawer.
+// a wallet action button is never dead when no wallet is connected; it opens the Covex Wallet drawer.
 const openWalletDrawer = () => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('covex:open-wallet-drawer')); };
 
 const WAIT_REASON = 'Joining and moving add your own coin for the network fee. This turns on once the server engine has replayed a signed join; until then the button waits.';
@@ -685,7 +685,7 @@ export function TicPlayPanel({ row, daa }) {
   );
 }
 
-// ── Event fee vault panel (owner t69u, t76u, t77u) ────────────────────────────
+// ── Event fee vault panel ────────────────────────────
 // The event creator picked the fee once at publish. Every game of the event pays its fee as its
 // own coin to the event's one fee vault. Only the event creator sees this panel: Withdraw takes
 // up to 99.9% and the event stays open; Close event takes 100% and is offered only when the event

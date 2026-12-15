@@ -1,4 +1,4 @@
-// grokbot3 CC-29: a DAA score reads as score plus UTC (never sompi), rules read as words, grammar.
+// a DAA score reads as score plus UTC (never sompi), rules read as words, grammar.
 import { describe, expect, it } from 'vitest';
 import { DAA_ANCHOR, daaScoreText, extractSpec, humanName, summarize, wordsFor } from '../extract.js';
 

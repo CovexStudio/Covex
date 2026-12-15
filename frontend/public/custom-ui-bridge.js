@@ -214,7 +214,7 @@
           branch: extra.branch,
         }, 'COVENANT_SPENT');
       },
-      // CC-47: call one entry of ANY covenant coin. req = { target: { covenantId | address, redeemHex? },
+      // call one entry of ANY covenant coin. req = { target: { covenantId | address, redeemHex? },
       // source, constructorArgs, entry, values, stateFields, outputs: [{ to, kas } | { keep: true, state, kas | rest }
       // | { spawn: true, source, constructorArgs, kas, group }], lockTime?, sequence? }. The wallet pays the fee and
       // shows every output; the engine checks it before it is sent. Resolves { txid, next, spawned }.
@@ -225,7 +225,7 @@
           values: req.values, stateFields: req.stateFields, outputs: req.outputs, lockTime: req.lockTime, sequence: req.sequence,
         }, 'COVENANT_CALLED');
       },
-      // CC-47: the live coin of a covenant ({ covenantId } or { address }) with its script when known.
+      // the live coin of a covenant ({ covenantId } or { address }) with its script when known.
       coin: function (q) {
         q = q || {};
         return covexReq('COVENANT_COIN_GET', { covenantId: q.covenantId, address: q.address }, 'COVENANT_COIN');

@@ -4,7 +4,7 @@ This is the owner's keyboard-time procedure. Every command is run by a human: fr
 workstation that holds the box key, or, where marked **on the box**, inside an ssh session.
 Documenting the ssh commands here is deliberate; this file is for the person who is allowed to
 run them. Credentials are read by name (`COVEX_GITHUB`, `COVEX_HOST`, `COVEX_SSH_KEY`) and never
-printed, per [AGENTS.md rule 10](../AGENTS.md).
+printed, per [the check rule](../the contributor notes).
 
 ## Right now (as of 2026-08-10): hosted CI is retired, and this runbook changed under it
 
@@ -88,7 +88,7 @@ git fetch -q origin main && git ls-remote origin "refs/tags/gate-pass/$(git rev-
    A line of output is the proof; empty output means the gate never went green on that commit.
 
 2. For the manual path only: `COVEX_GITHUB`, `COVEX_HOST`, `COVEX_SSH_KEY` set in your shell,
-   by name. `COVEX_HOST` already contains the user; never prepend one (AGENTS.md rule 11).
+   by name. `COVEX_HOST` already contains the user; never prepend one (the check rule).
 
 ## 3. Verifying an autodeploy landed (the default session)
 

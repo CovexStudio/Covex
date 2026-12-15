@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Selftest for check-atlas-frontend-copy.sh: watch every refusal path go red before trusting a
-# green run (AGENTS.md rule 6 - a gate never seen red proves nothing, and a gate nobody has seen
+# green run (the check rule - a gate never seen red proves nothing, and a gate nobody has seen
 # red is decoration).
 #
-#   red 1 (exit 1): ONE CHARACTER is changed in the frontend copy      -> DRIFT
-#   red 2 (exit 1): ONE CHARACTER is changed in the core projection    -> DRIFT
-#   red 3 (exit 1): a registry name is typed on a rendering surface    -> transcribed row
-#   red 4 (exit 2): the frontend copy is missing                       -> CANNOT VERIFY
-#   red 5 (exit 2): the Atlas source is missing                        -> CANNOT VERIFY
-#   red 6 (exit 2): the generator cannot see its source tree           -> CANNOT VERIFY
-#   green:          the real tree passes.
+# red 1 (exit 1): ONE CHARACTER is changed in the frontend copy -> DRIFT
+# red 2 (exit 1): ONE CHARACTER is changed in the core projection -> DRIFT
+# red 3 (exit 1): a registry name is typed on a rendering surface -> transcribed row
+# red 4 (exit 2): the frontend copy is missing -> CANNOT VERIFY
+# red 5 (exit 2): the Atlas source is missing -> CANNOT VERIFY
+# red 6 (exit 2): the generator cannot see its source tree -> CANNOT VERIFY
+# green: the real tree passes.
 #
 # The planted registry name in red 3 is READ OUT OF THE ATLAS, never typed here, so this file
 # stays clean under the same scan it is proving.

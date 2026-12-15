@@ -1,4 +1,4 @@
-// Shared back control for every event site and instance page (owner t98u, t104u).
+// Shared back control for every event site and instance page.
 // Rendered by the event site shell so current and future events get it automatically.
 import { useLayoutEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';

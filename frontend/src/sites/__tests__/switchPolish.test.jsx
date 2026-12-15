@@ -1,4 +1,4 @@
-// CC-POLISH-SWITCH (grokbot2): the switch list shows when each heir can be paid, the Check in tab
+// the switch list shows when each heir can be paid, the Check in tab
 // shows real switches (no browser clock), the DAA ticker never runs backwards, the back button does
 // not float over text on phones, and the theme is a one line switch.
 import { describe, it, expect } from 'vitest';

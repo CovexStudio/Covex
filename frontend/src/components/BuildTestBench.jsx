@@ -1,4 +1,4 @@
-// BuildTestBench (grokbot3 CS-30, owner t246u). Build's test bench: the creator writes test cases for
+// BuildTestBench. Build's test bench: the creator writes test cases for
 // their own compiled covenant and runs them on the Kaspa engine before deploying. Any entry, typed
 // arguments, signatures from named test keys, the coin amount, the lock time, and the outputs.
 // Nothing is signed by a wallet and nothing is sent. Knows no event and no kind.

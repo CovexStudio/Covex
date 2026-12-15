@@ -3,10 +3,10 @@
 // The structural cure for honesty-palette drift. The same enforcement-reality word must render
 // the same HUE everywhere or readers stop trusting any of them. This test pins the sacred hue
 // per BADGE WORD and asserts that every source agrees:
-//   1. lib/enforcement-palette.js    (the single source: badge words, hues, chips, icons)
+// 1. lib/enforcement-palette.js (the single source: badge words, hues, chips, icons)
 //   2. components/ui/badgeVariants.js (the cva variant map, kept as inline literals for the JIT)
 //   3. components/ui/Badge.jsx        (the leading status dot, one class per variant)
-//   4. lib/enforcement-copy.js        (the copy half: every reality has a badge label)
+// 4. lib/enforcement-copy.js (the copy half: every reality has a badge label)
 // Any future edit that drifts one source's hue away from the others fails here, in CI, before
 // it can ship.
 //

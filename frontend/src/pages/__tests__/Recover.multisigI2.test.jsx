@@ -6,7 +6,7 @@
 // m-of-n `total` to buildUnsignedSpend (sigOpCount would throw), and called
 // buildSatisfier without multisigSigs (which throws). This file pins the I2 truth:
 //
-//   - a multisig recovery kit renders a working collection surface: the m-of-n
+// - a multisig recovery kit renders a working collection surface: the m-of-n
 //     quorum read from the ON-CHAIN redeem script, a co-signature paste area, and
 //     the EXACT sighash every member must sign - computed locally by the extracted
 //     spendSighash module from the UTXO + destination + fee shown on the page;

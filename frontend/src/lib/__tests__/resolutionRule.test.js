@@ -1,4 +1,4 @@
-// Owner t296u: the signature rule's result settings. Generator, reader, plain words, Details and the
+// the signature rule's result settings. Generator, reader, plain words, Details and the
 // review sentence. The engine suite (54 cases on the Toccata engine) lives with the build notes.
 import { describe, it, expect } from 'vitest';
 import { checkResolution, renderResolutionContract, applyResolution, readResolution, DEFAULT_RESOLUTION } from '../resolutionRule.js';

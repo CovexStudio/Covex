@@ -1,9 +1,0 @@
-pragma silverscript ^0.1.0;
-contract F13(pubkey payee, int minOut) {
-    entry pay() {
-        byte[36] spk = new ScriptPubKeyP2PK(payee);
-        require(tx.outputs[0].scriptPubKey == byte[](spk));
-        require(tx.outputs[0].value >= minOut);
-        require(tx.outputs.length == 1);
-    }
-}

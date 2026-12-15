@@ -12,16 +12,16 @@
 // before anything is submitted.
 //
 // FAIL-CLOSED DISCIPLINE (money path):
-//   - The redeem script is parsed strictly: exactly `OP_m <32-byte key pushes> OP_n
+// - The redeem script is parsed strictly: exactly `OP_m <32-byte key pushes> OP_n
 //     OpCheckMultiSig` (the layout backend redeem_multisig / rusty-kaspa
 //     multisig_redeem_script emits for 1 <= m <= n <= 16). Anything else - ECDSA
 //     multisig, trailing bytes, quorum/key-count mismatch, duplicate members - is
 //     refused with the reason, never guessed at.
 //   - ANY invalid pasted line poisons the submission, even if quorum is met without
-//     it: a corrupted signature means a co-signer must resend, and silently dropping
+// it: a corrupted signature means a co-signer must resend, and silently dropping
 //     it would hide the corruption from both parties.
 //   - Exactly m signatures are emitted (the satisfier must push exactly `required`
-//     signatures - covenant_builder.rs:966), in SCRIPT (pubkey) order, the order
+// signatures - covenant_builder.rs:966), in SCRIPT (pubkey) order, the order
 //     OpCheckMultiSig pops.
 //
 // Gates: __tests__/multisigSpend.test.js (the plan's I2 acceptance list, red-first,
@@ -159,9 +159,9 @@ function verifies(sigHex, msgHex, xonlyHex) {
  *        the local seat's signature (over the SAME sighash). Counted only if the key
  *        is a member; verified like every other seat (tripwire, not trust).
  * @returns {{ ok: boolean, required: number, total: number, members: string[],
- *            signatures: Array<{signer_xonly:string, signature_hex:string}>,
- *            signedCount: number, signedXonlys: string[], missingXonlys: string[],
- *            usedXonlys: string[], surplusXonlys: string[], errors: string[] }}
+ * signatures: Array<{signer_xonly:string, signature_hex:string}>,
+ * signedCount: number, signedXonlys: string[], missingXonlys: string[],
+ * usedXonlys: string[], surplusXonlys: string[], errors: string[] }}
  *         ok=true only when every supplied line is valid AND >= m member seats signed;
  *         `signatures` then holds exactly m entries in script (pubkey) order.
  */

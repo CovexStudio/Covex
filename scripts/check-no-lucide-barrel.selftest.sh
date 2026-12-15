@@ -5,7 +5,7 @@
 # where the barrel had been imported straight into the eager entry. Its git pathspec
 # ('frontend/src/**/*.jsx') required at least one directory level, so frontend/src/App.jsx and
 # frontend/src/main.jsx - the two files whose chunk IS the homepage critical path, the single
-# thing the gate exists to protect - were outside the scan, along with every .ts/.tsx source.
+# thing the gate exists to protect - were outside the scan, along with every.ts/.tsx source.
 # The gate was strictly weakest exactly where it mattered most, and nothing else covered it: no
 # frontend test mentions lucide.
 #
@@ -38,7 +38,7 @@ FAILURES=0
 BARREL="import { Zap } from '""lucide-react""'"
 
 # ---- fixture: the smallest tree with the shape the real one has ---------------------------------
-# Two top-level entry files, one nested page, one nested .tsx component, and the allowlisted
+# Two top-level entry files, one nested page, one nested.tsx component, and the allowlisted
 # shims. Every file starts clean; each case breaks exactly one of them.
 new_tree() { # <name> -> echoes the path of a fresh good fixture, or returns 1
   local dir="$WORK/$1"

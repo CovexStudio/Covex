@@ -11,7 +11,7 @@ export const buttonVariants = cva(
         // Legacy-compatible variants (keep names + behavior stable). Every hover shadow is the
         // neutral --shadow-ambient token: the per-variant coloured hover halos (teal, gold, red)
         // were removed by owner decision (2026-09-06).
-        // btn-kaspa-primary is the light-mode hook: .light .btn-kaspa-primary
+        // btn-kaspa-primary is the light-mode hook:.light.btn-kaspa-primary
         // (index.css) paints the same mint-on-black fill dark uses, on ANY tag,
         // so asChild anchors match real buttons in both themes.
         default:

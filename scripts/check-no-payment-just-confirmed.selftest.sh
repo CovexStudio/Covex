@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Selftest for scripts/check-no-payment-just-confirmed.sh. Runs FIRST, immediately before the gate
-# it proves, matching the convention used by the other .selftest.sh files here.
+# it proves, matching the convention used by the other.selftest.sh files here.
 #
 # WHY THIS EXISTS. This gate had no selftest and was grading nothing on every land. With no base
 # argument it read `git diff --cached`, fell back to `git diff`, and on a CLEAN tree both are empty,

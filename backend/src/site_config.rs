@@ -12,12 +12,12 @@
 //!
 //!   COVEX_PUBLIC_ORIGIN   Scheme + host the public site is reachable at, used to build
 //!                         every absolute link the backend emits.
-//!                         Default: `https://covex.studio`
+//! Default: `https://covex.studio`
 //!
 //!   COVEX_CORS_ORIGINS    Comma-separated exact browser origins allowed to call this API
-//!                         cross-origin. NOT a wildcard list and NOT a suffix match: each
+//! cross-origin. NOT a wildcard list and NOT a suffix match: each
 //!                         entry is compared as a whole origin by tower-http.
-//!                         Default: the six origins in `DEFAULT_CORS_ORIGINS` below.
+//! Default: the six origins in `DEFAULT_CORS_ORIGINS` below.
 //!
 //! SECURITY NOTE ON THE CORS DEFAULT
 //! The read API is public, so CORS is not what keeps data private. What it buys is that a

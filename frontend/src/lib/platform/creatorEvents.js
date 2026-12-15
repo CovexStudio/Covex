@@ -1,4 +1,4 @@
-// creatorEvents.js (owner t227u to t231u). Events deployed from Studio join Explore's one events
+// creatorEvents.js. Events deployed from Studio join Explore's one events
 // list as ordinary rows: the same tier rules (the creator's paid window), the same TVL (locked KAS
 // in the event's coins) and the same newest first tie break as every other event. Nothing a
 // creator sends sets a position, a slot or a URL: the URL comes from the event id Covex assigns.
@@ -54,7 +54,7 @@ export function eventCardFacts(row) {
   return { status, action: String(p.record?.kind?.action || '').trim() || 'Open', to: eventPath(p.id) };
 }
 
-// Explore Open and Spent for Studio events (owner t270u, t271u, t272u, t273u).
+// Explore Open and Spent for Studio events.
 // Every event published through Studio is always on the list: in Open while any of its coins is
 // unspent, in Spent once every coin it ever had is spent. A stored hidden flag from an old unlist
 // is ignored. An event whose coins could not be read stays in Open, so nothing drops off the list.
@@ -74,7 +74,7 @@ export function eventIsSpent(instances) {
 }
 
 /**
- * Owner t277u: only events whose covenant still holds KAS are listed. True when the coins were read
+ * only events whose covenant still holds KAS are listed. True when the coins were read
  * and at least one of them is unspent. A failed read (null) keeps the event, so a live event is never
  * lost from the list because of a read error.
  */

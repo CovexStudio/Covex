@@ -1,4 +1,4 @@
-// Card image text check (owner t281u): text inside an uploaded SVG card image that the card crop cuts
+// Card image text check: text inside an uploaded SVG card image that the card crop cuts
 // off, that a wider phone font would push past the edge, or that textLength squeezes hard, is named in
 // plain English at the seven widths. Warning only, like the overlap check.
 import { readFileSync } from 'node:fs';

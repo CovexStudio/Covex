@@ -1,6 +1,6 @@
 // Publish gate: fail if any src file uses an identifier that is not defined or imported
 // (eslint no-undef). Added 2026-12-08 after release 163022Z shipped WalletContext using
-// COVENANT_WALLET_IDS, which was only re-exported (`export { X } from ...` makes no local
+// COVENANT_WALLET_IDS, which was only re-exported (`export { X } from...` makes no local
 // binding), so every page with a remembered wallet showed "Something went wrong".
 import { ESLint } from 'eslint';
 const eslint = new ESLint({

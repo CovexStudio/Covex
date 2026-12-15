@@ -11,19 +11,19 @@
 // /embed/ carve-out is `embed`, everything else is `site`.
 //
 // Modes:
-//   (none)            check: regenerate both configs in memory and compare with the files on
+// (none) check: regenerate both configs in memory and compare with the files on
 //                     disk. Exit 1 on any difference (the first one is printed), exit 2 when a
 //                     config is missing or holds no managed block at all (a check that found
 //                     nothing to grade must not pass).
 //   --write           rewrite the files in place.
-//   --probe URL       online: GET the URL and require the served managed headers to equal the
+// --probe URL online: GET the URL and require the served managed headers to equal the
 //                     expected set for that path's variant, name for name and byte for byte.
 //                     A header the variant omits must be absent. Exit 2 with no response or an
 //                     empty header set, exit 1 on any mismatch.
 //   --module FILE     read the header source from another file (the selftest feeds it a
 //                     mutated copy); --site FILE / --staging FILE do the same for the configs.
 //
-// Exit codes follow AGENTS.md rule 7: 0 pass, 1 red, 2 cannot verify.
+// Exit codes follow the check rule: 0 pass, 1 red, 2 cannot verify.
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';

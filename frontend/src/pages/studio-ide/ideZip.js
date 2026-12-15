@@ -1,4 +1,4 @@
-// ideZip.js (design stream). Writes a .zip of the project (stored, no compression) so a creator
+// ideZip.js (design stream). Writes a.zip of the project (stored, no compression) so a creator
 // can keep a copy or move it. Pure: returns bytes. Readers: every zip tool and Studio's own import.
 
 let TABLE = null;

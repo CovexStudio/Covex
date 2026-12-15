@@ -1,4 +1,4 @@
-// covexbot 2026-11-23 v4: Explore first glance, terms notice, Build refused line,
+// 2026-11-23 v4: Explore first glance, terms notice, Build refused line,
 // coin movers under designed pages, Studio Tools without the repeated block list.
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";

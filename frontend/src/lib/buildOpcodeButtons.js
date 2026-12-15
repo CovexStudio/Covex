@@ -8,7 +8,7 @@ import { BUILD_FUNCTIONS, BUILD_GROUPS } from './buildFunctions.js';
 import PALETTE from './buildPaletteOpcodes.json';
 import { SILVERC_REFUSED } from './silvercPolicy.js';
 
-// CS-17 (2026-12-07): the atlas, the rules and the palette are static, so every lookup here is
+// (2026-12-07): the atlas, the rules and the palette are static, so every lookup here is
 // indexed once. Before this, opcodeGroupId rebuilt the whole button list (rules x opcodes x a
 // linear atlas scan) for EVERY opcode of a compiled script, and Build calls it on every render.
 // A 7.6 KB script then held the page's main thread for tens of seconds after Compile, long

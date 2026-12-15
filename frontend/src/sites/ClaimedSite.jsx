@@ -1,4 +1,4 @@
-// ClaimedSite.jsx (grokbot3 CC-14, owner t99u, 2026-11-26). The site of a claimed covenant at
+// ClaimedSite.jsx (, 2026-11-26). The site of a claimed covenant at
 // /studio/s/:hash. Built from the covenant's own code: each entry is an action, each value in
 // the script is a readout, and the Details panel shows the proof. The claimer edits the page
 // with a signed message. Covex does not build or decide the covenant.

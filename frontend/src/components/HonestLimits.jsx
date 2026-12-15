@@ -10,13 +10,13 @@ import { AlertTriangle } from '../lib/routeIcons.js';
  * found that some covenant kinds never rendered those limits discoverably - this fixes that.
  *
  * The honesty rules (Covex constitution):
- *   - oracle-attested : an off-chain provider supplies the outcome; the label alone does
+ * - oracle-attested : an off-chain provider supplies the outcome; the label alone does
  *                       not prove the redeem script checks that input.
- *   - on-chain        : a structural P2SH check here; the full redeem-script-hashes-to-
+ * - on-chain : a structural P2SH check here; the full redeem-script-hashes-to-
  *                       commitment rule is enforced by any Kaspa node at spend.
- *   - hybrid          : the redeem script gates release on an externally supplied input,
+ * - hybrid : the redeem script gates release on an externally supplied input,
  *                       such as a committed secret reveal or configured attestor signature.
- *   - decorative      : not consensus-enforced at all; a metadata marker only.
+ * - decorative : not consensus-enforced at all; a metadata marker only.
  *
  * The reality is always read from the covenant record itself; there is no per-kind override.
  */

@@ -2,9 +2,9 @@
  * profileNames.js - the ONE reading of the two-kinds-of-name contract.
  *
  * GET /api/profile/{address}/names answers HTTP 200 with either a refusal:
- *   { ok: false, error: string }                       (no name keys at all)
+ * { ok: false, error: string } (no name keys at all)
  * or the full shape:
- *   { ok: true, address, self_chosen: {...}, attested: {...} }
+ * { ok: true, address, self_chosen: {...}, attested: {...} }
  *
  *   self_chosen  kind "self_chosen", name string|null, vouched_by "nobody",
  *                label "chosen by this address"
@@ -15,7 +15,7 @@
  * TWO KINDS OF NAME, AND WHY THIS FILE IS SEPARATE FROM THE COMPONENT THAT SHOWS THEM.
  *
  * A self-chosen name is a label a person typed about their own address. Nobody vouches for
- * it. An attested name is a .kas domain the resolver confirmed, moments ago, belongs to this
+ * it. An attested name is a.kas domain the resolver confirmed, moments ago, belongs to this
  * address. The whole value of the second kind is that somebody else vouches for it, so the
  * two may never be rendered with the same affordance: a reader who cannot tell them apart is
  * being told the platform checked something it did not.
@@ -32,7 +32,7 @@
  *    that nothing checked. Any body that is not the full shape grades UNAVAILABLE.
  *
  * 2. `unknown` is a CLIENT-SIDE state and is not one the backend can send. It means nothing
- *    has been asked yet: first paint, before the fetch resolves. Surfaces render nothing for
+ * has been asked yet: first paint, before the fetch resolves. Surfaces render nothing for
  *    it. It exists so "not asked" can never be quietly promoted into "asked, and the answer
  *    was that there is no name".
  *

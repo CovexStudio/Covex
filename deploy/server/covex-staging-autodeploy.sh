@@ -31,7 +31,7 @@
 #   3. The blast radius is staging. Every path written here is derived from
 #      COVEX_DEPLOY_TARGET=staging, and this script REFUSES to run with any other target - see
 #      the guard below, which is the first thing it does.
-#   4. This box power-cycles without warning: an automatic RAM rescale stops services, powers off,
+# 4. This box power-cycles without warning: an automatic RAM rescale stops services, powers off,
 #      resizes and reboots. A CI push-deploy aimed at a box that is off simply fails and the build
 #      is never installed. A timer on the box catches up on the next tick, and `Persistent=true`
 #      makes it catch up immediately after a reboot.

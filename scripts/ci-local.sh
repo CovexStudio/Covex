@@ -30,7 +30,7 @@ fail=0
 unverified=0
 # Record every step that actually runs, and GRADE its exit code honestly.
 #
-# Two jobs here. First the inventory: AGENTS.md rule 6 asks that "a step that silently stops
+# Two jobs here. First the inventory: the check rule asks that "a step that silently stops
 # running would be NOTICED", and nothing enforced that for this script.
 #
 # Second, rule 7. Every call site is written `run "..." cmd || fail=1`, which records a child that
@@ -181,17 +181,17 @@ if command -v cargo >/dev/null 2>&1; then
   # Postgres; the three modules named here are pure.
   #
   # THIS STEP HAD NEVER RUN A SINGLE TEST until 2026-08-10. Two faults, both worth keeping in
-  # view because they are the same shape as the ones rule 6 in AGENTS.md is written about:
+  # view because they are the same shape as the ones rule 6 in the contributor notes is written about:
   #
   #   1. The filters were POSITIONAL. `cargo test` accepts exactly ONE TESTNAME, so passing two
-  #      of them ("signer:: main::") failed argument parsing with
-  #      `error: unexpected argument 'main::' found`
+  # of them ("signer:: main::") failed argument parsing with
+  # `error: unexpected argument 'main::' found`
   #      before running anything at all, and the trailing `|| echo "(advisory...)"` swallowed the
   #      failure so CI-LOCAL still printed PASS. `git log -L` shows the line has carried multiple
   #      positional filters since the initial commit. Filters now go after `--`, where libtest
   #      receives them, and libtest does accept several.
-  #   2. `main::` matched no test whatsoever - there is no `main` test module - which is exactly
-  #      the trap the old note about `games::` described while the line itself was broken.
+  # 2. `main::` matched no test whatsoever - there is no `main` test module - which is exactly
+  # the trap the old note about `games::` described while the line itself was broken.
   #
   # It is a gate now rather than advisory: these tests need nothing but a compiler, so "they did
   # not run" is a real failure, not a local inconvenience.
@@ -231,7 +231,7 @@ fi
 
 # --- step inventory: did every step this script promises actually run? --------------------------
 # A run that grades 40 steps and a run that grades 60 both print PASS, and nothing distinguishes
-# them. AGENTS.md rule 6 asks that "a step that silently stops running would be NOTICED"; for
+# them. the check rule asks that "a step that silently stops running would be NOTICED"; for
 # hosted CI that job belonged to check-ci-gates-ran.sh, deleted 2026-09-06 with the last workflow
 # file, and nothing took it over here. scripts/ci-local.steps is the committed expectation.
 STEP_MANIFEST="scripts/ci-local.steps"

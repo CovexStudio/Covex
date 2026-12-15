@@ -14,7 +14,7 @@
 //!   - The network fee is BAKED into the redeem (outputs[0].amount == input - fee), so it
 //!     cannot adapt after deploy. BAKED_FEE_SOMPI is set far above the node's observed
 //!     policy; if it were ever insufficient, the bound branch would be unspendable...
-//!   - ...which is why the deploy uses the builder's CSV REFUND TAIL as the escape hatch:
+//! -...which is why the deploy uses the builder's CSV REFUND TAIL as the escape hatch:
 //!     after MIN_SEQ (~40s of UTXO age) the stake is reclaimable through proven standard
 //!     opcodes regardless of what the bound branches do. Nothing can strand.
 //!

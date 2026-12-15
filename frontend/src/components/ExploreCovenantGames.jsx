@@ -1,4 +1,4 @@
-// ExploreCovenantGames.jsx - the "Covenant games" section of Explore (grokbot3, owner t18u/t20u).
+// ExploreCovenantGames.jsx - the "Covenant games" section of Explore (/t20u).
 //
 // Four moving covers: higher or lower, nearest cent, chess, tic tac toe. Each card lists
 // the waiting and in play coins that GET /events/templates found on chain (unspent, with a
@@ -23,7 +23,7 @@ import { newCommitPair, saveCommitSecret } from '../lib/commitReveal.js';
 import { CreateSign, TicPlayPanel, EventDepositPanel, FeeVaultClaim } from './GamePlay.jsx';
 import CovexGamePlay, { CovexCoverArt } from './CovexGamePlay.jsx';
 // Chess create lives with the board page and loads on demand, so chess.js stays out of the eager Explore bundle.
-// v9 (owner pt126u): kinds whose house listing is an EventListing v9; Kaspa checks the creator fee at every start.
+// v9: kinds whose house listing is an EventListing v9; Kaspa checks the creator fee at every start.
 const FEE_ENFORCED = new Set(['tic_match', 'connect4', 'checkers', 'dead_switch']);
 const ChessOpenPanel = lazy(() => import('./ChessGamePage.jsx').then((m) => ({ default: m.ChessOpenPanel })));
 
@@ -51,7 +51,7 @@ export function listedGames(body) {
   return groupTemplates({ ...body, templates }).filter((g) => g.installed);
 }
 
-/** Owner t36u: Explore shows only events that are on now. A built in kind with no waiting or
+/* * Explore shows only events that are on now. A built in kind with no waiting or
  *  active coin has nothing to join, so its card stays off (its page and any finished coin's
  *  payout stay reachable at the kind's own address). */
 export const hasLiveCoin = (g) => (g?.waiting?.length || 0) + (g?.active?.length || 0) > 0;
@@ -202,7 +202,7 @@ function Field({ id, label, hint, children }) {
 // (close, propose, finalize); deposits then add to it. The script allows the coin above the totals.
 export const EVENT_SEED_SOMPI = 20000000;
 
-/** CC-54 (owner t253u): built-in kinds open nothing new. Their pages stay for coins opened
+/* *: built-in kinds open nothing new. Their pages stay for coins opened
  *  before (play, finish, refund, claim); every new event is creator code made in Studio. */
 export const BUILTIN_CREATE_RETIRED = true;
 
@@ -478,12 +478,12 @@ export function GameTemplateCard({ game }) {
   );
 }
 
-/** Kinds with a full site at /c/:kind (grokbot3 CC-SITES); chess keeps its own pages. */
+/* * Kinds with a full site at /c/:kind ; chess keeps its own pages. */
 export const COVENANT_SITE_KINDS = new Set(['price_event', 'pool_event', 'guess_cent', 'tic_match', 'connect4', 'checkers', 'dead_switch']);
 
 /** One live covenant game coin as an Explore card, same grid as every other event. */
 export function GameInstanceCard({ game, row, onOpen }) {
-  if (COVENANT_SITE_KINDS.has(game.key)) return null; // owner t62u: one card per covenant type
+  if (COVENANT_SITE_KINDS.has(game.key)) return null; // one card per covenant type
   const fee = feePercent(row.fee_bps ?? game.fee?.default_bps);
   const live = row.placement === 'active';
   const done = row.placement === 'finished';
@@ -530,7 +530,7 @@ export function gameInstanceItems(games) {
 }
 
 /**
- * Owner t37u: covenant games are ordinary Explore events. This renders their cards as
+ * covenant games are ordinary Explore events. This renders their cards as
  * children of the existing Explore grid (no section of its own) plus the detail sheet.
  * With no live coin it renders nothing.
  */

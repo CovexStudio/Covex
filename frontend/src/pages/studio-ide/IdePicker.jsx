@@ -1,5 +1,5 @@
 import { plainName } from './ideLang.js';
-// IdePicker.jsx (design stream, owner t313u t314u). /studio with no covenant chosen: a compact
+// IdePicker.jsx (design stream, t314u). /studio with no covenant chosen: a compact
 // picker inside the workspace shell. The creator's covenants, drafts and workspaces saved on Covex,
 // open by id, claim one made elsewhere, or go to Build. Picking one opens the full workspace.
 import { useMemo, useState } from 'react';

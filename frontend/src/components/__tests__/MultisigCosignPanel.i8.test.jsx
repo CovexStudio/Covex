@@ -5,11 +5,11 @@
 // transport WITHOUT breaking it (MultisigCosignPanel.test.jsx still pins the I2
 // contract untouched):
 //   - when the parent supplies signingRequestJson, the panel renders a portable
-//     signing-request section with instructions: send it to each co-signer, they
+// signing-request section with instructions: send it to each co-signer, they
 //     verify it in their own browser (no blind signing) and send back a signed
 //     response;
 //   - the paste area accepts BOTH signed-response JSON lines and plain
-//     <xonly>:<sig> lines, and says so;
+// <xonly>:<sig> lines, and says so;
 //   - without the prop, nothing new renders (the I2 surface is unchanged).
 
 import { describe, it, expect } from 'vitest';

@@ -86,7 +86,7 @@ describe('bringing in a covenant made elsewhere', () => {
     expect(importRoot(facts, 'Box', { tx_id: 'ab'.repeat(32), index: 1, redeem_hex: '51aaaa75' }, 'cd'.repeat(32))).toEqual({ contract: 'Box', txid: 'ab'.repeat(32), index: 1, covenant_id: 'cd'.repeat(32) });
     expect(importRoot(facts, 'Box', { tx_id: 'ab'.repeat(32), index: 0, redeem_hex: '51bbbb75' }, 'cd'.repeat(32)).state_hex).toBe('bbbb');
     expect(() => importRoot(facts, 'Box', { tx_id: 'ab'.repeat(32), redeem_hex: '52bbbb75' }, 'cd'.repeat(32))).toThrow(/not a coin of this contract/);
-    // Plain script coins (no covenant id) can be roots now, through the Claim step (owner t233).
+    // Plain script coins (no covenant id) can be roots now, through the Claim step.
     expect(importRoot(facts, 'Box', { tx_id: 'ab'.repeat(32), index: 2 }, '')).toEqual({ contract: 'Box', txid: 'ab'.repeat(32), index: 2, covenant_id: '' });
     expect(() => importRoot(facts, 'Box', { tx_id: 'ab'.repeat(32) }, 'zz')).toThrow(/covenant id/);
     expect(() => importRoot(facts, 'Box', { tx_id: 'ab'.repeat(32), unspent: false }, 'cd'.repeat(32))).toThrow(/no open coin/);

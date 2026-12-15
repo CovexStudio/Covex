@@ -1,4 +1,4 @@
-// ClaimCallPanel.jsx (grokbot3 CC-14, owner 2026-11-26). Send one call of a claimed covenant:
+// ClaimCallPanel.jsx (owner 2026-11-26). Send one call of a claimed covenant:
 // build the exact version 1 transaction here, sign it in the connected wallet, ask the
 // server engine with check_only, and send only after the engine accepts and the visitor taps
 // Send. The covenant's own script checks every rule; this page never holds a key.

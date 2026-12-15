@@ -3,7 +3,7 @@
 //
 // SILVERC_PATH must be the v1.0.0 compiler (sha256 prefix 1548bbdd), the one
 // that accepts `entry`. The older local binary rejects `entry` and is not a
-// pass. Refused probes (++ , checkDataSig, lockingBytecode, zkVerify) must fail.
+// pass. Refused probes (++, checkDataSig, lockingBytecode, zkVerify) must fail.
 
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

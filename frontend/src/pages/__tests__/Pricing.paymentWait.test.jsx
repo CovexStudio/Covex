@@ -134,7 +134,7 @@ describe('the pay-click window gate, executed rather than grepped', () => {
   });
 
   it('points a blocked payer at the QR, which still credits the address they typed', () => {
-    // gb3tierpay (owner t176u): the placement follows the payment intent, not the sender, so
+    // the placement follows the payment intent, not the sender, so
     // scanning with any wallet is now the safe fallback rather than a trap.
     const { error } = paymentWindowGate(() => false);
     expect(error).toMatch(/scan the QR with any Kaspa wallet/);

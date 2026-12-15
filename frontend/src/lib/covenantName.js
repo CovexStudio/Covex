@@ -16,15 +16,15 @@
 //   2. Otherwise a genuine `name` on the record wins, but ONLY when it is a human
 //      name. The list serializer sets "name" to the covenant_type verbatim, so on the
 //      dominant imported row `name` is literally the word `unknown`, and on a deploy
-//      record it is a stem:parameter id like `timelock:112640000`. Neither is a name.
+// record it is a stem:parameter id like `timelock:112640000`. Neither is a name.
 //   3. Otherwise the covenant gets a TYPED READABLE IDENTITY derived from what is
-//      known: humanizeCovenantType(covenant_type). An undisclosed hashed script is a
+// known: humanizeCovenantType(covenant_type). An undisclosed hashed script is a
 //      `Script Commitment`, a 3-key multisig is a `3-Key Multisig`.
 //
 // THREE THINGS THIS FUNCTION MAY NEVER RETURN, and lib/__tests__/covenantName.test.js
 // fails if any of them comes back:
 //   - the word `unknown` (in any casing)
-//   - a raw stem:parameter machine id
+// - a raw stem:parameter machine id
 //   - an empty string
 //
 // A covenant with no name is a FACT, and the honest answer to it is a true type
@@ -158,7 +158,7 @@ export const hasHumanName = (cov) => humanCovenantName(cov) !== '';
  *
  * @param {object} cov covenant record from the API
  * @returns {string} a human name, or a typed readable identity. Never `unknown`,
- *                   never a raw stem:parameter id, never empty.
+ * never a raw stem:parameter id, never empty.
  */
 export function covenantDisplayName(cov) {
   const human = humanCovenantName(cov);

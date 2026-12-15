@@ -25,8 +25,8 @@
 # The 60 connections are to a throwaway listener this script starts and stops; nothing touches
 # covex-backend, covex-kaspad, postgresql, nginx or ufw.
 #
-# Usage:  sudo ./test-egress-guard.sh            # against the installed selfcheck
-#         sudo SC=/path/to/covex-selfcheck.sh ./test-egress-guard.sh
+# Usage: sudo./test-egress-guard.sh # against the installed selfcheck
+# sudo SC=/path/to/covex-selfcheck.sh./test-egress-guard.sh
 set -uo pipefail
 
 SC=${SC:-/usr/local/sbin/covex-selfcheck.sh}

@@ -46,7 +46,7 @@
 /* Touch: the copy control is at least 40px wide and tall (it was 36 wide). */
 .cvx-id-copy { min-width: max(40px, calc(40px / var(--cx-ui-scale, 1))); min-height: max(40px, calc(40px / var(--cx-ui-scale, 1))); margin-block: -12px; padding: 0 8px; align-self: center; }
 
-/* gb3fix (owner t167u): CSS middle shortening. The head ellipsizes, the tail always shows, and
+/* CSS middle shortening. The head ellipsizes, the tail always shows, and
    the chip never grows wider than its parent, so no address can leave its card. */
 .cvx-id { max-width: 100%; overflow: hidden; align-items: center; box-sizing: border-box; }
 .cvx-id-text { display: inline-flex; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; }
@@ -56,7 +56,7 @@
 .cx-treasury .cx-addr-well { grid-template-columns: minmax(0, 1fr); }
 .cx-treasury .cx-addr-well > p, .cx-treasury section > p { min-width: 0; max-width: 100%; overflow: hidden; }
 
-/* grokbot3 2026-12-08: the site wide 44 px rule for Copy buttons (styles/buttonSystem.css) gives
+/* 2026-12-08: the site wide 44 px rule for Copy buttons (styles/buttonSystem.css) gives
    every Copy button margin -12px on all sides. On a hash that pulls the Copy control 12 px over the
    end of the hash and 12 px past its row, where the row clips it. Keep only its block margin. */
 html body button.cvx-id-copy { margin-inline: 0 !important; }

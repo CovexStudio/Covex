@@ -5,12 +5,12 @@
 // I2 requirements it must pin:
 //   - surface the EXACT signing parameters (sighash, lockTime, sequence, destination,
 //     fee) so every co-signer signs identical parameters;
-//   - honest m-of-n status: how many valid signatures exist, which members are missing;
-//   - honest capability copy: no browser wallet extension can sign a covenant spend
+// - honest m-of-n status: how many valid signatures exist, which members are missing;
+// - honest capability copy: no browser wallet extension can sign a covenant spend
 //     today (raw-key / offline-tool flows only), the in-browser raw key is stored
 //     unencrypted (weaker custody than an extension), and signatures - never private
 //     keys - are what members hand over;
-//   - session honesty (server-session context only): the prepare-spend session is
+// - session honesty (server-session context only): the prepare-spend session is
 //     short-lived server memory, so signatures must be collected promptly.
 //
 // No jsdom/@testing-library in this repo: rendered with react-dom/server (same

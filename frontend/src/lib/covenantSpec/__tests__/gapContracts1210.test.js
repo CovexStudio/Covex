@@ -1,4 +1,4 @@
-// Details explainer regression (details stream, owner t298u t300u, 2026-12-10). The 16 ideas from
+// Details explainer regression (details stream, t300u, 2026-12-10). The 16 ideas from
 // the Studio gap audit (gap-audit-1210/contracts), each compiled on the pinned silverc. For every
 // one the Details words must state the key facts the code really enforces, read from the parsed
 // source and checked against the compiled script, and never claim "anyone" where a signature,

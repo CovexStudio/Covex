@@ -117,7 +117,7 @@ describe('PaymentConfirmationView: the sheet states the KAS figure with the euro
       })
     );
     expect(html).toContain('702.99 KAS (EUR 20 at 0.02845 EUR/KAS, quote valid until 23:13 UTC)');
-    // gb3tierpay: the summary carries the KAS price; the exact amount comes from the intent.
+    // the summary carries the KAS price; the exact amount comes from the intent.
     expect(html).toContain('702.99 KAS');
   });
 

@@ -1,4 +1,4 @@
-// grokbot3 CC-13: one coin funding with a wallet split over many coins.
+// one coin funding with a wallet split over many coins.
 import { describe, it, expect, vi } from 'vitest';
 import { mergePlan, mergeCoinsOrThrow, sompiText, sumSompi } from '../coinMerge.js';
 

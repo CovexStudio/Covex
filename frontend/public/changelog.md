@@ -18,12 +18,12 @@ A later frontend install on the same day serves homepage `/assets/index-BrHZah31
 | Fuzz | `scripts/ci-local.sh` includes `phase54_`. Recorded result: 6 passed, 0 failed, 817 filtered. The sixth test is `phase54_unsigned_prepare_oracle_is_not_a_spend`. Cargo was not re-run for this alignment. ZK fuzz stays HUMAN-GATED. | The backend binary on the box was not replaced for that record. |
 | UI | Packs A-H are closed in this worktree. The header here is `nav.site-header` at 76px with `data-pause-mark="even"`. | Homepage chunk contains `Too fast? Pause it.` once and `Resume the DAG.` once. `Protect funds`, `Stay in control`, `See how it works`, `Live DAG`, and `Still DAG` occur zero times. `data-pause-mark` occurs zero times. |
 
-The same table is in `SHIP.md` and `frontend/public/GAP.md`.
+That table is the record of what this tree claimed at the time.
 
 ## Unreleased
 
 - Production kaspad on 167.233.196.66 is v2.1.0 (`01b532e`) as of 2026-09-30. After the swap the node spoke to protocol 11 peers and protocol 10 peers, and `/status` returned `behind_daa` 0 on API commit `4f2ead8f888840d1cfa2b979dd1feadc13f3d905`. The execution oracle crate stays rusty-kaspa v2.0.1. The six disabled opcodes are unchanged. SilverScript v1.0.0 is still the current compiler tag. The `/kaspa` page in this worktree names v2.1.0. That page was not installed.
-- Public gap is this tree's `/GAP.md`. This file is `/changelog.md`. `SHIP.md` at the repo root is the handoff. Phase 5.3 stays human-gated. No circuit was built.
+- This file is `/changelog.md`. It records what shipped. It is not a second copy of the code. No circuit was built.
 - `COVEX_TOCCATA_PREFLIGHT` exists and defaults off. Spend handlers that use it do not broadcast while it is off.
 - Indexer detail adds lineage, payload, and zk tags at read time. No new SQL column. Opaque scripts do not get an invented kind.
 - Public metrics use one predicate per name. See `docs/METRICS.md`. Live counters are not expected constants.

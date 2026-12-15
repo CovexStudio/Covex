@@ -29,7 +29,7 @@ import { KASPIRE_WC_REMAINING } from './walletAdapters.js';
 /**
  * The project id this build was compiled with, or '' when it was not given one.
  *
- * Trimmed, because a variable set to whitespace in a .env file is the same thing
+ * Trimmed, because a variable set to whitespace in a.env file is the same thing
  * as an unset one and must not read as configured.
  */
 export const WALLETCONNECT_PROJECT_ID = String(

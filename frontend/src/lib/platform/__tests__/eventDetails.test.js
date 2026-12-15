@@ -1,4 +1,4 @@
-// CC-63 (owner t242u): the Details model every creator event page shows.
+// the Details model every creator event page shows.
 import { describe, it, expect } from 'vitest';
 import { detailsFixture as project, OWNER, SCRIPT, STATE, SRC, hashOf } from './eventDetailsFixture.js';
 import { buildEventDetails, scriptChecks, expectedLock, conditionText, payeeText, ctorText, exprText, tokenizeLine, utcText } from '../eventDetails.js';

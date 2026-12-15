@@ -85,7 +85,7 @@ for (const f of files) {
 function firstNewOf(src) { return (src.match(LITERAL) || [])[0]; }
 
 // A baseline entry for a file that no longer exists is a line nobody is holding. Report it:
-// silently carrying it forward is how a baseline drifts into fiction (AGENTS.md rule 6b).
+// silently carrying it forward is how a baseline drifts into fiction (the check rule).
 const orphans = Object.keys(baseline).filter((f) => !counts.has(f));
 
 if (cannot.length) {

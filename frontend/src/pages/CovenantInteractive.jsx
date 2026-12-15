@@ -1,6 +1,6 @@
-import CoinNote from '../components/CoinNote.jsx'; // owner t273u
+import CoinNote from '../components/CoinNote.jsx';
 /* eslint-disable react-refresh/only-export-components -- this module co-exports its page component with the related redeem-routing constants/helpers (NONCUSTODIAL_REDEEM_KINDS / isLocallySignableRedeem) that tests pin. That only affects dev Fast Refresh granularity, never the production build or tests; the helpers are tiny and live next to the routing they drive. */
-import { readFrameCall, readFrameCoin, runFrameCall } from '../lib/claim/frameCall.js'; // covexstudio CC-47
+import { readFrameCall, readFrameCoin, runFrameCall } from '../lib/claim/frameCall.js'; // covexstudio
 import { compileSource as compileFrameSource } from '../lib/claim/claimApi.js';
 import { xonlyOfAddress as frameXonlyOf } from '../lib/claim/claimModel.js';
 import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from 'react';
@@ -1819,7 +1819,7 @@ export default function CovenantInteractive() {
     }
   }, [address, canSignCovenant, covenant, covenantSignReason, hostedWalletNeedsClick, prepareWalletWindow, signCovenantDeploy, replyToFrame]);
 
-  // CC-47 (owner t31u): a generic covenant call from the creator's own UI. The frame names the
+  // a generic covenant call from the creator's own UI. The frame names the
   // covenant, entry, values and outputs (pay, keep with new state, or spawn a new covenant); the
   // host builds it from the compiled code and the live coin, the wallet always pays the fee and
   // shows every output before it signs, the engine replays it, and only then is it sent.
@@ -2856,7 +2856,7 @@ export default function CovenantInteractive() {
         </p>
       ) : null}
 
-      {/* covexbot 2026-11-23 v4: a designed page leads with its own design, so on
+      {/* 2026-11-23 v4: a designed page leads with its own design, so on
           those pages this line sits right under the site instead of above it. It
           stays visible there, never inside a fold. */}
       {covenant && !hasCustomSurface ? (

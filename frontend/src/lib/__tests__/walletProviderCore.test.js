@@ -3,18 +3,18 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 // W1 wallet-reliability batch: pure provider-connect helpers extracted from
 // WalletContext.jsx so the connect contract is unit-testable with mocked
 // providers (no extension, no DOM, no React). Covers:
-//   - fix 1: attemptProviderConnect resolves ONE result contract and NEVER
+// - fix 1: attemptProviderConnect resolves ONE result contract and NEVER
 //     rejects (a user decline previously re-threw out of connectWallet and
 //     could crash an unguarded caller, e.g. SeatButton's bare connect?.()).
-//   - fix 2: subscribeAccountsChanged defensive account-event subscription
+// - fix 2: subscribeAccountsChanged defensive account-event subscription
 //     (KasWare documents 'accountsChanged'; other wallets are unverified, so
 //     we also bind the common 'accountChanged' spelling).
-//   - fix 3: classifyNetworkMismatch / networkMismatchMessage honest
+// - fix 3: classifyNetworkMismatch / networkMismatchMessage honest
 //     wallet-vs-app network surfacing.
-//   - fix 4: withTimeout hard cap so a hung extension popup cannot leave the
+// - fix 4: withTimeout hard cap so a hung extension popup cannot leave the
 //     UI spinning forever.
-//   - fix 6: wasmLoadOutcome honest kaspa-wasm load-failure surfacing.
-//   - fix 8: describeDevModeCleared network-switch disconnect explanation.
+// - fix 6: wasmLoadOutcome honest kaspa-wasm load-failure surfacing.
+// - fix 8: describeDevModeCleared network-switch disconnect explanation.
 import {
   EXTENSION_CONNECT_TIMEOUT_MS,
   COVEX_EXTENSION_CONNECT_TIMEOUT_MS,
@@ -309,7 +309,7 @@ describe('attemptProviderConnect (fix 1: one result contract, never rejects)', (
 });
 
 // A minimal EventEmitter-shaped mock provider (the shape KasWare exposes and
-// the kasflow adapter itself subscribes with: .on / .removeListener).
+// the kasflow adapter itself subscribes with:.on /.removeListener).
 function makeEmitterProvider() {
   const listeners = {};
   return {

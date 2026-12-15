@@ -4,7 +4,7 @@
 //
 // THE DIRECTIVE GRAMMAR IS THE BACKEND'S, BYTE FOR BYTE. backend/src/compiler.rs
 // parse_dsl reads the resolution mode from a comment matching
-//     ;; ── Resolution: <Word>
+// ;; ── Resolution: <Word>
 // (the "── " box-drawing prefix is LITERAL and required; only the first word is
 // inspected: contains "custom" -> custom, anything else -> oracle, absent ->
 // oracle). The resolver key comes from ";; Key: <hex>". Do not "clean up" these
@@ -17,7 +17,7 @@
 //
 // HOW MANY OF EACH A COVENANT CAN CARRY (verified against this platform, not
 // assumed):
-//   RESOLVERS: MANY. shared/covenant-config models resolution.oracle with a
+// RESOLVERS: MANY. shared/covenant-config models resolution.oracle with a
 //   'multi' provider, a providers[] list and an integer threshold, and the
 //   deploy path takes pubkeys_hex[] plus `required`, which is a real k-of-n
 //   quorum the script engine enforces. A covenant may therefore name several
@@ -139,9 +139,9 @@ export function stripResolution(source) {
 
 /**
  * Set the declared resolution of the source and return the rewritten text.
- *   mode 'oracle': inserts the resolver directive (+ ";; Key: <key>" when a key
+ * mode 'oracle': inserts the resolver directive (+ ";; Key: <key>" when a key
  *                  is given).
- *   mode null:     removes the directives entirely.
+ * mode null: removes the directives entirely.
  * The directive lines are inserted directly under the covenant's opening brace.
  * An EMPTY editor gains MINIMAL_COVENANT first, so the result always compiles.
  *

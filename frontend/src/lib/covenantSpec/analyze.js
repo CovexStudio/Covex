@@ -1,4 +1,4 @@
-// covenantSpec/analyze.js (Covenant Creator, details stream, owner t298u t300u, 2026-12-10).
+// covenantSpec/analyze.js (Covenant Creator, details stream, t300u, 2026-12-10).
 // Reads who may spend each entry of a covenant, and on what proof, from the parsed SilverScript
 // (silverParse.js) and checks it against the compiled script (scriptOps.js). It never guesses:
 // anything it cannot follow becomes an "unknown" fact, and the Details panel then says plainly
@@ -12,7 +12,7 @@
 //   proofs    zero knowledge proof checks [{ verifier, inputs }]
 //   secrets   hash preimage checks [{ hash, target }]
 //   merkle    Merkle path checks [{ root, depth }]
-//   locks     [{ kind: 'daa' | 'time' | 'age', op, value, conditional }]
+// locks [{ kind: 'daa' | 'time' | 'age', op, value, conditional }]
 //   outputs   [{ index, text }] output constraints read from the code
 //   unknown   [code] rules that touch keys or proofs in a way this reader does not follow
 //   branches  text of the condition when the needed signature depends on a branch
@@ -474,7 +474,7 @@ function collect(t, facts, cond) {
 }
 
 function classify(tree, facts) {
-  // Counted signatures recorded at walk time (if (checkSig) ...) are kept; collect the rest.
+  // Counted signatures recorded at walk time (if (checkSig)...) are kept; collect the rest.
   const early = facts.sigs.splice(0);
   collect(tree, facts, false);
   facts.sigs.push(...early.filter((s) => !facts.sigs.some((x) => x.key === s.key && x.counted)));

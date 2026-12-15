@@ -1,4 +1,4 @@
-// liveRedeem.js (grokbot3 CC-29). A stateful covenant moves to a new script on every call, but a
+// liveRedeem.js. A stateful covenant moves to a new script on every call, but a
 // claim record keeps the redeem script it was claimed with. The script of the newest coin is
 // needed to build the next call, so it is looked up from what this browser saw when it sent the
 // last call, or from the event record Covex holds, and only used when its hash is the live hash.

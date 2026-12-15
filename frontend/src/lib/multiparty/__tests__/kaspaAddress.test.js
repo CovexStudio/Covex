@@ -6,7 +6,7 @@
 // GROUND TRUTH: every positive vector below was generated from the canonical
 // @onekeyfe/kaspa-wasm 1.0.2 library (the exact codec the app's wallet + redeemer
 // use) by loading the wasm in node and calling
-// PrivateKey(k).toPublicKey().toXOnlyPublicKey() / .toAddress(net) / .toAddressECDSA(net)
+// PrivateKey(k).toPublicKey().toXOnlyPublicKey() /.toAddress(net) /.toAddressECDSA(net)
 // and payToScriptHashScript + addressFromScriptPublicKey for the P2SH vectors.
 // kaspa-wasm itself cannot load under vitest (wasm-bindgen web build), which is the
 // whole reason the pure decoder exists; these captured vectors pin it to the wasm

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Selftest for check-csp-origins.mjs. AGENTS.md rule 6: a gate is not trusted until it has been
+# Selftest for check-csp-origins.mjs. the check rule: a gate is not trusted until it has been
 # watched failing.
 #
 # The gate exists because a policy was about to be promoted from Report-Only to enforcing on the
@@ -7,19 +7,19 @@
 # it has to catch is an origin the bundle reaches and the policy does not permit. The two cases
 # that matter most are the last two, and they are the ones that were actually got wrong:
 #
-#   red 1 (exit 1): an origin appears that is in neither the policy nor the ledger
-#   red 2 (exit 1): a third-party CSS @import survives the build
-#   red 3 (exit 2): no dist to grade                    -> CANNOT VERIFY, never a pass
-#   red 4 (exit 2): a dist holding no html/js/css       -> it graded nothing
-#   red 5 (exit 2): the nginx config is missing
-#   red 6 (exit 1): connect-src loses wss://kas.fyi     -> the recovery path's fallback node
-#   red 7 (exit 1): connect-src loses wss://api.kaspa.org while https://api.kaspa.org REMAINS.
+# red 1 (exit 1): an origin appears that is in neither the policy nor the ledger
+# red 2 (exit 1): a third-party CSS @import survives the build
+# red 3 (exit 2): no dist to grade -> CANNOT VERIFY, never a pass
+# red 4 (exit 2): a dist holding no html/js/css -> it graded nothing
+# red 5 (exit 2): the nginx config is missing
+# red 6 (exit 1): connect-src loses wss://kas.fyi -> the recovery path's fallback node
+# red 7 (exit 1): connect-src loses wss://api.kaspa.org while https://api.kaspa.org REMAINS.
 #                   This is the sharp one. The natural reading of the spec is that an https
 #                   source also covers wss on the same host, so a policy carrying only the https
 #                   origin looks complete. The browser reports both websocket URLs anyway,
 #                   confirmed live. If this arm does not go red the gate has quietly adopted the
 #                   same wrong assumption and would wave the outage straight through.
-#   green:          the real tree
+# green: the real tree
 #
 # Exit 0 all cases behaved, 1 any case did not, 2 could not observe.
 set -uo pipefail

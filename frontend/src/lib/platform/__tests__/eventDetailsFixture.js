@@ -1,4 +1,4 @@
-// CC-63: a small creator event used by the Details tests. Not a real event.
+// a small creator event used by the Details tests. Not a real event.
 import { blake2b } from '@noble/hashes/blake2b';
 import { p2shAddressOf } from '../../claim/claimModel.js';
 import { bytesToHex, hexToBytes, encodeState } from '../codec.js';

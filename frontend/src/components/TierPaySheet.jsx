@@ -1,12 +1,12 @@
-// The tier pay sheet (owner t176u, t182u, t184u, t192u, t56u). One opaque card:
-//   First screen: a simple "<Tier> placement" title, one compact summary line (tier, price,
+// The tier pay sheet. One opaque card:
+// First screen: a simple "<Tier> placement" title, one compact summary line (tier, price,
 //   duration), Placement for (prefilled with the connected wallet, editable, because anyone can
 //   pay for any address) and ONE main button. With Covex Wallet connected it reads "Pay <price>
 //   KAS" and opens the wallet approval at once, with the note naming the address and the plain
 //   price. Without it, "Connect Covex Wallet to pay" connects and goes straight on to the same
 //   approval. A quiet "Pay from another wallet" link below reveals the permanent exact amount,
 //   the treasury on one line, a QR and Open in wallet.
-//   After approval: a live progress block (sent, N of 6 confirmations, placement active for the
+// After approval: a live progress block (sent, N of 6 confirmations, placement active for the
 //   address). The ordering of the wallet steps lives in lib/tierPayFlow.js.
 // Everything the backend says comes through lib/tierIntent.js.
 import { useCallback, useEffect, useRef, useState } from 'react';

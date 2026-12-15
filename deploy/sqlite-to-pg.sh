@@ -4,16 +4,16 @@
 # Copies every SURVIVING table from the production covex.db into schema `app` of
 # the target Postgres database, via `sqlite3` CSV export + `psql \copy` import.
 #
-#   usage: deploy/sqlite-to-pg.sh /path/to/covex.db [<psql-dsn>]
+# usage: deploy/sqlite-to-pg.sh /path/to/covex.db [<psql-dsn>]
 #
-#   <psql-dsn> defaults to "postgresql:///covex_app" (local socket, current user).
+# <psql-dsn> defaults to "postgresql:///covex_app" (local socket, current user).
 #   Run as a role with INSERT+DELETE on schema app (covex_priv, or postgres).
 #
 # Safety contract:
 #   * EMPTY-TARGET ONLY. The import refuses (exit non-zero, nothing written) if
 #     any target table already has rows - there is NO silent merge. The one
 #     exception is crawler_state, which 0001_schema.sql seeds with three pristine
-#     zero-watermark rows: those seeds (and ONLY untouched seeds) are deleted and
+# zero-watermark rows: those seeds (and ONLY untouched seeds) are deleted and
 #     replaced by the real rows, inside the same transaction as the import.
 #   * ONE TRANSACTION. All checks, imports and identity realignments run in a
 #     single BEGIN/COMMIT with ON_ERROR_STOP, so a failure at any point leaves
@@ -21,7 +21,7 @@
 #   * ROW-COUNT PARITY. After commit, every table's Postgres count must equal its
 #     SQLite count or the script exits non-zero (the cutover gate).
 #   * NULL fidelity. sqlite3's CSV mode writes NULL and '' identically, which
-#     would corrupt nullable columns. We set .nullvalue to a sentinel no real
+# would corrupt nullable columns. We set.nullvalue to a sentinel no real
 #     value can plausibly equal and import with NULL '<sentinel>' so NULL and
 #     empty string round-trip exactly. (A real field equal to the sentinel would
 #     be misread; the sentinel is chosen to make that impossible in practice.)

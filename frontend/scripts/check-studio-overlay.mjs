@@ -214,7 +214,7 @@ function buildReferences(code) {
       }
     }
     // Vite 8's __vite__mapDeps declaration stores preload dependencies in m.f.
-    // Restrict this to the helper declaration, not every quoted .js filename.
+    // Restrict this to the helper declaration, not every quoted.js filename.
     if (token.value === '__vite__mapDeps' && tokens[i + 1]?.value === '=') {
       for (let j = i + 2; j < Math.min(tokens.length, i + 70) && tokens[j].value !== ';'; j++) {
         if (tokens[j].value === '.' && tokens[j + 1]?.value === 'f'

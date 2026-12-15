@@ -3,7 +3,7 @@
 // An API-compatible superset of the legacy ui/Button.tsx: every existing variant
 // and size still resolves identically, so current call sites keep working. It adds
 // premium variants (kaspa, gold, glass, danger) and a `shimmer` convenience prop
-// that layers the .btn-shimmer sweep. Brand: Kaspa teal #49EACB + gold #E8AF34.
+// that layers the.btn-shimmer sweep. Brand: Kaspa teal #49EACB + gold #E8AF34.
 // Future cycles can adopt this without touching today's screens.
 
 import * as React from 'react';

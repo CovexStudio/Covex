@@ -1,4 +1,4 @@
-// eventTheme.js (grokbot3 CS-30 R3, CC-51 shell spec). A creator site can ask for the integrated
+// eventTheme.js (shell spec). A creator site can ask for the integrated
 // layout and give its own colours and type. Covex checks every value, and a theme whose text is
 // hard to read on its background (under 4.5:1) falls back to the Covex dark theme.
 export const THEME_KEYS = Object.freeze(['bg', 'surface', 'text', 'muted', 'accent', 'line', 'font', 'radius']);

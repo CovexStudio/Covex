@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # covex-reclassify.selftest.sh - proves the timer entry point's two promises before a
 # timer is ever allowed to trust it (rule 6):
-#   1. NO CHECKOUT IS A LOUD REFUSAL: with no autodeploy build tree it exits 2 and says
+# 1. NO CHECKOUT IS A LOUD REFUSAL: with no autodeploy build tree it exits 2 and says
 #      so, never a silent zero (a timer firing into a void must alert, not tick green).
-#   2. THE INNER VERDICT SURVIVES: the wrapper execs the repo script, so the repo
+# 2. THE INNER VERDICT SURVIVES: the wrapper execs the repo script, so the repo
 #      script's exit code (0 done, 6 retraction cap, 7 lock held) IS the unit's exit
 #      code. A wrapper that swallowed exit 6 would mute the one alarm that asks a
 #      human to look before trusting the labels again.

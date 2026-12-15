@@ -1,7 +1,7 @@
 //! resolve.rs - one smart-resolve endpoint that powers BOTH the explorer search bar
-//! and AI/API callers. It classifies a free-form query (a KNS .kas domain, a dotk .k
+//! and AI/API callers. It classifies a free-form query (a KNS.kas domain, a dotk.k
 //! name or subname, a Kaspa address, a covenant id / txid, or a plain keyword).
-//! .kas ownership comes from the KNS public API. .k ownership comes from the dotk
+//!.kas ownership comes from the KNS public API..k ownership comes from the dotk
 //! mainnet directory. A subname payee is the parent owner's card entry, and the note
 //! says so: the chain does not prove that entry.
 //!
@@ -12,8 +12,8 @@
 //! and never a fabricated address. A failed lookup never substitutes a similar name.
 //!
 //! KNS API (verified live):
-//!   GET https://api.knsdomains.org/{net}/api/v1/{urlencoded-domain}/owner
-//!   -> {"success":true,"data":{"owner":"kaspa:qpz2...","asset":"name.kas",...}}
+//! GET https://api.knsdomains.org/{net}/api/v1/{urlencoded-domain}/owner
+//! -> {"success":true,"data":{"owner":"kaspa:qpz2...","asset":"name.kas",...}}
 //!   net = "mainnet" for mainnet, "tn10" for testnet-10. testnet-12 has NO KNS index.
 
 use axum::{
@@ -83,9 +83,9 @@ fn looks_like_txid(lc: &str) -> bool {
 }
 
 /// Pure classifier: given a raw query, return its kind. No network, no DB, no panics.
-/// The ordering matters: .kas wins first (so `alice.kas` is never a .k name), then a
-/// .k name or subname, then address prefixes, then txid/covenant shapes, else keyword.
-/// An invalid .k spelling is still Dotk, so the handler can say why instead of
+/// The ordering matters:.kas wins first (so `alice.kas` is never a.k name), then a
+///.k name or subname, then address prefixes, then txid/covenant shapes, else keyword.
+/// An invalid.k spelling is still Dotk, so the handler can say why instead of
 /// searching it as a keyword.
 pub fn classify_query(raw: &str) -> QueryKind {
     let trimmed = raw.trim();
@@ -152,7 +152,7 @@ fn cache_get(key: &str) -> Option<KnsHit> {
 fn cache_put(key: String, hit: KnsHit) {
     if let Ok(mut map) = kns_cache().lock() {
         // Crude unbounded-growth guard: the search bar can only mint so many distinct
-        // .kas keys before this is just noise, so clear wholesale past a generous cap.
+        //.kas keys before this is just noise, so clear wholesale past a generous cap.
         if map.len() > 10_000 {
             map.clear();
         }
@@ -195,7 +195,7 @@ struct KnsResolution {
     note: Option<String>,
 }
 
-/// Fetch (or serve from cache) the owner of a .kas domain on the given KNS net.
+/// Fetch (or serve from cache) the owner of a.kas domain on the given KNS net.
 /// FAIL-CLOSED: every error path returns hit=None plus an honest note. Never panics.
 async fn resolve_kns(domain_lc: &str, kns_net: &str) -> KnsResolution {
     let cache_key = format!("{kns_net}|{domain_lc}");
@@ -305,7 +305,7 @@ const DOTK_NOT_A_NAME: &str = "That is not a .k name. A name is 1 to 32 letters,
 const DOTK_BAD_PARENT: &str = "That is not a .k name. The parent under a label cannot be k, and it must be a name.";
 const DOTK_BAD_LABEL: &str = "That is not a .k name. Each part of the label is a name, none of them is k, and the label is at most 64 bytes.";
 
-/// A parsed .k query. `label` is None for a bare name such as `alice.k`.
+/// A parsed.k query. `label` is None for a bare name such as `alice.k`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct DotkQuery {
     kind: &'static str,
@@ -314,7 +314,7 @@ struct DotkQuery {
     display: String,
 }
 
-/// True when the query is trying to be a .k name: it ends in `.k`, it is longer than
+/// True when the query is trying to be a.k name: it ends in `.k`, it is longer than
 /// the bare suffix, and it is not a `.kas` name. Grammar failures stay inside this
 /// bucket so they are explained rather than keyword-searched.
 fn dotk_attempt(raw: &str) -> bool {
@@ -353,7 +353,7 @@ fn valid_dotk_label(label: &str) -> bool {
     label.split('.').all(|seg| valid_dotk_name(seg) && seg != "k")
 }
 
-/// Parse a .k name or subname. `Ok(None)` means this is not a .k attempt.
+/// Parse a.k name or subname. `Ok(None)` means this is not a.k attempt.
 /// `Err` is an attempt whose spelling the covenant would refuse.
 fn parse_dotk(raw: &str) -> Result<Option<DotkQuery>, &'static str> {
     if !dotk_attempt(raw) {
@@ -545,7 +545,7 @@ fn registry_ok(body: &serde_json::Value) -> Result<(), String> {
     Ok(())
 }
 
-/// Read-only .k resolution. Successful payees are cached. Failures are not.
+/// Read-only.k resolution. Successful payees are cached. Failures are not.
 async fn resolve_dotk(query: &DotkQuery) -> (Option<DotkHit>, Option<String>) {
     let cache_key = format!("dotk|{}", query.display);
     if let Some(hit) = cache_get(&cache_key) {
@@ -851,7 +851,7 @@ mod tests {
     fn classifies_kas_domain_as_kns() {
         assert_eq!(classify_query("binance06.kas"), QueryKind::Kns);
         assert_eq!(classify_query("  Binance06.KAS  "), QueryKind::Kns);
-        // A .kas name is not a .k name, even though it contains the letter k.
+        // A.kas name is not a.k name, even though it contains the letter k.
         assert_eq!(classify_query("alice.kas"), QueryKind::Kns);
         assert!(parse_dotk("alice.kas").unwrap().is_none());
     }

@@ -47,7 +47,7 @@ walletState = {
 
 const { DeployFailureNotice } = await import('../EnforcedDeploy.jsx');
 
-// Line endings are NORMALISED before any structural search. Every .jsx file in this repo is
+// Line endings are NORMALISED before any structural search. Every.jsx file in this repo is
 // stored CRLF in the index, so splitting on "\n" left a trailing "\r" on every line and the
 // exact-match probes below stopped matching, failing this test on the checkout rather than on
 // the code it grades. What the test asserts is unchanged.

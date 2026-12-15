@@ -21,7 +21,7 @@ import { enforcementSummary } from '../../lib/enforcement-copy.js';
 // card even outlived the mainnet non-custodial refusal that the click produced, so the
 // page asserted a live covenant and refused to spend it in the same viewport.
 //
-// The cause was one line: interactExternal did setMine((m) => [c, ...m]) at the top of
+// The cause was one line: interactExternal did setMine((m) => [c,...m]) at the top of
 // the handler, building `c` from two unchecked text fields. The list it pushed into is
 // unconditional on-chain copy, so membership has to be evidence-backed. It now is: a row for an
 // external covenant comes from withSpendRecorded, on a spend a node accepted, which is
@@ -35,7 +35,7 @@ import { enforcementSummary } from '../../lib/enforcement-copy.js';
 // are pinned instead: the handler records nothing on the session list, and the recorder
 // it now defers to still shows a spend that really landed.
 
-// Line endings are NORMALISED before any structural search. Every .jsx file in this repo is
+// Line endings are NORMALISED before any structural search. Every.jsx file in this repo is
 // stored CRLF in the index, so the raw text is "\r\n  }\r\n" and the "\n  }\n" probe below
 // found nothing, failing this test on the checkout rather than on the code it grades. What the
 // test asserts is unchanged; it just stops depending on how git wrote the file out.

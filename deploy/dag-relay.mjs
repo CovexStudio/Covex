@@ -18,21 +18,21 @@
 //   2. The relayed code is served from THIS origin, so the browser runs it with this origin's
 //      privileges. The frame is sandboxed to scripts and same-origin (it needs same-origin for
 //      its own assets under our policy), which means it can read this origin's localStorage.
-//      That is bounded by what this origin stores, which is display preferences: the hosted
+// That is bounded by what this origin stores, which is display preferences: the hosted
 //      wallet is deliberately NOT served here (deploy/nginx-covex-site.conf returns 404 for it)
 //      precisely so no key material lives in this origin's storage. Upstream TLS is verified at
 //      the edge so the bytes we re-serve are the bytes the upstream sent.
 //
 // THE SUBSTITUTIONS ARE THE WHOLE TRICK. The visualizer's own assets are RELATIVE
-// (./static/js/..., ./static/css/..., ./favicon.png), so mounting it under a path needs no
+// (./static/js/...,./static/css/...,./favicon.png), so mounting it under a path needs no
 // rewriting for them. Two things do need rewriting, and they are the list below:
 //   * its data API authority is BAKED INTO the JS bundle as a literal, and the bundle prefixes
 //     it with the page's protocol, so the literal is replaced with this server's own host plus
-//     the relayed data path. That is why the replacement carries $host: the same bytes serve
+// the relayed data path. That is why the replacement carries $host: the same bytes serve
 //     production and staging, and neither names the other.
 //   * the shell pulls two stylesheets from a font provider. This site self hosts its faces and
 //     its policy names no font provider, so the two link elements are removed outright. The
-//     policy is the backstop: style-src 'self' refuses a provider stylesheet before a request
+// policy is the backstop: style-src 'self' refuses a provider stylesheet before a request
 //     is made, so an upstream that changes the markup costs a missing font, never a leak.
 //
 // WHO READS THIS FILE

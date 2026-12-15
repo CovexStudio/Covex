@@ -1,4 +1,4 @@
-// grokbot2 CC-CLAIM (owner t238u): a covenant claimed in Build reaches the same Build state and the
+// a covenant claimed in Build reaches the same Build state and the
 // same handoff to Deploy as one compiled and funded in Build (release 2: compiled in Build, then
 // Continue to deploy carries the claimed coin, as a funded handoff does).
 import { describe, expect, it } from 'vitest';

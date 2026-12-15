@@ -7,7 +7,7 @@ import { useEffect, useRef } from 'react';
 // (role="dialog" aria-modal="true" aria-labelledby/aria-label) at the call site.
 //
 //   const dialogRef = useDialog({ open, onClose, labelId });
-//   <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={labelId} ...>
+// <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={labelId}...>
 //
 // Reduced-motion safe (no animation), light/dark agnostic (no styling). Body scroll lock is left
 // to the caller so existing per-modal overflow handling is untouched.

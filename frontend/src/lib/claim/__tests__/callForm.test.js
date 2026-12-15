@@ -1,4 +1,4 @@
-// grokbot3 CC-29: typed controls, value encoding and the derived outputs of a call.
+// typed controls, value encoding and the derived outputs of a call.
 import { describe, expect, it } from 'vitest';
 import { tryEncodedValues, controlOf, daaFromUtc, daaLine, deriveCall, encodedValue, encodedValues, evalInt, keyHexOf, kasLine, readoutFace, utcOfDaa } from '../callForm.js';
 import { extractSpec } from '../../covenantSpec/extract.js';

@@ -1,8 +1,8 @@
-/* RETIRED 2026-12-05 (owner t42u t48u t51u): no longer imported anywhere. Do not reapply without the owner OK. */
-/* covexTheme.css (grokbot3, release 2, owner t235): one theme for the Covex chrome. Loaded last
+/* RETIRED 2026-12-05: no longer imported anywhere. Do not reapply without the owner OK. */
+/* covexTheme.css (release 2): one theme for the Covex chrome. Loaded last
    from main.jsx and scoped to html[data-cx-chrome="1"], so creator event sites in their sealed
    frames keep their own look. One set of tokens; every surface, button, input and state reads them.
-   Build (the .build-page container) is left out on purpose (owner t42u, 2026-12-05): it keeps the
+   Build (the .build-page container) is left out on purpose: it keeps the
    look it had before release 2, so every rule below that styles chrome ends in :where(:not(.build-page *)), which adds no specificity. */
 :root {
   --cxt-bg: #000000;
@@ -95,10 +95,10 @@ html[data-cx-chrome="1"] :is(.sp-input, .sp-code, .build-rules-search input):foc
 /* States */
 html[data-cx-chrome="1"] :is(.sp-err, .bld-warn):where(:not(.build-page *)) { color: var(--cxt-warn); }
 
-/* Build: the claim slot (CC-CLAIM, grokbot2). One quiet line under the workspace. */
+/* Build: the claim slot. One quiet line under the workspace. */
 .build-claim-slot:empty { display: none; }
 .build-claim-slot { max-width: 56rem; margin: 8px 0 12px; font-size: 13px; color: var(--cxt-ink-2); }
-/* No panel (owner t54u): the claim row sits straight on the DAG, no fill, blur, border or padding box. */
+/* No panel: the claim row sits straight on the DAG, no fill, blur, border or padding box. */
 html .build-claim-slot section.bclaim,
 html.dark .instrument-page .build-page .build-claim-slot section.bclaim {
   background: none !important; background-color: transparent !important; background-image: none !important;
@@ -106,7 +106,7 @@ html.dark .instrument-page .build-page .build-claim-slot section.bclaim {
   border: 0 !important; box-shadow: none !important; border-radius: 0 !important;
   padding: 0 !important; margin-top: 0 !important;
 }
-/* Explore search (owner t48u, 2026-12-05): the focused field showed a sharp bright green rectangle
+/* Explore search: the focused field showed a sharp bright green rectangle
    (the global input focus outline) inside the rounded bar. The bar itself already lights up its
    border while focused, so the inner outline is off here and only here. */
 html[data-cx-chrome="1"] .explorer-search-shell :is(input, button):focus,

@@ -17,7 +17,7 @@
 #   scripts/check-covenant-atlas-drift.sh [--atlas FILE] [--generator FILE] [--root DIR]
 #
 # The overrides exist for the selftest, which feeds this gate mutated copies and demands
-# red (AGENTS.md rule 6: a gate never seen red proves nothing).
+# red (the check rule: a gate never seen red proves nothing).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 

@@ -93,7 +93,7 @@ function looksLikeHtmlJsonError(message) {
   return /Unexpected token\s*['"]?<|is not valid JSON|Failed to execute 'json'/i.test(String(message || ''));
 }
 
-/** Wrap window.fetch so .json() on a non-JSON or failed response resolves quietly. */
+/** Wrap window.fetch so.json() on a non-JSON or failed response resolves quietly. */
 export function guardDagFrameFetch(iframe) {
   try {
     const w = iframe && iframe.contentWindow;

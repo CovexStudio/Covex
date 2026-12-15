@@ -31,10 +31,10 @@
 # extracted, which would make promise 3 grade nothing). Exit 2 is never a pass.
 #
 #   scripts/check-atlas-frontend-copy.sh [--source FILE] [--copy FILE] [--core FILE]
-#                                        [--generator FILE] [--surface FILE ...] [--root DIR]
+# [--generator FILE] [--surface FILE...] [--root DIR]
 #
 # The overrides exist for the selftest, which feeds this gate mutated copies and demands red
-# (AGENTS.md rule 6: a gate never seen red proves nothing).
+# (the check rule: a gate never seen red proves nothing).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 

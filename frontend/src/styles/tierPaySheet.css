@@ -1,4 +1,4 @@
-/* Tier pay sheet (owner t176u, t56u): opaque surface, calm, nothing overlaps at any width
+/* Tier pay sheet: opaque surface, calm, nothing overlaps at any width
    or text size. Every row is a flex or grid with min-width 0 so long values shrink, never push. */
 .tps-page {
   position: relative;

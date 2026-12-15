@@ -2,17 +2,16 @@
 # Covex honesty gate: forbid any NEW use of the dishonest "payment_just_confirmed"
 # sessionStorage key. That key claimed payment was confirmed at broadcast time,
 # before the funding tx was on-chain. It was deleted from the live tree as a
-# functional no-op (no live reader). Stale copies still exist in agent worktrees
-# under repo/.claude/worktrees/agent-*/; this gate stops them being resurrected
-# by a future copy-from-worktree.
+# functional no-op (no live reader). This gate rejects any new read or write
+# of that key, so a copied tree cannot bring it back.
 #
 # Forward gate (same pattern as scripts/check-no-emdash.sh): only inspects ADDED
 # lines in a diff, so legacy occurrences in stale worktrees / archived docs are
 # grandfathered until those files are touched.
 #
 # Usage:
-#   scripts/check-no-payment-just-confirmed.sh                 # local: staged
-#   scripts/check-no-payment-just-confirmed.sh <base-ref>      # CI: <base>...HEAD
+# scripts/check-no-payment-just-confirmed.sh # local: staged
+# scripts/check-no-payment-just-confirmed.sh <base-ref> # CI: <base>...HEAD
 #
 # Exit 1 (and print offending added lines) if a new write or read shows up.
 set -uo pipefail
@@ -62,8 +61,8 @@ if [ -z "$DIFF" ]; then
 fi
 
 # Added content lines only (start with a single +, not the +++ file header).
-# Match only the WRITE/READ forms (sessionStorage / localStorage .setItem/.getItem/
-# .removeItem with the literal key). This way prose mentions in this repo's own
+# Match only the WRITE/READ forms (sessionStorage / localStorage.setItem/.getItem/
+#.removeItem with the literal key). This way prose mentions in this repo's own
 # docs ("the dead `payment_just_confirmed` marker was removed") and the script
 # self-reference in ci-local.sh do not trip the gate; only resurrected USES do.
 HITS=$(printf '%s\n' "$DIFF" \

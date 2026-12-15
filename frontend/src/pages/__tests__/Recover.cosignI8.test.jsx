@@ -1,6 +1,6 @@
 // Recover.cosignI8.test.jsx - SSR gate for multi-party plan I8 on the Recover page:
 //
-//   1. The co-signer surface is reachable without any recovery kit: the Recover
+// 1. The co-signer surface is reachable without any recovery kit: the Recover
 //      landing state renders the "Co-sign a spend request" panel, so a remote
 //      co-signer who was handed a signing-request container has a place to paste
 //      it, verify it, and sign - fully in-browser, no Covex record needed.

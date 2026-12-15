@@ -1,4 +1,4 @@
-// Host-side .k reads for Studio NamesBoard and Covex.names.
+// Host-side.k reads for Studio NamesBoard and Covex.names.
 // Lookup goes through same-origin /api/dotk. A 404 on a name is not proof it is free.
 
 import { classifyDotk, DOTK_NOT_A_NAME } from './dotkName.js';

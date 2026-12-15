@@ -1,4 +1,4 @@
-// DesignedSite.jsx (grokbot3 UI Studio, owner t165u). The one renderer for a covenant site made in
+// DesignedSite.jsx ( UI Studio). The one renderer for a covenant site made in
 // UI Studio. Build's live preview and /studio/s/<id> both draw through it, so what is designed is
 // what is published. It only reads the strict spec from lib/siteDesign.js: plain text, fixed
 // choices and checked colours. No HTML or script from the spec ever reaches the page.

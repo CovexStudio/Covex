@@ -1,4 +1,4 @@
-// Owner t237: Build is the one editor. Deploy's Write new code opens Build; Build's Continue to deploy
+// Build is the one editor. Deploy's Write new code opens Build; Build's Continue to deploy
 // hands the compiled source and constructor values to Deploy; Edit in Build goes back into the event.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';

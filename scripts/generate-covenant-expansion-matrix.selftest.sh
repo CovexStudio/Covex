@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # generate-covenant-expansion-matrix.selftest.sh - prove the roster matrix generator can
-# refuse. AGENTS.md rule 6: no oracle is trusted before it has been watched failing.
+# refuse. the check rule: no oracle is trusted before it has been watched failing.
 #
 # Plants, in fixture trees, each defect the generator exists to catch:
 #   - a scan source missing entirely (exit 2, never a silent half-matrix)

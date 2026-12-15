@@ -106,7 +106,7 @@ expect_green "good tree passes" "$T"
 T=$(new_tree differ) || exit 2
 printf '%s\n' "$OTHER_ADDR" > "$T/backend/src/mainnet_treasury.address"
 expect_red "addresses differ" "TREASURY ADDRESS DISAGREEMENT" "$T"
-# ...and the operator must be able to see BOTH addresses in the failure.
+#...and the operator must be able to see BOTH addresses in the failure.
 CASES=$((CASES + 1))
 OUT=$(bash "$CHECKER" "$T" 2>&1)
 if printf '%s' "$OUT" | grep -qF "$OTHER_ADDR" && \

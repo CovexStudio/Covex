@@ -3,16 +3,16 @@
 //
 // For every program in corpus/ this runner:
 //   1. compiles it with the pinned silverc (sha256 checked first) and with the
-//      local compiler API (POST 127.0.0.1:3006/compile, a compile-only route),
+// local compiler API (POST 127.0.0.1:3006/compile, a compile-only route),
 //   2. checks compile success and entry/argument metadata against the
-//      program's .expect.json,
+// program's.expect.json,
 //   3. builds the deploy request body the Build page would post and checks its
-//      shape locally (dry run: nothing is posted to a deploy, prepare, submit,
+// shape locally (dry run: nothing is posted to a deploy, prepare, submit,
 //      broadcast or funding route; nothing is signed),
 //   4. checks that Studio's entry model turns every entry into a wired button
 //      with an argument field per argument.
 //
-// Frontend logic is imported read-only from ../frontend/src.
+// Frontend logic is imported read-only from../frontend/src.
 // Results: results/latest.json and results/latest.md.
 //
 // Exit codes: 0 no unexpected failure; 1 at least one FAIL; 2 cannot verify

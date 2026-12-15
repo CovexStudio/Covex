@@ -5,16 +5,16 @@
 //!
 //! Strategy:
 //!  1. Tokenize the redeem script with the byte-faithful `disassembler`.
-//!  2. Normalize: collapse every value-push (data push, small-int OpN, OpFalse, Op1Negate)
+//! 2. Normalize: collapse every value-push (data push, small-int OpN, OpFalse, Op1Negate)
 //!     to a generic hole, leaving the structural opcodes. Match that shape against shapes
 //!     generated AT RUNTIME from the builders themselves (with sentinel params), so the
 //!     decoder can never drift from the builders. Variable-arity kinds (multisig, time-decay)
 //!     are matched by dedicated structural detectors.
 //!  3. Bind the holes to a concrete `RedeemKind`.
-//!  4. VERIFY BY RE-EMIT: rebuild the redeem from the decoded `RedeemKind` and assert it is
+//! 4. VERIFY BY RE-EMIT: rebuild the redeem from the decoded `RedeemKind` and assert it is
 //!     byte-identical to the input. This is the "Verified covenant" badge -- deterministic,
-//!     in-repo, no external compiler -- and it makes the decoder self-checking: a mis-bound
-//!     param yields `verified: false`, never a false positive. (Etherscan recompiles source
+//! in-repo, no external compiler -- and it makes the decoder self-checking: a mis-bound
+//! param yields `verified: false`, never a false positive. (Etherscan recompiles source
 //!     and matches bytecode; the P2SH path gives the same guarantee for free.)
 //!
 //! Honesty: unrecognized scripts fall back to `matched: false` with the raw ASM and a

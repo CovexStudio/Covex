@@ -6,12 +6,12 @@
 #      constant in backend/src/console.rs. The gate names no port of its own, so the constant
 #      moving and the gate staying behind cannot happen.
 #   2. Every nginx configuration under deploy/ (deploy/*.conf and deploy/server/*.conf) is
-#      scanned, comments stripped, for that port in any position: a proxy_pass, an upstream, a
+# scanned, comments stripped, for that port in any position: a proxy_pass, an upstream, a
 #      listen, a fastcgi_pass. One hit is red. The console was decided (owner decision 16,
 #      2026-09-06) as a second listener that nginx never proxies; a proxy line is the one-line
 #      configuration change that would put it on the internet, and this is the gate that
 #      refuses it.
-#   3. NON-VACUITY: the scan must find the backend port proxied in at least one of those files.
+# 3. NON-VACUITY: the scan must find the backend port proxied in at least one of those files.
 #      A scan that reads no nginx configuration, or reads files that proxy nothing, has graded
 #      nothing and says so with exit 2.
 #
@@ -22,7 +22,7 @@
 #   scripts/check-console-port-not-proxied.sh [--root DIR]
 #
 # --root exists for the selftest, which feeds this gate mutated copies of the tree and demands
-# red (AGENTS.md rule 6: a gate never seen red proves nothing).
+# red (the check rule: a gate never seen red proves nothing).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 ROOT="$HERE"

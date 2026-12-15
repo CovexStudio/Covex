@@ -1,4 +1,4 @@
-/* Explore covenant games (grokbot3). Dark surface, hairlines, the cover art moving quietly. */
+/* Explore covenant games. Dark surface, hairlines, the cover art moving quietly. */
 .cg-section { position: relative; margin: 8px auto 40px; max-width: 1400px; padding: 0 4px; }
 .cg-head { display: grid; gap: 6px; margin-bottom: 18px; }
 .cg-eyebrow { margin: 0; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: #49EACB; }
@@ -132,7 +132,7 @@
 .cg-card-instance .cg-row-id { margin: 0; }
 .cg-card-instance { height: 100%; }
 
-/* Play panel (owner t40u): board, actions and the sign / check / send status. */
+/* Play panel: board, actions and the sign / check / send status. */
 .cg-play{display:grid;gap:14px;margin:0 0 18px;padding:16px;border-radius:16px;background:rgba(255,255,255,.04);border:1px solid rgba(111,199,186,.22)}
 .cg-play-head{display:grid;gap:4px;min-width:0;max-width:100%}
 .cg-note-title,.cg-play-head .cg-fine{overflow-wrap:anywhere;max-width:100%}
@@ -153,7 +153,7 @@
 .cg-run-sent{background:rgba(111,199,186,.14)}
 @media (prefers-reduced-motion: reduce){.cg-cell,.cg-cell span{transition:none;animation:none}}
 
-/* Studio: start a game (owner t37u). */
+/* Studio: start a game. */
 .sg-page{max-width:1200px;margin:0 auto;padding:24px 16px 64px;color:#f7f8fa}
 .sg-crumbs{display:flex;gap:8px;align-items:center;font-size:13px;color:rgba(247,248,250,.6);margin-bottom:18px}
 .sg-crumb{display:inline-flex;align-items:center;min-height:44px;color:#6fc7ba;text-decoration:none}
@@ -194,7 +194,7 @@
 
 .cg-card.cg-card.cg-card-template a.cg-btn-solid { color: #05050A !important; font-weight: 700; text-decoration: none; }
 
-/* Page detail heads must stay in normal flow. .cg-sheet-head is absolutely placed
+/* Page detail heads must stay in normal flow..cg-sheet-head is absolutely placed
    only inside .cg-sheet-cover and .sg-hero (the artwork). A fee line, rules list or
    Details control must never sit under the title. */
 .sg-detail-art { display: grid; gap: 14px; min-width: 0; }

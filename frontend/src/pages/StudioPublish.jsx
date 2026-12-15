@@ -1,5 +1,5 @@
-// StudioPublish.jsx: Deploy to Covex, the one way an event gets on Covex (owner t231u, t233).
-// One straight flow: start from code compiled in Build (or a covenant claimed there, owner t238u),
+// StudioPublish.jsx: Deploy to Covex, the one way an event gets on Covex.
+// One straight flow: start from code compiled in Build (or a covenant claimed there),
 // fund or name its coins, attach its UI and site (the creator's own files), add the details, test, then a
 // single Deploy to Covex signature that binds the covenant, the UI and site and the details.
 // Covex assigns the event's address from its id and places it on Explore by tier and locked KAS;
@@ -53,7 +53,7 @@ export function flowSteps() {
 /** Card image rules, the same ones the server applies: PNG, JPEG, WebP or GIF, at most 600 KB,
  *  480 by 240 to 4096 pixels, wider than tall and at most 3 to 1. */
 export const COVER_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
-/** Every card shows its cover at 16 by 10 (owner t255u). */
+/* * Every card shows its cover at 16 by 10. */
 export const COVER_SHAPE = Object.freeze({ width: 1600, height: 1000 });
 /** '' when the image fills the card exactly, else what the card does with it. */
 export function coverShapeHint({ width, height } = {}) {
@@ -79,7 +79,7 @@ export function autoSlug(title, seed = Math.random().toString(16).slice(2, 8)) {
   return `${base}-${String(seed).replace(/[^a-z0-9]/g, '').slice(0, 6) || '0'}`.slice(0, 40);
 }
 
-/** The card image in the card's own 16 by 10 frame, with the safe area marked (owner t255u). */
+/* * The card image in the card's own 16 by 10 frame, with the safe area marked. */
 function CoverFrame({ src, svgText = '' }) {
   return (
     <span className="sp-cover-frame" data-cover-guide="1">
@@ -264,10 +264,10 @@ export default function StudioPublish() {
   const [mine, setMine] = useState([]);
   const [site, setSite] = useState({ files: null, entry: 'index.html', problems: [], progress: '' });
   const [cover, setCover] = useState(null);
-  // Owner t60u/t61u: the creator's card design (null: Covex draws the card) and custom card code.
+  // /t61u: the creator's card design (null: Covex draws the card) and custom card code.
   const [card, setCard] = useState(null);
   const [cardCode, setCardCode] = useState(null);
-  // An update keeps what the event already has until the creator picks new files (owner t36u).
+  // An update keeps what the event already has until the creator picks new files.
   const [kept, setKept] = useState(null);
   const [checks, setChecks] = useState(null);
   const [deployed, setDeployed] = useState(null);
@@ -512,7 +512,7 @@ export default function StudioPublish() {
       let cardHtml = '';
       if (card?.mode === 'code') cardHtml = cardCode && !cardCode.problem ? String(cardCode.text || '') : (kept?.cardCode?.url ? await loadCardCode(kept.cardCode.url) : '');
       const out = await runOverlapCheck({ files: site.files, entry: site.entry, cardHtml });
-      // Owner t281u: the words inside a moving SVG card image, measured in the card's real crop at the same widths.
+      // the words inside a moving SVG card image, measured in the card's real crop at the same widths.
       let coverSvg = '';
       if (card?.mode !== 'code') {
         if (cover && !cover.removed && !cover.problem && cover.bytes && isSvgCover(cover)) coverSvg = new TextDecoder().decode(cover.bytes);
@@ -587,7 +587,7 @@ export default function StudioPublish() {
   const stepItems = flow.map((s, i) => ({ ...s, state: doneMap[s.id] ? 'done' : i === firstOpen ? 'now' : 'next' }));
   const firstCid = roots[0]?.covenant_id || '';
   const hasCover = !!(cover && !cover.removed) || (!cover && !!kept?.cover);
-  // Owner t255u: a cover video is one of the site's own .mp4 or .webm files.
+  // a cover video is one of the site's own.mp4 or.webm files.
   const siteVideos = useMemo(() => Object.keys(site.files || kept?.ui?.files || {}).filter((x) => /\.(mp4|webm)$/i.test(x)).sort(), [site.files, kept]);
   const videoUrls = useRef(new Map());
   useEffect(() => () => { for (const u of videoUrls.current.values()) URL.revokeObjectURL(u); videoUrls.current.clear(); }, [site.files]);

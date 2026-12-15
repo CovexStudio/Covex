@@ -1,4 +1,4 @@
-// v8 third party publish (owner t89u): any creator publishes their own event of a kind. They pick
+// v8 third party publish: any creator publishes their own event of a kind. They pick
 // the event fee once (1% to 2%); a 0.2 KAS listing coin goes on Kaspa (it stays locked as the
 // event's on-chain open/closed marker) and the creator gets their own fee vault covenant.
 import { useEffect, useState } from 'react';
@@ -10,7 +10,7 @@ import { recordGenesisDeploy, recordMessage } from '../lib/genesisDeployRecord.j
 
 const NEED = 42000000; // listing coin 0.2 KAS + network fee + change floor
 
-// CC-10 source gate: the creator sends the SilverScript source of their listing coin. It is compiled
+// source gate: the creator sends the SilverScript source of their listing coin. It is compiled
 // here first (pinned silverc via /api/compile) and must give the exact lock of the coin about to be
 // signed; the server compiles it again and lists the event only when it gives the coin's lock on Kaspa.
 const bytesArg = (hex) => ({ kind: 'bytes', value: (String(hex).match(/../g) || []).map((x) => parseInt(x, 16)) });

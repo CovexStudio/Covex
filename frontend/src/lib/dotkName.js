@@ -1,5 +1,5 @@
-// Pure .k spelling rules, matching the dotk reader: trim, ASCII lowercase, one
-// `.k` suffix. `.kas` is not a .k name. A failed spelling is explained. Nothing
+// Pure.k spelling rules, matching the dotk reader: trim, ASCII lowercase, one
+// `.k` suffix. `.kas` is not a.k name. A failed spelling is explained. Nothing
 // here asks the network or invents an address.
 
 export const DOTK_NOT_A_NAME = 'That is not a .k name. A name is 1 to 32 letters, digits, or hyphens, and it cannot start or end with a hyphen.';
@@ -22,8 +22,8 @@ function validLabel(label) {
 }
 
 /**
- * Classify a search string as a .k name or subname.
- * Returns null when the string is not a .k attempt (including `.kas` and a bare `.k`).
+ * Classify a search string as a.k name or subname.
+ * Returns null when the string is not a.k attempt (including `.kas` and a bare `.k`).
  * Returns `{ ok:false, reason }` when it ends in `.k` but the spelling is refused.
  * Returns `{ ok:true, kind, parent, label, display }` when the spelling is a name.
  */

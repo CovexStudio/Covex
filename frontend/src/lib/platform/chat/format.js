@@ -1,20 +1,20 @@
-// chat/format.js (chat stream, owner t302u t303u). The CVXC v1 chat payload: one small Kaspa
+// chat/format.js (chat stream, t303u). The CVXC v1 chat payload: one small Kaspa
 // transaction per message, its payload tagged with the event and the room (a game, a table or
 // any name the site picks). Generic: nothing here knows any game. Documented in docs/chat.md.
 //
 //   off  size  field
 //   0    4     magic "CVXC"
 //   4    1     version, 1
-//   5    1     kind: 1 bind (links a chat key to a player), 2 sealed (end to end encrypted), 3 open
+// 5 1 kind: 1 bind (links a chat key to a player), 2 sealed (end to end encrypted), 3 open
 //   6    32    event id (the Covex project id)
 //   38   1     room length R, 1 to 64
 //   39   R     room, UTF-8
-//   +    32    from: the sender's chat key, x-only
-//   +    6     sent at: milliseconds since 1970 UTC, unsigned big endian
-//   +    ...   body
-//          bind:   seat length S (1 byte, 1 to 32) | seat UTF-8 | player key x-only (32) | player signature (64)
-//          sealed: to chat key x-only (32) | iv (12) | length L (2) | AES-256-GCM ciphertext and tag (L)
-//          open:   length L (2) | text UTF-8 (L)
+// + 32 from: the sender's chat key, x-only
+// + 6 sent at: milliseconds since 1970 UTC, unsigned big endian
+// + ... body
+// bind: seat length S (1 byte, 1 to 32) | seat UTF-8 | player key x-only (32) | player signature (64)
+// sealed: to chat key x-only (32) | iv (12) | length L (2) | AES-256-GCM ciphertext and tag (L)
+// open: length L (2) | text UTF-8 (L)
 //   +    64    BIP340 Schnorr signature by `from` over blake2b-256(key "CovexChatV1", every byte before it)
 import { blake2b } from '@noble/hashes/blake2b';
 import { bytesToHex, hexToBytes } from '../codec.js';

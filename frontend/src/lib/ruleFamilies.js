@@ -1,4 +1,4 @@
-// ruleFamilies.js (grokbot3, release 2, owner t235). Build shows a few families of rules instead
+// ruleFamilies.js (release 2). Build shows a few families of rules instead
 // of a hundred cards. A family holds a handful of rules; a rule has options, and each full set of
 // options names exactly one Build function (buildFunctions.js), so what compiles is unchanged.
 // Plain copy here; opcode names stay in an optional detail line read from the palette.

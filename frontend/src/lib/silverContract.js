@@ -19,7 +19,7 @@
 // and the spellings collide. Verified 2026-09-11 against both binaries:
 //
 //   installed   an AST expression node. Content key `data`. Its `kind` set is
-//               int, bool, byte, string, array, ... and has NO bytes variant, so
+// int, bool, byte, string, array,... and has NO bytes variant, so
 //               a pubkey/sig/byte[N] argument cannot be expressed at all.
 //   v1.0.0      a portable ABI value. Content key `value`. Its `kind` set is
 //               int, bool, byte, text, bytes, array, object.
@@ -70,7 +70,7 @@ function splitParams(list) {
  * the source declares no contract (the Covex DSL path, or an empty buffer).
  *
  * `contract Vault(int limit, byte[4] tag)` -> { name: 'Vault', params: [...] }
- * `contract Vault()`                       -> { name: 'Vault', params: [] }
+ * `contract Vault()` -> { name: 'Vault', params: [] }
  */
 export function parseContractSignature(source) {
   const clean = withoutComments(source);
@@ -261,7 +261,7 @@ export function isDialectRejection(message) {
  * silverc's parse errors carry a pest span header, verified against the live
  * compiler 2026-09-11:
  *
- *     compile error: parse error:  --> 5:17
+ * compile error: parse error: --> 5:17
  *
  * Only that shape is read. Guessing a line from any number in the message would
  * happily point at the column, or at a number from the source quoted underneath.

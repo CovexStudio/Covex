@@ -7,7 +7,7 @@
 // so they are cache-first (instant + offline). Bumping CACHE purges the old one.
 //
 // NGX-8: include wasm|bin|json so the ~11.5MB kaspa-wasm bundle (and its sidecar
-// .bin/.json artifacts) is service-worker cached after the first load instead of
+//.bin/.json artifacts) is service-worker cached after the first load instead of
 // re-downloaded every visit. Only files under /assets/ match, and Vite content-
 // hashes everything there, so caching them cache-first stays immutable-safe;
 // /manifest.json lives at the root and is handled by the shell path, not here.
@@ -80,7 +80,7 @@ self.addEventListener('fetch', (event) => {
   // keep a cached copy only as an offline fallback.
   //
   // THE INDEX.HTML FALLBACK IS FOR NAVIGATIONS ONLY. Handing the app shell to a
-  // failed non-navigation request (a module script, a JSON file, an .address file
+  // failed non-navigation request (a module script, a JSON file, an.address file
   // read with ?raw) turns a transport failure into an HTML body that the caller
   // parses as its own payload - a 200 that means nothing arrived. Those get the
   // honest network error instead, which is what the caller's error handling was

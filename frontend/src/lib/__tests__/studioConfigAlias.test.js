@@ -31,7 +31,7 @@ describe("Explore reads a Studio page under either covenant id form", () => {
     expect(asked).toEqual([`/terminal-config/${TX}`, `/terminal-config/${encodeURIComponent(`${TX}:0`)}`]);
   });
 
-  // covexbot 2026-11-23 v4 (owner t23u): both forms are asked at once so every
+  // 2026-11-23 v4: both forms are asked at once so every
   // card answers in one wave; the first form with a page still wins.
   it("asks both forms at once and keeps the first form that has the page", async () => {
     const asked = [];

@@ -9,9 +9,9 @@ import { fileURLToPath } from 'node:url';
 // card linking to https://wallet.kaspa.org. It rendered as a full 464x77 clickable
 // card. The host does not exist:
 //
-//   nslookup wallet.kaspa.org 8.8.8.8 -> "can't find wallet.kaspa.org: Non-existent domain"
+// nslookup wallet.kaspa.org 8.8.8.8 -> "can't find wallet.kaspa.org: Non-existent domain"
 //   nslookup wallet.kaspa.org 1.1.1.1 -> the same
-//   curl https://wallet.kaspa.org     -> exit 6, could not resolve host
+// curl https://wallet.kaspa.org -> exit 6, could not resolve host
 //
 // and the control in the same shell, kaspa.org, resolves to five addresses, so this
 // was the subdomain and not the network. The card is gone.

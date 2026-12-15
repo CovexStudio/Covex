@@ -4,13 +4,13 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 // deep-link parser reads: amount is a WHOLE-KAS decimal per lib/kaspa/types/amount.dart in
 // github.com/azbuky/kaspium_wallet), local-QR props, the verified WALLET_FACTS table, and the
 // honest per-device connect action resolver. Covers:
-//   - buildKaspaUri happy path + prefix cleaning (clean-then-rebuild, never kaspa:kaspa:)
-//   - amount edge cases: integer, exactly 8 decimals, reject 9 decimals / negative / NaN / zero
-//   - mainnet-only: kaspatest:/kaspadev:/kaspasim: addresses throw
+// - buildKaspaUri happy path + prefix cleaning (clean-then-rebuild, never kaspa:kaspa:)
+// - amount edge cases: integer, exactly 8 decimals, reject 9 decimals / negative / NaN / zero
+// - mainnet-only: kaspatest:/kaspadev:/kaspasim: addresses throw
 //   - label/message URL-encoding
-//   - WALLET_FACTS invariants: Kastle mobileDapp false, Kaspium canSignCovenants false,
+// - WALLET_FACTS invariants: Kastle mobileDapp false, Kaspium canSignCovenants false,
 //     no Tangem/KSPR keys, table deep-frozen
-//   - mobileConnectAction: provider / kaspaUri / hint / install branches
+// - mobileConnectAction: provider / kaspaUri / hint / install branches
 import {
   buildKaspaUri,
   kaspaUriQrProps,

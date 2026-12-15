@@ -1,4 +1,4 @@
-// Infinite scroll for long lists (owner t60u). A sentinel under the grid asks for the
+// Infinite scroll for long lists. A sentinel under the grid asks for the
 // next page when it comes within about 800px of the viewport, and asks again after
 // each page while it is still near, so rows the filters drop never strand the visitor
 // on a short grid. One request at a time: the caller's `loading` guards it.

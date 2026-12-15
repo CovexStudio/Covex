@@ -1,4 +1,4 @@
-// grokbot3 CC-13 (owner t86u): the engine check verdict must match what POST /covenant/broadcast returns.
+// the engine check verdict must match what POST /covenant/broadcast returns.
 import { describe, it, expect } from 'vitest';
 import { verdictOf } from '../gamePlay.js';
 

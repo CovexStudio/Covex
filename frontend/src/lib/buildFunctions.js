@@ -1500,7 +1500,7 @@ function fillFunction(fn, input) {
 /** Put `id` into `source`. An empty buffer becomes that contract. */
 export function applyBuildFunction(source, id, input) {
   if (id === 'ticket-draw') return DRAW_SOURCE;
-  // The signature rule's result settings (owner t296u): signers attest to a value the covenant reads.
+  // The signature rule's result settings: signers attest to a value the covenant reads.
   if (id === 'oracle' && input?.resolution?.attest === 'value') {
     const r = applyResolution(source, input.resolution);
     return r.ok ? r.source : String(source || '');

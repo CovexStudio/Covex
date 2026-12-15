@@ -30,7 +30,7 @@ checked=0
 #
 # So the list is derived, not written: `git ls-files` gives tracked files only, which also
 # keeps node_modules and build output out for free. Deriving it means git is now required;
-# per AGENTS.md rule 7 an absent git makes this CANNOT VERIFY (exit 2), never a pass.
+# per the check rule an absent git makes this CANNOT VERIFY (exit 2), never a pass.
 DOCS=$(git ls-files '*.md' 2>/dev/null) || DOCS=""
 if [ -z "$DOCS" ]; then
   echo "DOC LINKS: could not enumerate tracked markdown files (git unavailable or no matches),"
@@ -41,7 +41,7 @@ fi
 # NON-VACUITY: the derived list must still contain the documents this gate exists for. If a
 # future pathspec change, a rename, or a broken git quietly shrinks the set, the gate would
 # otherwise stay green while checking a handful of example READMEs.
-for must in README.md CONTRIBUTING.md AGENTS.md docs/OPERATIONS_RUNBOOK.md deploy/SESSION-A-RUNBOOK.md; do
+for must in README.md CONTRIBUTING.md docs/OPERATIONS_RUNBOOK.md deploy/SESSION-A-RUNBOOK.md; do
   printf '%s\n' "$DOCS" | grep -qxF "$must" || {
     echo "DOC LINKS: $must is not in the set this gate is about to scan, so the scan is not the"
     echo "           scan it claims to be. Refusing to pass."

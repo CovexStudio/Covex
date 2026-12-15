@@ -42,7 +42,7 @@ describe('the funded list header explains the hero figure it sits under', () => 
 
   it('keeps no count on the list and no second holding-funds line', () => {
     expect(EXPLORER).toContain('const interactiveShown = publicEvents.length');
-    // covexbot 2026-11-23: the filter row prints no count (owner rule: no totals).
+    // 2026-11-23: the filter row prints no count.
     expect(EXPLORER).not.toContain('exactCount(interactiveShown)');
     expect(EXPLORER).not.toContain("['indexed', 'Indexed'");
     expect(EXPLORER).not.toContain('Holding funds');

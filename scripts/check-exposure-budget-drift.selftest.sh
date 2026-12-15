@@ -1,40 +1,40 @@
 #!/usr/bin/env bash
 # Selftest for check-exposure-budget-drift.sh: watch every refusal path go red before trusting a
-# green run (AGENTS.md rule 6 - a gate never seen red proves nothing).
+# green run (the check rule - a gate never seen red proves nothing).
 #
 # The phase oracle for the exposure budget names two planted mutations by name: reclassify one
 # field's sensitivity, and add a fake field. Both are here (red 1 and red 2). The rest prove the
 # generator's own refusals, which are what make the budget an allowlist instead of a snapshot,
 # and were each added because a hostile review PRODUCED the green-while-wrong run they now catch:
 #
-#   red 1  (exit 1): one committed field is RECLASSIFIED in a JSON copy    -> DRIFT, named as drift
-#   red 2  (exit 1): a FAKE FIELD is added to a JSON copy                  -> DRIFT
-#   red 3  (exit 1): a class cell is edited in the MARKDOWN copy only      -> DRIFT (the md side of the loop is live)
-#   red 4  (exit 1): a quoted row literal is planted in the generator      -> hand-written row scan
-#   red 5  (exit 1): an UNQUOTED object-key row is planted in the generator-> hand-written row scan
-#   red 6  (exit 1): the generator imports a sibling module                -> refused, rows could hide there
-#   red 7  (exit 2): the committed budget is missing                       -> CANNOT VERIFY
-#   red 8  (exit 2): the generator cannot see its sources (empty root)     -> CANNOT VERIFY, nothing emitted
-#   red 9  (exit 1): a migration adds a column the policy does not name    -> UNCLASSIFIED, red through the gate
-#   red 10 (exit 1): a rule names a column that does not exist             -> refused
-#   red 11 (exit 1): a rule entry is a catch-all pattern                   -> refused, not an identifier
-#   red 12 (exit 1): a rule entry is a WIDENED pattern that dodges probes  -> refused, not an identifier
-#   red 13 (exit 1): the policy carries a schema-owned attribute           -> refused, the policy classifies only
-#   red 14 (exit 1): a panel references a never-read column                -> refused
-#   red 15 (exit 1): a migration drops a column                            -> refused, never a smaller budget
-#   red 16 (exit 1): a MULTI-ACTION ALTER TABLE adds two columns at once   -> refused (the second column would vanish)
-#   red 17 (exit 1): a MATERIALIZED VIEW copies a credential column        -> refused (invisible to information_schema)
-#   red 18 (exit 1): an UNLOGGED TABLE is created                          -> refused
-#   red 19 (exit 0): a CREATE TABLE inside a block comment                 -> ignored, budget byte-identical (no ghost table)
-#   red 20 (exit 1): DDL inside a DO block that is not the guard shape     -> refused, control flow is not guessed
-#   red 21 (exit 0): a prose comment naming a dead table after FROM        -> ignored, the table stays dead
-#   red 22 (exit 1): a new table nothing references, not declared dead     -> refused
-#   red 23 (exit 1): a live table declared dead                            -> refused
-#   red 24 (exit 1): an em dash in the policy                              -> refused
-#   red 25 (exit 1): DROP TABLE in a spelling the parser does not model    -> refused, no guessing which objects left
-#   red 26 (exit 1): DROP TABLE IF EXISTS on a table never created         -> refused, IF EXISTS makes it silent in Postgres
-#   red 27 (exit 0): a modelled DROP TABLE                                 -> the table and all its columns leave the budget
-#   green:           the real tree passes.
+# red 1 (exit 1): one committed field is RECLASSIFIED in a JSON copy -> DRIFT, named as drift
+# red 2 (exit 1): a FAKE FIELD is added to a JSON copy -> DRIFT
+# red 3 (exit 1): a class cell is edited in the MARKDOWN copy only -> DRIFT (the md side of the loop is live)
+# red 4 (exit 1): a quoted row literal is planted in the generator -> hand-written row scan
+# red 5 (exit 1): an UNQUOTED object-key row is planted in the generator-> hand-written row scan
+# red 6 (exit 1): the generator imports a sibling module -> refused, rows could hide there
+# red 7 (exit 2): the committed budget is missing -> CANNOT VERIFY
+# red 8 (exit 2): the generator cannot see its sources (empty root) -> CANNOT VERIFY, nothing emitted
+# red 9 (exit 1): a migration adds a column the policy does not name -> UNCLASSIFIED, red through the gate
+# red 10 (exit 1): a rule names a column that does not exist -> refused
+# red 11 (exit 1): a rule entry is a catch-all pattern -> refused, not an identifier
+# red 12 (exit 1): a rule entry is a WIDENED pattern that dodges probes -> refused, not an identifier
+# red 13 (exit 1): the policy carries a schema-owned attribute -> refused, the policy classifies only
+# red 14 (exit 1): a panel references a never-read column -> refused
+# red 15 (exit 1): a migration drops a column -> refused, never a smaller budget
+# red 16 (exit 1): a MULTI-ACTION ALTER TABLE adds two columns at once -> refused (the second column would vanish)
+# red 17 (exit 1): a MATERIALIZED VIEW copies a credential column -> refused (invisible to information_schema)
+# red 18 (exit 1): an UNLOGGED TABLE is created -> refused
+# red 19 (exit 0): a CREATE TABLE inside a block comment -> ignored, budget byte-identical (no ghost table)
+# red 20 (exit 1): DDL inside a DO block that is not the guard shape -> refused, control flow is not guessed
+# red 21 (exit 0): a prose comment naming a dead table after FROM -> ignored, the table stays dead
+# red 22 (exit 1): a new table nothing references, not declared dead -> refused
+# red 23 (exit 1): a live table declared dead -> refused
+# red 24 (exit 1): an em dash in the policy -> refused
+# red 25 (exit 1): DROP TABLE in a spelling the parser does not model -> refused, no guessing which objects left
+# red 26 (exit 1): DROP TABLE IF EXISTS on a table never created -> refused, IF EXISTS makes it silent in Postgres
+# red 27 (exit 0): a modelled DROP TABLE -> the table and all its columns leave the budget
+# green: the real tree passes.
 set -u
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 GATE="$HERE/scripts/check-exposure-budget-drift.sh"

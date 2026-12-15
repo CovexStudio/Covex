@@ -84,7 +84,7 @@ describe('no pre-made pages (owner rule t55u)', () => {
     expect(explorer).not.toContain('chess-tables');
     for (const path of ['/covenant/:id', '/covenant/:id/studio', '/embed/covenant/:id']) {
       const line = app.split('\n').find((l) => l.includes(`path="${path}"`));
-      // Owner t273u, t277u: a RemovedPageGate may wrap the house gate; the house gate itself stays on the route.
+      // a RemovedPageGate may wrap the house gate; the house gate itself stays on the route.
       expect(line, path).toMatch(/element=\{(<RemovedPageGate[^>]*>)?<HouseCovenantGate>/);
       expect(line, path).toContain('<HouseCovenantGate>');
     }
@@ -98,13 +98,9 @@ describe('no pre-made pages (owner rule t55u)', () => {
 
 describe('R4-G5 public files stay neutral', () => {
   const pub = (name) => read('public/' + name);
-  it('llms.txt names no removed room and no kind menu', () => {
-    const text = pub('llms.txt');
-    expect(text).not.toMatch(/\b(bet|wager|odds|jackpot|gambl\w*|casino|lotter\w*|pot|gate[sd]?|chess|fide|dead-?man)\b/i);
-    expect(text).not.toMatch(/game updates/i);
-    expect(text).not.toMatch(/pick a covenant kind/i);
-    expect(text).not.toMatch(/[\u2013\u2014]/);
-    expect(text).toContain('Only covenants that users publish appear on Covex.');
+  it('does not publish an agent brief', () => {
+    expect(() => pub('llms.txt')).toThrow();
+    expect(() => pub('agents.md')).toThrow();
   });
   it('the sitemap does not list /stats, which has no route', () => {
     expect(pub('sitemap.xml')).not.toContain('https://covex.studio/stats<');
@@ -114,7 +110,7 @@ describe('R4-G5 public files stay neutral', () => {
 describe('R4-G4 the Atlas links no retired kind', () => {
   it('guards both deploy link sites and drops the banned word', () => {
     const atlas = read('src/pages/Atlas.jsx');
-    // CC-55 (owner t220u): the Atlas links to no deploy at all now, retired or not.
+    // the Atlas links to no deploy at all now, retired or not.
     expect(atlas).not.toContain('/sandbox?kind=');
     expect(atlas).not.toContain('gate&apos;s own list');
     const locks = read('src/lib/deployLocks.js');

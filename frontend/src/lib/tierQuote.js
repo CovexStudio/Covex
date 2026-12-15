@@ -10,12 +10,12 @@
 //
 // The body shape (backend/src/covenant_types.rs payload_for):
 //
-//   { tiers: [{ name, currency, price_eur, list_eur, price_kas, price_sompi, ... }],
-//     currency: "EUR" | "KAS",
-//     on_sale: bool,
-//     rate: { status: "fresh" | "stale" | "unavailable" | "not_applicable",
+// { tiers: [{ name, currency, price_eur, list_eur, price_kas, price_sompi,... }],
+// currency: "EUR" | "KAS",
+// on_sale: bool,
+// rate: { status: "fresh" | "stale" | "unavailable" | "not_applicable",
 //             eur_per_kas, source, fetched_at, stale },
-//     quote_valid_until: unix seconds | null }
+// quote_valid_until: unix seconds | null }
 //
 // The rule every reader follows: a KAS figure is rendered ONLY when the body carries one.
 // `price_kas: null` is "the tier is off sale right now" (no fresh rate behind its euro price,
@@ -115,8 +115,8 @@ export const RATE_REFRESH_NOTE = 'refreshed every 5 minutes';
  *   list      "EUR Y"                                              (EUR mode, list price served)
  *   kasLine   "= N KAS at the current rate (refreshed every 5 minutes)"
  *   kasNote   "KAS amount unavailable right now"                    (EUR mode, no fresh rate)
- *   sendLine  "Send exactly N KAS (EUR X at R EUR/KAS, quote valid until HH:MM UTC)"
- *   amount    "N KAS (EUR X at R EUR/KAS, quote valid until HH:MM UTC)"
+ * sendLine "Send exactly N KAS (EUR X at R EUR/KAS, quote valid until HH:MM UTC)"
+ * amount "N KAS (EUR X at R EUR/KAS, quote valid until HH:MM UTC)"
  */
 export function tierPriceWords(tier, quote) {
   const currency = tier?.currency === 'EUR' ? 'EUR' : 'KAS';

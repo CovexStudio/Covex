@@ -8,8 +8,8 @@
 #
 #   sudo deploy/takedown-display-name.sh <address> [--attestation]
 #
-#   --attestation   also removes the address's .kas claim (app.address_attestations). Without it
-#                   the claim is left alone: an attested name is the resolver's answer, not this
+# --attestation also removes the address's.kas claim (app.address_attestations). Without it
+# the claim is left alone: an attested name is the resolver's answer, not this
 #                   service's, and removing the pointer is a separate decision.
 #
 # What it does, in order, stopping at the first failure:
@@ -19,19 +19,19 @@
 #   3. re-selects and demands zero rows;
 #   4. asks the live service on loopback (GET /profile/<address>/names) and demands
 #      self_chosen.name null (and attested.name null with --attestation). Step 4 is the one that
-#      matters: a row can be gone while a copy is still being served, and a takedown that stops
+# matters: a row can be gone while a copy is still being served, and a takedown that stops
 #      at the database has not taken anything down. Today nothing caches the self-chosen name
 #      (it is read from Postgres per request, nginx has no proxy_cache, the edge returns
 #      no-store), so step 4 is expected to pass at once; it exists so that the day something
 #      does cache it, this script goes red instead of lying.
 #
-# Exit codes (AGENTS.md rule 7: cannot-check is never a pass):
+# Exit codes (the check rule: cannot-check is never a pass):
 #   0  removed, and the live service no longer serves it
 #   1  the delete was refused, rows remain, or the service STILL serves the name
-#   2  could not check: bad arguments, NOTHING TO TAKE DOWN (no row for this address, and no claim
-#      either when --attestation is given: a typo in the address produces exactly the output of a
+# 2 could not check: bad arguments, NOTHING TO TAKE DOWN (no row for this address, and no claim
+# either when --attestation is given: a typo in the address produces exactly the output of a
 #      successful takedown, so it must never be exit 0), a tool missing, the service unreachable,
-#      or its answer not the documented shape (the emergency brake makes it answer ok:false; that
+# or its answer not the documented shape (the emergency brake makes it answer ok:false; that
 #      is exit 2, because nothing was proven either way)
 #
 # It does not stop the address setting the name again. That is the deny list
@@ -45,7 +45,7 @@
 # READS the deny list before it deletes anything and says plainly when the address is not on it.
 # That reading is advisory: it never changes the exit code, because what this script grades is
 # whether the name is still served, not how the operator sequenced their two steps. See
-# .env.example.
+#.env.example.
 #
 # The address reaches SQL only as a psql variable (:'addr'), which psql quotes; it is never
 # interpolated into the SQL text by this script. Variables are only expanded from stdin, not from
@@ -54,7 +54,7 @@
 #
 # Overrides, for the selftest only (production uses the defaults):
 #   COVEX_TAKEDOWN_DSN   database name or DSN handed to psql -d (default covex_app)
-#   COVEX_TAKEDOWN_API   base URL of the live service (default http://127.0.0.1:3006)
+# COVEX_TAKEDOWN_API base URL of the live service (default http://127.0.0.1:3006)
 #   COVEX_TAKEDOWN_BACKEND_ENV  the backend's environment file, read to see whether this address
 #                        is already denied (default /etc/covex/backend.env). Read only, never
 #                        written; no value from it is printed except the address you passed in.
@@ -117,7 +117,7 @@ fi
 # exited 0. A typo in a 60-character address therefore produced exactly the output of a
 # successful takedown, and the name the owner meant to remove was still being served. There is
 # no way to tell those two outcomes apart afterwards, so the only safe verdict is exit 2
-# (AGENTS.md rule 7: could not check is never a pass).
+# (the check rule: could not check is never a pass).
 NOTHING=1
 [ -z "$BEFORE" ] || NOTHING=0
 if [ "$WITH_ATTESTATION" = 1 ] && [ -n "${CLAIM_BEFORE:-}" ]; then NOTHING=0; fi

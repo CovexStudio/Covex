@@ -432,7 +432,7 @@ function EntryButtonBody({ lockIndex, entryName, label, live }) {
   );
 }
 
-/** "1:release, 2:reclaim" -> [{ lock: 0, entry: 'release' }, ...]. Lock numbers start at 1. */
+/** "1:release, 2:reclaim" -> [{ lock: 0, entry: 'release' },...]. Lock numbers start at 1. */
 export function parseCombinedItems(text) {
   return String(text || '')
     .split(/[\n,]+/)
@@ -680,7 +680,7 @@ export function studioToolComponents() {
     },
     // Coin rule: a plain coin (key, key after a score, key after an age, key plus a secret)
     // read from the bytes the page holds. Move and Add hand an action to the page, which
-    // runs its reviewed wallet flow. Add shows only to the key named in the rule (owner t14u).
+    // runs its reviewed wallet flow. Add shows only to the key named in the rule.
     CoinRule: {
       label: 'Coin rule',
       fields: {

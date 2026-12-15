@@ -8,12 +8,12 @@
 // landing") instead of a dead feed.
 //
 // The degrade-honestly contract EVERY wrapper keeps:
-//   - 404 or a network failure -> { available: false }
+// - 404 or a network failure -> { available: false }
 //     (the market-not-yet-open signal; a transport failure is indistinguishable from
 //     the routes not having landed, so it takes the same honest signal)
-//   - any other non-2xx        -> { available: true, ok: false, status[, error] }
+// - any other non-2xx -> { available: true, ok: false, status[, error] }
 //     (the routes exist; this particular call failed)
-//   - 2xx                      -> { available: true, ...json }
+// - 2xx -> { available: true,...json }
 // Nothing here throws for transport reasons.
 //
 // Paths are BARE backend paths through apiUrl() (lib/apiBase.js owns the /api prefix),

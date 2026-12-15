@@ -1,4 +1,4 @@
-// chessCoverArt.js - the Explore tile art for the built-in Chess kind (owner t55u: accurate covers).
+// chessCoverArt.js - the Explore tile art for the built-in Chess kind.
 // Generated from covers/boards.py. A real game from the starting position, legal moves only (checked with
 // python-chess there and chess.js in components/CoverFacts.test.jsx): 1.e4 e5 2.Nf3 Nc6 3.Bb5 a6 4.Ba4 Nf6 5.O-O Be7.
 // a1 is dark, h1 is light, White sits at the bottom. The board never fades; only the pieces reset at the end of the loop.

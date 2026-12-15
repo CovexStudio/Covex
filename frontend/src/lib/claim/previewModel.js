@@ -1,4 +1,4 @@
-// previewModel.js (grokbot3 CC-29). The Details and the live site preview that Build shows right
+// previewModel.js. The Details and the live site preview that Build shows right
 // after a compile, from the source and the compile result alone: the same extractor and the same
 // site model the claimed site uses, so what is previewed is what the site will read from the
 // code. Pure. A source the extractor cannot read gives { ok: false } and a sentence.

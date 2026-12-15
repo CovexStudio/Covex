@@ -19,7 +19,7 @@ fn html_escape(s: &str) -> String {
 /// Two deliberate absences, both honesty constraints:
 /// - No input form. At generation time this page has only the indexed record (a wrapper
 ///   commitment), and a wrapper proves nothing about redeem logic until spend - so no
-///   fields are invented HERE. The honest derivation now exists elsewhere: when a redeem
+/// fields are invented HERE. The honest derivation now exists elsewhere: when a redeem
 ///   script is in hand and the decompiler returns a matched, re-emit-verified decode of a
 ///   registered kind, frontend/src/components/CovenantActionPanel.jsx renders real typed
 ///   actions from the curated descriptor registry (shared/covenant-actions/). A

@@ -1,4 +1,4 @@
-// ChatSheet.jsx (chat stream, owner t302u t303u). The Covex page's own sheets for on-chain chat
+// ChatSheet.jsx (chat stream, t303u). The Covex page's own sheets for on-chain chat
 // (turn chat on, top up, sweep) and the chat keys card in Details. Drawn by Covex outside the
 // event's frame, the same on every event.
 import { useCallback, useEffect, useMemo, useState } from 'react';

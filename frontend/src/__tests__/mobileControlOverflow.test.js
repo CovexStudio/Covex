@@ -11,7 +11,7 @@
 //
 // 2. THE PANEL THAT SWALLOWED ITS OWN CONTENT. The covenant-type panel is capped with
 //    max-h-[60vh] and asks to scroll with overflow-y-auto, but index.css carried
-//    `:where(.glass-panel:not(nav)) { overflow: hidden }` UNLAYERED. In the CSS cascade an
+// `:where(.glass-panel:not(nav)) { overflow: hidden }` UNLAYERED. In the CSS cascade an
 //    unlayered declaration beats any layered one regardless of specificity, and Tailwind v4
 //    emits utilities into @layer utilities - so the utility lost, 92px of filter checkboxes
 //    were clipped, and because the computed value was `hidden` rather than `auto` they could

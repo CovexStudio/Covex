@@ -1,5 +1,5 @@
 // covexGames.test.js - rules mirror and the plan -> wallet -> broadcast -> observe path for
-// Connect 4, checkers and the dead man's switch (grokbot3, owner t26u, t40u). The fixture is a
+// Connect 4, checkers and the dead man's switch. The fixture is a
 // set of real plans from the live POST /api/games/connect4/prepare-action (fake coin ids).
 import { describe, it, expect, vi } from 'vitest';
 import fx from './covexGames.fixture.json';

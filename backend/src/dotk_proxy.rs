@@ -1,4 +1,4 @@
-//! Same-origin GET proxy for the public .k directory (https://api.dotk.name).
+//! Same-origin GET proxy for the public.k directory (https://api.dotk.name).
 //!
 //! The names hall runs in the Covex SPA. Production CSP connect-src does not
 //! list that host, so the browser asks this process, and this process asks the

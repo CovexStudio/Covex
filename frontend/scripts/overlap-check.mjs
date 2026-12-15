@@ -1,4 +1,4 @@
-// Layout sweep for event pages (owner t97u, t98u).
+// Layout sweep for event pages.
 // At 320, 390, 768 and 1440: overlapping text boxes, horizontal overflow,
 // and clipped text (scrollWidth > clientWidth, or a text box past the viewport).
 import { chromium } from 'playwright';

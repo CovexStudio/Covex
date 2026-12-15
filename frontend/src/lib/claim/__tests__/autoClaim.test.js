@@ -24,7 +24,7 @@ describe('handoff', () => {
   it('opens the site under the covenant id, else the script hash', () => {
     expect(sitePathOf(handoff)).toBe(`/studio/s/${C64}?edit=1`);
     expect(sitePathOf({ script_hash: H64 }, { edit: false })).toBe(`/studio/s/${H64}`);
-    expect(claimPathOf(handoff)).toBe('/sandbox?claim=kaspa%3Apabc#claim'); // CC-CLAIM: claiming lives in Build
+    expect(claimPathOf(handoff)).toBe('/sandbox?claim=kaspa%3Apabc#claim'); //  claiming lives in Build
   });
 });
 

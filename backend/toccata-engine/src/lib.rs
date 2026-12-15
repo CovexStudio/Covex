@@ -2670,18 +2670,6 @@ fn blake2b256(data: &[u8]) -> [u8; 32] {
 }
 
 #[cfg(test)]
-mod chess_clock;
-
-#[cfg(test)]
-mod chess_open;
-
-#[cfg(test)]
-mod chess_timeout;
-
-#[cfg(test)]
-mod chess_fee;
-
-#[cfg(test)]
 mod covenant_encode;
 
 #[cfg(test)]

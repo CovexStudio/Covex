@@ -1,10 +1,10 @@
-// Pay for placement from any Kaspa wallet, for any address (owner t176u).
+// Pay for placement from any Kaspa wallet, for any address.
 //
 // Two ways a payment names the address it is for (backend/src/tier_intent.rs):
-//   1. A payment note (owner t184u), the main path. Covex Wallet pays the plain tier price and
-//      writes `covex:tier:v1:<TIER>:<address>` into the transaction payload.
-//   2. A permanent amount tag (owner t182u), for any other wallet. The tier price plus a unique
-//      sompi tag that belongs to the named address forever: the same request always returns the
+// 1. A payment note, the main path. Covex Wallet pays the plain tier price and
+// writes `covex:tier:v1:<TIER>:<address>` into the transaction payload.
+// 2. A permanent amount tag, for any other wallet. The tier price plus a unique
+// sompi tag that belongs to the named address forever: the same request always returns the
 //      same amount, and every payment of it credits that address.
 // This file is the one place the frontend talks to that API and turns it into words and a URI.
 import { apiUrl } from './apiBase';

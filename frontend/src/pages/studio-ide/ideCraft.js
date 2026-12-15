@@ -1,4 +1,4 @@
-// ideCraft.js (design stream, owner t312u). Small pure helpers the workspace chrome reads.
+// ideCraft.js (design stream). Small pure helpers the workspace chrome reads.
 
 const LANG = [
   [/\.html?$/i, 'HTML'], [/\.css$/i, 'CSS'], [/\.m?js$/i, 'JavaScript'], [/\.json$/i, 'JSON'],

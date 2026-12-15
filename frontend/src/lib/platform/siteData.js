@@ -1,11 +1,11 @@
-// siteData.js (runtime stream, owner t307u 2026-12-10): live data for event sites and covers.
+// siteData.js (runtime stream, 2026-12-10): live data for event sites and covers.
 //
 // Two kinds of sources, both read by name:
-//   Creator sources, declared in covex-data.json of the site files: any public HTTPS JSON API,
+// Creator sources, declared in covex-data.json of the site files: any public HTTPS JSON API,
 //   fields picked by JSON path, a refresh interval. Covex's server reads them (cached, rate
 //   limited, size and time capped, public hosts only) at /api/site-data/<event>/<name>.
-//   Covex chain feeds, with no setup: chain.locked, chain.daa, chain.bps, chain.coins,
-//   chain.activity and chain.balance:<kaspa address>.
+// Covex chain feeds, with no setup: chain.locked, chain.daa, chain.bps, chain.coins,
+// chain.activity and chain.balance:<kaspa address>.
 // What a site shows from here is information for visitors only. It never settles the covenant.
 import { apiUrl } from '../apiBase.js';
 

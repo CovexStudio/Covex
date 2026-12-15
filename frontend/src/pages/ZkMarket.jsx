@@ -15,7 +15,7 @@ import ZkMarketPost from '../components/ZkMarketPost';
 //
 // HONESTY (binding, from the architecture doc):
 // - The backend routes land at the owner's next gate-pass landing. Until then
-//   listJobs() returns { available: false } and this page renders the
+// listJobs() returns { available: false } and this page renders the
 //   pre-open state. It NEVER fakes rows.
 // - On mainnet the zk_market_escrow kind is consensus-gated (KIP-16 ceremony)
 //   until the owner clears it; the market runs end to end on testnet first,

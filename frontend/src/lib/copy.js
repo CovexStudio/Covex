@@ -6,21 +6,21 @@
 // inconsistent dwell, reads as sloppy.
 //
 // Canonical dwell:
-//   - inline check-state (button morphs to "Copied"): 1500ms
-//   - toast confirmation: 1600ms
+// - inline check-state (button morphs to "Copied"): 1500ms
+// - toast confirmation: 1600ms
 //
 // Usage:
 //   import { copyWithFeedback, copyToClipboard, COPY_DWELL_MS } from '@/lib/copy';
 //
-//   // Pattern A - inline check-state on a button:
+// // Pattern A - inline check-state on a button:
 //   const [copied, setCopied] = useState(false);
 //   const onCopy = async () => {
 //     const ok = await copyToClipboard(text);
 //     if (ok) { setCopied(true); setTimeout(() => setCopied(false), COPY_DWELL_MS.inline); }
 //   };
 //
-//   // Pattern B - toast confirmation (no local state required):
-//   const onCopy = () => copyWithFeedback(text, { label: 'Address copied' });
+// // Pattern B - toast confirmation (no local state required):
+// const onCopy = () => copyWithFeedback(text, { label: 'Address copied' });
 
 import { toast } from '@/components/ToastContext';
 

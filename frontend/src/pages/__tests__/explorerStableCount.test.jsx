@@ -8,7 +8,7 @@ import { fundingStateWithLive, FUNDED, EMPTY, UNVERIFIED } from '../../lib/coven
 //
 //   1. The page must not SHRINK. Live balances arrive one address at a time from a
 //      rate-limited public node, so splitting the list on them alone meant every
-//      reload resolved a different subset before paint: a page of 60 rendered as 4,
+// reload resolved a different subset before paint: a page of 60 rendered as 4,
 //      and the number changed every refresh.
 //   2. Spent covenants must not sit at the TOP. Splitting on the server state alone
 //      kept the page full but pinned drained covenants above funded ones in a view
@@ -64,7 +64,7 @@ describe('the page stays full while spent covenants leave it', () => {
     // total)" and could not add a card at any offset. `!allRowsFiltered` is the
     // second half of the same rule (never offer a control whose handler cannot
     // succeed), so this assertion is tightened rather than relaxed.
-    // Owner t60u: no Load more button at all. The scroll sentinel keeps paging while
+    // no Load more button at all. The scroll sentinel keeps paging while
     // filters leave the grid short, so no control sits over an empty grid.
     expect(EXPLORER).toContain('hasMore={hasMore} loading={loadingMore} onLoad={loadMore} countVisible={countExplorerCards} />');
     expect(EXPLORER).not.toMatch(/\{hasMore && \(/);

@@ -29,7 +29,7 @@ export function byteLen(type) {
 }
 
 /** One typed value to silverc's constructor form. Throws a plain sentence on bad input.
- *  buildform G1: every type goes through the shared encoder (ctorValues.js), so temporal and byte
+ * buildform G1: every type goes through the shared encoder (ctorValues.js), so temporal and byte
  *  are numbers (no longer read as hex), string is text, and lists and structs are real lists and
  *  objects. A param may carry its `shape` resolved against its own source (structs, constants). */
 export function ctorArg(param, raw) {
@@ -83,7 +83,7 @@ export function kasToSompi(text) {
 
 /** The record the server normalizes, from the workbench state. */
 export function buildRecord({ name, summary, contracts, roots, kind, feeVault, steps, attesters, ui, cover, card }) {
-  // Owner t231u: every deployed event joins the one list, so there is no listed switch. The UI and
+  // every deployed event joins the one list, so there is no listed switch. The UI and
   // site manifest (entry, sizes, hashes) and the optional card image are part of the one signature.
   const rec = {
     name: String(name || '').trim(),
@@ -98,7 +98,7 @@ export function buildRecord({ name, summary, contracts, roots, kind, feeVault, s
   }
   if (ui) rec.ui = ui;
   if (cover) rec.cover = { sha256: cover.sha256, type: cover.type, size: cover.size };
-  // Owner t60u/t61u: the creator's card design, signed with the rest (platform.rs normalize_card).
+  // /t61u: the creator's card design, signed with the rest (platform.rs normalize_card).
   if (card && typeof card === 'object') rec.card = card;
   if (Array.isArray(steps) && steps.length) rec.steps = steps;
   if (Array.isArray(attesters) && attesters.length) rec.attesters = normalizeAttesters(attesters);

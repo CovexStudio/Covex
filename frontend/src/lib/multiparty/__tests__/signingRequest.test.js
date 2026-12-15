@@ -12,7 +12,7 @@
 //   layer 1 - unknown/missing version                          -> refused
 //   layer 2 - content hash (blake2b-256 over canonical fields) -> truncation or
 //             naive tampering refused BEFORE any value is surfaced
-//   layer 3 - semantic cross-checks: quorum == the redeem script's own m-of-n,
+// layer 3 - semantic cross-checks: quorum == the redeem script's own m-of-n,
 //             destination prefix == network, output == amount - fee,
 //             sig_op_count == total
 //   layer 4 - the claimed sighash MUST equal the locally recomputed

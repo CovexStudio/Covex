@@ -3,7 +3,7 @@
 // API-compatible superset of the legacy ui/Card.tsx: Card, CardHeader, CardTitle,
 // CardDescription, CardContent, CardFooter all keep their exact signatures and
 // default look, so existing call sites keep working. Card adds opt-in premium
-// props: `hover` (the .hover-lift micro-interaction: a 2px lift with the ambient
+// props: `hover` (the.hover-lift micro-interaction: a 2px lift with the ambient
 // shadow), `hero` (.detail-hero-enhanced: a teal hairline border plus the ambient
 // shadow, ambient only since the coloured halo was removed by owner decision
 // 2026-09-06), and `accent` (a 3px identity-hue accent bar at the top, matching the
@@ -28,9 +28,9 @@ const Card = React.forwardRef(function Card(
   ref
 ) {
   const classes = cn(
-    // Canonical card surface: .glass-panel (index.css) owns the background, border,
+    // Canonical card surface:.glass-panel (index.css) owns the background, border,
     // radius, blur, and shadow so every card-role surface renders identically.
-    // Light mode is handled by the .light .glass-panel override in index.css.
+    // Light mode is handled by the.light.glass-panel override in index.css.
     'relative rounded-2xl glass-panel text-white',
     'light:text-slate-900',
     hover && 'hover-lift',

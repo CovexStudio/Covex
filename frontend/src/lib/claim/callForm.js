@@ -1,4 +1,4 @@
-// callForm.js (grokbot3 CC-29, owner pt150u/pt151u). Pure helpers behind the typed call form of a
+// callForm.js (/pt151u). Pure helpers behind the typed call form of a
 // claimed covenant: which control each entry parameter gets, how its text becomes the value the
 // script takes (KAS to sompi, a kaspa: address to a key, a DAA score), how readouts read, and how
 // the transaction outputs of a call are derived from the covenant's own extracted rules so a normal

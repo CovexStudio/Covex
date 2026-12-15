@@ -5,7 +5,7 @@
 // via the official silverc compiler.
 //
 // Architecture:
-//   Covex DSL text → parse_dsl() → CompileUnit → emit_silverscript() → .sil file → silverc → bytecode
+// Covex DSL text → parse_dsl() → CompileUnit → emit_silverscript() →.sil file → silverc → bytecode
 //
 // Game-specific translation logic lives in the emit_<game>() functions.
 // The DSL parser is regex-based and tolerant of minor formatting variations.
@@ -516,7 +516,7 @@ fn emit_generic(unit: &CompileUnit) -> String {
 
 // ── Compilation ────────────────────────────────────────────────────────────
 
-/// The operator knob for the compiler location, documented in .env.example as
+/// The operator knob for the compiler location, documented in.env.example as
 /// "Required for the /api/compile endpoint".
 const SILVERC_PATH_ENV: &str = "SILVERC_PATH";
 
@@ -524,12 +524,12 @@ const SILVERC_PATH_ENV: &str = "SILVERC_PATH";
 /// 1. `SILVERC_PATH` - the documented operator knob. It was documented from the start but
 ///    NOTHING READ IT, so setting it did nothing and the only way to place a compiler was to
 ///    get it onto the service's PATH.
-///    A configured path wins OUTRIGHT and is never probed for existence first: if an operator
+/// A configured path wins OUTRIGHT and is never probed for existence first: if an operator
 ///    names a binary, falling back to some other silverc on PATH would silently compile against
 ///    a different toolchain than the one they chose. A wrong value must fail loudly (spawn
 ///    error -> logged cause -> 503), not resolve to a surprise.
 /// 2. /root/.cargo/bin/silverc - a legacy path from when this ran as root. It is dead on
-///    the current deployment: the unit runs `User=covex` with `ProtectHome=true`, so /root
+/// the current deployment: the unit runs `User=covex` with `ProtectHome=true`, so /root
 ///    is not even visible to the process and this probe always misses. Kept only so a
 ///    hand-run of the binary as root behaves as it used to.
 /// 3. "silverc" on PATH.
@@ -579,8 +579,8 @@ fn resolve_silverc_path(configured: Option<String>, exists: impl Fn(&str) -> boo
 /// in one document unless the unread one is simply ignored. Verified 2026-09-11 against both
 /// binaries with the same contract:
 ///
-///   installed   `{"kind":"int","data":100}`    an AST expression node (`value` -> unknown field)
-///   v1.0.0      `{"kind":"int","value":100}`   a portable ABI value    (`data`  -> missing field)
+/// installed `{"kind":"int","data":100}` an AST expression node (`value` -> unknown field)
+/// v1.0.0 `{"kind":"int","value":100}` a portable ABI value (`data` -> missing field)
 ///   both keys   compiles on EITHER, byte for byte identical to that compiler's own spelling
 ///
 /// serde's adjacently-tagged representation ignores the field it was not told to read, so the
@@ -616,8 +616,8 @@ const BYTECODE_KEYS: &[&str] = &["bytecode", "script"];
 ///   the installed compiler  {abi, ast, bytecode, compiler_version, contract_name, debug_info,
 ///                            state_layout, without_selector}          <- flat, bytes at the top
 ///   silverc v1.0.0          {schema_version, compiler_version, structs,
-///                            contracts: {<Name>: {source_path, runtime_state, entries,
-///                                                 compiled: {bytecode, template_hash,
+/// contracts: {<Name>: {source_path, runtime_state, entries,
+/// compiled: {bytecode, template_hash,
 ///                                                            state_span}}}}
 ///
 /// So under v1 there is NO top-level `bytecode` and NO `contract_name`. Reading it with the
@@ -895,7 +895,7 @@ fn sanitize_compiler_diagnostic(raw: &str, src_path: &std::path::Path) -> String
 /// Compile SilverScript source EXACTLY as submitted.
 ///
 /// `constructor_args` is the same JSON array silverc's `--constructor-args`
-/// takes (`[{"kind":"int","data":7}, ...]`). A contract with no constructor
+/// takes (`[{"kind":"int","data":7},...]`). A contract with no constructor
 /// parameters needs none.
 pub fn compile_silverscript(
     source: &str,
@@ -1083,7 +1083,7 @@ mod tests {
 
     // ── silverc path resolution ────────────────────────────────────────────
     //
-    // These pin the knob that was documented in .env.example but never read, which is why
+    // These pin the knob that was documented in.env.example but never read, which is why
     // POST /api/compile answered 503 with a correctly-filled config file on the box.
 
     /// A filesystem probe that says "nothing exists", i.e. a box without the legacy root path.

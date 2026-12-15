@@ -1,16 +1,16 @@
-// Pay a tier or a placement from a browser wallet extension (owner t61u).
+// Pay a tier or a placement from a browser wallet extension.
 //
 // Payments only. A covenant is never signed here: covenant steps stay on Covex Wallet
 // (WalletContext COVENANT_WALLET_IDS). This module sends one plain transfer of an exact amount
 // to an exact address and hands back the transaction id, nothing else.
 //
 // Each wallet's calls, read from its own documentation:
-//   KasWare  docs.kasware.xyz: window.kasware; requestAccounts() -> string[]; getNetwork() ->
-//            'kaspa_mainnet'; getBalance() -> { total } in sompi strings; sendKaspa(to, sompi:number)
+// KasWare docs.kasware.xyz: window.kasware; requestAccounts() -> string[]; getNetwork() ->
+// 'kaspa_mainnet'; getBalance() -> { total } in sompi strings; sendKaspa(to, sompi:number)
 //            -> serialized transaction JSON whose `id` is the txid.
-//   Kastle   docs.kastle.cc: window.kastle; connect() -> boolean; getAccount() -> { address };
+// Kastle docs.kastle.cc: window.kastle; connect() -> boolean; getAccount() -> { address };
 //            getNetwork() -> 'mainnet'; getBalance() -> { balance } sompi string;
-//            sendKaspa(to, sompi:number) -> txid string; minimum 0.2 KAS.
+// sendKaspa(to, sompi:number) -> txid string; minimum 0.2 KAS.
 //   OKX      window.okxwallet.kaspa. OKX publishes no Kaspa dApp reference; the provider follows
 //            the KasWare shape, so it is called the same way and its result is read defensively.
 import { extractTxId, prepareSendAmount } from './walletSendAdapters.js';

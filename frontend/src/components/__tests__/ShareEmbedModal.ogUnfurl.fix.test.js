@@ -9,10 +9,10 @@ import { fileURLToPath } from 'node:url';
 // /covenant/<id> was the app shell, whose only meta tags are the site-wide defaults baked into
 // frontend/index.html. Measured 2026-08-16 with the request an unfurler really sends:
 //
-//   curl -A 'Twitterbot/1.0' 'https://covex.studio/covenant/0d7d399c1553...?network=mainnet'
-//     -> og:title "Covex: The Covenant Explorer and Studio for Kaspa"
-//        og:url   "https://covex.studio/"          (the homepage, not the covenant)
-//        og:image "https://covex.studio/og-cover.png"
+// curl -A 'Twitterbot/1.0' 'https://covex.studio/covenant/0d7d399c1553...?network=mainnet'
+// -> og:title "Covex: The Covenant Explorer and Studio for Kaspa"
+// og:url "https://covex.studio/" (the homepage, not the covenant)
+// og:image "https://covex.studio/og-cover.png"
 //
 // no covenant type, no enforcement label, nothing per-covenant at all. Plain curl returned the
 // same bytes, so this was not one fetcher misbehaving.
@@ -41,7 +41,7 @@ const CONF = read('../../../../deploy/nginx-covex-site.conf')
 const MODAL = read('../ShareEmbedModal.jsx');
 const BACKEND_ROUTES = read('../../../../backend/src/main.rs');
 
-/** Every `<header> { ... }` block at the top level of `src`, with its header text. */
+/** Every `<header> {... }` block at the top level of `src`, with its header text. */
 function blocks(src) {
   const out = [];
   let depth = 0;
@@ -125,7 +125,7 @@ const SAMPLE_ID = '0d7d399c1553aa9f1e0b6c2d4a7f8e3b5c1d9a2f4e6b8c0d2a4f6e8b0c2d4
 describe('the edge answers a covenant link with the per-covenant Open Graph document', () => {
   it('parses the apex TLS server block and the user-agent map out of the edge config', () => {
     // Non-vacuity first: everything below reads these two, and a check that graded an empty
-    // set is not a pass (AGENTS.md rule 7).
+    // set is not a pass (the check rule).
     expect(APEX, 'no TLS server block for covex.studio in deploy/nginx-covex-site.conf').toBeTruthy();
     expect(UA_MAP, 'no $http_user_agent map, so nothing classifies an unfurler at the edge').toBeTruthy();
     expect(UA_ROWS.length, 'the user-agent map matches no pattern at all').toBeGreaterThan(0);
