@@ -1,46 +1,12 @@
-# @covex/covenant-config (Phase 11)
+# Shared covenant config
 
-Shared configuration protocol between **Covex Terminal** and **Covenant Studio**.
+The schema and the TypeScript the site and a terminal can share when a page hands a covenant config to Studio.
 
-## Status
-This is the **canonical implementation** for Phase 11 integration work.
+| File | Role |
+|---|---|
+| `covenant-config.schema.json` | JSON Schema. |
+| `covenant-config.ts` | The TypeScript types and helpers. |
+| `useCovenantConfig.ts` | React hook that loads a config. |
+| `OpenInStudioButton.tsx` | Example button that hands the config to Studio. |
 
-## Files
-
-- `covenant-config.schema.json` — JSON Schema (source of truth)
-- `covenant-config.ts` — TypeScript + Zod implementation + helpers
-- `useCovenantConfig.ts` — React hook (recommended)
-- `OpenInStudioButton.tsx` — Example handoff button component
-
-## Usage (Terminal)
-
-```ts
-import { CovenantConfig, useCovenantConfig } from '@covex/covenant-config';
-
-const config = CovenantConfig.createDefaultChess(creatorAddress);
-
-// Later, when user clicks "Design in Studio"
-<OpenInStudioButton config={config} />
-```
-
-## Usage (Studio)
-
-```ts
-import { useCovenantConfig } from '@covex/covenant-config';
-
-const { config, loadFromJson } = useCovenantConfig();
-
-// On page load from deep link
-const urlConfig = getConfigFromUrl();
-if (urlConfig) loadFromJson(urlConfig);
-```
-
-## Versioning
-Current stable version: **1.0**
-
-See full spec: `docs/specs/PHASE11_SHARED_CONFIG_PROTOCOL.md`
-
-## Next Steps (Phase 11)
-- Publish as real npm package
-- Add compression + short link support
-- Add visual payout tree in v1.1
+Version 1.0. Import `CovenantConfig` and `useCovenantConfig` from this folder. The hook's `loadFromJson` checks a JSON value against the schema.

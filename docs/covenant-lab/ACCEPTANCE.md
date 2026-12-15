@@ -1,4 +1,4 @@
-# ACCEPTANCE — P0 engine parity (kaspad 2.0.1)
+# ACCEPTANCE: P0 engine parity (kaspad 2.0.1)
 
 Cycle goal: a standalone oracle executes a post-Toccata script with the rusty-kaspa `v2.0.1` engine (`covenants_enabled = true`), and the Atlas classifiers match that engine. The backend binary stays on kaspa-txscript 0.15.0 because that graph cannot unify `js-sys` 0.3.92 with the v2.0.1 pin `=0.3.77`. No mainnet broadcast.
 
@@ -41,7 +41,7 @@ bash scripts/check-atlas-frontend-copy.sh
 - No production backend install.
 - Template builders in `covenant_builder.rs` still call kaspa-txscript 0.15.0. That call-site gap stays in GAP.md.
 
-## Follow-on — backend invokes the oracle
+## Follow-on: backend invokes the oracle
 
 The backend test `backend_invokes_v2_oracle_for_op_cat_p2sh` runs `toccata-exec` from `backend/toccata-engine`. Same version-0 P2SH OpCat spend as the oracle unit test, plus the mismatched script rejected. Signed template spends stay on 0.15.0.
 
@@ -54,7 +54,7 @@ CARGO_TARGET_DIR=/home/kasparov/work/covex-target cargo test -- --test-threads=8
 
 `builder_singlesig_spends_on_v2_oracle` builds the redeem with `redeem_singlesig`, then `toccata-exec singlesig` signs it with the v2.0.1 sighash and spends it. The wrong 32-byte key is rejected. No mainnet broadcast.
 
-## Follow-on — disassemble names, hashlock, timelock, deploy honesty
+## Follow-on: disassemble names, hashlock, timelock, deploy honesty
 
 ```bash
 cd /home/kasparov/work/covex-p0/backend/toccata-engine
@@ -75,7 +75,7 @@ node scripts/check-action-descriptors.mjs
 - Atlas stays 210 executable, 6 disabled, 38 reserved-unknown. `conditional_pool` `product_deploy_available` is false.
 - No mainnet broadcast. `toccata-engine` stays a separate crate.
 
-## Follow-on — relative timelock (CSV)
+## Follow-on: relative timelock (CSV)
 
 ```bash
 cd /home/kasparov/work/covex-p0/backend/toccata-engine
@@ -88,7 +88,7 @@ CARGO_TARGET_DIR=/home/kasparov/work/covex-target cargo test --bin covex-backend
 - Full engine suite the same day: `cargo test --all-targets` in `toccata-engine`, 10 passed, 0 failed. The `toccata-exec` binary compiled with 0 tests.
 - No mainnet broadcast. Atlas flags were not regenerated.
 
-## Follow-on — HTLC
+## Follow-on: HTLC
 
 ```bash
 cd /home/kasparov/work/covex-p0/backend/toccata-engine
@@ -101,7 +101,7 @@ CARGO_TARGET_DIR=/home/kasparov/work/covex-target cargo test --bin covex-backend
 - Engine suite after the script-unit cap: 11 passed, 0 failed, warnings denied on `toccata-engine`. Backend oracle: 2 passed. Pre-existing backend warnings in `zkmarket.rs` and `parimutuel_script.rs` are untouched.
 - No mainnet broadcast. Atlas flags were not regenerated.
 
-## Follow-on — channel
+## Follow-on: channel
 
 ```bash
 cd /home/kasparov/work/covex-p0/backend/toccata-engine
@@ -114,7 +114,7 @@ CARGO_TARGET_DIR=/home/kasparov/work/covex-target cargo test --bin covex-backend
 - Engine filter: 3 passed, 0 failed. Backend oracle: 1 passed.
 - No mainnet broadcast. Atlas flags were not regenerated.
 
-## Follow-on — deadman
+## Follow-on: deadman
 
 ```bash
 cd /home/kasparov/work/covex-p0/backend/toccata-engine
@@ -127,7 +127,7 @@ CARGO_TARGET_DIR=/home/kasparov/work/covex-target cargo test --bin covex-backend
 - Engine filter: 2 passed, 0 failed. Backend oracle: 1 passed.
 - No mainnet broadcast. Atlas flags were not regenerated.
 
-## Follow-on — binary outcome select
+## Follow-on: binary outcome select
 
 ```bash
 cd /home/kasparov/work/covex-p0/backend/toccata-engine

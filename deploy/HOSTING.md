@@ -26,7 +26,7 @@ Match the live box (Hetzner CX43): **8 vCPU, 16 GB RAM, 256 GB+ SSD**.
 
 kaspad with `--utxoindex` needs disk and days of IBD. Budget:
 
-- 16 GB RAM: kaspad MemoryMax ~8–10 GB, backend 4 GB, Postgres the rest
+- 16 GB RAM: kaspad MemoryMax about 8 to 10 GB, backend 4 GB, Postgres the rest
 - 256 GB disk minimum; 500 GB if you keep archival history
 - Public IPv4 (and IPv6 if you want it)
 - NSG: 22 from your IP, 80/443 from the internet or from Cloudflare only
@@ -98,9 +98,9 @@ Wait until the node is at tip before expecting Explore balances. First IBD is th
 
 Install the three site files from `deploy/`:
 
-- `nginx-covex-api.conf` — `api.covex.studio` → `127.0.0.1:3006/` (trailing slash strips `/api`)
-- `nginx-covex-site.conf` — `covex.studio` static + same-origin `/api/`
-- `nginx-covex-wallet.conf` — `wallet.covex.studio` / `/_wallet`
+- `nginx-covex-api.conf`: `api.covex.studio` to `127.0.0.1:3006/` (trailing slash strips `/api`)
+- `nginx-covex-site.conf`: `covex.studio` static, plus same-origin `/api/`
+- `nginx-covex-wallet.conf`: `wallet.covex.studio` and `/_wallet`
 
 `api` must sort before `site` in `sites-enabled` so it remains the unmatched-Host default. Point `ssl_certificate` at Let’s Encrypt or Azure-managed certs. `deploy/cloudflare-realip.conf` restores visitor IPs when Cloudflare proxies.
 
@@ -121,7 +121,7 @@ Plus systemd drop-ins (see `deploy/live-box/covex-backend.service`):
 - `COVENANT_TREASURY_ADDRESS=` (must match the storefront; live uses the KIP-22 P2SH in `frontend/src/config/mainnet-treasury.address`)
 - `COVEX_COMPILE_CONCURRENCY=4`
 
-Closed money paths stay closed unless you deliberately turn them on. Ticket-draw, ZK precompile, and market settlement stay off for a faithful copy.
+Closed money paths stay closed unless you deliberately turn them on. Draw settlement, the zero-knowledge precompile, and market settlement stay off for a faithful copy.
 
 ## 8. DNS / Cloudflare
 
@@ -135,7 +135,7 @@ curl -sS https://YOUR_ORIGIN/build-info.json
 curl -sS https://YOUR_ORIGIN/release.json
 ```
 
-Expect `git_commit_full` `d094fee8…` if you stamped the frontend build that way, `frontend_git` `bd3f1e89731deb22117b014ea34cd6a5dee9f88c`, and Explore cards for Lucky Kaspian / Raffle King / Year Gate once the indexer has those txids.
+Expect `git_commit_full` `d094fee8…` if you stamped the frontend build that way, `frontend_git` `bd3f1e89731deb22117b014ea34cd6a5dee9f88c`, and Explore cards once the indexer has recorded coins.
 
 ## 10. What git does not hold
 

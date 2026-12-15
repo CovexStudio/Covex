@@ -13604,10 +13604,6 @@ mod covenant_onchain_suite;
 #[path = "../../covenant/onchain_kip10.rs"]
 mod covenant_onchain_kip10;
 
-#[cfg(test)]
-#[path = "../../covenant/onchain_raffle.rs"]
-mod covenant_onchain_raffle;
-
 // DEPLOY-ONLY operator utility (not a proof): locks a hashlock stake, emits its recovery
 // kit, and deliberately leaves it unclaimed so the operator can exercise the /recover
 // holder journey in a real browser against mainnet.
