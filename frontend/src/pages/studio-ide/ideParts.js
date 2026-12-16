@@ -23,6 +23,7 @@ export function newPart(kind, contract, list = []) {
   if (kind === 'state') return { id, kind };
   if (kind === 'locked') return { id, kind };
   if (kind === 'when') return { id, kind, field: fields[0]?.name || '', op: '=', value: '0', text: '' };
+  if (kind === 'opcode') return { id, kind, opcode: '', entry: '', label: '' };
   const e = entries[0];
   return { id, kind: 'action', entry: e?.name || '', label: cap(words(e?.name || 'Send')), keep: true, args: {}, next: {} };
 }
@@ -41,16 +42,26 @@ export function readParts(text) {
 
 export const partsJson = (parts) => JSON.stringify({ parts }, null, 2) + '\n';
 
+function actionHtml(p, contract, extra = '') {
+  const id = esc(p.id);
+  const e = contract?.entries?.[p.entry];
+  const inputs = (e?.params || []).filter((q) => q.type?.kind !== 'sig' && (p.args?.[q.name]?.from || 'input') === 'input');
+  const rows = inputs.map((q) => '  <label>' + esc(cap(words(q.name))) + ' <input name="' + esc(q.name) + '"' + (q.type?.kind === 'int' ? ' inputmode="numeric"' : '') + ' required></label>');
+  return '<form class="part-action" data-part="' + id + '"' + extra + '>\n' + rows.join('\n') + (rows.length ? '\n' : '') + '  <button type="submit">' + esc(p.label || 'Send') + '</button>\n  <output aria-live="polite"></output>\n</form>';
+}
+
 export function partHtml(p, contract) {
   const id = esc(p.id);
   if (p.kind === 'value') return '<span class="part-value" data-part="' + id + '">...</span>';
   if (p.kind === 'locked') return '<span class="part-locked" data-part="' + id + '">...</span>';
   if (p.kind === 'state') return '<dl class="part-state" data-part="' + id + '"></dl>';
+  if (p.kind === 'opcode') {
+    const op = esc(p.opcode || 'Opcode');
+    if (!p.entry || !contract?.entries?.[p.entry]) return '<span class="part-opcode" data-part="' + id + '" data-opcode="' + op + '">' + op + '</span>';
+    return actionHtml({ ...p, label: p.label || p.opcode }, contract, ' data-opcode="' + op + '"');
+  }
   if (p.kind === 'when') return '<div class="part-when" data-part="' + id + '" hidden>\n  ' + (esc(p.text) || 'Shown while ' + esc(words(p.field)) + ' ' + esc(p.op) + ' ' + esc(p.value)) + '\n</div>';
-  const e = contract?.entries?.[p.entry];
-  const inputs = (e?.params || []).filter((q) => q.type?.kind !== 'sig' && (p.args?.[q.name]?.from || 'input') === 'input');
-  const rows = inputs.map((q) => '  <label>' + esc(cap(words(q.name))) + ' <input name="' + esc(q.name) + '"' + (q.type?.kind === 'int' ? ' inputmode="numeric"' : '') + ' required></label>');
-  return '<form class="part-action" data-part="' + id + '">\n' + rows.join('\n') + (rows.length ? '\n' : '') + '  <button type="submit">' + esc(p.label || 'Send') + '</button>\n  <output aria-live="polite"></output>\n</form>';
+  return actionHtml(p, contract);
 }
 
 export function partsJs(parts) {
@@ -80,7 +91,7 @@ export function partsJs(parts) {
     '}',
     '',
     'function wire() {',
-    "  for (const p of parts.filter((x) => x.kind === 'action')) {",
+    "  for (const p of parts.filter((x) => x.kind === 'action' || (x.kind === 'opcode' && x.entry && CONTRACT.entries[x.entry]))) {",
     '    for (const form of all(p.id)) {',
     "      if (form.dataset.wired) continue;",
     "      form.dataset.wired = '1';",
@@ -128,6 +139,7 @@ export function partLabel(p, contract) {
   if (p.kind === 'value') return 'Live ' + words(p.field || 'value');
   if (p.kind === 'state') return 'State list';
   if (p.kind === 'locked') return 'Locked amount';
+  if (p.kind === 'opcode') return (p.opcode || 'Opcode') + (p.entry && contract?.entries?.[p.entry] ? ', spends ' + words(p.entry) : ', label');
   if (p.kind === 'when') return 'Show when ' + words(p.field) + ' ' + p.op + ' ' + p.value;
   const e = contract?.entries?.[p.entry];
   return (p.label || 'Action') + (e ? ', ' + words(e.name) : '');

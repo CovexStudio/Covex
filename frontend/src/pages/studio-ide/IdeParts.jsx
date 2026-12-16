@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { contractFrom } from './ideTx.js';
 import { addToHtml } from './ideArt.js';
 import { KIT_FILE, PARTS_JSON, PARTS_JS, kitSource } from './ideKit.js';
+import { covenantOpcodeBoard, opcodePlacement, COMPILE_FIRST } from '../../lib/covenantOpcodes.js';
 import { PART_KINDS, OPS, FORMATS, newPart, readParts, partsJson, partHtml, partsJs, partLabel } from './ideParts.js';
 
 const TAG = '<script type="module" src="covex-parts.js"><\/script>';
@@ -34,13 +35,21 @@ export default function IdeParts({ facts, covenantId, files, onWrite, onInsert, 
     return () => clearTimeout(t);
   }, [raw, contract, covenantId]);
 
-  if (!contract) return <p className="ide-fine" data-testid="ide-parts-empty">Parts read and spend your covenant, so they open once it compiles. Open Covenant to see why it does not compile yet.</p>;
+  const locks = useMemo(() => {
+    const list = Array.isArray(facts?.locks) && facts.locks.length ? facts.locks : (contract ? [{ id: contract.name || 'lock', name: contract.name || 'Lock', scriptHex: contract.scriptHex || facts?.scriptHex || '', entries: contract.entries }] : []);
+    return covenantOpcodeBoard(list).locks;
+  }, [contract, facts]);
+  const [lockId, setLockId] = useState('');
+  const [pick, setPick] = useState({});
+  const lock = locks.find((l) => l.id === lockId) || locks[0] || null;
+
+  if (!contract || !locks.length) return <p className="ide-fine" data-testid="ide-parts-empty">Parts read and spend your covenant, so they open once it compiles. {COMPILE_FIRST} Open Covenant to see why it does not compile yet.</p>;
 
   const save = (list) => onWrite(PARTS_JSON, partsJson(list));
   const add = (kind) => { const p = newPart(kind, contract, parts); save([...parts, p]); setSelId(p.id); };
   const patch = (o) => save(parts.map((p) => (p.id === sel.id ? { ...p, ...o } : p)));
   const remove = (id) => { save(parts.filter((p) => p.id !== id)); if (selId === id) setSelId(''); };
-  const e = sel?.kind === 'action' ? contract.entries[sel.entry] : null;
+  const e = sel?.kind === 'action' || (sel?.kind === 'opcode' && sel.entry) ? contract.entries[sel.entry] : null;
   const html = sel ? partHtml(sel, contract) : '';
   const place = () => {
     if (/\.html$/i.test(activePath || '')) { onInsert(html); return; }
@@ -55,8 +64,44 @@ export default function IdeParts({ facts, covenantId, files, onWrite, onInsert, 
         <div className="ide-notice is-warn" role="alert"><p>{read.error}</p><button type="button" className="ide-btn ide-btn-sm" onClick={() => openFile(PARTS_JSON)}>Open {PARTS_JSON}</button></div>
       ) : null}
       <div className="ide-row" role="group" aria-label="Add a part">
-        {PART_KINDS.map(([k, l, d]) => <button key={k} type="button" className="ide-btn ide-btn-sm" title={d} disabled={!read.ok || ((k === 'value' || k === 'when') && !fields.length) || (k === 'action' && !entries.length)} onClick={() => add(k)} data-testid={'ide-parts-add-' + k}>{l}</button>)}
+        {PART_KINDS.filter(([k]) => k !== 'opcode').map(([k, l, d]) => <button key={k} type="button" className="ide-btn ide-btn-sm" title={d} disabled={!read.ok || ((k === 'value' || k === 'when') && !fields.length) || (k === 'action' && !entries.length)} onClick={() => add(k)} data-testid={'ide-parts-add-' + k}>{l}</button>)}
       </div>
+      <section className="ide-opcodes" aria-label="Opcodes in this covenant" data-testid="ide-opcodes">
+        <h4 className="ide-insp-h">Opcodes in this covenant</h4>
+        <p className="ide-fine">Only the opcodes in this covenant's compiled script are listed. A signature opcode that belongs to one spend becomes a button that opens Covex Wallet on that spend. A signature opcode used by several spends asks which spend the button runs, and your choice is saved with the page. Every other opcode is placed as a label that does not move the coin.</p>
+        {locks.length > 1 ? <Field label="Lock"><select className="ide-input" value={lock?.id || ''} onChange={(ev) => setLockId(ev.target.value)} data-testid="ide-opcodes-lock">{locks.map((l, i) => <option key={l.id} value={l.id}>{'Lock ' + (i + 1) + ', ' + l.name}</option>)}</select></Field> : null}
+        {!lock?.opcodes.length ? <p className="ide-fine" data-testid="ide-opcodes-empty">No opcodes could be read from this lock's compiled script. Compile it again under Covenant.</p> : (
+          <ul className="ide-opcode-list">
+            {lock.opcodes.map((op) => {
+              const mode = opcodePlacement(op);
+              const chosen = pick[op.name] || '';
+              const place = (entry) => {
+                const p = newPart('opcode', contract, parts);
+                p.id = ('op-' + op.name.replace(/^Op/, '').toLowerCase()).replace(/[^a-z0-9-]/g, '').slice(0, 32);
+                let id = p.id; let n = 2;
+                while (parts.some((x) => x.id === id)) { id = p.id.slice(0, 29) + '-' + n; n += 1; }
+                p.id = id; p.opcode = op.name; p.entry = entry || ''; p.label = op.name;
+                if (entry) { p.keep = true; p.args = {}; p.next = {}; }
+                save([...parts, p]); setSelId(p.id);
+              };
+              return (
+                <li key={op.name} data-opcode-row={op.name} data-opcode-mode={mode}>
+                  <code className="ide-opcode-name">{op.name}</code>
+                  {mode === 'button' ? <button type="button" className="ide-btn ide-btn-sm" disabled={!read.ok} onClick={() => place(op.paths[0].name)}>{'Place button, spends ' + op.paths[0].label}</button> : null}
+                  {mode === 'pick' ? <>
+                    <select className="ide-input ide-opcode-pick" aria-label={'Which spend ' + op.name + ' runs'} value={chosen} onChange={(ev) => setPick({ ...pick, [op.name]: ev.target.value })}>
+                      <option value="">Choose which spend this button runs</option>
+                      {op.paths.map((x) => <option key={x.name} value={x.name}>{x.label}</option>)}
+                    </select>
+                    <button type="button" className="ide-btn ide-btn-sm" disabled={!read.ok || !chosen} onClick={() => place(chosen)}>Place button</button>
+                  </> : null}
+                  {mode === 'label' ? <button type="button" className="ide-btn ide-btn-sm" disabled={!read.ok} onClick={() => place('')}>Place label</button> : null}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
       {!parts.length ? <p className="ide-fine">No parts yet. Add one above, or start from blank code: import from {KIT_FILE} after it exists.</p> : (
         <ul className="ide-parts-list">
           {parts.map((p) => (
@@ -74,6 +119,11 @@ export default function IdeParts({ facts, covenantId, files, onWrite, onInsert, 
             {sel.kind === 'value' || sel.kind === 'when' ? <Field label="State field"><select className="ide-input" value={sel.field} onChange={(ev) => patch({ field: ev.target.value })}>{fields.map((f) => <option key={f.name} value={f.name}>{words(f.name)}</option>)}</select></Field> : null}
             {sel.kind === 'value' ? <Field label="Show as"><select className="ide-input" value={sel.format || 'auto'} onChange={(ev) => patch({ format: ev.target.value })}>{FORMATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field> : null}
             {sel.kind === 'when' ? <><Field label="Rule"><select className="ide-input" value={sel.op} onChange={(ev) => patch({ op: ev.target.value })}>{OPS.map((o) => <option key={o} value={o}>{o}</option>)}</select></Field><Field label="Value"><input className="ide-input" value={sel.value} onChange={(ev) => patch({ value: ev.target.value })} /></Field><Field label="Text inside" wide><input className="ide-input" value={sel.text || ''} onChange={(ev) => patch({ text: ev.target.value })} /></Field></> : null}
+            {sel.kind === 'opcode' ? <>
+              <Field label="Opcode"><input className="ide-input" value={sel.opcode || ''} readOnly /></Field>
+              {(() => { const row = locks.flatMap((l) => l.opcodes).find((o) => o.name === sel.opcode); const paths = row?.paths || []; if (!row?.spend) return <p className="ide-fine ide-insp-wide">This opcode is on the script as a label. It does not move the coin.</p>; return <Field label="Spend this button runs"><select className="ide-input" value={sel.entry || ''} onChange={(ev) => patch({ entry: ev.target.value })} data-testid="ide-opcode-spend">{paths.length > 1 || !sel.entry ? <option value="">Choose which spend this button runs</option> : null}{paths.map((x) => <option key={x.name} value={x.name}>{x.label}</option>)}</select></Field>; })()}
+              {sel.entry ? <Field label="Button text"><input className="ide-input" value={sel.label || ''} onChange={(ev) => patch({ label: ev.target.value })} /></Field> : null}
+            </> : null}
             {sel.kind === 'action' ? <>
               <Field label="Entry"><select className="ide-input" value={sel.entry} onChange={(ev) => patch({ entry: ev.target.value, args: {}, next: {} })}>{entries.map((x) => <option key={x.name} value={x.name}>{words(x.name)}</option>)}</select></Field>
               <Field label="Button text"><input className="ide-input" value={sel.label || ''} onChange={(ev) => patch({ label: ev.target.value })} /></Field>

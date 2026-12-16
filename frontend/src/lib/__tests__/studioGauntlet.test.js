@@ -74,13 +74,13 @@ describe('Studio gauntlet: every recipe, kind, and block', () => {
     expect(spend.props.honest).toBe('auto');
     expect(spend.props.label).toBe('OpCheckSig');
     const shown = opcodeButtonDraft({ name: 'OpDup', wiresButton: true, push: false }, kit.tools);
-    expect(shown.props.honest).toBe('show');
+    expect(shown.props.honest).toBe('label');
     expect(shown.props.helper).toContain('does not move the coin');
     const push = kit.opcodes.find((op) => op.push);
     expect(push).toBeTruthy();
     const placed = opcodeButtonDraft(push, kit.tools);
     expect(placed.type).toBe('ShineCTA');
-    expect(placed.props.honest).toBe('show');
+    expect(placed.props.honest).toBe('label');
     expect(placed.props.label).toBe(push.name);
     const brief = buttonActionBrief(
       { type: 'ShineCTA', props: { honest: 'auto', opcode: 'OpCheckSig', label: 'OpCheckSig' } },

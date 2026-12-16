@@ -6,7 +6,8 @@ import SignedPriceView from '../components/SignedPriceView.jsx';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import Badge from '@/components/ui/Badge';
-import { opcodeChipControl, opcodeNamesForTool, opcodeSpendClick, resolveLiveCta } from './opcodeSpend.js';
+import { SPEND_OPCODES } from './covenantOpcodes.js';
+import { opcodeChipControl, opcodeChipPaths, opcodeNamesForTool, opcodeSpendClick, resolveLiveCta } from './opcodeSpend.js';
 import { opcodeBoardItems } from './studioLogic.js';
 import StudioLogicStage from '../components/StudioLogicStage.jsx';
 import { pageSpendClosedReason } from './pageSpend.js';
@@ -1700,6 +1701,7 @@ export function extraStudioComponents({ ctaClick, resolveTokens, Button, isHttps
         label: { type: 'text', label: 'Button label (blank uses the opcode tool)' },
         helper: { type: 'textarea' },
         opcode: { type: 'text', label: 'Opcode this button names' },
+        spendPath: { type: 'text', label: 'Spend this button runs, when the opcode is on several spends' },
         honest: { type: 'select', label: 'What the click does', options: [
           { label: 'Spend when this opcode wires one', value: 'auto' },
           { label: 'Show the opcode. Do not spend', value: 'show' },
@@ -1722,11 +1724,24 @@ export function extraStudioComponents({ ctaClick, resolveTokens, Button, isHttps
         outcome: 'yes',
         amount: '',
       },
-      render: ({ label, opcode, honest, helper, action, outcome, amount, puck }) => {
+      render: ({ label, opcode, honest, helper, action, outcome, amount, spendPath, puck }) => {
         const live = puck?.metadata?.live || {};
         const tools = Array.isArray(live.opcodeKit?.tools) ? live.opcodeKit.tools : [];
         const named = String(opcode || '').trim();
-        const matched = named ? opcodeChipControl({ name: named, push: false, wiresButton: true }, tools) : null;
+        let matched = named ? opcodeChipControl({ name: named, push: false, wiresButton: true }, tools) : null;
+        const paths = named && SPEND_OPCODES.includes(named) ? opcodeChipPaths({ name: named, push: false }, tools).filter((t) => t.action !== 'script_witness') : [];
+        if (named && !matched && paths.length > 1 && spendPath) {
+          const hit = paths.find((t) => (t.id || t.action) === spendPath);
+          if (hit) matched = opcodeSpendClick(hit);
+        }
+        if (named && (!matched || honest === 'show' || honest === 'label')) {
+          return wrap(
+            <p className="cvx-opcode-label" data-studio-block="opcode-label" data-opcode-place="label">
+              <code className="cvx-opcode-chip" data-opcode-chip="label">{named}</code>
+              <span className="cvx-body text-[13px]">{paths.length > 1 ? ' This opcode is on several spends. Pick which spend its button runs in Studio.' : ' On this covenant. This label does not move the coin.'}</span>
+            </p>,
+          );
+        }
         const tool = honest === 'show'
           ? null
           : matched

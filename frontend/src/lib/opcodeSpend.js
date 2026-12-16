@@ -1,3 +1,4 @@
+import { SPEND_OPCODES } from './covenantOpcodes.js';
 // A button is one covenant spend. An opcode chip becomes that button only when
 // exactly one derived tool names the opcode. Shared opcodes stay labels.
 
@@ -64,20 +65,27 @@ export function opcodeNamesForTool(tool) {
     .filter((name) => typeof name === 'string' && name.length > 0))];
 }
 
-/** One host-page button for an opcode in this script.
- * A unique spend opens Covex Wallet. Every other opcode is still a button,
- * and the helper says it does not move the coin. */
-export function opcodeButtonDraft(op, tools) {
+/** One host-page block for an opcode in this script.
+ * A spend opcode with one path opens Covex Wallet on that path. A spend opcode
+ * with several paths uses the path the creator picked (chosen), saved on the block.
+ * Every other opcode is a plain label, never a button. */
+export function opcodeButtonDraft(op, tools, chosen = '') {
   const name = String(op?.name || '').trim();
   if (!name) return null;
-  const intent = !op?.push && op?.wiresButton === true ? opcodeChipControl(op, tools) : null;
+  let intent = !op?.push && op?.wiresButton === true ? opcodeChipControl(op, tools) : null;
+  if (!intent && !op?.push && chosen) {
+    const paths = SPEND_OPCODES.includes(name) ? opcodeChipPaths(op, tools) : [];
+    const hit = paths.length > 1 ? paths.find((t) => (t.id || t.action) === chosen) : null;
+    intent = hit ? opcodeSpendClick(hit) : null;
+  }
   const witness = intent?.action === 'script_witness';
   return {
     type: 'ShineCTA',
     props: {
       label: name,
       opcode: name,
-      honest: intent && !witness ? 'auto' : 'show',
+      honest: intent && !witness ? 'auto' : 'label',
+      spendPath: intent && !witness ? (intent.toolId || '') : '',
       action: witness ? 'script_witness' : (intent ? 'spend' : 'interact'),
       outcome: intent?.outcome || 'yes',
       helper: witness
@@ -108,7 +116,7 @@ export function buttonActionBrief(block, context = {}) {
     };
   }
   const props = block.props || {};
-  if (block.type === 'ShineCTA' && props.honest === 'show') {
+  if (block.type === 'ShineCTA' && (props.honest === 'show' || props.honest === 'label')) {
     const name = props.opcode || props.label || 'This opcode';
     return {
       title,
@@ -138,6 +146,15 @@ export function buttonActionBrief(block, context = {}) {
       'This page cannot move the coin.',
     ],
   };
+}
+
+/** Spend tools that name this opcode. */
+export function opcodeChipPaths(op, tools) {
+  if (!op || op.push || typeof op.name !== 'string' || op.name.length === 0) return [];
+  return (Array.isArray(tools) ? tools : []).filter((tool) => {
+    const list = Array.isArray(tool?.chipOpcodes) ? tool.chipOpcodes : tool?.opcodes;
+    return Array.isArray(list) && list.includes(op.name);
+  });
 }
 
 export function opcodeChipControl(op, tools) {

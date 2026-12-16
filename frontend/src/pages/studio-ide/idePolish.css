@@ -253,3 +253,11 @@ html body .ide-root .ide-seg-btn.is-on { background-image: none; }
   .ide-term-chip { min-height: 36px; }
   .ide-term-in { margin: 0 8px 8px; }
 }
+
+/* Opcodes in this covenant, Parts panel. */
+.ide-opcodes { min-width: 0; margin: 10px 0; }
+.ide-opcode-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.ide-opcode-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; padding: 6px 8px; border: 1px solid rgba(73, 234, 203, 0.16); border-radius: 10px; }
+.ide-opcode-name { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; font-size: 12px; }
+.ide-opcode-list .ide-btn { min-height: 44px; white-space: normal; text-align: left; max-width: 100%; }
+.ide-opcode-pick { flex: 1 1 180px; min-width: 0; min-height: 44px; max-width: 100%; }

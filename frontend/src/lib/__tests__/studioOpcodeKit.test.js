@@ -112,7 +112,7 @@ describe('toolsFromOpcodes', () => {
     expect(tools[0].helper).not.toContain('does not broadcast');
     expect(tools[0].helper).not.toContain('proof was checked');
     const draft = opcodeButtonDraft(disassembleOpcodes('b3')[0], tools);
-    expect(draft.props.honest).toBe('show');
+    expect(draft.props.honest).toBe('label');
     expect(draft.props.helper).toContain('does not move the coin');
   });
 

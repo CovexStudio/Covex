@@ -3,14 +3,26 @@ import { Plus, X } from '../lib/routeIcons.js';
 import { useDialog } from '../lib/useDialog';
 import { studioBlockGroups, studioKindCatalog, studioSpendCatalog } from '../lib/studioCatalog.js';
 import { liveBoardAllowed } from '../lib/studioLiveBoards.js';
-import { catalogBoardItems } from '../lib/studioLogic.js';
-import StudioLogicStage from './StudioLogicStage.jsx';
+import { opcodePlacement, COMPILE_FIRST } from '../lib/covenantOpcodes.js';
+
+function CatalogSpendPick({ op, onPlace }) {
+  const [entry, setEntry] = useState('');
+  return (
+    <>
+      <select aria-label={'Which spend ' + op.name + ' runs'} value={entry} onChange={(e) => setEntry(e.target.value)} className="min-h-11 max-w-full rounded-lg border border-white/15 bg-black/40 px-2 text-[12px]">
+        <option value="">Choose which spend this button runs</option>
+        {op.paths.map((p) => <option key={p.name} value={p.name}>{p.label}</option>)}
+      </select>
+      <button type="button" disabled={!entry} className="inline-flex min-h-11 items-center rounded-lg border border-white/15 px-3 text-[12px]" onClick={() => onPlace(entry)}>Place button</button>
+    </>
+  );
+}
 
 /**
  * Every Studio capability in one drawer: website blocks, money buttons, lock
  * kinds, and every opcode that can sit on a button for this lock.
  */
-export default function StudioCatalog({ onClose, onAddBlock, onUseLayout, onPlaceOpcode, allowedRecipeId = '' }) {
+export default function StudioCatalog({ onClose, onAddBlock, onUseLayout, onPlaceOpcode, allowedRecipeId = '', opcodeLocks = null }) {
   const dialogRef = useDialog({ open: true, onClose });
   const [query, setQuery] = useState('');
   const spend = useMemo(() => studioSpendCatalog(), []);
@@ -27,13 +39,11 @@ export default function StudioCatalog({ onClose, onAddBlock, onUseLayout, onPlac
     });
   }, [needle]);
 
-  const opcodeGroups = useMemo(
-    () => catalogBoardItems(
-      spend.opcodes.filter((name) => !needle || name.toLowerCase().includes(needle)),
-      (name) => { onPlaceOpcode?.({ name, push: false, wiresButton: true }); onClose?.(); },
-    ),
-    [needle, onClose, onPlaceOpcode, spend.opcodes],
-  );
+  // Only the opcodes in the open covenant's compiled script, scoped to the chosen lock.
+  const locks = Array.isArray(opcodeLocks) ? opcodeLocks.filter((l) => l && Array.isArray(l.opcodes)) : [];
+  const [lockId, setLockId] = useState('');
+  const lock = locks.find((l) => l.id === lockId) || locks[0] || null;
+  const lockOpcodes = (lock?.opcodes || []).filter((op) => !needle || op.name.toLowerCase().includes(needle));
 
   foldRefs.current = [];
   return (
@@ -49,7 +59,7 @@ export default function StudioCatalog({ onClose, onAddBlock, onUseLayout, onPlac
         <div className="min-w-0">
           <h2 className="text-xl font-semibold tracking-tight text-white light:text-slate-900">Full catalog</h2>
           <p className="mt-1 max-w-[68ch] text-[14px] leading-relaxed text-[#f7f8fa] light:text-slate-600">
-            Interface blocks, spend buttons, lock kinds, and every executable opcode you can place. A green control opens Covex Wallet only when this script has one spend for that opcode. Every other opcode stays on the page and does not move the coin.
+            Interface blocks, spend buttons, lock kinds, and the opcodes in this covenant that you can place. A signature opcode opens Covex Wallet on its spend. Every other opcode is placed as a label and does not move the coin.
           </p>
         </div>
         <button type="button" onClick={onClose} className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#f7f8fa] hover:bg-white/5" aria-label="Close">
@@ -134,13 +144,32 @@ export default function StudioCatalog({ onClose, onAddBlock, onUseLayout, onPlac
       </details>
 
       <details ref={(node) => { foldRefs.current.push(node); }} className="mb-3 rounded-2xl border border-white/10 light:border-slate-200">
-        <summary className="cursor-pointer list-none px-4 py-3 text-[14px] font-semibold text-white light:text-slate-900">{opcodeGroups.reduce((sum, group) => sum + group.items.length, 0)} opcodes</summary>
+        <summary className="cursor-pointer list-none px-4 py-3 text-[14px] font-semibold text-white light:text-slate-900">{lock ? lock.opcodes.length + ' opcodes in this covenant' : 'Opcodes in this covenant'}</summary>
         <div className="border-t border-white/10 px-4 py-3 light:border-slate-200">
-          <StudioLogicStage
-            heading=""
-            lede="Each family fills the page. Place one opcode, or search for it. Disabled, reserved, and illegal bytes stay unwired because Kaspa will not execute them."
-            groups={opcodeGroups}
-          />
+          {!lock ? <p className="text-[13px] leading-relaxed text-[#f7f8fa] light:text-slate-600" data-testid="catalog-opcodes-empty">{COMPILE_FIRST}</p> : (
+            <>
+              {locks.length > 1 ? (
+                <label className="mb-2 block text-[13px] text-[#f7f8fa] light:text-slate-700">Lock
+                  <select value={lock.id} onChange={(e) => setLockId(e.target.value)} className="ml-2 min-h-11 max-w-full rounded-lg border border-white/15 bg-black/40 px-2">
+                    {locks.map((l, i) => <option key={l.id} value={l.id}>{'Lock ' + (i + 1) + ', ' + l.name}</option>)}
+                  </select>
+                </label>
+              ) : null}
+              <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="catalog-opcodes">
+                {lockOpcodes.map((op) => {
+                  const mode = opcodePlacement(op);
+                  return (
+                    <li key={op.name} className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-white/10 px-3 py-2">
+                      <code className="min-w-0 flex-1 break-all text-[12px]">{op.name}</code>
+                      {mode === 'label' ? <button type="button" className="inline-flex min-h-11 items-center rounded-lg border border-white/15 px-3 text-[12px]" onClick={() => { onPlaceOpcode?.({ name: op.name, push: false, wiresButton: false, placement: 'label', entry: '' }); onClose?.(); }}>Place label</button> : null}
+                      {mode === 'button' ? <button type="button" className="inline-flex min-h-11 items-center rounded-lg border border-white/15 px-3 text-[12px]" onClick={() => { onPlaceOpcode?.({ name: op.name, push: false, wiresButton: true, placement: 'button', entry: op.paths[0].name }); onClose?.(); }}>{'Place button, spends ' + op.paths[0].label}</button> : null}
+                      {mode === 'pick' ? <CatalogSpendPick op={op} onPlace={(entry) => { onPlaceOpcode?.({ name: op.name, push: false, wiresButton: true, placement: 'button', entry }); onClose?.(); }} /> : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
         </div>
       </details>
       </div>
