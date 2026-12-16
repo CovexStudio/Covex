@@ -1,0 +1,2 @@
+u2netp.onnx is the small U-2-Net model by Xuebin Qin and others, Apache License 2.0, https://github.com/xuebinqin/U-2-Net
+It runs in the browser through ONNX Runtime Web (MIT). No picture leaves the device.

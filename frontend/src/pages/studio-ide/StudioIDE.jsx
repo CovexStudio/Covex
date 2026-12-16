@@ -69,6 +69,7 @@ import './idePhase2.css';
 import './idePolish.css';
 import './ideHeader.css';
 import './ideFinish.css';
+import './ideLook.css';
 
 const IdeEditor = lazy(() => import('./IdeEditor.jsx'));
 const IdeInspect = lazy(() => import('./IdeInspect.jsx'));
@@ -1347,7 +1348,7 @@ export default function StudioIDE() {
             {styleMode === 'element' ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeInspect repl={(code, mode) => termCtx.repl(code, mode)} files={files} onWrite={writeTextFile} hasPreview={!!(view && rev > 0)} onPicking={(on) => { if (phone) setMTab(on ? 'preview' : 'side'); }} openPreview={() => { openPreview(previewPage || HOME); if (phone) setMTab('preview'); }} /></Suspense> : styleMode === 'tokens' ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeTokens files={files} onWrite={writeQuiet} setToast={setToast} onJump={(p, t) => { const col = t.start - (files[p]?.text || '').lastIndexOf('\n', t.start - 1); jumpTo(p, t.line, col, t.value.length); if (phone) setMTab('code'); }} /></Suspense> : <IdeStyle files={files} activePath={active} onInsert={insertCode} />}
           </>
         ) : null}
-        {activity === 'canvas' && phone ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeCanvas files={files} onWrite={writeQuiet} setToast={setToast} phone={true} openAssets={() => go('assets')} openFile={(p) => { if (files[p]) { openTab(p); if (phone) setMTab('code'); } }} /></Suspense> : null}
+        {activity === 'canvas' && phone ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeCanvas files={files} onWrite={writeQuiet} onSaveAsset={putAsset} creator={me} setToast={setToast} phone={true} openAssets={() => go('assets')} openFile={(p) => { if (files[p]) { openTab(p); if (phone) setMTab('code'); } }} /></Suspense> : null}
         {activity === 'canvas' && !phone ? <p className="ide-fine">The canvas is open in the main area.</p> : null}
         {activity === 'parts' ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeParts facts={facts} covenantId={coin?.covenant_id || (isDraft ? '' : cid)} files={files} onWrite={writeQuiet} onInsert={insertCode} openFile={(p) => { if (files[p]) openTab(p); }} activePath={active} setToast={setToast} /></Suspense> : null}
         {activity === 'inspect' ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeInspector facts={facts} coin={coin} isDraft={isDraft} onRefresh={refreshChain} /></Suspense> : null}
@@ -1836,7 +1837,7 @@ export default function StudioIDE() {
           {sideOpen && activity !== 'canvas' ? (<>{sidePanel}<Splitter axis="x" value={sideW} min={220} max={560} onChange={setSideW} label="Resize side panel" /></>) : null}
           <div className="ide-center">
             <div className={'ide-work' + (activity === 'canvas' && sideOpen ? ' is-canvas' : '')}>
-              {activity === 'canvas' && sideOpen ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeCanvas files={files} onWrite={writeQuiet} setToast={setToast} phone={false} openAssets={() => go('assets')} openFile={(p) => { if (files[p]) { openTab(p); if (phone) setMTab('code'); } }} /></Suspense> : (<>
+              {activity === 'canvas' && sideOpen ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeCanvas files={files} onWrite={writeQuiet} onSaveAsset={putAsset} creator={me} setToast={setToast} phone={false} openAssets={() => go('assets')} openFile={(p) => { if (files[p]) { openTab(p); if (phone) setMTab('code'); } }} /></Suspense> : (<>
               {editor}
               <Splitter axis="x" value={-previewW} min={-Math.round(layoutWidth() * 0.7)} max={-300} onChange={(v) => setPreviewW(-v)} label="Resize preview" />
               </>)}

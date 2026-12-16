@@ -3,6 +3,8 @@
 // HTML and CSS between markers in index.html and style.css, and as cover.svg for the cover. Nothing is
 // preset: every board starts empty.
 
+import { cleanFx, filterCss, boxShadowCss, paintCss, textFxCss, shapeCss, shapeSvg, shadowY, animRule } from './ideCanvasFx.js';
+
 export const CANVAS_FILE = 'covex-canvas.json';
 export const HTML_START = '<!-- covex-canvas:start -->';
 export const HTML_END = '<!-- covex-canvas:end -->';
@@ -35,7 +37,7 @@ const color = (v, d) => (HEX.test(String(v || '')) ? String(v).toLowerCase() : d
 
 export function emptyBoard(kind = 'page') {
   const s = kind === 'cover' ? [1600, 900] : [1440, 900];
-  return { w: s[0], h: s[1], bg: { color: '#05070a', color2: '', angle: 135, image: '', fit: 'cover' }, space: 0, items: [] };
+  return { w: s[0], h: s[1], bg: { color: '#05070a', color2: '', angle: 135, gtype: 'linear', image: '', fit: 'cover' }, space: 0, items: [] };
 }
 export function emptyCanvas() { return { v: 1, boards: { page: emptyBoard('page'), cover: emptyBoard('cover') } }; }
 
@@ -66,6 +68,7 @@ function cleanItem(it, i) {
     align: ['left', 'center', 'right', 'justify'].includes(it?.align) ? it.align : 'left', valign: ['top', 'middle', 'bottom'].includes(it?.valign) ? it.valign : 'top',
     lh: clamp(num(it?.lh, 1.15), 0.5, 4), ls: clamp(num(it?.ls), -20, 100), italic: !!it?.italic, upper: !!it?.upper, underline: !!it?.underline,
   });
+  Object.assign(o, cleanFx(it, type));
   if (type === 'image' || type === 'video') Object.assign(o, { src: /^assets\/[A-Za-z0-9._/-]+$/.test(String(it?.src || '')) ? it.src : '', fit: it?.fit === 'contain' ? 'contain' : 'cover', alt: String(it?.alt || '').slice(0, 200) });
   return o;
 }
@@ -74,7 +77,7 @@ function cleanBoard(b, kind) {
   const bg = b?.bg || {};
   return {
     w: clamp(Math.round(num(b?.w, e.w)), 100, 4000), h: clamp(Math.round(num(b?.h, e.h)), 100, 8000),
-    bg: { color: color(bg.color, e.bg.color), color2: color(bg.color2, ''), angle: num(bg.angle, 135), image: /^assets\/[A-Za-z0-9._/-]+$/.test(String(bg.image || '')) ? bg.image : '', fit: bg.fit === 'contain' ? 'contain' : 'cover' },
+    bg: { color: color(bg.color, e.bg.color), color2: color(bg.color2, ''), angle: num(bg.angle, 135), gtype: bg.gtype === 'radial' ? 'radial' : 'linear', image: /^assets\/[A-Za-z0-9._/-]+$/.test(String(bg.image || '')) ? bg.image : '', fit: bg.fit === 'contain' ? 'contain' : 'cover' },
     space: clamp(num(b?.space), 0, 400),
     items: (Array.isArray(b?.items) ? b.items : []).slice(0, 400).map(cleanItem),
   };
@@ -181,14 +184,13 @@ const pct = (v, of) => +((v / of) * 100).toFixed(4) + '%';
 const cq = (v, of) => +((v / of) * 100).toFixed(4) + 'cqw';
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const rgba = (hex, a) => 'rgba(' + parseInt(hex.slice(1, 3), 16) + ', ' + parseInt(hex.slice(3, 5), 16) + ', ' + parseInt(hex.slice(5, 7), 16) + ', ' + a + ')';
-const paint = (c1, c2, angle) => (c1 && c2 ? 'linear-gradient(' + num(angle, 135) + 'deg, ' + c1 + ', ' + c2 + ')' : c1 || 'transparent');
 
 export function canvasHtml(board) {
   const kids = board.items.filter((i) => !i.hidden).map((i) => {
     const cls = 'cvx-c cvx-c-' + i.id;
     let el;
     if (i.type === 'text') el = '<div class="' + cls + '"><span>' + esc(i.text).replace(/\n/g, '<br>') + '</span></div>';
-    else if (i.type === 'image') el = i.src ? '<img class="' + cls + '" src="' + esc(i.src) + '" alt="' + esc(i.alt || '') + '" loading="lazy" decoding="async">' : '';
+    else if (i.type === 'image') el = !i.src ? '' : i.zoom > 1 ? '<div class="' + cls + ' cvx-c-crop"><img src="' + esc(i.src) + '" alt="' + esc(i.alt || '') + '" loading="lazy" decoding="async"></div>' : '<img class="' + cls + '" src="' + esc(i.src) + '" alt="' + esc(i.alt || '') + '" loading="lazy" decoding="async">';
     else if (i.type === 'video') el = i.src ? '<video class="' + cls + '" src="' + esc(i.src) + '" autoplay muted loop playsinline></video>' : '';
     else el = '<div class="' + cls + '" aria-hidden="true"></div>';
     if (el && i.link) el = '<a class="cvx-c-link" href="' + esc(i.link) + '">' + el + '</a>';
@@ -203,55 +205,102 @@ export function canvasCss(board, fonts = []) {
   for (const f of fonts) L.push('@font-face { font-family: "' + f.family.replace(/["\\]/g, '') + '"; src: url("' + f.path + '"); font-display: swap; }');
   const layers = [];
   if (bg.image) layers.push('url("' + bg.image + '") center / ' + bg.fit + ' no-repeat');
-  if (bg.color2) layers.push('linear-gradient(' + bg.angle + 'deg, ' + bg.color + ', ' + bg.color2 + ')');
+  if (bg.color2) layers.push(paintCss(bg.color, bg.color2, bg.angle, bg.gtype));
   L.push('.cvx-canvas { position: relative; width: 100%; max-width: ' + W + 'px; aspect-ratio: ' + W + ' / ' + H + '; margin: ' + (board.space ? board.space + 'px auto' : '0 auto') + '; container-type: inline-size; overflow: hidden; background: ' + (layers.length ? layers.join(', ') + ', ' : '') + bg.color + '; }');
   L.push('.cvx-canvas .cvx-c { position: absolute; box-sizing: border-box; margin: 0; }');
   L.push('.cvx-canvas .cvx-c-link { display: contents; }');
+  if (board.items.some((i) => i.type === 'image' && i.zoom > 1)) L.push('.cvx-canvas .cvx-c-crop { overflow: hidden; } .cvx-canvas .cvx-c-crop img { display: block; width: 100%; height: 100%; }');
+  const cqL = (v) => cq(v, W);
   board.items.forEach((i, z) => {
     if (i.hidden) return;
     const d = ['left: ' + pct(i.x, W), 'top: ' + pct(i.y, H), 'width: ' + pct(i.w, W), 'height: ' + pct(i.h, H), 'z-index: ' + (z + 1)];
     if (i.r) d.push('transform: rotate(' + i.r + 'deg)');
     if (i.opacity < 1) d.push('opacity: ' + i.opacity);
-    if (i.type !== 'text' || i.fill) { if (i.type !== 'image' && i.type !== 'video') d.push('background: ' + paint(i.fill, i.fill2, i.angle)); }
+    if (i.type !== 'text' || i.fill) { if (i.type !== 'image' && i.type !== 'video') d.push('background: ' + paintCss(i.fill, i.fill2, i.angle, i.gtype)); }
     if (i.strokeW) d.push('border: ' + cq(i.strokeW, W) + ' solid ' + i.stroke);
     if (i.type === 'ellipse') d.push('border-radius: 50%'); else if (i.radius) d.push('border-radius: ' + cq(i.radius, W));
-    if (i.shadow) d.push('box-shadow: 0 ' + cq(i.shadow / 3, W) + ' ' + cq(i.shadow, W) + ' ' + rgba(i.shadowColor, 0.45));
-    if (i.blur) d.push('filter: blur(' + cq(i.blur, W) + ')');
+    const bs = boxShadowCss(i, cqL); if (bs) d.push((i.mask ? 'filter: drop-shadow(' : 'box-shadow: ') + bs + (i.mask ? ')' : ''));
+    const fl = filterCss(i, cqL); if (fl) { const k = d.findIndex((x) => x.startsWith('filter: ')); if (k >= 0) d[k] += ' ' + fl; else d.push('filter: ' + fl); }
+    if (i.mask) d.push('clip-path: ' + shapeCss(i.mask));
+    if (i.blend && i.blend !== 'normal') d.push('mix-blend-mode: ' + i.blend);
     if (i.pad) d.push('padding: ' + cq(i.pad, W));
-    if (i.type === 'image' || i.type === 'video') d.push('object-fit: ' + i.fit, 'display: block');
+    if ((i.type === 'image' && !(i.zoom > 1)) || i.type === 'video') { d.push('object-fit: ' + i.fit, 'display: block'); if (i.ox !== 50 || i.oy !== 50) d.push('object-position: ' + i.ox + '% ' + i.oy + '%'); }
     if (i.type === 'text') {
       d.push('display: flex', 'flex-direction: column', 'justify-content: ' + ({ top: 'flex-start', middle: 'center', bottom: 'flex-end' }[i.valign]), 'font-family: ' + i.font, 'font-size: ' + cq(i.size, W), 'font-weight: ' + i.weight, 'line-height: ' + i.lh, 'color: ' + i.color, 'text-align: ' + i.align, 'white-space: pre-wrap', 'overflow-wrap: anywhere');
       if (i.ls) d.push('letter-spacing: ' + cq(i.ls, W));
       if (i.italic) d.push('font-style: italic');
       if (i.upper) d.push('text-transform: uppercase');
       if (i.underline) d.push('text-decoration: underline');
+      for (const [k, v] of textFxCss(i, cqL)) d.push(k + ': ' + v);
     }
     L.push('.cvx-canvas .cvx-c-' + i.id + ' { ' + d.join('; ') + '; }');
+    if (i.type === 'image' && i.zoom > 1) L.push('.cvx-canvas .cvx-c-' + i.id + ' img { object-fit: ' + i.fit + '; object-position: ' + i.ox + '% ' + i.oy + '%; transform: scale(' + i.zoom + '); transform-origin: ' + i.ox + '% ' + i.oy + '%; }');
+    if (i.anim?.k) L.push(animRule(i, '.cvx-canvas .cvx-c-' + i.id, 'css', (v) => v + 'cqw', 'cvx-a-' + i.id, String(i.text || '').length));
   });
-  L.push('@media (prefers-reduced-motion: reduce) { .cvx-canvas video { animation: none; } }');
+  L.push('@media (prefers-reduced-motion: reduce) { .cvx-canvas video, .cvx-canvas .cvx-c { animation: none !important; } }');
   L.push(CSS_END);
   return L.join('\n');
 }
 
-export function canvasSvg(board) {
+/**
+ * The board as an SVG. opts.href(src) may give an image's address (export inlines the pixels); opts.still
+ * leaves motion out; opts.fontCss adds @font-face rules (export only).
+ */
+export function canvasSvg(board, opts = {}) {
   const W = board.w; const H = board.h; const bg = board.bg;
-  const defs = []; const out = [];
-  if (bg.color2) { defs.push('<linearGradient id="cvx-bg" gradientTransform="rotate(' + (bg.angle - 90) + ' 0.5 0.5)"><stop offset="0" stop-color="' + bg.color + '"/><stop offset="1" stop-color="' + bg.color2 + '"/></linearGradient>'); }
+  const href = opts.href || ((p) => p);
+  const defs = []; const out = []; const css = [];
+  const grad = (id, c1, c2, angle, type, box) => {
+    if (type === 'radial') return '<radialGradient id="' + id + '"' + (box ? ' gradientUnits="userSpaceOnUse" cx="' + (box.x + box.w / 2) + '" cy="' + (box.y + box.h / 2) + '" r="' + Math.hypot(box.w, box.h) / 2 + '"' : '') + '><stop offset="0" stop-color="' + c1 + '"/><stop offset="1" stop-color="' + c2 + '"/></radialGradient>';
+    return '<linearGradient id="' + id + '" gradientTransform="rotate(' + (angle - 90) + ' 0.5 0.5)"><stop offset="0" stop-color="' + c1 + '"/><stop offset="1" stop-color="' + c2 + '"/></linearGradient>';
+  };
+  if (bg.color2) defs.push(grad('cvx-bg', bg.color, bg.color2, bg.angle, bg.gtype));
   out.push('<rect width="' + W + '" height="' + H + '" fill="' + (bg.color2 ? 'url(#cvx-bg)' : bg.color) + '"/>');
-  if (bg.image) out.push('<image href="' + esc(bg.image) + '" width="' + W + '" height="' + H + '" preserveAspectRatio="' + (bg.fit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice') + '"/>');
+  if (bg.image) out.push('<image href="' + esc(href(bg.image)) + '" width="' + W + '" height="' + H + '" preserveAspectRatio="' + (bg.fit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice') + '"/>');
+  const colorMatrix = (i) => {
+    const f = [];
+    if (i.fB !== undefined && i.fB !== 100) f.push('<feComponentTransfer><feFuncR type="linear" slope="' + i.fB / 100 + '"/><feFuncG type="linear" slope="' + i.fB / 100 + '"/><feFuncB type="linear" slope="' + i.fB / 100 + '"/></feComponentTransfer>');
+    if (i.fC !== undefined && i.fC !== 100) { const c = i.fC / 100; const b = +(0.5 - 0.5 * c).toFixed(4); f.push('<feComponentTransfer><feFuncR type="linear" slope="' + c + '" intercept="' + b + '"/><feFuncG type="linear" slope="' + c + '" intercept="' + b + '"/><feFuncB type="linear" slope="' + c + '" intercept="' + b + '"/></feComponentTransfer>'); }
+    if (i.fS !== undefined && i.fS !== 100) f.push('<feColorMatrix type="saturate" values="' + i.fS / 100 + '"/>');
+    if (i.fH) f.push('<feColorMatrix type="hueRotate" values="' + i.fH + '"/>');
+    if (i.fG) f.push('<feColorMatrix type="saturate" values="' + +(1 - i.fG / 100).toFixed(4) + '"/>');
+    if (i.fP) { const p = i.fP / 100; const m = (a, b) => +(a + (b - a) * p).toFixed(4); f.push('<feColorMatrix type="matrix" values="' + [m(1, 0.393), m(0, 0.769), m(0, 0.189), 0, 0, m(0, 0.349), m(1, 0.686), m(0, 0.168), 0, 0, m(0, 0.272), m(0, 0.534), m(1, 0.131), 0, 0, 0, 0, 0, 1, 0].join(' ') + '"/>'); }
+    if (i.fI) { const v = i.fI / 100; f.push('<feComponentTransfer><feFuncR type="table" tableValues="' + v + ' ' + (1 - v) + '"/><feFuncG type="table" tableValues="' + v + ' ' + (1 - v) + '"/><feFuncB type="table" tableValues="' + v + ' ' + (1 - v) + '"/></feComponentTransfer>'); }
+    return f;
+  };
   for (const i of board.items) {
     if (i.hidden || i.type === 'video') continue;
+    const box = { x: i.x, y: i.y, w: i.w, h: i.h };
     const tf = i.r ? ' transform="rotate(' + i.r + ' ' + (i.x + i.w / 2) + ' ' + (i.y + i.h / 2) + ')"' : '';
     const op = i.opacity < 1 ? ' opacity="' + i.opacity + '"' : '';
     let fill = i.fill || 'none';
-    if (i.fill && i.fill2) { defs.push('<linearGradient id="g-' + i.id + '" gradientTransform="rotate(' + (i.angle - 90) + ' 0.5 0.5)"><stop offset="0" stop-color="' + i.fill + '"/><stop offset="1" stop-color="' + i.fill2 + '"/></linearGradient>'); fill = 'url(#g-' + i.id + ')'; }
+    if (i.fill && i.fill2) { defs.push(grad('g-' + i.id, i.fill, i.fill2, i.angle, i.gtype, i.gtype === 'radial' ? box : null)); fill = 'url(#g-' + i.id + ')'; }
     const st = i.strokeW ? ' stroke="' + i.stroke + '" stroke-width="' + i.strokeW + '"' : '';
+    // One filter per element: blur, the image filters, then the drop shadow.
+    const prims = [];
+    if (i.blur) prims.push('<feGaussianBlur stdDeviation="' + i.blur / 2 + '"/>');
+    prims.push(...colorMatrix(i));
+    if (i.shadow || i.shX || i.shY) prims.push('<feDropShadow dx="' + (i.shX || 0) + '" dy="' + shadowY(i) + '" stdDeviation="' + (i.shadow / 2) + '" flood-color="' + i.shadowColor + '" flood-opacity="' + (i.shA ?? 0.45) + '"/>');
     let flt = '';
-    if (i.shadow) { defs.push('<filter id="s-' + i.id + '" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="' + (i.shadow / 3) + '" stdDeviation="' + (i.shadow / 2) + '" flood-color="' + i.shadowColor + '" flood-opacity="0.45"/></filter>'); flt = ' filter="url(#s-' + i.id + ')"'; }
-    const g = (s) => out.push('<g' + tf + op + flt + '>' + s + '</g>');
+    if (prims.length) { defs.push('<filter id="s-' + i.id + '" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB">' + prims.join('') + '</filter>'); flt = ' filter="url(#s-' + i.id + ')"'; }
+    let clip = '';
+    if (i.mask) { defs.push('<clipPath id="m-' + i.id + '">' + shapeSvg(i.mask, box) + '</clipPath>'); clip = ' clip-path="url(#m-' + i.id + ')"'; }
+    const blend = i.blend && i.blend !== 'normal' ? ' style="mix-blend-mode: ' + i.blend + '"' : '';
+    const moving = !opts.still && i.anim?.k;
+    // The shadow sits outside the crop shape, so the crop is drawn inside the filtered group.
+    const g = (s0) => out.push('<g' + tf + op + flt + blend + '>' + (moving ? '<g class="a-' + i.id + '">' : '') + (clip ? '<g' + clip + '>' + s0 + '</g>' : s0) + (moving ? '</g>' : '') + '</g>');
+    if (moving) css.push(animRule(i, '.a-' + i.id, 'svg', (v) => +((v * W) / 100).toFixed(2) + 'px', 'a' + i.id, String(i.text || '').length));
     if (i.type === 'ellipse') g('<ellipse cx="' + (i.x + i.w / 2) + '" cy="' + (i.y + i.h / 2) + '" rx="' + i.w / 2 + '" ry="' + i.h / 2 + '" fill="' + fill + '"' + st + '/>');
-    else if (i.type === 'image') { if (i.src) g('<image href="' + esc(i.src) + '" x="' + i.x + '" y="' + i.y + '" width="' + i.w + '" height="' + i.h + '" preserveAspectRatio="' + (i.fit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice') + '"/>'); }
-    else if (i.type === 'text') {
+    else if (i.type === 'image') {
+      if (i.src) {
+        const z = i.zoom > 1 ? i.zoom : 1;
+        const iw = i.w * z; const ih = i.h * z;
+        const ix = i.x - (iw - i.w) * ((i.ox ?? 50) / 100); const iy = i.y - (ih - i.h) * ((i.oy ?? 50) / 100);
+        const ax = (i.ox ?? 50) < 34 ? 'xMin' : (i.ox ?? 50) > 66 ? 'xMax' : 'xMid'; const ay = (i.oy ?? 50) < 34 ? 'YMin' : (i.oy ?? 50) > 66 ? 'YMax' : 'YMid';
+        const img = '<image href="' + esc(href(i.src)) + '" x="' + +ix.toFixed(2) + '" y="' + +iy.toFixed(2) + '" width="' + +iw.toFixed(2) + '" height="' + +ih.toFixed(2) + '" preserveAspectRatio="' + (i.fit === 'contain' ? 'xMidYMid meet' : ax + ay + ' slice') + '"/>';
+        if (z > 1 && !i.mask) { defs.push('<clipPath id="c-' + i.id + '"><rect x="' + i.x + '" y="' + i.y + '" width="' + i.w + '" height="' + i.h + '" rx="' + Math.min(i.radius, i.w / 2, i.h / 2) + '"/></clipPath>'); g('<g clip-path="url(#c-' + i.id + ')">' + img + '</g>'); } else g(img);
+      }
+    } else if (i.type === 'text') {
       const lines = String(i.text).split('\n');
       const ax = i.align === 'center' ? i.x + i.w / 2 : i.align === 'right' ? i.x + i.w : i.x;
       const anchor = i.align === 'center' ? 'middle' : i.align === 'right' ? 'end' : 'start';
@@ -259,10 +308,16 @@ export function canvasSvg(board) {
       const y0 = i.valign === 'middle' ? i.y + (i.h - block) / 2 : i.valign === 'bottom' ? i.y + i.h - block : i.y;
       const bgBox = i.fill ? '<rect x="' + i.x + '" y="' + i.y + '" width="' + i.w + '" height="' + i.h + '" rx="' + i.radius + '" fill="' + fill + '"/>' : '';
       const spans = lines.map((l, k) => '<tspan x="' + ax + '" y="' + (y0 + lh * k + (lh - i.size) / 2 + i.size * 0.8) + '">' + esc(i.upper ? l.toUpperCase() : l) + '</tspan>').join('');
-      g(bgBox + '<text font-family="' + esc(i.font) + '" font-size="' + i.size + '" font-weight="' + i.weight + '"' + (i.italic ? ' font-style="italic"' : '') + (i.ls ? ' letter-spacing="' + i.ls + '"' : '') + (i.underline ? ' text-decoration="underline"' : '') + ' fill="' + i.color + '" text-anchor="' + anchor + '">' + spans + '</text>');
+      let tfill = i.color;
+      if (i.color2) { defs.push('<linearGradient id="t-' + i.id + '" gradientUnits="userSpaceOnUse" x1="' + i.x + '" y1="' + i.y + '" x2="' + (i.x + i.w) + '" y2="' + i.y + '" gradientTransform="rotate(' + ((i.cangle ?? 90) - 90) + ' ' + (i.x + i.w / 2) + ' ' + (i.y + i.h / 2) + ')"><stop offset="0" stop-color="' + i.color + '"/><stop offset="1" stop-color="' + i.color2 + '"/></linearGradient>'); tfill = 'url(#t-' + i.id + ')'; }
+      const outline = i.tsW ? ' stroke="' + i.tsC + '" stroke-width="' + i.tsW * 2 + '" stroke-linejoin="round" paint-order="stroke fill"' : '';
+      let tsh = '';
+      if (i.tShC && (i.tShX || i.tShY || i.tShB)) { defs.push('<filter id="ts-' + i.id + '" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="' + i.tShX + '" dy="' + i.tShY + '" stdDeviation="' + i.tShB / 2 + '" flood-color="' + i.tShC + '" flood-opacity="1"/></filter>'); tsh = ' filter="url(#ts-' + i.id + ')"'; }
+      g(bgBox + '<text font-family="' + esc(i.font) + '" font-size="' + i.size + '" font-weight="' + i.weight + '"' + (i.italic ? ' font-style="italic"' : '') + (i.ls ? ' letter-spacing="' + i.ls + '"' : '') + (i.underline ? ' text-decoration="underline"' : '') + ' fill="' + tfill + '"' + outline + tsh + ' text-anchor="' + anchor + '">' + spans + '</text>');
     } else g('<rect x="' + i.x + '" y="' + i.y + '" width="' + i.w + '" height="' + i.h + '" rx="' + Math.min(i.radius, i.w / 2, i.h / 2) + '" fill="' + fill + '"' + st + '/>');
   }
-  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '">\n' + (defs.length ? '<defs>' + defs.join('') + '</defs>\n' : '') + out.join('\n') + '\n</svg>\n';
+  const style = (opts.fontCss || '') + (css.length ? css.join('\n') + '\n@media (prefers-reduced-motion: reduce) { g[class^="a-"] { animation: none !important; } }' : '');
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '">\n' + (style ? '<style>' + style + '</style>\n' : '') + (defs.length ? '<defs>' + defs.join('') + '</defs>\n' : '') + out.join('\n') + '\n</svg>\n';
 }
 
 /** Puts a generated block between its markers, or adds it once when the markers are missing. */

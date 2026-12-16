@@ -6,6 +6,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CANVAS_FILE, HTML_START, HTML_END, CSS_START, CSS_END, BOARD_SIZES, FONT_STACKS, readCanvas, writeCanvas, newItem, align, distribute, snap, reorder, duplicate, group, ungroup, withGroups, boundsOf, canvasHtml, canvasCss, canvasSvg, putBlock, removeBlock } from './ideCanvas.js';
 import { familyFromFile } from './fontConvert.js';
+import { SHAPES, BLENDS, FILTERS, LOOKS, ANIMS, EASE_NAMES, animRule, animTiming, measure, snapTo, moveLayers, rangeIds, readKit, saveKit, emptyKit, KIT_MAX, LOGO_MAX_BYTES, safeName, filterCss, boxShadowCss, shapeCss, textFxCss } from './ideCanvasFx.js';
+import { exportSvg, svgToPng, download, b64, mimeOf } from './ideCanvasExport.js';
 import { isFontFile } from './ideStyle.js';
 import './ideCanvas.css';
 
@@ -67,10 +69,37 @@ const I = {
   ab: ic(<><path d="M3 20h18" /><rect x="6" y="7" width="4" height="10" rx="1" /><rect x="14" y="11" width="4" height="6" rx="1" /></>),
   dh: ic(<><path d="M4 4v16M20 4v16" /><rect x="9" y="8" width="6" height="8" rx="1" /></>),
   dv: ic(<><path d="M4 4h16M4 20h16" /><rect x="8" y="9" width="8" height="6" rx="1" /></>),
+  grip: ic(<path d="M7 8h10M7 12h10M7 16h10" />),
+  group: ic(<><rect x="3" y="3" width="8" height="8" rx="1.5" /><rect x="13" y="13" width="8" height="8" rx="1.5" /><path d="M11 7h4a2 2 0 0 1 2 2v4" /></>),
+  ungroup: ic(<><rect x="3" y="3" width="8" height="8" rx="1.5" /><rect x="13" y="13" width="8" height="8" rx="1.5" /></>),
+  grid: ic(<><rect x="3.5" y="3.5" width="17" height="17" rx="2" /><path d="M9.5 3.5v17M14.5 3.5v17M3.5 9.5h17M3.5 14.5h17" /></>),
+  magnet: ic(<><path d="M6 3v8a6 6 0 0 0 12 0V3" /><path d="M6 7h4M14 7h4" /></>),
+  ruler: ic(<><rect x="2.5" y="8" width="19" height="8" rx="1.5" /><path d="M6.5 8v3M10.5 8v4M14.5 8v3M18.5 8v4" /></>),
+  measure: ic(<><path d="M4 12h16M4 9v6M20 9v6" /><path d="M8 12l-2-2M8 12l-2 2M16 12l2-2M16 12l2 2" /></>),
+  play: ic(<path d="M7 5v14l12-7L7 5Z" />),
+  stop: ic(<rect x="6" y="6" width="12" height="12" rx="2" />),
+  plus: ic(<path d="M12 5v14M5 12h14" />),
+  x: ic(<path d="M6 6l12 12M18 6 6 18" />),
+  wand: ic(<><path d="m4 20 11-11" /><path d="m14 4 1 2 2 1-2 1-1 2-1-2-2-1 2-1 1-2ZM19 11l.6 1.4L21 13l-1.4.6L19 15l-.6-1.4L17 13l1.4-.6L19 11Z" /></>),
+  down: ic(<><path d="M12 4v11" /><path d="m7 10 5 5 5-5" /><path d="M5 20h14" /></>),
+  layers: ic(<><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 13 9 5 9-5" /></>),
 };
+const RIGHT_TABS = [['design', 'Design'], ['effects', 'Effects'], ['motion', 'Motion'], ['brand', 'Brand'], ['export', 'Export']];
+const GRID_SIZES = [4, 8, 10, 16, 20, 24, 32, 40, 48, 64, 80, 100];
+const readPref = (k, d) => { try { const v = JSON.parse(localStorage.getItem('covex:canvas:' + k) || 'null'); return v == null ? d : v; } catch { return d; } };
+const writePref = (k, v) => { try { localStorage.setItem('covex:canvas:' + k, JSON.stringify(v)); } catch { /* storage off */ } };
+function Slider({ label, value, min, max, step = 1, unit = '', onChange, onDone }) {
+  return (
+    <label className="cvs-range" title={label}>
+      <span>{label}</span>
+      <input type="range" min={min} max={max} step={step} value={value} aria-label={label} onChange={(e) => onChange(+e.target.value, true)} onPointerUp={onDone} onKeyUp={onDone} onBlur={onDone} />
+      <em>{+(+value).toFixed(2)}{unit}</em>
+    </label>
+  );
+}
 const TOOLS = [['select', 'Select (V)', 'v'], ['text', 'Text (T)', 't'], ['rect', 'Rectangle (R)', 'r'], ['ellipse', 'Ellipse (O)', 'o'], ['line', 'Line (L)', 'l']];
 
-export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets, openFile }) {
+export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets, openFile, onSaveAsset, creator }) {
   const fileText = files?.[CANVAS_FILE]?.text;
   const { doc: fileDoc, problem } = useMemo(() => readCanvas(fileText), [fileText]);
   const [boardKey, setBoardKey] = useState('page');
@@ -90,12 +119,35 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
   const [marquee, setMarquee] = useState(null);
   const [pickMedia, setPickMedia] = useState('');
   const [hist, setHist] = useState({ past: [], future: [] });
+  const [rtab, setRtab] = useState('design');
+  const [grid, setGridState] = useState(() => readPref('grid', { on: false, size: 20, snap: true }));
+  const setGrid = (g) => { setGridState(g); writePref('grid', g); };
+  const [measureOn, setMeasureOn] = useState(() => readPref('measure', true));
+  const [meas, setMeas] = useState(null);
+  const [altDown, setAltDown] = useState(false);
+  const [play, setPlay] = useState(0);
+  const [renaming, setRenaming] = useState(null);
+  const [drag, setDrag] = useState(null);
+  const anchor = useRef('');
+  const [kit, setKitState] = useState(() => (typeof localStorage === 'undefined' ? emptyKit() : readKit(localStorage, creator)));
+  useEffect(() => { if (typeof localStorage !== 'undefined') setKitState(readKit(localStorage, creator)); }, [creator]);
+  const setKit = (k) => { const why = typeof localStorage === 'undefined' ? '' : saveKit(localStorage, creator, k); if (why) { setToast?.(why); return false; } setKitState(readKit(localStorage, creator)); return true; };
+  const [busy, setBusy] = useState('');
+  const [pngScale, setPngScale] = useState(2);
   const stageRef = useRef(null);
   const [stage, setStage] = useState({ w: 800, h: 500 });
   const act = useRef(null);
   const clip = useRef([]);
 
-  useEffect(() => { setSel([]); }, [boardKey]);
+  useEffect(() => { setSel([]); setPlay(0); }, [boardKey]);
+  useEffect(() => {
+    if (!play) return undefined;
+    const t = board.items.filter((i) => !i.hidden && i.anim?.k).map(animTiming).filter(Boolean);
+    if (!t.length) { setPlay(0); return undefined; }
+    if (t.some((x) => x.loop)) return undefined;
+    const ms = Math.max(...t.map((x) => x.end)) * 1000 + 400;
+    const id = setTimeout(() => setPlay(0), ms); return () => clearTimeout(id);
+  }, [play]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const el = stageRef.current; if (!el || typeof ResizeObserver === 'undefined') return undefined;
     const ro = new ResizeObserver(([e]) => setStage({ w: e.contentRect.width, h: e.contentRect.height }));
@@ -160,6 +212,8 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
   const undo = () => { if (!hist.past.length) return; const prev = hist.past[hist.past.length - 1]; setHist((h) => ({ past: h.past.slice(0, -1), future: [writeCanvas(fileDoc), ...h.future] })); writeOut(readCanvas(prev).doc); };
   const redo = () => { if (!hist.future.length) return; const nx = hist.future[0]; setHist((h) => ({ past: [...h.past, writeCanvas(fileDoc)], future: h.future.slice(1) })); writeOut(readCanvas(nx).doc); };
 
+  const latest = useRef({});
+  latest.current = { ...latest.current, setItems, board, files };
   const chosen = board.items.filter((i) => sel.includes(i.id));
   const one = chosen.length === 1 ? chosen[0] : null;
   const toBoard = (e) => { const r = stageRef.current.querySelector('.cvs-board').getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }; };
@@ -197,7 +251,9 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
     if (a.kind === 'move') {
       const B = boundsOf(a.start);
       let gx = null; let gy = null;
-      if (snapOn && !e.altKey) { const s = snap({ ...B, x: B.x + dx, y: B.y + dy }, board.items.filter((i) => !a.ids.includes(i.id) && !i.hidden), board, 6 / scale); dx = s.x - B.x; dy = s.y - B.y; gx = s.guides.x; gy = s.guides.y; }
+      const others = board.items.filter((i) => !a.ids.includes(i.id) && !i.hidden);
+      if (snapOn && !e.altKey) { const s = snap({ ...B, x: B.x + dx, y: B.y + dy }, others, board, 6 / scale); dx = s.x - B.x; dy = s.y - B.y; gx = s.guides.x; gy = s.guides.y; }
+      if (grid.on && grid.snap && !e.altKey) { if (gx == null) dx = snapTo(B.x + dx, grid.size) - B.x; if (gy == null) dy = snapTo(B.y + dy, grid.size) - B.y; }
       if (e.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0; }
       // Keep a piece of the selection on the board (24 screen px, or all of it when smaller), so
       // it can always be grabbed again and its handles stay in reach.
@@ -205,6 +261,7 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
       if (B.x + B.w >= kx && B.x <= board.w - kx) dx = Math.min(Math.max(dx, kx - B.w - B.x), board.w - kx - B.x);
       if (B.y + B.h >= ky && B.y <= board.h - ky) dy = Math.min(Math.max(dy, ky - B.h - B.y), board.h - ky - B.y);
       setGuides({ x: gx, y: gy });
+      setMeas(measureOn ? measure({ ...B, x: B.x + dx, y: B.y + dy }, others, board) : null);
       const at = Object.fromEntries(a.start.map((i) => [i.id, i]));
       setItems(board.items.map((i) => (at[i.id] ? { ...i, x: Math.round(at[i.id].x + dx), y: Math.round(at[i.id].y + dy) } : i)), true);
     } else if (a.kind === 'size') {
@@ -213,14 +270,21 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
       if (H.includes('w')) { w = Math.max(4, o.w - dx); x = o.x + o.w - w; }
       if (H.includes('n')) { h = Math.max(4, o.h - dy); y = o.y + o.h - h; }
       if (e.shiftKey && H.length === 2) { const k = Math.max(w / o.w, h / o.h); const nw = o.w * k; const nh = o.h * k; if (H.includes('w')) x = o.x + o.w - nw; if (H.includes('n')) y = o.y + o.h - nh; w = nw; h = nh; }
+      else if (grid.on && grid.snap && !e.altKey) {
+        if (H.includes('e')) w = Math.max(grid.size, snapTo(x + w, grid.size) - x); if (H.includes('s')) h = Math.max(grid.size, snapTo(y + h, grid.size) - y);
+        if (H.includes('w')) { const nx = snapTo(x, grid.size); w = Math.max(grid.size, o.x + o.w - nx); x = o.x + o.w - w; }
+        if (H.includes('n')) { const ny = snapTo(y, grid.size); h = Math.max(grid.size, o.y + o.h - ny); y = o.y + o.h - h; }
+      }
+      if (measureOn) setMeas(measure({ x, y, w, h }, board.items.filter((i) => i.id !== o.id && !i.hidden), board));
       setItems(board.items.map((i) => (i.id === o.id ? { ...i, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) } : i)), true);
     } else if (a.kind === 'rot') {
       const o = a.it; let deg = (Math.atan2(p.y - (o.y + o.h / 2), p.x - (o.x + o.w / 2)) * 180) / Math.PI + 90;
       if (e.shiftKey) deg = Math.round(deg / 15) * 15;
       setItems(board.items.map((i) => (i.id === o.id ? { ...i, r: Math.round(((deg % 360) + 360) % 360) } : i)), true);
     } else if (a.kind === 'draw') {
-      const o = a.it; const x = Math.min(a.p.x, p.x); const y = Math.min(a.p.y, p.y);
-      let w = Math.abs(dx); let h = o.type === 'line' ? 4 : Math.abs(dy);
+      const o = a.it; const gs = grid.on && grid.snap && !e.altKey ? grid.size : 0;
+      const x = snapTo(Math.min(a.p.x, p.x), gs); const y = snapTo(Math.min(a.p.y, p.y), gs);
+      let w = gs ? Math.max(gs, snapTo(Math.max(a.p.x, p.x), gs) - x) : Math.abs(dx); let h = o.type === 'line' ? 4 : gs ? Math.max(gs, snapTo(Math.max(a.p.y, p.y), gs) - y) : Math.abs(dy);
       if (e.shiftKey && o.type !== 'line') { w = h = Math.max(w, h); }
       const items = board.items.filter((i) => i.id !== o.id);
       setDraft({ ...doc, boards: { ...doc.boards, [boardKey]: { ...board, items: [...items, { ...o, x: Math.round(x), y: Math.round(y), w: Math.max(1, Math.round(w)), h: Math.max(1, Math.round(h)) }] } } });
@@ -232,7 +296,7 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
     }
   };
   const onUp = () => {
-    const a = act.current; act.current = null; setGuides({ x: null, y: null }); setMarquee(null);
+    const a = act.current; act.current = null; setGuides({ x: null, y: null }); setMarquee(null); setMeas(null);
     if (!a) return;
     if (a.kind === 'draw') {
       let it = (draft?.boards[boardKey].items || []).find((i) => i.id === a.it.id) || a.it;
@@ -254,6 +318,12 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
   const onKey = (e) => {
     const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
     const k = e.key.toLowerCase();
+    if (k === 'alt') { if (sel.length) { e.preventDefault(); setAltDown(true); } return; }
+    if (isMod(e) && k === 'x') { if (sel.length) { e.preventDefault(); clip.current = chosen.map((i) => ({ ...i })); setItems(board.items.filter((i) => !sel.includes(i.id) || i.locked)); setSel([]); } return; }
+    if (isMod(e) && e.shiftKey && k === 'l') { e.preventDefault(); if (sel.length) { const to = !chosen.every((i) => i.locked); patchSel({ locked: to }); } return; }
+    if (isMod(e) && e.shiftKey && k === 'h') { e.preventDefault(); if (sel.length) { const to = !chosen.every((i) => i.hidden); patchSel({ hidden: to }); } return; }
+    if (isMod(e) && k === "'") { e.preventDefault(); setGrid({ ...grid, on: !grid.on }); return; }
+    if (!isMod(e) && !e.altKey && k === 'p') { e.preventDefault(); setPlay((n) => (n ? 0 : Date.now())); return; }
     if (isMod(e) && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
     if (isMod(e) && k === 'y') { e.preventDefault(); redo(); return; }
     if (isMod(e) && k === 'a') { e.preventDefault(); setSel(board.items.filter((i) => !i.hidden && !i.locked).map((i) => i.id)); return; }
@@ -281,9 +351,15 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
     if (i.type !== 'image' && i.type !== 'video' && (i.type !== 'text' || i.fill)) s.background = i.fill && i.fill2 ? 'linear-gradient(' + i.angle + 'deg, ' + i.fill + ', ' + i.fill2 + ')' : i.fill || 'transparent';
     if (i.strokeW) s.border = i.strokeW + 'px solid ' + i.stroke;
     s.borderRadius = i.type === 'ellipse' ? '50%' : i.radius || undefined;
-    if (i.shadow) s.boxShadow = '0 ' + i.shadow / 3 + 'px ' + i.shadow + 'px rgba(0,0,0,.45)';
-    if (i.blur) s.filter = 'blur(' + i.blur + 'px)';
+    const bs = boxShadowCss(i);
+    const fl = filterCss(i);
+    if (bs && !i.mask) s.boxShadow = bs;
+    if (bs && i.mask) s.filter = 'drop-shadow(' + bs + ')';
+    if (fl) s.filter = (s.filter ? s.filter + ' ' : '') + fl;
+    if (i.mask) s.clipPath = shapeCss(i.mask);
+    if (i.blend && i.blend !== 'normal') s.mixBlendMode = i.blend;
     if (i.pad) s.padding = i.pad;
+    if (i.type === 'text') for (const [k, v] of textFxCss(i)) s[k.replace(/^-webkit-/, 'Webkit-').replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = v;
     if (i.type === 'text') Object.assign(s, { display: 'flex', flexDirection: 'column', justifyContent: { top: 'flex-start', middle: 'center', bottom: 'flex-end' }[i.valign], fontFamily: i.font, fontSize: i.size, fontWeight: i.weight, lineHeight: i.lh, color: i.color, textAlign: i.align, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', letterSpacing: i.ls || undefined, fontStyle: i.italic ? 'italic' : undefined, textTransform: i.upper ? 'uppercase' : undefined, textDecoration: i.underline ? 'underline' : undefined });
     return s;
   };
@@ -325,28 +401,38 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
   const labelGap = rotAt === 'bottom' ? 28 + rotPx / 2 + (phone ? 12 : 10) : (phone ? 26 : 18);
   const labelShown = view ? roomBottom >= labelGap + (phone ? 22 : 18) : false;
   const imgs = assets.filter((p) => IMG.test(p)); const vids = assets.filter((p) => VID.test(p));
+  const measLines = meas || (altDown && sb ? measure(sb, board.items.filter((i) => !sel.includes(i.id) && !i.hidden), board) : []);
+  const moving = board.items.filter((i) => !i.hidden && i.anim?.k);
+  const playCss = play ? moving.map((i) => animRule(i, '.cvs-board.is-play .cvs-item[data-id="' + i.id + '"]', 'css', (v) => (v * board.w) / 100 + 'px', 'cvsp' + i.id + play.toString(36), String(i.text || '').length)).join('\n') : '';
   const coverBlocked = boardKey === 'cover' && board.items.length > 0 && files['cover.svg'] && !String(files['cover.svg'].text || '').includes(COVER_MARK);
 
   const stageView = (
     <div className="cvs-stage-wrap">
-      <div ref={stageRef} className={'cvs-stage' + (tool !== 'select' ? ' is-drawing' : '')} tabIndex={0} aria-label="Canvas. Arrow keys move, Delete removes, V T R O L pick a tool." onKeyDown={onKey} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+      <div ref={stageRef} className={'cvs-stage' + (tool !== 'select' ? ' is-drawing' : '')} tabIndex={0} aria-label="Canvas. Arrow keys move, Delete removes, V T R O L pick a tool." onKeyDown={onKey} onKeyUp={(e) => { if (e.key === 'Alt') setAltDown(false); }} onBlur={() => setAltDown(false)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
         <div className="cvs-scroll" style={{ padding: pad + 'px ' + gut + 'px ' + gut + 'px ' + pad + 'px' }}>
           <div className="cvs-board-box" style={{ width: board.w * scale, height: board.h * scale }}>
             {rulers ? <div className="cvs-ruler is-x" aria-hidden="true">{ticks(board.w).map((t) => <span key={t} style={{ left: t * scale }}>{t}</span>)}</div> : null}
             {rulers ? <div className="cvs-ruler is-y" aria-hidden="true">{ticks(board.h).map((t) => <span key={t} style={{ top: t * scale }}>{t}</span>)}</div> : null}
-            <div className="cvs-board" data-testid="cvs-board" style={{ width: board.w, height: board.h, transform: 'scale(' + scale + ')', ...bgStyle() }} onPointerDown={onStageDown}>
+            <div className={'cvs-board' + (play ? ' is-play' : '')} data-testid="cvs-board" style={{ width: board.w, height: board.h, transform: 'scale(' + scale + ')', ...bgStyle() }} onPointerDown={onStageDown}>
+              {play ? <style>{playCss}</style> : null}
               {board.items.map((i) => (
-                <div key={i.id} className={'cvs-item is-' + i.type + (sel.includes(i.id) ? ' is-sel' : '') + (i.locked ? ' is-locked' : '')} style={itemStyle(i)} onPointerDown={(e) => onItemDown(e, i)} data-testid="cvs-item" data-id={i.id}>
+                <div key={i.id} className={'cvs-item is-' + i.type + (sel.includes(i.id) ? ' is-sel' : '') + (i.locked ? ' is-locked' : '') + (i.type === 'image' && i.zoom > 1 ? ' is-crop' : '')} style={itemStyle(i)} onPointerDown={(e) => onItemDown(e, i)} data-testid="cvs-item" data-id={i.id}>
                   {i.type === 'text' ? <span>{i.text}</span> : null}
-                  {i.type === 'image' && i.src ? <img src={urlOf(i.src)} alt="" draggable="false" style={{ width: '100%', height: '100%', objectFit: i.fit, display: 'block', borderRadius: 'inherit' }} /> : null}
+                  {i.type === 'image' && i.src ? <img src={urlOf(i.src)} alt="" draggable="false" style={{ width: '100%', height: '100%', objectFit: i.fit, objectPosition: (i.ox ?? 50) + '% ' + (i.oy ?? 50) + '%', transform: i.zoom > 1 ? 'scale(' + i.zoom + ')' : undefined, transformOrigin: (i.ox ?? 50) + '% ' + (i.oy ?? 50) + '%', display: 'block', borderRadius: 'inherit' }} /> : null}
                   {i.type === 'video' ? <div className="cvs-video">{I.video}<span>{(i.src || 'video').split('/').pop()}</span></div> : null}
                 </div>
               ))}
+              {grid.on ? <div className="cvs-grid" aria-hidden="true" data-testid="cvs-grid" style={{ backgroundSize: grid.size + 'px ' + grid.size + 'px', backgroundImage: 'linear-gradient(to right, rgba(73, 234, 203, ' + (grid.size * scale >= 8 ? 0.16 : 0) + ') ' + 1 / scale + 'px, transparent ' + 1 / scale + 'px), linear-gradient(to bottom, rgba(73, 234, 203, ' + (grid.size * scale >= 8 ? 0.16 : 0) + ') ' + 1 / scale + 'px, transparent ' + 1 / scale + 'px)' }} /> : null}
               {guides.x != null ? <div className="cvs-guide is-x" style={{ left: guides.x, borderLeftWidth: 1 / scale }} /> : null}
               {guides.y != null ? <div className="cvs-guide is-y" style={{ top: guides.y, borderTopWidth: 1 / scale }} /> : null}
               {marquee ? <div className="cvs-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h, borderWidth: 1 / scale }} /> : null}
             </div>
             <div className="cvs-sel-layer" data-testid="cvs-sel-layer" style={{ width: board.w, height: board.h, transform: 'scale(' + scale + ')' }}>
+                {measLines.map((m) => (
+                  <div key={m.side} className={'cvs-meas is-' + (m.side === 'left' || m.side === 'right' ? 'h' : 'v')} data-testid="cvs-meas" style={m.side === 'left' || m.side === 'right' ? { left: m.x1, top: m.y1, width: m.x2 - m.x1, borderTopWidth: 1 / scale } : { left: m.x1, top: m.y1, height: m.y2 - m.y1, borderLeftWidth: 1 / scale }}>
+                    <span style={{ fontSize: 10.5 / scale, padding: (1 / scale) + 'px ' + (5 / scale) + 'px', borderRadius: 4 / scale }}>{m.d}</span>
+                  </div>
+                ))}
                 {view ? (
                   <div className={'cvs-selbox' + (view.cut ? ' is-cut' : '')} data-cut={view.cut ? 'true' : undefined} style={{ left: view.x, top: view.y, width: view.w, height: view.h, transform: view.turned ? 'rotate(' + one.r + 'deg)' : undefined, outlineWidth: 1.5 / scale }}>
                     {one && !one.locked ? ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map((h) => <span key={h} className={'cvs-h is-' + h} style={{ width: hsPx / scale, height: hsPx / scale, borderWidth: 1.5 / scale }} onPointerDown={(e) => onHandle(e, h)} />) : null}
@@ -362,29 +448,175 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
     </div>
   );
 
+  // Layers: click picks (with its group), Ctrl or Cmd click adds or drops one, Shift click picks a range.
+  // Drag the grip to restack. Double click a name to rename it.
+  const pickLayer = (e, i) => {
+    if (e.shiftKey && anchor.current) { setSel(withGroups(board.items, rangeIds(board.items, anchor.current, i.id))); return; }
+    if (isMod(e)) { setSel(sel.includes(i.id) ? sel.filter((x) => x !== i.id) : [...sel, i.id]); anchor.current = i.id; return; }
+    anchor.current = i.id; setSel(withGroups(board.items, [i.id]));
+  };
+  const rows = [...board.items].reverse();
+  const onGrip = (e, i) => {
+    if (e.button > 0) return;
+    e.preventDefault(); e.stopPropagation();
+    const ids = sel.includes(i.id) ? sel : withGroups(board.items, [i.id]);
+    if (!sel.includes(i.id)) setSel(ids);
+    const list = e.currentTarget.closest('.cvs-layer-list');
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    setDrag({ ids, over: null, after: false, list });
+  };
+  const onGripMove = (e) => {
+    if (!drag) return;
+    const lis = [...drag.list.querySelectorAll('li[data-id]')];
+    let over = null; let below = false;
+    for (const li of lis) { const r = li.getBoundingClientRect(); if (e.clientY < r.top + r.height / 2) { over = li.dataset.id; below = false; break; } over = li.dataset.id; below = true; }
+    if (over !== drag.over || below !== drag.after) setDrag({ ...drag, over, after: below });
+  };
+  const onGripUp = () => {
+    if (!drag) return;
+    const d0 = drag; setDrag(null);
+    if (!d0.over || d0.ids.includes(d0.over)) return;
+    // The list shows the front layer first, so dropping above a row puts the layers in front of it.
+    setItems(moveLayers(board.items, d0.ids, d0.over, !d0.after));
+  };
+  const rename = (id, name) => { setRenaming(null); const it = board.items.find((x) => x.id === id); if (it && name.trim() !== (it.name || '')) setItems(board.items.map((x) => (x.id === id ? { ...x, name: name.trim().slice(0, 60) } : x))); };
+  const groupsShown = new Set();
   const layers = (
     <aside className="cvs-layers" aria-label="Layers">
-      <p className="cvs-h4">Layers</p>
+      <div className="cvs-panel-head">
+        <p className="cvs-h4"><span className="cvs-h4-ic">{I.layers}</span>Layers{board.items.length ? <span className="cvs-count">{board.items.length}</span> : null}</p>
+        <div className="cvs-head-acts">
+          <button type="button" className="cvs-mini-ic" aria-label="Group" title="Group (Ctrl G)" disabled={chosen.length < 2} onClick={() => setItems(group(board.items, sel))}>{I.group}</button>
+          <button type="button" className="cvs-mini-ic" aria-label="Ungroup" title="Ungroup (Ctrl Shift G)" disabled={!chosen.some((i) => i.group)} onClick={() => setItems(ungroup(board.items, sel))}>{I.ungroup}</button>
+        </div>
+      </div>
       {board.items.length ? (
-        <ul className="cvs-layer-list">
-          {[...board.items].reverse().map((i) => (
-            <li key={i.id} className={sel.includes(i.id) ? 'is-sel' : ''}>
-              <button type="button" className="cvs-layer-name" onClick={(e) => setSel(e.shiftKey ? (sel.includes(i.id) ? sel.filter((x) => x !== i.id) : [...sel, i.id]) : withGroups(board.items, [i.id]))} title={label(i)}>
-                <span className="cvs-layer-ic">{I[i.type] || I.rect}</span>{i.group ? <span className="cvs-layer-g" title="In a group">G</span> : null}<span className="cvs-layer-t">{label(i)}</span>
-              </button>
-              <button type="button" className="cvs-mini-ic" aria-label={(i.hidden ? 'Show ' : 'Hide ') + label(i)} onClick={() => setItems(board.items.map((x) => (x.id === i.id ? { ...x, hidden: !x.hidden } : x)))}>{i.hidden ? I.eyeOff : I.eye}</button>
-              <button type="button" className="cvs-mini-ic" aria-label={(i.locked ? 'Unlock ' : 'Lock ') + label(i)} onClick={() => setItems(board.items.map((x) => (x.id === i.id ? { ...x, locked: !x.locked } : x)))}>{i.locked ? I.lock : I.unlock}</button>
-            </li>
-          ))}
+        <ul className={'cvs-layer-list' + (drag ? ' is-dragging' : '')} data-testid="cvs-layer-list" onPointerMove={onGripMove} onPointerUp={onGripUp} onPointerCancel={() => setDrag(null)}>
+          {rows.map((i) => {
+            const head = i.group && !groupsShown.has(i.group);
+            if (head) groupsShown.add(i.group);
+            const members = i.group ? board.items.filter((x) => x.group === i.group) : [];
+            const dropCls = drag && drag.over === i.id && !drag.ids.includes(i.id) ? (drag.after ? ' is-drop-after' : ' is-drop-before') : '';
+            return (
+              <li key={i.id} data-id={i.id} data-testid="cvs-layer" className={(sel.includes(i.id) ? 'is-sel' : '') + (i.group ? ' is-grouped' : '') + (head ? ' is-group-head' : '') + (i.hidden ? ' is-hidden' : '') + (drag && drag.ids.includes(i.id) ? ' is-moving' : '') + dropCls}>
+                {head ? <button type="button" className="cvs-group-tag" onClick={() => setSel(members.map((x) => x.id))} title="Pick the whole group">Group of {members.length}</button> : null}
+                <span className="cvs-layer-row">
+                  <span className="cvs-grip" role="button" tabIndex={-1} aria-label={'Drag ' + label(i) + ' to restack'} title="Drag to restack" onPointerDown={(e) => onGrip(e, i)}>{I.grip}</span>
+                  {renaming === i.id ? (
+                    <input className="cvs-rename" autoFocus onFocus={(e) => e.target.select()} defaultValue={i.name || label(i)} aria-label="Layer name" onBlur={(e) => rename(i.id, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') rename(i.id, e.currentTarget.value); else if (e.key === 'Escape') setRenaming(null); e.stopPropagation(); }} />
+                  ) : (
+                    <button type="button" className="cvs-layer-name" onClick={(e) => pickLayer(e, i)} onDoubleClick={() => setRenaming(i.id)} onKeyDown={(e) => { if (e.key === 'F2') { e.preventDefault(); setRenaming(i.id); } }} title={label(i) + '. Double click to rename.'}>
+                      <span className="cvs-layer-ic">{I[i.type] || I.rect}</span><span className="cvs-layer-t">{label(i)}</span>{i.anim?.k ? <span className="cvs-layer-tag" title="Moves">{I.play}</span> : null}
+                    </button>
+                  )}
+                  <button type="button" className={'cvs-mini-ic' + (i.hidden ? ' is-off' : '')} aria-label={(i.hidden ? 'Show ' : 'Hide ') + label(i)} onClick={() => setItems(board.items.map((x) => (x.id === i.id ? { ...x, hidden: !x.hidden } : x)))}>{i.hidden ? I.eyeOff : I.eye}</button>
+                  <button type="button" className={'cvs-mini-ic' + (i.locked ? ' is-off' : '')} aria-label={(i.locked ? 'Unlock ' : 'Lock ') + label(i)} onClick={() => setItems(board.items.map((x) => (x.id === i.id ? { ...x, locked: !x.locked } : x)))}>{i.locked ? I.lock : I.unlock}</button>
+                </span>
+              </li>
+            );
+          })}
         </ul>
-      ) : <p className="cvs-fine">Layers appear here as you place things. The top of the list draws in front.</p>}
+      ) : <p className="cvs-fine">Layers appear here as you place things. The top of the list draws in front. Drag a grip to restack, double click a name to rename, Shift click to pick a range.</p>}
     </aside>
   );
 
   const fontVal = one?.type === 'text' ? (fonts.find((f) => f[1] === one.font)?.[1] || one.font) : '';
-  const props = (
-    <aside className="cvs-props" aria-label="Properties" data-testid="cvs-props">
-      {chosen.length ? (<>
+  const f0 = one || chosen[0] || null;
+  const patchLive = (patch) => setItems(board.items.map((i) => (sel.includes(i.id) ? { ...i, ...(typeof patch === 'function' ? patch(i) : patch) } : i)), true);
+  const done = () => { if (draft) commit(draft); };
+  const animOf = (i) => ({ k: '', dir: 'up', dur: 0.8, delay: 0, ease: 'smooth', rep: 'once', hold: 2, dist: 6, ...(i?.anim || {}) });
+  const setAnim = (patch, live) => (live ? patchLive : patchSel)((i) => ({ anim: { ...animOf(i), ...patch } }));
+  const texts = chosen.filter((i) => i.type === 'text');
+
+  // Background removal and colour keying, saved as a new PNG next to the original.
+  const cutOut = async (mode) => {
+    const it = one; if (!it || it.type !== 'image' || !it.src || !onSaveAsset) return;
+    const f = files[it.src]; if (!f) return;
+    setBusy(mode === 'ai' ? 'Starting the cut out' : 'Clearing the color');
+    try {
+      const mod = await import('./ideBgRemove.js');
+      const bytes = f.bytes ? new Uint8Array(f.bytes) : new TextEncoder().encode(f.text || '');
+      const r = mode === 'ai' ? await mod.removeBackground(bytes, mimeOf(it.src), setBusy) : await mod.keyOutBackground(bytes, mimeOf(it.src));
+      const base = it.src.replace(/\.[a-z0-9]+$/i, '').replace(/-cutout(-\d+)?$/, '');
+      let target = base + '-cutout.png'; let n = 2;
+      while (latest.current.files[target]) { target = base + '-cutout-' + n + '.png'; n += 1; }
+      await onSaveAsset(target, r.bytes, '');
+      const L = latest.current;
+      L.setItems(L.board.items.map((x) => (x.id === it.id ? { ...x, src: target, name: !x.name || x.name === it.src.split('/').pop() ? target.split('/').pop() : x.name } : x)));
+      setToast?.('Saved ' + target.replace(/^assets\//, '') + ' with a clear background. Undo puts the original back.');
+    } catch (e) {
+      setToast?.('The background could not be removed: ' + String(e?.message || e).slice(0, 140));
+    } finally { setBusy(''); }
+  };
+
+  // Export: PNG at 1x to 4x, or SVG with pictures and fonts embedded.
+  const doExport = async (kind, toAssets) => {
+    setBusy('Exporting');
+    try {
+      const stem = (boardKey === 'cover' ? 'cover' : 'page');
+      if (kind === 'svg') {
+        const svg = exportSvg(board, files, fontFiles, false);
+        download(stem + '-' + board.w + 'x' + board.h + '.svg', new TextEncoder().encode(svg), 'image/svg+xml');
+        setToast?.('Downloaded the SVG. It stays sharp at any size.');
+      } else {
+        const svg = exportSvg(board, files, fontFiles, true);
+        const png = await svgToPng(svg, board.w, board.h, pngScale);
+        const name = stem + '-' + board.w * pngScale + 'x' + board.h * pngScale + '.png';
+        if (toAssets && onSaveAsset) { await onSaveAsset('assets/' + name, png, ''); setToast?.('Saved assets/' + name + '.'); }
+        else { download(name, png, 'image/png'); setToast?.('Downloaded ' + name + '.'); }
+      }
+    } catch (e) { setToast?.('Export failed: ' + String(e?.message || e).slice(0, 140)); } finally { setBusy(''); }
+  };
+
+  // Brand kit actions.
+  const applyColor = (c) => {
+    if (!chosen.length) { setBoard({ bg: { ...board.bg, color: c } }); return; }
+    patchSel((i) => (i.type === 'text' ? { color: c, color2: '' } : { fill: c, fill2: '' }));
+  };
+  const applyGradient = (g) => {
+    if (!chosen.length) { setBoard({ bg: { ...board.bg, color: g.a, color2: g.b, angle: g.angle, gtype: g.type } }); return; }
+    patchSel((i) => (i.type === 'text' ? { color: g.a, color2: g.b, cangle: g.angle } : { fill: g.a, fill2: g.b, angle: g.angle, gtype: g.type }));
+  };
+  const addKit = (key, value) => { const k = { ...kit, [key]: [...kit[key].filter((x) => JSON.stringify(x) !== JSON.stringify(value)), value] }; if (k[key].length > KIT_MAX[key]) { setToast?.('The brand kit holds ' + KIT_MAX[key] + ' ' + key + '. Remove one first.'); return; } setKit(k); };
+  const dropKit = (key, k0) => setKit({ ...kit, [key]: kit[key].filter((_, k) => k !== k0) });
+  const saveSelColors = () => {
+    const cs = [];
+    for (const i of chosen) for (const c of [i.fill, i.fill2, i.type === 'text' ? i.color : '', i.type === 'text' ? i.color2 : '', i.strokeW ? i.stroke : '']) if (c && !cs.includes(c)) cs.push(c);
+    if (!chosen.length) cs.push(board.bg.color);
+    const next = [...new Set([...kit.colors, ...cs])].slice(0, KIT_MAX.colors);
+    if (setKit({ ...kit, colors: next })) setToast?.(cs.length ? 'Saved ' + cs.length + (cs.length === 1 ? ' color' : ' colors') + ' to your brand kit.' : 'Nothing to save yet.');
+  };
+  const saveSelGradient = () => {
+    const i = f0;
+    const g = i ? (i.type === 'text' && i.color2 ? { a: i.color, b: i.color2, angle: i.cangle ?? 90, type: 'linear' } : i.fill && i.fill2 ? { a: i.fill, b: i.fill2, angle: i.angle, type: i.gtype || 'linear' } : null) : board.bg.color2 ? { a: board.bg.color, b: board.bg.color2, angle: board.bg.angle, type: board.bg.gtype || 'linear' } : null;
+    if (!g) { setToast?.('Give the selection a Blend to color first, then save it.'); return; }
+    addKit('gradients', g);
+  };
+  const saveSelFont = () => {
+    const t = texts[0]; if (!t) return;
+    const lbl = fonts.find((f) => f[1] === t.font)?.[0] || 'Your font';
+    addKit('fonts', { label: lbl, stack: t.font, weight: t.weight, size: t.size });
+  };
+  const bytesFromB64 = (s) => { const bin = atob(s); const u = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k += 1) u[k] = bin.charCodeAt(k); return u; };
+  const addLogoBytes = async (name, bytes) => {
+    if (bytes.length > LOGO_MAX_BYTES) { setToast?.('A logo in the brand kit is at most ' + Math.round(LOGO_MAX_BYTES / 1024) + ' KB. Make it smaller in Assets first.'); return; }
+    let w = 0; let h = 0;
+    try { const bm = await createImageBitmap(new Blob([bytes], { type: mimeOf(name) })); w = bm.width; h = bm.height; } catch { /* svg or unknown */ }
+    const ext = (name.split('.').pop() || 'png').toLowerCase();
+    addKit('logos', { name: safeName(name) + '.' + (/^(png|jpe?g|webp|svg)$/.test(ext) ? ext : 'png'), data: b64(bytes), w, h });
+  };
+  const onLogoFile = async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; await addLogoBytes(f.name, new Uint8Array(await f.arrayBuffer())); };
+  const placeLogo = async (l) => {
+    if (!onSaveAsset) return;
+    const path = 'assets/brand/' + l.name;
+    if (!files[path]) await onSaveAsset(path, bytesFromB64(l.data), '');
+    const L = latest.current; const b = L.board;
+    const w0 = l.w || 400; const h0 = l.h || 400; const k = Math.min(1, (b.w * 0.3) / w0, (b.h * 0.3) / h0);
+    const it = newItem('image', b, { src: path, w: Math.round(w0 * k), h: Math.round(h0 * k), name: l.name.replace(/\.[a-z0-9]+$/, ''), fit: 'contain' });
+    it.x = Math.round((b.w - it.w) / 2); it.y = Math.round((b.h - it.h) / 2);
+    L.setItems([...b.items, it]); setSel([it.id]);
+  };
+  const designPane = chosen.length ? (<>
         <p className="cvs-h4">{one ? label(one) : chosen.length + ' selected'}</p>
         <div className="cvs-sec">
           <p className="cvs-h5">Align</p>
@@ -421,15 +653,9 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
           <p className="cvs-h5">Fill and border</p>
           <Color label="Fill" value={one ? one.fill : chosen[0].fill} allowNone onChange={(v) => patchSel({ fill: v })} />
           <Color label="Blend to" value={one ? one.fill2 : chosen[0].fill2} allowNone onChange={(v) => patchSel({ fill2: v })} />
-          {(one ? one.fill2 : chosen[0].fill2) ? <Num label="Angle" unit="deg" value={one ? one.angle : chosen[0].angle} onChange={(v) => patchSel({ angle: v })} /> : null}
+          {f0.fill2 ? <Seg label="Blend type" value={f0.gtype || 'linear'} onChange={(v) => patchSel({ gtype: v })} options={[['linear', 'Linear'], ['radial', 'Radial']]} /> : null}
+          {f0.fill2 && f0.gtype !== 'radial' ? <Num label="Angle" unit="deg" value={f0.angle} onChange={(v) => patchSel({ angle: v })} /> : null}
           <Num label="Border" value={one ? one.strokeW : chosen[0].strokeW} min={0} onChange={(v) => patchSel({ strokeW: Math.max(0, v) })} />{(one ? one.strokeW : chosen[0].strokeW) ? <Color label="Border color" value={one ? one.stroke : chosen[0].stroke} onChange={(v) => patchSel({ stroke: v })} /> : null}
-        </div>
-        <div className="cvs-sec">
-          <p className="cvs-h5">Effects</p>
-          <label className="cvs-range"><span>Opacity</span><input type="range" min="0" max="1" step="0.01" value={one ? one.opacity : chosen[0].opacity} onChange={(e) => patchSel({ opacity: +e.target.value })} aria-label="Opacity" /><em>{Math.round((one ? one.opacity : chosen[0].opacity) * 100)}%</em></label>
-          <div className="cvs-grid2"><Num label="Shadow" value={one ? one.shadow : chosen[0].shadow} min={0} onChange={(v) => patchSel({ shadow: Math.max(0, v) })} /><Num label="Blur" value={one ? one.blur : chosen[0].blur} min={0} onChange={(v) => patchSel({ blur: Math.max(0, v) })} /></div>
-          {(one ? one.shadow : chosen[0].shadow) ? <Color label="Shadow color" value={one ? one.shadowColor : chosen[0].shadowColor} onChange={(v) => patchSel({ shadowColor: v })} /> : null}
-          <Num label="Padding" value={one ? one.pad : chosen[0].pad} min={0} onChange={(v) => patchSel({ pad: Math.max(0, v) })} />
         </div>
         {one?.type === 'text' ? (
           <div className="cvs-sec">
@@ -457,6 +683,18 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
             <p className="cvs-h5">{one.type === 'image' ? 'Image' : 'Video'}</p>
             <label className="cvs-sel"><span>File</span><select value={one.src} aria-label="File" onChange={(e) => patchSel({ src: e.target.value })}>{(one.type === 'image' ? imgs : vids).map((p) => <option key={p} value={p}>{p.replace(/^assets\//, '')}</option>)}</select></label>
             <Seg label="Fit" value={one.fit} onChange={(v) => patchSel({ fit: v })} options={[['cover', 'Fill'], ['contain', 'Whole']]} />
+            <p className="cvs-h6">Crop</p>
+            <Slider label="Zoom" value={one.zoom ?? 1} min={1} max={5} step={0.05} unit="x" onChange={(v) => patchLive({ zoom: v })} onDone={done} />
+            <Slider label="Focus across" value={one.ox ?? 50} min={0} max={100} unit="%" onChange={(v) => patchLive({ ox: v })} onDone={done} />
+            <Slider label="Focus down" value={one.oy ?? 50} min={0} max={100} unit="%" onChange={(v) => patchLive({ oy: v })} onDone={done} />
+            {one.type === 'image' ? (<>
+              <p className="cvs-h6">Background</p>
+              <div className="cvs-btnrow">
+                <button type="button" className="cvs-btn is-accent" data-testid="cvs-cutout" disabled={!!busy || !onSaveAsset} onClick={() => cutOut('ai')}>{I.wand}<span>Remove background</span></button>
+                <button type="button" className="cvs-btn" disabled={!!busy || !onSaveAsset} onClick={() => cutOut('key')}>Clear a flat color</button>
+              </div>
+              <p className="cvs-fine">{busy || 'Runs on this device, nothing is uploaded. The result is saved as a new PNG in assets, and Undo puts the original back.'}</p>
+            </>) : null}
             {one.type === 'image' ? <label className="cvs-sel"><span>Alt text</span><input value={one.alt} aria-label="Alt text" placeholder="What the image shows" onChange={(e) => patchSel({ alt: e.target.value })} /></label> : <p className="cvs-fine">Plays muted on a loop, like a moving background. Covers are still images, so a video shows on the page only.</p>}
           </div>
         ) : null}
@@ -479,7 +717,8 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
           <p className="cvs-h5">Background</p>
           <Color label="Color" value={board.bg.color} onChange={(v) => setBoard({ bg: { ...board.bg, color: v } })} />
           <Color label="Blend to" value={board.bg.color2} allowNone onChange={(v) => setBoard({ bg: { ...board.bg, color2: v } })} />
-          {board.bg.color2 ? <Num label="Angle" unit="deg" value={board.bg.angle} onChange={(v) => setBoard({ bg: { ...board.bg, angle: v } })} /> : null}
+          {board.bg.color2 ? <Seg label="Blend type" value={board.bg.gtype || 'linear'} onChange={(v) => setBoard({ bg: { ...board.bg, gtype: v } })} options={[['linear', 'Linear'], ['radial', 'Radial']]} /> : null}
+          {board.bg.color2 && board.bg.gtype !== 'radial' ? <Num label="Angle" unit="deg" value={board.bg.angle} onChange={(v) => setBoard({ bg: { ...board.bg, angle: v } })} /> : null}
           <label className="cvs-sel"><span>Image</span><select aria-label="Background image" value={board.bg.image} onChange={(e) => setBoard({ bg: { ...board.bg, image: e.target.value } })}><option value="">None</option>{imgs.map((p) => <option key={p} value={p}>{p.replace(/^assets\//, '')}</option>)}</select></label>
           {board.bg.image ? <Seg label="Image fit" value={board.bg.fit} onChange={(v) => setBoard({ bg: { ...board.bg, fit: v } })} options={[['cover', 'Fill'], ['contain', 'Whole']]} /> : null}
           {boardKey === 'page' ? <Num label="Space around" value={board.space} min={0} onChange={(v) => setBoard({ space: Math.max(0, v) })} /> : null}
@@ -496,7 +735,148 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
           </div>
           {coverBlocked ? <button type="button" className="cvs-btn" onClick={() => { if (typeof window !== 'undefined' && !window.confirm('Replace your own cover.svg with this board?')) return; onWrite('cover.svg', canvasSvg(board).replace(/(<svg[^>]*>)/, '$1' + COVER_MARK)); }}>Replace cover.svg with this board</button> : null}
         </div>
-      </>)}
+              <div className="cvs-sec">
+          <p className="cvs-h5">Keys</p>
+          <dl className="cvs-keys">
+            {[['V T R O L', 'Select, text, rectangle, ellipse, line'], ['Ctrl Z, Ctrl Shift Z', 'Undo and redo'], ['Ctrl C, X, V', 'Copy, cut and paste'], ['Ctrl D', 'Duplicate'], ['Arrows, Shift arrows', 'Nudge 1 or 10'], ['Ctrl G, Ctrl Shift G', 'Group and ungroup'], ['Ctrl Shift L, H', 'Lock and hide'], ['[ and ]', 'Back and forward'], ['Alt', 'Show spacing, or move without snapping'], ["Ctrl '", 'Grid on or off'], ['P', 'Play motion'], ['0 and 1', 'Fit and 100%']].map(([k, v]) => <div key={k} className="cvs-key"><dt><kbd>{k}</kbd></dt><dd>{v}</dd></div>)}
+          </dl>
+        </div>
+</>);
+  const effectsPane = f0 ? (<>
+        <p className="cvs-h4">{one ? label(one) : chosen.length + ' selected'}</p>
+        <div className="cvs-sec">
+          <p className="cvs-h5">Layer</p>
+          <Slider label="Opacity" value={Math.round(f0.opacity * 100)} min={0} max={100} unit="%" onChange={(v) => patchLive({ opacity: v / 100 })} onDone={done} />
+          <label className="cvs-sel"><span>Blend</span><select value={f0.blend || 'normal'} aria-label="Blend mode" onChange={(e) => patchSel({ blend: e.target.value })}>{BLENDS.map((b) => <option key={b} value={b}>{b === 'normal' ? 'Normal' : b.replace('-', ' ').replace(/^./, (c) => c.toUpperCase())}</option>)}</select></label>
+          <Num label="Padding" value={f0.pad} min={0} onChange={(v) => patchSel({ pad: Math.max(0, v) })} />
+        </div>
+        <div className="cvs-sec">
+          <p className="cvs-h5">Shadow</p>
+          <div className="cvs-grid2">
+            <Num label="Soft" value={f0.shadow} min={0} onChange={(v) => patchSel({ shadow: Math.max(0, v) })} />
+            <Num label="X" value={f0.shX || 0} onChange={(v) => patchSel({ shX: v })} />
+            <Num label="Y" value={f0.shY == null ? +(f0.shadow / 3).toFixed(2) : f0.shY} onChange={(v) => patchSel({ shY: v })} />
+            <Num label="Blur" value={f0.blur} min={0} onChange={(v) => patchSel({ blur: Math.max(0, v) })} />
+          </div>
+          {f0.shadow || f0.shX || f0.shY ? (<>
+            <Slider label="Strength" value={Math.round((f0.shA ?? 0.45) * 100)} min={0} max={100} unit="%" onChange={(v) => patchLive({ shA: v / 100 })} onDone={done} />
+            <Color label="Shadow color" value={f0.shadowColor} onChange={(v) => patchSel({ shadowColor: v })} />
+          </>) : null}
+        </div>
+        <div className="cvs-sec">
+          <p className="cvs-h5">Crop shape</p>
+          <div className="cvs-shapes" role="radiogroup" aria-label="Crop shape">
+            {SHAPES.map(([k, l]) => <button key={k || 'none'} type="button" role="radio" aria-checked={(f0.mask || '') === k} aria-label={l} title={l} className={'cvs-shape' + ((f0.mask || '') === k ? ' is-on' : '')} onClick={() => patchSel({ mask: k })}><span className="cvs-shape-sw" style={{ clipPath: k ? shapeCss(k) : undefined }} /></button>)}
+          </div>
+        </div>
+        <div className="cvs-sec">
+          <p className="cvs-h5">Filters</p>
+          <div className="cvs-looks">
+            {LOOKS.map(([l, v]) => <button key={l} type="button" className="cvs-look" onClick={() => patchSel(Object.fromEntries(FILTERS.map(([k, , , , dv]) => [k, v[k] ?? dv])))}><span className="cvs-look-sw" style={{ filter: filterCss({ ...Object.fromEntries(FILTERS.map(([k, , , , dv]) => [k, v[k] ?? dv])) }) || undefined }} /><span>{l}</span></button>)}
+          </div>
+          {FILTERS.map(([k, l, lo, hi, , u]) => <Slider key={k} label={l} value={f0[k] ?? 0} min={lo} max={hi} unit={u === 'deg' ? ' deg' : '%'} onChange={(v) => patchLive({ [k]: v })} onDone={done} />)}
+        </div>
+        {texts.length ? (
+          <div className="cvs-sec">
+            <p className="cvs-h5">Text effects</p>
+            <div className="cvs-grid2"><Num label="Outline" value={texts[0].tsW || 0} min={0} onChange={(v) => patchSel((i) => (i.type === 'text' ? { tsW: Math.max(0, v) } : {}))} /><Num label="Angle" unit="deg" value={texts[0].cangle ?? 90} onChange={(v) => patchSel((i) => (i.type === 'text' ? { cangle: v } : {}))} /></div>
+            {texts[0].tsW ? <Color label="Outline color" value={texts[0].tsC} onChange={(v) => patchSel((i) => (i.type === 'text' ? { tsC: v } : {}))} /> : null}
+            <Color label="Letters blend to" value={texts[0].color2} allowNone onChange={(v) => patchSel((i) => (i.type === 'text' ? { color2: v } : {}))} />
+            <p className="cvs-h6">Text shadow</p>
+            <div className="cvs-grid2">
+              <Num label="X" value={texts[0].tShX || 0} onChange={(v) => patchSel((i) => (i.type === 'text' ? { tShX: v, tShC: i.tShC || '#000000' } : {}))} />
+              <Num label="Y" value={texts[0].tShY || 0} onChange={(v) => patchSel((i) => (i.type === 'text' ? { tShY: v, tShC: i.tShC || '#000000' } : {}))} />
+              <Num label="Soft" value={texts[0].tShB || 0} min={0} max={40} onChange={(v) => patchSel((i) => (i.type === 'text' ? { tShB: Math.min(40, Math.max(0, v)), tShC: i.tShC || '#000000' } : {}))} />
+            </div>
+            <Color label="Shadow color" value={texts[0].tShC} allowNone onChange={(v) => patchSel((i) => (i.type === 'text' ? { tShC: v } : {}))} />
+          </div>
+        ) : null}
+  </>) : <p className="cvs-fine cvs-empty-pane">Pick something on the board to give it a shadow, a crop shape, filters, a blend mode or text effects.</p>;
+  const motionPane = f0 ? (() => {
+    const a = animOf(f0);
+    const loopKind = a.k === 'pulse' || a.k === 'float';
+    return (<>
+      <p className="cvs-h4">{one ? label(one) : chosen.length + ' selected'}</p>
+      <div className="cvs-sec">
+        <p className="cvs-h5">Motion</p>
+        <div className="cvs-chips" role="radiogroup" aria-label="Motion">
+          {ANIMS.map(([k, l]) => <button key={k || 'none'} type="button" role="radio" aria-checked={a.k === k} className={'cvs-chip' + (a.k === k ? ' is-on' : '')} onClick={() => setAnim({ k })}>{l}</button>)}
+        </div>
+        {a.k === 'slide' ? <Seg label="Comes from" value={a.dir} onChange={(v) => setAnim({ dir: v })} options={[['up', 'Below'], ['down', 'Above'], ['left', 'Right'], ['right', 'Left']]} /> : null}
+      </div>
+      {a.k ? (<>
+        <div className="cvs-sec">
+          <p className="cvs-h5">Timing</p>
+          <div className="cvs-grid2">
+            <Num label={loopKind ? 'Cycle' : 'Length'} unit="s" step={0.1} min={0.1} value={a.dur} onChange={(v) => setAnim({ dur: Math.max(0.1, Math.min(30, v)) })} />
+            <Num label="Delay" unit="s" step={0.1} min={0} value={a.delay} onChange={(v) => setAnim({ delay: Math.max(0, Math.min(30, v)) })} />
+          </div>
+          {a.k !== 'typewriter' ? <label className="cvs-sel"><span>Easing</span><select value={a.ease} aria-label="Easing" onChange={(e) => setAnim({ ease: e.target.value })}>{EASE_NAMES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label> : null}
+          {!loopKind ? <Seg label="Repeat" value={a.rep} onChange={(v) => setAnim({ rep: v })} options={[['once', 'Play once'], ['loop', 'Repeat']]} /> : null}
+          {!loopKind && a.rep === 'loop' ? <Num label="Pause" unit="s" step={0.1} min={0} value={a.hold} onChange={(v) => setAnim({ hold: Math.max(0, Math.min(30, v)) })} /> : null}
+          {a.k === 'slide' || a.k === 'float' ? <Slider label="Distance" value={a.dist} min={1} max={20} unit="%" onChange={(v) => setAnim({ dist: v }, true)} onDone={done} /> : null}
+        </div>
+        <div className="cvs-btnrow">
+          <button type="button" className="cvs-btn is-accent" onClick={() => setPlay(Date.now())}>{I.play}<span>Play</span></button>
+          <button type="button" className="cvs-btn" onClick={() => setAnim({ k: '' })}>No motion</button>
+        </div>
+      </>) : null}
+      <p className="cvs-fine">Every element ends where you placed it, so the still frame is your design. Covers keep moving on Explore. Visitors who ask their device for less motion see the still frame.</p>
+    </>);
+  })() : (<>
+    <p className="cvs-fine cvs-empty-pane">Pick something on the board to make it fade, slide, scale, pulse, type itself out or float.</p>
+    {moving.length ? <div className="cvs-btnrow"><button type="button" className="cvs-btn is-accent" onClick={() => setPlay(play ? 0 : Date.now())}>{play ? I.stop : I.play}<span>{play ? 'Stop' : 'Play ' + moving.length + (moving.length === 1 ? ' moving layer' : ' moving layers')}</span></button></div> : null}
+  </>);
+  const brandPane = (<>
+    <p className="cvs-h4">Brand kit</p>
+    <p className="cvs-fine">{creator ? 'Kept in this browser for ' + creator.slice(0, 12) + '…' + creator.slice(-6) + ', and ready in every event you build.' : 'Kept in this browser and ready in every event you build. Connect a wallet to keep a kit per creator wallet.'}</p>
+    <div className="cvs-sec">
+      <div className="cvs-sec-head"><p className="cvs-h5">Colors</p><button type="button" className="cvs-mini" onClick={saveSelColors}>{chosen.length ? 'Save from selection' : 'Save background'}</button></div>
+      <div className="cvs-swatches">
+        {kit.colors.map((c, k) => <span key={c} className="cvs-swatch-w"><button type="button" className="cvs-swatch" style={{ background: c }} aria-label={'Use ' + c} title={c + (chosen.length ? ', apply to the selection' : ', apply to the background')} onClick={() => applyColor(c)} /><button type="button" className="cvs-swatch-x" aria-label={'Remove ' + c} onClick={() => dropKit('colors', k)}>{I.x}</button></span>)}
+        <label className="cvs-swatch is-add" title="Add a color"><input type="color" aria-label="Add a color" defaultValue="#49eacb" onChange={(e) => { const v = e.target.value; clearTimeout(latest.current.colorT); latest.current.colorT = setTimeout(() => addKit('colors', v), 350); }} />{I.plus}</label>
+      </div>
+    </div>
+    <div className="cvs-sec">
+      <div className="cvs-sec-head"><p className="cvs-h5">Gradients</p><button type="button" className="cvs-mini" onClick={saveSelGradient}>Save current</button></div>
+      {kit.gradients.length ? <div className="cvs-swatches">{kit.gradients.map((g, k) => <span key={k} className="cvs-swatch-w"><button type="button" className="cvs-swatch is-wide" style={{ background: g.type === 'radial' ? 'radial-gradient(circle, ' + g.a + ', ' + g.b + ')' : 'linear-gradient(' + g.angle + 'deg, ' + g.a + ', ' + g.b + ')' }} aria-label={'Use gradient ' + g.a + ' to ' + g.b} onClick={() => applyGradient(g)} /><button type="button" className="cvs-swatch-x" aria-label="Remove gradient" onClick={() => dropKit('gradients', k)}>{I.x}</button></span>)}</div> : <p className="cvs-fine">Give something a Blend to color, then save it here.</p>}
+    </div>
+    <div className="cvs-sec">
+      <div className="cvs-sec-head"><p className="cvs-h5">Fonts</p><button type="button" className="cvs-mini" disabled={!texts.length} onClick={saveSelFont}>Save from text</button></div>
+      {kit.fonts.length ? <div className="cvs-kit-fonts">{kit.fonts.map((f, k) => <span key={k} className="cvs-kit-font"><button type="button" style={{ fontFamily: f.stack, fontWeight: f.weight }} disabled={!texts.length} title={texts.length ? 'Apply to the picked text' : 'Pick a text first'} onClick={() => patchSel((i) => (i.type === 'text' ? { font: f.stack, weight: f.weight, ...(f.size ? { size: f.size } : {}) } : {}))}>{f.label}<em>{f.weight}{f.size ? ', ' + f.size + ' px' : ''}</em></button><button type="button" className="cvs-mini-ic" aria-label={'Remove ' + f.label} onClick={() => dropKit('fonts', k)}>{I.x}</button></span>)}</div> : <p className="cvs-fine">Pick a text and save its font, weight and size as a brand style.</p>}
+    </div>
+    <div className="cvs-sec">
+      <div className="cvs-sec-head"><p className="cvs-h5">Logos</p><label className="cvs-mini cvs-upload">Upload<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={onLogoFile} /></label></div>
+      {kit.logos.length ? <div className="cvs-logos">{kit.logos.map((l, k) => <span key={l.name + k} className="cvs-logo-w"><button type="button" className="cvs-logo" title={'Place ' + l.name} disabled={!onSaveAsset} onClick={() => placeLogo(l)}><img src={'data:' + mimeOf(l.name) + ';base64,' + l.data} alt="" /></button><button type="button" className="cvs-swatch-x" aria-label={'Remove ' + l.name} onClick={() => dropKit('logos', k)}>{I.x}</button></span>)}</div> : <p className="cvs-fine">Upload a logo once and place it on any board in one click.</p>}
+      {one?.type === 'image' && one.src && files[one.src] ? <button type="button" className="cvs-btn" onClick={() => { const f = files[one.src]; addLogoBytes(one.src.split('/').pop(), f.bytes ? new Uint8Array(f.bytes) : new TextEncoder().encode(f.text || '')); }}>Save the picked image as a logo</button> : null}
+    </div>
+  </>);
+  const exportPane = (<>
+    <p className="cvs-h4">Export {boardKey === 'cover' ? 'the cover' : 'the page'}</p>
+    <div className="cvs-sec">
+      <p className="cvs-h5">PNG</p>
+      <Seg label="PNG size" value={String(pngScale)} onChange={(v) => setPngScale(+v)} options={[['1', '1x'], ['2', '2x'], ['3', '3x'], ['4', '4x']]} />
+      <p className="cvs-fine">{board.w * pngScale} by {board.h * pngScale} px, every picture and font included. Motion shows as its still frame.</p>
+      <div className="cvs-btnrow">
+        <button type="button" className="cvs-btn is-accent" data-testid="cvs-export-png" disabled={!!busy || !board.items.length} onClick={() => doExport('png')}>{I.down}<span>Download PNG</span></button>
+        <button type="button" className="cvs-btn" disabled={!!busy || !board.items.length || !onSaveAsset} onClick={() => doExport('png', true)}>Save to assets</button>
+      </div>
+    </div>
+    <div className="cvs-sec">
+      <p className="cvs-h5">SVG</p>
+      <p className="cvs-fine">Sharp at any size, with the motion kept. Pictures and your fonts are embedded{board.items.some((i) => i.type === 'video') ? ', and videos are left out' : ''}.</p>
+      <div className="cvs-btnrow"><button type="button" className="cvs-btn" data-testid="cvs-export-svg" disabled={!!busy || !board.items.length} onClick={() => doExport('svg')}>{I.down}<span>Download SVG</span></button></div>
+    </div>
+    {busy ? <p className="cvs-fine" role="status">{busy}</p> : null}
+  </>);
+  const props = (
+    <aside className="cvs-props" aria-label="Properties" data-testid="cvs-props">
+      <div className="cvs-rtabs" role="tablist" aria-label="Panels">
+        {RIGHT_TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={rtab === k} className={rtab === k ? 'is-on' : ''} data-testid={'cvs-rtab-' + k} onClick={() => setRtab(k)}>{l}</button>)}
+      </div>
+      <div className="cvs-pane" role="tabpanel">
+        {rtab === 'design' ? designPane : rtab === 'effects' ? effectsPane : rtab === 'motion' ? motionPane : rtab === 'brand' ? brandPane : exportPane}
+      </div>
     </aside>
   );
 
@@ -514,8 +894,16 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
         <button type="button" className="cvs-tool" aria-label="Undo" title="Undo (Ctrl Z)" disabled={!hist.past.length} onClick={undo}>{I.undo}</button>
         <button type="button" className="cvs-tool" aria-label="Redo" title="Redo (Ctrl Shift Z)" disabled={!hist.future.length} onClick={redo}>{I.redo}</button>
         <span className="cvs-grow" />
-        <label className="cvs-toggle"><input type="checkbox" checked={snapOn} onChange={(e) => setSnapOn(e.target.checked)} /> Snap</label>
-        <label className="cvs-toggle"><input type="checkbox" checked={rulers} onChange={(e) => setRulers(e.target.checked)} /> Rulers</label>
+        <button type="button" className={'cvs-tool is-play' + (play ? ' is-on' : '')} aria-pressed={!!play} aria-label={play ? 'Stop motion' : 'Play motion'} title={(play ? 'Stop' : 'Play') + ' motion (P)'} disabled={!moving.length && !play} onClick={() => setPlay(play ? 0 : Date.now())} data-testid="cvs-play">{play ? I.stop : I.play}</button>
+        <span className="cvs-sep" />
+        <div className="cvs-toggles" role="group" aria-label="Guides">
+          <button type="button" className={'cvs-tool' + (snapOn ? ' is-soft' : '')} aria-pressed={snapOn} aria-label="Snap" title="Smart snapping to edges and centers (hold Alt to move freely)" onClick={() => setSnapOn(!snapOn)}>{I.magnet}</button>
+          <button type="button" className={'cvs-tool' + (rulers ? ' is-soft' : '')} aria-pressed={rulers} aria-label="Rulers" title="Rulers" onClick={() => setRulers(!rulers)}>{I.ruler}</button>
+          <button type="button" className={'cvs-tool' + (measureOn ? ' is-soft' : '')} aria-pressed={measureOn} aria-label="Spacing" title="Show spacing while you move (hold Alt to see it any time)" onClick={() => { setMeasureOn(!measureOn); writePref('measure', !measureOn); }}>{I.measure}</button>
+          <button type="button" className={'cvs-tool' + (grid.on ? ' is-soft' : '')} aria-pressed={grid.on} aria-label="Grid" title="Grid (Ctrl ')" onClick={() => setGrid({ ...grid, on: !grid.on })} data-testid="cvs-grid-toggle">{I.grid}</button>
+          {grid.on ? <label className="cvs-gridsel" title="Grid size in px"><select aria-label="Grid size" value={grid.size} onChange={(e) => setGrid({ ...grid, size: +e.target.value })}>{GRID_SIZES.map((g) => <option key={g} value={g}>{g} px</option>)}</select></label> : null}
+          {grid.on ? <button type="button" className={'cvs-tool' + (grid.snap ? ' is-soft' : '')} aria-pressed={grid.snap} aria-label="Snap to grid" title="Snap to grid" onClick={() => setGrid({ ...grid, snap: !grid.snap })}>{I.magnet}<span className="cvs-tool-sub">#</span></button> : null}
+        </div>
         <Seg label="Zoom" value={zoom} onChange={setZoom} options={[['fit', 'Fit'], ['0.5', '50%'], ['1', '100%']]} />
       </div>
       {pickMedia ? (

@@ -1,0 +1,26 @@
+/* ideLook.css. Studio workspace finish (2026-12-16): one calm surface system, crisp hairlines,
+   Kaspa green only where something is active, tight focus rings and no glow past an element. Colours, borders,
+   radii and transitions only, so no element changes size and nothing can start to overlap. */
+.ide-root { --look-ring: 0 0 0 2px rgba(73, 234, 203, 0.5); }
+.ide-root :is(button, a, select, input, textarea, [role="tab"]):focus-visible { outline: none; box-shadow: var(--look-ring); }
+.ide-root * { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.14) transparent; }
+.ide-root ::-webkit-scrollbar { width: 10px; height: 10px; }
+.ide-root ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 10px; border: 2px solid transparent; background-clip: padding-box; }
+.ide-root ::-webkit-scrollbar-thumb:hover { background-color: rgba(255, 255, 255, 0.22); }
+
+/* Tool rail */
+.ide-activity { background: linear-gradient(180deg, #0a0e13 0%, #06090c 100%); }
+.ide-act { transition: color .14s, background-color .14s, border-color .14s; }
+.ide-act svg { transition: color .14s; }
+.ide-act:hover { color: #e9f0f6; background: rgba(255, 255, 255, 0.045); }
+.ide-act.is-on { color: #e9fffa; background: linear-gradient(180deg, rgba(73, 234, 203, 0.16), rgba(73, 234, 203, 0.06)); border-color: rgba(73, 234, 203, 0.32); }
+.ide-act.is-on svg { color: #49eacb; }
+.ide-act-label { letter-spacing: 0.015em; }
+
+/* Buttons */
+.ide-btn, .ide-hbtn, .ide-icon-btn { transition: background-color .14s, border-color .14s, color .14s; }
+.ide-btn:hover:not(:disabled), .ide-hbtn:hover:not(:disabled) { border-color: rgba(73, 234, 203, 0.42); }
+.ide-icon-btn:hover:not(:disabled) { color: #fff; background: rgba(255, 255, 255, 0.06); }
+
+/* Canvas fills the work area edge to edge with the same rounded frame as the editor and preview. */
+.ide-work.is-canvas > .cvs-root { border-radius: 12px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.07); }

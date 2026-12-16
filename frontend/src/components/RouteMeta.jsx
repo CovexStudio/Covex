@@ -87,7 +87,7 @@ export default function RouteMeta() {
     const ev = eventTitle(pathname);
     const studioLock = /^\/studio\/[0-9a-fA-F]{64}/.test(pathname);
     const match = studioPage || studioLock
-      ? { t: 'Studio', d: STUDIO_DESC, card: 'studio', s: 'Studio: build the interface for your covenant \u00b7 Covex' }
+      ? { t: 'Studio', d: STUDIO_DESC, card: 'studio', s: 'Covex Studio: build the interface for your covenant' }
       : ev
         ? { t: ev, d: EVENT_DESC, card: 'events' }
       : ROUTES.find((r) => {

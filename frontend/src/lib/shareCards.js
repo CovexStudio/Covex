@@ -23,7 +23,7 @@ const BUILD_DESC =
 export const ROUTES = [
   { p: '/', t: 'Explore', d: DEFAULT_DESC, card: 'main', s: SHARE_TITLE },
   { p: '/explore', t: 'Explore', d: 'Browse live covenant events on Kaspa. Each one holds real KAS under rules enforced by Kaspa consensus, never by Covex.', card: 'explore', s: 'Live covenant events on Kaspa \u00b7 Covex' },
-  { p: '/studio', t: 'Studio', d: 'The Covex Studio workspace: code editor, live phone and desktop previews, terminal, test bench, covers and checks. Build the interface for your covenant and publish it with one Covex Wallet signature.', card: 'studio', s: 'Studio: build the interface for your covenant \u00b7 Covex' },
+  { p: '/studio', t: 'Studio', d: 'The Covex Studio workspace: code editor, live phone and desktop previews, terminal, test bench, covers and checks. Build the interface for your covenant and publish it with one Covex Wallet signature.', card: 'studio', s: 'Covex Studio: build the interface for your covenant' },
   { p: '/build', t: 'Build', d: BUILD_DESC, card: 'build', s: 'Build covenants in SilverScript \u00b7 Covex' },
   { p: '/pricing', t: 'Pricing', d: 'Building and publishing on Covex is free. A paid tier is one payment that lists your events above lower tiers on Explore for a fixed validity period, then lapses. Within a tier, more locked KAS ranks higher.' },
   { p: '/about', t: 'About Covex', d: 'Covex is a studio and showcase for Kaspa covenants. Creators write the rules, build an event interface around them and publish with one signature. Kaspa enforces the rules.' },
