@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
-import { useLocation, useNavigationType } from 'react-router-dom';
+import { useEffect, useLayoutEffect, useState } from 'react';
+import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { SITE_TAB_TITLE } from '../siteRules.js';
 import { siteUrl } from '../lib/siteOrigin';
-import { followHash } from '../lib/scrollToHash';
+import { followHash, isLegacyExploreLink } from '../lib/scrollToHash';
 import { scrollToTop, scrollToTopSettled, shouldResetScroll } from '../lib/scrollToTop';
 import { pageTitle, subscribePageTitle, getPageTitleOverride } from '../lib/pageTitle.js';
 import { kindLabel, siteKindOf } from '../sites/siteKinds.js';
@@ -34,6 +34,12 @@ function eventTitle(pathname) {
 export default function RouteMeta() {
   const { pathname, hash, key } = useLocation();
   const navigationType = useNavigationType();
+  const navigate = useNavigate();
+  // Old links to /#explorer-results used to land partway down the home page. Explore is its own page now, so those links go to /explore, at the top.
+  const legacyExplore = isLegacyExploreLink(pathname, hash);
+  useLayoutEffect(() => {
+    if (legacyExplore) navigate('/explore', { replace: true });
+  }, [legacyExplore, navigate]);
 
   // EVERY navigation lands at the top of the page it goes to, not at the offset the
   // reader happened to be at when they clicked. lib/scrollToTop.js has existed for
@@ -69,7 +75,7 @@ export default function RouteMeta() {
   // shell's one useLocation consumer, so the handling lives here, once. followHash
   // retries for a short budget (that is the lazy-mount half) and returns its own
   // cancel, which is this effect's cleanup.
-  useEffect(() => followHash(hash), [pathname, hash]);
+  useEffect(() => (legacyExplore ? undefined : followHash(hash)), [pathname, hash, legacyExplore]);
 
   const [override, setOverride] = useState(getPageTitleOverride);
   useEffect(() => subscribePageTitle(setOverride), []);

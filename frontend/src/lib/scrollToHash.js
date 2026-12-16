@@ -33,6 +33,15 @@ export function hashTargetId(hash) {
 }
 
 /**
+ * True for an old link to the home page's results band (/#explorer-results).
+ * Explore is its own page at /explore, so RouteMeta sends these there, at the top.
+ */
+export function isLegacyExploreLink(pathname, hash) {
+  const p = String(pathname ?? '');
+  return (p === '/' || p === '') && hashTargetId(hash) === 'explorer-results';
+}
+
+/**
  * Scroll a fragment's target into view ONCE.
  * @returns true when a target was found and scrolled, false otherwise.
  */

@@ -141,11 +141,12 @@ describe('the app shell follows the fragment', () => {
   const ROUTE_META = readFileSync(fileURLToPath(new URL('../../components/RouteMeta.jsx', import.meta.url)), 'utf8');
 
   it('RouteMeta reads the hash and follows it', () => {
-    expect(ROUTE_META).toMatch(/import \{ followHash \} from '\.\.\/lib\/scrollToHash'/);
+    expect(ROUTE_META).toMatch(/import \{ followHash, isLegacyExploreLink \} from '\.\.\/lib\/scrollToHash'/);
     // `key` joined the destructure so a SAME-ROUTE navigation still resets the
     // scroll; the hash contract this file guards is unchanged.
     expect(ROUTE_META).toMatch(/const \{ pathname, hash, key \} = useLocation\(\)/);
-    expect(ROUTE_META).toMatch(/useEffect\(\(\) => followHash\(hash\), \[pathname, hash\]\)/);
+    // An old /#explorer-results link goes to /explore instead of following the hash.
+    expect(ROUTE_META).toMatch(/useEffect\(\(\) => \(legacyExplore \? undefined : followHash\(hash\)\), \[pathname, hash, legacyExplore\]\)/);
   });
 
   // THE TOP-OF-PAGE RULE IS THE SHELL'S, NOT EACH BUTTON'S. lib/scrollToTop.js was

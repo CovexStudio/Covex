@@ -1162,7 +1162,7 @@ export function extraStudioComponents({ ctaClick, resolveTokens, Button, isHttps
         current: { type: 'text' },
       },
       defaultProps: {
-        aLabel: 'Explore', aHref: siteUrl('/#explorer-results'),
+        aLabel: 'Explore', aHref: siteUrl('/explore'),
         bLabel: 'Build', bHref: siteUrl('/sandbox'),
         current: '{{name}}',
       },
@@ -1194,7 +1194,7 @@ export function extraStudioComponents({ ctaClick, resolveTokens, Button, isHttps
       defaultProps: {
         brand: '{{name}}',
         aTitle: 'This lock',
-        aLinks: 'Explore | ' + siteUrl('/#explorer-results') + '\nClaim | ' + siteUrl('/sandbox#claim'),
+        aLinks: 'Explore | ' + siteUrl('/explore') + '\nClaim | ' + siteUrl('/sandbox#claim'),
         bTitle: 'Build',
         bLinks: 'Build a covenant | ' + siteUrl('/sandbox') + '\nRecover | ' + siteUrl('/recover'),
         cTitle: 'Learn',

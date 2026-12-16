@@ -79,3 +79,9 @@
    choices keep wrapping to a second row when the panel is narrow, so "Another" is never cut. */
 .ide-root .ide-sim section[aria-label='Chain time'] > .ide-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 8px; }
 .ide-root .ide-sim section[aria-label='Chain time'] > .ide-row > .ide-chip { width: 100%; }
+
+/* Visitor wallet choices are three equal cells that always show whole words.
+   At 900 and 1024 the side panel is narrow, so the old wrap left Another alone on a second row.
+   The cells share the row and shrink their padding. */
+.ide-root .ide-sim section[aria-label='Visitor wallet'] > .ide-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; gap: 6px; overflow: visible; flex-wrap: nowrap; }
+.ide-root .ide-sim section[aria-label='Visitor wallet'] > .ide-seg > .ide-seg-btn { width: 100%; min-width: 0; padding-left: 6px; padding-right: 6px; text-align: center; justify-content: center; white-space: nowrap; }

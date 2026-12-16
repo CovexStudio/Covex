@@ -2031,9 +2031,6 @@ export default function Explorer({ exploreOnly = false } = {}) {
               if (!node) return;
               event.preventDefault();
               node.scrollIntoView({ behavior: 'smooth', block: 'start' });
-              if (typeof window !== 'undefined' && window.history?.replaceState) {
-                window.history.replaceState(null, '', '#explorer-results');
-              }
             }}
           >
             <h2 className="covex-community-cta-copy">
