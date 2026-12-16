@@ -250,6 +250,9 @@ function showEventTop() {
     if (cs.position === 'fixed' || cs.position === 'sticky') offset = Math.max(0, header.getBoundingClientRect().bottom);
   }
   const top = Math.max(0, Math.round(anchor.getBoundingClientRect().top + window.scrollY - offset));
+  // Only ever scroll up to the event top. When the event top is already in view (a fresh load at
+  // the top of the page), the page stays put, so no event opens part way down.
+  if (window.scrollY <= top) return;
   try { window.scrollTo(0, top); } catch { /* ignore */ }
 }
 

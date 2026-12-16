@@ -166,11 +166,18 @@ function useCardCode(p, card) {
 }
 
 
+// The card shows the same figure as the event page: up to 3 decimals below 100 KAS, 1 from 100 and
+// whole KAS from 1000, rounded on whole sompi so 0.475 stays 0.475 (toFixed(2) made it 0.47).
 export function platformKas(sompi) {
-  const n = Math.max(0, Number(sompi) || 0) / 1e8;
+  const s = Math.max(0, Math.round(Number(sompi) || 0));
+  const n = s / 1e8;
   if (n >= 1000) return `${Math.round(n).toLocaleString('en-US')} KAS`;
-  const t = n >= 100 ? n.toFixed(0) : n >= 10 ? n.toFixed(1) : n.toFixed(2);
-  return `${t.replace(/\.0+$/, '').replace(/(\.\d*[1-9])0+$/, '$1')} KAS`;
+  const d = n >= 100 ? 1 : 3;
+  const unit = 10 ** (8 - d);
+  const v = Math.round(s / unit);
+  const whole = Math.floor(v / 10 ** d);
+  const frac = String(v % 10 ** d).padStart(d, '0').replace(/0+$/, '');
+  return `${whole}${frac ? '.' + frac : ''} KAS`;
 }
 
 export function PlatformMeta({ tier, tierKey, kas, slot = false }) {

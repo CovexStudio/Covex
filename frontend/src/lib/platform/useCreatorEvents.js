@@ -10,12 +10,24 @@ export function useCreatorEvents() {
   const [state, setState] = useState({ rows: [], loading: true });
   useEffect(() => {
     let alive = true;
+    // A coin read that fails (a busy moment, a 429) is tried again, then falls back to the last good
+    // read, so a card never shows 0 KAS for an event that holds KAS.
+    const last = new Map();
+    const wait = (ms) => new Promise((r) => { window.setTimeout(r, ms); });
+    const coinsOf = async (id) => {
+      for (const ms of [0, 700, 1600]) {
+        if (ms) await wait(ms);
+        const got = await getInstances(id).catch(() => null);
+        if (got) { last.set(id, got); return got; }
+      }
+      return last.get(id) || null;
+    };
     const load = async (first) => {
       try {
         // the server lists only Studio publishes. an old hidden flag never hides one.
         const projects = (await listProjects()).filter(isListedStudioEvent);
         const read = await Promise.all(projects.slice(0, 200).map(async (p) => {
-          const instances = await getInstances(p.id).catch(() => null);
+          const instances = await coinsOf(p.id);
           return creatorEventRow(p, instances || []);
         }));
         // a Studio event whose coins are all spent shows no cover and no event anywhere. The
