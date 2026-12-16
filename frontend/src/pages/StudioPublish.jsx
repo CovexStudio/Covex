@@ -17,7 +17,7 @@ import { sha256Hex } from '../lib/platform/codec.js';
 import { kas } from '../lib/platform/txSign.js';
 import { kindToJson, kindFromJson, slugProblem } from '../lib/platform/kindJson.js';
 import { companionProblem } from '../lib/platform/companions.js';
-import { compileFacts, kasToSompi, buildRecord, parseSteps, importContract, importRoot, eventToFlow } from '../lib/platform/workbench.js';
+import { compileFacts, kasToSompi, buildRecord, parseSteps, importContract, importRoot, eventToFlow, plainVaultName, argHex } from '../lib/platform/workbench.js';
 import { eventPath } from '../lib/platform/creatorEvents.js';
 import { feedsToAttesters, attestersToFeeds, feedsProblem } from '../lib/platform/oracleFeed.js';
 import StudioOracleFeeds from './StudioOracleFeeds.jsx';
@@ -284,6 +284,12 @@ export default function StudioPublish() {
   const mains = contracts.filter((c) => c.name && !c.companionOf).map((c) => c.name);
   const companionIssue = companionProblem(contracts.filter((c) => c.name));
   const allCompiled = contracts.length > 0 && contracts.every((c) => c.facts && c.name);
+  // contracts that can be a plain script fee vault: main contracts with no
+  // covenant root and no coin planned at deploy.
+  const plainVaults = compiled.filter((c) => !c.companionOf && !roots.some((r) => r.contract === c.name && r.covenant_id) && !planned.some((p) => p.contract === c.name));
+  const plainVault = compiled.find((c) => c.name === plainVaultName(meta.feeVault)) || null;
+  const plainVaultHash = String(plainVault?.facts?.spk || '').toLowerCase().slice(4, 68);
+  const plainVaultPinnedBy = plainVault && plainVaultHash ? compiled.filter((c) => c !== plainVault && (c.ctorArgs || []).some((a) => argHex(a) === plainVaultHash)).map((c) => c.name) : [];
 
   /** Bring a covenant in (from Build, compiled or claimed there) as the first contract and its open coin as a root. */
   const bringIn = useCallback(async (src, live = () => true) => {
@@ -816,14 +822,22 @@ export default function StudioPublish() {
             ) : null}
                 </div>
               </Fold>
-              {roots.some((r) => r.covenant_id) ? (
+              {roots.some((r) => r.covenant_id) || plainVaults.length ? (
                 <Fold id="sp-fee" title="Creator fee vault" status={meta.feeVault ? 'Set' : 'None'} forceOpen={!!meta.feeVault}>
               <label className="sp-field"><span>Vault</span>
-                <select className="sp-input" value={meta.feeVault} onChange={(e) => setMeta({ ...meta, feeVault: e.target.value })}>
+                <select className="sp-input" data-testid="sp-fee-vault" value={meta.feeVault} onChange={(e) => setMeta({ ...meta, feeVault: e.target.value })}>
                   <option value="">None</option>
                   {roots.filter((r) => r.covenant_id).map((r) => <option key={r.covenant_id} value={r.covenant_id}>{r.contract} {r.covenant_id.slice(0, 10)}…</option>)}
+                  {plainVaults.map((c) => <option key={'p-' + c.name} value={'contract:' + c.name}>{c.name}, plain script vault</option>)}
                 </select>
               </label>
+              {plainVault ? (
+                <div data-testid="sp-fee-plain">
+                  <p className="ps-fine">A plain script vault needs no coin and no covenant id. Fees go to its address, and its own rules decide who may take them.</p>
+                  {plainVault.facts?.address ? <ChainId value={plainVault.facts.address} kind="address" label="Vault address" /> : null}
+                  <p className="ps-fine" data-testid="sp-fee-pin">{plainVaultPinnedBy.length ? 'Its script hash is set in ' + plainVaultPinnedBy.join(' and ') + '.' : 'No contract of this event sets its script hash in its values yet. Make sure the fees really go here.'}</p>
+                </div>
+              ) : null}
                 </Fold>
               ) : null}
             </div>

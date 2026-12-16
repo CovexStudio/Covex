@@ -81,6 +81,27 @@ export function kasToSompi(text) {
   return BigInt(w) * 100000000n + BigInt((f + '00000000').slice(0, 8));
 }
 
+/** The contract name of a plain script fee vault choice, or '' for a covenant id. */
+export function plainVaultName(v) {
+  const s = String(v || '');
+  return s.startsWith('contract:') ? s.slice(9).trim() : '';
+}
+
+/** A constructor value as lower hex when it is bytes (hex text, byte list or {value}), else ''. */
+export function argHex(a) {
+  const v = a && typeof a === 'object' && !Array.isArray(a) ? (a.value ?? a.data) : a;
+  if (Array.isArray(v)) return v.every((x) => Number.isInteger(x) && x >= 0 && x < 256) ? v.map((x) => x.toString(16).padStart(2, '0')).join('') : '';
+  if (typeof v === 'string') { const h = v.trim().toLowerCase().replace(/^0x/, ''); return /^[0-9a-f]*$/.test(h) && h.length % 2 === 0 ? h : ''; }
+  return '';
+}
+
+/** The value Studio keeps for a record's fee vault (covenant id, or contract:Name). */
+export function feeVaultChoice(fv) {
+  if (!fv || typeof fv !== 'object') return '';
+  if (fv.covenant_id) return fv.covenant_id;
+  return fv.contract ? 'contract:' + fv.contract : '';
+}
+
 /** The record the server normalizes, from the workbench state. */
 export function buildRecord({ name, summary, contracts, roots, kind, feeVault, steps, attesters, ui, cover, card }) {
   // every deployed event joins the one list, so there is no listed switch. The UI and
@@ -93,8 +114,16 @@ export function buildRecord({ name, summary, contracts, roots, kind, feeVault, s
     roots: roots.map((r) => ({ contract: r.contract, txid: r.txid, index: Number(r.index), covenant_id: r.covenant_id || '', ...(r.state_hex ? { state_hex: r.state_hex } : {}) })),
   };
   if (feeVault) {
-    const r = roots.find((x) => x.covenant_id === feeVault);
-    if (r) rec.fee_vault = { contract: r.contract, covenant_id: r.covenant_id };
+    // a plain script vault is named by its contract ("contract:Name"). It has no
+    // covenant id and needs no coin of its own; the server compiles it and Details shows its address.
+    const plain = plainVaultName(feeVault);
+    if (plain) {
+      const c = rec.contracts.find((x) => x.name === plain && !x.companion_of);
+      if (c) rec.fee_vault = { contract: c.name, covenant_id: '' };
+    } else {
+      const r = roots.find((x) => x.covenant_id === feeVault);
+      if (r) rec.fee_vault = { contract: r.contract, covenant_id: r.covenant_id };
+    }
   }
   if (ui) rec.ui = ui;
   if (cover) rec.cover = { sha256: cover.sha256, type: cover.type, size: cover.size };
@@ -197,7 +226,7 @@ export function eventToFlow(project) {
     meta: {
       name: rec.name || '',
       summary: rec.summary || '',
-      feeVault: rec.fee_vault?.covenant_id || '',
+      feeVault: feeVaultChoice(rec.fee_vault),
       steps: Array.isArray(rec.steps) && rec.steps.length ? JSON.stringify(rec.steps, null, 2) : '',
       attesters: (rec.attesters || []).map((a) => ({ ...a, ...(a.batch || {}), batchOn: !!a.batch })),
     },

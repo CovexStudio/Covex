@@ -5,7 +5,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChainId } from '../ChainId.jsx';
 import { apiUrl } from '../../lib/apiBase.js';
-import { getInstances, getHistory, readTx } from '../../lib/platform/api.js';
+import { getInstancesFull, getHistory, readTx } from '../../lib/platform/api.js';
+import { childSompi, childRows } from '../../lib/platform/childCoins.js';
 import { buildEventDetails, scriptChecks, expectedLock, tokenizeLine, utcText } from '../../lib/platform/eventDetails.js';
 import { kasText, daaText } from '../../lib/platform/kindView.js';
 import { sha256Hex } from '../../lib/platform/codec.js';
@@ -305,8 +306,9 @@ function RulesGroup({ d, onLine, runSteps, pick, setPick }) {
       {d.feeVault ? (
         <article className="ed-card">
           <header className="ed-card-head"><h4 className="ed-h4">Creator fee vault</h4><span className="ed-dim">{d.feeVault.contract}</span></header>
-          <p className="ed-dim">The creator's own contract decides who may take these coins. Its rules are listed above.</p>
+          <p className="ed-dim">{d.feeVault.plain ? 'A plain script vault with no covenant id. Fees are paid to the address below, and its contract, listed above, decides who may take them.' : "The creator's own contract decides who may take these coins. Its rules are listed above."}</p>
           <ChainId value={d.feeVault.address} kind="address" label="Address" />
+          {d.feeVault.covenantId ? <ChainId value={d.feeVault.covenantId} label="Covenant id" /> : null}
         </article>
       ) : null}
     </div>
@@ -341,6 +343,15 @@ export function addressOnlySompi(at, coins) {
     try { n += BigInt(u.amount); } catch { /* skip */ }
   }
   return n;
+}
+
+// Adds the event's unspent child coins to the Locked figure and the coin count.
+export function withChildren(d, children) {
+  const rows = (children && children.rows) || [];
+  let extra = 0n;
+  try { extra = BigInt(children?.sompi || 0); } catch { extra = 0n; }
+  if (!rows.length || extra <= 0n) return d;
+  return { ...d, lockedSompi: (BigInt(d.lockedSompi || '0') + extra).toString(), coins: [...d.coins, ...rows.map((r) => ({ ...r, contract: 'Entry or ticket coin', state: [] }))] };
 }
 
 function CoinsGroup({ project, d, tip, deviceKeys }) {
@@ -470,6 +481,8 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
   }, []);
   const [focus, setFocus] = useState(null);
   const [instances, setInstances] = useState([]);
+  // child coins (ticket stubs, entry deposits) count in the Locked figure, as on the Explore card.
+  const [children, setChildren] = useState({ sompi: 0n, rows: [] });
   const [history, setHistory] = useState([]);
   const [tip, setTip] = useState(null);
   useEffect(() => {
@@ -480,12 +493,13 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
   useEffect(() => {
     if (!open || !project?.id) return undefined;
     let alive = true;
-    getInstances(project.id).then((l) => { if (alive) setInstances(l); }).catch(() => {});
+    getInstancesFull(project.id).then((r) => { if (alive) { setInstances(r.instances); setChildren({ sompi: childSompi(r), rows: childRows(r) }); } }).catch(() => {});
     getHistory(project.id).then((h) => { if (alive) setHistory(h); }).catch(() => {});
     readJson('/status').then((s) => { if (alive) setTip({ daa: String(s?.node_sync?.mainnet?.tip_daa ?? '0'), at: Date.now() }); }).catch(() => {});
     return () => { alive = false; };
   }, [open, project?.id]);
-  const d = useMemo(() => buildEventDetails(project, { instances, tip, history }), [project, instances, tip, history]);
+  const d0 = useMemo(() => buildEventDetails(project, { instances, tip, history }), [project, instances, tip, history]);
+  const d = useMemo(() => withChildren(d0, children), [d0, children]);
   const [pickState, setPick] = useState('');
   const pick = d.contracts.some((c) => c.name === pickState) ? pickState : (d.contracts[0]?.name || '');
   const onLine = (c, line) => { setGroup('code'); setPick(c); setFocus({ c, line }); };

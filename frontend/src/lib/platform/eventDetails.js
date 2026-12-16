@@ -257,7 +257,7 @@ export function buildEventDetails(project, { instances = [], tip = null, history
     contracts,
     steps,
     attesters: (rec.attesters || []).map((a) => ({ label: a.label, pubkey: a.pubkey, hash: a.hash === 'sha256' ? 'sha256' : 'blake2b-256', prefix: a.prefix || '', source: a.source_url || '', format: a.format || '', items: a.items_path || '', message: a.message_field || '', signature: a.signature_field || '', proof: !!a.proof })),
-    feeVault: rec.fee_vault ? { contract: rec.fee_vault.contract, address: compiled[rec.fee_vault.contract]?.address || '' } : null,
+    feeVault: rec.fee_vault ? { contract: rec.fee_vault.contract, address: compiled[rec.fee_vault.contract]?.address || '', covenantId: rec.fee_vault.covenant_id || '', plain: !rec.fee_vault.covenant_id } : null,
     roots: (rec.roots || []).map((r) => ({ contract: r.contract, covenantId: r.covenant_id || '', txid: r.txid, index: Number(r.index || 0), stateHex: r.state_hex || '' })),
     coins,
     lockedSompi: locked.toString(),
