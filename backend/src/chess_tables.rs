@@ -579,22 +579,20 @@ pub struct NodeChain(pub Arc<KaspaRpcClient>);
 impl ChessChain for NodeChain {
     fn utxos<'a>(&'a self, address: &'a str) -> BoxFut<'a, Result<Vec<Utxo>, String>> {
         Box::pin(async move {
-            let addr = kaspa_addresses::Address::try_from(address).map_err(|e| e.to_string())?;
-            let node: &dyn ChainNode = self.0.as_ref();
-            if !node.connected() {
-                return Err("The Kaspa node is not connected.".into());
-            }
-            let rows = tokio::time::timeout(Duration::from_secs(10), node.utxos(addr))
-                .await
-                .map_err(|_| "The Kaspa node timed out.".to_string())??;
-            Ok(rows
-                .into_iter()
-                .map(|e| Utxo {
-                    tx_id: e.outpoint.transaction_id.to_string().to_ascii_lowercase(),
-                    index: e.outpoint.index,
-                    amount: e.utxo_entry.amount,
-                })
-                .collect())
+            // shared with every other reader of this address for 1.5 s (scale_cache.rs).
+            let rows = crate::scale_cache::utxos(address, || async {
+                let addr = kaspa_addresses::Address::try_from(address).map_err(|e| e.to_string())?;
+                let node: &dyn ChainNode = self.0.as_ref();
+                if !node.connected() {
+                    return Err("The Kaspa node is not connected.".to_string());
+                }
+                let rows = tokio::time::timeout(Duration::from_secs(10), node.utxos(addr))
+                    .await
+                    .map_err(|_| "The Kaspa node timed out.".to_string())??;
+                Ok(rows.into_iter().map(|e| (e.outpoint.transaction_id.to_string().to_ascii_lowercase(), e.outpoint.index, e.utxo_entry.amount)).collect())
+            })
+            .await?;
+            Ok(rows.into_iter().map(|(tx_id, index, amount)| Utxo { tx_id, index, amount }).collect())
         })
     }
     fn covenant_ids<'a>(&'a self, address: &'a str) -> BoxFut<'a, Option<HashMap<(String, u32), String>>> {

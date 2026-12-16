@@ -31,10 +31,12 @@ fn platform_dir() -> String {
 }
 
 fn load_platform(name: &str) -> BTreeMap<String, Value> {
-    std::fs::read(format!("{}/{name}.json", platform_dir()))
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default()
+    (*crate::scale_cache::store(&format!("{}/{name}.json", platform_dir()))).clone()
+}
+
+/// hash of a store file, for cache keys.
+fn store_hash(name: &str) -> u64 {
+    crate::scale_cache::store_with_hash(&format!("{}/{name}.json", platform_dir())).0
 }
 
 fn low(v: &str) -> String {
@@ -274,6 +276,13 @@ async fn other_candidates(db: &Db, chain: &dyn ChessChain, failed: &mut usize) -
 
 async fn handler(Extension(db): Extension<Db>, Extension(client): Extension<Arc<KaspaRpcClient>>) -> impl IntoResponse {
     let no_store = [(header::CACHE_CONTROL, "no-store")];
+    // one computation per 4 s for every visitor, single flight.
+    let key = format!("removed-pages:{}:{}:{}", platform_dir(), store_hash("projects"), store_hash("coins"));
+    let body = crate::scale_cache::answer(&key, || fresh_answer(db, client)).await;
+    (StatusCode::OK, no_store, Json(body))
+}
+
+async fn fresh_answer(db: Db, client: Arc<KaspaRpcClient>) -> Value {
     let chain = NodeChain(client);
     let projects = load_platform("projects");
     let coins = load_platform("coins");
@@ -307,10 +316,7 @@ async fn handler(Extension(db): Extension<Db>, Extension(client): Extension<Arc<
         .filter(|(p, _)| !removed_ids.iter().any(|i| i.starts_with(p)))
         .map(|(p, n)| json!({ "id": p, "note": n }))
         .collect();
-    (
-        StatusCode::OK,
-        no_store,
-        Json(json!({
+    json!({
             "success": true,
             "rule": "a fully spent covenant shows no cover and no event anywhere; a page that is not a Studio publish is removed once its coin is spent",
             "complete": failed == 0,
@@ -319,8 +325,7 @@ async fn handler(Extension(db): Extension<Db>, Extension(client): Extension<Arc<
             "last_complete_at": memory::last_complete_at(),
             "removed": removed,
             "notes": notes,
-        })),
-    )
+    })
 }
 
 /// spent Studio projects now, plus, when the node failed for any coin, the
@@ -584,7 +589,13 @@ mod tests {
 /// node fails, the last complete read still counts, so /platform/projects does
 /// not bring spent events back while kaspad is down.
 pub async fn spent_studio_project_ids(chain: &dyn ChessChain) -> HashSet<String> {
-    let projects = load_platform("projects");
-    let coins = load_platform("coins");
-    studio_spent_now(chain, &projects, &coins).await.spent.into_iter().map(|(pid, _)| pid).collect()
+    // the public event list asks this on every load; share it for 4 s.
+    let key = format!("spent-studio-ids:{}:{}:{}", platform_dir(), store_hash("projects"), store_hash("coins"));
+    let v = crate::scale_cache::answer(&key, || async {
+        let projects = load_platform("projects");
+        let coins = load_platform("coins");
+        json!(studio_spent_now(chain, &projects, &coins).await.spent.into_iter().map(|(pid, _)| pid).collect::<Vec<String>>())
+    })
+    .await;
+    v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default()
 }

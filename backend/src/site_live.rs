@@ -26,7 +26,7 @@ use tokio::sync::broadcast;
 
 /// All live sockets at once, sockets from one address, and events watched at once.
 pub const MAX_SOCKETS: usize = 2000;
-pub const MAX_PER_IP: usize = 12;
+pub const MAX_PER_IP: usize = 48; // many people behind one shared address
 pub const MAX_WATCHED: usize = 128;
 /// Coins of one event followed by the watcher (newest first), and addresses read per tick.
 pub const MAX_COINS: usize = 200;

@@ -37,6 +37,7 @@ mod studio_ws;
 mod site_live; // live updates for event pages
 mod site_data; // live data sources for sites and covers
 mod site_history; // full event history, leaderboard and stats
+mod scale_cache; // shared short caches for crowds
 mod child_coins; // unspent child coins counted in an event's locked KAS
 mod creator_hide; // creator takes an event off Explore while nobody else paid in
 mod site_share; // share cards and link previews for events
@@ -1350,7 +1351,15 @@ mod status_live_overlay_tests {
 /// does). Client-supplied X-Forwarded-For is never consulted: a hostile client could
 /// rotate it to mint a fresh bucket per request and bypass the limiter.
 fn rate_limit_key(trust_proxy: bool, req: &axum::extract::Request) -> String {
-    if trust_proxy {
+    // this process listens on 127.0.0.1 only, so a loopback peer is the
+    // reverse proxy on this host, which replaces X-Real-IP with the visitor. Without this every
+    // visitor shared one bucket of 20, and the 21st person in a crowd was refused.
+    let loopback_peer = req
+        .extensions()
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .map(|ci| ci.0.ip().is_loopback())
+        .unwrap_or(false);
+    if trust_proxy || loopback_peer {
         if let Some(ip) = req.headers().get("x-real-ip").and_then(|v| v.to_str().ok()) {
             let ip = ip.trim();
             if !ip.is_empty() {
@@ -1619,9 +1628,10 @@ async fn rate_limit_middleware(
         if map.len() > 10_000 {
             map.retain(|_, (_, last)| now.duration_since(*last).as_secs() < RL_IDLE_EVICT_SECS);
         }
-        let entry = map.entry(ip).or_insert((20.0, now));
+        // per visitor, 30 at once and 3 a second (was 20 and 2).
+        let entry = map.entry(ip).or_insert((30.0, now));
         let elapsed = now.duration_since(entry.1).as_secs_f64();
-        entry.0 = (entry.0 + elapsed * 2.0).min(20.0);
+        entry.0 = (entry.0 + elapsed * 3.0).min(30.0);
         entry.1 = now;
         if entry.0 >= 1.0 {
             entry.0 -= 1.0;
@@ -7348,6 +7358,14 @@ mod rate_limit_key_tests {
     fn untrusted_forged_header_is_metered_on_peer() {
         let req = req_with(Some("203.0.113.99"), Some("198.51.100.7:41000"));
         assert_eq!(rate_limit_key(false, &req), "198.51.100.7");
+    }
+
+    #[test]
+    fn crowd_loopback_proxy_header_is_used_without_the_env_flag() {
+        let req = req_with(Some("203.0.113.99"), Some("127.0.0.1:55000"));
+        assert_eq!(rate_limit_key(false, &req), "203.0.113.99");
+        let req = req_with(None, Some("127.0.0.1:55000"));
+        assert_eq!(rate_limit_key(false, &req), "127.0.0.1");
     }
 
     #[test]

@@ -217,19 +217,21 @@ pub struct NodeReader(pub Arc<KaspaRpcClient>);
 impl PlatformChain for NodeReader {
     fn utxos<'a>(&'a self, address: &'a str) -> BoxFut<'a, Result<Vec<Coin>, String>> {
         Box::pin(async move {
-            use kaspa_rpc_core::api::rpc::RpcApi;
-            let addr = Address::try_from(address).map_err(|e| e.to_string())?;
-            if !self.0.is_connected() {
-                return Err("The Kaspa node is not connected.".into());
-            }
-            let rows = tokio::time::timeout(Duration::from_secs(10), self.0.get_utxos_by_addresses(vec![addr]))
-                .await
-                .map_err(|_| "The Kaspa node timed out.".to_string())?
-                .map_err(|e| e.to_string())?;
-            Ok(rows
-                .into_iter()
-                .map(|e| Coin { tx_id: e.outpoint.transaction_id.to_string().to_ascii_lowercase(), index: e.outpoint.index, amount: e.utxo_entry.amount })
-                .collect())
+            // one node read per address per 1.5 s, shared by every request (scale_cache.rs).
+            let rows = crate::scale_cache::utxos(address, || async {
+                use kaspa_rpc_core::api::rpc::RpcApi;
+                let addr = Address::try_from(address).map_err(|e| e.to_string())?;
+                if !self.0.is_connected() {
+                    return Err("The Kaspa node is not connected.".to_string());
+                }
+                let rows = tokio::time::timeout(Duration::from_secs(10), self.0.get_utxos_by_addresses(vec![addr]))
+                    .await
+                    .map_err(|_| "The Kaspa node timed out.".to_string())?
+                    .map_err(|e| e.to_string())?;
+                Ok(rows.into_iter().map(|e| (e.outpoint.transaction_id.to_string().to_ascii_lowercase(), e.outpoint.index, e.utxo_entry.amount)).collect())
+            })
+            .await?;
+            Ok(rows.into_iter().map(|(tx_id, index, amount)| Coin { tx_id, index, amount }).collect())
         })
     }
     fn covenant_ids<'a>(&'a self, address: &'a str) -> BoxFut<'a, Option<HashMap<(String, u32), String>>> {
@@ -295,11 +297,11 @@ pub fn data_dir() -> String {
 }
 /// The stored project of an event, by its id.
 pub fn project_json(id: &str) -> Option<Value> {
-    load("projects").get(&hex_clean(id)).cloned()
+    load_arc("projects").get(&hex_clean(id)).cloned()
 }
 /// Every followed coin row of one event.
 pub fn event_coin_rows(pid: &str) -> Vec<Value> {
-    load("coins").values().filter(|c| c["project_id"].as_str() == Some(pid)).cloned().collect()
+    load_arc("coins").values().filter(|c| c["project_id"].as_str() == Some(pid)).cloned().collect()
 }
 
 fn dir() -> String {
@@ -310,7 +312,11 @@ fn lock() -> &'static tokio::sync::Mutex<()> {
     L.get_or_init(|| tokio::sync::Mutex::new(()))
 }
 fn load(name: &str) -> BTreeMap<String, Value> {
-    std::fs::read(format!("{}/{name}.json", dir())).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    (*crate::scale_cache::store(&format!("{}/{name}.json", dir()))).clone()
+}
+/// the parsed store, shared until the next write (no copy).
+fn load_arc(name: &str) -> Arc<BTreeMap<String, Value>> {
+    crate::scale_cache::store(&format!("{}/{name}.json", dir()))
 }
 fn save(name: &str, map: &BTreeMap<String, Value>, event: &Value) -> Result<(), String> {
     let d = dir();
@@ -318,6 +324,7 @@ fn save(name: &str, map: &BTreeMap<String, Value>, event: &Value) -> Result<(), 
     let tmp = format!("{d}/{name}.json.tmp");
     std::fs::write(&tmp, serde_json::to_vec(map).map_err(|e| e.to_string())?).map_err(|e| format!("platform store: {e}"))?;
     std::fs::rename(&tmp, format!("{d}/{name}.json")).map_err(|e| format!("platform store: {e}"))?;
+    crate::scale_cache::bump(); // cached chain reads made before this write are read again
     use std::io::Write;
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(format!("{d}/events.jsonl")) {
         let _ = writeln!(f, "{}", event);
@@ -1039,7 +1046,7 @@ async fn attest_handler(Path((key, label)): Path<(String, String)>, Query(q): Qu
     if prefix.len() > 120 {
         return bad(StatusCode::BAD_REQUEST, "prefix", "The prefix is at most 120 characters.");
     }
-    let Some(p) = find_project(&load("projects"), &hex_clean(&key)).or_else(|| find_project(&load("projects"), &key)) else { return bad(StatusCode::NOT_FOUND, "no_project", "No project with this id.") };
+    let Some(p) = find_project(&load_arc("projects"), &hex_clean(&key)).or_else(|| find_project(&load_arc("projects"), &key)) else { return bad(StatusCode::NOT_FOUND, "no_project", "No project with this id.") };
     let Some(a) = p["record"]["attesters"].as_array().and_then(|l| l.iter().find(|a| a["label"].as_str() == Some(label.as_str())).cloned()) else {
         return bad(StatusCode::NOT_FOUND, "no_attester", "This project declares no attester with that label.");
     };
@@ -1346,7 +1353,7 @@ async fn unlist_handler(Path(key): Path<String>, Json(b): Json<UnlistBody>) -> R
 /// settle, refund and claim. The old unlist and the old stored hidden flag stay ignored.
 pub async fn creator_visibility(chain: &dyn PlatformChain, key: &str, b: UnlistBody, show: bool) -> Response {
     let id = hex_clean(key);
-    let Some(p) = find_project(&load("projects"), &id) else { return bad(StatusCode::NOT_FOUND, "no_project", "No event with this id.") };
+    let Some(p) = find_project(&load_arc("projects"), &id) else { return bad(StatusCode::NOT_FOUND, "no_project", "No event with this id.") };
     if !studio_publish_record(&p) {
         return bad(StatusCode::FORBIDDEN, "not_studio", "Only an event published through Studio can be taken off Explore or put back.");
     }
@@ -1395,7 +1402,7 @@ async fn show_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Path(ke
 }
 /// Read only: whether the creator could take this event off Explore right now, and why.
 async fn hide_check_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Path(key): Path<String>) -> Response {
-    match find_project(&load("projects"), &key) {
+    match find_project(&load_arc("projects"), &key) {
         Some(p) => Json(crate::creator_hide::check(&NodeReader(client), &p).await).into_response(),
         None => bad(StatusCode::NOT_FOUND, "no_project", "No event with this id."),
     }
@@ -1507,7 +1514,7 @@ struct ListQuery {
 }
 
 async fn list_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Query(q): Query<ListQuery>) -> Response {
-    let map = load("projects");
+    let map = load_arc("projects");
     let mut v: Vec<Value> = map
         .values()
         .filter(|p| studio_publish_record(p))
@@ -1551,7 +1558,7 @@ pub fn live_site_version(id: &str) -> Option<u64> {
     if !is_hex64(&id) {
         return None;
     }
-    let p = load("projects").get(&id).cloned()?;
+    let p = load_arc("projects").get(&id).cloned()?;
     if p["ui"]["review"].as_str() != Some("passed") {
         return None;
     }
@@ -1568,7 +1575,7 @@ pub fn live_site_file(id: &str, ver: u64, path: &str) -> Option<Vec<u8>> {
 }
 
 pub fn project_exists(id: &str) -> bool {
-    load("projects").contains_key(id)
+    load_arc("projects").contains_key(id)
 }
 
 fn find_project(map: &BTreeMap<String, Value>, key: &str) -> Option<Value> {
@@ -1576,7 +1583,7 @@ fn find_project(map: &BTreeMap<String, Value>, key: &str) -> Option<Value> {
 }
 
 async fn one_handler(Path(key): Path<String>) -> Response {
-    match find_project(&load("projects"), &key) {
+    match find_project(&load_arc("projects"), &key) {
         Some(p) => Json(json!({ "ok": true, "project": public_project(&p, true) })).into_response(),
         None => bad(StatusCode::NOT_FOUND, "no_project", "No project with this id or kind name."),
     }
@@ -1605,7 +1612,7 @@ pub fn history_rows(log: &str, id: &str) -> Vec<Value> {
 }
 
 async fn history_handler(Path(key): Path<String>) -> Response {
-    match find_project(&load("projects"), &key) {
+    match find_project(&load_arc("projects"), &key) {
         Some(p) => {
             let id = p["id"].as_str().unwrap_or("").to_string();
             let log = std::fs::read_to_string(format!("{}/events.jsonl", dir())).unwrap_or_default();
@@ -2248,7 +2255,7 @@ async fn bundle_handler(Path((id, ver, path)): Path<(String, u64, String)>, head
         return (StatusCode::FORBIDDEN, "This event UI opens only inside its event page on Covex.").into_response();
     }
     // Only the UI of the event's current deploy is served; older versions stay inert.
-    let current = load("projects").get(&id).map(|p| p["ui"]["version"].as_u64() == Some(ver) && p["ui"]["review"].as_str() == Some("passed")).unwrap_or(false);
+    let current = load_arc("projects").get(&id).map(|p| p["ui"]["version"].as_u64() == Some(ver) && p["ui"]["review"].as_str() == Some("passed")).unwrap_or(false);
     if !current {
         return bundle_not_found(&path, framed);
     }
@@ -2520,7 +2527,7 @@ async fn cover_upload_handler(Path(id): Path<String>, Json(b): Json<CoverBody>) 
 }
 
 async fn cover_handler(Path(key): Path<String>) -> Response {
-    let Some(p) = find_project(&load("projects"), &key) else { return (StatusCode::NOT_FOUND, "not found").into_response() };
+    let Some(p) = find_project(&load_arc("projects"), &key) else { return (StatusCode::NOT_FOUND, "not found").into_response() };
     if p["cover"]["review"].as_str() != Some("passed") {
         return (StatusCode::NOT_FOUND, "not found").into_response();
     }
@@ -2553,7 +2560,7 @@ async fn cover_handler(Path(key): Path<String>) -> Response {
 /// event's current reviewed site. Byte ranges are served so phones can stream it.
 async fn cover_video_handler(Path(key): Path<String>, headers: axum::http::HeaderMap) -> Response {
     let nf = || (StatusCode::NOT_FOUND, "not found").into_response();
-    let Some(p) = find_project(&load("projects"), &key) else { return nf() };
+    let Some(p) = find_project(&load_arc("projects"), &key) else { return nf() };
     let (Some(id), Some(v)) = (p["id"].as_str(), p["record"]["card"]["video"].as_str()) else { return nf() };
     let lc = v.to_ascii_lowercase();
     if !is_hex64(id) || !path_ok(v) || !(lc.ends_with(".mp4") || lc.ends_with(".webm")) || p["record"]["card"]["mode"].as_str() == Some("code") {
@@ -2918,7 +2925,7 @@ async fn card_code_upload_handler(Path(id): Path<String>, Json(b): Json<CardCode
 /// The reviewed card file as plain text. Only Covex's card frame reads it (and runs it sealed);
 /// opened directly it is text in a sandbox and never runs on this origin.
 async fn card_code_handler(Path(key): Path<String>) -> Response {
-    let Some(p) = find_project(&load("projects"), &key) else { return (StatusCode::NOT_FOUND, "not found").into_response() };
+    let Some(p) = find_project(&load_arc("projects"), &key) else { return (StatusCode::NOT_FOUND, "not found").into_response() };
     let (Some("passed"), Some(sha), Some(id)) = (p["card_code"]["review"].as_str(), p["card_code"]["sha256"].as_str(), p["id"].as_str()) else {
         return (StatusCode::NOT_FOUND, "not found").into_response();
     };
@@ -3323,7 +3330,7 @@ pub async fn hint(chain: &dyn PlatformChain, b: HintBody) -> Response {
     if !is_hex64(&txid) {
         return bad(StatusCode::BAD_REQUEST, "bad_tx", "txid is 64 hex");
     }
-    let Some(p) = load("projects").get(&pid).cloned() else { return bad(StatusCode::NOT_FOUND, "no_project", "No project with this id.") };
+    let Some(p) = load_arc("projects").get(&pid).cloned() else { return bad(StatusCode::NOT_FOUND, "no_project", "No project with this id.") };
     let names: Vec<String> = p["record"]["contracts"].as_array().cloned().unwrap_or_default().iter().filter_map(|c| c["name"].as_str().map(String::from)).collect();
     let mut outs = b.outputs.clone();
     if let Some(ph) = &b.payload_hex {
@@ -3399,7 +3406,7 @@ async fn live_of(chain: &dyn PlatformChain, c: &Value) -> Option<bool> {
 
 async fn coin_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Path(cid): Path<String>) -> Response {
     let cid = hex_clean(&cid);
-    let Some(c) = load("coins").get(&cid).cloned() else { return bad(StatusCode::NOT_FOUND, "unknown", "No hint for this covenant id yet.") };
+    let Some(c) = load_arc("coins").get(&cid).cloned() else { return bad(StatusCode::NOT_FOUND, "unknown", "No hint for this covenant id yet.") };
     let live = live_of(&NodeReader(client), &c).await;
     Json(json!({ "ok": true, "coin": c, "unspent": live })).into_response()
 }
@@ -3407,7 +3414,7 @@ async fn coin_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Path(ci
 /// KAS locked in an event right now and how many of its coins are open, read from the node
 /// (the same reading the instances route does, without the rows). Used by share cards.
 pub async fn locked_of(chain: &dyn PlatformChain, pid: &str) -> (u64, usize) {
-    let mut rows: Vec<Value> = load("coins").values().filter(|c| c["project_id"].as_str() == Some(pid)).cloned().collect();
+    let mut rows: Vec<Value> = load_arc("coins").values().filter(|c| c["project_id"].as_str() == Some(pid)).cloned().collect();
     rows.sort_by_key(|c| std::cmp::Reverse(c["seen_at"].as_i64().unwrap_or(0)));
     rows.truncate(200);
     let mut by_addr: HashMap<String, Vec<Coin>> = HashMap::new();
@@ -3449,14 +3456,14 @@ struct InstQuery {
 
 async fn instances_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Path(id): Path<String>, Query(q): Query<InstQuery>) -> Response {
     let id = hex_clean(&id);
-    let Some(p) = find_project(&load("projects"), &id) else { return bad(StatusCode::NOT_FOUND, "no_project", "No project with this id.") };
+    let Some(p) = find_project(&load_arc("projects"), &id) else { return bad(StatusCode::NOT_FOUND, "no_project", "No project with this id.") };
     let pid = p["id"].as_str().unwrap_or("").to_string();
     // all of the event's coins unless ?contract= names one contract (Explore sums the
     // locked KAS of every coin; the event's own counts filter by its instance contract themselves).
     let want = q.contract;
     let chain = NodeReader(client);
     reindex_roots(&chain, &p).await;
-    let mut rows: Vec<Value> = load("coins").values().filter(|c| c["project_id"].as_str() == Some(pid.as_str())).filter(|c| want.as_deref().map(|w| c["contract"].as_str() == Some(w)).unwrap_or(true)).cloned().collect();
+    let mut rows: Vec<Value> = load_arc("coins").values().filter(|c| c["project_id"].as_str() == Some(pid.as_str())).filter(|c| want.as_deref().map(|w| c["contract"].as_str() == Some(w)).unwrap_or(true)).cloned().collect();
     rows.sort_by_key(|c| std::cmp::Reverse(c["seen_at"].as_i64().unwrap_or(0)));
     rows.truncate(200);
     // One node read per address, at most 200. a failed node read is not "spent".
