@@ -21,7 +21,7 @@ const PATHS = [
   {
     title: 'See live events',
     body: 'Everything on Explore.',
-    href: '/#explorer-results',
+    href: '/explore',
   },
 ];
 

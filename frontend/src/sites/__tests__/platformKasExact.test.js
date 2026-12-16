@@ -19,7 +19,7 @@ describe('card KAS figure matches the event page', () => {
   });
   it('a failed coin read is retried and falls back to the last good read', () => {
     const src = readFileSync(fileURLToPath(new URL('../../lib/platform/useCreatorEvents.js', import.meta.url)), 'utf8');
-    expect(src).toContain('const instances = await coinsOf(p.id);');
-    expect(src).toContain('return last.get(id) || null;');
+    expect(src).toContain("await coinsOf(p.id, isRemovedPage(removed, [p.id]));");
+    expect(src).toContain("const prev = last.get(id) || stored[id] || null;");
   });
 });

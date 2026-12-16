@@ -62,7 +62,6 @@ export default function IdeSim({ factsBusy, factsErr, coin, facts, coin: liveCoi
   return (
     <div className="ide-pad ide-stack ide-sim">
       <div className={'ide-sim-on' + (sim?.coin || sim?.daa || sim?.wallet !== undefined ? ' is-on' : '')} role="status">
-        <span className="ide-dot-mint" aria-hidden="true" />
         {sim?.coin || sim?.daa || sim?.wallet !== undefined ? 'The preview runs on simulated values.' : 'The preview runs on the live chain.'}
       </div>
 

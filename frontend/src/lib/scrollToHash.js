@@ -55,19 +55,84 @@ const defaultSchedule = (fn) =>
  * Try to reach a fragment target, and keep trying for a short budget so a lazy
  * route that mounts a few frames later still gets scrolled.
  *
+ * SETTLE (explore-fix-1216). Reaching the target once is not enough when the
+ * content ABOVE it is still growing: /explore lands on /#explorer-results, the
+ * scroll ran about 0.4 to 0.6 s after load, then the hero, covers and fonts above
+ * the results band finished laying out and pushed the band about 400px down. The
+ * reader was left mid hero (scrollY 495 with the band at 901 on a 1440 wide
+ * screen, 520 vs 900 at 390), at neither the top of the page nor the section the
+ * link named. So after the first hit, for settleFrames frames, the target is put
+ * back at its scroll margin whenever it drifts by more than 2px. Any wheel, touch,
+ * key or pointer input from the reader ends this at once, so it never fights a
+ * reader who has started to scroll. A target without getBoundingClientRect (the
+ * unit test fakes) skips the settle phase.
+ *
  * @returns a cancel function, so a caller that navigates away mid-budget stops.
  */
-export function followHash(hash, { doc, schedule, attempts = 60 } = {}) {
+export function followHash(hash, { doc, schedule, attempts = 60, settleFrames = 150, win } = {}) {
   if (!hashTargetId(hash)) return () => {};
   const run = schedule || defaultSchedule;
+  const w = win || (typeof window === 'undefined' ? null : window);
+  const USER_INPUT = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
   let cancelled = false;
+  let listening = false;
   let left = Math.max(1, attempts);
+  let settleLeft = Math.max(0, settleFrames);
+  const stopForReader = () => { cancelled = true; detach(); };
+  function attach() {
+    if (!w || listening || typeof w.addEventListener !== 'function') return;
+    listening = true;
+    for (const t of USER_INPUT) w.addEventListener(t, stopForReader, { passive: true, capture: true });
+  }
+  function detach() {
+    if (!w || !listening || typeof w.removeEventListener !== 'function') return;
+    listening = false;
+    for (const t of USER_INPUT) w.removeEventListener(t, stopForReader, { capture: true });
+  }
+  const target = () => {
+    const d = doc || (typeof document === 'undefined' ? null : document);
+    return d ? d.getElementById(hashTargetId(hash)) : null;
+  };
+  // Where scrollIntoView({ block: 'start' }) puts the target: its own scroll margin
+  // plus the page's scroll padding (the fixed header offset).
+  const marginOf = (el) => {
+    const view = (el.ownerDocument && el.ownerDocument.defaultView) || w;
+    if (!view || typeof view.getComputedStyle !== 'function') return 0;
+    const root = el.ownerDocument && el.ownerDocument.documentElement;
+    const pad = root ? parseFloat(view.getComputedStyle(root).scrollPaddingTop) || 0 : 0;
+    return (parseFloat(view.getComputedStyle(el).scrollMarginTop) || 0) + pad;
+  };
+  // At the bottom of a short page the target cannot reach its margin; nothing to fix.
+  const atBottom = (el) => {
+    const view = (el.ownerDocument && el.ownerDocument.defaultView) || w;
+    const root = el.ownerDocument && el.ownerDocument.documentElement;
+    if (!view || !root || typeof view.scrollY !== 'number') return false;
+    return view.scrollY + (view.innerHeight || 0) >= (root.scrollHeight || 0) - 1;
+  };
+  const settle = () => {
+    if (cancelled) return;
+    const el = target();
+    if (el && typeof el.getBoundingClientRect === 'function' && typeof el.scrollIntoView === 'function') {
+      const drift = el.getBoundingClientRect().top - marginOf(el);
+      if (Math.abs(drift) > 2 && !(drift > 0 && atBottom(el))) el.scrollIntoView({ block: 'start' });
+    }
+    settleLeft -= 1;
+    if (settleLeft > 0) run(settle);
+    else detach();
+  };
   const tick = () => {
     if (cancelled) return;
-    if (scrollToHash(hash, doc)) return;
+    if (scrollToHash(hash, doc)) {
+      const el = target();
+      if (settleLeft > 0 && el && typeof el.getBoundingClientRect === 'function') {
+        attach();
+        run(settle);
+      }
+      return;
+    }
     left -= 1;
     if (left > 0) run(tick);
   };
   tick();
-  return () => { cancelled = true; };
+  return () => { cancelled = true; detach(); };
 }

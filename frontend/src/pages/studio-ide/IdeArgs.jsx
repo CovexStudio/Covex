@@ -44,7 +44,7 @@ export function ArgField({ param, value, onChange, stateFields = [], myKey = '',
       <div className="ide-seg" role="radiogroup" aria-label={param.name + ' test key'}>
         {TEST_KEYS.map((k) => <button key={k} type="button" role="radio" aria-checked={value === 'key:' + k} className={'ide-seg-btn' + (value === 'key:' + k ? ' is-on' : '')} onClick={() => onChange('key:' + k)}>Test key {k}</button>)}
       </div>
-    ) : <p className="ide-arg-wallet"><span className="ide-dot-mint" aria-hidden="true" />Covex Wallet signs this when you send.</p>;
+    ) : <p className="ide-arg-wallet">Covex Wallet signs this when you send.</p>;
   } else if (t.kind === 'bool') {
     body = (
       <div className="ide-seg" role="radiogroup" aria-label={param.name}>

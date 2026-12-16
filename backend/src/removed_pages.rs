@@ -7,7 +7,8 @@
 //!
 //! Everything is decided on every request from the stored records and the node's own unspent set,
 //! so an event drops out by itself when its last coin is spent. A node that cannot be read never
-//! removes anything (fail open for the page, so a live coin is never lost from sight).
+//! removes anything new (a live coin is never lost from sight); what the last complete read proved
+//! spent stays removed, and the answer says complete: false.
 //!
 //! Read only. Nothing here signs, submits or moves KAS.
 
@@ -170,33 +171,44 @@ pub fn spent_non_studio(cands: &[Candidate], studio: &HashSet<String>) -> Vec<Ca
         .collect()
 }
 
-async fn unspent_at(chain: &dyn ChessChain, address: &str, tx: &str, index: u32) -> Option<bool> {
+/// The node's answer for one coin: Some(true) unspent, Some(false) spent, None unknown. The bool is
+/// true when the node itself failed for a real address (counted, never "spent").
+async fn unspent_at(chain: &dyn ChessChain, address: &str, tx: &str, index: u32) -> (Option<bool>, bool) {
     if address.is_empty() {
-        return None;
+        return (None, false);
     }
-    let list = chain.utxos(address).await.ok()?;
-    Some(list.iter().any(|u| u.tx_id.eq_ignore_ascii_case(tx) && u.index == index))
+    match chain.utxos(address).await {
+        Ok(list) => (Some(list.iter().any(|u| u.tx_id.eq_ignore_ascii_case(tx) && u.index == index)), false),
+        Err(_) => (None, true),
+    }
 }
 
-async fn studio_live_map(chain: &dyn ChessChain, coins: &BTreeMap<String, Value>) -> std::collections::HashMap<String, Option<bool>> {
+/// For each coin record: Some(unspent) from the node, None when its address could not be read.
+/// Also returns how many real addresses the node failed to answer.
+async fn studio_live_map(chain: &dyn ChessChain, coins: &BTreeMap<String, Value>) -> (std::collections::HashMap<String, Option<bool>>, usize) {
     let mut by_addr: std::collections::HashMap<String, Option<Vec<crate::chess_tables::Utxo>>> = Default::default();
     let mut out = std::collections::HashMap::new();
+    let mut failed = 0usize;
     for (k, c) in coins {
         let a = c["address"].as_str().unwrap_or("").to_string();
         if !by_addr.contains_key(&a) {
-            by_addr.insert(a.clone(), chain.utxos(&a).await.ok());
+            let r = chain.utxos(&a).await.ok();
+            if r.is_none() && !a.is_empty() {
+                failed += 1;
+            }
+            by_addr.insert(a.clone(), r);
         }
         let tx = c["txid"].as_str().unwrap_or("").to_ascii_lowercase();
         let idx = c["index"].as_u64().unwrap_or(0) as u32;
         let live = by_addr.get(&a).and_then(|o| o.as_ref()).map(|l| l.iter().any(|u| u.tx_id.eq_ignore_ascii_case(&tx) && u.index == idx));
         out.insert(k.clone(), live);
     }
-    out
+    (out, failed)
 }
 
 /// Non Studio pages from the deploy record pages (the puck locks), the event template instances and
 /// the chess table games, each with the node's answer about its coin.
-async fn other_candidates(db: &Db, chain: &dyn ChessChain) -> Vec<Candidate> {
+async fn other_candidates(db: &Db, chain: &dyn ChessChain, failed: &mut usize) -> Vec<Candidate> {
     let mut out = Vec::new();
     // Deploy record pages with a page published by the deployer (the pucks).
     if let Ok(rows) = sqlx::query_as::<_, (String, String, i64, Option<String>)>(
@@ -210,10 +222,12 @@ async fn other_candidates(db: &Db, chain: &dyn ChessChain) -> Vec<Candidate> {
     )
     .fetch_all(db)
     .await
+    .map_err(|_| *failed += 1)
     {
         for (tx, addr, idx, _spent) in rows {
             let bare = low(&tx);
-            let unspent = unspent_at(chain, &addr, &bare, idx.max(0) as u32).await;
+            let (unspent, f) = unspent_at(chain, &addr, &bare, idx.max(0) as u32).await;
+            *failed += f as usize;
             out.push(Candidate { ids: vec![bare], unspent, kind: "deploy_page" });
         }
     }
@@ -224,13 +238,15 @@ async fn other_candidates(db: &Db, chain: &dyn ChessChain) -> Vec<Candidate> {
     )
     .fetch_all(db)
     .await
+    .map_err(|_| *failed += 1)
     {
         for (cid, gtx, redeem, gidx, ltx, lidx, lredeem) in rows {
             let redeem_hex = lredeem.unwrap_or(redeem);
             let addr = hex::decode(&redeem_hex).map(|r| crate::chess_tables::p2sh_address(&r)).unwrap_or_default();
             let tx = ltx.unwrap_or(gtx.clone());
             let idx = lidx.unwrap_or(gidx).max(0) as u32;
-            let unspent = unspent_at(chain, &addr, &tx, idx).await;
+            let (unspent, f) = unspent_at(chain, &addr, &tx, idx).await;
+            *failed += f as usize;
             out.push(Candidate { ids: vec![low(&cid), low(&gtx)], unspent, kind: "event_template" });
         }
     }
@@ -241,13 +257,15 @@ async fn other_candidates(db: &Db, chain: &dyn ChessChain) -> Vec<Candidate> {
     )
     .fetch_all(db)
     .await
+    .map_err(|_| *failed += 1)
     {
         for (cid, gtx, redeem, gidx, ltx, lidx, lredeem) in rows {
             let redeem_hex = lredeem.unwrap_or(redeem);
             let addr = hex::decode(&redeem_hex).map(|r| crate::chess_tables::p2sh_address(&r)).unwrap_or_default();
             let tx = ltx.unwrap_or(gtx.clone());
             let idx = lidx.unwrap_or(gidx).max(0) as u32;
-            let unspent = unspent_at(chain, &addr, &tx, idx).await;
+            let (unspent, f) = unspent_at(chain, &addr, &tx, idx).await;
+            *failed += f as usize;
             out.push(Candidate { ids: vec![low(&cid), low(&gtx)], unspent, kind: "chess_game" });
         }
     }
@@ -259,20 +277,29 @@ async fn handler(Extension(db): Extension<Db>, Extension(client): Extension<Arc<
     let chain = NodeChain(client);
     let projects = load_platform("projects");
     let coins = load_platform("coins");
-    let live = studio_live_map(&chain, &coins).await;
-    let live_of = |c: &Value| -> Option<bool> {
-        let key = low(c["covenant_id"].as_str().unwrap_or(""));
-        live.get(&key).copied().flatten()
-    };
     let studio = studio_ids(&projects, &coins);
+    let st = studio_spent_now(&chain, &projects, &coins).await;
     let mut removed: Vec<Value> = Vec::new();
-    for (pid, ids) in studio_spent_projects(&projects, &coins, &live_of) {
+    for (pid, ids) in &st.spent {
         removed.push(json!({ "id": pid, "ids": ids, "source": "studio" }));
     }
-    let cands = other_candidates(&db, &chain).await;
-    for c in spent_non_studio(&cands, &studio) {
-        removed.push(json!({ "id": c.ids.first().cloned().unwrap_or_default(), "ids": c.ids, "source": c.kind }));
-    }
+    let mut other_failed = 0usize;
+    let cands = other_candidates(&db, &chain, &mut other_failed).await;
+    let mut other: Vec<Value> = spent_non_studio(&cands, &studio)
+        .into_iter()
+        .map(|c| json!({ "id": c.ids.first().cloned().unwrap_or_default(), "ids": c.ids, "source": c.kind }))
+        .collect();
+    let other_kept = if other_failed == 0 {
+        memory::set_other(&other);
+        0
+    } else {
+        let extra = merge_other(&other, &memory::other(), &cands);
+        let n = extra.len();
+        other.extend(extra);
+        n
+    };
+    removed.extend(other);
+    let failed = st.failed + other_failed;
     // Notes: only for coins that are not removed and still hold KAS.
     let removed_ids: HashSet<String> = removed.iter().flat_map(|r| r["ids"].as_array().cloned().unwrap_or_default()).filter_map(|v| v.as_str().map(low)).collect();
     let notes: Vec<Value> = NOTES
@@ -286,10 +313,185 @@ async fn handler(Extension(db): Extension<Db>, Extension(client): Extension<Arc<
         Json(json!({
             "success": true,
             "rule": "a fully spent covenant shows no cover and no event anywhere; a page that is not a Studio publish is removed once its coin is spent",
+            "complete": failed == 0,
+            "failed_reads": failed,
+            "kept_from_last_complete": st.kept + other_kept,
+            "last_complete_at": memory::last_complete_at(),
             "removed": removed,
             "notes": notes,
         })),
     )
+}
+
+/// spent Studio projects now, plus, when the node failed for any coin, the
+/// projects the last complete read proved spent. A remembered project is kept only while none of
+/// its coins reads unspent and it has no coin the last complete read did not see, so an event
+/// that holds KAS is never hidden. Spending is final on chain, so a proven spent coin stays spent.
+pub struct StudioSpent {
+    pub spent: Vec<(String, Vec<String>)>,
+    pub failed: usize,
+    pub kept: usize,
+}
+
+pub async fn studio_spent_now(chain: &dyn ChessChain, projects: &BTreeMap<String, Value>, coins: &BTreeMap<String, Value>) -> StudioSpent {
+    let (live, failed) = studio_live_map(chain, coins).await;
+    let live_of = |c: &Value| -> Option<bool> {
+        let key = low(c["covenant_id"].as_str().unwrap_or(""));
+        live.get(&key).copied().flatten()
+    };
+    let mut spent = studio_spent_projects(projects, coins, &live_of);
+    if failed == 0 {
+        memory::set_studio(&spent);
+        return StudioSpent { spent, failed, kept: 0 };
+    }
+    let extra = merge_studio(&spent, &memory::studio(), coins, &live_of);
+    let kept = extra.len();
+    spent.extend(extra);
+    StudioSpent { spent, failed, kept }
+}
+
+/// Remembered spent projects that still hold: no coin reads unspent now, and every coin that could
+/// not be read is one the remembered complete read had proven spent.
+pub fn merge_studio(
+    now: &[(String, Vec<String>)],
+    last: &[(String, Vec<String>)],
+    coins: &BTreeMap<String, Value>,
+    live: &dyn Fn(&Value) -> Option<bool>,
+) -> Vec<(String, Vec<String>)> {
+    let have: HashSet<&str> = now.iter().map(|(p, _)| p.as_str()).collect();
+    let mut out = Vec::new();
+    for (pid, ids) in last {
+        if have.contains(pid.as_str()) {
+            continue;
+        }
+        let old: HashSet<String> = ids.iter().map(|i| low(i)).collect();
+        let ok = coins.values().filter(|c| low(c["project_id"].as_str().unwrap_or("")) == *pid).all(|c| match live(c) {
+            Some(false) => true,
+            Some(true) => false,
+            None => old.contains(&low(c["covenant_id"].as_str().unwrap_or(""))),
+        });
+        if ok {
+            out.push((pid.clone(), ids.clone()));
+        }
+    }
+    out
+}
+
+/// Remembered non Studio removals that no current read shows unspent.
+pub fn merge_other(now: &[Value], last: &[Value], cands: &[Candidate]) -> Vec<Value> {
+    let have: HashSet<String> = now.iter().filter_map(|v| v["id"].as_str().map(low)).collect();
+    last.iter()
+        .filter(|v| {
+            let id = low(v["id"].as_str().unwrap_or(""));
+            !id.is_empty()
+                && !have.contains(&id)
+                && !cands.iter().any(|c| c.unspent == Some(true) && c.ids.iter().any(|i| low(i) == id))
+        })
+        .cloned()
+        .collect()
+}
+
+/// The last complete read, in memory and in a small file beside the platform records so a backend
+/// restart while the node is down still has it.
+mod memory {
+    use super::platform_dir;
+    use serde_json::{json, Value};
+    use std::sync::Mutex;
+
+    #[derive(Default)]
+    struct Last {
+        loaded: bool,
+        studio: Vec<(String, Vec<String>)>,
+        other: Vec<Value>,
+        at: i64,
+    }
+
+    static LAST: Mutex<Last> = Mutex::new(Last { loaded: false, studio: Vec::new(), other: Vec::new(), at: 0 });
+
+    fn path() -> String {
+        format!("{}/removed_pages_last_complete.json", platform_dir())
+    }
+
+    fn now() -> i64 {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    }
+
+    fn load(l: &mut Last) {
+        if l.loaded {
+            return;
+        }
+        l.loaded = true;
+        let Some(v) = std::fs::read(path()).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { return };
+        l.at = v["at"].as_i64().unwrap_or(0);
+        l.other = v["other"].as_array().cloned().unwrap_or_default();
+        l.studio = v["studio"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|e| {
+                        let pid = e["id"].as_str()?.to_string();
+                        let ids = e["ids"].as_array()?.iter().filter_map(|i| i.as_str().map(String::from)).collect();
+                        Some((pid, ids))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+    }
+
+    fn save(l: &Last) {
+        let v = json!({
+            "at": l.at,
+            "studio": l.studio.iter().map(|(p, ids)| json!({ "id": p, "ids": ids })).collect::<Vec<_>>(),
+            "other": l.other,
+        });
+        let p = path();
+        let tmp = format!("{p}.tmp");
+        if std::fs::write(&tmp, serde_json::to_vec(&v).unwrap_or_default()).is_ok() {
+            let _ = std::fs::rename(&tmp, &p);
+        }
+    }
+
+    pub fn studio() -> Vec<(String, Vec<String>)> {
+        let mut l = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        load(&mut l);
+        l.studio.clone()
+    }
+
+    pub fn other() -> Vec<Value> {
+        let mut l = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        load(&mut l);
+        l.other.clone()
+    }
+
+    pub fn last_complete_at() -> Option<i64> {
+        let mut l = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        load(&mut l);
+        (l.at > 0).then_some(l.at)
+    }
+
+    pub fn set_studio(s: &[(String, Vec<String>)]) {
+        let mut l = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        load(&mut l);
+        if l.studio.as_slice() != s {
+            l.studio = s.to_vec();
+            l.at = now();
+            save(&l);
+        } else {
+            l.at = now();
+        }
+    }
+
+    pub fn set_other(o: &[Value]) {
+        let mut l = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        load(&mut l);
+        if l.other.as_slice() != o {
+            l.other = o.to_vec();
+            l.at = now();
+            save(&l);
+        } else {
+            l.at = now();
+        }
+    }
 }
 
 pub fn routes() -> Router {
@@ -348,17 +550,41 @@ mod tests {
         let cands = vec![Candidate { ids: vec![a], unspent: Some(false), kind: "event_template" }];
         assert!(spent_non_studio(&cands, &studio).is_empty());
     }
+
+    #[test]
+    fn explore_fix_1216_node_failure_keeps_last_complete_spent_projects_only_while_safe() {
+        let pid = "33".repeat(32);
+        let (a, b) = ("aa".repeat(32), "bb".repeat(32));
+        let coins = coins_of(&pid, &[&a]);
+        let last = vec![(pid.clone(), vec![pid.clone(), a.clone()])];
+        // node down: the remembered spent project stays removed
+        assert_eq!(merge_studio(&[], &last, &coins, &|_| None).len(), 1);
+        // a coin now reads unspent: never hidden
+        assert!(merge_studio(&[], &last, &coins, &|_| Some(true)).is_empty());
+        // a new coin the last complete read never saw, unreadable now: not hidden
+        let coins2 = coins_of(&pid, &[&a, &b]);
+        assert!(merge_studio(&[], &last, &coins2, &|_| None).is_empty());
+        // already in the current list: not doubled
+        assert!(merge_studio(&last, &last, &coins, &|_| None).is_empty());
+    }
+
+    #[test]
+    fn explore_fix_1216_other_removals_kept_unless_a_read_shows_them_unspent() {
+        let (x, y) = ("dd".repeat(32), "ee".repeat(32));
+        let last = vec![json!({ "id": x, "ids": [x], "source": "deploy_page" }), json!({ "id": y, "ids": [y], "source": "chess_game" })];
+        let cands = vec![Candidate { ids: vec![x.clone()], unspent: None, kind: "deploy_page" }, Candidate { ids: vec![y.clone()], unspent: Some(true), kind: "chess_game" }];
+        let out = merge_other(&[], &last, &cands);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0]["id"], json!(x));
+    }
 }
 
 
-/// Studio project ids whose recorded coins are all proven spent on the node.
+/// Studio project ids whose recorded coins are all proven spent on the node. When the
+/// node fails, the last complete read still counts, so /platform/projects does
+/// not bring spent events back while kaspad is down.
 pub async fn spent_studio_project_ids(chain: &dyn ChessChain) -> HashSet<String> {
     let projects = load_platform("projects");
     let coins = load_platform("coins");
-    let live = studio_live_map(chain, &coins).await;
-    let live_of = |c: &Value| -> Option<bool> {
-        let key = low(c["covenant_id"].as_str().unwrap_or(""));
-        live.get(&key).copied().flatten()
-    };
-    studio_spent_projects(&projects, &coins, &live_of).into_iter().map(|(pid, _)| pid).collect()
+    studio_spent_now(chain, &projects, &coins).await.spent.into_iter().map(|(pid, _)| pid).collect()
 }

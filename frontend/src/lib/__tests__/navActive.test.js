@@ -23,7 +23,7 @@ describe('nav active state per route', () => {
 
   it('desktop and mobile links all read the same table', () => {
     const app = readFileSync(path.resolve(__dirname, '../../App.jsx'), 'utf8');
-    for (const [to, key] of [['/', 'explore'], ['/sandbox', 'build'], ['/pricing', 'pricing']]) {
+    for (const [to, key] of [['/explore', 'explore'], ['/sandbox', 'build'], ['/pricing', 'pricing']]) {
       const desk = new RegExp(`<NavLink to="${to}"[^>]*className=\\{\\(\\) => NL\\(\\{ isActive: navSec === '${key}' \\}\\)\\}`);
       const mob = new RegExp(`<NavLink to="${to}"[^>]*className=\\{\\(\\) => NL_MOBILE\\(\\{ isActive: navSec === '${key}' \\}\\)\\}`);
       expect(app).toMatch(desk);

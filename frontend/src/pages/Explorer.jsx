@@ -920,7 +920,7 @@ function FilteredEmptyState({ headline, body, onClear, secondary }) {
 }
 
 
-export default function Explorer() {
+export default function Explorer({ exploreOnly = false } = {}) {
   const tipDaa = useMainnetTipDaa();
   const { address } = useWallet();
   const navigate = useNavigate();
@@ -1977,6 +1977,12 @@ export default function Explorer() {
   }, [cardsAnswered, cardsShown, loading]);
   const listBusy = (loading && publicEvents.length === 0)
     || (!showSpentHistory && !error && !noRows && !cardsShown);
+  // the live event count beside the search bar. Ready only when the grid itself is
+  // shown and every read behind publicEvents (the covenant list, the Studio catalogue, the Studio
+  // events and the removed-pages list) has answered. A failed first read of the Studio events is
+  // not an answer, so the count stays hidden rather than showing too few.
+  const liveCountReady = !listBusy && cardsShown && !loading && !!studioCatalog.settled
+    && !exploreEvents.loading && !creatorEvents.loading && !creatorEvents.failed;
 
   return (
     <>
@@ -1986,6 +1992,7 @@ export default function Explorer() {
           card is gone - its numbers ARE the band now, twice the size. Every figure
           keeps its honest caption (deploy-time snapshot, Covex index, own-node
           verification). */}
+      {exploreOnly ? null : (<>
       <section ref={firstScreenRef} className="covex-first-screen relative z-10 flex min-h-[calc(100dvh-4rem)] flex-col justify-start px-4 pt-2 sm:px-6 lg:justify-start">
         <div className="covex-aurora" style={{ top: 0, left: 0, right: 0, marginLeft: 'auto', marginRight: 'auto', width: 900, height: 420, maxWidth: '92vw' }} aria-hidden="true" />
         <div className="covex-first-screen-inner relative max-w-6xl mx-auto grid w-full items-center gap-4 pt-3 text-left sm:gap-10 sm:pt-5 flex-1 min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,32rem)_minmax(0,1fr)] lg:items-stretch lg:gap-6 xl:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]">
@@ -2054,11 +2061,19 @@ export default function Explorer() {
           </a>
         </div>
       </section>
+      </>)}
 
       <div id="explorer-results" className="covex-explore-band relative z-10 w-full px-3 sm:px-6 lg:px-8 pb-14 scroll-mt-[4rem]">
         <div className="explorer-toolbar bg-transparent">
           {/* no Spent tab. A covenant that is fully spent shows no cover and no event anywhere. */}
-          {/* No count in the filter row (owner rule: no totals). */}
+          {/* how many live events there are, next to the search bar. The number is
+              publicEvents.length, the same list the grid below renders, and it is drawn only once
+              that list has fully answered, so it never shows a wrong number while loading. */}
+          {liveCountReady ? (
+            <p className="explorer-toolbar-count explorer-live-count" data-live-count={publicEvents.length}>
+              {publicEvents.length} live {publicEvents.length === 1 ? 'event' : 'events'}
+            </p>
+          ) : null}
           <form
             onSubmit={(e) => { setActiveTab('search'); handleSearch(e); }}
             className="explorer-search-form min-w-0"

@@ -15,8 +15,9 @@ import { useWallet } from '../components/WalletContext';
 const NotFound = lazy(() => import('../pages/NotFound.jsx')); // the branded Page not found, as for removed event ids
 import { ChainId } from '../components/ChainId.jsx';
 import { apiUrl, wsUrl } from '../lib/apiBase.js';
-import { getProject, getInstances, getCoin, postHint, postHintSoon, getAttestations, readTx, coverUrl, coverVideoUrl } from '../lib/platform/api.js';
+import { getProject, getInstances, getInstancesFull, getCoin, postHint, postHintSoon, getAttestations, readTx, coverUrl, coverVideoUrl } from '../lib/platform/api.js';
 import { lockedSompi, eventPath, creatorEventRow } from '../lib/platform/creatorEvents.js';
+import { childSompi, childRows, withChildSompi } from '../lib/platform/childCoins.js';
 import { coverTokenValues, coverUsesData, isSvgCover, loadSvgCover, prefersReducedMotion, renderCoverSvg, svgViewBox } from '../lib/platform/movingCover.js';
 import { useEventData } from '../lib/platform/useEventData.js';
 import VectorCover from '../lib/platform/VectorCover.jsx';
@@ -44,6 +45,8 @@ import { spendStory } from '../lib/platform/spendStory.js';
 import { setPageTitleOverride, clearPageTitleOverride } from '../lib/pageTitle.js';
 import EventDetails from '../components/details/EventDetails.jsx';
 import SiteBackBar from './SiteBackBar.jsx';
+import { lookupCreatorPlacements } from '../lib/eventOrder.js'; // MAX tier events drop "by its creator"
+import { pacedFetch } from '../lib/edgeReadPace.js';
 import LeaveSheet, { openOutside, AskSheet } from './LeaveSheet.jsx';
 import SheetClose from './SheetClose.jsx';
 import { createDataHub, dataHandlers } from '../lib/platform/siteData.js';
@@ -262,6 +265,10 @@ export default function CreatorEventPage() {
   const walletRef = useRef(wallet);
   walletRef.current = wallet;
   const [project, setProject] = useState(null);
+  // events whose creator holds a live MAX tier do not show "by its creator" in the
+  // back bar. The tier is the same live paid window Explore stamps on the card (paid-status of the
+  // event's owner address). Until that read answers, or if it fails, the phrase stays as it is.
+  const [creatorTier, setCreatorTier] = useState('');
   const [error, setError] = useState('');
   const [height, setHeight] = useState(720);
   const [review, setReview] = useState(null);
@@ -328,7 +335,7 @@ export default function CreatorEventPage() {
   useEffect(() => {
     let alive = true;
     const load = () => {
-      if (project?.id) getInstances(project.id).then((list) => { if (alive) { setLocked(lockedSompi(list)); setCount(list.length); setCoverRow(creatorEventRow(project, list)); } }).catch(() => {});
+      if (project?.id) getInstancesFull(project.id).then((r) => { const list = r.instances; const extra = childSompi(r); if (alive) { setLocked(lockedSompi(list) + extra); setCount(list.length); setCoverRow(withChildSompi(creatorEventRow(project, list), extra)); } }).catch(() => {});
     };
     load();
     const t = window.setInterval(load, 60000);
@@ -434,8 +441,15 @@ export default function CreatorEventPage() {
       'registry.project': async () => project,
       'registry.companions': async () => companionsOf(project),
       'registry.instances': async (p) => {
-        const all = await getInstances(pid, undefined, p?.contract);
-        return p?.contract ? all.filter((i) => i.contract === p.contract) : all;
+        if (p?.contract) {
+          const all = await getInstances(pid, undefined, p.contract);
+          return all.filter((i) => i.contract === p.contract);
+        }
+        // An unfiltered read also lists the event's unspent child coins (rows with
+        // child: true and no contract), so a site that sums every coin (Snake Pot value locked) shows
+        // the same total as the card. Reads filtered by contract, which sites use for gameplay, are unchanged.
+        const r = await getInstancesFull(pid);
+        return [...r.instances, ...childRows(r)];
       },
       'wallet.address': async () => me(),
       'session.key': async ({ label, create = true }) => {
@@ -661,7 +675,7 @@ export default function CreatorEventPage() {
   useEffect(() => {
     if (!project?.id || !live || left) return undefined;
     let refresh = null;
-    const hub = createDataHub({ eventId: project.id, emit: (name, value) => bridgeRef.current?.emit('data', { name, value }), readCoins: () => getInstances(project.id), readTip });
+    const hub = createDataHub({ eventId: project.id, emit: (name, value) => bridgeRef.current?.emit('data', { name, value }), readCoins: () => getInstancesFull(project.id).then((r) => [...r.instances, ...childRows(r)]), readTip }); // chain.locked and chain.coins count child coins
     hubRef.current = hub;
     const stop = startLive({
       url: wsUrl(`/ws/site/${project.id}`),
@@ -673,7 +687,7 @@ export default function CreatorEventPage() {
         if (type === 'coin' && !refresh) {
           refresh = window.setTimeout(() => {
             refresh = null;
-            getInstances(project.id).then((list) => { setLocked(lockedSompi(list)); setCount(list.length); setCoverRow(creatorEventRow(project, list)); }).catch(() => {});
+            getInstancesFull(project.id).then((r) => { const list = r.instances; const extra = childSompi(r); setLocked(lockedSompi(list) + extra); setCount(list.length); setCoverRow(withChildSompi(creatorEventRow(project, list), extra)); }).catch(() => {});
           }, 400);
         }
       },
@@ -695,6 +709,26 @@ export default function CreatorEventPage() {
   const reload = () => { loads.current = 0; setLeft(false); setFrameKey((k) => k + 1); };
 
   const answer = (yes) => { review?.resolve(yes); setReview(null); };
+
+  const ownerAddress = String(project?.owner_address || '');
+  useEffect(() => {
+    setCreatorTier('');
+    if (!ownerAddress) return undefined;
+    const controller = new AbortController();
+    let stopped = false;
+    lookupCreatorPlacements([ownerAddress], (addr) => pacedFetch(
+      apiUrl(`/paid-status?address=${encodeURIComponent(addr)}&network=mainnet`),
+      { signal: controller.signal },
+      { priority: 1, timeoutMs: 4000 },
+    ).then((paid) => (paid && paid.ok ? paid.json() : null)).catch((e) => {
+      if (controller.signal.aborted || e?.name === 'AbortError') throw e;
+      return null;
+    }))
+      .then((found) => { if (!stopped) setCreatorTier(String(found[ownerAddress]?.creator_tier || 'FREE')); })
+      .catch(() => {});
+    return () => { stopped = true; controller.abort(); };
+  }, [ownerAddress]);
+  const maxTier = creatorTier === 'MAX';
 
   if (error) return <main className="ps-page"><div className="ps-wrap"><h1 className="ps-h1">Event not found</h1><p className="ps-fine">{error}</p><Link to="/" className="cs-btn">Back to Explore</Link></div></main>;
   if (!project) return <main className="ps-page"><div className="ps-wrap"><p className="ps-fine">Loading the event.</p></div></main>;
@@ -718,7 +752,7 @@ export default function CreatorEventPage() {
     <main className="ps-page" data-event-id={project.id} data-layout={integrated ? 'integrated' : 'plain'} style={style}>
       {/* Covex writes Details from the stored deploy and the chain, outside the creator's frame, and
           always draws its control at the top right of the back row . */}
-      <SiteBackBar details={<EventDetails project={project} embedded runSteps={<OpenSteps project={project} />} deviceKeys={<><DeviceKeys projectId={project.id} /><ChatKeys projectId={project.id} /></>} />} label={integrated ? <span className="ps-int-by"><span className="ps-int-name">{project.record.name}</span> <span className="ps-int-who">by its creator</span></span> : null} />
+      <SiteBackBar details={<EventDetails project={project} embedded runSteps={<OpenSteps project={project} />} deviceKeys={<><DeviceKeys projectId={project.id} /><ChatKeys projectId={project.id} /></>} />} label={integrated ? <span className="ps-int-by"><span className="ps-int-name">{project.record.name}</span> {maxTier ? null : <span className="ps-int-who">by its creator</span>}</span> : null} />
       {integrated || (live && !left && !layoutKnown) ? null : <div className="ps-trust" role="note">
         <div className="ps-trust-main">
           <span className="ps-trust-name">{project.record.name}</span>

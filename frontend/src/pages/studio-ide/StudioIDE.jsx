@@ -43,6 +43,7 @@ import { companionsOf } from '../../lib/platform/companions.js';
 import './ide.css';
 import ConnectedAccount from '../../components/ConnectedAccount.jsx';
 import CovexLogo from '../../components/CovexLogo';
+const IdeSettle = lazy(() => import('./IdeSettle.jsx'));
 // design stream: editor-side tools.
 import IdeSearch from './IdeSearch.jsx';
 import IdeAssets from './IdeAssets.jsx';
@@ -67,6 +68,7 @@ import './ideCraft.css';
 import './idePhase2.css';
 import './idePolish.css';
 import './ideHeader.css';
+import './ideFinish.css';
 
 const IdeEditor = lazy(() => import('./IdeEditor.jsx'));
 const IdeInspect = lazy(() => import('./IdeInspect.jsx'));
@@ -1225,7 +1227,7 @@ export default function StudioIDE() {
           </div>
         ) : null}
       </div>
-      <div className="ide-side-body">
+      <div className="ide-side-body" ref={(el) => { if (el && el.dataset.at !== activity) { el.dataset.at = activity; el.scrollTop = 0; } }}>
         {activity === 'files' ? (
           <>
             {newFile !== null ? (
@@ -1334,6 +1336,7 @@ export default function StudioIDE() {
               <ul className="ide-list">{coins.map((c) => <li key={`${c.txid}:${c.index}`}><IdeId value={c.txid} label="Coin" /><span className="ide-mint">{kasText(c.sompi)}</span></li>)}</ul>
             ) : isDraft ? <p className="ide-fine" data-testid="ide-draft-coin">No coin yet. The preview answers with a simulated coin of {kasText(simCoin?.sompi || '0')}. The first coin is funded when you deploy.</p> : <p className="ide-fine">{coin ? `Current coin ${String(coin.tx_id || '').slice(0, 10)}… holds ${kasText(coin.amount)}.` : 'No open coin right now.'}</p>}
             <div className="ide-row"><button type="button" className="ide-btn ide-btn-sm" onClick={refreshChain}>Refresh</button><Link className="ide-btn ide-btn-sm" to="/sandbox">Edit in Build</Link></div>
+            <Suspense fallback={null}><IdeSettle source={silText ?? readSil()} hasSource={!!String(silText ?? readSil()).trim()} onWrite={(t) => { setSilText(t); if (saveState === 'saved') setSaveState('pending'); }} onOpenSource={() => openTab(SIL)} funded={!isDraft} /></Suspense>
           </div>
         ) : null}
         {activity === 'style' ? (
@@ -1358,7 +1361,7 @@ export default function StudioIDE() {
                 <ul className="ide-sdk">{g.items.map((it) => (
                   <li key={it.name}>
                     <button type="button" className="ide-sdk-item" onClick={() => { navigator.clipboard?.writeText(it.name); setToast(`Copied ${it.name}`); }} title="Copy">
-                      <code>{it.name}</code><span className="ide-fine">{it.info}</span>
+                      <code>{it.name.split(/(?<=[(.])/).map((part, i) => <span key={i}>{part}{i < it.name.split(/(?<=[(.])/).length - 1 ? <wbr /> : null}</span>)}</code><span className="ide-fine">{it.info}</span>
                     </button>
                   </li>
                 ))}</ul>
@@ -1487,7 +1490,7 @@ export default function StudioIDE() {
 
   const editor = (
     <section className={`ide-editor${guideAt === 'editor' ? ' ide-glow' : ''}`} aria-label="Editor">
-      <div className="ide-tabs" role="tablist" aria-label="Open files" ref={(el) => { const a = el?.querySelector('.ide-tab.is-active'); if (a && (a.offsetLeft < el.scrollLeft || a.offsetLeft + a.offsetWidth > el.scrollLeft + el.clientWidth)) el.scrollLeft = Math.max(0, a.offsetLeft + a.offsetWidth - el.clientWidth); }}>
+      <div className="ide-tabs" role="tablist" aria-label="Open files" ref={(el) => { const a = el?.querySelector('.ide-tab.is-active'); if (a && (a.offsetLeft < el.scrollLeft || a.offsetLeft + a.offsetWidth > el.scrollLeft + el.clientWidth)) { const pad = parseFloat(getComputedStyle(el).paddingLeft) || 0; if (el.scrollWidth - el.clientWidth <= pad && a.offsetLeft + a.offsetWidth <= el.scrollWidth) el.scrollLeft = 0; else el.scrollLeft = Math.max(0, a.offsetLeft + a.offsetWidth - el.clientWidth); } }}>
         {(editorLive ? [] : tabs).map((p) => (
           <div key={p} className={`ide-tab${active === p ? ' is-active' : ''}${dirty.has(p) ? ' is-dirty' : ''}`} role="presentation">
             <button type="button" role="tab" aria-selected={active === p} className="ide-tab-open" onClick={() => setActive(p)}>
@@ -1777,7 +1780,7 @@ export default function StudioIDE() {
           <span className="ide-crumb-sep" aria-hidden="true" />
           <span className="ide-crumb-name">{meta.name || plainName(name) || 'Covenant'}</span>
           {originText ? <span className="ide-origin" data-testid="ide-origin" title={isDraft ? 'Designed before funding. The first coin is funded when you deploy.' : entry?.claimed ? 'Made elsewhere and claimed in Build with your key.' : 'Compiled and funded in Build.'}>{originText}</span> : null}
-          <span className={`ide-save is-${saveState}`} role="status">{saveLabel}</span>
+          <span className="ide-save-slot"><span className={`ide-save is-${saveState}`} role="status">{saveLabel}</span></span>
         </div>
         <span className="ide-grow" />
         {!phone ? (

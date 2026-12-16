@@ -30,7 +30,7 @@ describe('IntentPaths', () => {
   it('every door routes to a surface that exists', () => {
     const out = html();
     const hrefs = [...out.matchAll(/href="([^"]+)"/g)].map((m) => m[1]).sort();
-    expect(hrefs).toEqual(['/#explorer-results', '/sandbox#claim', '/recover', '/sandbox'].sort());
+    expect(hrefs).toEqual(['/explore', '/sandbox#claim', '/recover', '/sandbox'].sort());
     // The routes are real: App.jsx declares each path (or the in-page anchor
     // target exists in Explorer).
     const app = read('App.jsx');

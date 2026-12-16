@@ -311,7 +311,8 @@
 /* header controls keep their words on one line at 390. */
 .ide-top .ide-btn, .ide-top .ide-wallet button { white-space: nowrap; }
 .ide-root[data-phone='1'] .ide-crumb { min-width: 0; flex: 1 1 auto; }
-.ide-root[data-phone='1'] .ide-grow { display: none; }
+/* Only the empty spacer spans hide on phones. Inputs, labels and buttons that grow (Moment name, search, versions) stay visible. */
+.ide-root[data-phone='1'] span.ide-grow:empty { display: none; }
 
 /* what a deploy from the IDE carries, plain stacked rows. */
 .ide-carry { margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }

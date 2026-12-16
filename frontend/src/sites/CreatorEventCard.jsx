@@ -215,7 +215,8 @@ export default function CreatorEventCard({ row, preview = null }) {
   const html = preview ? (preview.code || '') : storedHtml;
   const tier = creatorTierLabel(row.creator_tier);
   const tierKey = tier.toUpperCase();
-  const kas = platformKas(row.sompi);
+  // when the node could not be read and no earlier read exists, no figure rather than 0 KAS.
+  const kas = row.coinsUnread ? 'Reading KAS' : platformKas(row.sompi);
   const eventData = useEventData(p.id, !preview && card?.mode === 'code' && cardUsesData(html));
   const data = useMemo(() => cardData(eventData ? { ...row, data: eventData } : row, { tier }), [row, tier, eventData]);
   const label = cardLabel(card, p.record?.kind?.action);

@@ -530,7 +530,7 @@ function AppChrome() {
               {/* Desktop links sit on the right, with the same gaps, and the wallet stays at the edge. */}
               <div className="ml-auto hidden md:flex items-center">
                 <div className="flex items-center gap-1">
-                  <NavLink to="/" end className={() => NL({ isActive: navSec === 'explore' })} aria-current={navSec === 'explore' ? 'page' : undefined}>Explore</NavLink>
+                  <NavLink to="/explore" className={() => NL({ isActive: navSec === 'explore' })} aria-current={navSec === 'explore' ? 'page' : undefined}>Explore</NavLink>
                   <NavLink to="/sandbox" className={() => NL({ isActive: navSec === 'build' })} aria-current={navSec === 'build' ? 'page' : undefined} title="Write a SilverScript covenant" aria-label="Build: write a SilverScript covenant">Build</NavLink>
                   <NavLink to="/pricing" className={() => NL({ isActive: navSec === 'pricing' })} aria-current={navSec === 'pricing' ? 'page' : undefined}>Pricing</NavLink>
                   <LearnMenu />
@@ -564,7 +564,7 @@ function AppChrome() {
               <div id="mobile-nav-drawer" className="cx-drawer md:hidden overflow-hidden rounded-b-2xl shadow-[0_24px_48px_rgba(0,0,0,0.6)]">
                 <div className="max-w-6xl mx-auto px-4 pt-4 pb-5 text-sm">
                   <div className="cx-drawer-main">
-                    <NavLink to="/" end className={() => NL_MOBILE({ isActive: navSec === 'explore' })} aria-current={navSec === 'explore' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)}>Explore</NavLink>
+                    <NavLink to="/explore" className={() => NL_MOBILE({ isActive: navSec === 'explore' })} aria-current={navSec === 'explore' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)}>Explore</NavLink>
                     <NavLink to="/sandbox" className={() => NL_MOBILE({ isActive: navSec === 'build' })} aria-current={navSec === 'build' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)} title="Write a SilverScript covenant" aria-label="Build: write a SilverScript covenant">Build</NavLink>
                     <NavLink to="/pricing" className={() => NL_MOBILE({ isActive: navSec === 'pricing' })} aria-current={navSec === 'pricing' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)}>Pricing</NavLink>
                   </div>
@@ -668,7 +668,7 @@ function AppChrome() {
               {/* Short link to the offline recovery tool (a static file outside the
                   SPA, so this is a hard location change, not a <Navigate>). */}
               <Route path="/tool" element={<ColdRecoveryRedirect />} />
-              <Route path="/explore" element={<Navigate to={{ pathname: '/', hash: 'explorer-results' }} replace />} />
+              <Route path="/explore" element={<Explorer exploreOnly />} />
               <Route path="/deploy" element={<DeployRedirect />} />
               {/* The old spend form went with the Claim page; spending a lock you hold keys to is Recover. */}
               <Route path="/deploy/enforced" element={<Navigate to="/recover" replace />} />

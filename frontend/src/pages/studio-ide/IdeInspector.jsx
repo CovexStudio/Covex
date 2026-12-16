@@ -7,6 +7,8 @@ import { kasText } from './ideChain.js';
 const short = (h) => (h && h.length > 18 ? h.slice(0, 8) + '…' + h.slice(-8) : h || '');
 const shown = (v) => (typeof v === 'bigint' ? v.toLocaleString('en-US') : typeof v === 'boolean' ? (v ? 'yes' : 'no') : Array.isArray(v) ? v.map(shown).join(', ') : String(v ?? ''));
 const words = (s) => String(s || '').replace(/_/g, ' ');
+// Show types the way the SilverScript source writes them (byte[32]), the same as the Covenant panel.
+const silverType = (t) => String(t ?? '').replace(/\bfixed_bytes\((\d+)\)/g, 'byte[$1]').replace(/\bbyte\b(?!\[)/g, 'byte[1]').replace(/\bdynamic_array\((.+)\)/g, '$1[]');
 
 export function readStep(contract, tx, coinNow) {
   const inputs = tx.inputs.map((i) => {
@@ -58,7 +60,7 @@ export default function IdeInspector({ facts, coin, isDraft, onRefresh }) {
           <p className="ide-fine">{coin?.redeem_hex ? 'Read from the coin on chain' + (nowTx ? ', transaction ' + short(nowTx) : '') + (coin?.value_sompi != null ? ', holding ' + kasText(coin.value_sompi) : '') + '.' : 'Starting state of this draft, before it is funded.'}</p>
           {rows.ok && rows.rows.length ? (
             <table className="ide-insp-table"><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Value</th></tr></thead>
-              <tbody>{rows.rows.map((r) => <tr key={r.name}><td>{words(r.name)}</td><td className="ide-fine">{r.type}</td><td><code>{r.value}</code></td></tr>)}</tbody></table>
+              <tbody>{rows.rows.map((r) => <tr key={r.name}><td>{words(r.name)}</td><td className="ide-fine ide-insp-type">{silverType(r.type)}</td><td><code>{r.value}</code></td></tr>)}</tbody></table>
           ) : <p className="ide-fine">{rows.reason || 'This covenant keeps no state.'}</p>}
         </>
       )}

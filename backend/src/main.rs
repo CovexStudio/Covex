@@ -37,6 +37,7 @@ mod studio_ws;
 mod site_live; // live updates for event pages
 mod site_data; // live data sources for sites and covers
 mod site_history; // full event history, leaderboard and stats
+mod child_coins; // unspent child coins counted in an event's locked KAS
 mod site_share; // share cards and link previews for events
 mod pending_spend; // waiting room for partly signed spends
 mod chat; // on-chain player chat index

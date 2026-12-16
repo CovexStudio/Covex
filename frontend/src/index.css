@@ -8441,3 +8441,61 @@ html { scroll-padding-top: calc(4rem + 20px); }
 /* how to use another account, under the account card. */
 .wallet-menu-switch-note { margin: 12px 0 6px; font-size: 12px; line-height: 1.45; color: #9fb0aa; }
 html.light .wallet-menu-switch-note { color: #475569; }
+
+/* The live event count next to the Explore search bar. Plain text, no box,
+   no border, no fill, so the live DAG stays visible behind it. The !important flags beat the
+   instrument glass rule that draws .explorer-toolbar-count as a mint pill. */
+html .explorer-toolbar .explorer-toolbar-count.explorer-live-count,
+html.dark .instrument-page .explorer-toolbar .explorer-toolbar-count.explorer-live-count,
+html.light .explorer-toolbar .explorer-toolbar-count.explorer-live-count {
+  grid-area: auto;
+  order: 2;
+  margin: 0;
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+  align-self: center;
+  color: #e8eaee !important;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+html.light .explorer-toolbar .explorer-toolbar-count.explorer-live-count,
+.light .explorer-toolbar .explorer-toolbar-count.explorer-live-count { color: #0f766e !important; }
+.explorer-toolbar:has(.explorer-live-count) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.75rem 1rem;
+}
+.explorer-toolbar:has(.explorer-live-count) .explorer-search-form {
+  order: 1;
+  justify-self: start;
+}
+@media (max-width: 767px) {
+  .explorer-toolbar:has(.explorer-live-count) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.4rem;
+  }
+  .explorer-toolbar:has(.explorer-live-count) .explorer-search-form {
+    order: 1;
+    width: 100%;
+  }
+  html .explorer-toolbar .explorer-toolbar-count.explorer-live-count {
+    order: -1 !important;
+    align-self: flex-start !important;
+    width: auto !important;
+    padding-inline: 0.15rem !important;
+    font-size: 0.875rem;
+  }
+}

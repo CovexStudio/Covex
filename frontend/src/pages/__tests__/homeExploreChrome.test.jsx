@@ -35,7 +35,7 @@ describe('home hero doors and CTAs', () => {
     expect(out).toContain('href="/sandbox"');
     expect(out).toContain('href="/sandbox#claim"');
     expect(out).toContain('href="/recover"');
-    expect(out).toContain('href="/#explorer-results"');
+    expect(out).toContain('href="/explore"');
     expect(INTENT).toContain('min-h-11');
     expect(INTENT).toContain('cvx-sheet');
     expect(INTENT).not.toContain('bg-[#0c0e14]');
@@ -230,6 +230,11 @@ describe('Explore chrome', () => {
     expect(filterRow).not.toContain('explorer-funding'); // the Open and Spent group is gone
     expect(filterRow).toContain('explorer-search-form');
     expect(filterRow).not.toContain('explorer-slot-count m-0');
+    // For this one placement the live event
+    // count sits next to the search bar, from the same list the grid renders (publicEvents).
+    expect(filterRow).toContain('explorer-live-count');
+    expect(filterRow).toContain("{publicEvents.length} live {publicEvents.length === 1 ? 'event' : 'events'}");
+    expect(filterRow).toContain('{liveCountReady ? (');
     expect(filterRow).not.toContain('border-[#49eacb] bg-[#49eacb]/[0.12]');
     expect(filterRow).not.toContain('bg-[#0c0e14]/75');
     expect(filterRow).not.toContain('live website');
@@ -358,5 +363,22 @@ describe("hero Kaspa word has no halo", () => {
     expect(block).not.toContain("-webkit-text-fill-color: transparent");
     const later = ds.slice(ds.indexOf("}", start) + 1);
     expect(later).not.toMatch(/covex-hook-kaspa[^{]*{[^}]*drop-shadow/);
+  });
+});
+
+describe('Explore live event count next to the search bar', () => {
+  it('counts the same live set the grid renders and waits until that list has answered', () => {
+    expect(EXPLORER).toContain('const liveCountReady = !listBusy && cardsShown && !loading && !!studioCatalog.settled');
+    expect(EXPLORER).toContain('!creatorEvents.loading && !creatorEvents.failed;');
+    const HOOK = read('lib/platform/useCreatorEvents.js');
+    expect(HOOK).toContain('failed: true');
+  });
+  it('is plain text with no box, border or fill over the DAG', () => {
+    const css = read('index.css');
+    const at = css.indexOf('.explorer-toolbar-count.explorer-live-count {');
+    expect(at).toBeGreaterThan(0);
+    const rule = css.slice(at, css.indexOf('}', at));
+    expect(rule).toContain('border: 0');
+    expect(rule).toContain('background: transparent');
   });
 });

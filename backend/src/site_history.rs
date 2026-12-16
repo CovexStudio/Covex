@@ -553,6 +553,15 @@ fn status_of(id: &str) -> Value {
     json!({ "indexed": h.map(|h| h.items.len()).unwrap_or(0), "indexing": waiting > 0, "waiting": waiting, "capped": h.map(|h| h.capped).unwrap_or(false), "source": "api.kaspa.org and the Covex block walk" })
 }
 
+/// The event's history entries for the child coin count (child_coins.rs), and
+/// whether the history is still being read. Keeps the history reading, as a history read does.
+pub fn entries_for_children(id: &str) -> (Vec<Value>, bool) {
+    touch(id);
+    let items = snapshot(id);
+    let indexing = state().lock().unwrap().queued.iter().any(|(p, _)| p == id);
+    (items, indexing)
+}
+
 fn snapshot(id: &str) -> Vec<Value> {
     let mut st = state().lock().unwrap();
     load_hist(&mut st, id);

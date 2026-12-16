@@ -178,3 +178,74 @@ describe('the app shell follows the fragment', () => {
     expect(read('../../pages/CovenantInteractive.jsx')).toContain('to="/about#indexed"');
   });
 });
+
+// explore-fix-1216: /explore landed mid hero because the hero above the results band
+// grew after the one scroll. The settle phase puts the target back while it drifts
+// and gives way to the reader at once.
+describe('followHash settles a target that content above pushes down', () => {
+  const makeEl = (state) => ({
+    scrollIntoView: () => { state.calls += 1; state.top = state.margin; },
+    getBoundingClientRect: () => ({ top: state.top }),
+    ownerDocument: { documentElement: { scrollHeight: 5000 }, defaultView: { scrollY: 0, innerHeight: 900, getComputedStyle: (n) => (n && n.scrollHeight ? { scrollPaddingTop: (state.pad || 0) + 'px' } : { scrollMarginTop: (state.margin - (state.pad || 0)) + 'px' }) } },
+  });
+  const makeWin = () => {
+    const l = {};
+    return { l, addEventListener: (t, f) => { l[t] = f; }, removeEventListener: (t) => { delete l[t]; } };
+  };
+
+  it('re-aligns when the target drifts, then stops after its budget and lets go of the listeners', () => {
+    const state = { top: 900, margin: 64, calls: 0 };
+    const el = makeEl(state);
+    const doc = { getElementById: (id) => (id === 'explorer-results' ? el : null) };
+    const win = makeWin();
+    const queue = [];
+    followHash('#explorer-results', { doc, win, schedule: (fn) => queue.push(fn), settleFrames: 5 });
+    expect(state.calls).toBe(1);
+    expect(Object.keys(win.l).sort()).toEqual(['keydown', 'pointerdown', 'touchstart', 'wheel']);
+    state.top = 470;                 // hero images load above the band
+    queue.shift()();
+    expect(state.calls).toBe(2);
+    expect(state.top).toBe(64);
+    queue.shift()();                 // stable: no extra scroll
+    expect(state.calls).toBe(2);
+    while (queue.length) queue.shift()();
+    expect(Object.keys(win.l)).toEqual([]);
+  });
+
+  it('counts the page scroll padding, so a target already in place is left alone', () => {
+    const state = { top: 900, margin: 148, pad: 84, calls: 0 };
+    const el = makeEl(state);
+    const queue = [];
+    followHash('#explorer-results', { doc: { getElementById: () => el }, win: makeWin(), schedule: (fn) => queue.push(fn), settleFrames: 4 });
+    expect(state.top).toBe(148);
+    while (queue.length) queue.shift()();
+    expect(state.calls).toBe(1);
+  });
+
+  it('gives way to the reader as soon as they scroll', () => {
+    const state = { top: 900, margin: 64, calls: 0 };
+    const el = makeEl(state);
+    const doc = { getElementById: () => el };
+    const win = makeWin();
+    const queue = [];
+    followHash('#explorer-results', { doc, win, schedule: (fn) => queue.push(fn) });
+    win.l.wheel();
+    state.top = 470;
+    while (queue.length) queue.shift()();
+    expect(state.calls).toBe(1);
+    expect(Object.keys(win.l)).toEqual([]);
+  });
+
+  it('cancel from the caller also ends the settle phase', () => {
+    const state = { top: 900, margin: 64, calls: 0 };
+    const el = makeEl(state);
+    const win = makeWin();
+    const queue = [];
+    const cancel = followHash('#x', { doc: { getElementById: () => el }, win, schedule: (fn) => queue.push(fn) });
+    cancel();
+    state.top = 300;
+    while (queue.length) queue.shift()();
+    expect(state.calls).toBe(1);
+    expect(Object.keys(win.l)).toEqual([]);
+  });
+});

@@ -24,6 +24,8 @@ async function req(path, { method = 'GET', body, fetchImpl = globalThis.fetch } 
 export const listProjects = (q = {}, o) => req(`/platform/projects${q.owner ? `?owner=${encodeURIComponent(q.owner)}` : q.kind ? `?kind=${encodeURIComponent(q.kind)}` : ''}`, o).then((r) => r.projects || []);
 export const getProject = (key, o) => req(`/platform/projects/${encodeURIComponent(key)}`, o).then((r) => r.project);
 export const getInstances = (key, o, contract) => req(`/platform/projects/${encodeURIComponent(key)}/instances${contract ? `?contract=${encodeURIComponent(contract)}` : ''}`, o).then((r) => r.instances || []);
+// The whole instances answer, with the server's child coin count (children).
+export const getInstancesFull = (key, o) => req(`/platform/projects/${encodeURIComponent(key)}/instances`, o).then((r) => ({ ...r, instances: r.instances || [] }));
 export const listKinds = (o) => req('/platform/kinds', o).then((r) => r.kinds || []);
 export const getAttestations = (key, label, o, prefix) => req(`/platform/projects/${encodeURIComponent(key)}/attestations/${encodeURIComponent(label)}${prefix ? `?prefix=${encodeURIComponent(prefix)}` : ''}`, o);
 export const getHistory = (key, o) => req(`/platform/projects/${encodeURIComponent(key)}/history`, o).then((r) => r.history || []);

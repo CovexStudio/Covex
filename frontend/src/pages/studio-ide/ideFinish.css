@@ -1,0 +1,81 @@
+/* 2026-12-16 Studio finish audit. Staged only. */
+
+/* Inspector: the type column keeps a type such as byte[32] on one line, so a number never drops alone to the next line. */
+.ide-root .ide-insp-table .ide-insp-type { white-space: nowrap; overflow-wrap: normal; }
+.ide-root .ide-insp-table th:nth-child(1), .ide-root .ide-insp-table td:nth-child(1) { width: 26%; }
+.ide-root .ide-insp-table th:nth-child(2), .ide-root .ide-insp-table td:nth-child(2) { width: 30%; }
+
+/* SDK: a function name may break after an opening bracket or a dot, never leave a closing bracket alone. */
+.ide-root .ide-sdk-item code { overflow-wrap: normal; word-break: normal; }
+
+/* Narrow editors (about 900 to 1080 px wide windows): compact the open file tabs so every open file name stays whole instead of the first tab being scrolled half out of view. */
+@container ideed (max-width: 380px) {
+  .ide-root .ide-tab-open { padding-left: 8px; padding-right: 6px; }
+  .ide-root .ide-tab.is-active > .ide-tab-x { width: 30px; min-width: 30px; margin-right: 2px; }
+}
+/* Editors under 250 px (windows about 900 to 1000 px): tab names use 13 px. The close button keeps its place in the row, so it never covers a file name. When the row is a few pixels too wide, the tabs scroll a little, and the first tab keeps its full name because the strip starts at its own left padding. */
+@container ideed (max-width: 250px) {
+  .ide-root .ide-tab-open { font-size: 13px; padding-left: 7px; padding-right: 7px; }
+  .ide-root .ide-tab.is-active > .ide-tab-x { width: 26px; min-width: 26px; margin-right: 2px; }
+}
+
+/* Windows about 900 to 1000 px: the editor keeps at least 280 px, taken from the preview, which stays above its 280 px minimum. With that room the three open file tabs and the close button fit, so no file name is scrolled out of view. */
+@media (min-width: 900px) and (max-width: 1010px) {
+  .ide-root .ide-main .ide-editor { min-width: 280px; }
+}
+
+/* Canvas on phones under 360 px: all seven tools, Video included, fit on one row. */
+@media (max-width: 359px) {
+  .cvs-root.is-phone .cvs-tools .cvs-tool { width: 40px; min-width: 40px; }
+  .cvs-root.is-phone .cvs-tools { gap: 1px; }
+}
+
+/* Preview bar in a narrow preview column (windows about 900 to 1000 px, preview about 280 to 330 px): the five device choices stay on one row with tighter side padding, and zoom, Live and reload share the second row, so the bar is two even rows instead of four. */
+@container idepv (max-width: 340px) {
+  .ide-root:not([data-phone='1']) .ide-preview-bar { gap: 6px; padding-left: 6px; padding-right: 6px; }
+  .ide-root:not([data-phone='1']) .ide-preview-bar > .ide-seg[aria-label='Device'] { flex: 1 1 100%; flex-wrap: nowrap; justify-content: space-between; }
+  .ide-root:not([data-phone='1']) .ide-preview-bar .ide-seg-btn { padding-left: 7px; padding-right: 7px; }
+  .ide-root:not([data-phone='1']) .ide-preview-bar > .ide-grow { display: none; }
+  .ide-root:not([data-phone='1']) .ide-preview-bar > .ide-toggle { margin-left: auto; }
+}
+
+/* Phones and tablets (under 900 px): Turn sideways sits on the same row as Live and reload, so the bar uses three rows instead of four. */
+.ide-root[data-phone='1'] .ide-preview-bar > .ide-seg[aria-label='Device'] { order: 1; }
+.ide-root[data-phone='1'] .ide-preview-bar > .ide-zoom { order: 2; }
+.ide-root[data-phone='1'] .ide-preview-bar > .ide-icon-btn[aria-label='Turn sideways'] { order: 3; margin-right: auto; }
+.ide-root[data-phone='1'] .ide-preview-bar > .ide-fine, .ide-root[data-phone='1'] .ide-preview-bar > .ide-grow { order: 3; }
+.ide-root[data-phone='1'] .ide-preview-bar > .ide-toggle, .ide-root[data-phone='1'] .ide-preview-bar > .ide-icon-btn[aria-label='Reload preview'] { order: 4; }
+
+/* Settlement protections in the Covenant panel: one column, the same fields as Build. */
+.ide-root .ide-settle { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ide-root .ide-settle .rs { margin-top: 4px; }
+.ide-root .ide-settle .rs-grid { grid-template-columns: minmax(0, 1fr); }
+.ide-root .ide-settle .rs-input { height: 40px; border-radius: 9px; }
+.ide-root .ide-settle .rs-row { grid-template-columns: minmax(0, 1fr); }
+.ide-root .ide-settle-now { margin: 0; font-size: 13px; line-height: 1.5; }
+.ide-root .ide-settle-rows { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.ide-root .ide-settle-row dt { font-size: 12px; font-weight: 700; color: var(--ide-dim); }
+.ide-root .ide-settle-row dd { margin: 0; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.ide-root .ide-settle-acts { flex-wrap: wrap; }
+
+/* Header on desktop (from the dots worker's try7, finished here). The crumb may shrink so the header
+   buttons never sit under a long event name; the name shortens with an ellipsis and keeps at least a
+   few letters. The save note sits in its own slot: it shows whole when there is room and is hidden
+   whole when there is not, so it is never cut to a single letter. */
+.ide-root:not([data-phone='1']) .ide-top .ide-crumb { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.ide-root:not([data-phone='1']) .ide-top .ide-crumb-name { flex-shrink: 1 !important; min-width: 3.25rem; }
+.ide-root:not([data-phone='1']) .ide-top .ide-save-slot { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; height: 28px; overflow: hidden; contain: inline-size; margin-left: -10px; }
+.ide-root:not([data-phone='1']) .ide-top .ide-save-slot::before { content: ''; flex: 0 0 0; height: 28px; }
+.ide-root:not([data-phone='1']) .ide-top .ide-save-slot > .ide-save { flex: none; margin-left: 10px; overflow: visible; text-overflow: clip; }
+.ide-root[data-phone='1'] .ide-top .ide-save-slot { display: contents; }
+@media (min-width: 900px) and (max-width: 959px) {
+  .ide-root:not([data-phone='1']) .ide-top { padding-left: 4px; padding-right: 4px; }
+  .ide-root:not([data-phone='1']) .ide-top .ide-crumb-name { min-width: 0; }
+  .ide-root:not([data-phone='1']) .ide-top .ide-crumb { gap: 8px; padding-left: 10px; }
+  .ide-root:not([data-phone='1']) .ide-top .ide-save-slot { margin-left: -8px; }
+}
+
+/* Simulate: the chain time jumps sit on an even grid (from the dots worker). The visitor wallet
+   choices keep wrapping to a second row when the panel is narrow, so "Another" is never cut. */
+.ide-root .ide-sim section[aria-label='Chain time'] > .ide-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 8px; }
+.ide-root .ide-sim section[aria-label='Chain time'] > .ide-row > .ide-chip { width: 100%; }

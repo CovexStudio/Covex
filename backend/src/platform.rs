@@ -3329,7 +3329,23 @@ pub async fn locked_of(chain: &dyn PlatformChain, pid: &str) -> (u64, usize) {
             open += 1;
         }
     }
-    (sum, open)
+    // The share card's locked figure also counts the event's unspent child coins,
+    // from the last good answer of the instances route (no extra chain read here).
+    (sum.saturating_add(crate::child_coins::cached_sompi(pid)), open)
+}
+
+/// the last answer the node gave for each followed coin ("txid:index"), so a
+/// failed node read never turns a live coin into a spent one in the instances answer.
+static LAST_UNSPENT: std::sync::Mutex<Option<HashMap<String, bool>>> = std::sync::Mutex::new(None);
+
+fn last_unspent_set(key: &str, live: bool) {
+    let mut g = LAST_UNSPENT.lock().unwrap_or_else(|e| e.into_inner());
+    g.get_or_insert_with(HashMap::new).insert(key.to_string(), live);
+}
+
+fn last_unspent_get(key: &str) -> Option<bool> {
+    let g = LAST_UNSPENT.lock().unwrap_or_else(|e| e.into_inner());
+    g.as_ref().and_then(|m| m.get(key).copied())
 }
 
 #[derive(Deserialize)]
@@ -3349,12 +3365,26 @@ async fn instances_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Pa
     let mut rows: Vec<Value> = load("coins").values().filter(|c| c["project_id"].as_str() == Some(pid.as_str())).filter(|c| want.as_deref().map(|w| c["contract"].as_str() == Some(w)).unwrap_or(true)).cloned().collect();
     rows.sort_by_key(|c| std::cmp::Reverse(c["seen_at"].as_i64().unwrap_or(0)));
     rows.truncate(200);
-    // One node read per address, at most 200.
-    let mut by_addr: HashMap<String, Vec<Coin>> = HashMap::new();
+    // One node read per address, at most 200. a failed node read is not "spent".
+    // The coin gets its last good answer from this process (unspent_from "last_good"), or null when
+    // there is none, and the answer says node_read false, so Explore never shows 0 KAS for a coin
+    // the node simply could not be asked about.
+    let mut by_addr: HashMap<String, Option<Vec<Coin>>> = HashMap::new();
+    let mut failed = 0usize;
     for c in &rows {
         let a = c["address"].as_str().unwrap_or("").to_string();
         if !by_addr.contains_key(&a) {
-            let u = chain.utxos(&a).await.unwrap_or_default();
+            let u = if a.is_empty() {
+                Some(Vec::new())
+            } else {
+                match chain.utxos(&a).await {
+                    Ok(u) => Some(u),
+                    Err(_) => {
+                        failed += 1;
+                        None
+                    }
+                }
+            };
             by_addr.insert(a, u);
         }
     }
@@ -3362,8 +3392,21 @@ async fn instances_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Pa
         .into_iter()
         .map(|mut c| {
             let a = c["address"].as_str().unwrap_or("").to_string();
-            let live = by_addr.get(&a).map(|u| u.iter().any(|x| Some(x.tx_id.as_str()) == c["txid"].as_str() && Some(x.index as u64) == c["index"].as_u64())).unwrap_or(false);
-            c["unspent"] = json!(live);
+            let key = format!("{}:{}", c["txid"].as_str().unwrap_or("").to_ascii_lowercase(), c["index"].as_u64().unwrap_or(0));
+            match by_addr.get(&a).and_then(|u| u.as_ref()) {
+                Some(u) => {
+                    let live = u.iter().any(|x| Some(x.tx_id.as_str()) == c["txid"].as_str() && Some(x.index as u64) == c["index"].as_u64());
+                    last_unspent_set(&key, live);
+                    c["unspent"] = json!(live);
+                }
+                None => match last_unspent_get(&key) {
+                    Some(live) => {
+                        c["unspent"] = json!(live);
+                        c["unspent_from"] = json!("last_good");
+                    }
+                    None => c["unspent"] = Value::Null,
+                },
+            }
             if let Some(o) = c.as_object_mut() {
                 o.remove("redeem_hex");
                 o.remove("history");
@@ -3371,7 +3414,21 @@ async fn instances_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Pa
             c
         })
         .collect();
-    Json(json!({ "ok": true, "project": pid, "instances": out })).into_response()
+    // An unfiltered read (Explore card, the event's locked figure) also tells the
+    // event's unspent child coins (ticket stubs, entry deposits): KAS the covenant still holds in
+    // coins Covex does not follow on their own. A separate field, never instance rows, so reads
+    // filtered by contract (gameplay) are byte for byte as before and skip this work.
+    let mut body = json!({ "ok": true, "project": pid, "instances": out });
+    if failed > 0 {
+        body["node_read"] = json!(false);
+        body["failed_reads"] = json!(failed);
+    }
+    if want.is_none() {
+        if let Some(a) = crate::child_coins::read(&chain, &p).await {
+            body["children"] = a.to_json();
+        }
+    }
+    Json(body).into_response()
 }
 
 pub fn routes() -> Router {
@@ -3402,6 +3459,14 @@ pub fn routes() -> Router {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn explore_fix_1216_last_unspent_memory() {
+        super::last_unspent_set("ab:1", true);
+        assert_eq!(super::last_unspent_get("ab:1"), Some(true));
+        super::last_unspent_set("ab:1", false);
+        assert_eq!(super::last_unspent_get("ab:1"), Some(false));
+        assert_eq!(super::last_unspent_get("cd:0"), None);
+    }
     #[test]
     fn video_files_are_site_files_with_their_own_limit() {
         assert_eq!(content_type("assets/a.mp4"), Some("video/mp4"));
