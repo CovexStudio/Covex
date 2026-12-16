@@ -59,3 +59,9 @@ status.json fields: generated_at_utc, generated_at_cet, level (ok, warn, danger)
     /usr/local/sbin/covex-disk-guard.sh --dry-run
     cat /srv/covex/guard/status.json
     tail -50 /srv/covex/guard/guard.log
+
+## Older disk-guard.timer (disabled)
+The server also had disk-guard.timer (every 2 minutes, /usr/local/sbin/disk-guard.sh, from 19 Nov 2026). It deleted site releases beyond the newest 5 (about 2.3 GB each, last deletion 16 Dec 22:14 UTC) and ran docker builder prune when root had under 30 GB free. That conflicts with move only, so it was disabled and stopped on 16 Dec 2026 at 23:20 CET. Its unit files and script are backed up in /srv/covex/guard/unit-backups-disk-guard-old-*/ and left in place, not deleted. covex-disk-guard.timer is now the only disk guard. Side effect: the Docker build cache (about 8.6 GB) is no longer pruned automatically, and the guard never touches Docker, so watch /srv/covex/guard/status.json for root usage.
+
+## Root disk
+/ and /srv are the same root disk (/dev/sda1). It is checked with the same 80 percent warn and 90 percent danger thresholds. Its offload destination is /srv/covex/offload, which is bind mounted from the data disk /var/lib/kaspa-data/covex-offload, so moving off root really frees root space. On 16 Dec 23:20 CET root was 83 percent used, 25 GB free, level warn.
