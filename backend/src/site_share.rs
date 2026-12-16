@@ -283,7 +283,7 @@ pub async fn facts(client: &Arc<KaspaRpcClient>, id: &str) -> Option<Facts> {
         }
     }
     let p = crate::platform::project_json(id)?;
-    if !crate::platform::listed_now(&p) {
+    if !crate::platform::listed_base(&p) {
         return None;
     }
     let chain = crate::platform::NodeReader(client.clone());

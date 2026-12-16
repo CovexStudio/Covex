@@ -562,6 +562,11 @@ pub fn entries_for_children(id: &str) -> (Vec<Value>, bool) {
     (items, indexing)
 }
 
+/// The event's history entries as read so far, without starting a read (platform::creator_hidden_now).
+pub fn entries_snapshot(id: &str) -> Vec<Value> {
+    snapshot(id)
+}
+
 fn snapshot(id: &str) -> Vec<Value> {
     let mut st = state().lock().unwrap();
     load_hist(&mut st, id);

@@ -344,6 +344,17 @@ async fn challenge_handler(Query(q): Query<ChallengeQuery>) -> Response {
     if purpose == "unlist" {
         return unlist_gone();
     }
+    // the creator takes an event off Explore (hide) or puts it back (show).
+    if purpose == "hide" || purpose == "show" {
+        let target = hex_clean(&q.target);
+        let digest = hex_clean(&q.digest);
+        if !is_hex64(&target) || !is_hex64(&digest) {
+            return bad(StatusCode::BAD_REQUEST, "bad_target", "target is the 64 hex event id, digest is the 64 hex digest of the record it signed last");
+        }
+        let nonce = uuid::Uuid::new_v4().to_string();
+        crate::record_ownership_nonce(&nonce, &format!("platform:{purpose}:{target}:{digest}"));
+        return Json(json!({ "ok": true, "nonce": nonce, "message": write_message(purpose, &target, &digest, &nonce), "ttl_secs": 300 })).into_response();
+    }
     if purpose != "project" {
         return bad(StatusCode::BAD_REQUEST, "bad_purpose", "purpose is project: an event deploys in one signed step");
     }
@@ -1282,6 +1293,8 @@ pub async fn publish(chain: &dyn PlatformChain, b: PublishBody) -> Response {
         "card_code": next_card_code(&prev, &rec),
         "hidden": prev["hidden"].as_bool().unwrap_or(false),
         "unlisted": prev.get("unlisted").cloned().unwrap_or(Value::Null),
+        // an update keeps the creator's own choice to keep the event off Explore.
+        "creator_hidden": prev.get("creator_hidden").cloned().unwrap_or(Value::Null),
     });
     map.insert(id.clone(), entry.clone());
     if let Err(e) = save("projects", &map, &json!({"at": now(), "event": "project", "id": id, "rev": rev, "by": owner, "digest": digest})) {
@@ -1325,6 +1338,80 @@ async fn unlist_handler(Path(key): Path<String>, Json(b): Json<UnlistBody>) -> R
     unlist(&key, b).await
 }
 
+/// the wallet that published an event takes it off Explore, or
+/// puts it back, with one Covex Wallet message signature (purpose hide or show, target the event
+/// id, digest the record it signed last). No funds move. Taking it off is refused while anybody
+/// other than the creator has put KAS into the event (creator_hide.rs decides that from the chain
+/// history). Its page, Details and coins stay reachable at its own link, so everything can still
+/// settle, refund and claim. The old unlist and the old stored hidden flag stay ignored.
+pub async fn creator_visibility(chain: &dyn PlatformChain, key: &str, b: UnlistBody, show: bool) -> Response {
+    let id = hex_clean(key);
+    let Some(p) = find_project(&load("projects"), &id) else { return bad(StatusCode::NOT_FOUND, "no_project", "No event with this id.") };
+    if !studio_publish_record(&p) {
+        return bad(StatusCode::FORBIDDEN, "not_studio", "Only an event published through Studio can be taken off Explore or put back.");
+    }
+    let signer = b.signer_address.trim().to_string();
+    if xonly_of_address(&signer).as_deref() != p["owner_xonly"].as_str() || p["owner_xonly"].as_str().unwrap_or("").is_empty() {
+        return bad(StatusCode::FORBIDDEN, "not_owner", "Only the wallet that published this event can take it off Explore or put it back.");
+    }
+    let digest = p["digest"].as_str().unwrap_or("").to_string();
+    let purpose = if show { "show" } else { "hide" };
+    if let Err(r) = check_signed(purpose, &id, &digest, &signer, b.signature.trim(), b.nonce.trim()) {
+        return r;
+    }
+    if !show {
+        let c = crate::creator_hide::check(chain, &p).await;
+        if c["can_hide"].as_bool() != Some(true) {
+            let code = if c["checked"].as_bool() == Some(true) { StatusCode::CONFLICT } else { StatusCode::SERVICE_UNAVAILABLE };
+            let err = if code == StatusCode::CONFLICT { "others_paid_in" } else { "not_checked" };
+            let mut r = json!({ "ok": false, "error": err, "message": c["reason"].clone() });
+            r["check"] = c;
+            return (code, Json(r)).into_response();
+        }
+    }
+    let _g = lock().lock().await;
+    let mut map = load("projects");
+    let Some(entry) = map.get_mut(&id) else { return bad(StatusCode::NOT_FOUND, "no_project", "No event with this id.") };
+    if entry["digest"].as_str() != Some(digest.as_str()) {
+        return bad(StatusCode::CONFLICT, "changed", "The event was updated meanwhile. Sign again.");
+    }
+    entry["creator_hidden"] = if show {
+        Value::Null
+    } else {
+        json!({ "at": now(), "by": signer, "signature": b.signature.trim(), "signed_message": write_message("hide", &id, &digest, b.nonce.trim()) })
+    };
+    let out = entry.clone();
+    if let Err(e) = save("projects", &map, &json!({"at": now(), "event": if show { "creator_show" } else { "creator_hide" }, "id": id, "by": p["owner_xonly"], "digest": digest})) {
+        return bad(StatusCode::INTERNAL_SERVER_ERROR, "store", e);
+    }
+    Json(json!({ "ok": true, "project": public_project(&out, false) })).into_response()
+}
+
+async fn hide_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Path(key): Path<String>, Json(b): Json<UnlistBody>) -> Response {
+    creator_visibility(&NodeReader(client), &key, b, false).await
+}
+async fn show_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Path(key): Path<String>, Json(b): Json<UnlistBody>) -> Response {
+    creator_visibility(&NodeReader(client), &key, b, true).await
+}
+/// Read only: whether the creator could take this event off Explore right now, and why.
+async fn hide_check_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Path(key): Path<String>) -> Response {
+    match find_project(&load("projects"), &key) {
+        Some(p) => Json(crate::creator_hide::check(&NodeReader(client), &p).await).into_response(),
+        None => bad(StatusCode::NOT_FOUND, "no_project", "No event with this id."),
+    }
+}
+
+/// True while the creator's own signed hide keeps the event off Explore. If anybody other than the
+/// creator has put KAS in since (through the event's own page), the event is back on Explore.
+pub fn creator_hidden_now(p: &Value) -> bool {
+    if !p["creator_hidden"].is_object() {
+        return false;
+    }
+    let pid = p["id"].as_str().unwrap_or("");
+    let items = crate::site_history::entries_snapshot(pid);
+    crate::creator_hide::outside_money(p["owner_address"].as_str().unwrap_or(""), &items).is_empty()
+}
+
 async fn publish_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Json(b): Json<PublishBody>) -> Response {
     publish(&NodeReader(client), b).await
 }
@@ -1339,6 +1426,12 @@ pub fn live_flagged(p: &Value) -> bool {
 /// An event is in the main list only when its owner listed it and its deployed UI passed the
 /// automated review. There is no other list, and nothing a creator sends chooses a position.
 pub fn listed_now(p: &Value) -> bool {
+    listed_base(p) && !creator_hidden_now(p)
+}
+
+/// Listed apart from the creator's own hide: a Studio publish whose live UI passed review.
+/// The event's own page and share card use this, so a hidden event stays reachable at its link.
+pub fn listed_base(p: &Value) -> bool {
     studio_publish_record(p) && p["ui"]["review"].as_str() == Some("passed") && p["ui"]["version"].as_u64().is_some()
 }
 
@@ -1384,6 +1477,7 @@ pub fn studio_publish_record(p: &Value) -> bool {
 pub fn public_project(p: &Value, full: bool) -> Value {
     let mut v = p.clone();
     v["listed_now"] = json!(listed_now(p));
+    v["creator_hidden_now"] = json!(creator_hidden_now(p));
     v["live_flagged"] = json!(live_flagged(p));
     if !full {
         if let Some(cs) = v.pointer_mut("/record/contracts").and_then(|x| x.as_array_mut()) {
@@ -3439,6 +3533,9 @@ pub fn routes() -> Router {
         .route("/platform/projects/:key", get(one_handler))
         .route("/platform/projects/:key/history", get(history_handler))
         .route("/platform/projects/:key/unlist", post(unlist_handler))
+        .route("/platform/projects/:key/hide", post(hide_handler))
+        .route("/platform/projects/:key/show", post(show_handler))
+        .route("/platform/projects/:key/hide-check", get(hide_check_handler))
         .route("/platform/projects/:key/instances", get(instances_handler))
         .route("/platform/kinds", get(kinds_handler))
         .route("/platform/site-digest", post(gone_handler))
@@ -4618,4 +4715,111 @@ mod tests {
         assert!(!is_page_file("style.css") && !is_page_file("pages.json"));
     }
 
+
+    // ── the creator takes an event off Explore while nobody else paid in ──
+    fn t371_setup(pid: &str, sk: [u8; 32], extra: Vec<Value>) -> (std::path::PathBuf, String, String, String) {
+        let d = std::env::temp_dir().join(format!("platform-test-{}", uuid::Uuid::new_v4()));
+        std::env::set_var("COVEX_PLATFORM_DIR", &d);
+        let digest = "f1".repeat(32);
+        let p = t273_signed_project(sk, pid, &digest, false);
+        let owner_addr = p["owner_address"].as_str().unwrap().to_string();
+        let mut m = BTreeMap::new();
+        m.insert(pid.to_string(), p);
+        save("projects", &m, &json!({})).unwrap();
+        let start = format!("{}{}", &pid[..2], "0".repeat(62));
+        let mut coins = BTreeMap::new();
+        coins.insert("c1".repeat(32), json!({ "project_id": pid, "txid": start, "index": 0, "address": "kaspa:pcoin", "history": [{ "txid": start, "index": 0 }] }));
+        save("coins", &coins, &json!({})).unwrap();
+        let mut lines = vec![json!({ "txid": start, "time": 1, "kind": "start",
+            "inputs": [{ "address": owner_addr, "sompi": "1000000000", "event": false }],
+            "outputs": [{ "index": 0, "address": "kaspa:pcoin", "sompi": "300000000", "event": true }, { "index": 1, "address": owner_addr, "sompi": "699000000", "event": false }] })];
+        lines.extend(extra);
+        std::fs::create_dir_all(d.join("history")).unwrap();
+        std::fs::write(d.join("history").join(format!("{pid}.jsonl")), lines.iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n")).unwrap();
+        (d, digest, owner_addr, start)
+    }
+
+    fn t371_body(sk: [u8; 32], purpose: &str, pid: &str, digest: &str) -> UnlistBody {
+        let n = uuid::Uuid::new_v4().to_string();
+        crate::record_ownership_nonce(&n, &format!("platform:{purpose}:{pid}:{digest}"));
+        let (addr, sig) = cc54_sign(sk, &write_message(purpose, pid, digest, &n));
+        UnlistBody { signer_address: addr, signature: sig, nonce: n }
+    }
+
+    #[tokio::test]
+    async fn t371_creator_hides_and_restores_an_event_only_they_funded() {
+        let pid = "71".repeat(32);
+        let (d, digest, _owner, start) = t371_setup(&pid, [21u8; 32], vec![]);
+        let fake = Fake(vec![Coin { tx_id: start.clone(), index: 0, amount: 300_000_000 }], HashMap::new());
+        assert!(listed_now(&load("projects")[pid.as_str()]));
+        // Another wallet cannot hide it.
+        let r = creator_visibility(&fake, &pid, t371_body([22u8; 32], "hide", &pid, &digest), false).await;
+        assert_eq!(r.status(), StatusCode::FORBIDDEN);
+        assert!(listed_now(&load("projects")[pid.as_str()]));
+        // A signature over another purpose does not hide it.
+        let mut wrong = t371_body([21u8; 32], "show", &pid, &digest);
+        let n = uuid::Uuid::new_v4().to_string();
+        crate::record_ownership_nonce(&n, &format!("platform:hide:{pid}:{digest}"));
+        wrong.nonce = n;
+        assert_eq!(creator_visibility(&fake, &pid, wrong, false).await.status(), StatusCode::FORBIDDEN);
+        // The creator hides it: off the public list, still readable by id and in the owner's list.
+        let r = creator_visibility(&fake, &pid, t371_body([21u8; 32], "hide", &pid, &digest), false).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let p = load("projects")[pid.as_str()].clone();
+        assert!(p["creator_hidden"].is_object());
+        assert!(!listed_now(&p) && listed_base(&p) && creator_hidden_now(&p));
+        assert_eq!(public_project(&p, false)["creator_hidden_now"], json!(true));
+        // A replayed nonce is refused.
+        let replay = t371_body([21u8; 32], "show", &pid, &digest);
+        let again = UnlistBody { signer_address: replay.signer_address.clone(), signature: replay.signature.clone(), nonce: replay.nonce.clone() };
+        assert_eq!(creator_visibility(&fake, &pid, replay, true).await.status(), StatusCode::OK);
+        assert_eq!(creator_visibility(&fake, &pid, again, true).await.status(), StatusCode::FORBIDDEN);
+        let p = load("projects")[pid.as_str()].clone();
+        assert!(p["creator_hidden"].is_null() && listed_now(&p), "restored by the same wallet");
+        let log = std::fs::read_to_string(d.join("events.jsonl")).unwrap();
+        assert!(log.contains("creator_hide") && log.contains("creator_show"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn t372_hide_is_refused_once_somebody_else_put_kas_in() {
+        let pid = "72".repeat(32);
+        let join = json!({ "txid": "72".to_string() + &"1".repeat(62), "time": 2, "kind": "move",
+            "inputs": [{ "address": "kaspa:pcoin", "sompi": "300000000", "event": true }, { "address": "kaspa:qplayer", "sompi": "400000000", "event": false }],
+            "outputs": [{ "index": 0, "address": "kaspa:pcoin2", "sompi": "600000000", "event": true }, { "index": 1, "address": "kaspa:qplayer", "sompi": "99000000", "event": false }] });
+        let (d, digest, _owner, start) = t371_setup(&pid, [23u8; 32], vec![join]);
+        let fake = Fake(vec![Coin { tx_id: start, index: 0, amount: 300_000_000 }], HashMap::new());
+        let r = creator_visibility(&fake, &pid, t371_body([23u8; 32], "hide", &pid, &digest), false).await;
+        assert_eq!(r.status(), StatusCode::CONFLICT);
+        let t = body_text(r).await;
+        assert!(t.contains("others_paid_in"), "{t}");
+        assert!(load("projects")[pid.as_str()]["creator_hidden"].is_null());
+        assert!(listed_now(&load("projects")[pid.as_str()]));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn t372_unknown_kas_at_an_event_address_is_not_proof_of_nobody_else() {
+        let pid = "73".repeat(32);
+        let (d, digest, _owner, start) = t371_setup(&pid, [24u8; 32], vec![]);
+        // The node shows a coin from a transaction the history has not read (a direct transfer).
+        let fake = Fake(vec![Coin { tx_id: start, index: 0, amount: 300_000_000 }, Coin { tx_id: "ee".repeat(32), index: 0, amount: 5 }], HashMap::new());
+        let r = creator_visibility(&fake, &pid, t371_body([24u8; 32], "hide", &pid, &digest), false).await;
+        assert_eq!(r.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert!(listed_now(&load("projects")[pid.as_str()]));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn t372_a_hidden_event_comes_back_when_somebody_else_pays_in_later() {
+        let pid = "74".repeat(32);
+        let join = json!({ "txid": "74".to_string() + &"1".repeat(62), "time": 2, "kind": "move",
+            "inputs": [{ "address": "kaspa:qplayer", "sompi": "400000000", "event": false }],
+            "outputs": [{ "index": 0, "address": "kaspa:pstub", "sompi": "300000000", "event": true }] });
+        let (d, _digest, _owner, _start) = t371_setup(&pid, [25u8; 32], vec![join]);
+        let mut p = load("projects")[pid.as_str()].clone();
+        p["creator_hidden"] = json!({ "at": 1 });
+        assert!(!creator_hidden_now(&p) && listed_now(&p), "somebody else's KAS puts it back on Explore");
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }
