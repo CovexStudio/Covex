@@ -196,7 +196,9 @@ export function parseRequest(data, { max } = {}) {
   let size = 0;
   try { size = messageSize(data); } catch { return { ok: false, id: null, error: 'Message is not JSON.' }; }
   const cap = max ?? (isObj(data) && BIG.has(data.method) ? MAX_FILE_MESSAGE : MAX_MESSAGE);
-  if (size > cap) return { ok: false, id: null, error: 'Message is too large.' };
+  // Guard fix 2026-12-16: keep the id, so the site's call is refused with this error instead of
+  // waiting for its own timeout because the refusal named no request.
+  if (size > cap) return { ok: false, id: isObj(data) && typeof data.id === 'string' && data.id.length <= 64 ? data.id : null, error: 'Message is too large.' };
   if (!isObj(data) || data.cvx !== 1) return { ok: false, id: null, error: 'Not a bridge message.' };
   const id = typeof data.id === 'string' && data.id.length <= 64 ? data.id : null;
   if (!id) return { ok: false, id: null, error: 'Message needs an id.' };

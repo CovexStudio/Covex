@@ -332,8 +332,9 @@
     var id = 'r' + seq + '-' + Math.random().toString(36).slice(2, 8);
     return new Promise(function (resolve, reject) {
       pending[id] = { resolve: resolve, reject: reject };
+      var waitsForWallet = method.indexOf('tx.sign') === 0 || method === 'tx.partial' || method === 'tx.cosign' || method === 'wallet.signMessage' || method === 'wallet.publicKey' || method === 'session.key' || method === 'chat.setup' || method === 'chat.topup' || method === 'chat.sweep';
       try { post(id, method, params === undefined ? {} : params); } catch (e) { delete pending[id]; reject(e); return; }
-      setTimeout(function () { if (pending[id]) { delete pending[id]; reject(new Error('No answer from the Covex page.')); } }, (method.indexOf('tx.sign') === 0 || method === 'tx.partial' || method === 'tx.cosign' || method === 'wallet.signMessage' || method === 'wallet.publicKey' || method === 'session.key' || method === 'chat.setup' || method === 'chat.topup' || method === 'chat.sweep') ? 600000 : 30000);
+      setTimeout(function () { if (pending[id]) { delete pending[id]; reject(new Error(waitsForWallet ? 'Covex Wallet did not answer in time, so this request was stopped. Open Covex Wallet and try again.' : 'No answer from the Covex page.')); } }, waitsForWallet ? 600000 : 30000);
     });
   }
   // ---- Runtime additions (gap audit 2026-12-10, G3 and G11) ----------------------------------

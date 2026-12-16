@@ -11,7 +11,7 @@ import {
 import { spendStory } from './spendStory.js';
 import { p2pkSpkHex } from './codec.js';
 import { secp256k1 } from '@noble/curves/secp256k1';
-import { messageDigest, messageOptions, verifyMessageSignature } from '../../wallet/core/signMessage.js';
+import { messageDigest, messageOptions, verifyMessageSignature, assertMessageSignable } from '../../wallet/core/signMessage.js';
 import { slotIdOf, slotLink, putPending, getPending, listPending } from './pendingSlot.js';
 import { sessionMessageSign, sessionPublicKeys } from './session.js';
 
@@ -199,6 +199,10 @@ export function messageHandlers({ me, getWallet, store = null, pid = '' }) {
   const keyCache = new Map();
   const walletSign = async (message, options) => {
     const { xonly } = me();
+    // Guard fix 2026-12-16: a message that starts like a transaction signature hash is refused
+    // here, before Covex Wallet is asked, so no wallet window or approval prompt opens and the
+    // site gets the refusal at once.
+    assertMessageSignable(String(message), options);
     const w = getWallet();
     if (typeof w?.signMessage !== 'function') throw new Error('This wallet cannot sign messages. Use Covex Wallet.');
     const signature = low(await (async () => { const s = await w.signMessage(String(message), options); return typeof s === 'string' ? s : s?.signature; })());
