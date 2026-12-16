@@ -1,0 +1,26 @@
+/* 2026-12-16: the wallet account menu is portaled to the body and always paints
+   above page content, including the Studio shell (z-index 46), on every page and in both orientations. */
+.wallet-menu-pop.wallet-menu-portal { z-index: 100050 !important; }
+/* 2026-12-16: the site header links broke mid word on landscape phones and tablets
+   (Explore as Explo re). Header links and the wallet chip keep each word on one line. */
+html body nav.site-header a.cx-nav-link,
+html body nav.site-header .cx-nav-link,
+html body nav.site-header .header-wallet-btn { white-space: nowrap !important; overflow-wrap: normal !important; word-break: normal !important; flex-shrink: 0; }
+@media (min-width: 768px) and (max-width: 899px) {
+  html body nav.site-header .header-wallet-anchor { max-width: 140px; min-width: 0; }
+  html body nav.site-header .header-wallet-anchor .header-wallet-btn { max-width: 100% !important; min-width: 0; overflow: hidden; padding-left: 10px !important; padding-right: 10px !important; }
+  html body nav.site-header .header-wallet-btn .header-wallet-id,
+  html body nav.site-header .header-wallet-btn .cvx-id,
+  html body nav.site-header .header-wallet-btn .cvx-id-text { min-width: 0; max-width: 100%; }
+  html body nav.site-header .header-wallet-btn > span.tabular-nums { display: none !important; }
+}
+/* Disconnected at 768 to 820: the Connect wallet button ran a few px past the right edge once the links stopped wrapping. */
+@media (min-width: 768px) and (max-width: 820px) {
+  html.dark body nav.site-header button.header-wallet-btn, html body nav.site-header button.header-wallet-btn.header-wallet-btn { padding: 0 8px !important; }
+  html body nav.site-header a.cx-nav-link { padding-left: 8px !important; padding-right: 8px !important; }
+}
+/* 2026-12-16: on short landscape phones (568x320, 667x375) the account sheet scrolls, and the
+   sticky Disconnect button sat on top of the menu rows. There Disconnect stays in the flow after the other rows. */
+@media (max-width: 767px) and (max-height: 480px) {
+  .wallet-menu-pop.wallet-menu-portal .wallet-menu-disconnect { position: static; width: 100%; }
+}

@@ -70,6 +70,7 @@ import './idePolish.css';
 import './ideHeader.css';
 import './ideFinish.css';
 import './ideLook.css';
+import './idePhoneFix.css';
 
 const IdeEditor = lazy(() => import('./IdeEditor.jsx'));
 const IdeInspect = lazy(() => import('./IdeInspect.jsx'));

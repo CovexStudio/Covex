@@ -382,7 +382,7 @@ export default function StudioPublish() {
         try { return { ...c, facts: compileFacts(await postCompile(c.source, c.ctorArgs)) }; } catch (e) { return { ...c, error: String(e.message || e).slice(0, 400) }; }
       }));
       setContracts(compiledRows);
-      if (typeof document !== 'undefined') document.getElementById('sp-ui')?.scrollIntoView({ block: 'start' });
+      // Open at the top: loading an event to update it no longer jumps down to the Interface section.
     } catch (e) {
       setErr(String(e.message || e).slice(0, 400));
     } finally { setBusy(''); }

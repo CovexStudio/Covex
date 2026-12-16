@@ -18,3 +18,7 @@
 .sp-cd-stage { width: 100%; max-width: 100%; }
 .sp-cd-stage > .cs-xcard { width: 100%; }
 .sp-help-fold > summary { cursor: pointer; font-size: 0.85rem; opacity: 0.8; }
+/* 2026-12-16: on phones the card preview column grew to the 358 px phone preview and ran off the
+   right edge. The column now stays within the panel, so the preview shrinks to fit. */
+.sp-cd-preview { grid-template-columns: minmax(0, 1fr); }
+.sp-cd-stage { min-width: 0; }

@@ -1,0 +1,26 @@
+/* 2026-12-16: Studio header on phones. The connected wallet chip used to run past
+   the right edge because the address kept its full width. The chip now shrinks and shortens the address. */
+@media (max-width: 899px) {
+  .ide-root .ide-top .ide-wallet { flex: 0 1 auto; min-width: 0; max-width: calc(100% - 176px); margin-left: auto; }
+  .ide-root .ide-top .ide-wallet .header-wallet-anchor { display: block; min-width: 0; max-width: 100%; }
+  .ide-root .ide-top .ide-wallet .header-wallet-btn { max-width: 100% !important; min-width: 0; overflow: hidden; }
+  .ide-root .ide-top .ide-wallet .header-wallet-label,
+  .ide-root .ide-top .ide-wallet .header-wallet-id { min-width: 0; max-width: 100%; overflow: hidden; }
+  .ide-root .ide-top .ide-wallet .cvx-id,
+  .ide-root .ide-top .ide-wallet .cvx-id-text { min-width: 0; max-width: 100%; }
+}
+@media (max-width: 359px) {
+  .ide-root .ide-top .ide-wallet { max-width: calc(100% - 150px); }
+  /* Too narrow for the start of the address: show the wallet mark and the address ending only. */
+  .ide-root .ide-top .ide-wallet .cvx-id-head { display: none; }
+}
+/* Landscape phones wider than 899 px use the desktop header. The wallet chip took the room the
+   Studio label needs, so the chip shortens there and the label shows in full. */
+@media (min-width: 900px) and (max-width: 1099px) {
+  .ide-root .ide-top .ide-wallet .header-wallet-btn { max-width: 150px !important; min-width: 0; overflow: hidden; }
+  .ide-root .ide-top .ide-wallet .header-wallet-anchor { min-width: 0; }
+  .ide-root .ide-top .ide-wallet .header-wallet-id,
+  .ide-root .ide-top .ide-wallet .cvx-id,
+  .ide-root .ide-top .ide-wallet .cvx-id-text { min-width: 0; max-width: 100%; }
+  .ide-root .ide-top .ide-wallet .header-wallet-btn > span.tabular-nums { display: none; }
+}

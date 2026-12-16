@@ -2,7 +2,9 @@ import { plainName } from './ideLang.js';
 // IdePicker.jsx (design stream, t314u). /studio with no covenant chosen: a compact
 // picker inside the workspace shell. The creator's covenants, drafts and workspaces saved on Covex,
 // open by id, claim one made elsewhere, or go to Build. Picking one opens the full workspace.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useWallet } from '../../components/WalletContext';
+import { listProjects } from '../../lib/platform/api.js';
 import { Link, useNavigate } from 'react-router-dom';
 import { listMine } from '../../lib/platform/myCovenants.js';
 import { listDrafts } from '../../lib/platform/studioDrafts.js';
@@ -38,11 +40,41 @@ export function pickerRows(mine = [], drafts = [], saved = []) {
   return rows.sort((a, b) => b.at - a.at);
 }
 
+/** Covenants published on Covex by one wallet, as picker rows. Pure, for tests. */
+export function walletRows(projects = [], address = '') {
+  const me = String(address || '').trim();
+  if (!me) return [];
+  const out = [];
+  for (const p of projects) {
+    if (String(p?.owner_address || '').trim() !== me) continue;
+    for (const root of p?.record?.roots || []) {
+      const id = String(root?.covenant_id || '').toLowerCase();
+      if (!HEX64.test(id)) continue;
+      out.push({ id, kind: 'On Covex', name: p?.record?.name || plainName(root?.contract) || 'Covenant', detail: '', at: (p.updated_at || p.created_at || 0) * 1000 });
+    }
+  }
+  return out;
+}
+
 export default function IdePicker({ saved = [] }) {
   const navigate = useNavigate();
   const [raw, setRaw] = useState('');
   const [err, setErr] = useState('');
-  const rows = useMemo(() => pickerRows(listMine(), listDrafts(), saved), [saved]);
+  const wallet = useWallet();
+  const me = String(wallet?.address || '').trim();
+  // Covenants this wallet published on Covex, so a connected wallet never reads as an empty browser.
+  const [walletState, setWalletState] = useState({ me: '', status: 'idle', rows: [] });
+  useEffect(() => {
+    if (!me) { setWalletState({ me: '', status: 'idle', rows: [] }); return undefined; }
+    let live = true;
+    setWalletState({ me, status: 'loading', rows: [] });
+    listProjects({ owner: me }).then((ps) => { if (live) setWalletState({ me, status: 'done', rows: walletRows(Array.isArray(ps) ? ps : [], me) }); })
+      .catch(() => { if (live) setWalletState({ me, status: 'error', rows: [] }); });
+    return () => { live = false; };
+  }, [me]);
+  const fromWallet = walletState.me === me ? walletState.rows : [];
+  const walletStatus = !me ? 'none' : walletState.me === me ? walletState.status : 'loading';
+  const rows = useMemo(() => pickerRows(listMine(), listDrafts(), [...saved, ...fromWallet]), [saved, fromWallet]);
   const open = (e) => {
     e.preventDefault();
     const m = String(raw).toLowerCase().replace(/^0x/, '').match(HEX64);
@@ -72,8 +104,27 @@ export default function IdePicker({ saved = [] }) {
         </ul>
       ) : (
         <div className="ide-picker-none">
-          <p className="ide-blank-title">No covenants in this browser yet</p>
-          <p className="ide-blank-text">Write and fund one in Build, or claim one you made elsewhere. Then it opens here with every tool.</p>
+          {walletStatus === 'loading' ? (
+            <>
+              <p className="ide-blank-title">Looking up your wallet's covenants</p>
+              <p className="ide-blank-text">Checking what this wallet published on Covex. Drafts and covenants saved in this browser show here too.</p>
+            </>
+          ) : walletStatus === 'done' ? (
+            <>
+              <p className="ide-blank-title">No covenants for this wallet yet</p>
+              <p className="ide-blank-text">This wallet has not published a covenant on Covex, and this browser holds no drafts. Write and fund one in Build, or claim one you made elsewhere. Then it opens here with every tool.</p>
+            </>
+          ) : walletStatus === 'error' ? (
+            <>
+              <p className="ide-blank-title">Could not check this wallet's covenants</p>
+              <p className="ide-blank-text">Covex did not answer just now, and this browser holds no drafts. Try again in a moment, or open a covenant by its id below.</p>
+            </>
+          ) : (
+            <>
+              <p className="ide-blank-title">No covenants in this browser yet</p>
+              <p className="ide-blank-text">Write and fund one in Build, or claim one you made elsewhere. Then it opens here with every tool.</p>
+            </>
+          )}
         </div>
       )}
       <form className="ide-picker-open" onSubmit={open}>

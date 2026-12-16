@@ -1,5 +1,6 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import './walletMenuPortal.css';
 import { explorerAddressUrl } from '../lib/explorer';
 import { truncateHash } from '../lib/format.js';
 import { Link } from 'react-router-dom';
@@ -259,6 +260,32 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
   }, []);
   const [, bumpDetect] = useState(0); // forces re-detect re-render for late-injecting extensions
   const panelRef = useRef(null);
+  // The account menu renders in a portal on <body>, placed from the address button. Inside a
+  // header with a backdrop filter, position fixed is measured from that header, and a page
+  // layer such as the Studio shell (z-index 46) can paint over it. On <body> it is always on top.
+  const popRef = useRef(null);
+  const [popBox, setPopBox] = useState(null);
+  useLayoutEffect(() => {
+    if (!panel) { setPopBox(null); return undefined; }
+    const place = () => {
+      const btn = accountBtnRef.current;
+      if (!btn || typeof window === 'undefined') return;
+      const r = btn.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      if (vw <= 767) { setPopBox({ sheet: true }); return; }
+      const width = Math.min(336, vw - 24);
+      const left = Math.max(12, Math.min(r.right - width, vw - width - 12));
+      const below = vh - r.bottom - 16;
+      const above = r.top - 16;
+      if (below >= 260 || below >= above) setPopBox({ sheet: false, left, width, top: r.bottom + 8, maxHeight: Math.max(160, below) });
+      else setPopBox({ sheet: false, left, width, bottom: vh - r.top + 8, maxHeight: Math.max(160, above) });
+    };
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); };
+  }, [panel]);
   // Track the trigger that opened the account panel / drawer so we can restore focus on close
   // (a11y: a closing dialog should never drop focus to <body>). The connect button is a stable
   // node so we keep one ref for it; the address pill uses the same pattern.
@@ -311,7 +338,7 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
   }, [leaving]);
 
   useEffect(() => {
-    const onDoc = (e) => { if (panelRef.current && !panelRef.current.contains(e.target)) setPanel(false); };
+    const onDoc = (e) => { if (popRef.current && popRef.current.contains(e.target)) return; if (panelRef.current && !panelRef.current.contains(e.target)) setPanel(false); };
     if (panel) document.addEventListener('pointerdown', onDoc);
     return () => document.removeEventListener('pointerdown', onDoc);
   }, [panel]);
@@ -482,12 +509,16 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
           ) : null}
         </button>
 
-        {panel && (
+        {panel && popBox && typeof document !== 'undefined' && createPortal(
           <div
+            ref={popRef}
             id="wallet-account-popover"
             role="region"
             aria-label="Account"
-            className="wallet-menu-pop absolute right-0 top-[calc(100%+8px)] z-[90] w-[min(21rem,calc(100vw-1.5rem))] overflow-visible"
+            className={'wallet-menu-pop wallet-menu-portal absolute right-0 top-[calc(100%+8px)] z-[90] w-[min(21rem,calc(100vw-1.5rem))] overflow-visible' + (popBox.sheet ? ' is-sheet' : '')}
+            style={popBox.sheet
+              ? { position: 'fixed', left: 12, right: 12, bottom: 'max(12px, env(safe-area-inset-bottom, 0px))', top: 'auto', width: 'auto', maxHeight: 'min(78dvh, 34rem)', overflowY: 'auto', zIndex: 100050 }
+              : { position: 'fixed', left: popBox.left, right: 'auto', width: popBox.width, top: popBox.top ?? 'auto', bottom: popBox.bottom ?? 'auto', maxHeight: popBox.maxHeight, overflowY: 'auto', zIndex: 100050 }}
           >
             <div className="wallet-menu">
               <div className="wallet-menu-head">
@@ -558,7 +589,7 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
               </button>
             </div>
           </div>
-        )}
+        , document.body)}
       </div>
     );
   }
