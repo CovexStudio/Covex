@@ -1,0 +1,11 @@
+[Unit]
+Description=Covex node guard: keep disks, /tmp, memory and inodes from endangering the Kaspa node
+After=local-fs.target
+ConditionPathExists=/usr/local/sbin/covex-disk-guard.sh
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/covex-disk-guard.sh
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=15min
