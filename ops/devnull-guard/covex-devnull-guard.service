@@ -1,0 +1,8 @@
+[Unit]
+Description=Covex /dev/null guard: keep /dev/null root:root 0666 so the backend engine pre-check can run
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/covex-devnull-guard.sh
+Nice=10
