@@ -133,7 +133,7 @@ const COVERAGE = [
   {
     file: 'components/HeaderTierMark.jsx',
     mode: 'ssr',
-    note: 'paid-tier mark on the connected wallet pill and Membership row in the account panel',
+    note: 'paid-tier Membership row in the account panel',
     load: () => import('../components/HeaderTierMark.jsx'),
     element: (m) => wrapAll(e(m.default)),
     check: (html) => expect(typeof html).toBe('string'),

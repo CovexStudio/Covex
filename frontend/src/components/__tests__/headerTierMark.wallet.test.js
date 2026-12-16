@@ -14,17 +14,14 @@ describe('paid tier lives in the connected wallet, not the header', () => {
     expect(appSrc).not.toMatch(/<HeaderTierMark/);
   });
 
-  it('the connected pill and the account popover both render the mark', () => {
+  it('the account popover renders the mark; the connected pill beside the balance does not', () => {
     expect(walletSrc).toMatch(/import HeaderTierMark from '\.\/HeaderTierMark'/);
-    expect(walletSrc).toContain('<HeaderTierMark variant="chip" />');
+    expect(walletSrc).not.toContain('<HeaderTierMark variant="chip" />');
     expect(walletSrc).toContain('<HeaderTierMark variant="panel" />');
     expect(walletSrc).toContain('id="wallet-account-popover"');
-    const chipAt = walletSrc.indexOf('<HeaderTierMark variant="chip" />');
     const panelAt = walletSrc.indexOf('<HeaderTierMark variant="panel" />');
     const popoverAt = walletSrc.indexOf('id="wallet-account-popover"');
-    expect(chipAt).toBeGreaterThan(-1);
     expect(panelAt).toBeGreaterThan(popoverAt);
-    expect(chipAt).toBeLessThan(popoverAt);
   });
 
   it('the popover panel is a Membership row that names the served day', () => {

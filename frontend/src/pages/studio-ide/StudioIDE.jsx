@@ -1234,6 +1234,12 @@ export default function StudioIDE() {
                 <div className="ide-row"><button type="submit" className="ide-btn ide-btn-mint ide-btn-sm">Add</button><button type="button" className="ide-btn ide-btn-sm" onClick={() => setNewFile(null)}>Cancel</button></div>
               </form>
             ) : null}
+            {liveOnly ? (
+              <div className="ide-pad ide-stack" data-testid="ide-files-live">
+                <p className="ide-blank-text">{meta.name || 'This event'} is live on Covex. Its files show here when its owner signs in with Covex Wallet.</p>
+                <div className="ide-row"><button type="button" className="ide-btn ide-btn-sm" disabled={sessionBusy} onClick={signIn}>{me ? 'Sign in' : 'Connect wallet'}</button><button type="button" className="ide-btn ide-btn-sm ide-btn-quiet" data-testid="ide-files-starter" onClick={() => { setStarterShown(true); setFileOpened(true); }}>Show starter files</button></div>
+              </div>
+            ) : (<>
             <div className="ide-tree-groups">
               {fileGroups(fileList).map((g) => (
                 <div key={g.id} className="ide-tree-group">
@@ -1276,6 +1282,7 @@ export default function StudioIDE() {
                 </div>
               );
             })()}
+            </>)}
           </>
         ) : null}
         {activity === 'pages' ? (
@@ -1481,7 +1488,7 @@ export default function StudioIDE() {
   const editor = (
     <section className={`ide-editor${guideAt === 'editor' ? ' ide-glow' : ''}`} aria-label="Editor">
       <div className="ide-tabs" role="tablist" aria-label="Open files" ref={(el) => { const a = el?.querySelector('.ide-tab.is-active'); if (a && (a.offsetLeft < el.scrollLeft || a.offsetLeft + a.offsetWidth > el.scrollLeft + el.clientWidth)) el.scrollLeft = Math.max(0, a.offsetLeft + a.offsetWidth - el.clientWidth); }}>
-        {tabs.map((p) => (
+        {(editorLive ? [] : tabs).map((p) => (
           <div key={p} className={`ide-tab${active === p ? ' is-active' : ''}${dirty.has(p) ? ' is-dirty' : ''}`} role="presentation">
             <button type="button" role="tab" aria-selected={active === p} className="ide-tab-open" onClick={() => setActive(p)}>
               <span className={`ide-ficon tone-${fileIcon(p).tone}`}>{fileIcon(p).label}</span>

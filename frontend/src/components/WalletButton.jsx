@@ -477,7 +477,6 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
               : null}
           <span className="header-wallet-label header-wallet-id min-w-0 sm:hidden"><ChainId value={address} kind="address" copy={false} /></span>
           <span className="header-wallet-id hidden min-w-0 sm:inline-flex" style={{ maxWidth: "11rem" }}><ChainId value={address} kind="address" copy={false} /></span>
-          <HeaderTierMark variant="chip" />
           {balance !== null ? (
             <span className="hidden sm:inline text-gray-300 light:text-slate-600 text-xs tabular-nums shrink-0">{(balance / 1e8).toLocaleString(undefined, { maximumFractionDigits: 2 })} KAS</span>
           ) : null}
