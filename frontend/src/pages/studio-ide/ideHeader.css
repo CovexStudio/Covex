@@ -145,3 +145,5 @@
 .ide-root:not([data-phone='1']) .ide-top .ide-save { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @media (min-width: 1241px) and (max-width: 1599px) { .ide-root .ide-top .ide-hcmd { width: auto; gap: 8px; padding: 0 6px 0 11px; } .ide-root .ide-top .ide-hcmd-t { display: none; } }
 
+/* Pass 7 (owner: no overlapping elements at any width): the look and live notice sits above the device in the flow, never over the page it describes. */
+.ide-root .ide-look-bar { position: static; order: -1; margin: 0 10px; }

@@ -3,7 +3,8 @@
    studioCraft.css on purpose; the selectors repeat its weight. */
 
 .build-page { --term-h: clamp(26rem, 62dvh, 46rem); }
-@media (max-width: 639px) { .build-page { --term-h: clamp(18rem, 46dvh, 26rem); } }
+/* Phones: an empty script is not a huge blank box; longer code scrolls inside the editor. */
+@media (max-width: 639px) { .build-page { --term-h: clamp(12rem, 30dvh, 18rem); } }
 @media (min-width: 640px) and (max-height: 700px) { .build-page { --term-h: clamp(20rem, 58dvh, 30rem); } }
 @media (min-width: 2400px) { .build-page { --term-h: clamp(34rem, 62dvh, 62rem); } }
 
@@ -214,3 +215,18 @@ html body .build-page.build-page.build-page #build-editor#build-editor textarea.
   html body .build-page.build-page.build-page :is(#build-editor#build-editor, .argent-shell) .silver-actions { flex: 1 1 auto; justify-content: flex-end; }
   html body .build-page.build-page.build-page :is(#build-editor#build-editor, .argent-shell) .silver-compile { flex: 0 1 auto; }
 }
+
+/* Build looks finished on phones and desktop.
+   An empty editor is a compact, labelled box that grows to the full terminal as soon as there is code. */
+html body .build-page.build-page.build-page #build-editor#build-editor.is-empty .silver-scroll { height: clamp(10rem, 24dvh, 16rem) !important; max-height: clamp(10rem, 24dvh, 16rem) !important; }
+html body .build-page.build-page.build-page #build-editor#build-editor.is-empty .silver-editor-floor { min-height: clamp(10rem, 24dvh, 16rem) !important; }
+html body .build-page.build-page.build-page #build-editor#build-editor .silver-empty-hint { color: rgba(247, 248, 250, 0.42); font-style: normal; white-space: pre-wrap; margin-left: 0.5ch; }
+/* Phones: the compiler switch and For agents share one even row. */
+@media (max-width: 639px) {
+  html body .build-page.build-page.build-page.build-page .build-head-tools { flex-wrap: nowrap; width: 100%; gap: 8px; }
+  html body .build-page.build-page.build-page.build-page .build-head-tools .argent-toggle { flex: 1 1 auto; min-width: 0; display: flex; }
+  html body .build-page.build-page.build-page.build-page .build-head-tools .argent-toggle-btn { flex: 1 1 0; min-width: 0; padding-inline: 8px; min-height: 44px; font-size: 14px; white-space: nowrap; }
+  html body .build-page.build-page.build-page.build-page .build-head-tools .studio-for-agents { flex: none; min-height: 44px; padding: 0 12px; font-size: 13.5px; white-space: nowrap; }
+}
+/* The first fold of a column starts at the grid gap, so Add a rule, Compile detail and Test spend paths sit evenly. */
+html body .build-page.build-page.build-page .build-workspace .scroll-mt-36:first-child > .build-fold.mt-5:first-child { margin-top: 0; }

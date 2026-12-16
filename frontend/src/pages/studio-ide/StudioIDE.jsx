@@ -248,6 +248,9 @@ export default function StudioIDE() {
     return Object.fromEntries(Object.entries(starterFiles(plainName((readMine(cid) || readDraftCovenant(cid))?.contract))).map(([p, text]) => [p, { text }]));
   });
   const [meta, setMeta] = useState(() => ({ steps: [], feeds: [], fee_vault: '', ...((cid ? readDraft(cid)?.meta : null) || { name: '', summary: '', event_id: '' }) }));
+  // A published event opened signed out with no files in this browser shows its live site, never a blank starter.
+  const [noLocalFiles] = useState(() => !(cid && readDraft(cid)?.files));
+  const [starterShown, setStarterShown] = useState(false);
   const metaRef = useRef(meta);
   metaRef.current = meta;
   const putWs = (token, id, m) => putWorkspace(token, id, { ...m, steps: metaRef.current.steps || [], feeds: metaRef.current.feeds || [], fee_vault: metaRef.current.fee_vault || '' });
@@ -396,7 +399,7 @@ export default function StudioIDE() {
         // The event's own files stay with its owner: Covex serves them only inside the event page frame,
         // so they open here from the Covex workspace once the owner signs in with Covex Wallet.
         if (!sessionRef.current) {
-          const note = `${r.name || 'This event'} is live on Covex. Its files open here when its owner signs in with Covex Wallet. Until then you see a blank page in this browser.`;
+          const note = `${r.name || 'This event'} is live on Covex. Its files open here when its owner signs in with Covex Wallet. Until then the preview shows the live event.`;
           log('info', note);
           setToast(note);
         }
@@ -1165,6 +1168,15 @@ export default function StudioIDE() {
   const endGuide = () => { setGuide(-1); try { localStorage.setItem('covex:studio-guide', 'done'); } catch { void 0; } };
 
   // Before sign in the preview shows the page's HTML and CSS with scripts off, so a creator sees it at once.
+  const liveOnly = !session && !view && noLocalFiles && !starterShown && !!entry?.published && !!meta.event_id;
+  // Opening a file (the SilverScript or a starter file) shows it in the editor; the preview keeps the live site.
+  const firstActive = useRef(active);
+  const [fileOpened, setFileOpened] = useState(false);
+  useEffect(() => { if (active !== firstActive.current) setFileOpened(true); }, [active]);
+  const editorLive = liveOnly && !fileOpened;
+  // Phones: the Tools strip scrolls sideways; the open tool always scrolls into view, so it is never cut at the edge.
+  const toolStripRef = useRef(null);
+  useEffect(() => { const el = toolStripRef.current?.querySelector('[aria-selected="true"]'); if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [activity, mTab, phone]);
   const lookDoc = useMemo(() => {
     const html = files?.['index.html']?.text;
     if (!html || view) return '';
@@ -1357,7 +1369,7 @@ export default function StudioIDE() {
           <div className="ide-pad ide-stack">
             <label className="ide-field"><span>Name</span><input className="ide-input" maxLength={80} value={meta.name} onChange={(e) => setMeta({ ...meta, name: e.target.value })} placeholder="What people see on Explore" /></label>
             <label className="ide-field"><span>Summary</span><textarea className="ide-input ide-textarea" maxLength={280} value={meta.summary} onChange={(e) => setMeta({ ...meta, summary: e.target.value })} placeholder="One or two plain sentences" /><span className="ide-count">{meta.summary.length} of 280</span></label>
-            <div className="ide-field"><span>Cover</span><IdeCover cover={cover} onCover={setCover} title={meta.name} files={files} onWriteCode={writeCoverCode} videos={fileList.filter((p) => /\.(mp4|webm)$/i.test(p))} video={coverVideo ?? existing?.record?.card?.video ?? ''} onVideo={setCoverVideo} /></div>
+            <div className="ide-field"><span>Cover</span><IdeCover cover={cover} onCover={setCover} title={meta.name} files={files} onWriteCode={writeCoverCode} videos={fileList.filter((p) => /\.(mp4|webm)$/i.test(p))} video={coverVideo ?? existing?.record?.card?.video ?? ''} onVideo={setCoverVideo} cardMode={existing?.record?.card?.mode || ''} /></div>
             <ConnectedAccount />
             <h3 className="ide-h3">This deploy carries</h3>
             <dl className="ide-carry" data-testid="ide-carry">
@@ -1495,7 +1507,7 @@ export default function StudioIDE() {
       {active === SIL && silOut.text ? <p className={'ide-sil-out' + (silOut.ok === false ? ' is-bad' : '')}>{silOut.text}</p> : null}
       {active && isTsSource(active) && tsErr[active] ? <p className="ide-sil-out is-bad">{tsErr[active]}</p> : null}
       {active && isTsSource(active) && !tsErr[active] ? <p className="ide-sil-out">Builds to {outOf(active)} in your browser on every change. Load that file in your page.</p> : null}
-      {active && files[active] && !files[active].bytes ? (
+      {!editorLive && active && files[active] && !files[active].bytes ? (
         <div className="ide-ed-bar">
           <span className="ide-ed-path">{active.split('/').map((seg, i, a) => <span key={i} className={i === a.length - 1 ? 'is-leaf' : ''}>{seg}</span>)}</span>
           <span className="ide-grow" />
@@ -1506,7 +1518,13 @@ export default function StudioIDE() {
         </div>
       ) : null}
       <div className="ide-editor-body">
-        {active === SIL ? (
+        {editorLive ? (
+          <div className="ide-blank" data-testid="ide-live-only">
+            <h3 className="ide-blank-title">{meta.name || 'This event'} is live on Covex</h3>
+            <p className="ide-blank-text">Its files open here when its owner signs in with Covex Wallet. The preview shows the live event.</p>
+            <div className="ide-row"><button type="button" className="ide-btn ide-btn-sm" disabled={sessionBusy} onClick={signIn}>{me ? 'Sign in' : 'Connect wallet'}</button><button type="button" className="ide-btn ide-btn-sm ide-btn-quiet" onClick={() => { setStarterShown(true); setFileOpened(true); }}>Show starter files</button></div>
+          </div>
+        ) : active === SIL ? (
           <Suspense fallback={<div className="ide-loading">Loading the editor</div>}>
             <IdeEditor key={SIL} path={SIL} value={silText ?? ''} onChange={(t) => setSilText(t)} completions={[]} states={states} fontSize={fontSize} apiRef={editorApi} onCursor={setCursor} onProblems={() => {}} />
           </Suspense>
@@ -1573,6 +1591,20 @@ export default function StudioIDE() {
               style={{ width: dev.w, height: frameH, transform: `scale(${scale})` }}
             />
           </div>
+        ) : liveOnly ? (
+          // Covex's own event page, the same route visitors open. It is Covex code, not creator code: the creator's
+          // files still run only inside the sandboxed frame of CreatorEventPage, so no creator code gets the Covex origin.
+          <div className="ide-look" data-testid="ide-live-site">
+            <div className={`ide-device is-${dev0.id}${canTurn && landscape ? ' is-turned' : ''}`} style={{ width: dev.w * scale, height: frameH * scale }}>
+              {/* Phones load it only while the Preview tab is open: a hidden frame has no size, and the live page needs one. */}
+              {!phone || mTab === 'preview' ? <iframe className="ide-frame" title={`${meta.name || 'The event'} as visitors see it`} src={`/studio/c/${encodeURIComponent(meta.event_id)}`} referrerPolicy="no-referrer" style={{ width: dev.w, height: frameH, transform: `scale(${scale})` }} /> : null}
+            </div>
+            <div className="ide-look-bar">
+              <p className="ide-look-text"><strong>Live on Covex.</strong> The published event, as visitors see it. Its files open in the editor when its owner signs in with Covex Wallet.</p>
+              <a className="ide-btn ide-btn-sm" href={'/studio/c/' + encodeURIComponent(meta.event_id)}>Open the event</a>
+              <button type="button" className="ide-btn ide-btn-mint ide-btn-sm" disabled={sessionBusy} onClick={signIn}>{sessionBusy ? 'Waiting' : me ? 'Sign in' : 'Connect wallet'}</button>
+            </div>
+          </div>
         ) : !view && lookDoc ? (
           <div className="ide-look">
             <div className={`ide-device is-${dev0.id}${canTurn && landscape ? ' is-turned' : ''}`} style={{ width: dev.w * scale, height: frameH * scale }}>
@@ -1609,7 +1641,7 @@ export default function StudioIDE() {
     extra: {
       ls: (_, o) => Object.keys(filesRef.current).sort().map((p) => o.out(shown(p).padEnd(32) + (filesRef.current[p].bytes ? filesRef.current[p].bytes.length + ' bytes' : (filesRef.current[p].text || '').split('\n').length + ' lines'))),
       cat: ([f], o) => { if (f === SIL) return String(silText ?? readSil()).split('\n').map(o.out); const p = filesRef.current[f] ? f : stored(f); const x = filesRef.current[p]; if (!x) return [o.err('There is no file ' + f + '. Type ls.')]; if (x.bytes) return [o.note(f + ' is ' + x.bytes.length + ' bytes of binary.')]; return String(x.text || '').split('\n').slice(0, 400).map(o.out); },
-      new: ([f], o) => (f && addFile(f) ? [o.note('Added ' + f + '.')] : [o.err('Name the file, for example new app.tsx.')]),
+      new: ([f], o) => (f && addFile(f) ? [o.note('Added ' + f + '.' + (/\.(map|data|bin)$/i.test(f) ? ' To run new ' + f + ' as JavaScript instead, end the line with ;' : ''))] : [o.err('Name the file, for example new app.tsx.')]),
       source: (_, o) => { openTab(SIL); return [o.note('Opened covenant.sil.')]; },
       build: async (_, o) => { if (silText === null) setSilText(readSil()); await compileSil(); return [o.note('See the bar above the editor for the result.')]; },
       state: async (_, o) => { if (!facts?.fields?.length) return [o.note('This covenant keeps no state.')]; const red = coin?.redeem_hex || (isDraft ? facts.scriptHex : ''); if (!red) return [o.note('No coin on chain to read yet.')]; await termCtx.compile(); const v = stateOfRedeem(contractOf(benchRef.current.compiled), red); return [o.note(coin?.redeem_hex ? 'State of the coin on chain now:' : 'Starting state of the draft:'), ...facts.fields.map((f) => o.out(f.name.padEnd(20) + ' ' + (typeof v[f.name] === 'object' ? JSON.stringify(v[f.name]) : String(v[f.name]))))]; },
@@ -1766,7 +1798,7 @@ export default function StudioIDE() {
           <div className="ide-mobile-body">
             {mTab === 'side' ? (
               <div className="ide-mobile-side">
-                <div className="ide-seg ide-seg-scroll" role="tablist" aria-label="Tools">
+                <div className="ide-seg ide-seg-scroll" role="tablist" aria-label="Tools" ref={toolStripRef}>
                   {ACTIVITIES.map((a) => <button key={a.id} type="button" role="tab" aria-selected={activity === a.id} className={`ide-seg-btn${activity === a.id ? ' is-on' : ''}`} onClick={() => setActivity(a.id)}>{a.label}</button>)}
                 </div>
                 {sidePanel}

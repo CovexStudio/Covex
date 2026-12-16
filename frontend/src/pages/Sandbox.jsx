@@ -900,7 +900,7 @@ export default function Sandbox() {
         </div>
       ) : null}
 
-      <div ref={workspaceRef} style={buildStage === 'design' ? { display: 'none' } : undefined} data-build-stage={buildStage} data-compiled={compiled?.result?.success && !compiled?.stale ? '1' : '0'} className={`build-workspace relative z-10 mt-5 grid grid-cols-1 items-start gap-5 max-lg:pb-36 sm:mt-6 lg:gap-6 ${buildStage === 'fund' ? 'lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)] lg:rounded-3xl lg:p-6' : buildStage === 'rules' ? 'lg:grid-cols-[minmax(0,1fr)_minmax(320px,440px)]' : ''}`}>
+      <div ref={workspaceRef} style={buildStage === 'design' ? { display: 'none' } : undefined} data-build-stage={buildStage} data-compiled={compiled?.result?.success && !compiled?.stale ? '1' : '0'} className={`build-workspace relative z-10 mt-5 grid grid-cols-1 items-start gap-5 sm:mt-6 lg:gap-6 ${buildStage === 'fund' ? 'lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)] lg:rounded-3xl lg:p-6' : buildStage === 'rules' ? 'lg:grid-cols-[minmax(0,1fr)_minmax(320px,440px)]' : ''}`}>
         <div className={`min-w-0 lg:block ${buildStage === 'fund' ? 'lg:sticky lg:top-24 lg:col-start-1 lg:row-start-1' : ''} ${buildStage === 'rules' ? 'lg:order-1' : ''}`}>
           <ArgentPanel
             active={compilerMode === 'argent'}

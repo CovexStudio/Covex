@@ -68,8 +68,18 @@ const sharedNameIsJs = (w) => {
   return JS_GLOBALS.has(parts[0]) || /^[A-Z]/.test(parts[0]);
 };
 
+// Names the terminal's JavaScript has declared or assigned this session. new x.map is JavaScript once x is one of them.
+const jsNames = new Set();
+/** Remembers the names a JavaScript line declares or assigns, such as const x = ..., x = ... or function x(). */
+export function rememberJsNames(code, names = jsNames) {
+  const t = String(code || '');
+  for (const m of t.matchAll(/\b(?:const|let|var|function|class)\s+([A-Za-z_$][\w$]*)/g)) names.add(m[1]);
+  for (const m of t.matchAll(/(?:^|[;{]\s*)([A-Za-z_$][\w$]*)\s*=(?!=)/g)) names.add(m[1]);
+  return names;
+}
+
 /** True when the line starts with a terminal command rather than JavaScript. */
-export function isCommand(line) {
+export function isCommand(line, names = jsNames) {
   const w = words(line)[0] || '';
   if (!COMMANDS.has(w)) return false;
   // "test(1)" or "open = 2" is JavaScript; a command is followed by a space or nothing.
@@ -80,6 +90,7 @@ export function isCommand(line) {
     // A line that ends with ; is always JavaScript, so new x.map; runs as code.
     if (/;\s*$/.test(String(line))) return false;
     const rest = String(line).trim().split(/\s+/).slice(1);
+    if (rest.length === 1 && !rest[0].includes('/') && rest[0].includes('.') && names.has(rest[0].split('.')[0])) return false;
     return rest.length === 0 || (rest.length === 1 && isNewFileName(rest[0]) && !sharedNameIsJs(rest[0]));
   }
   return true;
@@ -148,11 +159,13 @@ export async function runLine(line, ctx) {
       // Before the preview runs, plain JavaScript runs locally in a sandboxed frame of this page.
       if (local) {
         const r = await ctx.localRepl(text, 'auto');
+        if (r.ok) rememberJsNames(text);
         return [r.ok ? out(r.text) : err(r.text)];
       }
       return [err('JavaScript runs in your preview. Sign in and let the preview start, then try again.')];
     }
     const r = await ctx.repl(text, 'auto');
+    if (r.ok) rememberJsNames(text);
     return [r.ok ? out(r.text) : err(r.text)];
   }
   const [cmd, ...rest] = words(text);

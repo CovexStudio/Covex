@@ -110,8 +110,10 @@ html body .tps-how {
   margin-top: 1rem;
 }
 
+/* The live Kaspa DAG is the background on Build too, as on every Covex page.
+   The editor and the fold panels keep their own solid surfaces, so the graph never crosses the code. */
 html.dark body:has(.build-page) .dag-background {
-  visibility: hidden !important;
+  visibility: visible !important;
 }
 
 html body .build-page.build-page.build-page.build-page #build-editor#build-editor .silver-shell.silver-shell {

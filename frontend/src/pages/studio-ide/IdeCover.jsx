@@ -80,7 +80,7 @@ export async function renderSvgCover(svg) {
   } finally { URL.revokeObjectURL(url); }
 }
 
-export default function IdeCover({ cover, onCover, title, files, onWriteCode, videos = [], video = '', onVideo }) {
+export default function IdeCover({ cover, onCover, title, files, onWriteCode, videos = [], video = '', onVideo, cardMode = '' }) {
   const [img, setImg] = useState(null);
   const [picked, setPicked] = useState(null);
   const [crop, setCrop] = useState({ zoom: 1, x: 0.5, y: 0.5, fill: '#05070a' });
@@ -265,8 +265,9 @@ export default function IdeCover({ cover, onCover, title, files, onWriteCode, vi
           </select>
         </label>
       </div>
-      <p className="ide-fine">{videoList.length ? 'The video plays muted and looped over the cover while the card is on screen. People who ask for less motion see the cover image.' : 'For a cover video, upload an .mp4 or .webm file under Assets, up to 12 MB, then pick it here.'}</p>
+      <p className="ide-fine">{videoList.length ? 'The video plays muted and looped over the cover while the card is on screen. People who ask for less motion see the cover image.' : 'For a cover video, upload an .mp4 or .webm file under Assets, up to 24 MB, then pick it here.'}</p>
       {videoMissing ? <p className="ide-err" role="alert">{video} is not in your files. Add it under Assets or pick another.</p> : null}
+      {cardMode === 'code' && video ? <p className="ide-err" role="alert" data-testid="ide-cover-video-code">This event's card is custom code, which fills the whole card, so {video} does not play on it. Switch the card to Simple in Event settings, Card, to show the video, or draw the motion in your card code.</p> : null}
       {codeNote ? <p className="ide-fine" role="status">{codeNote}</p> : null}
       {err ? <p className="ide-err" role="alert">{err}</p> : null}
       {busy ? <p className="ide-fine" role="status">Making the cover</p> : null}

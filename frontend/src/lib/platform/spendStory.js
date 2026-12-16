@@ -117,7 +117,7 @@ export function spendStory({ tx, planInputs, slots = [], counts = [], project = 
         } catch { changes = []; }
       }
       if (from) return { n, kind: 'stays', who: from.contract || 'the same covenant', amount, address, changes };
-      if (cid) return { n, kind: 'new', who: found?.name || from?.contract || 'a covenant', amount, address };
+      if (cid) return { n, kind: 'new', who: found?.name || from?.contract || 'covenant', amount, address };
       return { n, kind: 'script', who: found?.name ? `a ${found.name} coin` : `the script address ${shortAddress(address)}`, amount, address };
     }
     return { n, kind: 'unknown', who: 'a script Covex cannot read', amount, address };

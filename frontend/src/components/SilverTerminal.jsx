@@ -1082,7 +1082,7 @@ export default function SilverTerminal({
   );
 
   return (
-    <div id="build-editor" className={`min-w-0 scroll-mt-36 ${loweredMode ? 'is-lowered' : ''}`}>
+    <div id="build-editor" className={`min-w-0 scroll-mt-36 ${loweredMode ? 'is-lowered' : ''}${!String(code || '').trim() ? ' is-empty' : ''}`}>
       {/* Lane choice and the example sit beside the shell. The shell itself is
           the buffer, clear, and compile. */}
       <div className={`silver-stage ${lane === 'script' ? 'is-opcodes' : 'is-wide'}`}>
@@ -1160,6 +1160,7 @@ export default function SilverTerminal({
                   : (
                     <>
                       <span className="silver-prompt-caret" aria-hidden="true" />
+                      <span className="silver-empty-hint">{lane === 'script' ? 'Type opcodes such as OP_CHECKSIG, or paste redeem hex.' : 'Write your covenant here, paste it, or open Add a rule below.'}</span>
                     </>
                   )}
                 {'\n'}

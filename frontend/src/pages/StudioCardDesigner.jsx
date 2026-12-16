@@ -95,6 +95,7 @@ export default function StudioCardDesigner({ card, setCard, code, setCode, keptC
             {card.mode === 'code' ? (
               <div className="sp-cd-code">
                 <p className="sp-hint">Your own HTML, CSS, SVG and script fill the whole card. Covex places its button in the bottom {CARD_BUTTON_ZONE} px.</p>
+                {card.video ? <p className="sp-err" role="alert" data-card-video-code="1">The cover video {card.video} does not play on a custom code card, because your code fills the whole card. It plays again on a Simple card. Draw the motion in your card code instead.</p> : null}
                 <div className="sp-row sp-wrap-row">
                   <label className="sp-file"><span className="cs-btn cs-btn-ghost cs-btn-sm">Choose a card file</span><input type="file" accept=".html,.htm,.svg,text/html,image/svg+xml" aria-label="Choose a card file" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setCode(codeFromText(await f.text())); }} /></label>
                   {!codeText ? <button type="button" className="cs-btn cs-btn-ghost cs-btn-sm" onClick={() => setCode(codeFromText(CARD_CODE_STARTER))}>Start from a blank card</button> : null}
@@ -137,7 +138,7 @@ export default function StudioCardDesigner({ card, setCard, code, setCode, keptC
                     </select>
                   </label>
                 </div>
-                <p className="sp-hint">A cover video is an .mp4 or .webm file in your event files, up to 12 MB. It plays muted and looped over the card image, only while the card is on screen. People who ask for less motion see the card image.{siteVideos?.length ? '' : ' Add a video file to your event files to pick it here.'}</p>
+                <p className="sp-hint">A cover video is an .mp4 or .webm file in your event files, up to 24 MB. It plays muted and looped over the card image, only while the card is on screen. People who ask for less motion see the card image.{siteVideos?.length ? '' : ' Add a video file to your event files to pick it here.'}</p>
                 {card.video && !(siteVideos || []).includes(card.video) ? <p className="sp-err" role="alert">The event has no file {card.video}. Add it to the event files or pick another.</p> : null}
                 <div className="sp-row sp-wrap-row">
                   <label className="sp-field"><span>Focus left to right</span><input type="range" min="0" max="100" value={card.focus_x} onChange={(e) => set({ focus_x: Number(e.target.value) })} aria-label="Focus left to right" /></label>
