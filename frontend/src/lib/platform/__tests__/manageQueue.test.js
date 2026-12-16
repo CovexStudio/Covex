@@ -31,5 +31,9 @@ describe("manage labels", () => {
     expect(listState({ hidden: false, listed_now: true })).toBe("Listed");
     expect(listState({ hidden: true, listed_now: true })).toBe("Listed");
     expect(listState({ hidden: false, listed_now: false })).toBe("Not on the list yet");
+    expect(listState({ hidden: false, listed_now: false, creator_hidden_now: true })).toBe("Off Explore, taken off by you");
+    expect(listState({ listed_now: true }, false)).toBe("Not on Explore, no coin holds KAS");
+    expect(listState({ listed_now: true }, true)).toBe("Listed");
+    expect(listState({ listed_now: true }, null)).toBe("Listed");
   });
 });

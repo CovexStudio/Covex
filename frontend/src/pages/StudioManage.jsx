@@ -5,8 +5,10 @@
 // a particular event: entries, arguments and state come from your compiled contracts.
 // Below the events: "Other open coins" lists coins this wallet opened on Covex tables that are not
 // Studio events (the old chess tables), and spends them through the entries the table's covenant has.
-// Events cannot be unlisted or hidden: every Studio event stays on the list, in Open or Spent.
-//    Its page and Details stay up so every coin can still settle, refund and claim.
+// 2. On Explore: the wallet that published an event can take it off Explore, and put
+//    it back, with one Covex Wallet message signature. No funds move. The server allows the hide only
+//    while nobody else has put KAS into the event. Its page and Details stay up at its own link so
+//    every coin can still settle, refund and claim.
 import { walletSignEntries } from '../lib/p2shSignInputs.js';
 import ConnectedAccount from '../components/ConnectedAccount.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -14,7 +16,7 @@ import { Link } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext';
 import { ChainId } from '../components/ChainId.jsx';
 import { apiUrl } from '../lib/apiBase.js';
-import { listProjects, getProject, getInstances, getCoin } from '../lib/platform/api.js';
+import { listProjects, getProject, getInstances, getCoin, hideCheck, setOnExplore } from '../lib/platform/api.js';
 import { contractOf, planInput, planOutput, typeText } from '../lib/platform/covenantKit.js';
 import { kasToSompi, lockOf, argsFrom, makeQueue, fetchJson, utcDate, listState, defaultExit, checkBody, CHECK_ONLY_NOTE } from '../lib/platform/manageHelpers.js';
 
@@ -124,6 +126,60 @@ function SpendForm({ project, coin, me, wallet, onDone, contract: given = null }
   );
 }
 
+/**
+ * take the event off Explore or put it back. Shown only to the wallet that published it.
+ * The server decides whether a hide is allowed (nobody else has put KAS in) and checks the signature.
+ */
+function ExploreControl({ project, me, wallet, onChange, holdsKas }) {
+  const [checked, setCheck] = useState(null);
+  const [state, setState] = useState({ busy: false, error: '', note: '' });
+  const hidden = project.creator_hidden_now === true;
+  const mine = !!me.xonly && project.owner_xonly === me.xonly;
+  // The check belongs to one event, record and state; an older answer is never shown for a newer one.
+  const key = project.id + ':' + (project.digest || '') + ':' + (hidden ? 'off' : 'on');
+  useEffect(() => {
+    if (!mine || hidden || project.listed_now === false || holdsKas === false) return undefined;
+    let live = true;
+    queue(() => hideCheck(project.id)).then((c) => { if (live) setCheck({ ...c, key }); }).catch(() => { if (live) setCheck({ can_hide: false, reason: 'Covex could not check this event right now. Try again in a minute.', key }); });
+    return () => { live = false; };
+  }, [mine, hidden, key, project.id, project.listed_now, holdsKas]);
+  const check = checked && checked.key === key ? checked : null;
+  if (!mine) return null;
+  const sign = wallet?.signClaimMessage || wallet?.signMessage;
+  const act = async (onExplore) => {
+    if (typeof sign !== 'function') { setState({ busy: false, error: 'Connect the Covex Wallet that published this event.', note: '' }); return; }
+    setState({ busy: true, error: '', note: 'Sign the message in Covex Wallet. No KAS moves.' });
+    try {
+      const p = await setOnExplore({ project, onExplore, address: me.address, signMessage: sign });
+      setState({ busy: false, error: '', note: onExplore ? 'Back on Explore.' : 'Taken off Explore. Its page still opens at its own link.' });
+      onChange(p);
+    } catch (e) {
+      setState({ busy: false, error: e?.message || 'The change was not accepted.', note: '' });
+    }
+  };
+  return (
+    <div className="dk-explore" data-testid="manage-explore">
+      {hidden ? (
+        <>
+          <p className="dk-note">You took this event off Explore. Its page still opens at its own link, and every coin can still settle, refund and claim.</p>
+          <div className="dk-choice"><button type="button" className="cs-btn cs-btn-solid dk-primary" disabled={state.busy} onClick={() => act(true)} data-testid="manage-show">Put back on Explore</button></div>
+        </>
+      ) : project.listed_now === false || holdsKas === false ? null : check === null ? (
+        <p className="dk-note">Checking who has put KAS into this event</p>
+      ) : check.can_hide ? (
+        <>
+          <p className="dk-note">Only this wallet has put KAS into this event, so you can take it off Explore. Its page stays open at its own link and you can put it back any time. If somebody else puts KAS in later, it is back on Explore by itself.</p>
+          <div className="dk-choice"><button type="button" className="cs-btn cs-btn-solid dk-primary" disabled={state.busy} onClick={() => act(false)} data-testid="manage-hide">Take off Explore</button></div>
+        </>
+      ) : (
+        <p className="dk-note" data-testid="manage-hide-refused">{check.reason || 'This event stays on Explore.'}</p>
+      )}
+      {state.note ? <p className="dk-line" role="status">{state.note}</p> : null}
+      {state.error ? <p className="dk-line" role="alert">{state.error}</p> : null}
+    </div>
+  );
+}
+
 function EventBlock({ id, first, me, wallet }) {
   const [project, setProject] = useState(first || null);
   const [coins, setCoins] = useState(null);
@@ -143,10 +199,11 @@ function EventBlock({ id, first, me, wallet }) {
       </div>
       <dl className="dk-facts" data-testid="manage-event-facts">
         <div className="dk-fact"><dt>Event id</dt><dd><ChainId value={project.id} /></dd></div>
-        <div className="dk-fact"><dt>On the list</dt><dd data-testid="manage-list-state">{listState(project)}</dd></div>
+        <div className="dk-fact"><dt>On Explore</dt><dd data-testid="manage-list-state">{listState(project, coins === null ? null : coins.length > 0)}</dd></div>
         <div className="dk-fact"><dt>Published</dt><dd>{utcDate(project.created_at) || 'Not known'}</dd></div>
         {Number(project.revision) > 1 && project.updated_at ? <div className="dk-fact"><dt>Last update</dt><dd>{utcDate(project.updated_at)}</dd></div> : null}
       </dl>
+      <ExploreControl project={project} me={me} wallet={wallet} holdsKas={coins === null ? null : coins.length > 0} onChange={() => queue(() => getProject(project.id)).then((p) => p && setProject(p)).catch(() => {})} />
       {coins === null ? <p className="dk-line">Reading its coins on Kaspa</p> : coins.length === 0 ? <p className="dk-line">No coin of this event holds KAS right now.</p> : (
         <ul className="dk-mine">
           {coins.map((c) => (
@@ -222,7 +279,7 @@ export default function StudioManage() {
     <main className="dk-page" data-testid="studio-manage">
       <div className="dk-wrap">
         <h1 className="dk-h1" data-title-plain>My events</h1>
-        <p className="dk-lead">Events deployed from the connected Covex Wallet. Spend any of their coins through an entry of your own covenant. Events cannot be taken off the list. Kaspa checks every spend against your covenant; other people's KAS only moves the way your covenant lets it.</p>
+        <p className="dk-lead">Events deployed from the connected Covex Wallet. Spend any of their coins through an entry of your own covenant. You can take an event off Explore while nobody else has put KAS into it, and put it back any time; its page stays open at its own link. Kaspa checks every spend against your covenant; other people's KAS only moves the way your covenant lets it.</p>
         <ConnectedAccount />
         {!address ? <p className="dk-line">Connect the Covex Wallet that deployed your events.</p> : list === null ? <p className="dk-line">Reading your events</p> : list.length === 0 ? <p className="dk-line">This wallet has no listed event.</p> : (
           <ul className="dk-mine">{list.map((p) => <EventBlock key={p.id} id={p.id} first={p} me={me} wallet={wallet} />)}</ul>

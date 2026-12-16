@@ -51,6 +51,25 @@ async function challenge(purpose, target, digest, o) {
   return req(`/platform/challenge?purpose=${purpose}&target=${encodeURIComponent(target)}&digest=${digest}`, o);
 }
 
+/**
+ * whether the creator could take this event off Explore right now, and why
+ * (read only). The server allows it only while nobody else has put KAS into the event.
+ */
+export const hideCheck = (key, o) => req(`/platform/projects/${encodeURIComponent(key)}/hide-check`, o);
+
+/**
+ * the wallet that published an event takes it off Explore (onExplore false) or
+ * puts it back (onExplore true) with one Covex Wallet message signature over the event id and the
+ * digest of the record it signed last. No funds move. The server refuses a hide while anybody else
+ * has put KAS into the event, and refuses any other wallet.
+ */
+export async function setOnExplore({ project, onExplore, address, signMessage }, o) {
+  const purpose = onExplore ? 'show' : 'hide';
+  const ch = await challenge(purpose, project.id, project.digest, o);
+  const signature = await signMessage(ch.message);
+  return req(`/platform/projects/${encodeURIComponent(project.id)}/${purpose}`, { method: 'POST', body: { signer_address: address, signature: sigHex(signature), nonce: ch.nonce }, ...o }).then((r) => r.project);
+}
+
 /** Publishes or updates a project. signMessage is Covex Wallet's. */
 export async function publishProject({ record, projectId = null, address, signMessage }, o) {
   const d = await recordDigest(record, o);

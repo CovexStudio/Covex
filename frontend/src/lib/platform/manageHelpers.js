@@ -79,9 +79,13 @@ export function utcDate(sec) {
 }
 
 /** Listed, as the event list sees the project. */
-export function listState(project) {
+export function listState(project, holdsKas = null) {
   if (!project) return "";
-  // no event can be unlisted. A stored hidden flag from before is ignored.
+  // A stored hidden flag from an old unlist is ignored. the creator's
+  // own signed hide, allowed only while nobody else has put KAS in, keeps the event off Explore.
+  if (project.creator_hidden_now === true) return "Off Explore, taken off by you";
+  // an event none of whose coins holds KAS is not on Explore.
+  if (holdsKas === false && project.listed_now !== false) return "Not on Explore, no coin holds KAS";
   return project.listed_now === false ? "Not on the list yet" : "Listed";
 }
 

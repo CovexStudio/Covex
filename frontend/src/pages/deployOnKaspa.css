@@ -49,3 +49,6 @@
 .dk-primary { background: #49eacb; border-color: #49eacb; color: #04201b; }
 .dk-primary:hover:not(:disabled) { background: #6ff0d6; }
 .dk-page .cs-btn-ghost { border: 1px solid rgba(255, 255, 255, 0.22); color: #e6f2ef; background: transparent; }
+
+/* take an event off Explore or put it back (StudioManage ExploreControl). */
+.dk-explore { display: grid; gap: 10px; margin: 4px 0 12px; }

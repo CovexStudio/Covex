@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { CARDS, ROUTES, SHARE_TITLE, DEFAULT_DESC, EVENT_DESC, shareTitleOf, CARD_WIDTH, CARD_HEIGHT } from '../shareCards.js';
+import { CARDS, ROUTES, SHARE_TITLE, DEFAULT_DESC, EVENT_DESC, EVENT_SHELLS, shareTitleOf, CARD_WIDTH, CARD_HEIGHT } from '../shareCards.js';
 
 const pub = join(__dirname, '..', '..', '..', 'public');
 const banned = /\b(bet|bets|wager|odds|jackpot|gamble|casino|lottery|pot|gate|stake|parimutuel|website|site)\b|winner takes|prediction market/i;
@@ -34,5 +34,14 @@ describe('share cards', () => {
     expect(html).toContain('%SITE_ORIGIN%' + CARDS.main.file);
     expect(html).toContain(DEFAULT_DESC);
     expect(html).toContain('summary_large_image');
+  });
+});
+
+describe('share titles are plain (no middle dot)', () => {
+  it('every share title joins the page and Covex with a comma', () => {
+    const all = [SHARE_TITLE, EVENT_SHELLS.title, ...ROUTES.map(shareTitleOf)];
+    for (const x of all) expect(x).not.toMatch(/[·•–—]/);
+    expect(shareTitleOf({ t: 'Pricing' })).toBe('Pricing, Covex');
+    expect(shareTitleOf(ROUTES.find((r) => r.p === '/explore'))).toBe('Live covenant events on Kaspa, Covex');
   });
 });
