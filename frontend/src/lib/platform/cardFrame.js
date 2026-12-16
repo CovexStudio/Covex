@@ -48,13 +48,18 @@ export function cardData(row, { tier = 'Free', reducedMotion = false } = {}) {
   const live = insts.filter((i) => i.unspent !== false);
   let sompi = 0n;
   for (const i of live) { try { sompi += BigInt(i.value ?? 0); } catch { /* skip */ } }
+  // row.sompi (useCreatorEvents, withChildSompi) also counts the event's unspent child coins (ticket
+  // stubs, entry deposits), so the card figure matches all the KAS the covenant holds, the same total the
+  // card body and the event page show.
+  try { if (row && row.sompi !== undefined && row.sompi !== null) { const all = BigInt(Math.round(Number(row.sompi) || 0)); if (all > sompi) sompi = all; } } catch { /* keep the coin sum */ }
+  const childCoins = Math.max(0, Math.floor(Number(row?.child_coins) || 0));
   const c = row?.counts || {};
   return {
     event: { id: String(p.id || ''), name: String(p.record?.name || p.record?.kind?.title || ''), line: String(p.record?.summary || '') },
     locked: kasText(sompi) || '0 KAS',
     assets: [{ symbol: 'KAS', decimals: 8, amount: sompi.toString(), text: kasText(sompi) || '0 KAS' }],
     counts: { open: Number(c.open || 0), live: Number(c.live || 0), done: Number(c.done || 0) },
-    coins: live.length,
+    coins: live.length + childCoins,
     instances: insts.slice(0, 200).map((i) => ({
       contract: String(i.contract || ''), covenant_id: i.covenant_id || null, txid: String(i.txid || ''), index: Number(i.index || 0),
       value: String(i.value ?? '0'), state_hex: String(i.state_hex || ''), unspent: i.unspent !== false,

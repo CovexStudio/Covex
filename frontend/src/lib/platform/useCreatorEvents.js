@@ -58,6 +58,9 @@ export function useCreatorEvents() {
           // deposits) the server reads from its node, so it shows all the KAS the covenant holds.
           const row = withChildSompi(creatorEventRow(p, (got && got.instances) || []), childSompi(got));
           if (unread) row.coinsUnread = true;
+          // The number of child coins, so the card's coins figure counts them too.
+          const kids = got && got.children && Number(got.children.count);
+          if (kids > 0) row.child_coins = kids;
           return row;
         }));
         // a Studio event whose coins are all spent shows no cover and no event anywhere. The
