@@ -4,6 +4,7 @@
 // prize, tickets sold, the countdown, buy any number of tickets with your own Covex Wallet, your
 // tickets, the draw proof, the winner and the creator fee panel. The covenant on Kaspa sells the
 // tickets, draws the winner and pays it. This page only builds, shows and asks your wallet to sign.
+import { walletSignEntries } from '../../lib/p2shSignInputs.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useWallet } from '../../components/WalletContext';
@@ -89,7 +90,7 @@ function BuyPanel({ row, f, me, runner, onBought }) {
     const fee = Math.max(BUY_FEE_SOMPI, estimateSpendFee(plan, { extraInputs: coins.length }));
     const req = spendRequest(plan, { coins, xonly: me.xonly, coinCovenantId: row.covenant_id, game: 'New Years Raffle', networkFee: fee });
     signing();
-    const signed = await me.signTransactionInputs(req.txJsonString, req.options.signInputs.map((s) => s.index), { covexReview: req.options.covexReview });
+    const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview });
     checking();
     const check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
     const succ = plan.outputs?.[0];

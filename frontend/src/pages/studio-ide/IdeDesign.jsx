@@ -95,7 +95,11 @@ function Direction({ cid, files, onWrite, setToast, art, setArt, opts, setOpts }
   const fonts = fontsIn(files);
   const css = useMemo(() => artCss(art), [art]);
   const toggleMood = (m) => setOpts((o) => { const has = o.moods.includes(m); const next = has ? o.moods.filter((x) => x !== m) : [...o.moods, m].slice(-3); return { ...o, moods: next.length ? next : [m] }; });
-  const write = () => { onWrite('style.css', replaceArtBlock(files['style.css']?.text || '', css)); setToast('Wrote this direction to the top of style.css.'); };
+  const write = () => {
+    const cur = files['style.css']?.text || '';
+    if (cur.includes(':root{--art-seed:') && replaceArtBlock(cur, css) !== cur && typeof window !== 'undefined' && !window.confirm('Replace the direction block at the top of style.css? Your own rules below it stay as they are.')) return;
+    onWrite('style.css', replaceArtBlock(cur, css)); setToast('Wrote this direction to the top of style.css.');
+  };
   return (
     <div className="ide-stack">
       <Specimen art={art} />
@@ -419,7 +423,10 @@ function SceneTool({ art, files, onWrite, onAppend, setToast }) {
   const ref = useRef(null);
   useEffect(() => { if (!ref.current) return undefined; return runScene(ref.current, o); }, [o]);
   const add = () => {
-    onWrite('assets/scene.js', sceneJs(o));
+    const next = sceneJs(o);
+    const cur = files['assets/scene.js']?.text;
+    if (cur != null && cur !== next && typeof window !== 'undefined' && !window.confirm('Replace assets/scene.js with this scene? Changes you made in that file are replaced. Your other files stay as they are.')) return;
+    onWrite('assets/scene.js', next);
     let html = files['index.html']?.text || '';
     html = addAfterBodyOpen(html, '<canvas data-scene aria-hidden="true"></canvas>');
     html = addToHtml(html, '<script src="assets/scene.js" defer><\/script>');
@@ -451,7 +458,10 @@ function SoundTool({ files, onWrite, setToast }) {
   const cur = set.find((x) => x[0] === pick);
   const upd = (patch) => setSet((l) => l.map((x) => (x[0] === pick ? [x[0], x[1], { ...x[2], ...patch }] : x)));
   const add = () => {
-    onWrite('assets/sound.js', soundJs(set));
+    const next = soundJs(set);
+    const cur = files['assets/sound.js']?.text;
+    if (cur != null && cur !== next && typeof window !== 'undefined' && !window.confirm('Replace assets/sound.js with these sounds? Changes you made in that file are replaced. Your other files stay as they are.')) return;
+    onWrite('assets/sound.js', next);
     onWrite('index.html', addToHtml(files['index.html']?.text || '', '<script src="assets/sound.js" defer><\/script>'));
     setToast('Added sounds. Put data-sound="tap" on a button, or call uiSound.play("confirm").');
   };

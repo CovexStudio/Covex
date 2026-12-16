@@ -9,6 +9,7 @@
 // the script already fixes (claim, timeout, trigger, challenge) have no signature at all, so
 // anyone may relay them and no key is involved. Nothing here holds a key.
 
+import { walletSignEntries } from './p2shSignInputs.js';
 import { spanText } from './daa.js';
 
 
@@ -338,7 +339,7 @@ export async function runCovexAction(kind, row, action, params, deps) {
     // (a check in, a move) pays the covenant no fee; only the step that pays out does.
     const stepFee = entryFeeBps(action, plan);
     const req = walletRequestFromPlan(plan, { coinCovenantId: row.covenant_id, game: kind, ...funding, ...(stepFee === null ? {} : { feeBps: stepFee }) });
-    const signed = await signTransactionInputs(req.txJsonString, req.options.signInputs.map((s) => s.index), req.options);
+    const signed = await signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), req.options);
     body = broadcastBodyFromSigned(plan, signed, { walletXonlyHex: walletXonly, txJsonString: req.txJsonString });
     if (address && body.transaction.inputs.length > plan.inputs.length) {
       body.source_addresses = body.transaction.inputs.map((_, i) => (i < plan.inputs.length ? '' : address));

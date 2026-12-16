@@ -7,12 +7,12 @@ import { adaptKaspire } from './walletAdapters.js';
 import { createHostedWalletConnection, HOSTED_CONNECT_TIMEOUT_MS } from '../wallet/hosted/hostedProvider.js';
 import { WALLET_ORIGIN, WALLET_CONNECT_URL } from './walletOrigin.js';
 import { saveReturnPath } from './returnPath.js';
-import { APPROVAL_SITE_TIMEOUT_MS } from '../wallet/ext/approvalContract.js';
+import { APPROVAL_CONNECT_SITE_TIMEOUT_MS } from '../wallet/ext/approvalContract.js';
 
 // Other extension popups recover after 30s. Covex uses the shared extension approval
 // contract so the worker, page relay, popup, and site cannot drift apart.
 export const EXTENSION_CONNECT_TIMEOUT_MS = 30000;
-export const COVEX_EXTENSION_CONNECT_TIMEOUT_MS = APPROVAL_SITE_TIMEOUT_MS;
+export const COVEX_EXTENSION_CONNECT_TIMEOUT_MS = APPROVAL_CONNECT_SITE_TIMEOUT_MS;
 
 export function connectTimeoutForProvider(provider) {
   if (provider?.isCovexHosted) return HOSTED_CONNECT_TIMEOUT_MS;

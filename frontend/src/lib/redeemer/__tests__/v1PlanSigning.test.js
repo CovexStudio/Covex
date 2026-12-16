@@ -32,7 +32,7 @@ describe('v1PlanSigning: backend plan -> Covex Wallet -> /covenant/broadcast bod
     expect(tx.version).toBe(1);
     expect(tx.inputs[0]).toMatchObject({ sigOpCount: 0, computeBudget: 50, utxo: { amount: '100000000', scriptPublicKey: `0000${expectedP2shScriptHex(hexToBytes(REDEEM))}`, covenantId: CID } });
     expect(tx.outputs[0].covenant).toEqual({ authorizingInput: 0, covenantId: CID });
-    expect(req.options.signInputs).toEqual([{ index: 0, sighashType: 1 }]);
+    expect(req.options.signInputs).toEqual([{ index: 0, sighashType: 1, p2sh: true }]);
     expect(req.options.covexReview).toMatchObject({ entry: 'join', game: 'Tic tac toe', feeBps: 200, covenantId: CID });
     const { summary } = previewSignPskt(req);
     expect(summary.version).toBe(1);

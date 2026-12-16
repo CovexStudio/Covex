@@ -2,6 +2,7 @@
 // build the exact version 1 transaction here, sign it in the connected wallet, ask the
 // server engine with check_only, and send only after the engine accepts and the visitor taps
 // Send. The covenant's own script checks every rule; this page never holds a key.
+import { walletSignEntries } from '../lib/p2shSignInputs.js';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { buildClaimPath } from '../lib/claim/publishHandoff.js';
@@ -135,7 +136,7 @@ export default function ClaimCallPanel({ a, vals, claim, fields, state, coinValu
       }
       if (req) {
         setRun((r) => ({ ...r, stage: 'signing', msg: 'Confirm in your wallet. It shows every output before it signs.' }));
-        const signed = await wallet.signTransactionInputs(req.txJsonString, req.options.signInputs.map((x) => x.index), { covexReview: req.options.covexReview });
+        const signed = await wallet.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview });
         setRun((r) => ({ ...r, stage: 'checking', msg: 'The server engine is replaying the signed transaction' }));
         check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: meX, address: me, checkOnly: true });
       } else {

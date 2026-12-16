@@ -1,0 +1,147 @@
+/* Studio header: the Covex lockup as on every page, the Studio title in the crumb, one button family. */
+.ide-root .ide-top { gap: 10px; min-height: 56px; align-items: center; }
+.ide-root .ide-top .ide-logo { display: inline-flex; align-items: center; flex: none; height: 40px; padding: 0 6px 0 2px; border-radius: 10px; text-decoration: none; transition: opacity .15s; }
+.ide-root .ide-top .ide-logo:hover { opacity: .86; }
+.ide-root .ide-top .ide-logo:focus-visible { outline: 2px solid rgba(73,234,203,.6); outline-offset: 2px; }
+.ide-root .ide-top .ide-logo img { margin: 0; image-rendering: auto; }
+
+.ide-root .ide-top .ide-crumb { gap: 10px; padding-left: 14px; border-left: 1px solid rgba(255,255,255,.08); min-height: 28px; }
+.ide-root .ide-top .ide-studio { flex: none; font-family: 'Instrument Serif', Georgia, 'Times New Roman', serif; font-style: italic; font-weight: 400; font-size: 23px; line-height: 1; letter-spacing: .005em; text-transform: none; color: #e9fbf6; text-decoration: none; padding: 2px 2px 4px; border-radius: 6px; transition: color .15s; }
+.ide-root .ide-top a.ide-studio:hover { color: #49eacb; }
+.ide-root .ide-top a.ide-studio:focus-visible { outline: 2px solid rgba(73,234,203,.6); outline-offset: 2px; }
+.ide-root .ide-top > .ide-studio.is-static { padding-left: 14px; border-left: 1px solid rgba(255,255,255,.08); border-radius: 0; }
+.ide-root .ide-top .ide-crumb-sep { flex: none; width: 1px; height: 16px; background: rgba(255,255,255,.14); transform: skewX(-18deg); }
+
+/* One button family: 36px tall, 10px corners, quiet until hovered. */
+.ide-root .ide-top .ide-hgroup { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.ide-root .ide-top .ide-hbtn, .ide-root .ide-top .ide-hcmd { appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; min-height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid transparent; background: transparent; color: #c5ced8; font: 600 13px/1 Inter, system-ui, sans-serif; letter-spacing: -.005em; white-space: nowrap; cursor: pointer; flex: none; transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s; box-shadow: none; }
+.ide-root .ide-top .ide-hbtn:hover, .ide-root .ide-top .ide-hcmd:hover { background: rgba(255,255,255,.06); color: #fff; }
+.ide-root .ide-top .ide-hbtn:active { background: rgba(255,255,255,.09); }
+.ide-root .ide-top .ide-hbtn:focus-visible, .ide-root .ide-top .ide-hcmd:focus-visible { outline: 2px solid rgba(73,234,203,.6); outline-offset: 1px; }
+.ide-root .ide-top .ide-hbtn:disabled { opacity: .55; cursor: default; }
+.ide-root .ide-top .ide-hbtn.is-icon { width: 36px; padding: 0; color: #9aa6b2; }
+.ide-root .ide-top .ide-hbtn.is-icon:hover { color: #fff; }
+.ide-root .ide-top .ide-hbtn svg, .ide-root .ide-top .ide-hcmd svg { flex: none; }
+
+/* Commands reads as a search field. */
+.ide-root .ide-top .ide-hcmd { justify-content: flex-start; width: 228px; padding: 0 6px 0 11px; border-color: rgba(255,255,255,.08); background: rgba(255,255,255,.025); color: #8b97a3; font-weight: 500; }
+.ide-root .ide-top .ide-hcmd:hover { border-color: rgba(255,255,255,.16); background: rgba(255,255,255,.045); color: #dfe6ec; }
+.ide-root .ide-top .ide-hcmd-t { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+.ide-root .ide-top .ide-hcmd kbd { flex: none; font: 600 11px/1 'JetBrains Mono', ui-monospace, monospace; color: #9aa6b2; padding: 5px 7px; border-radius: 6px; background: rgba(255,255,255,.06); border: 0; box-shadow: none; }
+
+.ide-root .ide-top .ide-hbtn.is-text { color: #dfe6ec; padding: 0 12px; }
+
+/* Wallet button matches the family, outlined. */
+.ide-root .ide-top .ide-wallet { flex: none; display: inline-flex; align-items: center; }
+.ide-root .ide-top .ide-wallet .header-wallet-btn, .ide-root .ide-top .ide-wallet > button { height: 36px !important; min-height: 36px !important; padding: 0 14px !important; border-radius: 10px !important; border: 1px solid rgba(255,255,255,.12) !important; background: rgba(255,255,255,.03) !important; color: #eef3f7 !important; font: 600 13px/1 Inter, system-ui, sans-serif !important; box-shadow: none !important; gap: 8px !important; }
+.ide-root .ide-top .ide-wallet .header-wallet-btn:hover, .ide-root .ide-top .ide-wallet > button:hover { border-color: rgba(73,234,203,.45) !important; background: rgba(73,234,203,.06) !important; }
+
+/* Deploy is the one filled button. */
+.ide-root .ide-top .ide-hbtn.is-primary { background: #49eacb; color: #04201a; border-color: transparent; padding: 0 14px 0 12px; font-weight: 700; box-shadow: inset 0 -1px 0 rgba(0,0,0,.12); }
+.ide-root .ide-top .ide-hbtn.is-primary:hover { background: #6ff0d7; color: #031813; }
+.ide-root .ide-top .ide-hbtn.is-primary:active { background: #3bd8ba; }
+
+/* Thin rules between clusters on desktop. */
+.ide-root:not([data-phone='1']) .ide-top .ide-hgroup.is-more { padding-left: 6px; margin-left: 2px; border-left: 1px solid rgba(255,255,255,.08); }
+.ide-root:not([data-phone='1']) .ide-top .ide-hgroup:first-of-type { padding-right: 4px; }
+
+@media (max-width: 1360px) { .ide-root .ide-top .ide-hcmd { width: 190px; } }
+@media (max-width: 1240px) {
+  .ide-root .ide-top .ide-hcmd { width: 36px; padding: 0; justify-content: center; }
+  .ide-root .ide-top .ide-hcmd .ide-hcmd-t, .ide-root .ide-top .ide-hcmd kbd { display: none; }
+}
+@media (max-width: 1100px) { .ide-root:not([data-phone='1']) .ide-top .ide-hgroup.is-more { display: none; } }
+
+/* Phone: lockup and Deploy on row one, Studio and the project on row two. */
+.ide-root[data-phone='1'] .ide-top { gap: 8px; padding: 8px 12px; min-height: 0; }
+.ide-root[data-phone='1'] .ide-top .ide-logo { height: 36px; padding: 0; }
+.ide-root[data-phone='1'] .ide-top .ide-crumb { order: 10; flex: 1 0 100%; padding-left: 0; border-left: 0; gap: 9px; min-height: 26px; }
+.ide-root[data-phone='1'] .ide-top .ide-studio { font-size: 21px; }
+.ide-root[data-phone='1'] .ide-top .ide-crumb-name { max-width: 52vw; }
+.ide-root[data-phone='1'] .ide-top .ide-grow { flex: 1 1 auto; }
+.ide-root[data-phone='1'] .ide-top .ide-wallet { margin-left: auto; }
+.ide-root[data-phone='1'] .ide-top .ide-wallet .header-wallet-btn, .ide-root[data-phone='1'] .ide-top .ide-wallet > button { padding: 0 11px !important; }
+.ide-root[data-phone='1'] .ide-top .ide-hbtn.is-primary { padding: 0 12px 0 10px; }
+@media (max-width: 360px) { .ide-root[data-phone='1'] .ide-top .ide-hbtn.is-primary svg { display: none; } }
+
+/* Look-only preview before sign in. */
+.ide-root .ide-look { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px 0 0; }
+.ide-root .ide-look .ide-device { flex: none; background: #fff; }
+.ide-root .ide-look-bar { position: sticky; bottom: 10px; display: flex; align-items: center; gap: 12px; max-width: min(560px, calc(100% - 20px)); margin: auto 10px 10px; padding: 8px 8px 8px 14px; border-radius: 12px; border: 1px solid rgba(73,234,203,.25); background: rgba(8,14,18,.94); box-shadow: 0 8px 30px rgba(0,0,0,.35); }
+.ide-root .ide-look-text { margin: 0; flex: 1 1 auto; min-width: 0; font-size: 12.5px; line-height: 1.45; color: #c5ced8; }
+.ide-root .ide-look-text strong { color: #fff; font-weight: 650; }
+.ide-root .ide-look-bar .ide-btn { flex: none; }
+@media (max-width: 479px) { .ide-root .ide-look-bar { flex-direction: column; align-items: stretch; } }
+
+/* Canvas on a phone: board first, then one panel at a time. */
+.cvs-root.is-phone .cvs-pane-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 10px 12px 0; padding: 4px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); }
+.cvs-root.is-phone .cvs-pane-tabs button { min-height: 40px; border: 0; border-radius: 9px; background: transparent; color: #9aa6b2; font: 600 13px/1 Inter, system-ui, sans-serif; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.cvs-root.is-phone .cvs-pane-tabs button.is-on { background: rgba(73,234,203,.12); color: #e9fbf6; }
+.cvs-root.is-phone .cvs-pane-n { font-size: 11px; padding: 2px 6px; border-radius: 999px; background: rgba(255,255,255,.08); color: #c5ced8; }
+
+/* Terminal on narrow screens: one line per value, long ids end in an ellipsis (full value on hover and in copy). */
+.ide-root .ide-term-row .ide-term-v.is-token { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+
+/* Terms line: one slim row. */
+.ide-root .ide-notice { margin: 0 12px 6px; padding: 3px 4px 3px 12px; border-radius: 9px; min-height: 30px; }
+.ide-root .ide-notice-text { font-size: 12px; line-height: 1.35; }
+.ide-root .ide-notice .ide-notice-x { width: 26px; height: 26px; min-height: 26px; }
+
+/* Workspace controls share the header's quiet family: no ring on every button, one outline per group. */
+.ide-root .ide-seg-btn, .ide-root .ide-btab, .ide-root .ide-icon-btn, .ide-root .ide-tab-x { box-shadow: none; }
+.ide-root .ide-seg-btn:hover, .ide-root .ide-btab:hover { background: rgba(255,255,255,.05); color: #fff; }
+.ide-root .ide-seg-btn.is-on, .ide-root .ide-seg-btn[aria-pressed='true'], .ide-root .ide-seg-btn[aria-selected='true'], .ide-root .ide-seg-btn[aria-checked='true'] { background-color: rgba(73,234,203,.14); color: #e9fbf6; box-shadow: none; }
+.ide-root .ide-btab.is-on, .ide-root .ide-btab[aria-selected='true'] { background-color: rgba(255,255,255,.07); color: #fff; box-shadow: inset 0 -2px 0 #49eacb; }
+.ide-root .ide-seg { border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.02); }
+.ide-root .ide-icon-btn { background: transparent; color: #9aa6b2; border-radius: 10px; }
+.ide-root .ide-icon-btn:hover { background: rgba(255,255,255,.06); color: #fff; box-shadow: none; }
+.ide-root .ide-tab-x { background: transparent; border-radius: 8px; }
+.ide-root .ide-tab-x:hover { background: rgba(255,255,255,.08); }
+.ide-root .ide-btn { border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.03); border-radius: 10px; box-shadow: none; }
+.ide-root .ide-btn:hover { border-color: rgba(255,255,255,.2); background: rgba(255,255,255,.06); }
+.ide-root .ide-btn.ide-btn-mint { background: #49eacb; color: #04201a; border-color: transparent; }
+.ide-root .ide-btn.ide-btn-mint:hover { background: #6ff0d7; }
+.ide-root[data-phone='1'] .ide-notice-text { font-size: 11.5px; }
+
+/* Canvas toolbar on a phone: tools and undo in one sliding strip, board and zoom on the next row. */
+.ide-root[data-phone='1'] .ide-mobile-side:has(.cvs-root) .ide-side-head { display: none; }
+.cvs-root.is-phone .cvs-bar { gap: 6px 8px; padding: 8px 10px; }
+.cvs-root.is-phone .cvs-bar > .cvs-sep, .cvs-root.is-phone .cvs-bar > .cvs-grow { display: none; }
+.cvs-root.is-phone .cvs-tools { order: 1; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.cvs-root.is-phone .cvs-tools::-webkit-scrollbar { display: none; }
+.cvs-root.is-phone .cvs-bar > .cvs-tool { order: 2; }
+.cvs-root.is-phone .cvs-bar > .cvs-seg, .cvs-root.is-phone .cvs-bar > .cvs-toggle { order: 3; }
+.cvs-root.is-phone .cvs-tool { width: 40px; height: 40px; min-width: 40px; min-height: 40px; flex: none; }
+.cvs-root.is-phone .cvs-bar .cvs-seg button { min-height: 36px; padding: 0 10px; }
+.cvs-root.is-phone .cvs-bar .cvs-toggle { min-height: 36px; min-width: 0; font-size: 12px; gap: 6px; }
+
+/* 2026-12-16 Studio pass: the editor bar Format action and the panel Clear action join the header's
+   quiet control family (rounded, no heavy box), with a 40 px touch target on touch screens. */
+.ide-root .ide-ed-bar .ide-ed-act { height: 30px; min-height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.1); background: transparent; color: #c5ced8; font: 600 12px/1 Inter, system-ui, sans-serif; box-shadow: none; }
+.ide-root .ide-ed-bar .ide-ed-act:hover { background: rgba(255, 255, 255, 0.06); border-color: rgba(73, 234, 203, 0.45); color: #fff; }
+.ide-root .ide-bottom-bar > .ide-btn-quiet { height: 32px; min-height: 32px; padding: 0 12px; border-radius: 8px; border-color: transparent; background: transparent; box-shadow: none; color: #9aa6b2; }
+.ide-root .ide-bottom-bar > .ide-btn-quiet:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
+@media (pointer: coarse) {
+  .ide-root .ide-ed-bar .ide-ed-act, .ide-root .ide-bottom-bar > .ide-btn-quiet { height: 40px; min-height: 40px; }
+}
+
+/* A narrow editor keeps its open files on one scrolling row (the active tab scrolls into view)
+   instead of wrapping into a second, uneven row. */
+@container ideed (max-width: 380px) {
+  .ide-root .ide-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  .ide-root .ide-tabs::-webkit-scrollbar { display: none; }
+  .ide-root .ide-tab { flex: none; }
+}
+
+/* Terminal: compact command chips so the output keeps the room (36 px on touch screens). */
+.ide-root .ide-term-quick { padding: 4px 12px; gap: 6px; }
+.ide-root .ide-term-quick .ide-term-chip { height: 28px; min-height: 28px; padding: 0 11px; }
+@media (pointer: coarse) { .ide-root .ide-term-quick .ide-term-chip { height: 36px; min-height: 36px; } }
+/* Touch screens keep no hover tint on a panel tab after a tap, so only the open tab looks chosen. */
+@media (hover: none) { .ide-root .ide-btab:hover:not(.is-on) { background: transparent; } }
+
+/* Pass 6 (2026-12-16): the event name in the header keeps its room on desktop; below 1600 px the command search shows its icon and keys only. */
+.ide-root:not([data-phone='1']) .ide-top .ide-crumb-name { flex-shrink: 0; max-width: min(14rem, 16vw); }
+.ide-root:not([data-phone='1']) .ide-top .ide-save { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (min-width: 1241px) and (max-width: 1599px) { .ide-root .ide-top .ide-hcmd { width: auto; gap: 8px; padding: 0 6px 0 11px; } .ide-root .ide-top .ide-hcmd-t { display: none; } }
+

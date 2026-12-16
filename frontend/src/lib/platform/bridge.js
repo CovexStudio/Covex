@@ -16,6 +16,15 @@ export const MAX_MESSAGE = 64 * 1024;
 export const MAX_FILE_MESSAGE = SITE_STORE_MAX_VALUE + 64 * 1024;
 const BIG = new Set(['storage.set', 'ui.download']);
 export const RATE_PER_SECOND = 20;
+// A request bigger than one message (a long co-signed spend, for example) travels in pieces:
+// { cvx: 1, chunk: { id, i, n }, data: "<a slice of the request as JSON text>" }. The page puts
+// the pieces back together, up to 1 MB, and then checks the request like any other.
+export const CHUNK_TEXT = 40 * 1024;
+export const MAX_CHUNKS = 26;
+export const MAX_ASSEMBLED = 1024 * 1024;
+export const CHUNKS_PER_SECOND = 60;
+export const CHUNK_WAIT_MS = 60000;
+const MAX_OPEN_ASSEMBLIES = 4;
 
 const HEX = /^(?:[0-9a-f]{2})*$/i;
 const HEX32 = /^[0-9a-f]{64}$/i;
@@ -26,7 +35,8 @@ const uint = (v) => Number.isSafeInteger(v) && v >= 0;
 const CHAT_ROOM = 'room (1 to 64 characters) and seat (1 to 32)';
 const chatRoomOk = (p) => isObj(p) && str(p.room, 64) && p.room.length > 0 && (p.seat === undefined || (str(p.seat, 32) && p.seat.length > 0));
 
-const partialProblem = (v) => ((typeof v === 'string' && v.length > 0 && v.length <= 400 * 1024) || (isObj(v) && typeof v.unsigned === 'string' && v.unsigned.length <= 192 * 1024) ? '' : 'partial');
+const partialProblem = (v) => ((typeof v === 'string' && v.length > 0 && v.length <= 400 * 1024) || (isObj(v) && typeof v.unsigned === 'string' && v.unsigned.length <= 192 * 1024) || (isObj(v) && HEX32.test(String(v.slot || ''))) ? '' : 'partial');
+const labelOk = (v) => typeof v === 'string' && /^[a-z0-9_-]{1,32}$/.test(v);
 
 /** Method name -> params check. Returns '' when fine, else the reason. */
 export const METHODS = Object.freeze({
@@ -56,8 +66,15 @@ export const METHODS = Object.freeze({
   'session.forget': (p) => (isObj(p) && typeof p.label === 'string' && /^[a-z0-9_-]{1,32}$/.test(p.label) ? '' : 'label'),
   'tx.sign': (p) => (isObj(p) && isObj(p.plan) && Array.isArray(p.plan.inputs) && Array.isArray(p.plan.outputs) ? '' : 'plan with inputs and outputs'),
   // Wallet stream G2: co-signed spends. A partial is a share code or link (text) or the object.
-  'tx.partial': (p) => (isObj(p) && isObj(p.plan) && Array.isArray(p.plan.inputs) && Array.isArray(p.plan.outputs) && (p.note === undefined || str(p.note, 280)) ? '' : 'plan with inputs and outputs, note up to 280 characters'),
-  'tx.cosign': (p) => (isObj(p) && partialProblem(p.partial) === '' ? '' : 'partial: a share code, link or the partial object'),
+  'tx.partial': (p) => (isObj(p) && isObj(p.plan) && Array.isArray(p.plan.inputs) && Array.isArray(p.plan.outputs) && (p.note === undefined || str(p.note, 280)) && (p.host === undefined || typeof p.host === 'boolean') ? '' : 'plan with inputs and outputs, note up to 280 characters, host true or false'),
+  'tx.cosign': (p) => (isObj(p) && partialProblem(p.partial) === '' && (p.host === undefined || typeof p.host === 'boolean') ? '' : 'partial: a share code, link, { slot } or the partial object'),
+  'tx.waiting': () => '',
+  'wallet.publicKey': () => '',
+  'session.signMessage': (p) => (isObj(p) && labelOk(p.label) && typeof p.message === 'string' && p.message.length > 0 && p.message.length <= 8192
+    && (p.hash === undefined || ['personal', 'sha256', 'blake2b'].includes(p.hash))
+    && (p.scheme === undefined || ['schnorr', 'ecdsa'].includes(p.scheme))
+    && (p.encoding === undefined || ['text', 'hex'].includes(p.encoding)) ? '' : 'label, message, hash personal|sha256|blake2b, scheme schnorr|ecdsa, encoding text|hex'),
+  'session.publicKey': (p) => (isObj(p) && labelOk(p.label) ? '' : 'label of 1 to 32 lowercase letters, digits, dash or underscore'),
   'tx.status': (p) => (isObj(p) && partialProblem(p.partial) === '' && (p.other === undefined || partialProblem(p.other) === '') ? '' : 'partial and optional other'),
   'tx.complete': (p) => (isObj(p) && partialProblem(p.partial) === '' && (p.check_only === undefined || typeof p.check_only === 'boolean') ? '' : 'partial'),
   // G10: a message for a covenant to check; the wallet hashes it itself.
@@ -175,10 +192,11 @@ export function parseLog(data) {
 }
 
 /** Checks one raw message. Returns { ok, request } or { ok: false, id, error }. */
-export function parseRequest(data) {
+export function parseRequest(data, { max } = {}) {
   let size = 0;
   try { size = messageSize(data); } catch { return { ok: false, id: null, error: 'Message is not JSON.' }; }
-  if (size > (isObj(data) && BIG.has(data.method) ? MAX_FILE_MESSAGE : MAX_MESSAGE)) return { ok: false, id: null, error: 'Message is too large.' };
+  const cap = max ?? (isObj(data) && BIG.has(data.method) ? MAX_FILE_MESSAGE : MAX_MESSAGE);
+  if (size > cap) return { ok: false, id: null, error: 'Message is too large.' };
   if (!isObj(data) || data.cvx !== 1) return { ok: false, id: null, error: 'Not a bridge message.' };
   const id = typeof data.id === 'string' && data.id.length <= 64 ? data.id : null;
   if (!id) return { ok: false, id: null, error: 'Message needs an id.' };
@@ -193,6 +211,16 @@ export function parseRequest(data) {
  * Starts the host. frame: the iframe element. handlers: { [method]: async (params) => result }.
  * Returns stop(). win defaults to window (tests pass a fake).
  */
+/** One piece of a long request: { cvx: 1, chunk: { id, i, n }, data }. Returns it checked, or null. */
+export function parseChunk(data) {
+  if (!isObj(data) || data.cvx !== 1 || !isObj(data.chunk) || data.method !== undefined) return null;
+  const { id, i, n } = data.chunk;
+  if (typeof id !== 'string' || id.length < 1 || id.length > 64) return null;
+  if (!Number.isInteger(n) || n < 2 || n > MAX_CHUNKS || !Number.isInteger(i) || i < 0 || i >= n) return null;
+  if (typeof data.data !== 'string' || data.data.length > CHUNK_TEXT + 1024) return null;
+  return { id, i, n, text: data.data };
+}
+
 /** A site asking the Covex page to show the top of the event: { cvx: 1, view: 'top' }. */
 export function parseViewTop(data) {
   return isObj(data) && data.cvx === 1 && data.view === 'top' && data.method === undefined;
@@ -200,6 +228,8 @@ export function parseViewTop(data) {
 
 export function startBridge({ frame, handlers, win = globalThis.window, now = () => Date.now(), onEvent = () => {}, onLog = null, onViewTop = null, onPage = null, onRepl = null }) {
   let stamps = [];
+  let chunkStamps = [];
+  const assemblies = new Map();
   const reply = (msg) => {
     try { frame.contentWindow?.postMessage({ cvx: 1, ...msg }, '*'); } catch { /* frame gone */ }
   };
@@ -214,10 +244,33 @@ export function startBridge({ frame, handlers, win = globalThis.window, now = ()
     if (out) { if (onRepl) onRepl(out); return; } // the Studio terminal engine answering, no reply
     if (isObj(ev.data) && ev.data.cvx === 1 && ev.data.method === undefined && (typeof ev.data.page === 'string' || typeof ev.data.replOut === 'string')) return; // malformed side message, ignored
     const t = now();
+    let data = ev.data;
+    let max;
+    const piece = parseChunk(data);
+    if (piece) {
+      chunkStamps = chunkStamps.filter((s) => t - s < 1000);
+      if (chunkStamps.length >= CHUNKS_PER_SECOND) { reply({ id: piece.id, ok: false, error: 'Too many requests. Slow down.' }); return; }
+      chunkStamps.push(t);
+      for (const [k, a] of assemblies) if (t - a.at > CHUNK_WAIT_MS) assemblies.delete(k);
+      let a = assemblies.get(piece.id);
+      if (!a) {
+        if (assemblies.size >= MAX_OPEN_ASSEMBLIES) assemblies.delete(assemblies.keys().next().value);
+        a = { n: piece.n, parts: new Array(piece.n).fill(null), got: 0, size: 0, at: t };
+        assemblies.set(piece.id, a);
+      }
+      if (a.n !== piece.n) { assemblies.delete(piece.id); reply({ id: piece.id, ok: false, error: 'Message pieces do not match.' }); return; }
+      if (a.parts[piece.i] === null) { a.parts[piece.i] = piece.text; a.got += 1; a.size += piece.text.length; }
+      if (a.size > MAX_ASSEMBLED) { assemblies.delete(piece.id); reply({ id: piece.id, ok: false, error: 'Message is too large.' }); return; }
+      if (a.got < a.n) return;
+      assemblies.delete(piece.id);
+      try { data = JSON.parse(a.parts.join('')); } catch { reply({ id: piece.id, ok: false, error: 'Message is not JSON.' }); return; }
+      if (!isObj(data) || data.chunk !== undefined || data.id !== piece.id) { reply({ id: piece.id, ok: false, error: 'Message pieces do not match.' }); return; }
+      max = MAX_ASSEMBLED;
+    }
     stamps = stamps.filter((s) => t - s < 1000);
-    if (stamps.length >= RATE_PER_SECOND) { reply({ id: ev.data?.id ?? null, ok: false, error: 'Too many requests. Slow down.' }); return; }
+    if (stamps.length >= RATE_PER_SECOND) { reply({ id: data?.id ?? null, ok: false, error: 'Too many requests. Slow down.' }); return; }
     stamps.push(t);
-    const parsed = parseRequest(ev.data);
+    const parsed = parseRequest(data, { max });
     if (!parsed.ok) { reply({ id: parsed.id, ok: false, error: parsed.error }); onEvent({ type: 'refused', error: parsed.error }); return; }
     const { id, method, params } = parsed.request;
     const h = handlers[method];

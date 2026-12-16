@@ -1,6 +1,7 @@
 // Version-1 sighash for an entry the caller compiled. The covenant id is
 // committed. This module does not hold a key, invent a witness, or submit.
 
+import { markP2shInputs } from './p2shSignInputs.js';
 import { previewSignPskt } from '../wallet/ext/signPskt.js';
 import { ENGINE_OUTPOINT, ENGINE_SIGOP } from './covenantTx.js';
 import { p2shScriptHex } from './ticket10.js';
@@ -114,7 +115,8 @@ export function communitySignJson({
   try {
     preview = previewSignPskt({
       txJsonString: JSON.stringify(body),
-      options: { signInputs: SIGN_INPUTS },
+      // Audit W-05: the covenant coin is marked p2sh, so the wallet check of its lock runs here too.
+      options: { signInputs: markP2shInputs(body, SIGN_INPUTS) },
     });
   } catch (error) {
     return closed(`${error && error.message ? error.message : 'The wallet digest did not build.'} This page does not submit.`);

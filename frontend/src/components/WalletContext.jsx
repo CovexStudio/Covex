@@ -111,7 +111,7 @@ export function onNetworkChange(fn) {
   };
 }
 
-// MAINNET ONLY (owner directive 2026-08-10): the app network is always mainnet, so the
+// MAINNET ONLY: the app network is always mainnet, so the
 // testnet label entries are gone. An unknown id falls through to its raw string, which can
 // only happen if something upstream regresses - showing the raw value is the honest tell.
 const NETWORK_LABELS = {
@@ -1486,7 +1486,7 @@ function WalletBridge({ children }) {
   const buildUri = useCallback((recipient, amountKas, meta = {}) => {
     // Single kaspa: URI builder for the whole app: delegate to lib/mobileWallet.js
     // buildKaspaUri (the validated mainnet dialect Kaspium parses) instead of keeping a second
-    // hand-rolled string here. MAINNET ONLY (owner directive 2026-08-10): the legacy
+    // hand-rolled string here. MAINNET ONLY: the legacy
     // kaspatest: branch for non-mainnet app networks is gone - the app network is always
     // mainnet and a payment URI for any other network is a promise this app cannot keep.
     const message = meta.memo || meta.message;
@@ -1596,7 +1596,7 @@ function WalletBridge({ children }) {
       }
     }
     if (meta.note) {
-      // A payment note (t184u) needs Covex Wallet. Never fall back to a send without it.
+      // A payment note needs Covex Wallet. Never fall back to a send without it.
       return {
         success: false,
         error: 'Connect Covex Wallet to pay with a note, or pay the exact amount shown below from any wallet.',
@@ -1841,7 +1841,10 @@ function WalletBridge({ children }) {
         const t = Number(entry.sighashType ?? 1);
         const scheme = entry.scheme === 'ecdsa' ? 'ecdsa' : 'schnorr';
         if ((t !== 1 || scheme !== 'schnorr') && !provider.isCovex) throw new Error('This signature type needs Covex Wallet.');
-        return { index: Number(entry.index), sighashType: t, ...(scheme !== 'schnorr' ? { scheme } : {}) };
+        // Audit W-05: a script hash (covenant) coin is marked so Covex Wallet checks its lock.
+        // Other wallets do not know the flag, so it goes to Covex Wallet only.
+        const p2sh = entry.p2sh === true && provider.isCovex === true;
+        return { index: Number(entry.index), sighashType: t, ...(scheme !== 'schnorr' ? { scheme } : {}), ...(p2sh ? { p2sh: true } : {}) };
       }
       return { index: entry, sighashType: 1 };
     });

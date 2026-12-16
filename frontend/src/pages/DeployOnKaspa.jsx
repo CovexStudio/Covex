@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { walletSignEntries } from '../lib/p2shSignInputs.js';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext';
 import { ChainId } from '../components/ChainId.jsx';
@@ -158,7 +159,7 @@ export default function DeployOnKaspa() {
     try {
       setStage('wallet');
       const req = walletRequest(review.plan, review.funding, meX, { project: item.contract });
-      const signed = await wallet.signTransactionInputs(req.txJsonString, req.options.signInputs.map((s) => s.index), { covexReview: req.options.covexReview });
+      const signed = await wallet.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview });
       setStage('sending');
       const body = broadcastBody(review.plan, req, signed, { walletAddress: me });
       const post = async (b) => { const r = await fetch(apiUrl('/covenant/broadcast'), { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(b) }); return { ok: r.ok, status: r.status, body: await r.json().catch(() => ({})) }; };

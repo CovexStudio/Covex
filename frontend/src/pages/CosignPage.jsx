@@ -9,11 +9,20 @@ import { getProject } from '../lib/platform/api.js';
 import { xonlyOfAddress } from '../lib/claim/claimModel.js';
 import { openPartial, signMine, statusOf, storyOf } from '../lib/platform/cosign.js';
 import { mergePartials, requestFor, slotIsFor, finalBody, fileText, fileName } from '../lib/platform/partialSpend.js';
+import { putPending, listPending, closePending } from '../lib/platform/pendingSlot.js';
 import { addressFromScriptHex } from '../wallet/core/txReview.js';
 import { sighashWords } from '../wallet/core/sighash.js';
+import './cosignPage.css';
 
 const openWallet = () => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('covex:open-wallet-drawer')); };
 const short = (a) => (a && a.length > 24 ? `${a.slice(0, 14)}…${a.slice(-8)}` : a || '');
+
+function expiryWords(ms) {
+  const left = Number(ms) - Date.now();
+  if (!(left > 0)) return 'soon';
+  const h = Math.round(left / 3600000);
+  return h >= 48 ? `in about ${Math.round(h / 24)} days` : h >= 2 ? `in about ${h} hours` : 'within the hour';
+}
 
 function keyAddress(signer) {
   const x = signer.length === 66 ? signer.slice(2) : signer;
@@ -29,6 +38,7 @@ export default function CosignPage() {
   const [note, setNote] = useState('');
   const [paste, setPaste] = useState('');
   const [project, setProject] = useState(null);
+  const [waiting, setWaiting] = useState(null);
   const fileRef = useRef(null);
   const xonly = useMemo(() => (wallet?.address ? xonlyOfAddress(wallet.address) || '' : ''), [wallet?.address]);
 
@@ -36,7 +46,8 @@ export default function CosignPage() {
     setR(next);
     const st = await statusOf(next, { origin: window.location.origin });
     setStatus(st);
-    if (window.location.hash.slice(1) !== st.code) window.history.replaceState(null, '', `#${st.code}`);
+    const here = next.slot ? `slot.${next.slot}` : st.code;
+    if (window.location.hash.slice(1) !== here) window.history.replaceState(null, '', `#${here}`);
   }, []);
 
   useEffect(() => {
@@ -46,6 +57,34 @@ export default function CosignPage() {
     if (!code) return;
     openPartial(code).then(show).catch((e) => setError(e.message));
   }, [show]);
+
+  // Spends waiting on Covex for this wallet, so nothing has to be pasted.
+  useEffect(() => {
+    if (!xonly || r) { setWaiting(null); return undefined; }
+    let on = true;
+    listPending({ signer: xonly }).then((rows) => { if (on) setWaiting(rows); }).catch(() => { if (on) setWaiting([]); });
+    return () => { on = false; };
+  }, [xonly, r]);
+
+  const putOnCovex = async () => {
+    setError(''); setNote(''); setBusy('host');
+    try {
+      const out = await putPending(r);
+      await show({ ...r, slot: r.id, expires_ms: out.expires_ms });
+      setNote(`Waiting on Covex. The other signers can open it from the link, or find it after they connect Covex Wallet here. It disappears ${expiryWords(out.expires_ms)}.`);
+    } catch (e) { setError(e.message); }
+    setBusy('');
+  };
+
+  const closeIt = async () => {
+    setError(''); setNote(''); setBusy('close');
+    try {
+      await closePending(r, { signMessage: (m, o) => wallet.signMessage(m, o), xonly });
+      setNote('Closed. This spend no longer waits on Covex. Anyone who already has the link or file can still use it.');
+      await show({ ...r, slot: null });
+    } catch (e) { setError(e.message); }
+    setBusy('');
+  };
 
   const load = async (text) => {
     setError(''); setNote('');
@@ -61,8 +100,12 @@ export default function CosignPage() {
     setError(''); setNote(''); setBusy('sign');
     try {
       const { r: next, signedNow } = await signMine(r, { wallet, xonly, ask: null, project });
+      let shared = false;
+      if (signedNow && next.slot) {
+        try { await putPending(next); shared = true; } catch (e) { setError(`Your signature is added here, but Covex could not keep it for the others: ${e.message}`); }
+      }
       await show(next);
-      setNote(signedNow ? `Added ${signedNow} signature${signedNow === 1 ? '' : 's'} from your wallet. Pass the new link or file on.` : 'Your wallet had nothing to add.');
+      setNote(signedNow ? `Added ${signedNow} signature${signedNow === 1 ? '' : 's'} from your wallet. ${shared ? 'It is kept on Covex for the others.' : 'Pass the new link or file on.'}` : 'Your wallet had nothing to add.');
     } catch (e) { setError(e.message); }
     setBusy('');
   };
@@ -80,7 +123,7 @@ export default function CosignPage() {
   };
 
   const copy = async () => {
-    try { await navigator.clipboard.writeText(status.link); setNote('Link copied.'); } catch { setError('This browser did not allow copying. Select the link and copy it.'); }
+    try { await navigator.clipboard.writeText(status.slot?.link || status.link); setNote('Link copied.'); } catch { setError('This browser did not allow copying. Select the link and copy it.'); }
   };
 
   const download = () => {
@@ -121,10 +164,29 @@ export default function CosignPage() {
           </p>
         </header>
 
+        {!r && waiting && waiting.length ? (
+          <section className="mt-8 rounded-xl border border-white/10 bg-white/[0.03] p-5" aria-label="Waiting for you">
+            <h2 className="text-lg font-semibold text-white">Waiting for you</h2>
+            <p className="mt-1 text-[15px] text-[#c9ced6]">These spends are kept on Covex until they expire. Open one to read what it does and sign your part.</p>
+            <div className="mt-3 grid gap-2">
+              {waiting.map((w) => (
+                <div key={w.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2 border-t border-white/10 pt-3">
+                  <div className="min-w-0">
+                    <p className="break-words text-[15px] text-white">{w.note || w.entry || 'A co-signed spend'}</p>
+                    <p className="break-words text-[13px] text-[#8b919a]">{[w.project, `${w.signed} of ${w.slots} signatures in`, `gone ${expiryWords(w.expires_ms)}`].filter(Boolean).join(', ')}</p>
+                  </div>
+                  <button type="button" className="cs-btn cs-btn-ghost" onClick={() => load(`slot.${w.id}`)}>Open</button>
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
         {!r ? (
           <section className="mt-8 rounded-xl border border-white/10 bg-white/[0.03] p-5">
             <h2 className="text-lg font-semibold text-white">Open a spend</h2>
-            <p className="mt-2 text-[15px] text-[#c9ced6]">Paste the link or code you were sent, or open the file.</p>
+            <p className="mt-2 text-[15px] text-[#c9ced6]">Paste the link or code you were sent, or open the file.{!wallet?.address ? ' Connect Covex Wallet to see spends waiting for you.' : ''}</p>
+            {!wallet?.address ? <div className="mt-3"><button type="button" className="cs-btn" onClick={openWallet}>Connect Covex Wallet</button></div> : null}
             <textarea aria-label="Link or code" className="mt-3 w-full rounded-lg border border-white/15 bg-black/40 p-3 font-mono text-[13px] text-white" rows={3} value={paste} onChange={(e) => setPaste(e.target.value)} />
             <div className="mt-3 flex flex-wrap gap-2">
               <button type="button" className="cs-btn" disabled={!paste.trim()} onClick={() => load(paste)}>Open</button>
@@ -170,13 +232,16 @@ export default function CosignPage() {
                 {wallet?.address && mineLeft ? <button type="button" className="cs-btn" disabled={!!busy} onClick={sign}>{busy === 'sign' ? 'Waiting for Covex Wallet' : 'Sign in Covex Wallet'}</button> : null}
                 {status?.complete ? <button type="button" className="cs-btn" disabled={!!busy} onClick={() => send(false)}>{busy === 'send' ? 'Sending' : 'Send to Kaspa'}</button> : null}
                 {status?.complete ? <button type="button" className="cs-btn cs-btn-ghost" disabled={!!busy} onClick={() => send(true)}>Check without sending</button> : null}
+                {!r.slot && Object.keys(r.sigs).length ? <button type="button" className="cs-btn cs-btn-ghost" disabled={!!busy} onClick={putOnCovex}>{busy === 'host' ? 'Putting it on Covex' : 'Keep it waiting on Covex'}</button> : null}
+                {r.slot && xonly && r.slots.some((x) => x.scheme === 'schnorr' && x.signer === xonly) ? <button type="button" className="cs-btn cs-btn-ghost" disabled={!!busy} onClick={closeIt}>{busy === 'close' ? 'Waiting for Covex Wallet' : 'Close it on Covex'}</button> : null}
                 <button type="button" className="cs-btn cs-btn-ghost" onClick={copy}>Copy link</button>
                 <button type="button" className="cs-btn cs-btn-ghost" onClick={download}>Download file</button>
                 <button type="button" className="cs-btn cs-btn-ghost" onClick={() => fileRef.current?.click()}>Join another copy</button>
               </div>
               {wallet?.address && !mineLeft && !status?.complete ? <p className="mt-3 text-[14px] text-[#c9ced6]">Your wallet has nothing to sign here. Pass the link on to the people still waiting.</p> : null}
+              {r.slot ? <p className="mt-4 text-[14px] text-[#c9ced6]">This spend waits on Covex until {new Date(r.expires_ms || 0).toLocaleString()}. Covex keeps only the unsigned spend and signatures that verify, never a key.</p> : null}
               <label className="mt-4 block text-[13px] text-[#8b919a]" htmlFor="cosign-link">Link to pass on</label>
-              <input id="cosign-link" readOnly className="mt-1 w-full rounded-lg border border-white/15 bg-black/40 p-2 font-mono text-[12px] text-white" value={status?.link || ''} onFocus={(e) => e.target.select()} />
+              <input id="cosign-link" readOnly className="mt-1 w-full rounded-lg border border-white/15 bg-black/40 p-2 font-mono text-[12px] text-white" value={status?.slot?.link || status?.link || ''} onFocus={(e) => e.target.select()} />
               <p className="mt-3 text-[13px] text-[#8b919a] break-all">Spend id {r.id}</p>
             </section>
           </>

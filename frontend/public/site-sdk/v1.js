@@ -316,13 +316,24 @@
     delete pending[m.id];
     if (m.ok) p.resolve(m.result); else p.reject(new Error(m.error || 'The Covex page refused this request.'));
   });
+  /* One postMessage carries at most 64 KB. A longer request goes in pieces of 40 KB that the Covex
+     page puts back together (up to about 1 MB), so a long co-signed spend needs no workaround. */
+  function post(id, method, params) {
+    var msg = { cvx: 1, id: id, method: method, params: params };
+    var text = JSON.stringify(msg);
+    if (text.length <= 60000 || method === 'storage.set' || method === 'ui.download') { window.parent.postMessage(msg, '*'); return; }
+    var size = 40960;
+    var n = Math.ceil(text.length / size);
+    if (n > 26) throw new Error('This request is too large to send to the Covex page.');
+    for (var i = 0; i < n; i++) window.parent.postMessage({ cvx: 1, chunk: { id: id, i: i, n: n }, data: text.slice(i * size, (i + 1) * size) }, '*');
+  }
   function call(method, params) {
     seq += 1;
     var id = 'r' + seq + '-' + Math.random().toString(36).slice(2, 8);
     return new Promise(function (resolve, reject) {
       pending[id] = { resolve: resolve, reject: reject };
-      window.parent.postMessage({ cvx: 1, id: id, method: method, params: params === undefined ? {} : params }, '*');
-      setTimeout(function () { if (pending[id]) { delete pending[id]; reject(new Error('No answer from the Covex page.')); } }, (method.indexOf('tx.sign') === 0 || method === 'tx.partial' || method === 'tx.cosign' || method === 'wallet.signMessage' || method === 'session.key' || method === 'chat.setup' || method === 'chat.topup' || method === 'chat.sweep') ? 600000 : 30000);
+      try { post(id, method, params === undefined ? {} : params); } catch (e) { delete pending[id]; reject(e); return; }
+      setTimeout(function () { if (pending[id]) { delete pending[id]; reject(new Error('No answer from the Covex page.')); } }, (method.indexOf('tx.sign') === 0 || method === 'tx.partial' || method === 'tx.cosign' || method === 'wallet.signMessage' || method === 'wallet.publicKey' || method === 'session.key' || method === 'chat.setup' || method === 'chat.topup' || method === 'chat.sweep') ? 600000 : 30000);
     });
   }
   // ---- Runtime additions (gap audit 2026-12-10, G3 and G11) ----------------------------------
@@ -921,6 +932,10 @@
       /* A message signature a covenant can check (checkMsgSig): Covex Wallet hashes the message
          itself with opts.hash (personal, sha256 or blake2b) and signs it after showing it in full. */
       signMessage: function (message, opts) { var o = opts || {}; return call('wallet.signMessage', { message: String(message), hash: o.hash, scheme: o.scheme, encoding: o.encoding }); },
+      /* The wallet's public key as { xonly, compressed }. The compressed 33 byte form (for ECDSA
+         checks) comes from one harmless ECDSA signature that Covex Wallet shows for review. An
+         ECDSA signMessage answer also carries it as public_key. */
+      publicKey: function () { return call('wallet.publicKey'); },
       /* Binds a tap on el (an element or a selector) to wallet.connect, so the Covex page opens the
          wallet inside the visitor's own tap. done(info, error) is called with the result. */
       connectOnTap: function (el, done) {
@@ -952,7 +967,13 @@
       key: function (label, create) { return call('session.key', { label: String(label), create: create !== false }); },
       forget: function (label) { return call('session.forget', { label: String(label) }); },
       secret: function (label, create) { return call('session.secret', { label: String(label), create: create !== false }); },
-      reveal: function (label) { return call('session.reveal', { label: String(label) }); }
+      reveal: function (label) { return call('session.reveal', { label: String(label) }); },
+      /* A message signed with this event's move key, for covenants that check one with checkMsgSig.
+         No wallet prompt: the key lives in this browser and moves no coins by signing a message.
+         Same options as Covex.wallet.signMessage. Answers { signature, xonly, public_key, digest }. */
+      signMessage: function (label, message, opts) { var o = opts || {}; return call('session.signMessage', { label: String(label), message: String(message), hash: o.hash, scheme: o.scheme, encoding: o.encoding }); },
+      /* The move key as { xonly, compressed }: x-only for Schnorr, 33 byte compressed for ECDSA. */
+      publicKey: function (label) { return call('session.publicKey', { label: String(label) }); }
     }),
     tx: Object.freeze({
       sign: function (plan) { return call('tx.sign', { plan: plan }); },
@@ -962,8 +983,19 @@
          back { code, link, file_name, partial, complete, signed, needed, waiting_on }. Pass the
          link or file on; cosign(partial) adds the next person's signatures; status(partial, other)
          reads one or joins two copies; complete(partial) gives the body for Covex.tx.send. */
-      partial: function (plan, note) { return call('tx.partial', note ? { plan: plan, note: String(note) } : { plan: plan }); },
-      cosign: function (partial) { return call('tx.cosign', { partial: partial }); },
+      partial: function (plan, note, opts) {
+        var p = { plan: plan };
+        if (note) p.note = String(note);
+        if (opts && opts.host) p.host = true;
+        return call('tx.partial', p);
+      },
+      /* With opts.host the spend also waits on Covex (answer.slot has its id and link), so the
+         other signers find it with waiting() in their own wallet. partial may be a code, a link,
+         the object, or { slot: id } for a spend that waits on Covex. */
+      cosign: function (partial, opts) { return call('tx.cosign', opts && opts.host ? { partial: partial, host: true } : { partial: partial }); },
+      /* Spends waiting on Covex for the connected wallet in this event: [{ id, entry, note,
+         slots, signed, expires_ms, link }]. Open one with cosign({ slot: id }). */
+      waiting: function () { return call('tx.waiting'); },
       status: function (partial, other) { return call('tx.status', other ? { partial: partial, other: other } : { partial: partial }); },
       complete: function (partial, checkOnly) { return call('tx.complete', { partial: partial, check_only: !!checkOnly }); }
     }),

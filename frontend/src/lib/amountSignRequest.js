@@ -1,6 +1,7 @@
 // The amount-state sighash the wallet can sign. Covex already attached the
 // witness. This module does not choose outputs, hold a key, or submit.
 
+import { markP2shInputs } from './p2shSignInputs.js';
 import { previewSignPskt, signPsktWithKey } from '../wallet/ext/signPskt.js';
 import { ENGINE_DAA, ENGINE_OUTPOINT, ENGINE_SIGOP, unsignedAmountTx } from './covenantTx.js';
 
@@ -38,7 +39,7 @@ export function amountSignJson(toAmount) {
     }],
   };
   const txJsonString = JSON.stringify(body);
-  const preview = previewSignPskt({ txJsonString, options: { signInputs: SIGN_INPUTS } });
+  const preview = previewSignPskt({ txJsonString, options: { signInputs: markP2shInputs(body, SIGN_INPUTS) } });
   const sighashHex = preview.digests[0].sighashHex;
   if (sighashHex !== tx.sighashHex) {
     return {
@@ -73,7 +74,7 @@ export function signAmountSighash({ toAmount, privateKey }) {
   if (!request.ok) throw new Error(request.reason);
   const signed = signPsktWithKey({
     txJsonString: request.txJsonString,
-    options: { signInputs: SIGN_INPUTS },
+    options: { signInputs: markP2shInputs(request.txJsonString, SIGN_INPUTS) },
     privateKey,
   });
   return {

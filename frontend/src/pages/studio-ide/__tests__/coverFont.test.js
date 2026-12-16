@@ -7,11 +7,11 @@ import { fontKind, woffToSfnt, toWoff2, familyFromFile } from '../fontConvert.js
 const files = { 'assets/a.png': { bytes: new Uint8Array([137, 80, 78, 71]) }, 'assets/f.woff2': { bytes: new Uint8Array([119, 79, 70, 50]) } };
 
 describe('cover from code', () => {
-  it('sizes the root to 1600 by 900 and keeps a blank cover blank', () => {
+  it('sizes the root to 1600 by 1000 and keeps a blank cover blank', () => {
     const { svg, problems } = coverSvg(BLANK_COVER, {});
     expect(problems).toEqual([]);
-    expect(svg).toMatch(/<svg width="1600" height="900"/);
-    expect(coverSvg('<svg width="10" height="10"><rect/></svg>').svg).toMatch(/^<svg viewBox="0 0 1600 900" width="1600" height="900" xmlns="http:\/\/www.w3.org\/2000\/svg">/);
+    expect(svg).toMatch(/<svg width="1600" height="1000"/);
+    expect(coverSvg('<svg width="10" height="10"><rect/></svg>').svg).toMatch(/^<svg viewBox="0 0 1600 1000" width="1600" height="1000" xmlns="http:\/\/www.w3.org\/2000\/svg">/);
   });
   it('puts local images and fonts inside and names what is missing or outside', () => {
     const src = '<svg><style>@font-face{font-family:X;src:url(assets/f.woff2)}</style><image href="./assets/a.png"/><image href="assets/none.png"/><image href="https://x.test/y.png"/></svg>';

@@ -1,7 +1,21 @@
 // IdeTerminal.jsx (owner 2026-12-09). The Studio terminal panel: a scrollback and one input line.
 // Up and Down walk the history, Enter runs the line, Ctrl+L clears. The work is in ideTerminal.js.
 import { useEffect, useRef, useState } from 'react';
-import { runLine } from './ideTerminal.js';
+import { runLine, COMMAND_NAMES } from './ideTerminal.js';
+
+const QUICK = ['help', 'ls', 'state', 'paths', 'compile', 'checks'];
+// A line written as two columns (a name, two or more spaces, its text) shows as an aligned row.
+const COLS = /^(\S(?:.*?\S)?) {2,}(\S.*)$/;
+const MORE = /^ {8,}(\S.*)$/;
+function Text({ l }) {
+  if (l.kind !== 'in' && typeof l.text === 'string' && !l.text.includes('\n')) {
+    const m = COLS.exec(l.text);
+    if (m && m[1].length <= 36) return <span className="ide-term-row"><span className="ide-term-k">{m[1]}</span><span className={`ide-term-v${/^\S{24,}$/.test(m[2]) ? ' is-token' : ''}`} title={m[2]}>{m[2]}</span></span>;
+    const c = MORE.exec(l.text);
+    if (c) return <span className="ide-term-row"><span className="ide-term-k" /><span className="ide-term-v">{c[1]}</span></span>;
+  }
+  return <span className="ide-term-text">{l.text}</span>;
+}
 
 const HISTORY_KEY = 'covex:studio-terminal-history';
 
@@ -53,6 +67,9 @@ export default function IdeTerminal({ ctx, lines, setLines }) {
       e.preventDefault();
       at.current += 1;
       if (at.current >= hist.length) { at.current = -1; setText(''); } else setText(hist[at.current]);
+    } else if (e.key === 'Tab' && text && !/\s/.test(text)) {
+      const hits = COMMAND_NAMES.filter((c) => c.startsWith(text));
+      if (hits.length) { e.preventDefault(); if (hits.length === 1) setText(hits[0] + ' '); else push([{ kind: 'note', text: hits.join('   ') }]); }
     } else if (e.key === 'l' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       setLines([]);
@@ -65,9 +82,14 @@ export default function IdeTerminal({ ctx, lines, setLines }) {
         {lines.length ? lines.map((l) => (
           <div key={l.id} className={`ide-term-line is-${l.kind}`}>
             {l.kind === 'in' ? <span className="ide-term-prompt" aria-hidden="true">&gt;</span> : null}
-            <span className="ide-term-text">{l.text}</span>
+            <Text l={l} />
           </div>
-        )) : <p className="ide-fine ide-term-hint">Run JavaScript in your preview, or type help for the commands: pages, open, run, compile, test and sim.</p>}
+        )) : <div className="ide-term-hint"><p className="ide-term-hello"><span className="ide-term-prompt" aria-hidden="true">&gt;</span> Covex Studio terminal</p><p className="ide-fine">Type a command, or JavaScript. JavaScript runs here in Studio until the preview starts, then in your preview. Tab completes a command, Up and Down walk your history, Ctrl L clears.</p></div>}
+      </div>
+      <div className="ide-term-quick" role="group" aria-label="Quick commands">
+        {QUICK.map((q) => <button key={q} type="button" className="ide-term-chip" onClick={() => { setText(q); setTimeout(() => input.current?.form?.requestSubmit?.(), 0); }}>{q}</button>)}
+        <span className="ide-term-grow" />
+        {lines.length ? <button type="button" className="ide-term-chip is-quiet" onClick={() => setLines([])}>Clear</button> : null}
       </div>
       <form className="ide-term-in" onSubmit={submit}>
         <span className="ide-term-prompt" aria-hidden="true">&gt;</span>
@@ -75,7 +97,7 @@ export default function IdeTerminal({ ctx, lines, setLines }) {
           ref={input}
           className="ide-term-input"
           aria-label="Terminal input"
-          placeholder={busy ? 'Running' : 'document.title, test claim sig=key:alice, help'}
+          placeholder={busy ? 'Running' : 'Command or JavaScript'}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={key}

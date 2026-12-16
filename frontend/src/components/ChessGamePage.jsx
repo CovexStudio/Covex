@@ -7,6 +7,7 @@
 // (check only) and the page sends it right after that check (the wallet approval is the one tap,
 // as on the other Covex sites). Draw offer and accept, resign,
 // timeout and payout use the same path. The script decides every outcome; this page only shows it.
+import { walletSignEntries } from '../lib/p2shSignInputs.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useWallet } from './WalletContext';
@@ -171,7 +172,7 @@ async function signAndCheck(me, plan, cid, { signing, checking }, coins = null) 
   if (!mine.length) throw new Error(`Your wallet needs a coin of at least ${kasText(estimateSpendFee(plan, { extraInputs: 1 }) + SPLIT_MIN_CHANGE_SOMPI)} for the network fee of this step.`);
   const req = spendRequest(plan, { coins: mine, xonly: me.xonly, coinCovenantId: cid, game: 'Chess' });
   signing();
-  const signed = await me.signTransactionInputs(req.txJsonString, req.options.signInputs.map((s) => s.index), { covexReview: req.options.covexReview });
+  const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview });
   checking();
   const check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
   return { check, reply: await postJson('/covenant/broadcast', check) };
@@ -450,7 +451,7 @@ export function ChessGameView({ hash, gtx, data }) {
     const plan = r.body;
     const req = spendRequest(plan, { coins: [], xonly: me.xonly, coinCovenantId: row.covenant_id, game: 'Chess fee' });
     stages.signing();
-    const signed = await me.signTransactionInputs(req.txJsonString, req.options.signInputs.map((x) => x.index), { covexReview: req.options.covexReview });
+    const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview });
     stages.checking();
     const check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
     return {

@@ -1,4 +1,5 @@
 import { resultStepText } from '../lib/resolutionStep.js';
+import { walletSignEntries } from '../lib/p2shSignInputs.js';
 import CoinNote from '../components/CoinNote.jsx';
 // CreatorEventPage.jsx. The page of an event deployed from Studio, at
 // /studio/c/<event id> (and /studio/c/<event id>/<covenant id>), the same URL pattern as every other
@@ -521,7 +522,7 @@ export default function CreatorEventPage() {
           const coins = await fetchWalletCoins(address, xonly);
           const funding = chooseFunding(plan, coins);
           const req = walletRequest(plan, funding, xonly, { project: project.record.name, note: 'Chat key for this event. It only pays chat message fees.' });
-          const signed = await walletRef.current.signTransactionInputs(req.txJsonString, req.options.signInputs.map((x) => x.index), { covexReview: req.options.covexReview });
+          const signed = await walletRef.current.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview });
           return broadcastBody(plan, req, signed, { walletAddress: address });
         },
       }),
@@ -544,7 +545,7 @@ export default function CreatorEventPage() {
         origin: window.location.origin,
         stepNote: (plan, p) => { try { return resultStepText(plan, p); } catch { return ''; } },
       }),
-      ...messageHandlers({ me, getWallet: () => walletRef.current }),
+      ...messageHandlers({ me, getWallet: () => walletRef.current, store, pid }),
       'attest.list': async ({ label, prefix }) => {
         const a = (project.record.attesters || []).find((x) => x.label === label);
         if (!a) throw new Error('This event declares no attester with that label.');

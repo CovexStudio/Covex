@@ -2,6 +2,7 @@
 // The visitor's wallet is the signer. This page does not sign, does not add a
 // second signature, and does not hold the stake. There is no transaction id.
 
+import { markP2shInputs } from './p2shSignInputs.js';
 import { calcTxSighashHex } from './redeemer/spendSighash.js';
 import { STATE_OUTPUT_GOLDEN_ID } from './genesisCovenant.js';
 
@@ -154,7 +155,8 @@ export function handNextOutput(plan, extras) {
   };
   const request = {
     txJsonString: JSON.stringify(wire),
-    options: { signInputs: [{ index: 0, sighashType: SIGHASH_ALL }] },
+    // Audit W-05: the spent covenant coin is marked p2sh when its lock is the script hash lock.
+    options: { signInputs: markP2shInputs(wire, [{ index: 0, sighashType: SIGHASH_ALL }]) },
   };
   return {
     handed: true,

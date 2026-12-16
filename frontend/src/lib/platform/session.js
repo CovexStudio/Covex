@@ -4,11 +4,12 @@
 // site cannot read), one per project and label, and it signs only inputs that are coins of that
 // project's compiled contracts. It never signs a wallet coin and holds no KAS of its own unless a
 // covenant script says so. Generic: nothing here knows any game.
-import { schnorr } from '@noble/curves/secp256k1';
+import { schnorr, secp256k1 } from '@noble/curves/secp256k1';
 import { sha256 } from '@noble/hashes/sha256';
 import { blake2b } from '@noble/hashes/blake2b';
 import { bytesToHex, hexToBytes } from './codec.js';
 import { signPsktWithKey } from '../../wallet/ext/signPskt.js';
+import { messageOptions, messageDigest, signMessageWithKey } from '../../wallet/core/signMessage.js';
 
 const DB = 'covex-session-keys';
 const STORE = 'keys';
@@ -156,4 +157,31 @@ export async function revealSecret(store, projectId, label) {
   const row = await store.get(secretId(projectId, label));
   if (!row) throw new Error('This device does not hold that secret.');
   return { label, secret: row.secret, ...commitments(row.secret) };
+}
+
+// ---- Messages signed with a session key (G10) ------------------------------------------------
+// A message signature from a move key, for covenants that check one with checkMsgSig. It moves
+// nothing: the message is hashed here (never a raw digest, and never anything that starts like a
+// transaction hash), so it cannot stand in for a transaction signature.
+
+/** Both forms of a session key's public key: x-only (Schnorr) and compressed (ECDSA). */
+export async function sessionPublicKeys(store, projectId, label) {
+  if (!LABEL.test(String(label))) throw new Error('A session key label is 1 to 32 lowercase letters, digits, dash or underscore.');
+  const row = await store.get(keyId(projectId, label));
+  if (!row) throw new Error('This device has no session key with that name. Ask for it with Covex.session.key first.');
+  const priv = hexToBytes(row.priv);
+  try {
+    return { xonly: row.xonly, compressed: bytesToHex(secp256k1.getPublicKey(priv, true)), label };
+  } finally { priv.fill(0); }
+}
+
+export async function sessionMessageSign(store, projectId, label, message, rawOpts) {
+  const opts = messageOptions(rawOpts);
+  const keys = await sessionPublicKeys(store, projectId, label);
+  const row = await store.get(keyId(projectId, label));
+  const priv = hexToBytes(row.priv);
+  try {
+    const signature = signMessageWithKey(message, priv, opts);
+    return { signature, xonly: keys.xonly, public_key: opts.scheme === 'ecdsa' ? keys.compressed : keys.xonly, digest: bytesToHex(messageDigest(message, opts)), ...opts };
+  } finally { priv.fill(0); }
 }

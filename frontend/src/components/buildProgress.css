@@ -61,14 +61,16 @@ html body .cl-page .build-progress-path {
   height: 2px;
   top: 2.05rem;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.12);
+  background: #49eacb;
+  box-shadow: none;
+  filter: none;
   pointer-events: none;
 }
 html body .build-page .build-progress-path-fill,
 html body .cl-page .build-progress-path-fill {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, rgba(73, 234, 203, 0.28), #49eacb);
+  background: #49eacb;
 }
 
 html body .build-page .build-progress-track,
@@ -172,13 +174,13 @@ html body .cl-page .build-progress-node.is-active .build-progress-hex polygon {
   fill: #102824;
   stroke: #49eacb;
   stroke-width: 1.7;
-  filter: drop-shadow(0 0 6px rgba(73, 234, 203, 0.55));
+  filter: none;
 }
 html body .build-page .build-progress-node.is-active.is-attention .build-progress-hex polygon,
 html body .cl-page .build-progress-node.is-active.is-attention .build-progress-hex polygon {
   fill: #231c0e;
   stroke: #f0c96a;
-  filter: drop-shadow(0 0 6px rgba(232, 175, 52, 0.45));
+  filter: none;
 }
 html body .build-page .build-progress-check,
 html body .cl-page .build-progress-check {
@@ -189,13 +191,10 @@ html body .cl-page .build-progress-check {
   pointer-events: none;
 }
 
-@keyframes build-node-pulse {
-  0%, 100% { filter: drop-shadow(0 0 4px rgba(73, 234, 203, 0.4)); }
-  50% { filter: drop-shadow(0 0 10px rgba(73, 234, 203, 0.8)); }
-}
 html body .build-page .build-progress-node.is-active .build-progress-hex,
 html body .cl-page .build-progress-node.is-active .build-progress-hex {
-  animation: build-node-pulse 2.4s ease-in-out infinite;
+  animation: none;
+  filter: none;
 }
 html body .build-page .build-progress-step:hover .build-progress-hex polygon,
 html body .cl-page .build-progress-step:hover .build-progress-hex polygon {

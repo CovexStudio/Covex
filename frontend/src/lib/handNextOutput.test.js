@@ -81,7 +81,7 @@ describe('hand the next output to the visitor wallet', () => {
     expect(hand.reason).toContain('does not add a signature');
     expect(hand.reason).toContain('does not hold the deposit');
     expect(hand.reason).toContain('does not send KAS');
-    expect(hand.request.options.signInputs).toEqual([{ index: 0, sighashType: 1 }]);
+    expect(hand.request.options.signInputs).toEqual([{ index: 0, sighashType: 1, p2sh: true }]);
 
     const wire = JSON.parse(hand.request.txJsonString);
     expect(wire.id).toBeUndefined();

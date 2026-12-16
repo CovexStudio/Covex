@@ -119,7 +119,9 @@ export default defineConfig({
         // year, so those exact names can never be served again. This banner changes every JS file's content,
         // and so its hash. Bump the number (r3) if it ever happens again. Never probe a release's asset
         // URLs on the live host before that release is live.
-        banner: '/*r2*/',
+        // with Vite 8 (rolldown) a plain banner no longer reaches the output or the hash;
+        // postBanner does. r3 because index-DAVWdcDC.js (r2 build) has a cached 404 at the edge.
+        postBanner: '/*r3*/',
         assetFileNames: (info) => (/\.css$/.test(String((info && (info.names?.[0] || info.name)) || '')) ? 'assets/[name]-[hash]-tv[extname]' : 'assets/[name]-[hash][extname]'),
         // Rolldown's rollup-compat `manualChunks(id)` is only advisory: rolldown runs its own
         // splitter on top and was MERGING React core (react / jsx-runtime / scheduler) together with

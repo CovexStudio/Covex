@@ -55,7 +55,7 @@ describe('Covex page co-sign handlers', () => {
     expect(asks).toHaveLength(1);
     expect(asks[0].cosign).toEqual({ needed: 2, signed: 0, waiting: [`${X('seller').slice(0, 8)}…${X('seller').slice(-4)}`] });
     expect(asks[0].story.join(' ')).toMatch(/takes 10 KAS from a covenant coin/i);
-    expect(calls[0].signInputs).toEqual([{ index: 0, sighashType: 1 }]);
+    expect(calls[0].signInputs).toEqual([{ index: 0, sighashType: 1, p2sh: true }]);
     expect(calls[0].extra.covexReview.args).toEqual([{ name: 'Purpose', type: 'text', value: 'Release to the seller' }]);
     expect(st.complete).toBe(false);
     expect(st.signed).toBe(1);

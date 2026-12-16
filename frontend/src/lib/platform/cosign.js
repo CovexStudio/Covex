@@ -10,11 +10,17 @@ import {
 } from './partialSpend.js';
 import { spendStory } from './spendStory.js';
 import { p2pkSpkHex } from './codec.js';
+import { secp256k1 } from '@noble/curves/secp256k1';
+import { messageDigest, messageOptions, verifyMessageSignature } from '../../wallet/core/signMessage.js';
+import { slotIdOf, slotLink, putPending, getPending, listPending } from './pendingSlot.js';
+import { sessionMessageSign, sessionPublicKeys } from './session.js';
 
 const low = (v) => String(v ?? '').trim().toLowerCase();
 
 /** Reads a partly signed spend given as a share code, a link, JSON text or the object. */
-export async function openPartial(partial) {
+export async function openPartial(partial, { fetchImpl } = {}) {
+  const slot = slotIdOf(partial);
+  if (slot) return getPending(slot, { fetchImpl });
   if (partial && typeof partial === 'object') return readPartial(partial);
   const t = String(partial || '').trim();
   if (t.startsWith('{')) return readPartial(t);
@@ -81,7 +87,19 @@ export async function statusOf(r, { origin } = {}) {
     dropped: r.dropped || [],
     entry: r.u.meta?.entry || '',
     note: r.u.meta?.note || '',
+    slot: r.slot ? { id: r.slot, link: slotLink(r.slot, origin), expires_ms: r.expires_ms || 0 } : null,
   };
+}
+
+/** Keeps the waiting copy on Covex up to date when this spend came from there or was asked to go there. */
+async function syncSlot(r, host, fetchImpl) {
+  if (!host && !r.slot) return r;
+  try {
+    const put = await putPending(r, { fetchImpl });
+    return { ...r, slot: r.id, expires_ms: put.expires_ms || r.expires_ms || 0, slot_error: '' };
+  } catch (e) {
+    return { ...r, slot_error: String(e.message || e).slice(0, 200) };
+  }
 }
 
 /**
@@ -112,7 +130,7 @@ export async function signMine(r, { wallet, xonly, ask, project = null, sessionS
 }
 
 /** Handlers for the event page bridge. */
-export function cosignHandlers({ me, ask, getWallet, getProject, sessionKeys = async () => new Set(), sessionSigner = null, fetchCoins, origin, stepNote = () => '' }) {
+export function cosignHandlers({ me, ask, getWallet, getProject, sessionKeys = async () => new Set(), sessionSigner = null, fetchCoins, origin, stepNote = () => '', fetchImpl = undefined }) {
   const project = () => getProject();
   const forThisEvent = (r) => {
     const pid = project()?.id;
@@ -120,7 +138,7 @@ export function cosignHandlers({ me, ask, getWallet, getProject, sessionKeys = a
     return r;
   };
   return {
-    'tx.partial': async ({ plan: raw, note }) => {
+    'tx.partial': async ({ plan: raw, note, host }) => {
       const { address, xonly } = me();
       const keys = await sessionKeys();
       const plan = cleanPlan(raw, xonly, { sessionKeys: keys, cosign: true });
@@ -134,37 +152,76 @@ export function cosignHandlers({ me, ask, getWallet, getProject, sessionKeys = a
       let r = readPartial(buildPartial({ plan, request, funding, madeBy: xonly, walletAddress: address, project: p, note: purpose }));
       const sessionSign = sessionSigner ? (x) => sessionSigner(x, plan) : null;
       ({ r } = await signMine(r, { wallet: getWallet(), xonly, ask, project: p, sessionSign }));
-      return statusOf(r, { origin });
+      r = await syncSlot(r, host === true, fetchImpl);
+      return { ...(await statusOf(r, { origin })), ...(r.slot_error ? { slot_error: r.slot_error } : {}) };
     },
-    'tx.cosign': async ({ partial }) => {
+    'tx.cosign': async ({ partial, host }) => {
       const { xonly } = me();
-      const r0 = forThisEvent(await openPartial(partial));
-      const { r, signedNow } = await signMine(r0, { wallet: getWallet(), xonly, ask, project: project() });
-      if (!signedNow && r === r0 && !requestFor(r0, xonly)) throw new Error('This wallet has nothing left to sign in this spend.');
-      return statusOf(r, { origin });
+      const r0 = forThisEvent(await openPartial(partial, { fetchImpl }));
+      const { r: signed, signedNow } = await signMine(r0, { wallet: getWallet(), xonly, ask, project: project() });
+      if (!signedNow && signed === r0 && !requestFor(r0, xonly)) throw new Error('This wallet has nothing left to sign in this spend.');
+      const r = await syncSlot(signed, host === true, fetchImpl);
+      return { ...(await statusOf(r, { origin })), ...(r.slot_error ? { slot_error: r.slot_error } : {}) };
+    },
+    // The spends waiting on Covex for this wallet in this event.
+    'tx.waiting': async () => {
+      const { xonly } = me();
+      const rows = await listPending({ signer: xonly, project: project()?.id, fetchImpl });
+      return { spends: rows.map((x) => ({ ...x, slot: x.id, link: slotLink(x.id, origin) })) };
     },
     'tx.status': async ({ partial, other }) => {
-      let r = forThisEvent(await openPartial(partial));
-      if (other) r = mergePartials(r, forThisEvent(await openPartial(other)));
+      let r = forThisEvent(await openPartial(partial, { fetchImpl }));
+      if (other) r = mergePartials(r, forThisEvent(await openPartial(other, { fetchImpl })));
       return { ...(await statusOf(r, { origin })), story: storyOf(r, { project: project(), xonly: '' }).lines };
     },
     'tx.complete': async ({ partial, check_only: checkOnly }) => {
-      const r = forThisEvent(await openPartial(partial));
+      const r = forThisEvent(await openPartial(partial, { fetchImpl }));
       return { body: finalBody(r, { checkOnly: !!checkOnly }), id: r.id };
     },
   };
 }
 
-/** Message signatures a covenant checks (checkMsgSig): signed in Covex Wallet, never here. */
-export function messageHandlers({ me, getWallet }) {
-  return {
-    'wallet.signMessage': async ({ message, hash, scheme, encoding }) => {
+/** The compressed (33 byte) key of an ECDSA message signature, recovered and then checked. */
+export function compressedKeyOf(signatureHex, message, options, xonly) {
+  try {
+    const d = messageDigest(message, options);
+    for (const bit of [0, 1]) {
+      let pub = '';
+      try { pub = secp256k1.Signature.fromCompact(signatureHex).addRecoveryBit(bit).recoverPublicKey(d).toHex(true); } catch { continue; }
+      if (pub.slice(2) === low(xonly) && verifyMessageSignature(signatureHex, message, pub, options)) return pub;
+    }
+  } catch { /* fall through */ }
+  return '';
+}
+
+/** Message signatures a covenant checks (checkMsgSig): signed in Covex Wallet, or by a session key. */
+export function messageHandlers({ me, getWallet, store = null, pid = '' }) {
+  const keyCache = new Map();
+  const walletSign = async (message, options) => {
+    const { xonly } = me();
+    const w = getWallet();
+    if (typeof w?.signMessage !== 'function') throw new Error('This wallet cannot sign messages. Use Covex Wallet.');
+    const signature = low(await (async () => { const s = await w.signMessage(String(message), options); return typeof s === 'string' ? s : s?.signature; })());
+    const out = { signature, xonly, ...options };
+    if (options.scheme === 'ecdsa') {
+      const compressed = compressedKeyOf(signature, String(message), options, xonly);
+      if (compressed) { out.public_key = compressed; keyCache.set(xonly, compressed); }
+    }
+    return out;
+  };
+  const handlers = {
+    'wallet.signMessage': async ({ message, hash, scheme, encoding }) => walletSign(message, { hash: hash || 'personal', scheme: scheme || 'schnorr', encoding: encoding || 'text' }),
+    // The wallet's key in both forms. The compressed form comes from one harmless ECDSA signature
+    // that Covex Wallet shows for review, so it is asked for only once per page.
+    'wallet.publicKey': async () => {
       const { xonly } = me();
-      const w = getWallet();
-      if (typeof w?.signMessage !== 'function') throw new Error('This wallet cannot sign messages. Use Covex Wallet.');
-      const options = { hash: hash || 'personal', scheme: scheme || 'schnorr', encoding: encoding || 'text' };
-      const signature = await w.signMessage(String(message), options);
-      return { signature: low(typeof signature === 'string' ? signature : signature?.signature), xonly, ...options };
+      if (!keyCache.has(xonly)) await walletSign('Covex public key', { hash: 'sha256', scheme: 'ecdsa', encoding: 'text' });
+      return { xonly, compressed: keyCache.get(xonly) || '' };
     },
   };
+  if (store) {
+    handlers['session.signMessage'] = async ({ label, message, hash, scheme, encoding }) => sessionMessageSign(store, pid, label, String(message), { hash, scheme, encoding });
+    handlers['session.publicKey'] = async ({ label }) => sessionPublicKeys(store, pid, label);
+  }
+  return handlers;
 }

@@ -113,7 +113,7 @@ describe('host signing', () => {
     const f = chooseFunding(plan, coins);
     expect(f.coins).toEqual([]);
     const req = walletRequest(plan, f, ME);
-    expect(req.options.signInputs).toEqual([{ index: 0, sighashType: 1 }]);
+    expect(req.options.signInputs).toEqual([{ index: 0, sighashType: 1, p2sh: true }]);
     const body = broadcastBody(plan, req, { signatures: [{ index: 0, signatureHex: 'ee'.repeat(64) }] });
     expect(body.transaction.inputs[0].signatureScript).toBe('0041' + 'ee'.repeat(64) + '01');
     expect(() => broadcastBody(plan, req, { signatures: [] })).toThrow(/without a wallet signature/);

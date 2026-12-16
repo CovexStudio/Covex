@@ -52,6 +52,7 @@
 // loud, specific refusal instead of a silent pass into a transaction the node would reject.
 // That is the honest outcome, not a regression.
 
+import { markP2shInputs } from '../p2shSignInputs.js';
 import { spendFeeCeiling } from './spendFeeBound.js';
 import {
   buildUnsignedSpend,
@@ -88,7 +89,7 @@ import {
 import { requireKaspaWasm } from '../kasSigner.js';
 
 // ── Network mapping (Covex id -> wallet network string) ──────────────────────
-// MAINNET ONLY (owner directive 2026-08-10): the app only ever ASKS a wallet for mainnet,
+// MAINNET ONLY: the app only ever ASKS a wallet for mainnet,
 // so these maps carry the mainnet ids alone. Detecting that a wallet is currently ON some
 // other network is a different job and stays in walletProviderCore's mismatch guard, which
 // still recognizes foreign ids in order to say "switch to mainnet".
@@ -582,7 +583,9 @@ export async function signWithKasware(provider, plan, opts = {}) {
   try {
     signed = await provider.signPskt({
       txJsonString: txJson,
-      options: { signInputs: [{ index: 0, sighashType: SIG_HASH_ALL_TYPE }] },
+      // Audit W-05: Covex Wallet is told input 0 is a script hash coin when its lock is that lock.
+      // Other wallets do not know the flag, so only Covex Wallet gets it.
+      options: { signInputs: provider.isCovex === true ? markP2shInputs(txJson, [{ index: 0, sighashType: SIG_HASH_ALL_TYPE }]) : [{ index: 0, sighashType: SIG_HASH_ALL_TYPE }] },
     });
   } catch (e) {
     throw new Error(`The wallet could not sign this covenant spend (${e && e.message ? e.message : e}). This can happen when a wallet does not support custom P2SH covenant inputs. Use the recovery key tool.`, { cause: e });

@@ -15,6 +15,7 @@
 // engine gate replays the finished transaction before anything reaches the node, so a wrong
 // adapter fails closed in two places.
 
+import { markP2shInputs } from '../p2shSignInputs.js';
 import { expectedP2shScriptHex, hexToBytes, bytesToHex } from './covenantRedeemer.js';
 import { assertStorageMass } from '../storageMass.js';
 
@@ -154,7 +155,8 @@ export function walletRequestFromPlan(plan, opts = {}) {
   return {
     txJsonString: JSON.stringify(tx),
     options: {
-      signInputs,
+      // Audit W-05: the covenant coins (script hash locks) are marked p2sh; funding coins stay plain.
+      signInputs: markP2shInputs(tx, signInputs),
       covexReview: {
         entry: String(plan.entry || ''),
         game: String(opts.game || plan.kind || ''),

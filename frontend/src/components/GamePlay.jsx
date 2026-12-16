@@ -3,6 +3,7 @@
 // Every button: the backend builds the unsigned version 1 transaction, your wallet shows and
 // signs it, the server engine replays the signed transaction (check only), and only then a
 // Send button appears. The script decides every outcome; this page only shows it.
+import { walletSignEntries } from '../lib/p2shSignInputs.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useWallet } from './WalletContext';
 import { schnorrXonlyHexFromAddress } from '../lib/multiparty/kaspaAddress.js';
@@ -254,7 +255,7 @@ function useTicAction(row, me, runner) {
       }
       const req = spendRequest(plan, { coins, xonly: me.xonly, coinCovenantId: row.covenant_id, game: 'Tic tac toe' });
       signing();
-      const idx = req.options.signInputs.map((s) => s.index);
+      const idx = walletSignEntries(req.options.signInputs);
       const signed = await me.signTransactionInputs(req.txJsonString, idx, { covexReview: req.options.covexReview });
       checking();
       check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
@@ -315,7 +316,7 @@ export function EventDepositPanel({ kind, title, row, daa }) {
     const plan = r.body;
     const req = spendRequest(plan, { coins: [coin], xonly: me.xonly, coinCovenantId: row.covenant_id, game: title });
     signing();
-    const signed = await me.signTransactionInputs(req.txJsonString, req.options.signInputs.map((s) => s.index), { covexReview: req.options.covexReview });
+    const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview });
     checking();
     const check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
     const succ = plan.outputs?.[0];
@@ -449,7 +450,7 @@ function useEventStep(kind, title, row, me, runner, onReceiptSpent) {
       }
       const req = spendRequest(plan, { coins, xonly: me.xonly, coinCovenantId: row.covenant_id, game: title });
       signing();
-      const signed = await me.signTransactionInputs(req.txJsonString, req.options.signInputs.map((x) => x.index), { covexReview: req.options.covexReview });
+      const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview });
       checking();
       check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
     } else {
@@ -477,7 +478,7 @@ function useOwnerClaim(path, body, title, me, runner, row) {
     const plan = r.body;
     const req = spendRequest(plan, { coins: [], xonly: me.xonly, coinCovenantId: row?.covenant_id, game: title });
     signing();
-    const signed = await me.signTransactionInputs(req.txJsonString, req.options.signInputs.map((x) => x.index), { covexReview: req.options.covexReview });
+    const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview });
     checking();
     const check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
     const succ = row && plan.outputs?.[0]?.redeem_hex ? plan.outputs[0] : null;
@@ -814,7 +815,7 @@ function EventVaultBox({ listing, rows, onChange }) {
     if (!fee) throw new Error(`Your wallet needs one coin of at least ${kasText(FEE_COIN_MIN_SOMPI)} for the network fee.`);
     const req = spendRequest(plan, { coins: [fee], xonly: me.xonly, game: 'Close event' });
     signing();
-    const signed = await me.signTransactionInputs(req.txJsonString, req.options.signInputs.map((x) => x.index), { covexReview: req.options.covexReview });
+    const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview });
     checking();
     const check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
     return { reply: await postJson('/covenant/broadcast', check), send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }), after: async () => { setTimeout(onChange, 4000); } };

@@ -11,6 +11,7 @@
 //     shows each output before it signs (a frame can never move anything without that tap);
 //   * the server engine replays the signed transaction (check_only) and only an accepted one is sent;
 //   * the redeem used must hash to the live coin's address, or nothing is built.
+import { walletSignEntries } from '../p2shSignInputs.js';
 import { buildCallPlan, encodeState, redeemWithState, tightCallFee } from './claimCall.js';
 import { bytesToHex, p2shAddressOf, scriptHashOf } from './claimModel.js';
 import { ADDRESS_VERSION, decodeKaspaAddress } from '../multiparty/kaspaAddress.js';
@@ -215,7 +216,7 @@ export async function runFrameCall(req, deps) {
     if (!feeCoin) return { ok: false, stage: 'fee', error: `Your wallet needs one coin of at least ${Number(fee + FEE_COIN_CHANGE_SOMPI) / 1e8} KAS to pay the network fee and keep its change.` };
     const r = gp.spendRequest(plan, { coins: [feeCoin], xonly, coinCovenantId: coin.covenant_id || undefined, coinDaaScore: coin.daa, game, networkFee: Number(fee) });
     onStage('signing');
-    const signed = await wallet.signTransactionInputs(r.txJsonString, r.options.signInputs.map((x) => x.index), { covexReview: r.options.covexReview });
+    const signed = await wallet.signTransactionInputs(r.txJsonString, walletSignEntries(r.options.signInputs), { covexReview: r.options.covexReview });
     onStage('checking');
     const check = gp.spendBroadcastBody(plan, signed, { txJsonString: r.txJsonString, xonly, address: me, checkOnly: true });
     const verdict = gp.verdictOf(await gp.postJson('/covenant/broadcast', check, fetchImpl));

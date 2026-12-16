@@ -117,7 +117,7 @@ describe('transactions', () => {
     });
     const sign = vi.fn(async (txJson, idx) => {
       expect(JSON.parse(txJson).version).toBe(1);
-      expect(idx).toEqual([0]);
+      expect(idx).toEqual([{ index: 0, sighashType: 1, p2sh: true }]); // audit W-05: the game coin is a script hash coin
       return { signatures: [{ index: 0, signatureHex: 'ee'.repeat(64) }] };
     });
     const out = await runCovexAction('connect4', fx.active_row, 'move', { col: 3 }, {

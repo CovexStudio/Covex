@@ -1,7 +1,8 @@
 import { newTest, kasText } from '../../lib/platform/testBench.js';
 
 export const HELP = [
-  'Type JavaScript to run it in your preview, with your page, its DOM and Covex. Use await freely.',
+  'Type JavaScript to run it. Before the preview runs it runs here in Studio, in a sandbox.',
+  'Once the preview runs it runs there, with your page, its DOM and Covex. Use await freely.',
   'help                 this list',
   'pages                the pages of your app and their links',
   'open <page>          show a page in the preview, for example open rules',
@@ -19,14 +20,15 @@ export const HELP = [
   'clear                empty the terminal',
   'ls                   every file in the project',
   'cat <file>           print a file',
-  'new <file>           add a file, for example new app.tsx',
+  'new <file>           add a file, for example new app.tsx (end a line with ; to run it as JavaScript)',
   'source               open covenant.sil, the SilverScript of this covenant',
   'build                compile covenant.sil with the Build compiler',
   'state                the state fields of the coin on chain now',
   'coin                 the coin this covenant holds now',
   'paths                what each spend path leaves, and warnings',
   'checks               run the page checks',
-  'go <tool>            open a tool: files, design, style, covenant, tx, sim, steps, data, sdk, versions, deploy',
+  'go <tool>            open a tool: files, search, assets, pages, canvas, design, style, parts, covenant,',
+  '                     inspector, tx, sim, steps, data, sdk, versions, deploy',
   'design <tool>        open a design tool: direction, color, type, layout, blocks, motion, scene, sound, check',
   'preview <screen>     phone, tablet, desktop, tv or all; add fit, 50 or 100, and turn',
   'inspect <selector>   size, box and styles of an element in your preview',
@@ -36,6 +38,9 @@ export const HELP = [
 ];
 
 /** Splits a line into words; "quoted words" and 'quoted words' stay together. */
+/** Every command the terminal knows, for Tab completion and the quick row. */
+export const COMMAND_NAMES = ['help', 'pages', 'open', 'run', 'compile', 'test', 'sim', 'clear', 'ls', 'cat', 'new', 'source', 'build', 'state', 'coin', 'paths', 'checks', 'go', 'design', 'preview', 'inspect', 'reload', 'save', 'format', 'export', 'deploy'];
+
 export function words(line) {
   const out = [];
   const re = /"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|(\S+)/g;
@@ -46,12 +51,38 @@ export function words(line) {
 
 const COMMANDS = new Set(['help', 'pages', 'open', 'run', 'compile', 'test', 'sim', 'clear', 'ls', 'cat', 'new', 'source', 'build', 'state', 'coin', 'paths', 'checks', 'go', 'design', 'preview', 'inspect', 'reload', 'save', 'format', 'export', 'deploy']);
 
+const NEW_FILE = /^\/?[\w./-]+\.[A-Za-z0-9]{1,12}$/;
+// File types a Studio site can hold (the bundle types, plus the ts, tsx and jsx names the help uses).
+const NEW_FILE_TYPES = new Set(['html', 'css', 'js', 'mjs', 'json', 'svg', 'txt', 'gltf', 'csv', 'glsl', 'vert', 'frag', 'wgsl', 'xml', 'md', 'tsv', 'map', 'webmanifest', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', 'ico', 'ktx2', 'hdr', 'woff', 'woff2', 'ttf', 'otf', 'mp3', 'ogg', 'oga', 'opus', 'wav', 'm4a', 'aac', 'flac', 'wasm', 'glb', 'bin', 'data', 'mp4', 'webm', 'ts', 'tsx', 'jsx', 'sil']);
+/** True when the word after new is a file name: it ends in a file type, such as app.tsx or pages/about.html. */
+const isNewFileName = (w) => NEW_FILE.test(w) && NEW_FILE_TYPES.has(w.split('.').pop().toLowerCase());
+// File types that are also common JavaScript property names (x.map, obj.data, buf.bin).
+const SHARED_TYPES = new Set(['map', 'data', 'bin']);
+// Built in JavaScript names. new Intl.data or new Array.map is JavaScript, never a file.
+const JS_GLOBALS = new Set(['Array', 'ArrayBuffer', 'BigInt', 'Blob', 'Boolean', 'DataView', 'Date', 'Error', 'File', 'FormData', 'Function', 'Image', 'Intl', 'JSON', 'Map', 'Math', 'Number', 'Object', 'Promise', 'Proxy', 'Reflect', 'RegExp', 'Set', 'String', 'Symbol', 'URL', 'URLSearchParams', 'WeakMap', 'WeakSet', 'Covex', 'app', 'console', 'crypto', 'document', 'globalThis', 'localStorage', 'location', 'navigator', 'performance', 'self', 'sessionStorage', 'window']);
+/** True when a dotted name ending in a shared type reads as JavaScript: a built in or capitalised object. */
+const sharedNameIsJs = (w) => {
+  if (w.includes('/')) return false;
+  const parts = w.split('.');
+  if (parts.length < 2 || !SHARED_TYPES.has(parts[parts.length - 1])) return false;
+  return JS_GLOBALS.has(parts[0]) || /^[A-Z]/.test(parts[0]);
+};
+
 /** True when the line starts with a terminal command rather than JavaScript. */
 export function isCommand(line) {
   const w = words(line)[0] || '';
   if (!COMMANDS.has(w)) return false;
   // "test(1)" or "open = 2" is JavaScript; a command is followed by a space or nothing.
-  return new RegExp(`^\\s*${w}(\\s|$)`).test(String(line));
+  if (!new RegExp(`^\\s*${w}(\\s|$)`).test(String(line))) return false;
+  // "new" is also JavaScript. It is the command only alone or with one file name, such as new app.tsx.
+  // A bare name with a dot that is not a file type, such as new Date.now or new Math.PI, is JavaScript.
+  if (w === 'new') {
+    // A line that ends with ; is always JavaScript, so new x.map; runs as code.
+    if (/;\s*$/.test(String(line))) return false;
+    const rest = String(line).trim().split(/\s+/).slice(1);
+    return rest.length === 0 || (rest.length === 1 && isNewFileName(rest[0]) && !sharedNameIsJs(rest[0]));
+  }
+  return true;
 }
 
 /** Builds a bench test from `test <entry> name=value...`. Throws a plain reason. */
@@ -77,6 +108,15 @@ export function testFromWords(rest, entries) {
   return t;
 }
 
+/** Words that start JavaScript, so a line that begins with one is code and not a mistyped command. */
+export const JS_STARTERS = new Set(['typeof', 'void', 'delete', 'new', 'await', 'yield', 'throw', 'return', 'function', 'class', 'async', 'const', 'let', 'var', 'if', 'for', 'while', 'do', 'switch', 'try', 'debugger', 'this', 'super', 'import', 'true', 'false', 'null', 'undefined', 'NaN', 'Infinity', 'in', 'instanceof', 'else', 'case', 'default', 'break', 'continue', 'with']);
+
+/** True when a line of plain words starts with a JavaScript keyword or literal. */
+export function startsLikeJs(text) {
+  const first = String(text || '').trim().split(/\s+/)[0] || '';
+  return JS_STARTERS.has(first);
+}
+
 const typeText = (t) => (t ? `${t.kind}${t.len ? `[${t.len}]` : ''}` : '');
 
 /** The text of a compile for the terminal. */
@@ -100,7 +140,18 @@ export async function runLine(line, ctx) {
   const err = (t) => ({ kind: 'err', text: t });
   const note = (t) => ({ kind: 'note', text: t });
   if (!isCommand(text)) {
-    if (!ctx.hasPreview) return [err('JavaScript runs in your preview. Sign in and let the preview start, then try again.')];
+    if (!ctx.hasPreview) {
+      // A plain word (or words) with no JavaScript in it is most likely a mistyped command.
+      const word = text.split(/\s+/)[0];
+      const local = typeof ctx.localRepl === 'function';
+      if (!startsLikeJs(text) && /^[a-z][\w-]*(\s+[^\s(){}\[\]=;+*/'"`]+)*$/i.test(text)) return [err('There is no command named ' + word + '. Type help to see the commands.' + (local ? ' JavaScript runs here in Studio, in a sandbox, until the preview starts.' : ' JavaScript runs in your preview once you sign in and it starts.'))];
+      // Before the preview runs, plain JavaScript runs locally in a sandboxed frame of this page.
+      if (local) {
+        const r = await ctx.localRepl(text, 'auto');
+        return [r.ok ? out(r.text) : err(r.text)];
+      }
+      return [err('JavaScript runs in your preview. Sign in and let the preview start, then try again.')];
+    }
     const r = await ctx.repl(text, 'auto');
     return [r.ok ? out(r.text) : err(r.text)];
   }
@@ -124,8 +175,10 @@ export async function runLine(line, ctx) {
       const f = rest[0];
       if (!f || !/\.m?js$/.test(f)) return [err('Name a .js file, for example run app.js.')];
       if (!ctx.files[f] || ctx.files[f].bytes) return [err(`There is no script ${f}.`)];
-      if (!ctx.hasPreview) return [err('Files run in your preview. Sign in and let the preview start, then try again.')];
-      const r = await ctx.repl(ctx.files[f].text || '', 'script');
+      // Before the preview runs, the file runs locally in the same sandboxed frame as typed JavaScript.
+      const runner = ctx.hasPreview ? ctx.repl : (typeof ctx.localRepl === 'function' ? ctx.localRepl : null);
+      if (!runner) return [err('Files run in your preview. Sign in and let the preview start, then try again.')];
+      const r = await runner(ctx.files[f].text || '', 'script');
       return [r.ok ? note(`Ran ${f}.`) : err(r.text)];
     }
     if (cmd === 'compile') {

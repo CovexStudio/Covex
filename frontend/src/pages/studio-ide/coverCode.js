@@ -1,8 +1,8 @@
-// coverCode.js. A cover written as code: cover.svg in the site files, 1600 by 900.
+// coverCode.js. A cover written as code: cover.svg in the site files, 1600 by 1000, the shape of every Explore card.
 // Shapes, gradients, filters, text, your fonts and images, and HTML and CSS inside <foreignObject>.
 // Files it points at (assets/...) are put inside it, so it draws the same everywhere.
 export const COVER_W = 1600;
-export const COVER_H = 900;
+export const COVER_H = 1000;
 export const COVER_FILE = 'cover.svg';
 export const BLANK_COVER = `<svg xmlns="http://www.w3.org/2000/svg" width="${COVER_W}" height="${COVER_H}" viewBox="0 0 ${COVER_W} ${COVER_H}">\n\n</svg>\n`;
 
@@ -20,7 +20,7 @@ function fileBytes(f) {
   return new TextEncoder().encode(f.text ?? '');
 }
 
-/** The cover SVG ready to draw: root sized 1600 by 900 and every local file inlined. */
+/** The cover SVG ready to draw: root sized 1600 by 1000 and every local file inlined. */
 export function coverSvg(text, files = {}) {
   const src = String(text || '');
   const m = src.match(/<svg\b[^>]*>/i);

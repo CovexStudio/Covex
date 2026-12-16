@@ -19,7 +19,7 @@ export default function IdeNotice() {
   return (
     <div className="ide-notice" role="region" aria-label="Terms notice" data-testid="ide-notice">
       <p className="ide-notice-text">
-        Spending rules locked on Kaspa. Connecting a wallet, signing, or deploying means you accept the{' '}
+        Connecting, signing or deploying means you accept the{' '}
         <a href={WELCOME_DOCUMENTS.terms.href}>Terms</a>{' '}and{' '}<a href={WELCOME_DOCUMENTS.risk.href}>Risk Disclosure</a>.
       </p>
       <button type="button" className="ide-icon-btn ide-notice-x" aria-label="Dismiss" title="Dismiss" onClick={() => { try { dismissWelcomeNotice(); } catch { /* storage off */ } setOpen(false); }}>

@@ -7,6 +7,7 @@
 // Studio events (the old chess tables), and spends them through the entries the table's covenant has.
 // Events cannot be unlisted or hidden: every Studio event stays on the list, in Open or Spent.
 //    Its page and Details stay up so every coin can still settle, refund and claim.
+import { walletSignEntries } from '../lib/p2shSignInputs.js';
 import ConnectedAccount from '../components/ConnectedAccount.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -73,7 +74,7 @@ function SpendForm({ project, coin, me, wallet, onDone, contract: given = null }
       const funding = chooseFunding(plan, coins);
       const summary = summarize(plan, funding, me.xonly);
       const req = walletRequest(plan, funding, me.xonly, { project: project.record?.name || '', ...(send ? {} : { note: CHECK_ONLY_NOTE }) });
-      const signed = req.needsWallet ? await wallet.signTransactionInputs(req.txJsonString, req.options.signInputs.map((s) => s.index), { covexReview: req.options.covexReview }) : null;
+      const signed = req.needsWallet ? await wallet.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview }) : null;
       const built = broadcastBody(plan, req, signed, { walletAddress: me.address, checkOnly: !send });
       // A check always carries check_only, so the server tests the spend and never submits it.
       const body = send ? built : checkBody(built);

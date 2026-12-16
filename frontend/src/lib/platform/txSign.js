@@ -248,7 +248,9 @@ export function walletRequest(plan, funding, walletXonly, { project = '', note =
     if (kinds.size > 1) throw new Error(`Input ${i + 1} asks your wallet for two different kinds of signature. Use one kind per coin.`);
     const t = mine[0].sighash || 1;
     const sc = mine[0].scheme || 'schnorr';
-    signInputs.push({ index: i, sighashType: t, ...(sc !== 'schnorr' ? { scheme: sc } : {}) });
+    // Audit W-05: every plan input is a covenant coin locked to the script hash of its redeem
+    // (see the inputs above), so the wallet is told to insist on the 35 byte p2sh lock.
+    signInputs.push({ index: i, sighashType: t, ...(sc !== 'schnorr' ? { scheme: sc } : {}), p2sh: true });
   });
   const fundingType = sighashOf(plan.funding_sighash);
   funding.coins.forEach((_, k) => signInputs.push({ index: first + k, sighashType: fundingType }));

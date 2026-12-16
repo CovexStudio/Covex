@@ -2,6 +2,7 @@
 // connected wallet: the plan, the review sheet, the wallet signature, a check-only broadcast and the
 // real broadcast. Shared by Deploy to Covex (coins planned to be funded at deploy) and the site editor
 // (a draft whose first coin is funded when it is deployed), so there is still one way to fund.
+import { walletSignEntries } from '../p2shSignInputs.js';
 import { apiUrl } from '../apiBase.js';
 import { cleanPlan, chooseFunding, summarize, walletRequest, broadcastBody } from './txSign.js';
 import { rootPlan } from './workbench.js';
@@ -25,7 +26,7 @@ export async function fundRootCoin({ facts, contract, contractIndex, sompi, me, 
   const funding = chooseFunding(plan, coins);
   if (!(await ask(summarize(plan, funding, meX)))) throw new Error('Declined.');
   const req = walletRequest(plan, funding, meX, { project: project || contract });
-  const signed = await wallet.signTransactionInputs(req.txJsonString, req.options.signInputs.map((s) => s.index), { covexReview: req.options.covexReview });
+  const signed = await wallet.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview });
   const body = broadcastBody(plan, req, signed, { walletAddress: me });
   const check = await postBroadcast({ ...body, check_only: true }, fetchImpl);
   const v = verdictOf(check);

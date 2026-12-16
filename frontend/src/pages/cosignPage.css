@@ -1,0 +1,9 @@
+/* Co-signed spend page buttons. The cs-btn styles elsewhere are scoped to event sites and
+   the Build continue bar, so on /cosign the primary button rendered as plain text. Same look as
+   the site sheet buttons: solid Kaspa green, ghost outline, and a plain grey disabled state. */
+.cosign-page .cs-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border-radius: 12px; border: 1px solid #49eacb; background: #49eacb; color: #04110d; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; box-sizing: border-box; }
+.cosign-page .cs-btn:hover { background: #6ff0d7; border-color: #6ff0d7; }
+.cosign-page .cs-btn:focus-visible { outline: 2px solid #49eacb; outline-offset: 2px; }
+.cosign-page .cs-btn.cs-btn-ghost { background: transparent; color: #e6e8ed; border-color: rgba(255, 255, 255, 0.28); }
+.cosign-page .cs-btn.cs-btn-ghost:hover { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.5); }
+.cosign-page .cs-btn:disabled, .cosign-page .cs-btn:disabled:hover { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.10); color: #5c606a; cursor: not-allowed; }

@@ -225,7 +225,9 @@ export function requestFor(r, xonly, { covexReview = {} } = {}) {
     want.set(s.input, { kind, sighashType: s.sighash, scheme: s.scheme });
   }
   if (!want.size) return null;
-  const signInputs = [...want.entries()].sort((x, y) => x[0] - y[0]).map(([index, w]) => ({ index, sighashType: w.sighashType, ...(w.scheme !== 'schnorr' ? { scheme: w.scheme } : {}) }));
+  // Audit W-05: coins below plan_inputs are covenant coins (p2sh locks); funding coins after them are plain key coins.
+  const planInputs = Number(r.u?.plan_inputs ?? 0);
+  const signInputs = [...want.entries()].sort((x, y) => x[0] - y[0]).map(([index, w]) => ({ index, sighashType: w.sighashType, ...(w.scheme !== 'schnorr' ? { scheme: w.scheme } : {}), ...(index < planInputs ? { p2sh: true } : {}) }));
   return { txJsonString: JSON.stringify(r.u.tx), options: { signInputs, covexReview } };
 }
 

@@ -1,11 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { useWallet } from '../../components/WalletContext';
 import WalletButton from '../../components/WalletButton';
 import { readMine, saveMine, listMine } from '../../lib/platform/myCovenants.js';
 import { checkBundle, pathOk, typeOk, LIMITS, readZipReport, fileLimit, limitText, videoBytesOk, magicProblem, SITE_FILE_TYPES } from '../../lib/platform/bundle.js';
-import { readDraftCovenant, saveDraftCovenant, markDraftFunded, simulatedCoin } from '../../lib/platform/studioDrafts.js';
+import { readDraftCovenant, saveDraftCovenant, markDraftFunded, simulatedCoin, listDrafts } from '../../lib/platform/studioDrafts.js';
 import { fundRootCoin } from '../../lib/platform/fundRoot.js';
 import { xonlyOfAddress } from '../../lib/claim/claimModel.js';
 import { uiManifest, deployEvent, listProjects, getProject } from '../../lib/platform/api.js';
@@ -29,6 +29,7 @@ import { SDK, sdkCompletions, covenantCompletions } from './ideSdk.js';
 import { compileSource, readTip, currentCoin, addressCoins, kasText } from './ideChain.js';
 import IdeCover from './IdeCover.jsx';
 import IdeTerminal from './IdeTerminal.jsx';
+import { runLocalJs } from './ideLocalJs.js';
 import IdePages from './IdePages.jsx';
 import { pageList, HOME, pageFromParam, paramFromPage } from '../../lib/platform/sitePages.js';
 import { benchCompile, runTest } from '../../lib/platform/testBench.js';
@@ -41,7 +42,7 @@ import { COVER_FILE, BLANK_COVER } from './coverCode.js';
 import { companionsOf } from '../../lib/platform/companions.js';
 import './ide.css';
 import ConnectedAccount from '../../components/ConnectedAccount.jsx';
-import { CovexMark } from '../../components/CovexLogo';
+import CovexLogo from '../../components/CovexLogo';
 // design stream: editor-side tools.
 import IdeSearch from './IdeSearch.jsx';
 import IdeAssets from './IdeAssets.jsx';
@@ -49,7 +50,7 @@ import IdeChecks, { useChecks } from './IdeChecks.jsx';
 import IdeShortcuts from './IdeShortcuts.jsx';
 import { writeZip } from './ideZip.js';
 import IdeCompare from './IdeCompare.jsx';
-import IdePicker from './IdePicker.jsx';
+import IdePicker, { pickerRows } from './IdePicker.jsx';
 import { bytesText } from './ideChecks.js';
 import { langOf, fileGroups, compiledShape } from './ideCraft.js';
 import IdeNotice, { useIdeOpen } from './IdeNotice.jsx';
@@ -65,11 +66,14 @@ import './ideDesign.css';
 import './ideCraft.css';
 import './idePhase2.css';
 import './idePolish.css';
+import './ideHeader.css';
 
 const IdeEditor = lazy(() => import('./IdeEditor.jsx'));
 const IdeInspect = lazy(() => import('./IdeInspect.jsx'));
 const IdeParts = lazy(() => import('./IdeParts.jsx'));
 const IdeInspector = lazy(() => import('./IdeInspector.jsx'));
+const IdeTokens = lazy(() => import('./IdeTokens.jsx'));
+const IdeCanvas = lazy(() => import('./IdeCanvas.jsx'));
 const IdeTools = lazy(() => import('./IdeTools.jsx'));
 const IdeTx = lazy(() => import('./IdeTx.jsx'));
 const IdeSteps = lazy(() => import('./IdeSteps.jsx'));
@@ -86,12 +90,13 @@ const DEVICES = [
   { id: 'compare', label: 'All', w: 1440, h: 900 },
 ];
 export const PHASE2 = true;
-const GO_KEYS = { files: 'F', search: 'S', assets: 'A', pages: 'P', design: 'D', style: 'Y', covenant: 'C', tx: 'T', sim: 'M', steps: 'E', data: 'R', sdk: 'K', versions: 'V', publish: 'L', parts: 'B', inspect: 'I' };
+const GO_KEYS = { files: 'F', search: 'S', assets: 'A', pages: 'P', design: 'D', style: 'Y', covenant: 'C', tx: 'T', sim: 'M', steps: 'E', data: 'R', sdk: 'K', versions: 'V', publish: 'L', parts: 'B', inspect: 'I', canvas: 'N' };
 const ACTIVITIES = [
   { id: 'files', label: 'Files' },
   { id: 'search', label: 'Search' },
   { id: 'assets', label: 'Assets' },
   { id: 'pages', label: 'Pages' },
+  { id: 'canvas', label: 'Canvas' },
   { id: 'design', label: 'Design' },
   { id: 'style', label: 'Style' },
   { id: 'parts', label: 'Parts' },
@@ -113,6 +118,7 @@ const GUIDE = [
   { at: 'publish', title: 'Deploy to Covex', text: 'Add a name, a cover and a short summary. One signature in Covex Wallet puts it live on Covex.' },
 ];
 const ICONS = {
+  canvas: <><rect x="3" y="3" width="18" height="18" rx="2.5" /><rect x="6.5" y="7" width="7" height="5" rx="1" /><circle cx="15.5" cy="15.5" r="2.5" /><path d="M6.5 16.5h4" /></>,
   parts: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><path d="M17.5 14v7M14 17.5h7" /></>,
   inspect: <><circle cx="11" cy="11" r="6.5" /><path d="M20.5 20.5 16 16M8.5 11h5M11 8.5v5" /></>,
   files: <path d="M4 4h7l2 2h7v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z" />,
@@ -204,6 +210,14 @@ function Splitter({ axis, value, min, max, onChange, label }) {
   );
 }
 
+/** The stored card with the cover video set or removed. The server works out derived colours. */
+function cardWithVideo(card, video) {
+  const base = card && typeof card === 'object' ? { ...card } : {};
+  delete base.button_fg;
+  if (video) base.video = video; else delete base.video;
+  return Object.keys(base).length ? base : null;
+}
+
 export default function StudioIDE() {
   const { cid: rawCid = '' } = useParams();
   const cid = /^[0-9a-f]{64}$/.test(String(rawCid).toLowerCase()) ? String(rawCid).toLowerCase() : '';
@@ -215,6 +229,8 @@ export default function StudioIDE() {
 
   // buildform G6: a draft is a compiled contract with no coin yet, opened under its own random id.
   const [entry, setEntry] = useState(() => (cid ? readMine(cid) || readDraftCovenant(cid) : null));
+  // Opened on an id this browser has no covenant for: look it up among published events first.
+  const [liveLookup, setLiveLookup] = useState(() => (cid && !(readMine(cid) || readDraftCovenant(cid)) ? 'pending' : 'done'));
   const isDraft = !!entry?.draft;
   const navigate = useNavigate();
   const [draftKas, setDraftKas] = useState('1');
@@ -256,6 +272,8 @@ export default function StudioIDE() {
   const [sideW, setSideW] = useState(300);
   const [previewW, setPreviewW] = useState(() => Math.round(layoutWidth() * 0.4));
   const [bottomH, setBottomH] = useState(190);
+  // The terminal opens tall enough to read a few commands and their answers.
+  useEffect(() => { if (bottomTab === 'terminal') setBottomH((h) => (h < 280 ? 280 : h)); }, [bottomTab]);
   const [logs, setLogs] = useState([]);
   // Terminal, pages and the preview simulation (owner 2026-12-09).
   const [termLines, setTermLines] = useState([]);
@@ -276,6 +294,8 @@ export default function StudioIDE() {
   const [cursor, setCursor] = useState({ line: 1, col: 1, lines: 1 });
   const [fontSize, setFontSize] = useState(13.5);
   const [cover, setCover] = useState(null);
+  // The cover video: null keeps what the stored event has, '' removes it, a path sets it.
+  const [coverVideo, setCoverVideo] = useState(null);
   const [publish, setPublish] = useState({ busy: false, progress: '', err: '', done: null });
   const [guide, setGuide] = useState(() => { try { return localStorage.getItem('covex:studio-guide') === 'done' ? -1 : 0; } catch { return 0; } });
   const [mTab, setMTab] = useState(() => (guide >= 0 ? 'side' : 'code'));
@@ -354,9 +374,45 @@ export default function StudioIDE() {
   // A draft that was funded since opens as the real covenant.
   useEffect(() => { if (entry?.draft && entry.funded_as) navigate(`/studio/w/${entry.funded_as}`, { replace: true }); }, [entry, navigate]);
 
+  // A published event opened in a browser with no copy of it (signed out, a new device, or opened by
+  // its event id): find it among published events, then open its covenant, source and name.
+  // Signed in, the Covex workspace is the source of the files.
+  useEffect(() => {
+    if (liveLookup !== 'pending') return undefined;
+    let live = true;
+    (async () => {
+      try {
+        const list = await listProjects().catch(() => []);
+        const hit = list.find((p) => p.id === cid) || list.find((p) => (p.record?.roots || []).some((r) => r.covenant_id === cid));
+        if (!hit) return;
+        const full = await getProject(hit.id).catch(() => null);
+        const r = full?.record;
+        if (!live || !r) return;
+        const roots = r.roots || [];
+        const root = roots.find((x) => x.covenant_id === cid) || roots.find((x) => x.covenant_id) || null;
+        const con = root ? (r.contracts || []).find((c) => c.name === root.contract) : null;
+        const rootCid = String(root?.covenant_id || '').toLowerCase();
+        setMeta((m) => ({ ...m, name: m.name || r.name || '', summary: m.summary || r.summary || '', event_id: m.event_id || full.id }));
+        // The event's own files stay with its owner: Covex serves them only inside the event page frame,
+        // so they open here from the Covex workspace once the owner signs in with Covex Wallet.
+        if (!sessionRef.current) {
+          const note = `${r.name || 'This event'} is live on Covex. Its files open here when its owner signs in with Covex Wallet. Until then you see a blank page in this browser.`;
+          log('info', note);
+          setToast(note);
+        }
+        if (con?.source && rootCid) setEntry({ covenant_id: rootCid, txid: root.txid, index: Number(root.index || 0), contract: con.name, source: con.source, constructor_args: con.ctor_args || con.ctorArgs || [], published: full.id });
+      } catch (e) {
+        if (live) log('error', `Finding the published event: ${e.message || e}`);
+      } finally { setLiveLookup('done'); }
+    })();
+    return () => { live = false; };
+  }, [liveLookup, cid]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const chainSeen = useRef({ coin: '', coins: null });
   const refreshChain = useCallback(async () => {
-    if (!cid) return;
+    if (!cid || liveLookup === 'pending') return;
+    // Opened by an event id or a funding transaction: wait for the move to the covenant id.
+    if (entry && !entry.draft && /^[0-9a-f]{64}$/i.test(String(entry.covenant_id || '')) && String(entry.covenant_id).toLowerCase() !== cid) return;
     if (entry?.draft) { const t = await readTip().catch(() => null); if (t) setTip(t); return; }
     const [c, t] = await Promise.all([currentCoin(cid), readTip().catch(() => null)]);
     setCoin(c);
@@ -373,7 +429,7 @@ export default function StudioIDE() {
       for (const x of list) if (!before.has(x.txid + ':' + x.index)) log('chain', 'New coin at the covenant address: ' + kasText(x.sompi) + ', transaction ' + x.txid.slice(0, 12) + '….');
     }
     chainSeen.current = { coin: key || seen.coin, coins: list.map((x) => x.txid + ':' + x.index) };
-  }, [cid, entry, facts]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cid, entry, facts, liveLookup]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     refreshChain();
@@ -564,6 +620,20 @@ export default function StudioIDE() {
     setFiles((f) => ({ ...f, [path]: { text } }));
     setDirty((d) => new Set(d).add(path));
     log('ok', `Saved ${path}.`);
+  };
+  // Start blank. The three page files go back to a plain page; every other file stays,
+  // and a version is kept first when signed in, so nothing is lost.
+  const startBlank = async () => {
+    const msg = 'Start blank? index.html, style.css and app.js go back to a plain page. Your other files stay. ' + (session ? 'A version of the current files is kept first, so you can open it again in Versions.' : 'You are not signed in, so export a .zip first if you want a copy.');
+    if (typeof window !== 'undefined' && !window.confirm(msg)) return;
+    if (session) {
+      try { await flushAll(); await snapshot(session.token, cid, 'Before Start blank'); } catch (e) { log('error', `Version: ${e.message || e}. Nothing was changed.`); return; }
+    }
+    const fresh = starterFiles(plainName(facts?.contract || entry?.contract));
+    setFiles((f) => { const n = { ...f }; for (const [p, text] of Object.entries(fresh)) n[p] = { text }; return n; });
+    setDirty((d) => { const n = new Set(d); for (const p of Object.keys(fresh)) n.add(p); return n; });
+    log('ok', 'Started blank. index.html, style.css and app.js are a plain page again.');
+    setToast('Started blank. Your other files are unchanged.');
   };
   const writeCoverCode = () => {
     if (!files[COVER_FILE]) {
@@ -962,6 +1032,7 @@ export default function StudioIDE() {
       if (!covexWallet) throw new Error('Deploying to Covex uses Covex Wallet. Connect Covex Wallet.');
       if (!facts) throw new Error('The covenant does not compile yet.');
       if (!root && !isDraft) throw new Error('The covenant needs an open coin. Deploy it in Build first.');
+      if (coverVideo && !filesRef.current[coverVideo]) throw new Error(`The cover video ${coverVideo} is not in your files. Add it under Assets or pick another.`);
       await flushAll();
       if (isDraft) {
         // buildform G6: the draft gets its first coin now, then the same publish signature follows.
@@ -987,7 +1058,7 @@ export default function StudioIDE() {
           roots: [{ contract: facts.contract, txid: funded.txid, index: 0, covenant_id: realCid }], kind: null, feeVault: meta.fee_vault ? realCid : '', steps: planSteps(), attesters: planAttesters(),
           ui: uiManifest('index.html', bundle),
           cover: cover ? { sha256: cover.sha256, type: cover.type, size: cover.size } : null,
-          card: null,
+          card: coverVideo ? { video: coverVideo } : null,
         });
         setPublish((p) => ({ ...p, progress: 'Sign in Covex Wallet' }));
         log('info', 'Deploying to Covex. Covex Wallet asks for one more signature.');
@@ -1011,7 +1082,7 @@ export default function StudioIDE() {
         roots: [root, ...extra.map((x) => x.root)], kind: null, feeVault: meta.fee_vault || '', steps: planSteps(), attesters: planAttesters(),
         ui: uiManifest('index.html', bundle),
         cover: cover ? { sha256: cover.sha256, type: cover.type, size: cover.size } : null,
-        card: null,
+        card: coverVideo ? { video: coverVideo } : null,
       });
       if (old?.record) {
         // Keep what the stored event has. This covenant's contract and coin are added if missing.
@@ -1024,6 +1095,7 @@ export default function StudioIDE() {
         const mine = { steps: !!(meta.steps || []).length, attesters: !!(meta.feeds || []).length, fee_vault: !!meta.fee_vault };
         for (const k of ['steps', 'attesters', 'fee_vault', 'kind', 'card', 'listed']) if (!mine[k] && o[k] !== undefined && o[k] !== null) rec[k] = o[k];
         if (!cover && o.cover && old.cover?.review === 'passed') rec.cover = o.cover;
+        if (coverVideo !== null) rec.card = cardWithVideo(o.card, coverVideo);
         log('info', `Keeping ${contracts.length} contract${contracts.length === 1 ? '' : 's'}, ${roots.length} coin${roots.length === 1 ? '' : 's'}, ${(o.steps || []).length} steps and ${(o.attesters || []).length} Facts signers of the stored event.`);
       }
       setPublish((p) => ({ ...p, progress: 'Sign in Covex Wallet' }));
@@ -1092,12 +1164,27 @@ export default function StudioIDE() {
 
   const endGuide = () => { setGuide(-1); try { localStorage.setItem('covex:studio-guide', 'done'); } catch { void 0; } };
 
+  // Before sign in the preview shows the page's HTML and CSS with scripts off, so a creator sees it at once.
+  const lookDoc = useMemo(() => {
+    const html = files?.['index.html']?.text;
+    if (!html || view) return '';
+    let out = String(html).replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/<script\b[^>]*\/>/gi, '');
+    out = out.replace(/<link\b[^>]*rel=["']?stylesheet["']?[^>]*>/gi, (tag) => { const m = tag.match(/href=["']?([^"'\s>]+)/i); const p = m ? m[1].replace(/^\.?\//, '') : ''; const t = p && files[p]?.text; return t != null ? `<style>${String(t).replace(/<\/style/gi, '<\\/style')}</style>` : ''; });
+    return out;
+  }, [files, view]);
+
+  // Opening Studio drops the creator into the full editor on their newest covenant or draft.
+  // /studio?pick=1 (the Studio title in the header) lists them all. A browser with none sees the picker.
+  const autoOpen = (() => { if (cid) return ''; try { if (new URLSearchParams(window.location.search).has('pick')) return ''; return pickerRows(listMine(), listDrafts(), [])[0]?.id || ''; } catch { return ''; } })();
+  if (!cid && autoOpen) return <Navigate to={`/studio/w/${autoOpen}`} replace />;
+
   if (!cid) {
     // /studio with no covenant: the workspace shell with a compact picker.
     return createPortal(
       <div className="ide-root ide-picker-root" data-testid="studio-ide">
         <header className="ide-top">
-          <Link to="/" className="ide-brand" aria-label="Covex home"><CovexMark size={24} decorative /><span className="ide-brand-word">Studio</span></Link>
+          <Link to="/" className="ide-logo" aria-label="Covex home"><CovexLogo size={26} /></Link>
+          <span className="ide-studio is-static">Studio</span>
           <span className="ide-grow" />
           <div className="ide-wallet"><WalletButton /></div>
         </header>
@@ -1173,6 +1260,7 @@ export default function StudioIDE() {
                   <p className="ide-side-foot-row"><span>{fileList.length} {fileList.length === 1 ? 'file' : 'files'}, {bytesText(used)}</span><span>of {bytesText(LIMITS.total)}</span></p>
                   <div className="ide-meter" role="meter" aria-label="Page size" aria-valuemin={0} aria-valuemax={LIMITS.total} aria-valuenow={used}><span style={{ width: `${Math.max(1, Math.min(100, (used / LIMITS.total) * 100))}%` }} /></div>
                   <p className="ide-side-foot-help">Add images, video, sound, fonts, 3D models, WebAssembly and data files with the upload button above. Large photos are saved as WebP.</p>
+                  <button type="button" className="ide-btn ide-btn-sm ide-btn-quiet ide-blank-btn" data-testid="ide-start-blank" onClick={startBlank}>Start blank</button>
                 </div>
               );
             })()}
@@ -1232,11 +1320,13 @@ export default function StudioIDE() {
         {activity === 'style' ? (
           <>
             <div className="ide-seg ide-insp-mode" role="group" aria-label="Style tools">
-              {[['element', 'Element'], ['make', 'Make CSS']].map(([k, l]) => <button key={k} type="button" className={'ide-seg-btn' + (styleMode === k ? ' is-on' : '')} aria-pressed={styleMode === k} onClick={() => setStyleMode(k)} data-testid={'ide-style-mode-' + k}>{l}</button>)}
+              {[['element', 'Element'], ['tokens', 'Tokens'], ['make', 'Make CSS']].map(([k, l]) => <button key={k} type="button" className={'ide-seg-btn' + (styleMode === k ? ' is-on' : '')} aria-pressed={styleMode === k} onClick={() => setStyleMode(k)} data-testid={'ide-style-mode-' + k}>{l}</button>)}
             </div>
-            {styleMode === 'element' ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeInspect repl={(code, mode) => termCtx.repl(code, mode)} files={files} onWrite={writeTextFile} hasPreview={!!(view && rev > 0)} onPicking={(on) => { if (phone) setMTab(on ? 'preview' : 'side'); }} openPreview={() => { openPreview(previewPage || HOME); if (phone) setMTab('preview'); }} /></Suspense> : <IdeStyle files={files} activePath={active} onInsert={insertCode} />}
+            {styleMode === 'element' ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeInspect repl={(code, mode) => termCtx.repl(code, mode)} files={files} onWrite={writeTextFile} hasPreview={!!(view && rev > 0)} onPicking={(on) => { if (phone) setMTab(on ? 'preview' : 'side'); }} openPreview={() => { openPreview(previewPage || HOME); if (phone) setMTab('preview'); }} /></Suspense> : styleMode === 'tokens' ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeTokens files={files} onWrite={writeQuiet} setToast={setToast} onJump={(p, t) => { const col = t.start - (files[p]?.text || '').lastIndexOf('\n', t.start - 1); jumpTo(p, t.line, col, t.value.length); if (phone) setMTab('code'); }} /></Suspense> : <IdeStyle files={files} activePath={active} onInsert={insertCode} />}
           </>
         ) : null}
+        {activity === 'canvas' && phone ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeCanvas files={files} onWrite={writeQuiet} setToast={setToast} phone={true} openAssets={() => go('assets')} openFile={(p) => { if (files[p]) { openTab(p); if (phone) setMTab('code'); } }} /></Suspense> : null}
+        {activity === 'canvas' && !phone ? <p className="ide-fine">The canvas is open in the main area.</p> : null}
         {activity === 'parts' ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeParts facts={facts} covenantId={coin?.covenant_id || (isDraft ? '' : cid)} files={files} onWrite={writeQuiet} onInsert={insertCode} openFile={(p) => { if (files[p]) openTab(p); }} activePath={active} setToast={setToast} /></Suspense> : null}
         {activity === 'inspect' ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeInspector facts={facts} coin={coin} isDraft={isDraft} onRefresh={refreshChain} /></Suspense> : null}
         {activity === 'data' ? <IdeData files={files} onInsert={insertCode} onWrite={writeTextFile} /> : null}
@@ -1267,7 +1357,7 @@ export default function StudioIDE() {
           <div className="ide-pad ide-stack">
             <label className="ide-field"><span>Name</span><input className="ide-input" maxLength={80} value={meta.name} onChange={(e) => setMeta({ ...meta, name: e.target.value })} placeholder="What people see on Explore" /></label>
             <label className="ide-field"><span>Summary</span><textarea className="ide-input ide-textarea" maxLength={280} value={meta.summary} onChange={(e) => setMeta({ ...meta, summary: e.target.value })} placeholder="One or two plain sentences" /><span className="ide-count">{meta.summary.length} of 280</span></label>
-            <div className="ide-field"><span>Cover</span><IdeCover cover={cover} onCover={setCover} title={meta.name} files={files} onWriteCode={writeCoverCode} /></div>
+            <div className="ide-field"><span>Cover</span><IdeCover cover={cover} onCover={setCover} title={meta.name} files={files} onWriteCode={writeCoverCode} videos={fileList.filter((p) => /\.(mp4|webm)$/i.test(p))} video={coverVideo ?? existing?.record?.card?.video ?? ''} onVideo={setCoverVideo} /></div>
             <ConnectedAccount />
             <h3 className="ide-h3">This deploy carries</h3>
             <dl className="ide-carry" data-testid="ide-carry">
@@ -1483,6 +1573,16 @@ export default function StudioIDE() {
               style={{ width: dev.w, height: frameH, transform: `scale(${scale})` }}
             />
           </div>
+        ) : !view && lookDoc ? (
+          <div className="ide-look">
+            <div className={`ide-device is-${dev0.id}${canTurn && landscape ? ' is-turned' : ''}`} style={{ width: dev.w * scale, height: frameH * scale }}>
+              <iframe className="ide-frame" title="How your page looks, scripts off" srcDoc={lookDoc} sandbox="" referrerPolicy="no-referrer" style={{ width: dev.w, height: frameH, transform: `scale(${scale})` }} />
+            </div>
+            <div className="ide-look-bar" data-testid="ide-look-bar">
+              <p className="ide-look-text"><strong>Look only.</strong> Your HTML and CSS, scripts off. Sign in to run it with live chain data. One signed message, no transaction.</p>
+              <button type="button" className="ide-btn ide-btn-mint ide-btn-sm" disabled={sessionBusy} onClick={signIn}>{sessionBusy ? 'Waiting' : me ? 'Sign in to run it' : 'Connect wallet'}</button>
+            </div>
+          </div>
         ) : (
           <div className="ide-preview-empty">
             {view ? <><span className="ide-spin" aria-hidden="true" /><h3 className="ide-h3">Saving your files</h3><p className="ide-fine">The preview starts as soon as the first save lands.</p></> : <>
@@ -1527,6 +1627,7 @@ export default function StudioIDE() {
       deploy: (_, o) => { go('publish'); return [o.note('Opened Deploy. Every deploy is signed in Covex Wallet by you.')]; },
     },
     hasPreview: !!(view && rev > 0),
+    localRepl: (code, mode) => runLocalJs(code, mode),
     pages: () => pageList(filesRef.current),
     openPage: (pg) => openPreview(pg),
     repl: (code, mode) => new Promise((resolve) => {
@@ -1593,6 +1694,7 @@ export default function StudioIDE() {
     { id: 'tx-build', group: 'Covenant', label: 'Transactions: build, test and sign a spend', run: () => pick('tx', 'build') },
     { id: 'tx-page', group: 'Covenant', label: 'Transactions: spends asked for by your page', run: () => pick('tx', 'page') },
     { id: 'tx-sent', group: 'Covenant', label: 'Transactions: sent', run: () => pick('tx', 'sent') },
+    { id: 'canvas', group: 'Design', label: 'Canvas: place, move and layer text, shapes, images and video', keys: 'G N', run: () => go('canvas') },
     { id: 'simulate', group: 'Covenant', label: 'Simulate time, state and wallet in the preview', run: () => go('sim') },
     ...[['rules', 'Steps: write a step anyone can run'], ['run', 'Steps: runner'], ['vault', 'Steps: fee vault'], ['feeds', 'Steps: Facts']].map(([k, l]) => ({ id: `steps-${k}`, group: 'Covenant', label: l, run: () => pick('steps', k) })),
     { id: 'cov-source', group: 'Covenant', label: 'Open the covenant source, covenant.sil', run: () => openTab(SIL) },
@@ -1606,6 +1708,7 @@ export default function StudioIDE() {
     { id: 'save', group: 'Files', label: 'Save a version', keys: `${MOD} S`, run: () => session && flushAll().then(() => snapshot(session.token, cid, 'Saved by hand')).then(() => log('ok', 'Saved a version.')).catch((e) => log('error', `Version: ${e.message || e}`)) },
     { id: 'find', group: 'Files', label: 'Find in all files', keys: `${MOD} Shift F`, run: () => go('search') },
     { id: 'zip', group: 'Files', label: 'Export the project as .zip', keys: `${MOD} Shift E`, run: exportZip },
+    { id: 'blank', group: 'Files', label: 'Start blank: reset index.html, style.css and app.js', run: startBlank },
     { id: 'import', group: 'Files', label: 'Import files or a .zip', run: () => { go('files'); setTimeout(() => uploadRef.current?.click(), 80); } },
     { id: 'format', group: 'Editor', label: 'Format this file', keys: 'Shift Alt F', run: formatNow },
     { id: 'fmtsave', group: 'Editor', label: fmtSave ? 'Stop formatting on save' : 'Format files when saving', run: toggleFmtSave },
@@ -1625,31 +1728,36 @@ export default function StudioIDE() {
     ...fileList.filter((p) => !files[p]?.bytes).map((p) => ({ id: `file-${p}`, group: 'Open a file', label: p, run: () => openTab(p) })),
   ];
 
+  const originText = meta.event_id ? 'Live on Covex' : isDraft ? 'Draft' : entry?.claimed ? 'Claimed' : entry && !entry.published ? 'Funded' : '';
   return createPortal(
     <div className="ide-root" data-testid="studio-ide" data-phone={phone ? '1' : '0'} style={{ '--ide-side-w': `${sideW / 16}rem`, '--ide-preview-w': `${previewW / 16}rem`, '--ide-bottom-h': `${bottomH / 16}rem` }}>
       <header className="ide-top">
-        <Link to="/studio" className="ide-brand" aria-label="All covenants and drafts">
-          <CovexMark size={24} decorative />
-          <span className="ide-brand-word">Studio</span>
-        </Link>
+        <Link to="/" className="ide-logo" aria-label="Covex home"><CovexLogo size={phone ? 22 : 26} /></Link>
         <div className="ide-crumb">
+          <Link to="/studio?pick=1" className="ide-studio" title="All your covenants and drafts">Studio</Link>
+          <span className="ide-crumb-sep" aria-hidden="true" />
           <span className="ide-crumb-name">{meta.name || plainName(name) || 'Covenant'}</span>
-          <span className="ide-origin" data-testid="ide-origin" title={isDraft ? 'Designed before funding. The first coin is funded when you deploy.' : entry?.claimed ? 'Made elsewhere and claimed in Build with your key.' : 'Compiled and funded in Build.'}>{meta.event_id ? 'Live on Covex' : isDraft ? 'Draft' : entry?.claimed ? 'Claimed' : entry ? 'Funded' : 'Covenant'}</span>
+          {originText ? <span className="ide-origin" data-testid="ide-origin" title={isDraft ? 'Designed before funding. The first coin is funded when you deploy.' : entry?.claimed ? 'Made elsewhere and claimed in Build with your key.' : 'Compiled and funded in Build.'}>{originText}</span> : null}
           <span className={`ide-save is-${saveState}`} role="status">{saveLabel}</span>
         </div>
         <span className="ide-grow" />
         {!phone ? (
           <>
-            <button type="button" className="ide-icon-btn" aria-label="Undo" title={`Undo (${MOD}+Z)`} onClick={() => editorApi.current?.undo()}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M9 14 4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></svg></button>
-            <button type="button" className="ide-icon-btn" aria-label="Redo" title={`Redo (${MOD}+Shift+Z)`} onClick={() => editorApi.current?.redo()}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m15 14 5-5-5-5" /><path d="M20 9H10a6 6 0 0 0 0 12h3" /></svg></button>
-            <button type="button" className="ide-btn ide-btn-sm ide-kbd-btn" onClick={() => setPalette(true)}><span>Commands</span><kbd>{MOD} K</kbd></button>
-            <button type="button" className="ide-icon-btn" aria-label="Keyboard shortcuts" title={`Keyboard shortcuts (${MOD}+/)`} onClick={() => setKeysOpen(true)}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2" /><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" /></svg></button>
-            <button type="button" className="ide-icon-btn" aria-label="Export the project as .zip" title={`Export as .zip (${MOD}+Shift+E)`} onClick={exportZip}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 20h14" /></svg></button>
+            <div className="ide-hgroup" role="group" aria-label="Edit">
+              <button type="button" className="ide-hbtn is-icon" aria-label="Undo" title={`Undo (${MOD}+Z)`} onClick={() => editorApi.current?.undo()}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></svg></button>
+              <button type="button" className="ide-hbtn is-icon" aria-label="Redo" title={`Redo (${MOD}+Shift+Z)`} onClick={() => editorApi.current?.redo()}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5" /><path d="M20 9H10a6 6 0 0 0 0 12h3" /></svg></button>
+            </div>
+            <button type="button" className="ide-hcmd" onClick={() => setPalette(true)} aria-label="Commands" title={`Commands (${MOD}+K)`}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></svg><span className="ide-hcmd-t">Search commands</span><kbd>{MOD} K</kbd></button>
+            <div className="ide-hgroup is-more" role="group" aria-label="Project">
+              <button type="button" className="ide-hbtn is-icon" aria-label="Keyboard shortcuts" title={`Keyboard shortcuts (${MOD}+/)`} onClick={() => setKeysOpen(true)}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5" /><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M8 14h8" /></svg></button>
+              <button type="button" className="ide-hbtn is-icon" aria-label="Export the project as .zip" title={`Export as .zip (${MOD}+Shift+E)`} onClick={exportZip}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4v11" /><path d="m7.5 10.5 4.5 4.5 4.5-4.5" /><path d="M5 20h14" /></svg></button>
+            </div>
           </>
         ) : null}
-        {!session && !phone ? <button type="button" className="ide-btn ide-btn-sm" disabled={sessionBusy} onClick={signIn}>{sessionBusy ? 'Waiting' : 'Sign in'}</button> : null}
+        {/* Not an account login: one signed Covex Wallet message keeps this workspace and its versions on Covex for that wallet. */}
+        {!session && !phone ? <button type="button" className="ide-hbtn is-text" disabled={sessionBusy} onClick={signIn} aria-label="Save to Covex with Covex Wallet" title="Keep this workspace and its versions on Covex for your wallet. One signed message in Covex Wallet, no transaction. Until then it is saved in this browser."><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5" /><path d="M12 12v8" /><path d="m9 15 3-3 3 3" /></svg><span>{sessionBusy ? 'Waiting' : 'Save to Covex'}</span></button> : null}
         <div className="ide-wallet"><WalletButton /></div>
-        <button type="button" className="ide-btn ide-btn-mint ide-btn-sm" aria-label="Deploy to Covex" onClick={() => go('publish')}>{phone ? 'Deploy' : <>Deploy<span className="ide-wide-only"> to Covex</span></>}</button>
+        <button type="button" className="ide-hbtn is-primary" aria-label="Deploy to Covex" onClick={() => go('publish')}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V5" /><path d="m7 10 5-5 5 5" /><path d="M5 19h14" /></svg><span>{phone ? 'Deploy' : <>Deploy<span className="ide-wide-only"> to Covex</span></>}</span></button>
       </header>
       <IdeNotice />
 
@@ -1683,14 +1791,16 @@ export default function StudioIDE() {
               </button>
             ))}
           </nav>
-          {sideOpen ? (<>{sidePanel}<Splitter axis="x" value={sideW} min={220} max={560} onChange={setSideW} label="Resize side panel" /></>) : null}
+          {sideOpen && activity !== 'canvas' ? (<>{sidePanel}<Splitter axis="x" value={sideW} min={220} max={560} onChange={setSideW} label="Resize side panel" /></>) : null}
           <div className="ide-center">
-            <div className="ide-work">
+            <div className={'ide-work' + (activity === 'canvas' && sideOpen ? ' is-canvas' : '')}>
+              {activity === 'canvas' && sideOpen ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeCanvas files={files} onWrite={writeQuiet} setToast={setToast} phone={false} openAssets={() => go('assets')} openFile={(p) => { if (files[p]) { openTab(p); if (phone) setMTab('code'); } }} /></Suspense> : (<>
               {editor}
               <Splitter axis="x" value={-previewW} min={-Math.round(layoutWidth() * 0.7)} max={-300} onChange={(v) => setPreviewW(-v)} label="Resize preview" />
-              {preview}
+              </>)}
+              <div className="ide-work-preview" style={{ display: activity === 'canvas' && sideOpen ? 'none' : 'contents' }}>{preview}</div>
             </div>
-            {bottomOpen ? (<><Splitter axis="y" value={-bottomH} min={-520} max={-90} onChange={(v) => setBottomH(-v)} label="Resize console" />{bottom}</>) : null}
+            {bottomOpen && !(activity === 'canvas' && sideOpen) ? (<><Splitter axis="y" value={-bottomH} min={-520} max={-90} onChange={(v) => setBottomH(-v)} label="Resize console" />{bottom}</>) : null}
           </div>
         </div>
       )}
