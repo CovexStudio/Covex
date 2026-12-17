@@ -11,13 +11,14 @@ import { buildEventDetails, scriptChecks, expectedLock, tokenizeLine, utcText } 
 import { kasText, daaText } from '../../lib/platform/kindView.js';
 import { sha256Hex } from '../../lib/platform/codec.js';
 import CompiledCode from './CompiledCode.jsx';
+import { stripComments } from '../../lib/platform/stripComments.js';
+import { feeRows, timingRows, settlementRows } from '../../lib/platform/detailsCategories.js';
 import './eventDetails.css';
 
 // Owner rule: visitors never read the word template. Kaspa's builtin names contain it, so the code view
-// shows it as code (the legacy Details panel does the same); Copy and Download give the exact file,
-// and the hash check runs on the exact file.
+// shows it as code (the legacy Details panel does the same). the code view, Copy
+// and Download never include comments; the hash check runs on the exact stored file.
 const noTpl = (t) => String(t).replace(/TEMPLATE/g, 'CODE').replace(/Template/g, 'Code').replace(/template/g, 'code');
-const GROUPS = [['code', 'Code'], ['rules', 'Rules'], ['coins', 'Coins and state'], ['history', 'History']];
 const zero = (h) => /^0*$/.test(String(h || ''));
 
 async function readJson(path) {
@@ -60,36 +61,45 @@ function Picker({ d, pick, setPick }) {
   );
 }
 
-function SourceView({ c, focus }) {
+// never show a comment. The model already strips them; this strips again so no
+// caller can bring one back. Copy and Download give the same comment-free code.
+function SourceView({ c, focus, open }) {
   const [copied, setCopied] = useState(false);
+  const shown = useMemo(() => stripComments(c.source), [c.source]);
   const sha = useMemo(() => sha256Hex(new TextEncoder().encode(c.recordSource ?? c.source)), [c.recordSource, c.source]);
   useEffect(() => {
     if (!focus) return;
-    document.getElementById(`ed-l-${c.name}-${focus}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const el = document.getElementById('ed-l-' + c.name + '-' + focus);
+    const box = el?.closest('details');
+    if (box) box.open = true;
+    el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [focus, c.name]);
-  const lines = c.source.replace(/\n$/, '').split('\n');
-  const copy = () => navigator.clipboard?.writeText(c.source).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1400); }).catch(() => {});
+  const lines = shown.replace(/\n$/, '').split('\n');
+  const copy = () => navigator.clipboard?.writeText(shown).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1400); }).catch(() => {});
   return (
-    <div className="ed-src">
-      <div className="ed-src-bar">
-        <span className="ed-mono ed-src-file">{c.file}</span>
-        <span className="ed-dim">{lines.length} lines, {c.sourceBytes.toLocaleString('en-US')} bytes of code.</span>
-        <span className="ed-src-acts">
-          <button type="button" className="ed-btn" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>
-          <button type="button" className="ed-btn" onClick={() => download(c.file, c.source)}>Download</button>
-        </span>
-      </div>
-      {sha ? <Check ok={!c.sourceSha256 ? null : sha === c.sourceSha256} yes="The recorded file has the sha256 from the deploy. Comments are left out here." no="The recorded file does not have the sha256 from the deploy." wait="No source hash was recorded for this contract." /> : null}
-      <pre className="ed-code" tabIndex={0} aria-label={`${c.file} source code`}>
-        {lines.map((l, i) => (
-          <span key={i} id={`ed-l-${c.name}-${i + 1}`} className={`ed-line${focus === i + 1 ? ' ed-line-on' : ''}`}>
-            <span className="ed-ln" aria-hidden="true">{i + 1}</span>
-            {tokenizeLine(noTpl(l)).map((t, k) => (t.c ? <span key={k} className={`ed-hl-${t.c}`}>{t.t}</span> : t.t))}
-            {'\n'}
+    <details className="ed-sub ed-srcbox" open={open || undefined} data-source-box={c.name}>
+      <summary><span className="ed-mono">{c.file}</span> <span className="ed-dim">{lines.length} lines, {c.sourceBytes.toLocaleString('en-US')} bytes of code</span></summary>
+      <div className="ed-src">
+        <div className="ed-src-bar">
+          <span className="ed-mono ed-src-file">{c.file}</span>
+          <span className="ed-dim">Comments are left out here. The hash check uses the recorded file.</span>
+          <span className="ed-src-acts">
+            <button type="button" className="ed-btn" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>
+            <button type="button" className="ed-btn" onClick={() => download(c.file, shown)}>Download</button>
           </span>
-        ))}
-      </pre>
-    </div>
+        </div>
+        {sha ? <Check ok={!c.sourceSha256 ? null : sha === c.sourceSha256} yes="The recorded file has the sha256 from the deploy." no="The recorded file does not have the sha256 from the deploy." wait="No source hash was recorded for this contract." /> : null}
+        <pre className="ed-code" tabIndex={0} aria-label={c.file + ' source code'}>
+          {lines.map((l, i) => (
+            <span key={i} id={'ed-l-' + c.name + '-' + (i + 1)} className={'ed-line' + (focus === i + 1 ? ' ed-line-on' : '')}>
+              <span className="ed-ln" aria-hidden="true">{i + 1}</span>
+              {tokenizeLine(noTpl(l)).map((t, k) => (t.c ? <span key={k} className={'ed-hl-' + t.c}>{t.t}</span> : t.t))}
+              {'\n'}
+            </span>
+          ))}
+        </pre>
+      </div>
+    </details>
   );
 }
 
@@ -99,7 +109,7 @@ function Recompile({ c, rec, expect }) {
     setSt({ busy: true });
     try {
       const args = rec?.ctor_args && rec.ctor_args.length ? rec.ctor_args : null;
-      const r = await fetch(apiUrl('/compile'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: c.source, constructor_args: args, language: 'silverscript' }) });
+      const r = await fetch(apiUrl('/compile'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: c.recordSource ?? c.source, constructor_args: args, language: 'silverscript' }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.success) throw new Error('The source did not compile.');
       const got = String(j.p2sh_script_hex || '').toLowerCase();
@@ -147,13 +157,13 @@ function CtorItems({ a, owner }) {
   return (
     <div className="ed-kv ed-kv-tight" data-ctor-items={a.items.length}>
       {a.items.map((x, i) => (
-        <div key={`${x.name || i}`} className="ed-kv-row"><span className="ed-dim">{x.name || i}</span><span>{x.items ? <CtorItems a={x} owner={owner} /> : <CtorValue a={{ ...x, name: `${a.name} ${x.name || i}` }} owner={owner} />}</span></div>
+        <div key={`${x.name || i}`} className="ed-kv-row"><span className="ed-dim">{x.name ? noTpl(x.name) : i}</span><span>{x.items ? <CtorItems a={x} owner={owner} /> : <CtorValue a={{ ...x, name: `${a.name} ${x.name || i}` }} owner={owner} />}</span></div>
       ))}
     </div>
   );
 }
 
-function CodeGroup({ project, d, focus, pick, setPick }) {
+function CodeGroup({ project, d, pick, setPick }) {
   const checks = useMemo(() => scriptChecks(project), [project]);
   const roots = useRootChecks(project);
   return (
@@ -194,7 +204,7 @@ function CodeGroup({ project, d, focus, pick, setPick }) {
                 <dl className="ed-kv ed-kv-tight">
                   {c.ctor.map((a) => (
                     <div key={a.name} className="ed-kv-row">
-                      <dt className="ed-mono">{a.name} <span className="ed-dim">{a.type}</span></dt>
+                      <dt className="ed-mono">{noTpl(a.name)} <span className="ed-dim">{noTpl(a.type)}</span></dt>
                       <dd>{a.items ? <CtorItems a={a} owner={project.owner_xonly} /> : <CtorValue a={a} owner={project.owner_xonly} />}</dd>
                     </div>
                   ))}
@@ -204,10 +214,9 @@ function CodeGroup({ project, d, focus, pick, setPick }) {
             {c.stateFields.length ? (
               <details className="ed-sub">
                 <summary>State it keeps ({c.stateFields.length} fields)</summary>
-                <p className="ed-mono ed-wrap">{c.stateFields.map((f) => `${f.type} ${f.name}`).join(', ')}</p>
+                <p className="ed-mono ed-wrap">{c.stateFields.map((f) => `${f.type} ${noTpl(f.name)}`).join(', ')}</p>
               </details>
             ) : null}
-            <SourceView c={c} focus={focus?.c === c.name ? focus.line : 0} />
           </article>
         );
       })}
@@ -215,38 +224,14 @@ function CodeGroup({ project, d, focus, pick, setPick }) {
   );
 }
 
-function RulesGroup({ d, onLine, runSteps, pick, setPick }) {
+function RulesGroup({ d, onLine, pick, setPick }) {
   return (
     <div className="ed-group">
-      {d.contracts.filter((c) => c.resolution).map((c) => (
-        <article key={`res-${c.name}`} className="ed-card" data-ed-resolution={c.name}>
-          <header className="ed-card-head"><h4 className="ed-h4">How the result is settled</h4><span className="ed-dim">{c.name}</span></header>
-          {c.resolution.matches
-            ? <p className="ed-dim">Read from this contract's code and its deployed values. The covenant enforces every line below on chain.</p>
-            : <p className="ed-check ed-check-bad">This contract changes the result rules Build writes, so the lines below may not match what it does. Read its code before you rely on them.</p>}
-          <dl className="ed-kv">
-            {c.resolution.rows.map((r) => (
-              <div key={r.label} className="ed-kv-row">
-                <dt>{r.label}</dt>
-                <dd>
-                  <p className="ed-wrap">{r.text}</p>
-                  {(r.keys || []).length ? (
-                    <div className="ed-res-keys">
-                      {r.keys.map((k) => <div key={k.name} className="ed-res-key">{k.value ? <ChainId value={k.value} kind="pubkey" label={k.name} /> : <span className="ed-dim ed-mono">{k.name}</span>}</div>)}
-                    </div>
-                  ) : null}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </article>
-      ))}
       <Picker d={d} pick={pick} setPick={setPick} />
       {d.contracts.filter((c) => d.contracts.length < 2 || c.name === pick).map((c) => (
         <article key={c.name} className="ed-card">
           <header className="ed-card-head"><h4 className="ed-h4">{c.name}</h4><span className="ed-dim">{c.entries.length} {c.entries.length === 1 ? 'way' : 'ways'} to spend</span></header>
           {c.summary.length ? <p data-covex-summary="1">{c.summary.join(' ')}</p> : null}
-          {c.creatorNote ? <p className="ed-dim" data-creator-note="1">Creator note in the source, not checked by Covex: {c.creatorNote}</p> : null}
           <div className="ed-entries">
             {c.entries.map((e) => (
               <section key={e.name} className="ed-entry">
@@ -258,7 +243,6 @@ function RulesGroup({ d, onLine, runSteps, pick, setPick }) {
                 <p>{e.who}</p>
                 <p><strong>When:</strong> {e.when.length ? `${e.when.join('; ')}.` : 'no phase or time condition of its own.'}</p>
                 {e.effect.length ? <p><strong>Result:</strong> {e.effect.join('; ')}.</p> : null}
-                {e.notes ? <p className="ed-dim">Creator note in the source: {e.notes}</p> : null}
                 <p className="ed-dim">
                   {e.checks ? `${e.checks} checks in the source. ` : ''}{e.script ? `${e.script} ` : ''}Entry tag <span className="ed-mono">{e.tag}</span>.
                   {e.line ? <> <button type="button" className="ed-link" onClick={() => onLine(c.name, e.line)}>Read it at line {e.line}</button></> : null}
@@ -285,36 +269,11 @@ function RulesGroup({ d, onLine, runSteps, pick, setPick }) {
               {s.fee ? <p className="ed-dim">{s.fee}.</p> : null}
             </section>
           ))}
-          {runSteps}
-        </article>
-      ) : null}
-      {d.attesters.length ? (
-        <article className="ed-card">
-          <header className="ed-card-head"><h4 className="ed-h4">Signed data this event trusts</h4></header>
-          <p className="ed-dim">The contracts accept data signed by these keys, as the creator declared them. Check who holds each key before you rely on it.</p>
-          {d.attesters.map((a) => (
-            <section key={a.label} className="ed-entry">
-              <div className="ed-entry-head"><span className="ed-entry-name">{a.label}</span></div>
-              <ChainId value={a.pubkey} kind="pubkey" label="Signer key" />
-              <p>BIP340 signature over the {a.hash} hash of each message{a.prefix ? `, messages starting ${a.prefix}` : ''}{a.proof ? ', items may also prove themselves through a signed batch root' : ''}.</p>
-              {a.source ? <p className="ed-wrap ed-dim">Data read from {a.source}{a.items ? `, items at ${a.items}` : ''}{a.message ? `, message in ${a.message}` : ''}{a.signature ? `, signature in ${a.signature}` : ''}.</p> : <p className="ed-dim">No data address declared; the event UI brings its own signed data.</p>}
-              {a.format ? <p className="ed-dim">{a.format}</p> : null}
-            </section>
-          ))}
-        </article>
-      ) : null}
-      {d.feeVault ? (
-        <article className="ed-card">
-          <header className="ed-card-head"><h4 className="ed-h4">Creator fee vault</h4><span className="ed-dim">{d.feeVault.contract}</span></header>
-          <p className="ed-dim">{d.feeVault.plain ? 'A plain script vault with no covenant id. Fees are paid to the address below, and its contract, listed above, decides who may take them.' : "The creator's own contract decides who may take these coins. Its rules are listed above."}</p>
-          <ChainId value={d.feeVault.address} kind="address" label="Address" />
-          {d.feeVault.covenantId ? <ChainId value={d.feeVault.covenantId} label="Covenant id" /> : null}
         </article>
       ) : null}
     </div>
   );
 }
-
 function useAddressCoins(project) {
   const [st, setSt] = useState({});
   useEffect(() => {
@@ -354,11 +313,9 @@ export function withChildren(d, children) {
   return { ...d, lockedSompi: (BigInt(d.lockedSompi || '0') + extra).toString(), coins: [...d.coins, ...rows.map((r) => ({ ...r, contract: 'Entry or ticket coin', state: [] }))] };
 }
 
-function CoinsGroup({ project, d, tip, deviceKeys }) {
-  const at = useAddressCoins(project);
-  const fixed = addressOnlySompi(at, d.coins);
+function CoinsGroup({ d, tip, deviceKeys, at, fixed }) {
   return (
-    <div className="ed-group">
+    <>
       <p className="ed-lede">{kasText(BigInt(d.lockedSompi) + fixed)} sits in this event's contracts right now{d.coins.length ? `, in ${d.coins.length} followed ${d.coins.length === 1 ? 'coin' : 'coins'}` : ''}.{tip?.daa ? ` Read at ${daaText(tip.daa, tip)}.` : ''}</p>
       <article className="ed-card">
         <header className="ed-card-head"><h4 className="ed-h4">Root coins</h4></header>
@@ -373,7 +330,7 @@ function CoinsGroup({ project, d, tip, deviceKeys }) {
       </article>
       {d.coins.length ? (
         <article className="ed-card">
-          <header className="ed-card-head"><h4 className="ed-h4">Coins followed now</h4><span className="ed-dim">{kasText(d.lockedSompi)}</span></header>
+          <header className="ed-card-head"><h4 className="ed-h4">Coins followed now</h4><span className="ed-dim">{d.coins.length} {d.coins.length === 1 ? 'coin' : 'coins'}, {kasText(d.lockedSompi)}</span></header>
           {d.coins.map((c) => (
             <section key={`${c.txid}:${c.index}`} className="ed-entry">
               <div className="ed-entry-head"><span className="ed-entry-name">{c.contract}</span><span className="ed-mono">{kasText(c.value)}</span></div>
@@ -381,7 +338,7 @@ function CoinsGroup({ project, d, tip, deviceKeys }) {
               {c.address ? <ChainId value={c.address} kind="address" label="Address" /> : null}
               {c.state.length ? (
                 <dl className="ed-kv ed-kv-tight">
-                  {c.state.map((s) => <div key={s.name} className="ed-kv-row"><dt className="ed-mono">{s.name}</dt><dd>{s.hex !== undefined ? (zero(s.hex) ? <span className="ed-dim">empty</span> : <ChainId value={s.hex} label={s.name} />) : s.text}</dd></div>)}
+                  {c.state.map((s) => <div key={s.name} className="ed-kv-row"><dt className="ed-mono">{noTpl(s.name)}</dt><dd>{s.hex !== undefined ? (zero(s.hex) ? <span className="ed-dim">empty</span> : <ChainId value={s.hex} label={noTpl(s.name)} />) : s.text}</dd></div>)}
                 </dl>
               ) : null}
             </section>
@@ -402,16 +359,15 @@ function CoinsGroup({ project, d, tip, deviceKeys }) {
         })}
       </article>
       {deviceKeys}
-    </div>
+    </>
   );
 }
+
 
 function HistoryGroup({ d }) {
   return (
     <div className="ed-group">
       <Rows rows={[
-        ['Creator', <ChainId key="c" value={d.creator.address} kind="address" label="Creator address" />],
-        ['Event id', <ChainId key="i" value={d.id} label="Event id" />],
         ['First deploy', utcText(d.createdAt)],
         ['Latest deploy', `${utcText(d.updatedAt)}, revision ${d.revision ?? 1}`],
         ['Signed record', <ChainId key="g" value={d.digest} label="Record digest" />],
@@ -442,49 +398,108 @@ function HistoryGroup({ d }) {
   );
 }
 
-/** The event itself: what the creator wrote (only when they wrote it) and the facts on chain. */
-export function EventFacts({ d }) {
-  const status = d.listed ? 'Listed on Explore' : 'Not listed on Explore';
+
+
+const EXPLORER_TX = 'https://explorer.kaspa.org/txs/';
+const EXPLORER_ADDR = 'https://explorer.kaspa.org/addresses/';
+
+const SECTIONS = [
+  ['overview', 'Overview'],
+  ['value', 'Value'],
+  ['how', 'How it works'],
+  ['fees', 'Fees and payouts'],
+  ['timing', 'Timing'],
+  ['settlement', 'Settlement and protections'],
+  ['identity', 'Identity'],
+  ['source', 'Source code'],
+];
+// Older links and the site kit name the four former tabs; each maps to the section that holds it now.
+const PART_TO_SECTION = { code: 'source', rules: 'how', steps: 'how', coins: 'value', history: 'identity' };
+
+function Section({ id, title, n, children }) {
   return (
-    <div className="ed-facts" data-event-facts="1">
-      {d.summary ? (
-        <div className="ed-card">
-          <header className="ed-card-head"><h4 className="ed-h4">From the creator</h4></header>
-          <p className="cxd-creator">{d.summary}</p>
-        </div>
-      ) : null}
-      <Rows rows={[
-        d.name ? ['Event', d.name] : null,
-        ['Event id', <ChainId key="i" value={d.id} label="Event id" />],
-        d.creator.address ? ['Creator', <ChainId key="c" value={d.creator.address} kind="address" label="Creator address" />] : null,
-        ['Locked', `${kasText(d.lockedSompi)} in ${d.coins.length} ${d.coins.length === 1 ? 'coin' : 'coins'}`],
-        ['Status', status],
-        d.feeVault?.address ? ['Creator fee vault', <ChainId key="v" value={d.feeVault.address} kind="address" label="Fee vault" />] : null,
-      ]} />
-    </div>
+    <section className="ed-sec" id={'ed-sec-' + id} data-details-section={id} aria-labelledby={'ed-sec-h-' + id}>
+      <header className="ed-sec-head">
+        <span className="ed-sec-n" aria-hidden="true">{n}</span>
+        <h3 className="ed-sec-title" id={'ed-sec-h-' + id}>{title}</h3>
+      </header>
+      <div className="ed-group">{children}</div>
+    </section>
   );
 }
 
+/** A chain value with its copy button (ChainId) and, where the explorer has a page, an explorer link. */
+function IdRow({ value, kind = 'id', label }) {
+  if (!value) return null;
+  const href = kind === 'address' ? EXPLORER_ADDR + value : kind === 'txid' ? EXPLORER_TX + value : '';
+  return (
+    <span className="ed-idrow">
+      <ChainId value={value} kind={kind} label={label} />
+      {href ? <a className="ed-link ed-explorer" href={href} target="_blank" rel="noreferrer noopener" aria-label={(label || 'Value') + ' on the Kaspa explorer'}>Explorer</a> : null}
+    </span>
+  );
+}
+
+function CategoryRows({ rows }) {
+  return (
+    <dl className="ed-kv">
+      {rows.map((r, i) => (
+        <div key={r.label + i} className="ed-kv-row">
+          <dt>{r.label}</dt>
+          <dd>
+            {r.kind === 'address' || r.kind === 'pubkey' || r.kind === 'hash' ? <IdRow value={r.value} kind={r.kind === 'address' ? 'address' : r.kind === 'pubkey' ? 'pubkey' : 'id'} label={r.label} /> : <p className="ed-wrap">{r.value}</p>}
+            {r.note ? <p className="ed-dim ed-wrap">{r.note}</p> : null}
+            {(r.keys || []).length ? (
+              <div className="ed-res-keys">
+                {r.keys.map((k) => <div key={k.name} className="ed-res-key">{k.value ? <ChainId value={k.value} kind="pubkey" label={k.name} /> : <span className="ed-dim ed-mono">{k.name}</span>}</div>)}
+              </div>
+            ) : null}
+            {r.warn ? <p className="ed-check ed-check-bad">This contract changes the result rules Build writes, so this line may not match what it does. Read its code before you rely on it.</p> : null}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Two plain sentences at most, from the creator's own description or from the code summary. */
+function overviewText(d) {
+  const src = String(d.summary || '').trim() || (d.contracts || []).map((c) => (c.summary || []).join(' ')).join(' ');
+  const clean = src.replace(/[\u2013\u2014]/g, ', ').replace(/\s+/g, ' ').trim();
+  const parts = clean.split(/(?<=[.!?])\s+(?=[A-Z0-9])/);
+  return parts.slice(0, 2).join(' ');
+}
+
 /**
- * The Details section. Collapsed until opened; `openSignal` (a number) opens it and scrolls to it.
- * `runSteps` and `deviceKeys` are the page's interactive parts, shown inside the matching group.
+ * The Details section. Collapsed until opened; opened embedded it shows every section at once.
+ * clean categories in a fixed order, the same on every event, no code comments.
+ * runSteps and deviceKeys are the page's interactive parts, shown inside the matching section.
  */
 export default function EventDetails({ project, openSignal = 0, runSteps = null, deviceKeys = null, defaultOpen = false, embedded = false }) {
   const [openState, setOpen] = useState(!!defaultOpen);
   const open = embedded || openState;
-  const [group, setGroup] = useState('code');
-  // The event's own page can open Details on one part (Covex.page.details(part) in the site kit).
-  useEffect(() => {
-    const on = (e) => { if (['code', 'rules', 'coins', 'history'].includes(e?.detail)) setGroup(e.detail); };
-    window.addEventListener('covex:details-part', on);
-    return () => window.removeEventListener('covex:details-part', on);
-  }, []);
   const [focus, setFocus] = useState(null);
   const [instances, setInstances] = useState([]);
   // child coins (ticket stubs, entry deposits) count in the Locked figure, as on the Explore card.
   const [children, setChildren] = useState({ sompi: 0n, rows: [] });
   const [history, setHistory] = useState([]);
   const [tip, setTip] = useState(null);
+  const jump = (id) => {
+    const el = document.getElementById('ed-sec-' + id);
+    if (!el) return;
+    const root = el.getRootNode();
+    el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    void root;
+  };
+  // The event's own page can open Details on one part (Covex.page.details(part) in the site kit).
+  useEffect(() => {
+    const on = (e) => {
+      const id = PART_TO_SECTION[e?.detail] || (SECTIONS.some(([s]) => s === e?.detail) ? e.detail : '');
+      if (id) window.setTimeout(() => jump(id), 30);
+    };
+    window.addEventListener('covex:details-part', on);
+    return () => window.removeEventListener('covex:details-part', on);
+  }, []);
   useEffect(() => {
     if (!openSignal) return;
     setOpen(true);
@@ -500,9 +515,19 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
   }, [open, project?.id]);
   const d0 = useMemo(() => buildEventDetails(project, { instances, tip, history }), [project, instances, tip, history]);
   const d = useMemo(() => withChildren(d0, children), [d0, children]);
+  const at = useAddressCoins(open ? project : null);
+  const fixed = addressOnlySompi(at, d.coins);
+  const locked = BigInt(d.lockedSompi || '0') + fixed;
   const [pickState, setPick] = useState('');
   const pick = d.contracts.some((c) => c.name === pickState) ? pickState : (d.contracts[0]?.name || '');
-  const onLine = (c, line) => { setGroup('code'); setPick(c); setFocus({ c, line }); };
+  const onLine = (c, line) => { setPick(c); setFocus({ c, line }); setTimeout(() => jump('source'), 20); };
+  const fees = useMemo(() => feeRows(d), [d]);
+  const timing = useMemo(() => timingRows(d, tip), [d, tip]);
+  const settle = useMemo(() => settlementRows(d), [d]);
+  const shown = SECTIONS.filter(([id]) => (id === 'fees' ? fees.length > 0 : id === 'timing' ? timing.length > 0 : id === 'settlement' ? settle.length > 0 : true));
+  const num = (id) => shown.findIndex(([s]) => s === id) + 1;
+  const has = (id) => shown.some(([s]) => s === id);
+  const text = overviewText(d);
   return (
     <section className="ed" id="event-details" data-covex-details="event" aria-labelledby="event-details-title">
       <div className="ed-head">
@@ -510,22 +535,68 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
           <h2 id="event-details-title" className="ed-h2">Details</h2>
           <p className="ed-head-sub">The covenant code, its rules, its coins and its history, read from the deployed source and from Kaspa. The creator cannot edit or hide this section.</p>
         </div>
-        <button type="button" className="ed-btn ed-head-act" aria-expanded={open} aria-controls="event-details-body" onClick={() => setOpen((v) => !v)}>{open ? 'Hide details' : 'Show details'}</button>
+        {embedded ? null : <button type="button" className="ed-btn ed-head-act" aria-expanded={open} aria-controls="event-details-body" onClick={() => setOpen((v) => !v)}>{open ? 'Hide details' : 'Show details'}</button>}
       </div>
       {open ? (
         <div id="event-details-body" className="ed-body">
-          <EventFacts d={d} />
-          <div className="ed-tabs" role="tablist" aria-label="Details">
-            {GROUPS.map(([id, label]) => (
-              <button key={id} type="button" role="tab" aria-selected={group === id} className={`ed-tab${group === id ? ' ed-tab-on' : ''}`} onClick={() => setGroup(id)}>{label}</button>
+          <nav className="ed-toc" aria-label="Details sections">
+            {shown.map(([id, title], i) => (
+              <button key={id} type="button" className="ed-toc-link" onClick={() => jump(id)}><span className="ed-toc-n" aria-hidden="true">{i + 1}</span>{title}</button>
             ))}
-          </div>
-          <div role="tabpanel" aria-label={GROUPS.find(([id]) => id === group)[1]}>
-            {group === 'code' ? <CodeGroup project={project} d={d} focus={focus} pick={pick} setPick={setPick} /> : null}
-            {group === 'rules' ? <RulesGroup d={d} onLine={onLine} runSteps={runSteps} pick={pick} setPick={setPick} /> : null}
-            {group === 'coins' ? <CoinsGroup project={project} d={d} tip={tip} deviceKeys={deviceKeys} /> : null}
-            {group === 'history' ? <HistoryGroup d={d} /> : null}
-          </div>
+          </nav>
+
+          <Section id="overview" title="Overview" n={num('overview')}>
+            <Rows rows={[
+              d.name ? ['Event', d.name] : null,
+              ['Status', d.listed ? 'Listed on Explore' : 'Not listed on Explore'],
+              ['Contracts', d.contracts.map((c) => c.name).join(', ')],
+              ['Locked now', kasText(locked)],
+            ]} />
+            {text ? <p className="ed-overview-text" data-details-overview="1">{text}</p> : null}
+          </Section>
+
+          <Section id="value" title="Value" n={num('value')}>
+            <CoinsGroup project={project} d={d} tip={tip} deviceKeys={deviceKeys} at={at} fixed={fixed} />
+          </Section>
+
+          <Section id="how" title="How it works" n={num('how')}>
+            <RulesGroup d={d} onLine={onLine} pick={pick} setPick={setPick} />
+            {runSteps ? <article className="ed-card">{runSteps}</article> : null}
+          </Section>
+
+          {has('fees') ? (
+            <Section id="fees" title="Fees and payouts" n={num('fees')}>
+              <article className="ed-card"><CategoryRows rows={fees} /></article>
+            </Section>
+          ) : null}
+
+          {has('timing') ? (
+            <Section id="timing" title="Timing" n={num('timing')}>
+              <article className="ed-card"><CategoryRows rows={timing} /></article>
+            </Section>
+          ) : null}
+
+          {has('settlement') ? (
+            <Section id="settlement" title="Settlement and protections" n={num('settlement')}>
+              <article className="ed-card"><CategoryRows rows={settle} /></article>
+            </Section>
+          ) : null}
+
+          <Section id="identity" title="Identity" n={num('identity')}>
+            <Rows rows={[
+              ['Event id', <IdRow key="i" value={d.id} label="Event id" />],
+              ...d.roots.map((r) => [d.roots.length > 1 ? 'Covenant id, ' + r.contract : 'Covenant id', r.covenantId ? <IdRow key={'c' + r.txid} value={r.covenantId} label="Covenant id" /> : 'A plain script coin with no covenant id']),
+              ...d.contracts.map((c) => [d.contracts.length > 1 ? 'Code hash, ' + c.name : 'Code hash', <IdRow key={'h' + c.name} value={c.codeHash || c.scriptHash} label="Code hash" />]),
+              d.creator.address ? ['Creator address', <IdRow key="c" value={d.creator.address} kind="address" label="Creator address" />] : null,
+              ...d.roots.map((r) => [d.roots.length > 1 ? 'Creation transaction, ' + r.contract : 'Creation transaction', <IdRow key={'t' + r.txid} value={r.txid} kind="txid" label="Creation transaction" />]),
+            ]} />
+            <HistoryGroup d={d} />
+          </Section>
+
+          <Section id="source" title="Source code" n={num('source')}>
+            <CodeGroup project={project} d={d} pick={pick} setPick={setPick} />
+            {d.contracts.map((c) => <SourceView key={c.name} c={c} focus={focus?.c === c.name ? focus.line : 0} open={d.contracts.length === 1} />)}
+          </Section>
         </div>
       ) : null}
     </section>

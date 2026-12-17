@@ -5,19 +5,22 @@ import { buildEventDetails, scriptChecks, expectedLock, conditionText, payeeText
 import { stripComments } from '../stripComments.js';
 
 describe('event details model', () => {
-  it('shows sources Covex wrote as code only and third-party sources as recorded', () => {
+  it('shows every source as code only, whoever the creator is, and keeps the recorded file for the hash check', () => {
     const own = buildEventDetails({ ...project(), owner_address: 'kaspa:qrmft2yka0q9h2ajvf3u9q4mhrtjds89gx86wu5c6uyhwv29uh9wkx3aekhwm' }).contracts[0];
     expect(own.source).toBe(stripComments(SRC));
     expect(own.source).not.toMatch(/\/\/|\/\*/);
     expect(own.recordSource).toBe(SRC);
-    expect(buildEventDetails({ ...project(), owner_address: 'kaspa:qother' }).contracts[0].source).toBe(SRC);
+    const other = buildEventDetails({ ...project(), owner_address: 'kaspa:qother' }).contracts[0];
+    expect(other.source).toBe(stripComments(SRC));
+    expect(other.source).not.toMatch(/\/\/|\/\*/);
+    expect(other.recordSource).toBe(SRC);
   });
   it('carries every contract source, constructor values with names, script facts and entries', () => {
     const d = buildEventDetails(project());
     expect(d.contracts).toHaveLength(1);
     const c = d.contracts[0];
     expect(c.recordSource).toBe(SRC);
-    expect(c.source).toBe(SRC);
+    expect(c.source).toBe(stripComments(SRC));
     expect(c.file).toBe('Lock.sil');
     expect(c.ctor.map((a) => a.name)).toEqual(['init_owner', 'init_deadline']);
     expect(c.ctor[0]).toMatchObject({ hex: true, text: OWNER });

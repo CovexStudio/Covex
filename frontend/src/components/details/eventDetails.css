@@ -1,4 +1,4 @@
-/* EventDetails. The Details section of every creator event page.
+/* EventDetails . The Details section of every creator event page.
    Plain dark surfaces, hairlines, no bullets, no status dots, no decorative lines by headings.
    Code blocks scroll inside themselves; nothing else may be wider than the page. */
 .ed { --ed-accent: var(--cs-accent, #49EACB); --ed-line: rgba(255, 255, 255, 0.09); --ed-muted: rgba(230, 237, 243, 0.68); --ed-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
@@ -90,3 +90,23 @@ p.ed-dim { margin: 0; }
 /* Result rules: one signer key per row, tall enough for its Copy target so rows never touch. */
 .ed-res-keys { display: grid; margin-top: 6px; min-width: 0; }
 .ed-res-key { display: flex; align-items: center; min-height: 44px; min-width: 0; max-width: 100%; }
+
+/* Clean categorised Details. Numbered sections in one fixed order, a
+   contents row of plain buttons, hairlines between sections. No bullets, dots or separators. */
+.ed-toc { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 14px; min-width: 0; }
+.ed-toc-link { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--ed-line); background: rgba(255, 255, 255, 0.03); color: #e6edf3; font-size: 0.86rem; font-weight: 600; cursor: pointer; max-width: 100%; }
+.ed-toc-link:hover { border-color: var(--ed-accent); }
+.ed-toc-n, .ed-sec-n { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 6px; font-size: 0.76rem; font-weight: 700; color: var(--ed-accent); background: rgba(73, 234, 203, 0.1); font-variant-numeric: tabular-nums; }
+.ed-sec { padding: 18px 0 6px; border-top: 1px solid var(--ed-line); min-width: 0; scroll-margin-top: 12px; }
+.ed-sec-head { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; min-width: 0; }
+.ed-sec-title { margin: 0; font-size: 1.1rem; font-weight: 700; letter-spacing: -0.01em; color: #f7f8fa; overflow-wrap: anywhere; }
+.ed-overview-text { margin: 0; font-size: 0.95rem; line-height: 1.55; }
+.ed-idrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; max-width: 100%; }
+.ed-idrow .cvx-id { min-width: 0; flex: 1 1 180px; max-width: 100%; }
+.ed-explorer { font-size: 0.84rem; white-space: nowrap; }
+.ed-srcbox { border-top: 0; padding-top: 0; }
+.ed-srcbox > summary { gap: 10px; padding: 0 12px; border: 1px solid var(--ed-line); border-radius: 10px; min-height: 44px; }
+.ed-srcbox[open] > summary { border-radius: 10px 10px 0 0; }
+.ed-srcbox > .ed-src { border-radius: 0 0 10px 10px; border-top: 0; }
+.ed-toc-link:focus-visible { outline: 2px solid var(--ed-accent); outline-offset: 2px; }
+@media (max-width: 520px) { .ed-toc-link { flex: 1 1 calc(50% - 6px); justify-content: flex-start; } }

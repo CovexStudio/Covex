@@ -12,6 +12,7 @@ import { ChainId } from '../ChainId.jsx';
 import { keyHex } from '../../lib/keyHex.js';
 import { matchLegacyVersion } from '../../lib/legacySourceMatch.js';
 import CompiledCode, { SILVERC_PIN } from './CompiledCode.jsx';
+import { stripComments } from '../../lib/platform/stripComments.js';
 import './covenantDetails.css';
 
 const EXPLORER_TX = 'https://explorer.kaspa.org/txs/';
@@ -345,15 +346,25 @@ function SourceBlock({ c, focusLine }) {
     if (!focusLine || !text) return;
     document.getElementById(`cd-l-${c.source_sha256.slice(0, 8)}-${focusLine}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [focusLine, text, c.source_sha256]);
-  const lines = text ? text.replace(/\n$/, '').split('\n') : [];
+  // No comment shows on Details. The hash check above compares the file as read;
+  // the code shown, copied and downloaded is that file without its comments.
+  const shown = text ? stripComments(text) : '';
+  const [dl, setDl] = useState('');
+  useEffect(() => {
+    if (!shown) { setDl(''); return undefined; }
+    const url = URL.createObjectURL(new Blob([shown], { type: 'text/plain;charset=utf-8' }));
+    setDl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [shown]);
+  const lines = shown ? shown.replace(/\n$/, '').split('\n') : [];
   return (
     <div className="cd-src">
       <div className="cd-src-head">
         <span className="cd-mono">{c.file}</span>
         <span className="cd-dim cd-mono">{c.bytes?.toLocaleString('en-US')} bytes, sha256 {short(c.source_sha256, 12, 6)}</span>
         {sha ? <Badge ok={sha === c.source_sha256}>{sha === c.source_sha256 ? 'file hash matches' : 'file hash differs'}</Badge> : null}
-        {c.source_url ? <a className="cd-link" href={c.source_url} download={c.file}>download .sil</a> : null}
-        <Copy text={text} />
+        {c.source_url && dl ? <a className="cd-link" href={dl} download={c.file}>download .sil</a> : null}
+        <Copy text={shown} />
       </div>
       {err ? <p className="cd-dim">{err}</p> : (
         <pre className="cd-code" tabIndex={0} aria-label={`${c.file} source`}>
@@ -394,7 +405,6 @@ function EntryCard({ e, phases, onLine, keyValues, deadlines, words = (t) => t }
       {e.when.length ? <p><strong>When:</strong> {withDaa(e.when.join('; '))}.</p> : <p><strong>When:</strong> no phase or time condition of its own.</p>}
       {e.effect.length ? <p><strong>Result:</strong> {words(visitorWords(e.effect.join('; ')))}.</p> : null}
       {e.oracle_keys?.length ? <p><strong>Signed data:</strong> a message signed by the {e.oracle_keys.map(humanName).join(', ')} is checked on chain.</p> : null}
-      {e.notes?.length ? <p className="cd-note">Author note in the source: {words(noDash(e.notes.join(' ')))}</p> : null}
       <button type="button" className="cd-toggle" onClick={() => setCode((x) => !x)} aria-expanded={code}>{code ? 'Hide' : 'Show'} all {e.requires.length} checks</button>
       {code ? (
         <ol className="cd-checks">

@@ -1,4 +1,4 @@
-// eventDetails.js. The Details section Covex writes for every event
+// eventDetails.js . The Details section Covex writes for every event
 // deployed from Studio. Everything here comes from what Covex already stores for the event (the
 // signed record with every contract source, the pinned compiler's output, the deploy log) and from
 // the chain. The creator writes none of it and cannot hide it. Nothing here knows any event or kind.
@@ -11,7 +11,6 @@ import { hashHex } from './companions.js';
 import { readResolution } from '../resolutionRule.js';
 import { describeResolution } from '../resolutionWords.js';
 
-const COVEX_SOURCE_OWNERS = new Set(['kaspa:qrmft2yka0q9h2ajvf3u9q4mhrtjds89gx86wu5c6uyhwv29uh9wkx3aekhwm']);
 
 const HEX = /^[0-9a-f]*$/i;
 const plain = (t) => noDash(visitorWords(String(t ?? '')));
@@ -167,12 +166,12 @@ export function buildEventDetails(project, { instances = [], tip = null, history
   const rec = project?.record || {};
   const compiled = project?.compiled || {};
   const enums = declaredEnums(project);
-  // sources Covex wrote show only the code; third-party sources show as recorded.
-  const ownSource = COVEX_SOURCE_OWNERS.has(String(project?.owner_address || ''));
+  // Details shows the code only, for every event and every creator. Comments are
+  // removed for display, copy and download only; recordSource keeps the stored file for the hash check.
   const contracts = (rec.contracts || []).map((c) => {
     const comp = compiled[c.name] || {};
     let spec = null;
-    const code = ownSource ? stripComments(String(c.source || '')) : String(c.source || '');
+    const code = stripComments(String(c.source || ''));
     try { spec = code ? extractSpec(code, { compiled: comp }) : null; } catch { spec = null; }
     const names = spec?.params || [];
     const script = String(comp.script_hex || '');
@@ -323,20 +322,22 @@ const TY = new Set(['int', 'bool', 'byte', 'pubkey', 'sig', 'datasig', 'bytes', 
 /** One source line as [{ t: text, c: class or '' }]; joining every t gives the line back. */
 export function tokenizeLine(line) {
   const s = String(line ?? '');
-  const ci = s.indexOf('//');
-  const code = ci >= 0 ? s.slice(0, ci) : s;
   const out = [];
-  const re = /([A-Za-z_]\w*)|(0x[0-9a-fA-F]+|\d+)|("[^"]*")|(\s+)|(.)/g;
+  const push = (t, c) => {
+    if (!t) return;
+    const last = out[out.length - 1];
+    if (!c && last && !last.c) last.t += t; else out.push({ t, c });
+  };
+  const re = /([A-Za-z_]\w*)|(0x[0-9a-fA-F]+|\d+)|("[^"]*"|'[^']*')|(\/\/.*|\/\*.*)|(\s+)|(.)/g;
   let m;
-  while ((m = re.exec(code))) {
-    const [t, id, num, str] = m;
+  while ((m = re.exec(s))) {
+    const [t, id, num, str, com] = m;
     let c = '';
     if (id) c = KW.has(id) ? 'kw' : TY.has(id) ? 'ty' : /^(check|validate|blake2b|sha256|OpCheck|readInput)/.test(id) ? 'fn' : '';
     else if (num) c = 'num';
     else if (str) c = 'str';
-    const last = out[out.length - 1];
-    if (!c && last && !last.c) last.t += t; else out.push({ t, c });
+    else if (com) c = 'com';
+    push(t, c);
   }
-  if (ci >= 0) out.push({ t: s.slice(ci), c: 'com' });
   return out;
 }

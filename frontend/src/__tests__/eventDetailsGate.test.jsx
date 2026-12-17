@@ -1,4 +1,4 @@
-// gate: every event page carries a Details section that Covex writes from the
+// gate every event page carries a Details section that Covex writes from the
 // stored source and the chain. Creator events show EventDetails on the Covex page, outside the
 // creator's frame and unconditionally; built in kinds show CovenantDetails. This fails if any event
 // page renders without it.
@@ -36,13 +36,13 @@ describe('every event page has a Details section', () => {
     expect(page).not.toMatch(/setDetails/);
   });
 
-  it('EventDetails renders the Details heading closed, and the four groups with the code when open', () => {
+  it('EventDetails renders the Details heading closed, and the categorised sections with the code when open', () => {
     const closed = renderToStaticMarkup(h(EventDetails, { project: detailsFixture() }));
     expect(closed).toContain('data-covex-details="event"');
     expect(closed).toContain('>Details</h2>');
     expect(closed).toContain('aria-expanded="false"');
     const open = renderToStaticMarkup(h(EventDetails, { project: detailsFixture(), defaultOpen: true }));
-    for (const g of ['Code', 'Rules', 'Coins and state', 'History']) expect(open).toContain(`>${g}</button>`);
+    for (const g of ['Overview', 'Value', 'How it works', 'Identity', 'Source code']) expect(open).toContain('>' + g + '</h3>');
     expect(open).toContain('Lock.sil');
     expect(open).toContain('Compile it again now');
     expect(open).toContain('Constructor values (2)');
