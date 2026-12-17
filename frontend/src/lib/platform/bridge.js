@@ -5,6 +5,7 @@
 // Nothing here signs or holds a key: wallet methods go to handlers that open the person's own
 // wallet (any wallet Covex can connect), which shows its own review and asks the person.
 
+import { plainSpendError } from '../collidedSpend.js';
 import { storeKeyProblem, storeValueProblem } from './viewerStore.js';
 import { siteKeyProblem, siteValueProblem, SITE_STORE_MAX_VALUE } from './siteStorage.js';
 import { DATA_NAME } from './siteData.js';
@@ -281,7 +282,9 @@ export function startBridge({ frame, handlers, win = globalThis.window, now = ()
       const result = await h(params);
       reply({ id, ok: true, result: result ?? null });
     } catch (e) {
-      reply({ id, ok: false, error: String(e?.message || e).slice(0, 300) });
+      // A spend whose coin someone else took first is refused whole: say so plainly, not in node words.
+      const words = plainSpendError(e);
+      reply({ id, ok: false, error: String(words).slice(0, 300), ...(words !== String(e?.message || e) || e?.code === 'coin_moved' ? { code: 'coin_moved' } : {}) });
     }
   };
   win.addEventListener('message', onMessage);

@@ -1,0 +1,32 @@
+pragma silverscript ^0.1.0;
+
+// One crowd entry coin. The entrant pays this address from their own wallet, so no shared coin is
+// spent and any number of people can enter at the same moment without colliding.
+// merge: only beside the event's pot coin (input 0, covenant id pot), and only when the output at
+// this coin's own position is the owner's receipt, so no path can take the entry without it.
+// reclaim: from reclaim_daa on, the owner takes an entry that was not merged back.
+contract CrowdTicket(byte[32] init_pot, byte[32] init_owner, int init_reclaim_daa, byte[32] init_receipt_template) {
+    byte[32] pot = init_pot;
+    byte[32] owner = init_owner;
+    int reclaim_daa = init_reclaim_daa;
+    byte[32] receipt_template = init_receipt_template;
+
+    int constant RECEIPT = 100000000;
+
+    struct ReceiptState {
+        byte[32] owner;
+    }
+
+    entry merge(byte[] receipt_prefix, byte[] receipt_suffix) {
+        require(this.activeInputIndex >= 1);
+        require(OpInputCovenantId(0) == pot);
+        require(tx.outputs[this.activeInputIndex].value == RECEIPT);
+        ReceiptState r = ReceiptState { owner: owner };
+        validateOutputStateWithTemplate(this.activeInputIndex, r, receipt_prefix, receipt_suffix, receipt_template);
+    }
+
+    entry reclaim(sig s) {
+        require(tx.daa >= reclaim_daa);
+        require(checkSig(s, pubkey(owner)));
+    }
+}

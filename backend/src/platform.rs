@@ -1535,6 +1535,39 @@ async fn list_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Query(q
     Json(json!({ "ok": true, "projects": v })).into_response()
 }
 
+/// The public event list exactly as GET /platform/projects answers it without filters.
+pub async fn public_projects(client: Arc<KaspaRpcClient>) -> Vec<Value> {
+    let map = load_arc("projects");
+    let mut v: Vec<Value> = map.values().filter(|p| studio_publish_record(p)).filter(|p| listed_now(p)).map(|p| public_project(p, false)).collect();
+    let spent = crate::removed_pages::spent_studio_project_ids(&crate::chess_tables::NodeChain(client)).await;
+    v.retain(|p| !spent.contains(&p["id"].as_str().unwrap_or("").to_ascii_lowercase()));
+    v.sort_by_key(|p| std::cmp::Reverse(p["updated_at"].as_i64().unwrap_or(0)));
+    v
+}
+
+/// A key that changes with every write of the stores the Explore answers are built from.
+pub fn store_key() -> String {
+    let d = dir();
+    let p = crate::scale_cache::store_with_hash(&format!("{d}/projects.json")).0;
+    let c = crate::scale_cache::store_with_hash(&format!("{d}/coins.json")).0;
+    format!("{d}:{p}:{c}")
+}
+
+/// The reviewed cover file of a listed event: (id, sha256, type, bytes), the same checks as the cover route.
+pub fn cover_file(p: &Value) -> Option<(String, String, String, Vec<u8>)> {
+    if p["cover"]["review"].as_str() != Some("passed") {
+        return None;
+    }
+    let (sha, t, id) = (p["cover"]["sha256"].as_str()?, p["cover"]["type"].as_str()?, p["id"].as_str()?);
+    let ct = COVER_TYPES.iter().find(|x| **x == t).copied()?;
+    let ext = match ct { "image/png" => "png", "image/jpeg" => "jpg", "image/svg+xml" => "svg", "image/gif" => "gif", _ => "webp" };
+    if !is_hex64(sha) || !is_hex64(id) {
+        return None;
+    }
+    let b = std::fs::read(format!("{}/covers/{id}/{sha}.{ext}", dir())).ok()?;
+    Some((id.to_string(), sha.to_string(), ct.to_string(), b))
+}
+
 /// Events are found by their id only.
 /// No creator chosen name opens a path.
 /// The followed coin records of one event (for the live socket, site_live.rs).
@@ -3455,12 +3488,19 @@ struct InstQuery {
 }
 
 async fn instances_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Path(id): Path<String>, Query(q): Query<InstQuery>) -> Response {
+    match instances_value(client, id, q.contract).await {
+        Ok(body) => Json(body).into_response(),
+        Err(r) => r,
+    }
+}
+
+/// The instances answer as a value (for the Explore batch).
+pub async fn instances_value(client: Arc<KaspaRpcClient>, id: String, want: Option<String>) -> Result<Value, Response> {
     let id = hex_clean(&id);
-    let Some(p) = find_project(&load_arc("projects"), &id) else { return bad(StatusCode::NOT_FOUND, "no_project", "No project with this id.") };
+    let Some(p) = find_project(&load_arc("projects"), &id) else { return Err(bad(StatusCode::NOT_FOUND, "no_project", "No project with this id.")) };
     let pid = p["id"].as_str().unwrap_or("").to_string();
     // all of the event's coins unless ?contract= names one contract (Explore sums the
     // locked KAS of every coin; the event's own counts filter by its instance contract themselves).
-    let want = q.contract;
     let chain = NodeReader(client);
     reindex_roots(&chain, &p).await;
     let mut rows: Vec<Value> = load_arc("coins").values().filter(|c| c["project_id"].as_str() == Some(pid.as_str())).filter(|c| want.as_deref().map(|w| c["contract"].as_str() == Some(w)).unwrap_or(true)).cloned().collect();
@@ -3529,7 +3569,7 @@ async fn instances_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Pa
             body["children"] = a.to_json();
         }
     }
-    Json(body).into_response()
+    Ok(body)
 }
 
 pub fn routes() -> Router {

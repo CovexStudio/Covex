@@ -274,6 +274,15 @@ export function loadSvgCover(url, fetchImpl = globalThis.fetch) {
   }
   return cache.get(url);
 }
+/** Explore batch: an SVG cover that came inside the Explore covers answer, so no card reads it again. */
+export function primeSvgCover(url, text) {
+  if (!url || !text || svgCoverProblem(text)) return false;
+  if (ready.size >= READY_MAX) ready.delete(ready.keys().next().value);
+  ready.set(url, text);
+  cache.set(url, Promise.resolve(text));
+  return true;
+}
+
 /**
  * cc92: start reading the covers of the listed events as soon as the list is known,
  * before the cards are drawn, so each card shows its real cover from the start. covers: [{ url, svg }].

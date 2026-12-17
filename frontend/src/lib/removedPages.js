@@ -96,6 +96,21 @@ const FRESH_MS = 30000;
 /** Test hook: forget the in-memory answers. */
 export function resetRemovedPagesForTest() { cached = null; cachedAt = 0; pending = null; known = null; }
 
+/**
+ * The Explore answer carries the same removed pages answer. Merge it exactly like a fetched one, so
+ * the rest of the page reads it from memory instead of asking again.
+ */
+export function acceptRemovedPagesBody(body) {
+
+  if (!known) known = readStored();
+  const fresh = parseRemovedPages(body);
+  const { state, good } = mergeRemovedPages(fresh, known);
+  if (good) { known = fresh.removed; writeStored(known); }
+  cached = state;
+  cachedAt = good ? Date.now() : Date.now() - FRESH_MS + 5000;
+  return state;
+}
+
 export function fetchRemovedPages() {
   if (cached && Date.now() - cachedAt < FRESH_MS) return Promise.resolve(cached);
   if (!known) known = readStored();

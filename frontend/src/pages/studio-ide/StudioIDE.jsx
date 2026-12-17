@@ -44,6 +44,7 @@ import './ide.css';
 import ConnectedAccount from '../../components/ConnectedAccount.jsx';
 import CovexLogo from '../../components/CovexLogo';
 const IdeSettle = lazy(() => import('./IdeSettle.jsx'));
+const IdeCrowd = lazy(() => import('./IdeCrowd.jsx'));
 // design stream: editor-side tools.
 import IdeSearch from './IdeSearch.jsx';
 import IdeAssets from './IdeAssets.jsx';
@@ -1339,6 +1340,7 @@ export default function StudioIDE() {
             ) : isDraft ? <p className="ide-fine" data-testid="ide-draft-coin">No coin yet. The preview answers with a simulated coin of {kasText(simCoin?.sompi || '0')}. The first coin is funded when you deploy.</p> : <p className="ide-fine">{coin ? `Current coin ${String(coin.tx_id || '').slice(0, 10)}… holds ${kasText(coin.amount)}.` : 'No open coin right now.'}</p>}
             <div className="ide-row"><button type="button" className="ide-btn ide-btn-sm" onClick={refreshChain}>Refresh</button><Link className="ide-btn ide-btn-sm" to="/sandbox">Edit in Build</Link></div>
             <Suspense fallback={null}><IdeSettle source={silText ?? readSil()} hasSource={!!String(silText ?? readSil()).trim()} onWrite={(t) => { setSilText(t); if (saveState === 'saved') setSaveState('pending'); }} onOpenSource={() => openTab(SIL)} funded={!isDraft} /></Suspense>
+            <Suspense fallback={null}><IdeCrowd source={silText ?? readSil()} hasSource={!!String(silText ?? readSil()).trim()} onWrite={(t) => { setSilText(t); if (saveState === 'saved') setSaveState('pending'); }} onOpenSource={() => openTab(SIL)} funded={!isDraft} /></Suspense>
           </div>
         ) : null}
         {activity === 'style' ? (

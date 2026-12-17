@@ -282,6 +282,12 @@ async fn handler(Extension(db): Extension<Db>, Extension(client): Extension<Arc<
     (StatusCode::OK, no_store, Json(body))
 }
 
+/// The removed pages answer, shared like the route's (for the Explore batch).
+pub async fn shared_answer(db: Db, client: Arc<KaspaRpcClient>) -> Value {
+    let key = format!("removed-pages:{}:{}:{}", platform_dir(), store_hash("projects"), store_hash("coins"));
+    crate::scale_cache::answer(&key, || fresh_answer(db, client)).await
+}
+
 async fn fresh_answer(db: Db, client: Arc<KaspaRpcClient>) -> Value {
     let chain = NodeChain(client);
     let projects = load_platform("projects");

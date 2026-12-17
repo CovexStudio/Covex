@@ -1,0 +1,55 @@
+pragma silverscript ^0.1.0;
+
+// The pot of a crowd entry event. merge takes up to 8 entry coins (inputs 1..n) into this coin in
+// one step, and anyone may run it. Each entry must name this coin and hold exactly the entry amount,
+// the receipt and the merge fee; its owner gets one receipt coin (outputs 1..n) made by this covenant.
+// The merge fee pays the network fee of the merge. 8 receipt coins of 1 KAS keep the merge near
+// 320,000 storage mass, under the 500,000 limit with room to spare. This contract has no other entry, so no other
+// path can spend an entry coin.
+contract CrowdPot(int entry_fee, int close_daa, byte[32] init_ticket_template, byte[32] init_receipt_template, int init_phase, int init_entries) {
+    byte[32] ticket_template = init_ticket_template;
+    byte[32] receipt_template = init_receipt_template;
+    int phase = init_phase;
+    int entries = init_entries;
+
+    int constant RECEIPT = 100000000;
+    int constant MERGE_MAX = 8;
+    int constant MERGE_FEE = 2000000;
+
+    struct TicketState {
+        byte[32] pot;
+        byte[32] owner;
+        int reclaim_daa;
+        byte[32] receipt_template;
+    }
+
+    struct ReceiptState {
+        byte[32] owner;
+    }
+
+    entry merge(int n, int ticket_prefix_len, int ticket_suffix_len, byte[] receipt_prefix, byte[] receipt_suffix) {
+        require(phase == 0);
+        require(this.activeInputIndex == 0);
+        require(n >= 1 && n <= MERGE_MAX);
+        require(tx.inputs.length == n + 1);
+        byte[32] cid = OpInputCovenantId(this.activeInputIndex);
+        require(OpCovInputCount(cid) == 1);
+        require(OpAuthOutputCount(this.activeInputIndex) == n + 1);
+        require(OpAuthOutputIdx(this.activeInputIndex, 0) == 0);
+        int value_in = tx.inputs[0].value;
+        for (i, 1, n + 1, MERGE_MAX + 1) {
+            TicketState t = readInputStateWithTemplate(i, ticket_prefix_len, ticket_suffix_len, ticket_template);
+            require(t.pot == cid);
+            require(t.receipt_template == receipt_template);
+            require(tx.inputs[i].value == entry_fee + RECEIPT + MERGE_FEE);
+            require(OpAuthOutputIdx(this.activeInputIndex, i) == i);
+            require(tx.outputs[i].value == RECEIPT);
+            ReceiptState r = ReceiptState { owner: t.owner };
+            validateOutputStateWithTemplate(i, r, receipt_prefix, receipt_suffix, receipt_template);
+        }
+        require(tx.outputs[0].value == value_in + n * entry_fee);
+        validateOutputState(0, State {
+            ticket_template: ticket_template, receipt_template: receipt_template, phase: phase, entries: entries + n
+        });
+    }
+}

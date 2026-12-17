@@ -1,0 +1,10 @@
+pragma silverscript ^0.1.0;
+
+// Test only: a pot whose entry takes any inputs and checks nothing, to prove the entry coin guards itself.
+contract LoosePot(int init_n) {
+    int n = init_n;
+
+    entry sweep() {
+        require(this.activeInputIndex == 0);
+    }
+}

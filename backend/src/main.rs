@@ -37,6 +37,7 @@ mod studio_ws;
 mod site_live; // live updates for event pages
 mod site_data; // live data sources for sites and covers
 mod site_history; // full event history, leaderboard and stats
+mod explore_bundle; // Explore in two requests
 mod scale_cache; // shared short caches for crowds
 mod child_coins; // unspent child coins counted in an event's locked KAS
 mod creator_hide; // creator takes an event off Explore while nobody else paid in
@@ -802,6 +803,7 @@ fn app_router(db: db::Db, client: Arc<kaspa_wrpc_client::KaspaRpcClient>) -> Rou
         .merge(chess_moves::routes())
         .merge(explore_allowlist::routes().layer(Extension(db.clone())).layer(Extension(client.clone())))
         .merge(removed_pages::routes().layer(Extension(db.clone())).layer(Extension(client.clone())))
+        .merge(explore_bundle::routes().layer(Extension(db.clone())).layer(Extension(client.clone())))
         .merge(genesis_record::routes().layer(Extension(db.clone())).layer(Extension(client.clone()))) // items 4 and 5
         .merge(covenant_claim::routes().layer(Extension(db.clone())).layer(Extension(client.clone()))) // claim
         .merge(platform::routes().layer(Extension(client.clone()))) // creator platform

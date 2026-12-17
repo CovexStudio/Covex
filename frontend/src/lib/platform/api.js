@@ -130,7 +130,51 @@ export function coverVideoUrl(p) {
   if (!v || !/^[A-Za-z0-9._/-]+\.(mp4|webm)$/i.test(v) || v.includes('..') || p?.ui?.review !== 'passed' || !Number.isInteger(ver)) return '';
   return apiUrl(`/platform/projects/${p.id}/cover-video?v=${ver}-${encodeURIComponent(v)}`);
 }
-export const coverUrl = (p) => (p?.cover?.review === 'passed' ? apiUrl(`/platform/projects/${p.id}/cover?v=${String(p.cover.sha256).slice(0, 16)}`) : '');
+// Explore batch: one answer for everything Explore lists (GET /api/explore/bundle), and every passed
+// cover in one answer (GET /api/explore/covers?v=key) that the browser keeps while the key is the same.
+// A cover from that answer is used only when its sha256 matches the project's own cover record.
+const coverData = new Map();
+export function setCoverData(covers) {
+  if (!covers || typeof covers !== 'object') return 0;
+  let n = 0;
+  for (const [id, c] of Object.entries(covers)) {
+    if (!c || typeof c.data !== 'string' || typeof c.sha256 !== 'string') continue;
+    // An SVG cover is drawn from its text (movingCover.js), so it is handed over there instead.
+    if (/svg/i.test(String(c.type || ''))) continue;
+    const prev = coverData.get(id);
+    if (prev && prev.sha256 === c.sha256) { n += 1; continue; }
+    let url = '';
+    try {
+      const bin = atob(c.data);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+      const type = String(c.type || 'image/png');
+      url = (typeof URL !== 'undefined' && URL.createObjectURL && typeof Blob !== 'undefined')
+        ? URL.createObjectURL(new Blob([bytes], { type }))
+        : `data:${type};base64,${c.data}`;
+    } catch { continue; }
+    if (prev && prev.url.startsWith('blob:') && URL.revokeObjectURL) { try { URL.revokeObjectURL(prev.url); } catch { /* ignore */ } }
+    coverData.set(id, { sha256: c.sha256, url });
+    n += 1;
+  }
+  return n;
+}
+export function resetCoverDataForTest() { coverData.clear(); }
+export const coverUrl = (p) => {
+  if (p?.cover?.review !== 'passed') return '';
+  const sha = String(p.cover.sha256);
+  const hit = coverData.get(p.id);
+  if (hit && hit.sha256 === sha) return hit.url;
+  return apiUrl(`/platform/projects/${p.id}/cover?v=${sha.slice(0, 16)}`);
+};
+export const getExploreBundle = (o) => req('/explore/bundle', o);
+export async function getExploreCovers(key, { fetchImpl = globalThis.fetch } = {}) {
+  // Not no-store: the answer for a key never changes, so the browser may keep it.
+  const res = await fetchImpl(apiUrl(`/explore/covers?v=${encodeURIComponent(key)}`), { headers: { accept: 'application/json' } });
+  const out = await res.json().catch(() => null);
+  if (!res.ok || !out || out.ok === false || !out.covers) throw new Error(`The server answered ${res.status}.`);
+  return out;
+}
 
 /**
  * Deploy to Covex: one wallet signature over the record (covenant, UI and site, listing), then the

@@ -2685,6 +2685,9 @@ mod chess_fee;
 mod covenant_encode;
 
 #[cfg(test)]
+mod crowd_entry;
+
+#[cfg(test)]
 fn decode_hex_bytes(s: &str) -> Vec<u8> {
     assert!(s.len() % 2 == 0, "odd hex length");
     (0..s.len())

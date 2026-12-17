@@ -2,11 +2,11 @@
 // Explore's one events list (see creatorEvents.js). The server lists only events whose deployed UI
 // passed review; the shared sort places them.
 import { useEffect, useState } from 'react';
-import { listProjects, getInstancesFull, coverUrl } from './api.js';
-import { isSvgCover, prefetchCovers } from './movingCover.js';
+import { listProjects, getInstancesFull, coverUrl, getExploreBundle, getExploreCovers, setCoverData } from './api.js';
+import { isSvgCover, prefetchCovers, primeSvgCover } from './movingCover.js';
 import { childSompi, withChildSompi } from './childCoins.js';
 import { creatorEventRow, eventListNote, isListedStudioEvent } from './creatorEvents.js';
-import { fetchRemovedPages, isRemovedPage } from '../removedPages.js';
+import { fetchRemovedPages, isRemovedPage, acceptRemovedPagesBody } from '../removedPages.js';
 
 /** True when an instance read lists followed coins and none of them is unspent . */
 export function looksUnread(got) {
@@ -35,11 +35,15 @@ export function useCreatorEvents() {
       } catch { /* storage full or blocked: the in-tab copy still applies */ }
     };
     const wait = (ms) => new Promise((r) => { window.setTimeout(r, ms); });
-    const coinsOf = async (id, provenSpent) => {
+    let coversKey = '';
+    // Explore batch: the first read of each event comes from the one Explore answer. Only an event
+    // whose read there looks unread (or is missing) is asked again on its own, with the same retries.
+    const coinsOf = async (id, provenSpent, batched) => {
       let seen = null;
       for (const ms of [0, 900, 2400]) {
         if (ms) await wait(ms);
-        const got = await getInstancesFull(id).catch(() => null);
+        const first = ms === 0 && batched && Array.isArray(batched.instances) ? { ...batched, instances: batched.instances } : null;
+        const got = first || await getInstancesFull(id).catch(() => null);
         if (!got) continue;
         if (provenSpent || !looksUnread(got)) { keep(id, got); return { got }; }
         seen = got;
@@ -51,13 +55,32 @@ export function useCreatorEvents() {
     const load = async (first) => {
       try {
         // the server lists only Studio publishes. an old hidden flag never hides one.
-        const [listed, removed] = await Promise.all([listProjects(), fetchRemovedPages()]);
+        // Explore batch: one answer with the list, the removed pages and every event's coin read; if it
+        // fails, the per event reads below are used as before.
+        const bundle = await getExploreBundle().catch(() => null);
+        const okBundle = !!(bundle && Array.isArray(bundle.projects) && bundle.instances && typeof bundle.instances === 'object');
+        const [listed, removed] = okBundle
+          ? [bundle.projects, acceptRemovedPagesBody(bundle.removed)]
+          : await Promise.all([listProjects(), fetchRemovedPages()]);
+        if (okBundle && bundle.covers_key && bundle.covers_key !== coversKey) {
+          // Every passed cover in one answer, before the cards draw, so no card asks for its own cover.
+          const got = await Promise.race([getExploreCovers(bundle.covers_key).catch(() => null), wait(5000).then(() => null)]);
+          if (got && got.covers) {
+            setCoverData(got.covers);
+            coversKey = bundle.covers_key;
+            for (const p of listed) {
+              const c = got.covers[p.id];
+              if (!c || !isSvgCover(p.cover) || c.sha256 !== String(p.cover?.sha256 || '')) continue;
+              try { primeSvgCover(coverUrl(p), new TextDecoder().decode(Uint8Array.from(atob(c.data), (ch) => ch.charCodeAt(0)))); } catch { /* the card reads it itself */ }
+            }
+          }
+        }
         const projects = listed.filter(isListedStudioEvent);
         // cc92: the covers are read now, while the coin reads run and the grid waits,
         // so the cards open with their real covers instead of the Covex art.
         try { prefetchCovers(projects.map((p) => ({ url: coverUrl(p), svg: isSvgCover(p.cover) }))); } catch { /* cards read their own covers */ }
         const read = await Promise.all(projects.slice(0, 200).map(async (p) => {
-          const { got, unread } = await coinsOf(p.id, isRemovedPage(removed, [p.id]));
+          const { got, unread } = await coinsOf(p.id, isRemovedPage(removed, [p.id]), okBundle ? bundle.instances[p.id] : null);
           // The card counts the event's unspent child coins (ticket stubs, entry
           // deposits) the server reads from its node, so it shows all the KAS the covenant holds.
           const row = withChildSompi(creatorEventRow(p, (got && got.instances) || []), childSompi(got));

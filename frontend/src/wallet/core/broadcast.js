@@ -30,6 +30,7 @@
 // The public REST shape is proven live on mainnet (the phase 3 owner round); the same-origin
 // relay accepts that shape unchanged and answers with the same `transactionId` field.
 
+import { COLLIDED_COPY, isCollidedSpend } from './collidedSpend.js';
 import { blake2b } from '@noble/hashes/blake2b';
 import { blake3 } from '@noble/hashes/blake3';
 
@@ -407,6 +408,14 @@ export async function broadcastTransaction(restTransaction, opts = {}) {
         }
         // Surface the node's own rejection verbatim: it names the real reason (fee too low,
         // orphan, bad signature) and inventing a friendlier story would hide it.
+        // Someone else's transaction took the same coin first: the node refused this one whole, so
+        // nothing was taken. Plain words for that, the node text kept on nodeText.
+        if (isCollidedSpend(words)) {
+          const lost = finalError(COLLIDED_COPY);
+          lost.code = 'coin_moved';
+          lost.nodeText = words;
+          throw lost;
+        }
         throw finalError(`The node rejected the transaction (HTTP ${res.status}): ${words}`);
       }
       // The site could not relay (no API here, rate limited, node down): no verdict, walk on.
