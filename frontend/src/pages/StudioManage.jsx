@@ -10,13 +10,13 @@
 //    while nobody else has put KAS into the event. Its page and Details stay up at its own link so
 //    every coin can still settle, refund and claim.
 import { walletSignEntries } from '../lib/p2shSignInputs.js';
-import ConnectedAccount from '../components/ConnectedAccount.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext';
 import { ChainId } from '../components/ChainId.jsx';
 import { apiUrl } from '../lib/apiBase.js';
-import { listProjects, getProject, getInstances, getCoin, hideCheck, setOnExplore } from '../lib/platform/api.js';
+import { listProjects, getProject, getInstances, getInstancesFull, getCoin, hideCheck, setOnExplore, coverUrl } from '../lib/platform/api.js';
+import { childSompi } from '../lib/platform/childCoins.js';
 import { contractOf, planInput, planOutput, typeText } from '../lib/platform/covenantKit.js';
 import { kasToSompi, lockOf, argsFrom, makeQueue, fetchJson, utcDate, listState, defaultExit, checkBody, CHECK_ONLY_NOTE } from '../lib/platform/manageHelpers.js';
 
@@ -28,6 +28,68 @@ import { xonlyOfAddress } from '../lib/claim/claimModel.js';
 import { eventPath } from '../lib/platform/creatorEvents.js';
 import { openedByMe, tableContract, openingCoin } from '../lib/tableCoins.js';
 import './deployOnKaspa.css';
+import './studioManage.css';
+
+// the page is laid out as cards on the live DAG background: intro with a
+// fold-out, the wallet card, Your events and Open table coins. The reads and actions are unchanged.
+const openDrawer = () => window.dispatchEvent(new CustomEvent('covex:open-wallet-drawer'));
+
+/** Wallet card: who signs, the address and the signing key, each on one row with its own Copy. */
+function WalletCard() {
+  const { address, walletMeta, wallets, activeWalletId, disconnect } = useWallet();
+  const meta = wallets?.find((w) => w.id === activeWalletId) || walletMeta;
+  const name = meta?.name || 'Covex Wallet';
+  const key = address ? xonlyOfAddress(address) : '';
+  const switchAccount = () => {
+    Promise.resolve(typeof disconnect === 'function' ? disconnect() : null).catch(() => null).finally(() => setTimeout(openDrawer, 200));
+  };
+  return (
+    <section className="me-card me-wallet" data-testid="connected-account" data-state={address ? 'connected' : 'none'} aria-labelledby="me-wallet-title">
+      <div className="me-card-head">
+        <h2 className="me-card-title" id="me-wallet-title">Wallet</h2>
+        {address ? <span className="me-card-meta">Signing with {name}</span> : null}
+      </div>
+      {!address ? (
+        <>
+          <p className="me-text">No wallet connected. Studio signs with Covex Wallet.</p>
+          <div className="me-actions"><button type="button" className="me-btn me-btn-primary" onClick={openDrawer}>Connect Covex Wallet</button></div>
+        </>
+      ) : (
+        <>
+          <dl className="me-ids">
+            <div className="me-id"><dt>Address</dt><dd><ChainId value={address} kind="address" /></dd></div>
+            {key ? <div className="me-id" data-testid="connected-account-key"><dt>Signing key</dt><dd><ChainId value={key} kind="pubkey" /></dd></div> : null}
+          </dl>
+          <div className="me-wallet-foot">
+            <button type="button" className="me-btn me-btn-ghost" onClick={switchAccount} data-testid="connected-account-switch">Switch wallet or account</button>
+            <p className="me-help">Covex Wallet keeps several wallets. Pick one under Wallets in its Tools tab, then connect again here.</p>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** The event's cover, whole and never cropped. Shows a quiet Covex tile when the event has no passed cover. */
+function CoverThumb({ project }) {
+  const src = coverUrl(project);
+  const [bad, setBad] = useState(false);
+  return (
+    <span className="me-thumb" aria-hidden="true">
+      {src && !bad ? <img src={src} alt="" loading="lazy" decoding="async" onError={() => setBad(true)} /> : <span className="me-thumb-empty">Covex</span>}
+    </span>
+  );
+}
+
+function EmptyState({ title, text, children }) {
+  return (
+    <div className="me-empty" data-testid="manage-empty">
+      <p className="me-empty-title">{title}</p>
+      {text ? <p className="me-empty-text">{text}</p> : null}
+      {children ? <div className="me-actions me-empty-actions">{children}</div> : null}
+    </div>
+  );
+}
 
 /** Every coin of a project that is unspent right now, with its contract and redeem. */
 async function liveCoins(project) {
@@ -183,23 +245,40 @@ function ExploreControl({ project, me, wallet, onChange, holdsKas }) {
 function EventBlock({ id, first, me, wallet }) {
   const [project, setProject] = useState(first || null);
   const [coins, setCoins] = useState(null);
+  const [locked, setLocked] = useState(null); // null reading, false not read
   const [open, setOpen] = useState('');
   const load = useCallback(async () => {
     const p = first && !project ? first : await queue(() => getProject(id));
     setProject(p);
+    // Value locked is read the way the Explore card reads it: the event's unspent coins plus its
+    // unspent child coins (ticket stubs, entry deposits). A failed read shows no number.
+    queue(() => getInstancesFull(p.id)).then((got) => {
+      let n = 0n;
+      for (const i of got?.instances || []) if (i && i.unspent !== false) { try { n += BigInt(i.value ?? 0); } catch { /* skip */ } }
+      setLocked(n + childSompi(got));
+    }).catch(() => setLocked(false));
     setCoins(await liveCoins(p));
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load().catch(() => setCoins([])); }, [load]);
-  if (!project) return <li className="dk-line">Reading the event</li>;
+  if (!project) return <li className="me-event me-reading">Reading the event</li>;
+  const state = listState(project, coins === null ? null : coins.length > 0);
   return (
-    <li>
-      <div className="dk-row">
-        <h2 className="dk-h2" data-title-plain>{project.record?.name || 'Event'}</h2>
-        <Link className="dk-link" to={eventPath(project.id)}>Event page</Link>
+    <li className="me-event" data-testid="manage-event">
+      <div className="me-event-head">
+        <CoverThumb project={project} />
+        <div className="me-event-title">
+          <h3 className="me-event-name" data-title-plain>{project.record?.name || 'Event'}</h3>
+          <p className="me-event-state" data-testid="manage-event-state">{state}</p>
+          <Link className="me-link me-event-open" to={eventPath(project.id)}>Event page</Link>
+        </div>
+        <div className="me-event-locked" data-testid="manage-event-locked">
+          <span className="me-k">Value locked</span>
+          <span className="me-v">{locked === null ? 'Reading' : locked === false ? 'Not read' : kas(locked)}</span>
+        </div>
       </div>
       <dl className="dk-facts" data-testid="manage-event-facts">
         <div className="dk-fact"><dt>Event id</dt><dd><ChainId value={project.id} /></dd></div>
-        <div className="dk-fact"><dt>On Explore</dt><dd data-testid="manage-list-state">{listState(project, coins === null ? null : coins.length > 0)}</dd></div>
+        <div className="dk-fact"><dt>On Explore</dt><dd data-testid="manage-list-state">{state}</dd></div>
         <div className="dk-fact"><dt>Published</dt><dd>{utcDate(project.created_at) || 'Not known'}</dd></div>
         {Number(project.revision) > 1 && project.updated_at ? <div className="dk-fact"><dt>Last update</dt><dd>{utcDate(project.updated_at)}</dd></div> : null}
       </dl>
@@ -246,10 +325,10 @@ function OtherOpenCoins({ me, wallet }) {
     setRows(out);
   }, [me.xonly]);
   useEffect(() => { load().catch(() => setRows([])); }, [load]);
-  if (rows === null) return <p className="dk-line">Reading the open coins of this wallet</p>;
-  if (rows.length === 0) return <p className="dk-line">No other open coin of this wallet is waiting.</p>;
+  if (rows === null) return <p className="me-text me-reading">Reading the open coins of this wallet</p>;
+  if (rows.length === 0) return <EmptyState title="No open table coin of this wallet is waiting." text="A coin shows here when this wallet opens a game at a Covex table and nobody joins it." />;
   return (
-    <ul className="dk-mine" data-testid="manage-open-coins">
+    <ul className="dk-mine me-coins" data-testid="manage-open-coins">
       {rows.map((r) => (
         <li key={r.covenant_id}>
           <dl className="dk-facts">
@@ -276,20 +355,48 @@ export default function StudioManage() {
     queue(() => listProjects({ owner: address })).then((ps) => setList([...ps].sort((a, b) => Number(b.created_at || 0) - Number(a.created_at || 0)))).catch(() => setList([]));
   }, [address]);
   return (
-    <main className="dk-page" data-testid="studio-manage">
-      <div className="dk-wrap">
-        <h1 className="dk-h1" data-title-plain>My events</h1>
-        <p className="dk-lead">Events deployed from the connected Covex Wallet. Spend any of their coins through an entry of your own covenant. You can take an event off Explore while nobody else has put KAS into it, and put it back any time; its page stays open at its own link. Kaspa checks every spend against your covenant; other people's KAS only moves the way your covenant lets it.</p>
-        <ConnectedAccount />
-        {!address ? <p className="dk-line">Connect the Covex Wallet that deployed your events.</p> : list === null ? <p className="dk-line">Reading your events</p> : list.length === 0 ? <p className="dk-line">This wallet has no listed event.</p> : (
-          <ul className="dk-mine">{list.map((p) => <EventBlock key={p.id} id={p.id} first={p} me={me} wallet={wallet} />)}</ul>
-        )}
+    <main className="dk-page me-page" data-testid="studio-manage">
+      <div className="dk-wrap me-wrap">
+        <header className="me-hero">
+          <h1 className="me-h1" data-title-plain>My events</h1>
+          <p className="me-lead">Manage the events deployed from your connected Covex Wallet, and take back coins nobody joined.</p>
+          <details className="me-how" data-testid="manage-how">
+            <summary>How this works</summary>
+            <div className="me-how-body">
+              <p>Events deployed from the connected Covex Wallet are listed here. You can spend any of their coins through an entry of your own covenant.</p>
+              <p>You can take an event off Explore while nobody else has put KAS into it, and put it back any time. Its page stays open at its own link.</p>
+              <p>Kaspa checks every spend against your covenant. Other people's KAS only moves the way your covenant lets it.</p>
+            </div>
+          </details>
+        </header>
+
+        <WalletCard />
+
+        <section className="me-card" aria-labelledby="me-events-title" data-testid="manage-events">
+          <div className="me-card-head">
+            <h2 className="me-card-title" id="me-events-title">Your events</h2>
+            {address && Array.isArray(list) && list.length > 0 ? <span className="me-card-meta">{list.length === 1 ? '1 event' : `${list.length} events`}</span> : null}
+          </div>
+          {!address ? (
+            <EmptyState title="Connect your Covex Wallet" text="Connect the Covex Wallet that deployed your events to see them here." />
+          ) : list === null ? <p className="me-text me-reading">Reading your events</p> : list.length === 0 ? (
+            <EmptyState title="This wallet has no listed event." text="Events you publish through Covex Studio appear here, where you can manage their coins and their place on Explore.">
+              <Link className="me-btn me-btn-primary" to="/build">Build an event</Link>
+              <Link className="me-btn me-btn-ghost" to="/studio">Open Studio</Link>
+            </EmptyState>
+          ) : (
+            <ul className="me-events">{list.map((p) => <EventBlock key={p.id} id={p.id} first={p} me={me} wallet={wallet} />)}</ul>
+          )}
+        </section>
+
         {address ? (
-          <>
-            <h2 className="dk-h2" data-title-plain>Other open coins</h2>
-            <p className="dk-lead">Coins this wallet opened at a Covex table that nobody joined. Cancel spends the coin through the cancel entry of the table's own covenant and pays this wallet.</p>
+          <section className="me-card" aria-labelledby="me-coins-title" data-testid="manage-table-coins">
+            <div className="me-card-head">
+              <h2 className="me-card-title" id="me-coins-title">Open table coins</h2>
+            </div>
+            <p className="me-text">Coins this wallet opened at a Covex table that nobody joined. Cancel spends the coin through the cancel entry of the table's own covenant and pays this wallet.</p>
             <OtherOpenCoins me={me} wallet={wallet} />
-          </>
+          </section>
         ) : null}
       </div>
     </main>

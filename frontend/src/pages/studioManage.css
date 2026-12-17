@@ -1,0 +1,100 @@
+/* /studio/manage "My events" redesign. Cards on the live DAG background,
+   the same panel look as the Studio picker card. Scoped to .me-page, so no other page changes. */
+.me-page { padding: 28px 0 80px; }
+.me-wrap { max-width: 860px; display: grid; gap: 16px; }
+.me-wrap > * { min-width: 0; }
+
+.me-hero { display: grid; gap: 10px; padding: 4px 4px 6px; }
+.me-h1 { margin: 0; font-size: 2.1rem; line-height: 1.15; font-weight: 750; letter-spacing: -0.02em; color: #f4f8fa; }
+.me-lead { margin: 0; max-width: 60ch; font-size: 1rem; line-height: 1.55; color: rgba(226, 236, 233, 0.82); }
+.me-how { justify-self: start; max-width: 100%; }
+.me-how > summary { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px 0 12px; border-radius: 999px; border: 1px solid rgba(73, 234, 203, 0.32); background: rgba(8, 12, 15, 0.72); color: #9ff3e2; font-size: 0.88rem; font-weight: 600; cursor: pointer; list-style: none; }
+.me-how > summary::-webkit-details-marker { display: none; }
+.me-how > summary::before { content: ''; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform .18s ease; margin-top: -2px; }
+.me-how[open] > summary::before { transform: rotate(45deg); margin-top: -4px; }
+.me-how > summary:hover { border-color: rgba(73, 234, 203, 0.6); }
+.me-how > summary:focus-visible { outline: 2px solid #49eacb; outline-offset: 2px; }
+.me-how-body { display: grid; gap: 8px; margin-top: 10px; padding: 14px 16px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.08); background: rgba(10, 14, 17, 0.9); }
+.me-how-body p { margin: 0; font-size: 0.92rem; line-height: 1.55; color: rgba(226, 236, 233, 0.82); }
+
+.me-card { display: grid; gap: 16px; padding: 22px 24px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.09); background: linear-gradient(180deg, rgba(20, 27, 32, 0.96), rgba(12, 16, 20, 0.96) 220px); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 24px 60px rgba(0, 0, 0, 0.42); min-width: 0; }
+.me-card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding-bottom: 14px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); min-width: 0; }
+.me-card-title { margin: 0; font-size: 1.2rem; line-height: 1.3; font-weight: 700; letter-spacing: -0.01em; color: #f2f6f9; }
+.me-card-meta { font-size: 0.85rem; color: rgba(210, 224, 220, 0.7); min-width: 0; overflow-wrap: anywhere; }
+.me-text { margin: 0; font-size: 0.93rem; line-height: 1.55; color: rgba(214, 226, 222, 0.76); }
+.me-reading { color: rgba(214, 226, 222, 0.66); }
+
+/* Wallet card */
+.me-ids { display: grid; gap: 10px; margin: 0; min-width: 0; }
+.me-id { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 12px; min-width: 0; }
+.me-id dt { font-size: 0.85rem; color: rgba(200, 214, 210, 0.68); }
+.me-id dd { margin: 0; min-width: 0; display: flex; }
+.me-page .me-id .cvx-id { display: flex; flex: 1 1 auto; width: 100%; max-width: 100%; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 4px 4px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.08); background: rgba(0, 0, 0, 0.32); font-size: 0.86rem; color: #e8f0ee; box-sizing: border-box; overflow: hidden; }
+.me-page .me-id .cvx-id-text { flex: 1 1 auto; min-width: 0; }
+html body .me-page .me-id button.cvx-id-copy { flex: 0 0 auto; min-width: 58px; min-height: 34px; margin: 0 !important; padding: 0 12px; border-radius: 8px; border: 1px solid rgba(73, 234, 203, 0.3); background: rgba(73, 234, 203, 0.08); color: #9ff3e2; opacity: 1; font-size: 0.74rem; font-weight: 650; letter-spacing: 0.06em; }
+html body .me-page .me-id button.cvx-id-copy:hover { background: rgba(73, 234, 203, 0.16); }
+.me-wallet-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, 0.07); min-width: 0; }
+.me-help { margin: 0; flex: 1 1 240px; min-width: 0; font-size: 0.84rem; line-height: 1.5; color: rgba(200, 214, 210, 0.66); }
+
+/* Buttons */
+.me-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border-radius: 11px; font-size: 0.92rem; font-weight: 650; text-decoration: none; cursor: pointer; white-space: nowrap; box-sizing: border-box; transition: background .15s ease, border-color .15s ease; }
+.me-btn-primary { border: 1px solid #49eacb; background: #49eacb; color: #04201b; }
+.me-btn-primary:hover { background: #6ff0d6; border-color: #6ff0d6; }
+.me-btn-ghost { border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.03); color: #e8f0ee; }
+.me-btn-ghost:hover { border-color: rgba(73, 234, 203, 0.55); background: rgba(73, 234, 203, 0.06); }
+.me-btn:focus-visible { outline: 2px solid #49eacb; outline-offset: 2px; }
+.me-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.me-link { color: #49eacb; font-size: 0.88rem; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.me-link:hover { text-decoration: underline; }
+
+/* Empty states */
+.me-empty { display: grid; justify-items: center; gap: 8px; padding: 28px 20px; border-radius: 13px; border: 1px dashed rgba(255, 255, 255, 0.14); background: rgba(0, 0, 0, 0.22); text-align: center; min-width: 0; }
+.me-empty-title { margin: 0; font-size: 1.02rem; font-weight: 650; color: #eef3f7; }
+.me-empty-text { margin: 0; max-width: 48ch; font-size: 0.9rem; line-height: 1.55; color: rgba(206, 220, 216, 0.72); }
+.me-empty-actions { justify-content: center; margin-top: 8px; }
+
+/* Event rows */
+.me-events { display: grid; gap: 14px; list-style: none; margin: 0; padding: 0; }
+.me-event { display: grid; gap: 14px; padding: 16px; border-radius: 13px; border: 1px solid rgba(255, 255, 255, 0.08); background: rgba(0, 0, 0, 0.26); min-width: 0; }
+.me-event-head { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; align-items: center; gap: 14px; min-width: 0; }
+.me-thumb { display: grid; place-items: center; width: 112px; aspect-ratio: 16 / 10; border-radius: 10px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.08); background: #070a0c; }
+.me-thumb img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.me-thumb-empty { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(73, 234, 203, 0.7); }
+.me-event-title { display: grid; gap: 4px; min-width: 0; }
+.me-event-name { margin: 0; font-size: 1.12rem; line-height: 1.3; font-weight: 700; color: #f2f6f9; overflow-wrap: anywhere; }
+.me-event-state { margin: 0; font-size: 0.86rem; color: rgba(206, 220, 216, 0.74); }
+.me-event-locked { display: grid; gap: 2px; justify-items: end; text-align: right; }
+.me-k { font-size: 0.76rem; color: rgba(200, 214, 210, 0.64); white-space: nowrap; }
+.me-v { font-size: 1.05rem; font-weight: 700; color: #9ff3e2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.me-event-links { display: flex; justify-content: flex-end; margin-top: -6px; }
+.me-page .me-event .dk-facts { padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.me-page .me-event .dk-mine li, .me-page .me-coins li { background: rgba(255, 255, 255, 0.025); border-color: rgba(255, 255, 255, 0.07); }
+.me-page .dk-card { background: rgba(255, 255, 255, 0.025); }
+
+@media (max-width: 600px) {
+  .me-page { padding: 18px 0 64px; }
+  .me-wrap { gap: 14px; padding: 0 14px; }
+  .me-h1 { font-size: 1.8rem; }
+  .me-card { padding: 18px 16px; border-radius: 15px; gap: 14px; }
+  .me-id { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .me-event { padding: 14px; }
+  .me-event-head { grid-template-columns: 88px minmax(0, 1fr); gap: 12px; }
+  .me-thumb { width: 88px; }
+  .me-event-locked { grid-column: 1 / -1; grid-auto-flow: column; justify-content: space-between; align-items: baseline; justify-items: start; text-align: left; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+  .me-event-links { justify-content: flex-start; }
+  .me-wallet-foot .me-btn { width: 100%; }
+  .me-empty { padding: 24px 14px; }
+  .me-empty-actions .me-btn { flex: 1 1 140px; }
+}
+@media (max-width: 359px) {
+  .me-wrap { padding: 0 10px; }
+  .me-card { padding: 16px 12px; }
+  .me-event { padding: 12px; }
+  html body .me-page .me-id button.cvx-id-copy { min-width: 52px; padding: 0 9px; }
+}
+/* Short phone landscape: keep the cards compact. */
+@media (max-height: 420px) and (orientation: landscape) {
+  .me-page { padding-top: 14px; }
+  .me-hero { gap: 8px; }
+}
+.me-event-open { justify-self: start; margin-top: 4px; }
