@@ -237,16 +237,51 @@ export function renderCoverSvg(svg, values, { reduced = false } = {}) {
 }
 
 const cache = new Map();
+// cc92: the SVG text that has arrived, readable at once, so a card that mounts after
+// the cover was read draws the real cover on its first paint instead of the Covex art.
+const ready = new Map();
+const READY_MAX = 64;
+/** The SVG text at url if it has already been read, else ''. */
+export function peekSvgCover(url) {
+  return (url && ready.get(url)) || '';
+}
+const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
+async function readSvgCover(url, fetchImpl) {
+  // A failed read (a busy moment, a dropped mobile connection) is tried again, so a card does not
+  // stay without its cover after one bad answer.
+  for (const ms of [0, 700, 2000, 5000]) {
+    if (ms) await sleep(ms);
+    try {
+      const r = await fetchImpl(url, { headers: { accept: SVG_COVER_TYPE } });
+      const t = r.ok ? await r.text() : '';
+      if (t && !svgCoverProblem(t)) return t;
+      if (r.ok && t) return ''; // the file itself does not pass: reading it again gives the same file
+    } catch { /* try again */ }
+  }
+  return '';
+}
 /** The SVG text at url, read once per page. */
 export function loadSvgCover(url, fetchImpl = globalThis.fetch) {
   if (!url) return Promise.resolve('');
   if (!cache.has(url)) {
-    const p = fetchImpl(url, { headers: { accept: SVG_COVER_TYPE } })
-      .then((r) => (r.ok ? r.text() : ''))
-      .then((t) => (t && !svgCoverProblem(t) ? t : ''))
-      .catch(() => '');
-    p.then((t) => { if (!t) cache.delete(url); });
+    const p = readSvgCover(url, fetchImpl);
+    p.then((t) => {
+      if (!t) { cache.delete(url); return; }
+      if (ready.size >= READY_MAX) ready.delete(ready.keys().next().value);
+      ready.set(url, t);
+    });
     cache.set(url, p);
   }
   return cache.get(url);
+}
+/**
+ * cc92: start reading the covers of the listed events as soon as the list is known,
+ * before the cards are drawn, so each card shows its real cover from the start. covers: [{ url, svg }].
+ */
+export function prefetchCovers(covers) {
+  for (const c of covers || []) {
+    if (!c || !c.url) continue;
+    if (c.svg) { loadSvgCover(c.url); continue; }
+    try { const img = new globalThis.Image(); img.decoding = 'async'; img.src = c.url; } catch { /* no Image here */ }
+  }
 }

@@ -2,7 +2,8 @@
 // Explore's one events list (see creatorEvents.js). The server lists only events whose deployed UI
 // passed review; the shared sort places them.
 import { useEffect, useState } from 'react';
-import { listProjects, getInstancesFull } from './api.js';
+import { listProjects, getInstancesFull, coverUrl } from './api.js';
+import { isSvgCover, prefetchCovers } from './movingCover.js';
 import { childSompi, withChildSompi } from './childCoins.js';
 import { creatorEventRow, eventListNote, isListedStudioEvent } from './creatorEvents.js';
 import { fetchRemovedPages, isRemovedPage } from '../removedPages.js';
@@ -52,6 +53,9 @@ export function useCreatorEvents() {
         // the server lists only Studio publishes. an old hidden flag never hides one.
         const [listed, removed] = await Promise.all([listProjects(), fetchRemovedPages()]);
         const projects = listed.filter(isListedStudioEvent);
+        // cc92: the covers are read now, while the coin reads run and the grid waits,
+        // so the cards open with their real covers instead of the Covex art.
+        try { prefetchCovers(projects.map((p) => ({ url: coverUrl(p), svg: isSvgCover(p.cover) }))); } catch { /* cards read their own covers */ }
         const read = await Promise.all(projects.slice(0, 200).map(async (p) => {
           const { got, unread } = await coinsOf(p.id, isRemovedPage(removed, [p.id]));
           // The card counts the event's unspent child coins (ticket stubs, entry

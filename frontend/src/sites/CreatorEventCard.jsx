@@ -11,7 +11,7 @@ import { Link } from 'react-router-dom';
 import { creatorTierLabel } from '../components/ExploreCardFacts.jsx';
 import { cardCodeUrl, coverUrl, coverVideoUrl } from '../lib/platform/api.js';
 import { eventCardFacts } from '../lib/platform/creatorEvents.js';
-import { coverTokenValues, coverUsesData, isSvgCover, loadSvgCover, prefersReducedMotion, renderCoverSvg, svgViewBox } from '../lib/platform/movingCover.js';
+import { coverTokenValues, coverUsesData, isSvgCover, loadSvgCover, peekSvgCover, prefersReducedMotion, renderCoverSvg, svgViewBox } from '../lib/platform/movingCover.js';
 import { useEventData } from '../lib/platform/useEventData.js';
 import VectorCover from '../lib/platform/VectorCover.jsx';
 import { cardFigures, cardLabel, cardVars, storedCard } from '../lib/platform/cardStyle.js';
@@ -51,23 +51,34 @@ export function useReducedMotion() {
 }
 
 function useSvgCover(url, row, reduced) {
-  const [svg, setSvg] = useState('');
+  // cc92: a cover read before the card mounted is used on the first paint.
+  const [svg, setSvg] = useState(() => peekSvgCover(url));
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
+    setFailed(false);
     if (!url) { setSvg(''); return undefined; }
-    loadSvgCover(url).then((t) => { if (live) setSvg(t); });
+    const hit = peekSvgCover(url);
+    if (hit) { setSvg(hit); return undefined; }
+    loadSvgCover(url).then((t) => { if (!live) return; if (t) setSvg(t); else setFailed(true); });
     return () => { live = false; };
   }, [url]);
   const data = useEventData(row?.project?.id, !!svg && coverUsesData(svg));
   const key = JSON.stringify(coverTokenValues(data ? { ...row, data } : row, svg));
-  return useMemo(() => (svg ? renderCoverSvg(svg, JSON.parse(key), { reduced }) : ''), [svg, key, reduced]);
+  const src = useMemo(() => (svg ? renderCoverSvg(svg, JSON.parse(key), { reduced }) : ''), [svg, key, reduced]);
+  return { src, failed };
 }
 
-/** A moving SVG card image with the live numbers in it. Until it arrives the Covex art shows. */
+/**
+ * A moving SVG card image with the live numbers in it. cc92: while it is read the
+ * card shows no Covex art, because that art is not the event's cover; the real cover is drawn as
+ * soon as it arrives. If the SVG text cannot be read at all, the same cover file is shown as an image.
+ */
 export function MovingCover({ url, row, id, style, fill = false }) {
   const reduced = useReducedMotion();
-  const src = useSvgCover(url, row, reduced);
-  if (!src) return <span className="cs-art"><EventArt id={id} /></span>;
+  const { src, failed } = useSvgCover(url, row, reduced);
+  if (!src && failed && url) return <img className="cx-ev-cover" src={url} alt="" aria-hidden="true" decoding="async" style={style} data-cover-fallback="1" />;
+  if (!src) return <span className="cs-art cx-ev-cover-wait" aria-hidden="true" data-cover-wait="1" />;
   // drawn as a vector at the full screen resolution. The soft fill is only for a cover
   // whose shape is not the card's 16 by 10, and it holds still so only one picture is animated.
   const vb = svgViewBox(src);
@@ -253,7 +264,7 @@ export default function CreatorEventCard({ row, preview = null }) {
         <span className="cs-hero-bg" aria-hidden="true" />
         <span className="cs-hero-grid" aria-hidden="true" />
         {svgCover ? <MovingCover url={img} row={row} id={p.id} style={imgStyle} fill={fit === 'contain'} />
-          : img ? <>{fit === 'contain' ? <img className="cx-ev-fill" src={img} alt="" aria-hidden="true" loading="lazy" decoding="async" /> : null}<img className="cx-ev-cover" src={img} alt="" loading="lazy" decoding="async" style={imgStyle} /></> : <span className="cs-art"><EventArt id={p.id} /></span>}
+          : img ? <>{fit === 'contain' ? <img className="cx-ev-fill" src={img} alt="" aria-hidden="true" decoding="async" /> : null}<img className="cx-ev-cover" src={img} alt="" decoding="async" style={imgStyle} /></> : <span className="cs-art"><EventArt id={p.id} /></span>}
         {video ? <CoverVideo src={video} fit={fit} pos={imgStyle.objectPosition} /> : null}
         {/* Owner 2026-12-09 (covers v7): the shade only softens Covex's own art. A creator's card image or
             video shows whole, with nothing dimming its lower part. */}

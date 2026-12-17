@@ -18,7 +18,7 @@ import { apiUrl, wsUrl } from '../lib/apiBase.js';
 import { getProject, getInstances, getInstancesFull, getCoin, postHint, postHintSoon, getAttestations, readTx, coverUrl, coverVideoUrl } from '../lib/platform/api.js';
 import { lockedSompi, eventPath, creatorEventRow } from '../lib/platform/creatorEvents.js';
 import { childSompi, childRows, withChildSompi } from '../lib/platform/childCoins.js';
-import { coverTokenValues, coverUsesData, isSvgCover, loadSvgCover, prefersReducedMotion, renderCoverSvg, svgViewBox } from '../lib/platform/movingCover.js';
+import { coverTokenValues, coverUsesData, isSvgCover, loadSvgCover, peekSvgCover, prefersReducedMotion, renderCoverSvg, svgViewBox } from '../lib/platform/movingCover.js';
 import { useEventData } from '../lib/platform/useEventData.js';
 import VectorCover from '../lib/platform/VectorCover.jsx';
 import { kasText } from '../lib/platform/kindView.js';
@@ -803,10 +803,12 @@ export default function CreatorEventPage() {
 }
 
 function EventCover({ url, svg, row }) {
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => (svg ? peekSvgCover(url) : ''));
   useEffect(() => {
     let alive = true;
     if (!svg) { setText(''); return undefined; }
+    const hit = peekSvgCover(url);
+    if (hit) { setText(hit); return undefined; }
     loadSvgCover(url).then((t) => { if (alive) setText(t); });
     return () => { alive = false; };
   }, [url, svg]);
