@@ -6,6 +6,7 @@ import { extractSpec, summarize, creatorNote, thresholdWho, noDash, visitorWords
 import { decodeState, hexToBytes, bytesToHex, blake2b32, p2shSpkHex } from './codec.js';
 import { p2shAddressOf } from '../claim/claimModel.js';
 import { kasText, daaText, durationText } from './kindView.js';
+import { plainAmount, fieldLabels, resultWords, clockCondition, clockLock, tankSelector, labelWords } from './plainAmount.js';
 import { stripComments } from './stripComments.js';
 import { hashHex } from './companions.js';
 import { readResolution } from '../resolutionRule.js';
@@ -56,15 +57,35 @@ export function exprText(e) {
 const OP_WORDS = { '==': 'is', '!=': 'is not', '>=': 'is at least', '<=': 'is at most', '>': 'is more than', '<': 'is less than' };
 
 /** One step condition in words, with the creator's declared names for a status field. */
-export function conditionText(w, enums = {}) {
+const wordsExpr = (x) => (/[*\/+]|[\w)]\s*-\s*[\w(]/.test(String(x ?? '')) ? plainAmount(x) : exprText(x));
+
+export function conditionText(w, enums = {}, labels = null) {
+  const resField = (String(w?.left ?? '').match(/^(?:state\.)?(\w+)$/) || [])[1];
+  const resText = labels && resField ? resultWords(resField, w?.op, w?.right, labels) : '';
+  if (resText) return resText;
+  const clock = clockCondition(w);
+  if (clock) return clock;
+  const sel = labels ? tankSelector(w?.left, labels) : '';
+  if (sel) {
+    if (w?.op === '>=' && String(w?.right) === 'fee') return `enough is left in ${sel} to pay the network fee`;
+    const rr = String(w?.right ?? '');
+    const rw = rr === 'fee' ? 'the network fee' : (/^[0-9]{6,}$/.test(rr) ? `${rr} sompi (${kasText(rr)})` : labelWords(wordsExpr(rr), labels));
+    return `${sel} ${OP_WORDS[w?.op] || w?.op} ${rw}`;
+  }
   const left = String(w?.left ?? '');
   const right = String(w?.right ?? '');
   const field = (left.match(/^state\.([A-Za-z_]\w*)$/) || [])[1];
-  let r = exprText(right);
+  // Arithmetic reads as words, e.g. "198 percent of the stake plus the tw".
+  const words = (x) => (/[*\/+]|[\w)]\s*-\s*[\w(]/.test(x) ? plainAmount(x) : exprText(x));
+  let r = words(right);
   if (field && enums[field] && /^\d+$/.test(right) && enums[field][right] !== undefined) r = `${right} (${enums[field][right]})`;
   else if (/^\d{9,}$/.test(right) && /daa/i.test(left)) r = `DAA ${right}`;
   else if (/^\d{6,}$/.test(right) && /stake|value|amount|pot|pool|price/i.test(left)) r = `${right} sompi (${kasText(right)})`;
-  return `${exprText(left)} ${OP_WORDS[w?.op] || w?.op} ${r}`;
+  if (/^(state[.])?(t[wab])$/.test(left) && /^[0-9]{6,}$/.test(right)) r = `${right} sompi (${kasText(right)})`;
+  const out = `${words(left)} ${OP_WORDS[w?.op] || w?.op} ${r}`;
+  const done = labels ? labelWords(out, labels) : out;
+  const bare = labels && /^(state\.)?(tw|tb|ta|moves|ply|turn|lm|claimed|prop_side|prop_ts)$/.test(left);
+  return bare && !/^(the |[A-Z])/.test(done) ? 'the ' + done : done;
 }
 
 /** Who one step output pays, in words. */
@@ -202,14 +223,15 @@ export function buildEventDetails(project, { instances = [], tip = null, history
       roles: rolesOf(project, c.name),
     };
   });
+  const sourceOf = (name) => String((rec.contracts || []).find((c) => c.name === name)?.source || '');
   const steps = (rec.steps || []).map((s) => ({
     label: s.label,
     contract: s.contract,
     entry: s.entry,
-    when: (s.when || []).map((w) => conditionText(w, enums)),
-    pays: (s.outputs || []).map((o) => ({ to: payeeText(o.to, project), value: exprText(o.value), raw: String(o.value ?? ''), keeps: o.to === 'self' ? Object.entries(o.state || {}).map(([k, v]) => `${k} becomes ${exprText(v)}`) : [] })),
+    when: (s.when || []).map((w) => conditionText(w, enums, fieldLabels(sourceOf(s.contract)))).filter((t, i, a) => a.indexOf(t) === i),
+    pays: (s.outputs || []).map((o) => ({ to: payeeText(o.to, project), value: exprText(o.value), raw: String(o.value ?? ''), keeps: o.to === 'self' ? Object.entries(o.state || {}).map(([k, v]) => { const lab = fieldLabels(sourceOf(s.contract)); const val = tankSelector(v, lab) || labelWords(wordsExpr(String(v ?? '')), lab); const nm = lab[k] ? (/^[A-Z]/.test(lab[k]) ? lab[k] : 'the ' + lab[k]) : k; if (lab[k] && val.startsWith(nm + ' minus ')) return `${nm} loses ${val.slice((nm + ' minus ').length)}`; if (lab[k] && val.startsWith(nm + ', minus ')) return `${nm} loses ${val.slice((nm + ', minus ').length)}`; const rw = resultWords(k, 'becomes', v, lab); if (rw) return rw; if (k === 'prop_side' && ['-1', '0 - 1'].includes(String(v).replace(/\s+/g, ' ').trim())) return 'no side is proposed'; const vv = /^(side to move|side that moved last)$/.test(val) ? 'the ' + val : val; return `${nm} becomes ${vv}`; }) : [] })),
     fee: s.fee ? `${kasText(s.fee)} network fee, paid from the coin` : '',
-    lockTime: s.lock_time ? exprText(s.lock_time) : '',
+    lockTime: s.lock_time && String(s.lock_time) !== '0' ? (clockLock(s.lock_time) || labelWords(wordsExpr(String(s.lock_time)), fieldLabels(sourceOf(s.contract)))) : '',
   }));
   const coins = (instances || []).filter((i) => i && i.unspent !== false).map((i) => {
     const comp = compiled[i.contract] || {};

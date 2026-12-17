@@ -13,6 +13,23 @@ import { sha256Hex } from '../../lib/platform/codec.js';
 import CompiledCode from './CompiledCode.jsx';
 import { stripComments } from '../../lib/platform/stripComments.js';
 import { feeRows, timingRows, settlementRows } from '../../lib/platform/detailsCategories.js';
+import { plainAmount, plainPayee, fieldLabels, labelWords, tankSelector } from '../../lib/platform/plainAmount.js';
+
+function entryWhenWords(w, c) {
+  const lab = fieldLabels(String(c?.recordSource ?? c?.source ?? ''));
+  let t = String(w ?? '');
+  t = t.replace(/only once the network clock reaches nt \+ c \+ 1/, 'only once the side to move has run out of time');
+  t = t.replace(/only once the network clock reaches OpTxInputDaaScore\(0\) \+ window/, 'only once the time limit for a move has passed since the last move');
+  t = t.replace(/only once the network clock reaches OpTxInputDaaScore\(0\) \+ jwin/, 'only once the join window has passed since the game was opened');
+  return labelWords(t, lab);
+}
+
+function plainPayLine(p, contract, d) {
+  const c = (d?.contracts || []).find((x) => x.name === contract);
+  const lab = fieldLabels(String(c?.recordSource ?? c?.source ?? ''));
+  const amount = tankSelector(p.raw, lab) || labelWords(plainAmount(p.raw || p.value) || p.value, lab);
+  return `${amount} goes to ${labelWords(plainPayee(p.to), lab)}`;
+}
 import './eventDetails.css';
 
 // Owner rule: visitors never read the word template. Kaspa's builtin names contain it, so the code view
@@ -241,7 +258,7 @@ function RulesGroup({ d, onLine, pick, setPick }) {
                   {e.ends ? <span className="ed-tag">Closes the coin</span> : null}
                 </div>
                 <p>{e.who}</p>
-                <p><strong>When:</strong> {e.when.length ? `${e.when.join('; ')}.` : 'no phase or time condition of its own.'}</p>
+                <p><strong>When:</strong> {e.when.length ? `${e.when.map((w) => entryWhenWords(w, c)).join('; ')}.` : 'no phase or time condition of its own.'}</p>
                 {e.effect.length ? <p><strong>Result:</strong> {e.effect.join('; ')}.</p> : null}
                 <p className="ed-dim">
                   {e.checks ? `${e.checks} checks in the source. ` : ''}{e.script ? `${e.script} ` : ''}Entry tag <span className="ed-mono">{e.tag}</span>.
@@ -263,7 +280,7 @@ function RulesGroup({ d, onLine, pick, setPick }) {
               {s.lockTime ? <p><strong>Not before:</strong> {s.lockTime}.</p> : null}
               <div className="ed-pays">
                 {s.pays.map((p, k) => (
-                  <p key={k}><strong>Output {k + 1}:</strong> <span className="ed-mono">{p.value}</span> to {p.to}{p.keeps.length ? `, where ${p.keeps.join(', ')}` : ''}.</p>
+                  <p key={k}><strong>Output {k + 1}:</strong> {plainPayLine(p, s.contract, d)}{p.keeps.length ? `, where ${p.keeps.join(', ')}` : ''}.</p>
                 ))}
               </div>
               {s.fee ? <p className="ed-dim">{s.fee}.</p> : null}
