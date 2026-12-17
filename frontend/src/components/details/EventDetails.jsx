@@ -2,7 +2,7 @@
 // deployed from Studio. It sits on the Covex page outside the creator's frame, so the creator's code
 // cannot change or hide it, and it renders only from the stored deploy (every contract's source, the
 // pinned compiler's output, the deploy log) and from the chain. Nothing here knows any event or kind.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChainId } from '../ChainId.jsx';
 import { apiUrl } from '../../lib/apiBase.js';
 import { getInstancesFull, getHistory, readTx } from '../../lib/platform/api.js';
@@ -441,8 +441,7 @@ function Section({ id, title, n, children }) {
   return (
     <section className="ed-sec" id={'ed-sec-' + id} data-details-section={id} aria-labelledby={'ed-sec-h-' + id}>
       <header className="ed-sec-head">
-        <span className="ed-sec-n" aria-hidden="true">{n}</span>
-        <h3 className="ed-sec-title" id={'ed-sec-h-' + id}>{title}</h3>
+        <h3 className="ed-sec-title" id={'ed-sec-h-' + id} tabIndex={-1}>{title}</h3>
       </header>
       <div className="ed-group">{children}</div>
     </section>
@@ -505,12 +504,76 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
   const [children, setChildren] = useState({ sompi: 0n, rows: [] });
   const [history, setHistory] = useState([]);
   const [tip, setTip] = useState(null);
+  const rootEl = useRef(null);
+  const tocEl = useRef(null);
+  const activeRef = useRef('');
+  const lockUntil = useRef(0);
+  const endEl = useRef(null);
+  const scrollerOf = (el) => {
+    let n = el?.parentNode;
+    while (n) {
+      if (n.nodeType === 1) {
+        const oy = getComputedStyle(n).overflowY;
+        if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight + 1) return n;
+      }
+      n = n.parentNode || n.host || null;
+    }
+    return document.scrollingElement || document.documentElement;
+  };
+  // Edge fades on the tab row show that more sections are off to the side.
+  const fade = () => {
+    const nav = tocEl.current;
+    if (!nav) return;
+    const more = nav.scrollWidth - nav.clientWidth;
+    nav.classList.toggle('fade-l', nav.scrollLeft > 2);
+    nav.classList.toggle('fade-r', more > 2 && nav.scrollLeft < more - 2);
+  };
+  const setActive = (id) => {
+    activeRef.current = id;
+    const nav = tocEl.current;
+    if (!nav) return;
+    nav.querySelectorAll('.ed-toc-link').forEach((b) => {
+      const on = b.getAttribute('data-toc') === id;
+      b.classList.toggle('is-on', on);
+      if (on) {
+        b.setAttribute('aria-current', 'true');
+        // keep the active tab visible inside the sideways scrolling row, without moving the panel
+        const left = b.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2;
+        nav.scrollTo({ left: Math.max(0, left), behavior: 'auto' });
+        fade();
+      } else b.removeAttribute('aria-current');
+    });
+  };
+  // The section whose heading is nearest the top of the panel, among those scrolled past it.
+  const spy = () => {
+    if (Date.now() < lockUntil.current) return;
+    const root = rootEl.current;
+    if (!root) return;
+    const secs = [...root.querySelectorAll('.ed-sec')];
+    if (!secs.length) return;
+    const sc = scrollerOf(root);
+    const top = sc.getBoundingClientRect ? sc.getBoundingClientRect().top : 0;
+    let cur = secs[0];
+    for (const sct of secs) if (sct.getBoundingClientRect().top - top <= 24) cur = sct;
+    if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2) cur = secs[secs.length - 1];
+    const id = cur.getAttribute('data-details-section');
+    if (id !== activeRef.current) setActive(id);
+  };
+  // Scrolls the Details panel's own scroll container (the sheet body), so the section heading
+  // lands at the top of the panel. document.getElementById cannot see inside the sheet's shadow root.
   const jump = (id) => {
-    const el = document.getElementById('ed-sec-' + id);
+    const root = rootEl.current;
+    const el = root?.querySelector('#ed-sec-' + id);
     if (!el) return;
-    const root = el.getRootNode();
-    el.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    void root;
+    const sc = scrollerOf(el);
+    const scTop = sc.getBoundingClientRect ? sc.getBoundingClientRect().top : 0;
+    const head = el.querySelector('.ed-sec-title') || el;
+    const target = Math.max(0, sc.scrollTop + head.getBoundingClientRect().top - scTop - 14);
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    lockUntil.current = Date.now() + (reduce ? 100 : 1200);
+    setActive(id);
+    sc.scrollTo({ top: target, behavior: reduce ? 'auto' : 'smooth' });
+    el.querySelector('.ed-sec-title')?.focus({ preventScroll: true });
   };
   // The event's own page can open Details on one part (Covex.page.details(part) in the site kit).
   useEffect(() => {
@@ -546,11 +609,38 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
   const timing = useMemo(() => timingRows(d, tip), [d, tip]);
   const settle = useMemo(() => settlementRows(d), [d]);
   const shown = SECTIONS.filter(([id]) => (id === 'fees' ? fees.length > 0 : id === 'timing' ? timing.length > 0 : id === 'settlement' ? settle.length > 0 : true));
-  const num = (id) => shown.findIndex(([s]) => s === id) + 1;
   const has = (id) => shown.some(([s]) => s === id);
+  // Enough space under the last section so even its heading can reach the top of the panel.
+  useEffect(() => {
+    if (!open) return undefined;
+    const root = rootEl.current;
+    const end = endEl.current;
+    if (!root || !end) return undefined;
+    const sc = scrollerOf(root);
+    const fit = () => {
+      const secs = root.querySelectorAll('.ed-sec');
+      const last = secs[secs.length - 1];
+      if (!last) return;
+      end.style.height = '0px';
+      const lh = last.querySelector('.ed-sec-title') || last;
+      const below = sc.scrollHeight - (sc.scrollTop + lh.getBoundingClientRect().top - (sc.getBoundingClientRect ? sc.getBoundingClientRect().top : 0));
+      end.style.height = Math.max(0, Math.ceil(sc.clientHeight - below - 14)) + 'px';
+    };
+    fit();
+    const later = window.setTimeout(fit, 600);
+    sc.addEventListener('scroll', spy, { passive: true });
+    spy();
+    const nav = tocEl.current;
+    nav?.addEventListener('scroll', fade, { passive: true });
+    fade();
+    let ro = null;
+    if (typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(() => { fit(); fade(); }); ro.observe(root); if (nav) ro.observe(nav); if (sc.nodeType === 1) ro.observe(sc); }
+    window.addEventListener('resize', fit);
+    return () => { window.clearTimeout(later); nav?.removeEventListener('scroll', fade); sc.removeEventListener('scroll', spy); ro?.disconnect(); window.removeEventListener('resize', fit); };
+  }, [open, shown.length, d.contracts.length]);
   const text = overviewText(d);
   return (
-    <section className="ed" id="event-details" data-covex-details="event" aria-labelledby="event-details-title">
+    <section className="ed" id="event-details" data-covex-details="event" aria-labelledby="event-details-title" ref={rootEl}>
       <div className="ed-head">
         <div className="ed-head-text">
           <h2 id="event-details-title" className="ed-h2">Details</h2>
@@ -560,13 +650,13 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
       </div>
       {open ? (
         <div id="event-details-body" className="ed-body">
-          <nav className="ed-toc" aria-label="Details sections">
-            {shown.map(([id, title], i) => (
-              <button key={id} type="button" className="ed-toc-link" onClick={() => jump(id)}><span className="ed-toc-n" aria-hidden="true">{i + 1}</span>{title}</button>
+          <nav className="ed-toc" aria-label="Details sections" ref={tocEl}>
+            {shown.map(([id, title]) => (
+              <button key={id} type="button" className="ed-toc-link" data-toc={id} onClick={() => jump(id)}>{title}</button>
             ))}
           </nav>
 
-          <Section id="overview" title="Overview" n={num('overview')}>
+          <Section id="overview" title="Overview">
             <Rows rows={[
               d.name ? ['Event', d.name] : null,
               ['Status', d.listed ? 'Listed on Explore' : 'Not listed on Explore'],
@@ -576,34 +666,34 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
             {text ? <p className="ed-overview-text" data-details-overview="1">{text}</p> : null}
           </Section>
 
-          <Section id="value" title="Value" n={num('value')}>
+          <Section id="value" title="Value">
             <CoinsGroup project={project} d={d} tip={tip} deviceKeys={deviceKeys} at={at} fixed={fixed} />
           </Section>
 
-          <Section id="how" title="How it works" n={num('how')}>
+          <Section id="how" title="How it works">
             <RulesGroup d={d} onLine={onLine} pick={pick} setPick={setPick} />
             {runSteps ? <article className="ed-card">{runSteps}</article> : null}
           </Section>
 
           {has('fees') ? (
-            <Section id="fees" title="Fees and payouts" n={num('fees')}>
+            <Section id="fees" title="Fees and payouts">
               <article className="ed-card"><CategoryRows rows={fees} /></article>
             </Section>
           ) : null}
 
           {has('timing') ? (
-            <Section id="timing" title="Timing" n={num('timing')}>
+            <Section id="timing" title="Timing">
               <article className="ed-card"><CategoryRows rows={timing} /></article>
             </Section>
           ) : null}
 
           {has('settlement') ? (
-            <Section id="settlement" title="Settlement and protections" n={num('settlement')}>
+            <Section id="settlement" title="Settlement and protections">
               <article className="ed-card"><CategoryRows rows={settle} /></article>
             </Section>
           ) : null}
 
-          <Section id="identity" title="Identity" n={num('identity')}>
+          <Section id="identity" title="Identity">
             <Rows rows={[
               ['Event id', <IdRow key="i" value={d.id} label="Event id" />],
               ...d.roots.map((r) => [d.roots.length > 1 ? 'Covenant id, ' + r.contract : 'Covenant id', r.covenantId ? <IdRow key={'c' + r.txid} value={r.covenantId} label="Covenant id" /> : 'A plain script coin with no covenant id']),
@@ -614,10 +704,11 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
             <HistoryGroup d={d} />
           </Section>
 
-          <Section id="source" title="Source code" n={num('source')}>
+          <Section id="source" title="Source code">
             <CodeGroup project={project} d={d} pick={pick} setPick={setPick} />
             {d.contracts.map((c) => <SourceView key={c.name} c={c} focus={focus?.c === c.name ? focus.line : 0} open={d.contracts.length === 1} />)}
           </Section>
+          <div className="ed-end" ref={endEl} aria-hidden="true" />
         </div>
       ) : null}
     </section>
