@@ -207,7 +207,7 @@ export function buildEventDetails(project, { instances = [], tip = null, history
     contract: s.contract,
     entry: s.entry,
     when: (s.when || []).map((w) => conditionText(w, enums)),
-    pays: (s.outputs || []).map((o) => ({ to: payeeText(o.to, project), value: exprText(o.value), keeps: o.to === 'self' ? Object.entries(o.state || {}).map(([k, v]) => `${k} becomes ${exprText(v)}`) : [] })),
+    pays: (s.outputs || []).map((o) => ({ to: payeeText(o.to, project), value: exprText(o.value), raw: String(o.value ?? ''), keeps: o.to === 'self' ? Object.entries(o.state || {}).map(([k, v]) => `${k} becomes ${exprText(v)}`) : [] })),
     fee: s.fee ? `${kasText(s.fee)} network fee, paid from the coin` : '',
     lockTime: s.lock_time ? exprText(s.lock_time) : '',
   }));

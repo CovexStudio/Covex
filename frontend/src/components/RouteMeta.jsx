@@ -77,6 +77,11 @@ export default function RouteMeta() {
   // cancel, which is this effect's cleanup.
   useEffect(() => (legacyExplore ? undefined : followHash(hash)), [pathname, hash, legacyExplore]);
 
+  // /claim and /sandbox#claim open Build at the top. Build renders the claim section
+  // first, right under the title, without the claim id, so the fragment has no target to scroll to.
+  const claimTop = pathname === '/sandbox' && hash === '#claim';
+  useEffect(() => (claimTop ? scrollToTopSettled() : undefined), [claimTop, key]);
+
   const [override, setOverride] = useState(getPageTitleOverride);
   useEffect(() => subscribePageTitle(setOverride), []);
 

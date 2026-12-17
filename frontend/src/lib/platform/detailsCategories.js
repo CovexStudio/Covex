@@ -4,6 +4,7 @@
 // a value. A fact that fits no category stays where it is shown today.
 
 import { daaText, durationText, kasText } from './kindView.js';
+import { plainAmount, plainPayee } from './plainAmount.js';
 
 const opWords = (t) => String(t ?? '')
   .replace(/OpTxInputDaaScore\(\s*\d+\s*\)/g, "the coin's DAA score")
@@ -56,7 +57,7 @@ export function feeRows(d) {
     if (!FEE_NAME.test(a.key)) continue;
     const n = Number(a.text);
     if (!Number.isFinite(n)) continue;
-    if (/bps$/.test(a.key)) rows.push({ label: label(d, a.contract, /keep/.test(a.key) ? 'Kept back on a refund' : 'Fee rate'), value: pct(n) + ' (' + n + ' of 10000)' });
+    if (/bps$/.test(a.key)) rows.push({ label: label(d, a.contract, /keep/.test(a.key) ? 'Kept back on a refund' : 'Fee rate'), value: pct(n) });
     else rows.push({ label: label(d, a.contract, a.key === 'ticket' ? 'Ticket price' : cap(words(a.key))), value: n >= 100000 ? kasText(n) + ' (' + n + ' sompi)' : String(n) });
   }
   for (const c of d.contracts || []) {
@@ -71,7 +72,9 @@ export function feeRows(d) {
   }
   for (const s of d.steps || []) {
     (s.pays || []).forEach((p, k) => {
-      rows.push({ label: s.label + ', output ' + (k + 1), value: p.value + ' to ' + p.to + (p.keeps?.length ? ', where ' + p.keeps.join(', ') : ''), kind: 'text' });
+      // Plain English with real percentages: "2 percent of the stake goes to the Fee vault".
+      const amount = cap(plainAmount(p.raw !== undefined && p.raw !== '' ? p.raw : p.value) || String(p.value || ''));
+      rows.push({ label: s.label + ((s.pays || []).length > 1 ? ', payout ' + (k + 1) : ''), value: amount + ' goes to ' + plainPayee(p.to) + (p.keeps?.length ? ', and ' + p.keeps.join(', ') : '') + '.', kind: 'text' });
     });
   }
   return rows;

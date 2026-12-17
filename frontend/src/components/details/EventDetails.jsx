@@ -304,6 +304,27 @@ export function addressOnlySompi(at, coins) {
   return n;
 }
 
+/** How many coins at the contracts' own addresses are not already followed coins. */
+export function addressOnlyCount(at, coins) {
+  const followed = new Set((coins || []).map((c) => `${String(c.txid || '').toLowerCase()}:${Number(c.index ?? 0)}`));
+  let n = 0;
+  for (const u of Object.values(at || {}).filter(Array.isArray).flat()) {
+    if (!followed.has(`${String(u.txid || '').toLowerCase()}:${Number(u.index ?? 0)}`)) n += 1;
+  }
+  return n;
+}
+
+const nCoins = (n) => `${n} ${n === 1 ? 'coin' : 'coins'}`;
+const ownAddress = (n) => (n === 1 ? "a contract's own address" : "the contracts' own addresses");
+/** ", in 2 coins: 1 followed coin and 1 coin at a contract's own address", counted like the total. */
+export function coinCountText(followed, atAddress) {
+  const total = followed + atAddress;
+  if (!total) return '';
+  if (!atAddress) return `, in ${nCoins(followed)}`;
+  if (!followed) return `, in ${nCoins(atAddress)} at ${ownAddress(atAddress)}`;
+  return `, in ${nCoins(total)}: ${followed} followed ${followed === 1 ? 'coin' : 'coins'} and ${nCoins(atAddress)} at ${ownAddress(atAddress)}`;
+}
+
 // Adds the event's unspent child coins to the Locked figure and the coin count.
 export function withChildren(d, children) {
   const rows = (children && children.rows) || [];
@@ -316,7 +337,7 @@ export function withChildren(d, children) {
 function CoinsGroup({ d, tip, deviceKeys, at, fixed }) {
   return (
     <>
-      <p className="ed-lede">{kasText(BigInt(d.lockedSompi) + fixed)} sits in this event's contracts right now{d.coins.length ? `, in ${d.coins.length} followed ${d.coins.length === 1 ? 'coin' : 'coins'}` : ''}.{tip?.daa ? ` Read at ${daaText(tip.daa, tip)}.` : ''}</p>
+      <p className="ed-lede">{kasText(BigInt(d.lockedSompi) + fixed)} sits in this event's contracts right now{coinCountText(d.coins.length, addressOnlyCount(at, d.coins))}.{tip?.daa ? ` Read at ${daaText(tip.daa, tip)}.` : ''}</p>
       <article className="ed-card">
         <header className="ed-card-head"><h4 className="ed-h4">Root coins</h4></header>
         <p className="ed-dim">The coins the creator funded at deploy. Every later coin of the event descends from one of them.</p>

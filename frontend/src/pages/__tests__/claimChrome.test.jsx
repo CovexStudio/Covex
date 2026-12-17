@@ -33,7 +33,7 @@ describe('Claim in Build chrome', () => {
     expect(page).toContain('claimInputHint');
     expect(section).toContain('Made a covenant elsewhere?');
     expect(section).toContain('Claim it');
-    expect(section).toContain('id="claim"');
+    expect(section.includes("id={first ? undefined : 'claim'}") || section.includes('id="claim"')).toBe(true); // the first-placed claim section has no fragment target
     for (const t of [page, section, sectionCss]) {
       expect(t).not.toMatch(/[\u2013\u2014]/);
       expect(t).not.toMatch(/\b(bet|wager|odds|jackpot|gamble|casino|lottery|pot|gate|stake)\b/i);

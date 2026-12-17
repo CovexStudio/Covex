@@ -19,7 +19,7 @@ export default function Risk() {
           </p>
         </header>
 
-        <div className="mt-8 max-w-3xl space-y-5 text-[16px] leading-[1.7] text-[#e6e8ed] light:text-slate-700">
+        <div className="cx-surface cx-prose mt-8 max-w-3xl space-y-5 text-[16px] leading-[1.7] text-[#e6e8ed] light:text-slate-700">
           <p>
             This page is part of the{' '}
             <Link to="/terms" className="inline-flex min-h-11 items-center text-kaspa-green light:text-teal-600 hover:underline">Terms and Conditions</Link>.

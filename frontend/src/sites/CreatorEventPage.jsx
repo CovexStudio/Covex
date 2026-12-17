@@ -756,7 +756,7 @@ export default function CreatorEventPage() {
       {integrated || (live && !left && !layoutKnown) ? null : <div className="ps-trust" role="note">
         <div className="ps-trust-main">
           <span className="ps-trust-name">{project.record.name}</span>
-          <span className="ps-trust-by">Written and deployed by its creator, not by Covex.</span>
+          <span className="ps-trust-by">{maxTier ? 'Written and deployed on Kaspa, listed on Covex.' : 'Written and deployed by its creator, not by Covex.'}</span>
         </div>
         <div className="ps-trust-meta">
           {locked !== null ? <span className="ps-trust-tvl">{kasText(locked)} locked</span> : null}

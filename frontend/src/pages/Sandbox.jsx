@@ -594,6 +594,7 @@ export default function Sandbox() {
   // covenant detail page, which no post-payment redirect goes anywhere near.
   const { address } = useWallet();
   const location = useLocation();
+  const claimFirst = location.hash === '#claim' || new URLSearchParams(location.search).has('claim');
   const navigateTo = useNavigate();
   const [buildStage, setBuildStage] = useState(() => (stageFromSearch(location.search) === 'fund' ? 'fund' : stepFromSearch(location.search)));
   // The step lives in the address (?step=rules, ?step=fund), so a link, a reload or an
@@ -881,6 +882,14 @@ export default function Sandbox() {
           <Link to="/developers" className="studio-for-agents" data-testid="studio-for-agents" aria-label="Developers: the public API">API</Link>
         </div>
       </div>
+
+      {/* A link to /claim, /sandbox#claim or /sandbox?claim= puts the claim section first, right under
+          the page title, so the page still opens at the top (every page change opens at the top). */}
+      {claimFirst ? (
+        <div className="build-claim-slot build-claim-first relative z-10 mt-4" data-slot="cc-claim" data-claim-first="1" hidden={buildStage === 'design'}>
+          <BuildClaim compiled={compiled} source={code} onLoad={loadClaimed} first />
+        </div>
+      ) : null}
 
       {(() => {
         const current = BUILD_STAGES.find((stage) => stage.id === buildStage) || BUILD_STAGES[0];
@@ -1260,9 +1269,11 @@ export default function Sandbox() {
 
       {/* a covenant made elsewhere joins Build here, one quiet line under the
           workspace so the page still opens on the title, the steps and the editor. */}
+      {claimFirst ? null : (
       <div className="build-claim-slot" data-slot="cc-claim" hidden={buildStage === 'design'}>
         <BuildClaim compiled={compiled} source={code} onLoad={loadClaimed} />
       </div>
+      )}
 
       {/* the review card under the editor holds the one Deploy on Kaspa button on every width. */}
     </div>

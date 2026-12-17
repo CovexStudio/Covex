@@ -16,6 +16,7 @@ import './styles/buttonSystem.css'
 import './styles/welcomeNotice.css' // terms notice card (owner 2026-12-09 09:02)
 import './styles/overlapShell.css' // t275u: header fit, footer padding, event fade
 import './styles/designCalm.css'
+import './styles/consistency.css' // one surface, heading and row style
 import App from './App.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import { restoreReturnPathOnBoot } from './lib/returnPath.js';

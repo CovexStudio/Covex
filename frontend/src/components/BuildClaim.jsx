@@ -20,7 +20,7 @@ export function claimQueryOf(search = '') {
   try { return String(new URLSearchParams(search).get('claim') || '').trim().slice(0, 2000); } catch { return ''; }
 }
 
-export default function BuildClaim({ compiled = null, source = '', onLoad }) {
+export default function BuildClaim({ compiled = null, source = '', onLoad, first = false }) {
   const location = useLocation();
   const query = claimQueryOf(location.search);
   const asked = !!query || location.hash === '#claim';
@@ -29,12 +29,13 @@ export default function BuildClaim({ compiled = null, source = '', onLoad }) {
   const [state, setState] = useState({ stage: 'idle', error: '', handoff: null, contract: '', retryQuery: '' });
   const ref = useRef(null);
 
-  // A link to /sandbox?claim=... or /sandbox#claim opens the section and brings it into view.
+  // A link to /sandbox?claim=... or /sandbox#claim opens the section. Build renders it first, at the top.
   useEffect(() => {
     if (!asked) return undefined;
     setOpen(true);
     setFormKey((k) => k + 1);
-    const t = setTimeout(() => ref.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 120);
+    // The section sits right under the page title when asked for, so the page stays at the top.
+    const t = setTimeout(() => { if (typeof window !== 'undefined' && window.scrollY > 0) window.scrollTo(0, 0); }, 120);
     return () => clearTimeout(t);
   }, [query, asked]);
 
@@ -81,7 +82,7 @@ export default function BuildClaim({ compiled = null, source = '', onLoad }) {
   const done = state.stage === 'done' && h;
 
   return (
-    <section ref={ref} id="claim" className="bclaim scroll-mt-28" aria-labelledby="bclaim-q" data-testid="build-claim" data-claim-stage={state.stage}>
+    <section ref={ref} id={first ? undefined : 'claim'} className="bclaim scroll-mt-28" aria-labelledby="bclaim-q" data-testid="build-claim" data-claim-stage={state.stage}>
       <div className="bclaim-row">
         <p id="bclaim-q" className="bclaim-q">{done ? 'Claimed by your wallet.' : 'Made a covenant elsewhere?'}</p>
         {done ? (

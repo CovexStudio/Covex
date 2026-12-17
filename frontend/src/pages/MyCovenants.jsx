@@ -26,11 +26,14 @@ export default function MyCovenants() {
     return () => { live = false; };
   }, []);
   return (
-    <main className="dk-page" data-testid="my-covenants">
+    <main className="dk-page cx-mine-page" data-testid="my-covenants">
       <div className="dk-wrap">
-        <h1 className="dk-h1" data-title-plain>My covenants</h1>
-        <p className="dk-lead">Covenants you put on Kaspa or claimed in this browser. Open one in Studio to build its interface.</p>
-        <div className="dk-choice"><Link className="cs-btn cs-btn-ghost" to="/studio/manage">My events: close and withdraw</Link></div>
+        <p className="cx-eyebrow">Studio</p>
+        <h1 className="dk-h1 h-display text-white light:text-slate-900" data-title-plain>My <span className="text-kaspa-green light:text-teal-700">covenants</span></h1>
+        <section className="cx-surface" aria-label="About this list">
+          <p className="dk-lead">Covenants you put on Kaspa or claimed in this browser. Open one in Studio to build its interface.</p>
+          <div className="dk-choice"><Link className="cs-btn cs-btn-ghost" to="/studio/manage">My events: close and withdraw</Link></div>
+        </section>
         {list.length ? (
           <ul className="dk-mine">
             {list.map((c) => (
@@ -51,7 +54,7 @@ export default function MyCovenants() {
             ))}
           </ul>
         ) : saved.rows.length ? null : (
-          <section className="dk-card">
+          <section className="dk-card cx-surface">
             <p className="dk-line">Nothing here yet. Write and compile a covenant in Build, then deploy it on Kaspa.</p>
             <div className="dk-choice"><Link className="cs-btn cs-btn-solid dk-primary" to="/sandbox">Open Build</Link></div>
           </section>
@@ -73,7 +76,7 @@ export default function MyCovenants() {
               ))}
             </ul>
           </>
-        ) : saved.state === 'signed-out' ? <p className="dk-line">Sign in to Studio with Covex Wallet to see projects saved on Covex from other devices.</p> : null}
+        ) : saved.state === 'signed-out' ? <p className="dk-line cx-surface">Sign in to Studio with Covex Wallet to see projects saved on Covex from other devices.</p> : null}
       </div>
     </main>
   );

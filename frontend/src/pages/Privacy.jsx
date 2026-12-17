@@ -30,7 +30,7 @@ export default function Privacy() {
           </p>
         </header>
 
-        <div className="mt-8 max-w-3xl space-y-5 text-[16px] leading-[1.7] text-[#e6e8ed] light:text-slate-700">
+        <div className="cx-surface cx-prose mt-8 max-w-3xl space-y-5 text-[16px] leading-[1.7] text-[#e6e8ed] light:text-slate-700">
           <p>
             Covex has no accounts and no sign-up. We do not run advertising or third-party analytics,
             and covex.studio sets no cookies of its own.

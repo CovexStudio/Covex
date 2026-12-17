@@ -1,0 +1,34 @@
+/* 2026-12-17: one surface, page heading and row style for text pages, so no long text sits
+   straight on the live BlockDAG and every page uses the same card, heading and row. Tokens:
+   surface = the glass panel of Studio and Pricing, radius 16px, hairline rgba(255,255,255,0.075). */
+:root {
+  --cx-surface-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.012)), rgba(10, 12, 18, 0.72);
+  --cx-surface-line: rgba(255, 255, 255, 0.075);
+  --cx-surface-radius: 16px;
+  --cx-accent: #49eacb;
+}
+.cx-surface {
+  background: var(--cx-surface-bg);
+  border: 1px solid var(--cx-surface-line);
+  border-radius: var(--cx-surface-radius);
+  backdrop-filter: blur(14px) saturate(1.15);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  padding: 20px 18px;
+  box-sizing: border-box;
+  min-width: 0;
+}
+@media (min-width: 640px) { .cx-surface { padding: 28px 32px; } }
+html.light .cx-surface { background: #fff; border-color: #e2e8f0; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05); }
+/* Long legal and help text reads at a calm measure inside its surface. */
+.cx-surface.cx-prose > h2:first-child { padding-top: 0; }
+/* Page eyebrow and heading shared by text pages (same as Terms, Pricing and Build). */
+.cx-eyebrow { margin: 0 0 12px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.22em; color: var(--cx-accent); }
+html.light .cx-eyebrow { color: #0f766e; }
+/* My covenants: the page heading matches the other Studio pages and its rows sit on the shared surface. */
+.dk-page.cx-mine-page { padding-top: 40px; }
+.dk-page.cx-mine-page h1.dk-h1 { margin: 0 0 4px; font-size: clamp(2.5rem, 5vw, 4rem); font-weight: 800; line-height: 1.02; letter-spacing: -0.03em; }
+.dk-page.cx-mine-page .dk-wrap { max-width: 760px; }
+.dk-page.cx-mine-page .cx-surface { margin-top: 18px; display: grid; gap: 14px; }
+.dk-page.cx-mine-page .cx-surface .dk-lead, .dk-page.cx-mine-page .cx-surface .dk-line { margin: 0; }
+.dk-page.cx-mine-page .dk-card { padding: 0; background: transparent; border: 0; }

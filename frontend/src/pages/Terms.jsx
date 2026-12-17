@@ -33,7 +33,7 @@ export default function Terms() {
           </p>
         </header>
 
-        <div className="mt-8 max-w-3xl space-y-5 text-[16px] leading-[1.7] text-[#e6e8ed] light:text-slate-700">
+        <div className="cx-surface cx-prose mt-8 max-w-3xl space-y-5 text-[16px] leading-[1.7] text-[#e6e8ed] light:text-slate-700">
           <p>
             Covex is non-custodial software for Kaspa covenants. With it you can write a covenant, build
             an event interface for it, publish both, and use events other people have published. Covex is not

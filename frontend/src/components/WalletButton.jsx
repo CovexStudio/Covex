@@ -273,7 +273,8 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
       const r = btn.getBoundingClientRect();
       const vw = window.innerWidth;
       const vh = window.innerHeight;
-      if (vw <= 767) { setPopBox({ sheet: true }); return; }
+      // Phones, and short landscape screens up to 1023 wide, get the bottom sheet (two columns in landscape).
+      if (vw <= 767 || (vh <= 480 && vw <= 1023)) { setPopBox({ sheet: true }); return; }
       const width = Math.min(336, vw - 24);
       const left = Math.max(12, Math.min(r.right - width, vw - width - 12));
       const below = vh - r.bottom - 16;
