@@ -126,13 +126,16 @@ export const SHELL_STYLE_HASHES = Object.freeze([
 ]);
 
 /* The tool pages: the cold-recovery signer's module script (the embedded signer glue) and its
-   classic script, then the DAA converter's script. The signer's third block is a text/plain
+   classic script, then the DAA converter and the standalone project recovery tool.
+   The last hash permits the download instructions on HTTPS. Only a top-level
+   local file can open the project form. The signer's third block is a text/plain
    data carrier for the WebAssembly bytes and is never executed. These move when the vendored
    signer glue moves; the hash gate says so on the land that moves them. */
 export const TOOL_SCRIPT_HASHES = Object.freeze([
   'sha256-x/YJt6gTToqXp8xHzA5UhcFokh87xyt0+WcReGUcO6Q=',
   'sha256-tXXenAukvAPt8Q8ZRkRsnAyMx7APFGfn9oj+udk/Puk=',
   'sha256-FXc3xAOeaMBZEf4YWUq9zb2EGUbmmDmVwL+b88O3Js8=',
+  'sha256-sNWdLxWIXNGkhUKrzvgiKWRWSPIDtavZwv4vpJV6SVM=',
 ]);
 
 /* The tool pages' inline <style> elements: the signer's, the DAA converter's, the signer's
@@ -141,6 +144,7 @@ export const TOOL_STYLE_HASHES = Object.freeze([
   'sha256-XFGbIQXdI+ELN1/rAbzYZHN0SJcqMJEUdKNUpKiPGXY=',
   'sha256-9p70SgfD3s+67vFl/0kXV6POTzVRj1XzVolyWzQxm3Y=',
   'sha256-WsfnaFkE8QYMG8J+V8Sg+JPI1jY7J/xRrZ0PHX12uL0=',
+  'sha256-E/c8OyHMSxTQ2Ft26ct87GAxX8047jkxqgGvVbOsUCQ=',
 ]);
 
 /* The third parties a visitor's browser may contact, each with the reason it is here. The owner
@@ -303,7 +307,7 @@ function creatorReportOnly() {
     // The runner is an inline script because the frame's sandbox origin is unique.
     // This hash is that script. Creator documents installed afterwards are the
     // known fixture exception, not part of this candidate.
-    "script-src 'self' 'sha256-F5SO1Sr7LH7opl78s0but0TxZf+Y9icouscTbzIqGFA='",
+    "script-src 'self' 'sha256-tTuugqFzL36zx8DBT8M0BCsgPdeI6lcPiIERlQnrZEY='",
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self'",
     "img-src 'self'",

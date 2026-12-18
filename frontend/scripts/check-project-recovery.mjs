@@ -5,6 +5,7 @@ import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {enforcedCsp,reportOnlyCsp,variantForPath} from '../../deploy/security-headers.mjs';
 
 const dir=process.env.COVEX_PROJECT_TOOL||'dist/tools';
 const filename=resolve(dir,'project-recovery.html');
@@ -24,6 +25,31 @@ try{
   for(const name of (process.env.ENGINES||'chromium').split(' ')){
     const browser=await ({chromium,firefox,webkit}[name]).launch({executablePath:name==='webkit'?process.env.WEBKIT_EXECUTABLE_PATH:undefined});
     try{
+      // Reproduce the response policy locally. A valid file digest cannot tell
+      // us whether the server lets the hosted download instructions run.
+      const hosted=await browser.newPage({serviceWorkers:'block'});
+      const url='https://covex.invalid/tools/project-recovery.html';
+      const variant=variantForPath(new URL(url).pathname);
+      assert.equal(variant,'tools');
+      await hosted.route('**/*',route=>route.request().url()===url
+        ?route.fulfill({path:filename,contentType:'text/html',headers:{
+          'Content-Security-Policy':enforcedCsp(variant),
+          'Content-Security-Policy-Report-Only':reportOnlyCsp(variant),
+        }}):route.abort());
+      await hosted.addInitScript(()=>{
+        window.policyEvents=[];
+        document.addEventListener('securitypolicyviolation',e=>window.policyEvents.push([e.effectiveDirective,e.disposition,e.blockedURI]));
+      });
+      await hosted.goto(url);
+      assert.match(await hosted.textContent('#status'),/Save this HTML file and verify its checksum/);
+      assert.ok(await hosted.locator('#file').isHidden());
+      // Firefox can ask for its own default icon. The offline document's
+      // default-src 'none' must continue to prevent that network request.
+      for (const event of await hosted.evaluate(()=>window.policyEvents)) {
+        assert.deepEqual(event,['img-src','enforce',new URL('/favicon.ico',url).href]);
+      }
+      await hosted.close();
+      console.log(name,'hosted instructions visible, local file input unavailable');
       const page=await browser.newPage({viewport:{width:375,height:815},offline:name!=='webkit',serviceWorkers:'block'});
       page.setDefaultTimeout(6000);
       await page.route(/^(https?|wss?):/,r=>r.abort());
