@@ -1,3 +1,4 @@
+import CovenantDiagram from '../components/CovenantDiagram.jsx';
 import CreatorEventCard, { PlatformMeta, PlatformActions } from '../sites/CreatorEventCard.jsx'; // Studio events in the one events list
 import { useCreatorEvents } from '../lib/platform/useCreatorEvents.js';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from 'react';
@@ -1292,16 +1293,22 @@ export default function Explorer({ exploreOnly = false } = {}) {
 
   // Run the creator-address search path for a given address, on a given network.
   // Shared by the raw-address branch and the KNS-resolved-owner branch.
+  const searchGeneration = useRef(0);
+  useEffect(() => () => { ++searchGeneration.current; }, []);
   const runWalletSearch = useCallback((addr, net) => {
+    const generation = searchGeneration.current;
     pacedFetch(apiUrl(`/covenants?network=${net}&creator=${encodeURIComponent(addr)}&limit=200`), {}, { priority: 0 })
       .then(r => r.json())
       .then(d => {
+        if (generation !== searchGeneration.current) return;
         const matches = Array.isArray(d.covenants) ? d.covenants : [];
         setSearchResults({ type: 'wallet', query: addr, data: matches });
         if (matches.length === 0) setSearchError(`No covenants found for wallet: ${truncMiddle(addr, 18, 6)}`);
         setSearchLoading(false);
       })
-      .catch(err => { setSearchError(`Search failed: ${err.message}`); setSearchLoading(false); });
+      .catch(err => {
+          if (generation !== searchGeneration.current) return;
+          setSearchError(`Search failed: ${err.message}`); setSearchLoading(false); });
   }, []);
 
   const handleSearch = useCallback((e, overrideTerm) => {
@@ -1309,6 +1316,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
     // Accept a pasted explorer URL or a bare 64-hex txid, not just clean queries.
     const q = normalizeSearchTerm(typeof overrideTerm === 'string' ? overrideTerm : searchQuery);
     if (!q) return;
+    const generation = ++searchGeneration.current;
     setSearchLoading(true); setSearchError(null); setSearchResults(null); setResolvedChip(null);
 
     // Covex displays Kaspa mainnet only. A pasted testnet (kaspatest:) address has no results
@@ -1370,6 +1378,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
 
       resolveOn(net)
         .then(d => {
+          if (generation !== searchGeneration.current) return;
           // Honor an explicit network_hint when the backend supplies one.
           let searchNet = net;
           if (d && d.network_hint === 'mainnet' && net !== 'mainnet') searchNet = switchNetwork('mainnet');
@@ -1385,6 +1394,8 @@ export default function Explorer({ exploreOnly = false } = {}) {
           // (unless we already tried mainnet)..k does not have a second network.
           if (!dotkTry && net !== 'mainnet' && searchNet !== 'mainnet') {
             return resolveOn('mainnet').then(dm => {
+          if (generation !== searchGeneration.current) return;
+
               if (dm && dm.resolved && dm.address) {
                 const mainNet = switchNetwork('mainnet');
                 setResolvedChip(chipFrom(dm));
@@ -1400,6 +1411,8 @@ export default function Explorer({ exploreOnly = false } = {}) {
           setSearchLoading(false);
         })
         .catch(() => {
+          if (generation !== searchGeneration.current) return;
+
           setSearchError(dotkTry ? `Could not reach the .k resolver for ${asked}` : `Could not reach the KNS resolver for ${asked}`);
           setSearchLoading(false);
         });
@@ -1431,6 +1444,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
         ...extraFetches,
       ])
         .then(([d, ...extra]) => {
+          if (generation !== searchGeneration.current) return;
           const merged = mergeSearchRows(localHits, extra.filter(Boolean), Array.isArray(d.covenants) ? d.covenants : [])
             .filter((row) => !isOutdatedSearchId(row?.tx_id) && !HOUSE_COVENANT_IDS.has(bareTx(row?.tx_id)) && !isHouseRow(row));
           const matches = rankSearchRows(merged, studioCatalogRef.current, term);
@@ -1442,7 +1456,9 @@ export default function Explorer({ exploreOnly = false } = {}) {
           }
           setSearchLoading(false);
         })
-        .catch((err) => { setSearchError(`Search failed: ${err.message}`); setSearchLoading(false); });
+        .catch((err) => {
+          if (generation !== searchGeneration.current) return;
+          setSearchError(`Search failed: ${err.message}`); setSearchLoading(false); });
     };
 
     // A Kaspa address carries a ':' in its prefix (kaspatest:/kaspa:), so detect the
@@ -1471,13 +1487,16 @@ export default function Explorer({ exploreOnly = false } = {}) {
         return pacedFetch(apiUrl(`/covenants/${encodeURIComponent(candidates[i])}`), {}, { priority: 0 })
           .then(r => (r.ok ? r.json() : {}))
           .then(d => {
+            if (generation !== searchGeneration.current) return;
             if (!d.covenant) return tryNext(i + 1);
             setSearchResults({ type: 'covenant', data: [d.covenant], query: q });
             setSearchLoading(false);
             return undefined;
           });
       };
-      tryNext(0).catch(err => { setSearchError(`Search failed: ${err.message}`); setSearchLoading(false); });
+      tryNext(0).catch(err => {
+          if (generation !== searchGeneration.current) return;
+          setSearchError(`Search failed: ${err.message}`); setSearchLoading(false); });
     } else if (isCovenantAddr) {
       runKeywordSearch(q, { scriptAddress: true });
     } else if (isWalletAddr) {
@@ -1986,17 +2005,14 @@ export default function Explorer({ exploreOnly = false } = {}) {
 
   return (
     <>
-      {/* HERO (owner directive 2026-08-13): one centered column with a strong hook.
-          The headline says what the product IS in one line, the live network figures
-          sit directly beneath the CTAs as the proof band, and the old side snapshot
-          card is gone - its numbers ARE the band now, twice the size. Every figure
-          keeps its honest caption (deploy-time snapshot, Covex index, own-node
-          verification). */}
       {exploreOnly ? null : (<>
       <section ref={firstScreenRef} className="covex-first-screen relative z-10 flex min-h-[calc(100dvh-4rem)] flex-col justify-start px-4 pt-2 sm:px-6 lg:justify-start">
         <div className="covex-aurora" style={{ top: 0, left: 0, right: 0, marginLeft: 'auto', marginRight: 'auto', width: 900, height: 420, maxWidth: '92vw' }} aria-hidden="true" />
         <div className="covex-first-screen-inner relative max-w-6xl mx-auto grid w-full items-center gap-4 pt-3 text-left sm:gap-10 sm:pt-5 flex-1 min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,32rem)_minmax(0,1fr)] lg:items-stretch lg:gap-6 xl:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]">
           <div className="isolate relative z-10 flex h-full min-w-0 flex-col justify-center py-4 text-left animate-[slide-up_0.55s_cubic-bezier(0.16,1,0.3,1)_0.05s_both]">
+          <div className="cx-chain-label">
+            <span aria-hidden="true" />Kaspa {isMainnet(kaspaNetwork) ? 'mainnet' : kaspaNetwork}
+          </div>
           <h1 className="h-display covex-hook-title text-white light:text-slate-900 mb-3 animate-[slide-up_0.55s_cubic-bezier(0.16,1,0.3,1)_0.05s_both]">
             Interactive<br />
             Covenants on<br />
@@ -2005,10 +2021,8 @@ export default function Explorer({ exploreOnly = false } = {}) {
             </span>
           </h1>
           <p className="lede covex-hook-lede mb-6 animate-[slide-up_0.55s_cubic-bezier(0.16,1,0.3,1)_0.08s_both]">
-            Rules written in{' '}
-            <span className="text-kaspa-green light:text-emerald-700 font-semibold">SilverScript</span>, enforced by Kaspa.<br className="hidden sm:inline" />{' '}
-            Build the event interface around them in Studio<br className="hidden sm:inline" />{' '}
-            and publish it all with one signature.
+            Build a contract in <span className="text-kaspa-green light:text-emerald-700 font-semibold">SilverScript</span> and
+            design its interface in Studio. Kaspa checks the spending rules whenever someone moves the funds.
           </p>
           <div className="covex-hero-actions flex flex-wrap gap-3">
             <Button asChild variant="kaspa" size="lg" className="covex-build-cta h-14 min-h-12 rounded-2xl">
@@ -2016,27 +2030,27 @@ export default function Explorer({ exploreOnly = false } = {}) {
                 to="/sandbox"
                 className="px-8 font-bold"
               >
-                Build your own Covenant
+                Build a covenant
               </Link>
             </Button>
           </div>
           </div>
+          <CovenantDiagram />
           <a
             href="#explorer-results"
             className="covex-community-cta group mt-6 sm:mt-12 lg:mt-0 lg:self-end"
             data-community-hook="1"
-            aria-label="See what the Kaspa community has built"
+            aria-label="Explore live events"
             onClick={(event) => {
               const node = document.getElementById('explorer-results');
               if (!node) return;
               event.preventDefault();
-              node.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              node.scrollIntoView({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
+              node.focus({ preventScroll: true });
             }}
           >
             <h2 className="covex-community-cta-copy">
-              See what the<br />
-              <span className="covex-community-cta-kaspa">Kaspa</span> community<br />
-              has built
+              Explore <span className="covex-community-cta-kaspa">live events</span>
               <svg
                 className="covex-community-cta-chevron covex-scroll-cue md:hidden"
                 viewBox="0 0 20 12"
@@ -2060,7 +2074,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
       </section>
       </>)}
 
-      <div id="explorer-results" className="covex-explore-band relative z-10 w-full px-3 sm:px-6 lg:px-8 pb-14 scroll-mt-[4rem]">
+      <div id="explorer-results" tabIndex={-1} className="covex-explore-band relative z-10 w-full px-3 sm:px-6 lg:px-8 pb-14 scroll-mt-[4rem]">
         <div className="explorer-toolbar bg-transparent">
           {/* no Spent tab. A covenant that is fully spent shows no cover and no event anywhere. */}
           {/* how many live events there are, next to the search bar. The number is
@@ -2091,8 +2105,15 @@ export default function Explorer({ exploreOnly = false } = {}) {
                 type="text"
                 inputMode="search"
                 aria-label="Search"
+                placeholder="Event, address or transaction ID"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  ++searchGeneration.current;
+                  setSearchLoading(false);
+                  setSearchError(null);
+                  setSearchResults(null);
+                  setSearchQuery(e.target.value);
+                }}
                 className="h-11 min-h-11 min-w-0 flex-1 appearance-none bg-transparent text-base text-[#f7f8fa] caret-[#f7f8fa]"
                 spellCheck={false}
                 autoComplete="off"
@@ -2107,6 +2128,8 @@ export default function Explorer({ exploreOnly = false } = {}) {
                     setActiveTab('explore');
                     setSearchResults(null);
                     setSearchError(null);
+                    ++searchGeneration.current;
+                    setSearchLoading(false);
                     setSearchQuery('');
                     setResolvedChip(null);
                     searchInputRef.current?.focus();
@@ -2460,7 +2483,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
                     to="/sandbox"
                     className="covex-build-door inline-flex w-fit max-w-full items-center justify-center text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#49eacb] focus-visible:ring-offset-2 focus-visible:ring-offset-[#05070a]"
                   >
-                    Build your own Covenant
+                    Build a covenant
                   </Link>
                 </div>}
               </div>

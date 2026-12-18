@@ -24,6 +24,7 @@ export default function CovexLogo({ size = 56, fit = false }) {
   return (
     <img
       src="/covex-wordmark.svg?v=brand5"
+      fetchPriority="high"
       alt="Covex"
       width={width}
       height={height}

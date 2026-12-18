@@ -1,0 +1,101 @@
+/* Covex chrome. User-authored event pages retain their own theme. */
+:root {
+  --cx-action-size: 44px;
+  --cx-action-radius: 12px;
+  --cx-muted-ink: #afbec6;
+  --cx-code-ink: #add5cd;
+  --cx-rule: #294039;
+  --cx-on-mint: #05201c;
+  --cx-keyline: 2px solid var(--cx-accent);
+}
+html[data-cx-chrome="1"] body :is(.me-btn-primary,.cs-btn-solid,.dk-primary):not(:disabled) {
+  color: var(--cx-on-mint) !important;
+  background: var(--cx-accent) !important;
+}
+html[data-cx-chrome="1"] body :is(.me-btn,.cs-btn,.dk-line input,.dk-line select,.studio-error-jump) {
+  min-height: var(--cx-action-size); border-radius: var(--cx-action-radius);
+}
+html[data-cx-chrome="1"] body :is(button,a,summary,input,select,textarea):focus-visible {
+  outline: var(--cx-keyline) !important; outline-offset: 3px !important;
+}
+html[data-cx-chrome="1"] :is([role="status"],[role="alert"],.dk-note,.me-text) { overflow-wrap: anywhere; }
+html[data-cx-chrome="1"] :is(main,dialog,[role="dialog"]) { scroll-padding-block: 5rem 1rem; }
+html[data-cx-chrome="1"] :is(input,textarea,select,button,summary) { scroll-margin-block: 5rem 1rem; }
+.cx-chain-label {
+  display: inline-flex; gap: .6rem; align-items: center; margin-bottom: 1.4rem;
+  font: 600 .77rem/1.5 ui-monospace, monospace; letter-spacing: .12em;
+  color: var(--cx-accent); text-transform: uppercase;
+}
+.cx-chain-label span { width: .68rem; height: .68rem; border: 2px solid currentColor; transform: rotate(45deg); }
+html body .covex-first-screen { max-height: none !important; height: auto !important; }
+html body .covex-first-screen .covex-hook-title { letter-spacing: -.057em; line-height: .99; text-wrap: balance; }
+html body .covex-first-screen .covex-hook-lede { max-width: 44ch; color: #c1ccce !important; line-height: 1.58; }
+html body .covex-first-screen .covex-build-cta { min-height: 52px; border-radius: 14px; }
+html body .covex-first-screen .covex-build-cta::after {
+  content: ''; width: 10px; height: 10px; margin-inline-start: .65rem;
+  border-top: 2px solid currentColor; border-right: 2px solid currentColor; transform: rotate(45deg);
+}
+.cx-diagram { display: none; }
+body:has(.kaspa-eater[data-dag-paused="1"]) :is(.kaspa-eater,.dag-pow-mark) { visibility: hidden; }
+@media (min-width: 1024px) {
+  .covex-first-screen .covex-first-screen-inner { position: relative; }
+  body:has(.kaspa-eater[data-dag-paused="1"]) .cx-diagram {
+    display: block; position: absolute; width: 49%; right: 0; top: 45%;
+    transform: translateY(-50%); pointer-events: none; max-height: 65%;
+  }
+}
+html body .covex-first-screen .covex-community-cta {
+  display: inline-flex; width: fit-content; flex-direction: row; align-items: center;
+  justify-self: center; gap: .8rem; min-height: var(--cx-action-size); margin: 0 auto 2rem;
+}
+html body .covex-first-screen .covex-community-cta-copy {
+  margin: 0; font-size: 1.12rem !important; line-height: 1.4; letter-spacing: -.025em; font-weight: 600;
+}
+html body .covex-first-screen .covex-community-cta-arrow { margin: 0; height: 30px; width: 22px; }
+html body .covex-first-screen .covex-community-cta-chevron { margin: 0 0 0 .6rem; width: 16px; }
+html body .explorer-search-shell { min-height: 48px; }
+html body #explorer-search::placeholder { opacity: 1; color: #9cabb4 !important; font-size: .9rem; }
+html body #explorer-results:focus { outline: none; }
+html body .explorer-toolbar { min-height: 54px; }
+html body #build-editor#build-editor .silver-code .sv-comment { color: var(--cx-code-ink) !important; }
+#build-editor .cx-source-lines {
+  position: sticky; left: 0; z-index: 1; flex: none; text-align: right; min-width: 3.2em;
+  padding-inline: .75rem; background: #0c1519 !important; color: #9bacb2 !important;
+  border-right: 1px solid var(--cx-rule); pointer-events: none; user-select: none;
+}
+html body .studio-error { border-inline-start: 3px solid #ffc07d; }
+html body .studio-error :is(pre, .studio-error-msg) { white-space: pre-wrap; overflow-wrap: anywhere; }
+html body .studio-error summary { min-height: var(--cx-action-size); padding-block: .8rem; cursor: pointer; }
+@media (max-width: 767px) {
+  html[data-cx-chrome="1"] :is(.dk-card,.me-page,.instrument-page) :is(input,textarea,select) { font-size: 16px; }
+  html body .covex-first-screen .covex-first-screen-inner { gap: .6rem; grid-template-rows: 1fr auto; }
+  html body .covex-first-screen .covex-hook-title { font-size: clamp(2.15rem, 11vw, 3.8rem) !important; }
+  html body .covex-first-screen .covex-hook-lede { max-width: 35ch; }
+  html body .covex-first-screen .covex-community-cta { margin: 0 auto 1.75rem; }
+  html body .covex-first-screen .covex-community-cta-arrow { display: none !important; }
+  html body .covex-first-screen .covex-community-cta-chevron { display: inline-block !important; }
+  .cx-chain-label { font-size: .7rem; margin-bottom: 1.1rem; }
+  html body .explorer-toolbar { min-height: 88px; align-content: end; }
+  html body .explorer-search-form { width: 100%; }
+  html body #explorer-search { min-width: 0; font-size: 16px; }
+  html body nav.site-header .site-logo { min-width: 40px; margin-right: 5px !important; }
+  html body .silver-scroll { overscroll-behavior-inline: contain; }
+  html body .dk-row { display: flex; flex-wrap: wrap; gap: .6rem; }
+  html body .dk-row > input { min-width: 0; flex: 1 1 120px; }
+}
+@media (max-height: 520px) {
+  html body .covex-first-screen .covex-hook-title { font-size: clamp(2rem,7vw,3rem) !important; }
+  html body .covex-first-screen .cx-diagram { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-cx-chrome="1"] :is(.covex-first-screen,.covex-first-screen *, .explorer-toolbar *, .studio-error) {
+    animation: none !important; transition-duration: 0s !important; scroll-behavior: auto !important;
+  }
+}
+html body .cx-chain-label > span { border-color: var(--cx-accent) !important; }
+@media (min-width: 1024px) and (prefers-reduced-motion: reduce) {
+  html body .covex-first-screen .cx-diagram {
+    display: block; position: absolute; width: 49%; right: 0; top: 45%;
+    transform: translateY(-50%); pointer-events: none; max-height: 65%;
+  }
+}

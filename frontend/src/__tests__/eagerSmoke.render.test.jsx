@@ -56,6 +56,13 @@ const wrapAll = (node, initialEntries = ['/']) =>
 //                 export no renderable component (reason documented per entry).
 const COVERAGE = [
   {
+    file: 'components/CovenantDiagram.jsx',
+    mode: 'ssr',
+    load: () => import('../components/CovenantDiagram.jsx'),
+    element: (m) => e(m.default),
+    check: (html) => expect(html).toContain('id="cx-slab"'),
+  },
+  {
     file: 'App.jsx',
     mode: 'ssr',
     note: 'first paint is the shell plus a dismissible terms notice',

@@ -17,7 +17,7 @@ const srcRoot = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (rel) => readFileSync(join(srcRoot, rel), 'utf8');
 const EXPLORER = read('pages/Explorer.jsx');
 const INTENT = read('components/IntentPaths.jsx');
-const hero = EXPLORER.slice(EXPLORER.indexOf('<h1'), EXPLORER.indexOf('See what the'));
+const hero = EXPLORER.slice(EXPLORER.indexOf('<h1'), EXPLORER.indexOf('id="explorer-results"'));
 const controls = EXPLORER.slice(EXPLORER.indexOf('id="explorer-search"'), EXPLORER.indexOf('{/* SEARCH TAB */}'));
 
 beforeAll(() => { installBrowserEnvStub(); });
@@ -57,7 +57,7 @@ describe('home hero doors and CTAs', () => {
     expect(workspace).toContain('<StudioCanvas');
     expect(workspace).not.toContain('Navigate to="/sandbox"');
     expect(hero).toContain('to="/sandbox"');
-    expect(hero).toContain('Build your own Covenant');
+    expect(hero).toContain('Build a covenant');
     expect(hero).not.toContain('Start Building');
     expect(hero).not.toContain('Open Studio');
     expect(hero).not.toContain('to="/studio"');
@@ -70,9 +70,9 @@ describe('home hero doors and CTAs', () => {
     expect(EXPLORER).not.toContain('id="covenant-type-panel"');
     expect(EXPLORER).not.toContain('Search by any word, kind, or address'); // empty field, aria-label Search
     expect(EXPLORER).toContain('data-community-hook="1"');
-    expect(EXPLORER).toContain('See what the');
-    expect(EXPLORER).toContain('className="covex-community-cta-kaspa">Kaspa</span> community');
-    expect(EXPLORER).toContain('has built');
+    expect(EXPLORER).toContain('Explore live events');
+    expect(EXPLORER).toContain('className="covex-community-cta-kaspa">live events</span>');
+    expect(EXPLORER).toContain('<CovenantDiagram />');
     expect(EXPLORER).not.toContain('On Covex');
     expect(EXPLORER).not.toContain('covex-community-cta-kicker');
     expect(EXPLORER).not.toContain('Live interfaces on funded locks. Open any of them.');
@@ -82,7 +82,7 @@ describe('home hero doors and CTAs', () => {
     expect(EXPLORER).not.toContain('lg:self-center');
     expect(EXPLORER).toContain('lg:flex-1');
     expect(EXPLORER).toContain('lg:items-stretch');
-    expect(EXPLORER).toContain('See what the<br />');
+    expect(EXPLORER).toContain('aria-label="Explore live events"');
     expect(EXPLORER).toContain('covex-community-cta-arrow covex-scroll-cue');
     expect(EXPLORER).toContain('covex-community-cta-chevron covex-scroll-cue');
     expect(EXPLORER).toContain('hidden md:block');
@@ -105,12 +105,12 @@ describe('home hero doors and CTAs', () => {
     expect(cta).not.toContain('#ff5a52');
     const arrow = css.slice(css.indexOf('.covex-community-cta-arrow'), css.indexOf('.explorer-search-shell:focus-within'));
     expect(arrow).toContain('rgba(73, 234, 203, 0.45)');
-    expect(hero).toContain('Build your own Covenant');
+    expect(hero).toContain('Build a covenant');
     expect(hero).not.toContain('Start Building');
-    expect(hero).toContain('Rules written in');
-    expect(hero).toContain('enforced by Kaspa.');
-    expect(hero).toContain('Build the event interface around them in Studio');
-    expect(hero).toContain('and publish it all with one signature.');
+    expect(hero).toContain('Build a contract in');
+    expect(hero).toContain('Kaspa checks the spending rules');
+    expect(hero).toContain('design its interface in Studio');
+    expect(hero).not.toContain('and publish it all with one signature.');
     expect(hero).toContain('SilverScript');
     expect(hero).toContain('<br />');
     expect(hero).not.toContain('Index every covenant, interact with any of them, or design and verify your own.');
@@ -126,7 +126,7 @@ describe('home hero doors and CTAs', () => {
     const copyAt = EXPLORER.indexOf('Covenants on<br');
     expect(copyAt).toBeGreaterThan(-1);
     expect(EXPLORER).not.toContain('Covenants for');
-    const copyPanel = EXPLORER.slice(EXPLORER.lastIndexOf('<div className="isolate relative z-10 flex h-full min-w-0', copyAt), EXPLORER.indexOf('Build your own Covenant', copyAt));
+    const copyPanel = EXPLORER.slice(EXPLORER.lastIndexOf('<div className="isolate relative z-10 flex h-full min-w-0', copyAt), EXPLORER.indexOf('Build a covenant', copyAt));
     expect(copyPanel).not.toContain('bg-[#12161e]');
     expect(copyPanel).not.toContain('backdrop-blur');
     expect(EXPLORER).not.toContain('shadow-[0_0_40px_28px_#07080c]');
@@ -138,7 +138,7 @@ describe('home hero doors and CTAs', () => {
     expect(app).toContain('path="/sandbox"');
     expect(app).toContain('path="/recover"');
     expect(EXPLORER).toContain('id="explorer-results"');
-    const doorAt = EXPLORER.lastIndexOf('Build your own Covenant');
+    const doorAt = EXPLORER.lastIndexOf('Build a covenant');
     const door = EXPLORER.slice(doorAt - 800, doorAt + 80);
     expect(doorAt).toBeGreaterThan(-1);
     expect(door).toContain('to="/sandbox"');

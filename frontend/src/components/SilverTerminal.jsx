@@ -497,9 +497,36 @@ export default function SilverTerminal({
   };
 
   /** Send one compile request in one argument dialect. */
+  const activeCompiler = useRef(new Set());
+  useEffect(() => {
+    const requests = activeCompiler.current;
+    return () => { for (const controller of requests) controller.abort(); };
+  }, []);
+  const compilerFetch = async (url, init) => {
+    const controller = new AbortController();
+    activeCompiler.current.add(controller);
+    const timer = setTimeout(() => controller.abort(), 30000);
+    try {
+      const response = await fetch(url, { ...init, signal: controller.signal });
+      // Keep the deadline through the body read. Preserve the existing
+      // gateway-error path for a response that was not JSON.
+      const body = await response.json().then(data => ({ data }), error => ({ error }));
+      if (controller.signal.aborted) throw controller.signal.reason;
+      return { status: response.status, ok: response.ok, json: async () => {
+        if (body.error) throw body.error;
+        return body.data;
+      } };
+    } catch (error) {
+      if (controller.signal.aborted) throw new Error('The compiler took too long. Your source is still here. Try again.');
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      activeCompiler.current.delete(controller);
+    }
+  };
   const postCompile = async (constructorArgs) => {
     const body = constructorArgs ? { source: code, constructor_args: constructorArgs } : { source: code };
-    const r = await fetch(apiUrl('/compile'), {
+    const r = await compilerFetch(apiUrl('/compile'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -708,7 +735,7 @@ export default function SilverTerminal({
     setExecRunning(true);
     setExecReport(null);
     try {
-      const r = await fetch(apiUrl('/script/exec'), {
+      const r = await compilerFetch(apiUrl('/script/exec'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -785,7 +812,7 @@ export default function SilverTerminal({
     setExecRunning(true);
     setExecReport(null);
     try {
-      const r = await fetch(apiUrl('/script/exec'), {
+      const r = await compilerFetch(apiUrl('/script/exec'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1150,6 +1177,9 @@ export default function SilverTerminal({
             On the opcode lane the full list sits beside this shell. */}
         <div ref={scrollRef} id="silver-lowered-code" hidden={loweredMode && !drawerOpen} className="silver-scroll min-w-0 w-full max-w-full overflow-auto">
           <div className="flex min-w-min">
+          {code.includes('\n') && (
+            <pre className="silver-code cx-source-lines" aria-hidden="true">{Array.from({ length: code.split('\n').length }, (_, i) => i + 1).join('\n')}</pre>
+          )}
           <div className="relative min-w-0 flex-1">
               {/* A FLOOR, NOT A FIXED HEIGHT. The scroll cap lives in #build-editor,
                   tall on a desktop and short only on a 667px-class phone, so Compile
@@ -1172,6 +1202,8 @@ export default function SilverTerminal({
                 onKeyDown={onKeyDown}
                 onFocus={() => { tabIndentsRef.current = true; }}
                 aria-describedby="silver-tab-hint"
+                aria-errormessage={error ? "silver-error" : undefined}
+                aria-invalid={!!error}
                 spellCheck={false}
                 autoCapitalize="none"
                 autoCorrect="off"
@@ -1203,7 +1235,7 @@ export default function SilverTerminal({
           const fe = formatCompileError(diagnostic || error);
           const showRaw = diagnostic && fe.raw && fe.raw !== error;
           return (
-            <div role="alert" className="studio-error" data-testid="compile-error" data-error-kind={fe.kind}>
+            <div id="silver-error" role="alert" className="studio-error" data-testid="compile-error" data-error-kind={fe.kind}>
               <AlertTriangle size={16} className="studio-error-icon" aria-hidden="true" />
               <div className="min-w-0 flex-1">
                 <p className="studio-error-where" data-testid="compile-error-where">
