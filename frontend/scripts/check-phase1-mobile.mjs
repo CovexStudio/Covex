@@ -42,45 +42,73 @@ try {
       const { useTicketApproval } = await import('/src/components/useTicketApproval.js');
       const { requestPlanSignature } = await import('/src/lib/signingRequest.js');
       const { payerFromClick } = await import('/src/lib/walletClick.js');
+      const { encodeKaspaAddress } = await import('/src/lib/multiparty/kaspaAddress.js');
+      const script = await import('/src/lib/luckyKaspian.js');
+      const planner = await import('/src/lib/luckyPlan.js');
+      const pub = new Uint8Array(32).fill(7);
+      const payer = encodeKaspaAddress(pub);
+      const terms = script.termsFrom(pub, pub, script.blake2b256('synthetic'), 565768305n);
+      const board = script.emptyBoard();
+      const price = script.TICKET_SOMPI;
+      const plan = planner.planTicket10Buy({ board, terms, buyerAddress:payer, secretHash:script.blake2b256('fixture'),
+        covenant:{txid:'ab'.repeat(32),index:0,amount:200000000n,scriptHex:planner.kitAddress(planner.publicKit(terms,board)).scriptHex},
+        utxos:[{txid:'cd'.repeat(32),index:1,amountSompi:String(price+100000000n)}] });
+      window.requests = 0;
       window.calls = [];
       window.covex = {
         isCovex: true,
         requestAccounts: async () => ['mock'],
         getNetwork: async () => 'mock',
         signPskt: () => new Promise((resolve, reject) => {
+          window.requests++;
           window.approve = resolve;
           window.decline = () => reject(new Error('Signature declined'));
         }),
       };
+      const wallet = {address:payer,activeWalletId:'Covex',appNetwork:'mainnet',canSignCovenant:true,
+        prepareWalletWindow:()=>true,
+        signTransactionInputs:(wire,indexes,_,signal)=>requestPlanSignature(window.covex,wire,
+          indexes.map(index=>({index,sighashType:1})),{},window.covex.getNetwork,signal)};
       function App() {
-        const a = useTicketApproval();
+        const a = useTicketApproval(wallet);
         const [result, record] = React.useState('');
         async function confirm() {
           const run = a.start(1);
           try {
-            await payerFromClick({ connect: async id => { window.calls.push(id); return { address: 'mock' }; } });
-            const answer = await requestPlanSignature(window.covex, '{}', [{ index: 0 }], {}, window.covex.getNetwork, run.signal);
+            run.payer = await payerFromClick({ connect: async id => {
+              window.calls.push(id); wallet.activeWalletId = id; return { address: payer };
+            } });
+            run.position = 1;
+            const answer = await a.review(run,plan,price);
             record(answer);
             a.finish(run);
           } catch (e) { a.finish(run, { count: 1, error: e.message }); }
         }
         return React.createElement('main', {}, React.createElement('button', { onClick: () => a.show({ count: 1 }) }, 'Start'),
-          React.createElement('output', {}, result), React.createElement(Sheet, { open: !!a.dialog, title: 'Review',
-            waiting: a.dialog?.waiting, error: a.dialog?.error, onDecline: a.cancel, onConfirm: confirm }));
+          React.createElement('output', {}, result), React.createElement(Sheet, {
+            dialog:a.dialog, onDecline: a.cancel, onConfirm: confirm }));
       }
       createRoot(document.querySelector('#root')).render(React.createElement(App));
     });
     const click = name => page.getByRole('button', { name, exact: true }).click();
+    async function review(attempt, retry=false) {
+      await click(retry?'Retry Sign':'Connect wallet');
+      for (const field of ['Ticket','Network fee','Change returned','Total wallet cost'])
+        await page.getByText(field,{exact:true}).waitFor();
+      assert.equal(await page.evaluate(()=>window.requests),attempt-1);
+      await click('Request signature');
+      await page.waitForFunction(n=>window.requests===n,attempt);
+    }
     await click('Start');
-    await click('Approve in Covex Wallet');
+    await review(1);
     await click('Cancel');
     await page.evaluate(() => window.approve('late'));
     assert.equal(await page.locator('output').textContent(), '');
     await click('Start');
-    await click('Approve in Covex Wallet');
+    await review(2);
     await page.evaluate(() => window.decline());
     await page.getByRole('alert').waitFor();
-    await click('Retry Sign');
+    await review(3,true);
     await page.evaluate(() => window.approve('accepted'));
     await page.getByText('accepted', { exact: true }).waitFor();
     assert.equal(page.url(), exact);

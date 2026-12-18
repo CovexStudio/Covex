@@ -90,10 +90,11 @@ export default function RaffleHall({
   pageId = '',
   creatorAddr = '',
 }) {
+  const wallet = useWallet();
   const {
     address, canSignCovenant, covenantSignReason, prepareWalletWindow,
     signTransactionInputs, connect, signMessage,
-  } = useWallet();
+  } = wallet;
   const [kitText, setKitText] = useState(() => {
     const published = kitTextFromProps(initialKit, redeemHex);
     try {
@@ -117,7 +118,7 @@ export default function RaffleHall({
   const [qty, setQty] = useState(1);
   const [refunded, setRefunded] = useState(false);
   const [pendingRound, setPendingRound] = useState(false);
-  const approval = useTicketApproval();
+  const approval = useTicketApproval(wallet);
   const { dialog: buyConfirm, show: setBuyConfirm } = approval;
 
   const parsed = useMemo(() => {
@@ -314,7 +315,8 @@ export default function RaffleHall({
     setStatus(label);
     setTxid('');
     try {
-      const signed = await signTransactionInputs(walletTxJson(plan), plan.buyerIndexes, null, run?.signal);
+      const signed = run ? await approval.review(run, plan, TICKET_SOMPI)
+        : await signTransactionInputs(walletTxJson(plan), plan.buyerIndexes);
       run?.signal.throwIfAborted();
       const signatures = signaturesFromWallet(signed, plan);
       const transaction = restTransaction(plan, signatures);
@@ -465,7 +467,7 @@ export default function RaffleHall({
     }
     const remaining = TICKETS - filled;
     const n = Math.max(1, Math.min(Number(count) || 1, remaining));
-    if (!approved) {
+    if (!address && !approved) {
       setBuyConfirm({ count: n });
       return;
     }
@@ -475,15 +477,19 @@ export default function RaffleHall({
     let board = parsed.board;
     let liveCoin = coin;
     try {
-      const payer = await boundedApproval(() => payerFor('buy a ticket'), 155000,
-        'Wallet connection timed out. Reconnect and retry.', run.signal);
-      if (!payer) { approval.finish(run); return; }
+      // A connected account can prepare an exact review without opening a wallet.
+      const payer = address || await boundedApproval(() => payerFromClick({
+        connect, action: 'buy a ticket',
+      }), 155000, 'Wallet connection timed out. Reconnect and retry.', run.signal);
+      run.payer = payer;
+      run.walletId = address ? wallet.activeWalletId : null;
       for (let i = 0; i < n; i += 1) {
         const raw = (i === 0 && ticketSecret.trim()) || `seat-${Date.now()}-${i}-${Math.random().toString(16).slice(2)}`;
         const hash = blake2b256(new TextEncoder().encode(raw));
         run.submitting = false;
         run.signal.throwIfAborted();
-        setBuyConfirm({ count: n - i, waiting: true });
+        run.position = i + 1;
+        setBuyConfirm({ count: n, position: run.position, phase: 'preparing' });
         const utxos = await boundedApproval(() => fetchAddressUtxos(payer, 'mainnet', run.signal),
           15000, 'Coin lookup timed out. Check your connection and retry.', run.signal);
         const plan = planTicket10Buy({
@@ -531,10 +537,9 @@ export default function RaffleHall({
       approval.finish(run);
       setStatus(n === 1 ? 'Ticket bought. The seat is on this board.' : `${n} tickets bought. Your seats are on this board.`);
     } catch (error) {
-      if (run.signal.aborted) return;
       const message = error?.message || 'The ticket could not be signed.';
       const safe = !run.submitting && completed === 0 && !error?.outcomeUnknown;
-      approval.finish(run, safe ? { count: n, error: message } : null);
+      if (!approval.finish(run, safe ? { count: n, error: message } : null)) return;
       setStatus(completed ? `${completed} submitted. ${message}` : message);
     }
   }
@@ -910,15 +915,12 @@ export default function RaffleHall({
         </section>
       </div>
       <HostedConfirmSheet
-        open={Boolean(buyConfirm)}
-        title={buyConfirm?.count === 1 ? 'Buy 1 ticket' : `Buy ${buyConfirm?.count || 1} tickets`}
-        body={`This ticket is ${(buyConfirm?.count || 1) * TICKET_KAS} KAS plus the network fee. Your wallet will ask you to Approve before anything moves.`}
-        confirmLabel={buyConfirm?.count === 1 ? 'Approve 1 ticket' : `Approve ${buyConfirm?.count || 1} tickets`}
-        waiting={Boolean(buyConfirm?.waiting)}
+        dialog={buyConfirm}
         onConfirm={() => buyTicket(buyConfirm.count, { approved: true })}
-        onOpenWallet={() => openWallet()}
-        error={buyConfirm?.error}
-        onDecline={approval.cancel}
+        onDecline={() => {
+          const sent = approval.cancel();
+          if (sent != null) setStatus(sent ? sent + ' submitted. Remaining tickets cancelled.' : 'Ticket request cancelled.');
+        }}
       />
     </div>
   );
