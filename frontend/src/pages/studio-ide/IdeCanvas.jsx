@@ -9,6 +9,9 @@ import { familyFromFile } from './fontConvert.js';
 import { SHAPES, BLENDS, FILTERS, LOOKS, ANIMS, EASE_NAMES, animRule, animTiming, measure, snapTo, moveLayers, rangeIds, readKit, saveKit, emptyKit, KIT_MAX, LOGO_MAX_BYTES, safeName, filterCss, boxShadowCss, shapeCss, textFxCss } from './ideCanvasFx.js';
 import { exportSvg, svgToPng, download, b64, mimeOf } from './ideCanvasExport.js';
 import { isFontFile } from './ideStyle.js';
+import { useHexField } from './ideCanvasColor.js';
+import { resizeLayer, rotationFromDrag, sizePatch, resizedBoard } from './ideCanvasGeometry.js';
+import { emptyHistory, recordEdit, replayEdit } from './ideCanvasHistory.js';
 import './ideCanvas.css';
 
 const COVER_MARK = '<!-- covex-canvas -->';
@@ -17,26 +20,35 @@ const VID = /\.(mp4|webm)$/i;
 const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml' };
 const isMod = (e) => e.metaKey || e.ctrlKey;
 
-function Num({ label, value, onChange, step = 1, min, max, unit }) {
+function Num({ label, value, onChange, step = 1, min, max, unit, disabled }) {
   const [v, setV] = useState(String(value));
   useEffect(() => { setV(String(+(+value).toFixed(2))); }, [value]);
-  const done = () => { const n = parseFloat(v); if (Number.isFinite(n) && n !== +value) onChange(n); else setV(String(+(+value).toFixed(2))); };
+  const reset = () => setV(String(+Number(value).toFixed(2)));
+  const done = () => {
+    const n = parseFloat(v);
+    if (!Number.isFinite(n)) { reset(); return; }
+    const next = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, n));
+    reset();
+    if (next !== +value) onChange(next);
+  };
   return (
     <label className="cvs-num" title={label}>
       <span>{label}</span>
-      <input type="number" inputMode="decimal" step={step} min={min} max={max} value={v} aria-label={label} onChange={(e) => setV(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); done(); } }} />
+      <input type="number" disabled={disabled} inputMode="decimal" step={step} min={min} max={max} value={v} aria-label={label} onChange={(e) => setV(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } else if (e.key === 'Escape') { e.stopPropagation(); reset(); } }} />
       {unit ? <em>{unit}</em> : null}
     </label>
   );
 }
 function Color({ label, value, onChange, allowNone }) {
+  const { reset, input, invalid } = useHexField(value, onChange);
   return (
-    <label className="cvs-color" title={label}>
+    <div className="cvs-color" title={label}>
       <span>{label}</span>
-      <input type="color" value={value || '#000000'} aria-label={label} onChange={(e) => onChange(e.target.value)} />
-      <code>{value || 'none'}</code>
+      <input type="color" value={value || '#000000'} aria-label={label} onChange={(e) => { reset(); onChange(e.target.value); }} />
+      <input className="cvs-hex" aria-label={label + ' hex'} placeholder="None" {...input} />
       {allowNone && value ? <button type="button" className="cvs-mini" onClick={() => onChange('')} aria-label={'No ' + label.toLowerCase()}>None</button> : null}
-    </label>
+      {invalid ? <small role="alert">Use a hex color like #49eacb or press Escape to reset.</small> : null}
+    </div>
   );
 }
 function Seg({ label, value, options, onChange }) {
@@ -108,17 +120,21 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
   const board = doc.boards[boardKey];
   const [sel, setSel] = useState([]);
   const [tool, setTool] = useState('select');
+  const [viewOpen, setViewOpen] = useState(false);
+  const [scaleLayers, setScaleLayers] = useState(false);
+  const [multi, setMulti] = useState(false);
   const [pane, setPane] = useState('layers');
   const anySel = sel.length > 0;
   // On a phone, picking something opens its settings under the board; the board stays on top.
-  useEffect(() => { if (phone && anySel) setPane('props'); }, [phone, anySel]);
+  useEffect(() => { if (phone && anySel && !multi) setPane('props'); }, [phone, anySel, multi]);
   const [zoom, setZoom] = useState('fit');
   const [rulers, setRulers] = useState(true);
   const [snapOn, setSnapOn] = useState(true);
   const [guides, setGuides] = useState({ x: null, y: null });
   const [marquee, setMarquee] = useState(null);
   const [pickMedia, setPickMedia] = useState('');
-  const [hist, setHist] = useState({ past: [], future: [] });
+  const [hist, setHist] = useState(emptyHistory);
+  const expectedText = useRef(fileText);
   const [rtab, setRtab] = useState('design');
   const [grid, setGridState] = useState(() => readPref('grid', { on: false, size: 20, snap: true }));
   const setGrid = (g) => { setGridState(g); writePref('grid', g); };
@@ -139,7 +155,37 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
   const act = useRef(null);
   const clip = useRef([]);
 
-  useEffect(() => { setSel([]); setPlay(0); }, [boardKey]);
+  const endGesture = useCallback(() => {
+    act.current = null;
+    setMeas(null); setGuides({ x: null, y: null }); setMarquee(null);
+  }, []);
+  const cancelGesture = useCallback(() => {
+    if (!act.current) return;
+    setSel(act.current.before);
+    setDraft(null);
+    endGesture();
+  }, [endGesture]);
+  useEffect(() => {
+    const cancelHidden = () => { if (document.hidden) cancelGesture(); };
+    window.addEventListener('blur', cancelGesture);
+    document.addEventListener('visibilitychange', cancelHidden);
+    return () => {
+      window.removeEventListener('blur', cancelGesture);
+      document.removeEventListener('visibilitychange', cancelHidden);
+    };
+  }, [cancelGesture]);
+  useEffect(() => {
+    // A code edit or restored project revision starts a different history.
+    if (fileText === expectedText.current) return;
+    expectedText.current = fileText;
+    endGesture(); setSel([]); setDraft(null); setHist(emptyHistory());
+  }, [fileText, endGesture]);
+  const switchBoard = (key, selected = []) => {
+    endGesture();
+    setPlay(0); setDraft(null); setSel(selected); setDrag(null); setMulti(false);
+    setRenaming(null); setPickMedia(''); setTool('select');
+    anchor.current = ''; setBoardKey(key);
+  };
   useEffect(() => {
     if (!play) return undefined;
     const t = board.items.filter((i) => !i.hidden && i.anim?.k).map(animTiming).filter(Boolean);
@@ -152,7 +198,7 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
     const el = stageRef.current; if (!el || typeof ResizeObserver === 'undefined') return undefined;
     const ro = new ResizeObserver(([e]) => setStage({ w: e.contentRect.width, h: e.contentRect.height }));
     ro.observe(el); return () => ro.disconnect();
-  }, []);
+  }, [problem]);
   const pad = rulers ? 44 : 24;
   // Right and bottom gutter: room for the outer resize handles of an element at the board edge.
   const gut = phone ? 30 : 22;
@@ -181,13 +227,15 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
   const fonts = [...FONT_STACKS, ...fontFiles.map((f) => [f.family + ' (your font)', '"' + f.family + '", ' + FONT_STACKS[0][1]])];
 
   // Writing: covex-canvas.json is the source; the page block or cover.svg follow.
-  const writeOut = useCallback((next) => {
-    onWrite(CANVAS_FILE, writeCanvas(next));
+  const writeOut = (next, key) => {
+    const text = writeCanvas(next);
+    expectedText.current = text;
+    onWrite(CANVAS_FILE, text);
     const pg = next.boards.page;
     const html = files['index.html']?.text || '';
     const css = files['style.css']?.text || '';
     const hasBlock = html.includes(HTML_START);
-    if (pg.items.length || hasBlock) {
+    if (key === 'page' && (pg.items.length || hasBlock)) {
       const used = fontFiles.filter((f) => pg.items.some((i) => i.type === 'text' && i.font.includes('"' + f.family + '"')));
       const nh = putBlock(html, HTML_START, HTML_END, canvasHtml(pg), 'body');
       const nc = putBlock(css, CSS_START, CSS_END, canvasCss(pg, used), 'end');
@@ -196,57 +244,87 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
     }
     const cv = next.boards.cover;
     const cur = files['cover.svg']?.text;
-    if (cv.items.length && (cur == null || cur.includes(COVER_MARK))) {
+    if (key === 'cover' && (cur == null || cur.includes(COVER_MARK))) {
       const svg = canvasSvg(cv).replace(/(<svg[^>]*>)/, '$1' + COVER_MARK);
       if (svg !== cur) onWrite('cover.svg', svg);
     }
-  }, [files, onWrite, fontFiles]);
-  const commit = useCallback((next) => {
-    setHist((h) => ({ past: [...h.past.slice(-99), writeCanvas(fileDoc)], future: [] }));
+  };
+  const commit = (next) => {
     setDraft(null);
-    writeOut(next);
-  }, [fileDoc, writeOut]);
-  const setBoard = (patch, live) => { const next = { ...doc, boards: { ...doc.boards, [boardKey]: { ...board, ...patch } } }; if (live) setDraft(next); else commit(next); };
+    if (problem || expectedText.current !== fileText) return false;
+    if (next.boards[boardKey].items.length > 400) {
+      setToast?.('A board holds 400 layers. Remove a layer before adding more.');
+      return false;
+    }
+    const clean = readCanvas(writeCanvas(next)).doc;
+    const updated = recordEdit(hist, fileDoc, clean, boardKey, sel);
+    if (updated === hist) return false;
+    setHist(updated);
+    writeOut(clean, boardKey);
+    return true;
+  };
+  const setBoard = (patch, live) => {
+    const next = { ...doc, boards: { ...doc.boards, [boardKey]: { ...board, ...patch } } };
+    if (live) { setDraft(next); return true; }
+    return commit(next);
+  };
   const setItems = (items, live) => setBoard({ items }, live);
-  const patchSel = (patch) => setItems(board.items.map((i) => (sel.includes(i.id) ? { ...i, ...(typeof patch === 'function' ? patch(i) : patch) } : i)));
-  const undo = () => { if (!hist.past.length) return; const prev = hist.past[hist.past.length - 1]; setHist((h) => ({ past: h.past.slice(0, -1), future: [writeCanvas(fileDoc), ...h.future] })); writeOut(readCanvas(prev).doc); };
-  const redo = () => { if (!hist.future.length) return; const nx = hist.future[0]; setHist((h) => ({ past: [...h.past, writeCanvas(fileDoc)], future: h.future.slice(1) })); writeOut(readCanvas(nx).doc); };
+  const patchSel = (patch) => setItems(board.items.map((i) => (sel.includes(i.id) && (!i.locked || typeof patch.locked === 'boolean' || typeof patch.hidden === 'boolean') ? { ...i, ...(typeof patch === 'function' ? patch(i) : patch) } : i)));
+  const replay = (forward) => {
+    if (act.current) { cancelGesture(); return; }
+    if (problem || expectedText.current !== fileText) return;
+    const step = replayEdit(hist, fileDoc, boardKey, sel, forward);
+    if (!step) return;
+    switchBoard(step.boardKey, step.selected);
+    setHist(step.history);
+    writeOut(step.doc, step.boardKey);
+  };
+  const undo = () => replay(false);
+  const redo = () => replay(true);
 
   const latest = useRef({});
-  latest.current = { ...latest.current, setItems, board, files };
+  latest.current = { setItems, board, boardKey, files, draft };
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const chosen = board.items.filter((i) => sel.includes(i.id));
   const one = chosen.length === 1 ? chosen[0] : null;
   const toBoard = (e) => { const r = stageRef.current.querySelector('.cvs-board').getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }; };
 
   // Pointer work: move, resize, rotate, draw and marquee.
+  const startGesture = (e, action) => {
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    act.current = { ...action, pointer: e.pointerId, before: sel };
+  };
   const onItemDown = (e, it) => {
-    if (tool !== 'select' || e.button > 0) return;
+    if (tool !== 'select' || e.button > 0 || act.current) return;
     e.stopPropagation(); stageRef.current?.focus({ preventScroll: true });
     let ids = sel;
-    if (e.shiftKey) ids = sel.includes(it.id) ? sel.filter((x) => x !== it.id) : [...sel, it.id];
+    if (e.shiftKey || multi) ids = sel.includes(it.id) ? sel.filter((x) => x !== it.id) : [...sel, it.id];
     else if (!sel.includes(it.id)) ids = [it.id];
     ids = withGroups(board.items, ids);
     setSel(ids);
-    if (it.locked) return;
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-    act.current = { kind: 'move', p: toBoard(e), start: board.items.filter((i) => ids.includes(i.id) && !i.locked).map((i) => ({ ...i })), ids };
+    if (it.locked || !ids.includes(it.id)) return;
+    startGesture(e, { kind: 'move', p: toBoard(e), start: board.items.filter((i) => ids.includes(i.id) && !i.locked), ids });
   };
   const onHandle = (e, h) => {
-    e.stopPropagation(); e.currentTarget.setPointerCapture?.(e.pointerId);
-    act.current = { kind: h === 'rot' ? 'rot' : 'size', h, p: toBoard(e), it: { ...one } };
+    if (act.current || e.button > 0) return;
+    e.stopPropagation(); stageRef.current?.focus({ preventScroll: true });
+    startGesture(e, { kind: h === 'rot' ? 'rot' : 'size', h, p: toBoard(e), it: one, turned: !!view.turned });
   };
   const onStageDown = (e) => {
-    if (e.button > 0) return;
+    if (e.button > 0 || act.current) return;
     stageRef.current?.focus({ preventScroll: true });
     const p = toBoard(e);
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-    if (tool !== 'select') { const it = newItem(tool, board, { x: Math.round(p.x), y: Math.round(p.y), w: 1, h: tool === 'line' ? 4 : 1 }); act.current = { kind: 'draw', p, it }; setDraft({ ...doc, boards: { ...doc.boards, [boardKey]: { ...board, items: [...board.items, it] } } }); return; }
+    if (tool !== 'select') { const it = newItem(tool, board, { x: Math.round(p.x), y: Math.round(p.y), w: 1, h: tool === 'line' ? 4 : 1 }); startGesture(e, { kind: 'draw', p, it }); setDraft({ ...doc, boards: { ...doc.boards, [boardKey]: { ...board, items: [...board.items, it] } } }); return; }
     if (!e.shiftKey) setSel([]);
-    act.current = { kind: 'marquee', p, base: e.shiftKey ? sel : [] };
+    startGesture(e, { kind: 'marquee', p, base: e.shiftKey ? sel : [] });
     setMarquee({ x: p.x, y: p.y, w: 0, h: 0 });
   };
   const onMove = (e) => {
-    const a = act.current; if (!a) return;
+    const a = act.current; if (!a || e.pointerId !== a.pointer) return;
     const p = toBoard(e); let dx = p.x - a.p.x; let dy = p.y - a.p.y;
     if (a.kind === 'move') {
       const B = boundsOf(a.start);
@@ -265,22 +343,16 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
       const at = Object.fromEntries(a.start.map((i) => [i.id, i]));
       setItems(board.items.map((i) => (at[i.id] ? { ...i, x: Math.round(at[i.id].x + dx), y: Math.round(at[i.id].y + dy) } : i)), true);
     } else if (a.kind === 'size') {
-      const o = a.it; let { x, y, w, h } = o; const H = a.h;
-      if (H.includes('e')) w = Math.max(4, o.w + dx); if (H.includes('s')) h = Math.max(4, o.h + dy);
-      if (H.includes('w')) { w = Math.max(4, o.w - dx); x = o.x + o.w - w; }
-      if (H.includes('n')) { h = Math.max(4, o.h - dy); y = o.y + o.h - h; }
-      if (e.shiftKey && H.length === 2) { const k = Math.max(w / o.w, h / o.h); const nw = o.w * k; const nh = o.h * k; if (H.includes('w')) x = o.x + o.w - nw; if (H.includes('n')) y = o.y + o.h - nh; w = nw; h = nh; }
-      else if (grid.on && grid.snap && !e.altKey) {
-        if (H.includes('e')) w = Math.max(grid.size, snapTo(x + w, grid.size) - x); if (H.includes('s')) h = Math.max(grid.size, snapTo(y + h, grid.size) - y);
-        if (H.includes('w')) { const nx = snapTo(x, grid.size); w = Math.max(grid.size, o.x + o.w - nx); x = o.x + o.w - w; }
-        if (H.includes('n')) { const ny = snapTo(y, grid.size); h = Math.max(grid.size, o.y + o.h - ny); y = o.y + o.h - h; }
-      }
-      if (measureOn) setMeas(measure({ x, y, w, h }, board.items.filter((i) => i.id !== o.id && !i.hidden), board));
-      setItems(board.items.map((i) => (i.id === o.id ? { ...i, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) } : i)), true);
+      const next = resizeLayer(a.it, a.h, dx, dy, {
+        turned: a.turned,
+        grid: grid.on && grid.snap && !e.altKey ? grid.size : 0,
+        proportional: e.shiftKey,
+      });
+      if (measureOn) setMeas(measure(next, board.items.filter((i) => i.id !== next.id && !i.hidden), board));
+      setItems(board.items.map((i) => i.id === next.id ? next : i), true);
     } else if (a.kind === 'rot') {
-      const o = a.it; let deg = (Math.atan2(p.y - (o.y + o.h / 2), p.x - (o.x + o.w / 2)) * 180) / Math.PI + 90;
-      if (e.shiftKey) deg = Math.round(deg / 15) * 15;
-      setItems(board.items.map((i) => (i.id === o.id ? { ...i, r: Math.round(((deg % 360) + 360) % 360) } : i)), true);
+      const r = rotationFromDrag(a.it, a.p, p, e.shiftKey);
+      setItems(board.items.map((i) => i.id === a.it.id ? { ...i, r } : i), true);
     } else if (a.kind === 'draw') {
       const o = a.it; const gs = grid.on && grid.snap && !e.altKey ? grid.size : 0;
       const x = snapTo(Math.min(a.p.x, p.x), gs); const y = snapTo(Math.min(a.p.y, p.y), gs);
@@ -295,9 +367,10 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
       setSel(withGroups(board.items, [...new Set([...a.base, ...hit])]));
     }
   };
-  const onUp = () => {
-    const a = act.current; act.current = null; setGuides({ x: null, y: null }); setMarquee(null); setMeas(null);
-    if (!a) return;
+  const onUp = (e) => {
+    const a = act.current;
+    if (!a || a.pointer !== e.pointerId) return;
+    endGesture();
     if (a.kind === 'draw') {
       let it = (draft?.boards[boardKey].items || []).find((i) => i.id === a.it.id) || a.it;
       if (it.w < 8 && it.h < 8) { const d = newItem(it.type, board); it = { ...d, id: it.id, x: Math.round(a.p.x - d.w / 2), y: Math.round(a.p.y - d.h / 2) }; }
@@ -309,15 +382,45 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
     if (draft) commit(draft);
   };
 
+  const placeAtCenter = (type) => {
+    const it = newItem(type, board);
+    if (setItems([...board.items, it])) {
+      setSel([it.id]); setTool('select');
+      stageRef.current?.focus({ preventScroll: true });
+    }
+  };
   const addMedia = (type, src) => {
     setPickMedia('');
-    const place = (w0, h0) => { const k = Math.min(1, (board.w * 0.5) / w0, (board.h * 0.6) / h0); const it = newItem(type, board, { src, w: Math.round(w0 * k), h: Math.round(h0 * k), name: src.split('/').pop() }); it.x = Math.round((board.w - it.w) / 2); it.y = Math.round((board.h - it.h) / 2); setItems([...board.items, it]); setSel([it.id]); };
+    const place = (w0, h0) => {
+      if (!mounted.current) return;
+      const current = latest.current;
+      if (current.boardKey !== boardKey || current.files?.[src] !== files[src] || current.draft || act.current) {
+        setToast?.('The board changed. Select the image again to place it.');
+        return;
+      }
+      const b = current.board;
+      const k = Math.min(1, (b.w * 0.5) / w0, (b.h * 0.6) / h0);
+      const it = newItem(type, b, { src, w: Math.round(w0 * k), h: Math.round(h0 * k), name: src.split('/').pop() });
+      it.x = Math.round((b.w - it.w) / 2);
+      it.y = Math.round((b.h - it.h) / 2);
+      if (current.setItems([...b.items, it])) setSel([it.id]);
+    };
     if (type === 'image' && typeof Image !== 'undefined') { const im = new Image(); im.onload = () => place(im.naturalWidth || 800, im.naturalHeight || 600); im.onerror = () => place(800, 600); im.src = urlOf(src); } else place(1280, 720);
   };
 
   const onKey = (e) => {
-    const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+    if (e.defaultPrevented || e.isComposing || e.target.closest('input,textarea,select,[contenteditable="true"]')) return;
     const k = e.key.toLowerCase();
+    if (act.current) {
+      if (k === 'escape') { e.preventDefault(); cancelGesture(); }
+      return;
+    }
+    const inStage = e.target === stageRef.current;
+    const historyKey = isMod(e) && (k === 'z' || k === 'y');
+    if (!inStage && !historyKey && !e.target.closest('.cvs-layer-name')) return;
+    if (inStage && k === 'enter' && tool !== 'select' && !isMod(e)) {
+      e.preventDefault(); placeAtCenter(tool); return;
+    }
     if (k === 'alt') { if (sel.length) { e.preventDefault(); setAltDown(true); } return; }
     if (isMod(e) && k === 'x') { if (sel.length) { e.preventDefault(); clip.current = chosen.map((i) => ({ ...i })); setItems(board.items.filter((i) => !sel.includes(i.id) || i.locked)); setSel([]); } return; }
     if (isMod(e) && e.shiftKey && k === 'l') { e.preventDefault(); if (sel.length) { const to = !chosen.every((i) => i.locked); patchSel({ locked: to }); } return; }
@@ -327,16 +430,30 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
     if (isMod(e) && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
     if (isMod(e) && k === 'y') { e.preventDefault(); redo(); return; }
     if (isMod(e) && k === 'a') { e.preventDefault(); setSel(board.items.filter((i) => !i.hidden && !i.locked).map((i) => i.id)); return; }
-    if (isMod(e) && k === 'd') { e.preventDefault(); if (sel.length) { const r = duplicate(board.items, sel); setItems(r.items); setSel(r.ids); } return; }
+    if (isMod(e) && k === 'd') { e.preventDefault(); if (sel.length) { const r = duplicate(board.items, sel); if (setItems(r.items)) setSel(r.ids); } return; }
     if (isMod(e) && k === 'c') { clip.current = chosen.map((i) => ({ ...i })); return; }
-    if (isMod(e) && k === 'v') { if (clip.current.length) { e.preventDefault(); const base = { items: [...board.items, ...clip.current.map((i) => ({ ...i, id: 'tmp' + i.id }))] }; const r = duplicate(base.items, base.items.filter((i) => i.id.startsWith('tmp')).map((i) => i.id)); const items = r.items.filter((i) => !i.id.startsWith('tmp')); setItems(items); setSel(r.ids); } return; }
+    if (isMod(e) && k === 'v') {
+      if (clip.current.length) {
+        e.preventDefault();
+        const pasted = clip.current.map((i) => ({ ...i, id: 'paste:' + i.id }));
+        const result = duplicate([...board.items, ...pasted], pasted.map((i) => i.id));
+        if (setItems([...board.items, ...result.items.slice(-result.ids.length)])) setSel(result.ids);
+      }
+      return;
+    }
     if (isMod(e) && k === 'g') { e.preventDefault(); setItems(e.shiftKey ? ungroup(board.items, sel) : group(board.items, sel)); return; }
     if (k === 'escape') { setSel([]); setTool('select'); return; }
     if ((k === 'delete' || k === 'backspace') && sel.length) { e.preventDefault(); setItems(board.items.filter((i) => !sel.includes(i.id) || i.locked)); setSel([]); return; }
     if (k.startsWith('arrow') && sel.length) {
       e.preventDefault(); const s = e.shiftKey ? 10 : 1;
       const d = { arrowleft: [-s, 0], arrowright: [s, 0], arrowup: [0, -s], arrowdown: [0, s] }[k];
-      patchSel((i) => (i.locked ? {} : { x: i.x + d[0], y: i.y + d[1] })); return;
+      if (!d) return;
+      if (e.altKey) {
+        patchSel((i) => d[0] ? sizePatch(i, 'w', i.w + d[0]) : sizePatch(i, 'h', i.h + d[1]));
+      } else {
+        patchSel((i) => i.locked ? {} : { x: i.x + d[0], y: i.y + d[1] });
+      }
+      return;
     }
     if (k === ']' && sel.length) { setItems(reorder(board.items, sel, isMod(e) ? 'top' : 'up')); return; }
     if (k === '[' && sel.length) { setItems(reorder(board.items, sel, isMod(e) ? 'bottom' : 'down')); return; }
@@ -407,8 +524,8 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
   const coverBlocked = boardKey === 'cover' && board.items.length > 0 && files['cover.svg'] && !String(files['cover.svg'].text || '').includes(COVER_MARK);
 
   const stageView = (
-    <div className="cvs-stage-wrap">
-      <div ref={stageRef} className={'cvs-stage' + (tool !== 'select' ? ' is-drawing' : '')} tabIndex={0} aria-label="Canvas. Arrow keys move, Delete removes, V T R O L pick a tool." onKeyDown={onKey} onKeyUp={(e) => { if (e.key === 'Alt') setAltDown(false); }} onBlur={() => setAltDown(false)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+    <div className="cvs-stage-wrap" style={{ '--board-aspect': board.h / board.w }}>
+      <div ref={stageRef} className={'cvs-stage' + (tool !== 'select' ? ' is-drawing' : '')} tabIndex={0} aria-label="Canvas. Arrows move, Alt and arrows resize, Delete removes. V T R O L choose a tool. Enter places a layer." onKeyUp={(e) => { if (e.key === 'Alt') setAltDown(false); }} onBlur={() => setAltDown(false)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={(e) => { if (e.pointerId === act.current?.pointer) cancelGesture(); }} onLostPointerCapture={(e) => { if (e.pointerId === act.current?.pointer) cancelGesture(); }}>
         <div className="cvs-scroll" style={{ padding: pad + 'px ' + gut + 'px ' + gut + 'px ' + pad + 'px' }}>
           <div className="cvs-board-box" style={{ width: board.w * scale, height: board.h * scale }}>
             {rulers ? <div className="cvs-ruler is-x" aria-hidden="true">{ticks(board.w).map((t) => <span key={t} style={{ left: t * scale }}>{t}</span>)}</div> : null}
@@ -443,7 +560,7 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
             </div>
           </div>
         </div>
-        {!board.items.length ? <p className="cvs-hint" data-testid="cvs-empty">This board is empty. Pick Text, a shape, an image or a video above, then click or drag on the board. Everything you place is written into your own code.</p> : null}
+        {!board.items.length ? <p className="cvs-hint" data-testid="cvs-empty">Choose text, a shape or media to add the first layer.</p> : null}
       </div>
     </div>
   );
@@ -452,7 +569,7 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
   // Drag the grip to restack. Double click a name to rename it.
   const pickLayer = (e, i) => {
     if (e.shiftKey && anchor.current) { setSel(withGroups(board.items, rangeIds(board.items, anchor.current, i.id))); return; }
-    if (isMod(e)) { setSel(sel.includes(i.id) ? sel.filter((x) => x !== i.id) : [...sel, i.id]); anchor.current = i.id; return; }
+    if (isMod(e) || multi) { setSel(sel.includes(i.id) ? sel.filter((x) => x !== i.id) : [...sel, i.id]); anchor.current = i.id; return; }
     anchor.current = i.id; setSel(withGroups(board.items, [i.id]));
   };
   const rows = [...board.items].reverse();
@@ -460,7 +577,7 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
     if (e.button > 0) return;
     e.preventDefault(); e.stopPropagation();
     const ids = sel.includes(i.id) ? sel : withGroups(board.items, [i.id]);
-    if (!sel.includes(i.id)) setSel(ids);
+    if (!sel.includes(i.id) && !phone) setSel(ids);
     const list = e.currentTarget.closest('.cvs-layer-list');
     e.currentTarget.setPointerCapture?.(e.pointerId);
     setDrag({ ids, over: null, after: false, list });
@@ -490,6 +607,8 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
           <button type="button" className="cvs-mini-ic" aria-label="Ungroup" title="Ungroup (Ctrl Shift G)" disabled={!chosen.some((i) => i.group)} onClick={() => setItems(ungroup(board.items, sel))}>{I.ungroup}</button>
         </div>
       </div>
+      {phone && board.items.length > 1 ? <button type="button" className="cvs-btn cvs-multi" aria-pressed={multi}
+        onClick={() => setMulti(!multi)}>{multi ? 'Edit selection (' + chosen.length + ')' : 'Select multiple'}</button> : null}
       {board.items.length ? (
         <ul className={'cvs-layer-list' + (drag ? ' is-dragging' : '')} data-testid="cvs-layer-list" onPointerMove={onGripMove} onPointerUp={onGripUp} onPointerCancel={() => setDrag(null)}>
           {rows.map((i) => {
@@ -505,7 +624,7 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
                   {renaming === i.id ? (
                     <input className="cvs-rename" autoFocus onFocus={(e) => e.target.select()} defaultValue={i.name || label(i)} aria-label="Layer name" onBlur={(e) => rename(i.id, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') rename(i.id, e.currentTarget.value); else if (e.key === 'Escape') setRenaming(null); e.stopPropagation(); }} />
                   ) : (
-                    <button type="button" className="cvs-layer-name" onClick={(e) => pickLayer(e, i)} onDoubleClick={() => setRenaming(i.id)} onKeyDown={(e) => { if (e.key === 'F2') { e.preventDefault(); setRenaming(i.id); } }} title={label(i) + '. Double click to rename.'}>
+                    <button type="button" className="cvs-layer-name" aria-pressed={sel.includes(i.id)} onClick={(e) => pickLayer(e, i)} onDoubleClick={() => setRenaming(i.id)} onKeyDown={(e) => { if (e.key === 'F2') { e.preventDefault(); setRenaming(i.id); } }} title={label(i) + '. Double click to rename.'}>
                       <span className="cvs-layer-ic">{I[i.type] || I.rect}</span><span className="cvs-layer-t">{label(i)}</span>{i.anim?.k ? <span className="cvs-layer-tag" title="Moves">{I.play}</span> : null}
                     </button>
                   )}
@@ -522,7 +641,7 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
 
   const fontVal = one?.type === 'text' ? (fonts.find((f) => f[1] === one.font)?.[1] || one.font) : '';
   const f0 = one || chosen[0] || null;
-  const patchLive = (patch) => setItems(board.items.map((i) => (sel.includes(i.id) ? { ...i, ...(typeof patch === 'function' ? patch(i) : patch) } : i)), true);
+  const patchLive = (patch) => setItems(board.items.map((i) => (sel.includes(i.id) && !i.locked ? { ...i, ...(typeof patch === 'function' ? patch(i) : patch) } : i)), true);
   const done = () => { if (draft) commit(draft); };
   const animOf = (i) => ({ k: '', dir: 'up', dur: 0.8, delay: 0, ease: 'smooth', rep: 'once', hold: 2, dist: 6, ...(i?.anim || {}) });
   const setAnim = (patch, live) => (live ? patchLive : patchSel)((i) => ({ anim: { ...animOf(i), ...patch } }));
@@ -537,11 +656,17 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
       const mod = await import('./ideBgRemove.js');
       const bytes = f.bytes ? new Uint8Array(f.bytes) : new TextEncoder().encode(f.text || '');
       const r = mode === 'ai' ? await mod.removeBackground(bytes, mimeOf(it.src), setBusy) : await mod.keyOutBackground(bytes, mimeOf(it.src));
+      if (!mounted.current || latest.current.files[it.src] !== f) return;
       const base = it.src.replace(/\.[a-z0-9]+$/i, '').replace(/-cutout(-\d+)?$/, '');
       let target = base + '-cutout.png'; let n = 2;
       while (latest.current.files[target]) { target = base + '-cutout-' + n + '.png'; n += 1; }
       await onSaveAsset(target, r.bytes, '');
       const L = latest.current;
+      if (!mounted.current || L.boardKey !== boardKey || L.draft || act.current ||
+          !L.board.items.some((x) => x.id === it.id && x.src === it.src && !x.locked)) {
+        if (mounted.current) setToast?.('Cutout saved in assets. The layer changed, so it was left as is.');
+        return;
+      }
       L.setItems(L.board.items.map((x) => (x.id === it.id ? { ...x, src: target, name: !x.name || x.name === it.src.split('/').pop() ? target.split('/').pop() : x.name } : x)));
       setToast?.('Saved ' + target.replace(/^assets\//, '') + ' with a clear background. Undo puts the original back.');
     } catch (e) {
@@ -609,15 +734,45 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
   const placeLogo = async (l) => {
     if (!onSaveAsset) return;
     const path = 'assets/brand/' + l.name;
-    if (!files[path]) await onSaveAsset(path, bytesFromB64(l.data), '');
-    const L = latest.current; const b = L.board;
+    try {
+      if (!files[path]) await onSaveAsset(path, bytesFromB64(l.data), '');
+    } catch { setToast?.('The logo could not be saved to assets. Try again.'); return; }
+    const L = latest.current;
+    if (!mounted.current || L.boardKey !== boardKey || L.draft || act.current) return;
+    const b = L.board;
     const w0 = l.w || 400; const h0 = l.h || 400; const k = Math.min(1, (b.w * 0.3) / w0, (b.h * 0.3) / h0);
     const it = newItem('image', b, { src: path, w: Math.round(w0 * k), h: Math.round(h0 * k), name: l.name.replace(/\.[a-z0-9]+$/, ''), fit: 'contain' });
     it.x = Math.round((b.w - it.w) / 2); it.y = Math.round((b.h - it.h) / 2);
-    L.setItems([...b.items, it]); setSel([it.id]);
+    if (L.setItems([...b.items, it])) setSel([it.id]);
   };
+  const scaleBoard = (w, h) => setBoard(resizedBoard(board, w, h, scaleLayers));
   const designPane = chosen.length ? (<>
         <p className="cvs-h4">{one ? label(one) : chosen.length + ' selected'}</p>
+        {chosen.some((i) => i.locked) ? (
+          <button type="button" className="cvs-btn" onClick={() => patchSel({ locked: false })}>
+            Unlock {one ? 'layer' : 'locked layers'}
+          </button>
+        ) : null}
+        {one && !one.locked ? (
+          <div className="cvs-sec cvs-geometry">
+            <div className="cvs-sec-head">
+              <p className="cvs-h5">Transform</p>
+              <button type="button" className="cvs-ratio" aria-pressed={!!one.ratio}
+                title="Link width and height while dragging or editing dimensions"
+                onClick={() => patchSel({ ratio: one.ratio ? undefined : one.w / one.h })}>
+                <span aria-hidden="true">{one.ratio ? I.lock : I.unlock}</span>Keep ratio
+              </button>
+            </div>
+            <div className="cvs-grid2">
+              <Num label="X" value={one.x} onChange={(v) => patchSel({ x: Math.round(v) })} />
+              <Num label="Y" value={one.y} onChange={(v) => patchSel({ y: Math.round(v) })} />
+              <Num label="W" value={one.w} min={1} onChange={(v) => patchSel(sizePatch(one, 'w', v))} />
+              <Num label="H" value={one.h} min={1} onChange={(v) => patchSel(sizePatch(one, 'h', v))} />
+              <Num label="Turn" unit="deg" value={one.r} onChange={(v) => patchSel({ r: ((Math.round(v) % 360) + 360) % 360 })} />
+              <Num label="Radius" value={one.radius} min={0} max={2000} onChange={(v) => patchSel({ radius: v })} />
+            </div>
+          </div>
+        ) : null}
         <div className="cvs-sec">
           <p className="cvs-h5">Align</p>
           <div className="cvs-iconrow">
@@ -626,16 +781,6 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
             <button type="button" className="cvs-mini-ic" aria-label="Distribute down" title="Even gaps down, 3 or more" disabled={chosen.length < 3} onClick={() => setItems(distribute(board.items, sel, 'y'))}>{I.dv}</button>
           </div>
         </div>
-        {one ? (
-          <div className="cvs-sec cvs-grid2">
-            <Num label="X" value={one.x} onChange={(v) => patchSel({ x: Math.round(v) })} />
-            <Num label="Y" value={one.y} onChange={(v) => patchSel({ y: Math.round(v) })} />
-            <Num label="W" value={one.w} min={1} onChange={(v) => patchSel({ w: Math.max(1, Math.round(v)) })} />
-            <Num label="H" value={one.h} min={1} onChange={(v) => patchSel({ h: Math.max(1, Math.round(v)) })} />
-            <Num label="Turn" unit="deg" value={one.r} onChange={(v) => patchSel({ r: ((Math.round(v) % 360) + 360) % 360 })} />
-            <Num label="Radius" value={one.radius} min={0} onChange={(v) => patchSel({ radius: Math.max(0, v) })} />
-          </div>
-        ) : null}
         <div className="cvs-sec">
           <p className="cvs-h5">Arrange</p>
           <div className="cvs-btnrow">
@@ -645,8 +790,8 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
             <button type="button" className="cvs-btn" onClick={() => setItems(reorder(board.items, sel, 'bottom'))}>To back</button>
             {chosen.length > 1 ? <button type="button" className="cvs-btn" onClick={() => setItems(group(board.items, sel))}>Group</button> : null}
             {chosen.some((i) => i.group) ? <button type="button" className="cvs-btn" onClick={() => setItems(ungroup(board.items, sel))}>Ungroup</button> : null}
-            <button type="button" className="cvs-btn" onClick={() => { const r = duplicate(board.items, sel); setItems(r.items); setSel(r.ids); }}>Duplicate</button>
-            <button type="button" className="cvs-btn is-danger" onClick={() => { setItems(board.items.filter((i) => !sel.includes(i.id))); setSel([]); }}>Delete</button>
+            <button type="button" className="cvs-btn" onClick={() => { const r = duplicate(board.items, sel); if (setItems(r.items)) setSel(r.ids); }}>Duplicate</button>
+            <button type="button" className="cvs-btn is-danger" onClick={() => { setItems(board.items.filter((i) => !sel.includes(i.id) || i.locked)); setSel([]); }}>Delete</button>
           </div>
         </div>
         <div className="cvs-sec">
@@ -709,9 +854,16 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
         <p className="cvs-h4">{boardKey === 'page' ? 'Page board' : 'Cover board'}</p>
         <div className="cvs-sec">
           <p className="cvs-h5">Size</p>
-          <label className="cvs-sel"><span>Device</span><select aria-label="Board size" value={(BOARD_SIZES.find((s) => s[2] === board.w && s[3] === board.h) || ['custom'])[0]} onChange={(e) => { const s = BOARD_SIZES.find((x) => x[0] === e.target.value); if (s) setBoard({ w: s[2], h: s[3] }); }}>{BOARD_SIZES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}<option value="custom">Your own size</option></select></label>
-          <div className="cvs-grid2"><Num label="W" value={board.w} min={100} onChange={(v) => setBoard({ w: Math.round(Math.max(100, v)) })} /><Num label="H" value={board.h} min={100} onChange={(v) => setBoard({ h: Math.round(Math.max(100, v)) })} /></div>
-          {boardKey === 'cover' ? <p className="cvs-fine">Covers are 1600 by 900. Keep this size so the card is never cut off.</p> : <p className="cvs-fine">The board scales to every screen with its proportions kept, so nothing overlaps. Use a Phone board for a phone first page.</p>}
+          <label className="cvs-sel"><span>Device</span><select aria-label="Board size" value={(BOARD_SIZES.find((s) => s[2] === board.w && s[3] === board.h) || ['custom'])[0]} onChange={(e) => { const s = BOARD_SIZES.find((x) => x[0] === e.target.value); if (s) scaleBoard(s[2], s[3]); }}>{BOARD_SIZES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}<option value="custom">Your own size</option></select></label>
+          <div className="cvs-grid2">
+            <Num label="W" value={board.w} min={100} max={4000} onChange={(v) => scaleBoard(v, board.h)} />
+            <Num label="H" value={board.h} min={100} max={8000} onChange={(v) => scaleBoard(board.w, v)} />
+          </div>
+          {board.items.length ? (
+            <label className="cvs-toggle"><input type="checkbox" checked={scaleLayers}
+              onChange={(e) => setScaleLayers(e.target.checked)} />Scale unlocked layers</label>
+          ) : null}
+          {boardKey === 'cover' ? <p className="cvs-fine">Covers are 1600 by 900. Keep this size so the card is never cut off.</p> : <p className="cvs-fine">The page keeps this aspect ratio. Scaling centers the old board inside the new size.</p>}
         </div>
         <div className="cvs-sec">
           <p className="cvs-h5">Background</p>
@@ -738,7 +890,7 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
               <div className="cvs-sec">
           <p className="cvs-h5">Keys</p>
           <dl className="cvs-keys">
-            {[['V T R O L', 'Select, text, rectangle, ellipse, line'], ['Ctrl Z, Ctrl Shift Z', 'Undo and redo'], ['Ctrl C, X, V', 'Copy, cut and paste'], ['Ctrl D', 'Duplicate'], ['Arrows, Shift arrows', 'Nudge 1 or 10'], ['Ctrl G, Ctrl Shift G', 'Group and ungroup'], ['Ctrl Shift L, H', 'Lock and hide'], ['[ and ]', 'Back and forward'], ['Alt', 'Show spacing, or move without snapping'], ["Ctrl '", 'Grid on or off'], ['P', 'Play motion'], ['0 and 1', 'Fit and 100%']].map(([k, v]) => <div key={k} className="cvs-key"><dt><kbd>{k}</kbd></dt><dd>{v}</dd></div>)}
+            {[['V T R O L', 'Select, text, rectangle, ellipse, line'], ['Ctrl Z, Ctrl Shift Z', 'Undo and redo'], ['Ctrl C, X, V', 'Copy, cut and paste'], ['Ctrl D', 'Duplicate'], ['Enter', 'Place the active shape or text at the center'], ['Arrows, Shift arrows', 'Move 1 or 10 px'], ['Alt + arrows', 'Resize 1 px, or 10 with Shift'], ['Escape', 'Cancel the current gesture or deselect'], ['Ctrl G, Ctrl Shift G', 'Group and ungroup'], ['Ctrl Shift L, H', 'Lock and hide'], ['[ and ]', 'Back and forward'], ['Alt', 'Show spacing, or move without snapping'], ["Ctrl '", 'Grid on or off'], ['P', 'Play motion'], ['0 and 1', 'Fit and 100%']].map(([k, v]) => <div key={k} className="cvs-key"><dt><kbd>{k}</kbd></dt><dd>{v}</dd></div>)}
           </dl>
         </div>
 </>);
@@ -880,13 +1032,19 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
     </aside>
   );
 
+  if (problem) return (
+    <div className="cvs-root" data-testid="ide-canvas">
+      <p className="cvs-err" role="alert">{problem} Correct the file before editing this board.</p>
+      <button type="button" className="cvs-btn" onClick={() => openFile?.(CANVAS_FILE)}>Open {CANVAS_FILE}</button>
+    </div>
+  );
   return (
-    <div className={'cvs-root' + (phone ? ' is-phone' : '')} data-testid="ide-canvas">
+    <div className={'cvs-root' + (phone ? ' is-phone' : '')} data-testid="ide-canvas" onKeyDown={onKey}>
       <div className="cvs-bar" role="toolbar" aria-label="Canvas tools">
-        <Seg label="Board" value={boardKey} onChange={setBoardKey} options={[['page', 'Page'], ['cover', 'Cover']]} />
+        <Seg label="Board" value={boardKey} onChange={(key) => switchBoard(key)} options={[['page', 'Page'], ['cover', 'Cover']]} />
         <span className="cvs-sep" />
         <div className="cvs-tools">
-          {TOOLS.map(([k, l]) => <button key={k} type="button" className={'cvs-tool' + (tool === k ? ' is-on' : '')} aria-pressed={tool === k} aria-label={l} title={l} onClick={() => setTool(k)} data-testid={'cvs-tool-' + k}>{I[k]}</button>)}
+          {TOOLS.map(([k, l]) => <button key={k} type="button" className={'cvs-tool' + (tool === k ? ' is-on' : '')} aria-pressed={tool === k} aria-label={l} title={l} onClick={() => { setTool(k); setPickMedia(''); stageRef.current?.focus({ preventScroll: true }); }} data-testid={'cvs-tool-' + k}>{I[k]}</button>)}
           <button type="button" className={'cvs-tool' + (pickMedia === 'image' ? ' is-on' : '')} aria-label="Image" title="Image from assets" onClick={() => setPickMedia(pickMedia === 'image' ? '' : 'image')}>{I.image}</button>
           {boardKey === 'page' ? <button type="button" className={'cvs-tool' + (pickMedia === 'video' ? ' is-on' : '')} aria-label="Video" title="Video from assets" onClick={() => setPickMedia(pickMedia === 'video' ? '' : 'video')}>{I.video}</button> : null}
         </div>
@@ -894,6 +1052,9 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
         <button type="button" className="cvs-tool" aria-label="Undo" title="Undo (Ctrl Z)" disabled={!hist.past.length} onClick={undo}>{I.undo}</button>
         <button type="button" className="cvs-tool" aria-label="Redo" title="Redo (Ctrl Shift Z)" disabled={!hist.future.length} onClick={redo}>{I.redo}</button>
         <span className="cvs-grow" />
+        {phone ? <button type="button" className="cvs-btn cvs-view" aria-expanded={viewOpen}
+          onClick={() => setViewOpen(!viewOpen)}>View <span aria-hidden="true">{viewOpen ? '−' : '+'}</span></button> : null}
+        {!phone || viewOpen ? <div className="cvs-view-options">
         <button type="button" className={'cvs-tool is-play' + (play ? ' is-on' : '')} aria-pressed={!!play} aria-label={play ? 'Stop motion' : 'Play motion'} title={(play ? 'Stop' : 'Play') + ' motion (P)'} disabled={!moving.length && !play} onClick={() => setPlay(play ? 0 : Date.now())} data-testid="cvs-play">{play ? I.stop : I.play}</button>
         <span className="cvs-sep" />
         <div className="cvs-toggles" role="group" aria-label="Guides">
@@ -905,7 +1066,14 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
           {grid.on ? <button type="button" className={'cvs-tool' + (grid.snap ? ' is-soft' : '')} aria-pressed={grid.snap} aria-label="Snap to grid" title="Snap to grid" onClick={() => setGrid({ ...grid, snap: !grid.snap })}>{I.magnet}<span className="cvs-tool-sub">#</span></button> : null}
         </div>
         <Seg label="Zoom" value={zoom} onChange={setZoom} options={[['fit', 'Fit'], ['0.5', '50%'], ['1', '100%']]} />
+        </div> : null}
       </div>
+      {tool !== 'select' && !pickMedia ? (
+        <div className="cvs-draw-help">
+          <span>{phone ? 'Tap or drag to draw' : 'Drag to draw or press Enter to place at center'}</span>
+          <button type="button" className="cvs-btn" onClick={() => placeAtCenter(tool)}>Place at center</button>
+        </div>
+      ) : null}
       {pickMedia ? (
         <div className="cvs-media" role="dialog" aria-label={pickMedia === 'image' ? 'Pick an image' : 'Pick a video'}>
           {(pickMedia === 'image' ? imgs : vids).length ? (pickMedia === 'image' ? imgs : vids).map((p) => (
@@ -915,7 +1083,7 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
           )) : <p className="cvs-fine">No {pickMedia === 'image' ? 'images' : 'videos'} in assets yet. <button type="button" className="cvs-link" onClick={() => { setPickMedia(''); openAssets?.(); }}>Upload in Assets</button></p>}
         </div>
       ) : null}
-      {problem ? <p className="cvs-err" role="alert">{problem} Fix it in the file, or keep designing to write a fresh one.</p> : null}
+
       <div className="cvs-body">
         {phone ? null : layers}
         {stageView}

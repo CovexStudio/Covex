@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useHexField, copyDesignValue } from './ideCanvasColor.js';
 import { usePick } from './ideBus.js';
 import { BLOCKS, blockCode } from './ideBlocks.js';
 import { MOODS, HARMONIES, TEXTURES, LAYOUTS, STACKS, RATIOS, newArt, artCss, replaceArtBlock, fontsIn, typeScale, fluid, okHex, hexOklch, contrast, apca, LAYOUT_KINDS, layoutCode, MOTION_KINDS, motionCode, EASES, SCENES, sceneShader, sceneJs, SCENE_CSS, SOUNDS, playSound, soundJs, addToHtml, addAfterBodyOpen, cssColorsIn, auditCss, hexRgb } from './ideArt.js';
@@ -35,11 +36,11 @@ function Seg({ label, items, value, onChange }) {
   );
 }
 
-function Code({ text, onCopy }) {
+function Code({ text, setToast }) {
   return (
     <div className="ide-code-box">
       <pre className="ide-style-code">{text}</pre>
-      <button type="button" className="ide-chip" onClick={() => { navigator.clipboard?.writeText(text); onCopy?.(); }}>Copy</button>
+      <button type="button" className="ide-chip" onClick={() => copyDesignValue(text, setToast)}>Copy</button>
     </div>
   );
 }
@@ -123,8 +124,23 @@ function Direction({ cid, files, onWrite, setToast, art, setArt, opts, setOpts }
         <label className="ide-field"><span>Text</span><select className="ide-input" value={art.text.stack} onChange={(e) => { const f = [...fonts, ...STACKS.map(([n, s]) => ({ name: n, stack: s }))].find((x) => x.stack === e.target.value); if (f) setArt({ ...art, text: { name: f.name, stack: f.stack } }); }}>{[...fonts, ...STACKS.map(([n, s]) => ({ name: n, stack: s }))].map((f) => <option key={f.stack} value={f.stack}>{f.name}</option>)}</select></label>
       </div>
       {!fonts.length ? <p className="ide-fine">Drop your own TTF, OTF or WOFF files in Assets and they show up here as WOFF2.</p> : null}
-      <details className="ide-details"><summary>The CSS it writes</summary><Code text={css} onCopy={() => setToast('Copied.')} /></details>
+      <details className="ide-details"><summary>The CSS it writes</summary><Code text={css} setToast={setToast} /></details>
       <p className="ide-fine">It writes design tokens and base rules only. Your layout and content stay yours. Dark backgrounds, 44px buttons and one clean focus ring are built in.</p>
+    </div>
+  );
+}
+
+function PaletteColor({ label, value, onChange }) {
+  const { invalid, input, reset } = useHexField(value, onChange);
+  return (
+    <div className="ide-field">
+      <span>{label}</span>
+      <div className="ide-row ide-nowrap-row">
+        <input type="color" aria-label={label + ' color'} value={value}
+          onChange={(e) => { reset(); onChange(e.target.value); }} />
+        <input className="ide-input ide-mono ide-grow" aria-label={label + ' hex'} {...input} />
+      </div>
+      {invalid ? <small role="alert" className="ide-err">Use a hex color like #49eacb or press Escape to reset.</small> : null}
     </div>
   );
 }
@@ -138,15 +154,15 @@ function ColorTool({ art, onAppend, setToast }) {
   const css = ':root{' + ramp.map((r) => '--accent-' + r.k + ':' + r.hex).join(';') + ';' + harmony.map((h, i) => '--harmony-' + (i + 1) + ':' + h.hex).join(';') + '}';
   return (
     <div className="ide-stack">
-      <div className="ide-grid2">
-        <label className="ide-field"><span>Accent</span><span className="ide-row ide-nowrap-row"><input type="color" value={seed} onChange={(e) => setSeed(e.target.value)} aria-label="Accent color" /><input className="ide-input ide-mono ide-grow" value={seed} onChange={(e) => /^#[0-9a-f]{6}$/i.test(e.target.value) && setSeed(e.target.value.toLowerCase())} aria-label="Accent hex" /></span></label>
-        <label className="ide-field"><span>Background</span><span className="ide-row ide-nowrap-row"><input type="color" value={bg} onChange={(e) => setBg(e.target.value)} aria-label="Background color" /><input className="ide-input ide-mono ide-grow" value={bg} onChange={(e) => /^#[0-9a-f]{6}$/i.test(e.target.value) && setBg(e.target.value.toLowerCase())} aria-label="Background hex" /></span></label>
+      <div className="ide-palette-inputs">
+        <PaletteColor label="Accent" value={seed} onChange={setSeed} />
+        <PaletteColor label="Background" value={bg} onChange={setBg} />
       </div>
       <p className="ide-fine ide-mono">oklch({o.L.toFixed(3)} {o.C.toFixed(3)} {o.h.toFixed(1)})</p>
       <h3 className="ide-h3">Ramp</h3>
-      <div className="ide-ramp">{ramp.map((r) => <button key={r.k} type="button" className="ide-ramp-step" style={{ background: r.hex, color: contrast(r.hex, '#000000') >= contrast(r.hex, '#ffffff') ? '#000' : '#fff' }} onClick={() => { navigator.clipboard?.writeText(r.hex); setToast('Copied ' + r.hex + '.'); }} aria-label={r.hex + ', copy'}><span>{r.k}</span></button>)}</div>
+      <div className="ide-ramp">{ramp.map((r) => <button key={r.k} type="button" className="ide-ramp-step" style={{ background: r.hex, color: contrast(r.hex, '#000000') >= contrast(r.hex, '#ffffff') ? '#000' : '#fff' }} onClick={() => copyDesignValue(r.hex, setToast)} aria-label={r.hex + ', copy'}><span>{r.k}</span></button>)}</div>
       <h3 className="ide-h3">Harmony</h3>
-      <div className="ide-ramp ide-harm">{harmony.map((h, i) => <button key={i} type="button" className="ide-ramp-step" style={{ background: h.hex, color: contrast(h.hex, '#000000') >= contrast(h.hex, '#ffffff') ? '#000' : '#fff' }} onClick={() => { navigator.clipboard?.writeText(h.hex); setToast('Copied ' + h.hex + '.'); }} aria-label={h.n + ' ' + h.hex + ', copy'}><span>{h.n}</span></button>)}</div>
+      <div className="ide-ramp ide-harm">{harmony.map((h, i) => <button key={i} type="button" className="ide-ramp-step" style={{ background: h.hex, color: contrast(h.hex, '#000000') >= contrast(h.hex, '#ffffff') ? '#000' : '#fff' }} onClick={() => copyDesignValue(h.hex, setToast)} aria-label={h.n + ' ' + h.hex + ', copy'}><span>{h.n}</span></button>)}</div>
       <h3 className="ide-h3">Readable on the background</h3>
       <ul className="ide-contrast">
         {ramp.filter((r) => r.k >= 500).map((r) => { const c = contrast(r.hex, bg); const lc = apca(r.hex, bg); return <li key={r.k}><span className="ide-contrast-sample" style={{ background: bg, color: r.hex }}>Aa</span><span className="ide-mono">{r.k}</span><span className="ide-mono">{c.toFixed(2)} to 1</span><span className="ide-mono">Lc {Math.abs(lc)}</span><Badge ok={c >= 4.5} text={c >= 7 ? 'AAA' : c >= 4.5 ? 'AA' : c >= 3 ? 'Large only' : 'Too low'} /></li>; })}
@@ -282,8 +298,8 @@ function LayoutTool({ files, activePath, onInsert, onWrite, onAppend, setToast }
         <label className="ide-field"><span>Class name</span><input className="ide-input ide-mono" value={name} onChange={(e) => setName(e.target.value.replace(/[^a-z0-9-]/gi, '').toLowerCase())} /></label>
         {['bento', 'grid'].includes(kind) ? <label className="ide-field"><span>Items</span><input className="ide-input ide-mono" inputMode="numeric" value={count} onChange={(e) => setCount(Math.max(1, Math.min(24, Number(e.target.value.replace(/\D/g, '')) || 1)))} /></label> : null}
       </div>
-      <Code text={code.html} onCopy={() => setToast('Copied.')} />
-      <Code text={code.css} onCopy={() => setToast('Copied.')} />
+      <Code text={code.html} setToast={setToast} />
+      <Code text={code.css} setToast={setToast} />
       <div className="ide-row"><button type="button" className="ide-btn ide-btn-mint" onClick={() => { putHtml(); onAppend('style.css', code.css); }}>Add markup and CSS</button></div>
       <p className="ide-fine">Built on the tokens from Direction, with container queries and fluid sizes, so it fits a phone and a TV alike.</p>
     </div>
@@ -345,7 +361,7 @@ function TimelineTool({ onAppend, setToast }) {
       <Seg label="Starts" items={[['load', 'On load'], ['scroll', 'On scroll'], ['hover', 'On hover']]} value={trigger} onChange={setTrigger} />
       <label className="ide-toggle"><input type="checkbox" checked={loop} onChange={(e) => setLoop(e.target.checked)} /><span>Loop back and forth</span></label>
       <label className="ide-field"><span>Class name</span><input className="ide-input ide-mono" value={name} onChange={(e) => setName(e.target.value.replace(/[^a-z0-9-]/gi, '').toLowerCase())} /></label>
-      <Code text={css} onCopy={() => setToast('Copied.')} />
+      <Code text={css} setToast={setToast} />
       <button type="button" className="ide-btn ide-btn-mint" onClick={() => onAppend('style.css', css)}>Add to style.css</button>
       <p className="ide-fine">Put class="{c}" on any element. On scroll uses scroll timelines where the browser has them and plays once elsewhere. Visitors who ask for less motion see it still.</p>
     </div>
@@ -378,8 +394,8 @@ function BlocksTool({ files, activePath, onInsert, onWrite, onAppend, setToast, 
         <label className="ide-field"><span>Class name</span><input className="ide-input ide-mono" value={name} onChange={(e) => setName(e.target.value.replace(/[^a-z0-9-]/gi, '').toLowerCase())} /></label>
         {kind === 'board' ? <label className="ide-field"><span>Squares per side</span><input className="ide-input ide-mono" inputMode="numeric" value={size} onChange={(e) => setSize(Math.max(3, Math.min(10, Number(e.target.value.replace(/\D/g, '')) || 3)))} /></label> : null}
       </div>
-      <Code text={code.html} onCopy={() => setToast('Copied.')} />
-      <Code text={code.css} onCopy={() => setToast('Copied.')} />
+      <Code text={code.html} setToast={setToast} />
+      <Code text={code.css} setToast={setToast} />
       <button type="button" className="ide-btn ide-btn-mint" onClick={() => { put(); setToast('Added the ' + name + ' block.'); }}>Add markup and CSS</button>
       <p className="ide-fine">These are HTML and CSS components. Connect real values and action handlers in your page code before deployment.</p>
     </div>
@@ -410,8 +426,8 @@ function MotionPresets({ onAppend, setToast }) {
       <div className="ide-motion-demo"><span key={play} className="ide-motion-dot" style={{ animationDuration: dur + 'ms', animationTimingFunction: EASES[ease], '--travel': dist * 3 + 'px' }} /></div>
       <button type="button" className="ide-btn ide-btn-sm" onClick={() => setPlay((p) => p + 1)}>Play the easing</button>
       <p className="ide-fine">{code.use}</p>
-      {code.css ? <Code text={code.css} onCopy={() => setToast('Copied.')} /> : null}
-      {code.js ? <Code text={code.js} onCopy={() => setToast('Copied.')} /> : null}
+      {code.css ? <Code text={code.css} setToast={setToast} /> : null}
+      {code.js ? <Code text={code.js} setToast={setToast} /> : null}
       <button type="button" className="ide-btn ide-btn-mint" onClick={() => { if (code.css) onAppend('style.css', code.css); if (code.js) onAppend('app.js', code.js); }}>Add to my files</button>
       <p className="ide-fine">Scroll effects use CSS scroll timelines where the browser has them, and every effect turns off for visitors who ask for less motion.</p>
     </div>

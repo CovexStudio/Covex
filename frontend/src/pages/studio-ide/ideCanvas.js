@@ -68,6 +68,7 @@ function cleanItem(it, i) {
     align: ['left', 'center', 'right', 'justify'].includes(it?.align) ? it.align : 'left', valign: ['top', 'middle', 'bottom'].includes(it?.valign) ? it.valign : 'top',
     lh: clamp(num(it?.lh, 1.15), 0.5, 4), ls: clamp(num(it?.ls), -20, 100), italic: !!it?.italic, upper: !!it?.upper, underline: !!it?.underline,
   });
+  if (Number.isFinite(it?.ratio) && it.ratio > 0 && it.ratio <= 100000) o.ratio = it.ratio;
   Object.assign(o, cleanFx(it, type));
   if (type === 'image' || type === 'video') Object.assign(o, { src: /^assets\/[A-Za-z0-9._/-]+$/.test(String(it?.src || '')) ? it.src : '', fit: it?.fit === 'contain' ? 'contain' : 'cover', alt: String(it?.alt || '').slice(0, 200) });
   return o;
@@ -164,7 +165,13 @@ export function reorder(items, ids, how) {
 }
 export function duplicate(items, ids, dx = 24, dy = 24) {
   const out = [...items]; const fresh = [];
-  for (const i of items) if (ids.includes(i.id)) { const c = { ...i, id: newId([...out, ...fresh]), x: i.x + dx, y: i.y + dy, name: i.name ? i.name + ' copy' : '' }; fresh.push(c); }
+  const groups = new Map();
+  for (const i of items) if (ids.includes(i.id)) {
+    if (i.group && !groups.has(i.group)) groups.set(i.group, newId(items.map((item) => ({ id: item.group }))));
+    const c = { ...i, id: newId([...out, ...fresh]), group: groups.get(i.group) || '',
+      x: i.x + dx, y: i.y + dy, name: i.name ? (i.name + ' copy').slice(0, 60) : '' };
+    fresh.push(c);
+  }
   return { items: [...out, ...fresh], ids: fresh.map((i) => i.id) };
 }
 /** Groups move and select together. A group id is shared by its members. */

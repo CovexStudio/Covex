@@ -271,3 +271,10 @@
 .ide-compare-cap { display: flex; gap: 8px; align-items: baseline; font-size: 11.5px; font-weight: 700; color: #cbd5df; white-space: nowrap; }
 .ide-compare-px { font: 500 10.5px/1 'JetBrains Mono', ui-monospace, monospace; color: var(--ide-faint); }
 .ide-compare .ide-device.is-phone, .ide-compare .ide-device.is-tablet { margin: 6px; }
+
+.ide-design .ide-palette-inputs {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 10px;
+}
+.ide-design .ide-palette-inputs .ide-field, .ide-design .ide-palette-inputs input { min-width: 0; }
+.ide-design .ide-palette-inputs input[type=color] { flex: 0 0 44px; height: 44px; }
+.ide-design .ide-palette-inputs input[aria-invalid=true] { border-color: var(--ide-red); }
