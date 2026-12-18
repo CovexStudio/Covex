@@ -13,7 +13,8 @@ const require = createRequire(new URL('../../frontend/package.json', import.meta
 const { chromium } = require('playwright');
 const repos=['Covex','Covex-Wallet','covex-recovery'];
 const documents = repos.flatMap(repo=>['README.md','CONTRIBUTING.md','docs/index.md'].map(f=>repo+'/'+f));
-documents.push('Covex/docs/guide-artwork.md');
+documents.push('Covex/docs/guide-artwork.md','Covex/docs/logic-studio.md','Covex/docs/pending-outputs.md',
+  'Covex/docs/wallet-resume.md','covex-recovery/docs/project-recovery.md');
 const out=process.env.COVEX_DOCS_DIR;
 if(out) mkdirSync(out,{ recursive:true });
 const read = path => readFileSync(resolve(workspace,path));
@@ -80,7 +81,7 @@ try {
     for(const ref of refs) verify(doc,ref);
     assert.equal(await page.locator('h1').count(),1);
     assert.equal(await page.locator('img:not([alt]),img[alt=""]').count(),0);
-    for(const width of [320,390,720,768,1440]) {
+    for(const width of [320,375,390,430,720,768,1024,1440,1920]) {
       await page.setViewportSize({width,height:900});
       await page.evaluate(async () => {
         await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
@@ -138,6 +139,6 @@ try {
     const digest=createHash('sha256').update(read('covex-recovery/'+file)).digest('hex');
     assert(read('covex-recovery/SHA256SUMS').toString().split(/\r?\n/).includes(digest+'  '+file));
   }
-  console.log(documents.length+' documents, '+checked+' local references, 5 viewport widths, 18 SVGs, 3 social previews and 2 recovery hashes');
+  console.log(documents.length+' documents, '+checked+' local references, 9 viewport widths, 18 SVGs, 3 social previews and 2 recovery hashes');
   assert.deepEqual(issues,[]);
 } finally { await browser.close(); }

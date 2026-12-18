@@ -7,6 +7,8 @@
 
 # Covex
 
+[Create a custom rule](docs/logic-studio.md) · [Check a spending path](docs/logic-studio.md#funding-and-spending-with-public-keys) · [Recover offline](https://github.com/CovexStudio/covex-recovery/blob/main/docs/project-recovery.md)
+
 Write a spending rule in SilverScript, compile it for Kaspa, and build a page where people can use it. A covenant can restrict who spends a coin, when it can move and what the next transaction must create. Only the conditions encoded in the script are enforced on chain.
 
 Building and publishing are free. [Paid placement](https://covex.studio/pricing) moves events higher in Explore for a fixed validity period. When it lapses, the contract rules and funds are unchanged.

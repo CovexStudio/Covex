@@ -1,6 +1,6 @@
 # Logic Studio
 
-[Open Logic Studio](https://covex.studio/design) from **Build → Visual builder**. No account is needed. It constructs a redeem script, its P2SH locking script and a synthetic spend. It has no fund, broadcast or publish action. Use [Build](https://covex.studio/sandbox) for existing SilverScript and supported deployment workflows.
+[Open Logic Studio](https://covex.studio/design) from **Build → Visual builder**. No account is needed. It constructs a redeem script, its P2SH locking script and a synthetic spend. With public keys, you can also [fund and spend a supported project](#funding-and-spending-with-public-keys). Use [Build](https://covex.studio/sandbox) for existing SilverScript and supported deployment workflows.
 
 ## Try a spending rule
 
@@ -61,3 +61,35 @@ ENGINES="chromium firefox webkit" python3 scripts/capacity-benchmark.py --studio
 ```
 
 This creates a temporary PostgreSQL cluster on a private socket and runs the API and browsers inside a loopback-only network namespace. The [browser test](../frontend/scripts/check-logic-studio.mjs) exercises script execution, invalid witnesses, changed destinations, mode switches, reorder, undo, draft restore and portable import. It needs no production connection.
+
+## Funding and spending with public keys
+
+Enter the real **public** keys or addresses for every participant used by the rules. Check each payment and alternative path with the people involved. The app can only test a sample key when its public key field is empty. Saving a project records the script and public rules. It does not publish an application or transfer funds.
+
+Open **Fund or spend this project**. Before funding, check the project address, save the project file and download the [offline reconstruction tool](https://github.com/CovexStudio/covex-recovery/blob/main/docs/project-recovery.md). The original cold kit is separate. Loss of a required key can still make a payment impossible.
+
+| Action | Required input | What is checked |
+| --- | --- | --- |
+| Preview funding | Connected signer, amount in KAS, wallet coins | Each path needs a signature. A synthetic rehearsal checks success and a missing witness per path. The app constructs each exit at the proposed amount. |
+| Lock funds | Approved wallet transaction and a separate send action | Transaction version 1, one unbound P2SH output, optional change to the same account. The engine first checks the signed funding inputs. |
+| Spend | Matching indexed coin, selected path and recipient when unrestricted | One input and one output. Signatures use Schnorr and SIGHASH_ALL. Approval slots follow the script's key order. |
+| Combine approvals | Signatures over the identical transaction | The app verifies each signature against its participant and digest. A changed input, destination or fee requires new signatures. |
+| Check and send | Complete witness | The service checks signed inputs against node data. Sending requires another explicit action. Node acceptance precedes confirmation. |
+
+**Funding limits.** This path supports signatures, quorums, absolute and relative score constraints, and fixed key destinations. Every path must require approval. The funding account must be included on a path. A single signer in a group may still need other people. The minimum lock is 0.2 KAS. Both funding and spending cap fees at 0.05 KAS and 10% of the input or lock. The estimated exit fee can change with node policy. Scripts can permit spends that the current interface cannot construct.
+
+**Spending limits.** Existing single-output projects may also specify a successor P2SH lock or exact amount. The exact amount must leave between the estimate and 1,000 sompi above it for fees. Save the successor redeem script separately. Use the offline tool for preimages. It cannot provide evidence, keys or missing approvals. Do not use the example hash as a private secret. Raw bytecode, bound outputs, arbitrary witness programs and multi-input project spends require independent handling.
+
+A signature commits to the transaction digest. It does not approve user-visible names or uniquely commit to a particular witness branch. Share it only with trusted participants. A check sends the complete signed transaction to the service. Treat payloads as spendable even before the separate broadcast action. A lost response means you must check the transaction ID before taking another action.
+
+## Reproduce the checks
+
+After a frontend build, run these from `frontend`. Set `COVEX_TOCCATA_REPLAY2` to a compatible native version 1 replay executable and `COVEX_TOCCATA_EXEC` to the version 0 helper. Inspect skips when either binary is unavailable.
+
+```sh
+npm test -- src/lib/logicProject.test.js src/lib/logicSpend.test.js
+ENGINES="chromium firefox webkit" node scripts/check-project-actions.mjs
+ENGINES="chromium firefox webkit" node scripts/check-project-recovery.mjs
+```
+
+The [funding planner](../frontend/src/lib/logicFunding.js), [spend assembler](../frontend/src/lib/logicSpend.js) and [native tests](../frontend/src/lib/logicSpend.test.js) show the complete input and output encodings. The browser checks use temporary identities, a mock relay or a local HTML file. No production transaction is needed.

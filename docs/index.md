@@ -1,5 +1,7 @@
 # Covex developer guide
 
+[Wallet review recovery](wallet-resume.md) · [Pending outputs](pending-outputs.md) · [Project funding and spending](logic-studio.md#funding-and-spending-with-public-keys)
+
 [Start with the product](../README.md) · [Logic Studio](logic-studio.md) · [Kaspa capability matrix](kaspa-capability-matrix.md) · [Capacity measurements](capacity.md)
 
 <picture>
