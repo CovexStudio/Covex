@@ -24,7 +24,17 @@ function hexOf(v, what) {
   if (!HEX.test(h)) throw new Error(`${what} is not hex.`);
   return h;
 }
+// The partial-spend and direct submission adapters both emit JSON numbers
+// here. Preserve all exact sequence bits. Reject lossy conversions before signing.
+export function exactTiming(value, what) {
+  const text = String(value ?? 0);
+  if (!/^[0-9]{1,20}$/.test(text) || !Number.isSafeInteger(Number(text))) {
+    throw new Error(`${what} must be a nonnegative whole number in the exact JSON range (up to 9007199254740991).`);
+  }
+  return BigInt(text).toString();
+}
 function sompi(v, what) {
+  if (typeof v === 'number' && !Number.isSafeInteger(v)) throw new Error(`${what} needs an exact integer amount. Send sompi as a decimal string.`);
   const s = String(v ?? '').trim();
   if (!/^[0-9]{1,20}$/.test(s) || BigInt(s) > 0xffffffffffffffffn) throw new Error(`${what} must be a whole number of sompi.`);
   return BigInt(s);
@@ -95,7 +105,7 @@ export function cleanPlan(raw, walletXonly, { sessionKeys = new Set(), cosign = 
       signature_script_hex: script,
       value_sompi: sompi(inp.value_sompi, `Input ${i + 1} value`).toString(),
       compute_budget: budget,
-      sequence: String(Number(inp.sequence ?? 0) >>> 0),
+      sequence: exactTiming(inp.sequence, `Input ${i + 1} sequence`),
       daa_score: /^[0-9]{1,20}$/.test(String(inp.daa_score ?? '')) ? String(inp.daa_score) : '0',
       covenant_id: cid,
       sig_slots: slots,
@@ -124,8 +134,7 @@ export function cleanPlan(raw, walletXonly, { sessionKeys = new Set(), cosign = 
     }
     return { script_public_key_hex: spk, value_sompi: sompi(o.value_sompi, `Output ${n + 1} value`).toString(), ...(covenant ? { covenant } : {}), ...(o.redeem_hex ? { redeem_hex: low(o.redeem_hex) } : {}) };
   });
-  const lock = String(raw.lock_time ?? 0);
-  if (!/^[0-9]{1,20}$/.test(lock)) throw new Error('The lock time is not a whole number.');
+  const lock = exactTiming(raw.lock_time, 'The lock time');
   const payload = hexOf(raw.payload_hex || '', 'The payload');
   if (payload.length > 2 * 8192) throw new Error('The payload is larger than 8 KB.');
   let fundingSighash = 1;

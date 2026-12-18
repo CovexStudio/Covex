@@ -1,3 +1,4 @@
+import { submitCovenantSpend } from '../../submitCovenantSpend.js';
 // chat/net.js (chat stream). The Covex page's calls to the Covex index for chat: relay and index a
 // chat transaction, read a room, relay a plain transaction (top up, sweep) and read a chat key's
 // coins. The event id is the page's own, so a site can only ever reach its own event's chat.
@@ -19,7 +20,7 @@ export function chatApi(projectId, { fetchImpl = (...a) => globalThis.fetch(...a
   };
   return {
     send: (body) => post(`/platform/chat/${projectId}/send`, { transaction: body.transaction }),
-    relay: (body) => post('/covenant/broadcast', body),
+    relay: (body) => submitCovenantSpend(body, { fetchImpl }),
     list: async (room, after = 0) => {
       const r = await fetchImpl(apiUrl(`/platform/chat/${projectId}?room=${encodeURIComponent(room)}&after=${Number(after) || 0}&limit=500`), { headers: { accept: 'application/json' }, cache: 'no-store' });
       if (!r.ok) throw new Error(`The chat index answered ${r.status}.`);

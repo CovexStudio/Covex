@@ -3,15 +3,10 @@
 // real broadcast. Shared by Deploy to Covex (coins planned to be funded at deploy) and the site editor
 // (a draft whose first coin is funded when it is deployed), so there is still one way to fund.
 import { walletSignEntries } from '../p2shSignInputs.js';
-import { apiUrl } from '../apiBase.js';
+import { submitCovenantSpend } from '../submitCovenantSpend.js';
 import { cleanPlan, chooseFunding, summarize, walletRequest, broadcastBody } from './txSign.js';
 import { rootPlan } from './workbench.js';
-import { fetchWalletCoins, verdictOf } from '../gamePlay.js';
-
-async function postBroadcast(body, fetchImpl) {
-  const r = await fetchImpl(apiUrl('/covenant/broadcast'), { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) });
-  return { ok: r.ok, status: r.status, body: await r.json().catch(() => null) };
-}
+import { fetchWalletCoins } from '../gamePlay.js';
 
 /**
  * Returns { contract, txid, index, covenant_id }. Throws a plain sentence when the creator declines,
@@ -28,12 +23,8 @@ export async function fundRootCoin({ facts, contract, contractIndex, sompi, me, 
   const req = walletRequest(plan, funding, meX, { project: project || contract });
   const signed = await wallet.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview });
   const body = broadcastBody(plan, req, signed, { walletAddress: me });
-  const check = await postBroadcast({ ...body, check_only: true }, fetchImpl);
-  const v = verdictOf(check);
-  if (!v.accepted) throw new Error(v.reason);
-  const sent = await postBroadcast(body, fetchImpl);
-  const txid = sent.body?.tx_id || sent.body?.transactionId;
-  if (!sent.ok || !txid) throw new Error(sent.body?.error || 'The network did not accept the transaction.');
+  await submitCovenantSpend({ ...body, check_only: true }, { fetchImpl });
+  const { txid } = await submitCovenantSpend(body, { fetchImpl });
   return { contract, txid, index: 0, covenant_id: req.genesisId };
 }
 

@@ -9,7 +9,9 @@
 //    it back, with one Covex Wallet message signature. No funds move. The server allows the hide only
 //    while nobody else has put KAS into the event. Its page and Details stay up at its own link so
 //    every coin can still settle, refund and claim.
-import { walletSignEntries } from '../lib/p2shSignInputs.js';
+import { SpendFeedback, useSpendApproval } from '../components/SpendApproval.jsx';
+import { boundedApproval } from '../lib/signingRequest.js';
+import { submitCovenantSpend } from '../lib/submitCovenantSpend.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext';
@@ -21,9 +23,13 @@ import { contractOf, planInput, planOutput, typeText } from '../lib/platform/cov
 import { kasToSompi, lockOf, argsFrom, makeQueue, fetchJson, utcDate, listState, defaultExit, checkBody, CHECK_ONLY_NOTE } from '../lib/platform/manageHelpers.js';
 
 // One queue for every background read on this page, so a creator with many events does not hit 429s.
-const queue = makeQueue(2);
-import { cleanPlan, chooseFunding, summarize, walletRequest, broadcastBody, kas } from '../lib/platform/txSign.js';
+const queueRead = makeQueue(2);
+const queue = task => queueRead(() => boundedApproval(task, 18000, 'Reading the event timed out.'));
+import { cleanPlan, chooseFunding, summarize, walletRequest, broadcastBody, kas, feeFor, MIN_CHANGE_SOMPI } from '../lib/platform/txSign.js';
 import { fetchWalletCoins } from '../lib/gamePlay.js';
+import { p2pkSpkHex } from '../lib/platform/codec.js';
+import { addressFromScriptHex } from '../wallet/core/txReview.js';
+import { outputScriptForAddress } from '../lib/redeemer/spendSighash.js';
 import { xonlyOfAddress } from '../lib/claim/claimModel.js';
 import { eventPath } from '../lib/platform/creatorEvents.js';
 import { openedByMe, tableContract, openingCoin } from '../lib/tableCoins.js';
@@ -108,82 +114,102 @@ async function liveCoins(project) {
   return rows;
 }
 
-function SpendForm({ project, coin, me, wallet, onDone, contract: given = null }) {
+export function SpendForm({ project, coin, me, wallet, onDone, contract: given = null }) {
   const contract = useMemo(() => given || contractOf(project.compiled[coin.contract], coin.contract), [given, project, coin.contract]);
   const names = Object.keys(contract.entries);
   // The obvious exit (close, cancel, withdraw) when there is one; otherwise nothing is chosen for the person.
   const [entry, setEntry] = useState(() => defaultExit(Object.keys(contract.entries)));
   const [form, setForm] = useState({});
   const [budget, setBudget] = useState('40');
-  const [outs, setOuts] = useState(() => [{ to: 'me', kas: (Number(BigInt(coin.value) - 2000000n) / 1e8).toFixed(8).replace(/0+$/, '').replace(/\.$/, '') }]);
-  const [state, setState] = useState({ busy: false, note: '', error: '', summary: null, txid: '' });
+  const [outs, setOuts] = useState(() => [{ to: 'me', kas: BigInt(coin.value) > 2000000n ? kas(BigInt(coin.value) - 2000000n).split(' ')[0] : '' }]);
+  const state = useSpendApproval([me.address, wallet.activeWalletId, wallet.appNetwork, coin.txid, coin.index].join('/'));
   const e = contract.entries[entry];
 
   const build = useCallback(() => {
+    if (!/^\d+$/.test(budget) || !Number.isSafeInteger(Number(budget))) throw new Error('Use a whole number for the compute budget.');
     const args = argsFrom(e, form);
+    for (const p of e.params) {
+      const raw = String(form[p.name] ?? '').trim();
+      // Keep integers as decimal strings up to the encoder. Preserve the case
+      // and whitespace of a string argument rather than treating it as hex.
+      if (p.type.kind === 'int') args[p.name] = raw;
+      if (p.type.kind === 'string') args[p.name] = String(form[p.name] ?? '');
+      if (p.type.kind === 'bool' && !['true', 'false', '1', '0'].includes(raw)) throw new Error(`Enter true or false for ${p.name}.`);
+    }
     const input = planInput(contract, coin, entry, args, { budget: Number(budget), signer: me.xonly });
-    const outputs = outs.map((o) => planOutput(lockOf(o.to, me.xonly), kasToSompi(o.kas)));
-    return cleanPlan({ inputs: [input], outputs }, me.xonly);
+    const outputs = outs.map((o, index) => {
+      const to = o.to.trim();
+      if (!to) throw new Error(`Enter a recipient for output ${index + 1} or choose me.`);
+      const spk = /^kaspa:/i.test(to) ? outputScriptForAddress(to).scriptHex : lockOf(to, me.xonly);
+      if (!addressFromScriptHex(spk)) throw new Error(`Output ${index + 1} needs a valid mainnet Schnorr key or script hash address.`);
+      const amount = kasToSompi(o.kas);
+      if (!amount) throw new Error(`Output ${index + 1} needs a positive KAS amount.`);
+      return planOutput(spk, amount);
+    });
+    return cleanPlan({ inputs: [input], outputs, entry }, me.xonly);
   }, [e, form, contract, coin, entry, budget, outs, me.xonly]);
 
-  const run = async (send) => {
-    setState({ busy: true, note: send ? 'Waiting for Covex Wallet' : 'Covex Wallet will ask for a signature so the engine can test the spend. Nothing is sent.', error: '', summary: null, txid: '' });
-    try {
-      if (!e) throw new Error('Choose an entry first.');
-      const plan = build();
-      // The network fee can be larger than what the coin keeps back (a chess opening is 2260 bytes, about
-      // 0.05 KAS, while the form keeps 0.02), so the wallet coins are always read. chooseFunding adds one
-      // only when the covenant coin does not cover the outputs and the fee.
-      const coins = await fetchWalletCoins(me.address, me.xonly);
-      const funding = chooseFunding(plan, coins);
-      const summary = summarize(plan, funding, me.xonly);
-      const req = walletRequest(plan, funding, me.xonly, { project: project.record?.name || '', ...(send ? {} : { note: CHECK_ONLY_NOTE }) });
-      const signed = req.needsWallet ? await wallet.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview }) : null;
-      const built = broadcastBody(plan, req, signed, { walletAddress: me.address, checkOnly: !send });
-      // A check always carries check_only, so the server tests the spend and never submits it.
-      const body = send ? built : checkBody(built);
-      const r = await fetch(apiUrl('/covenant/broadcast'), { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) });
-      const reply = await r.json().catch(() => null);
-      if (!r.ok) throw new Error(reply?.message || reply?.error || `Kaspa refused it (${r.status}).`);
-      const txid = send ? (reply?.tx_id || reply?.transactionId || '') : '';
-      setState({ busy: false, note: send ? 'Sent.' : 'The covenant accepts this spend. Nothing was sent. Press Sign and send when you are ready.', error: '', summary, txid });
-      if (send && onDone) onDone();
-    } catch (err) {
-      setState({ busy: false, note: '', error: String(err?.message || err), summary: null, txid: '' });
+  const run = kind => state.run(kind, async ({ signal, wait, review, commit, progress }) => {
+    const send = kind === 'send';
+    if (!e) throw new Error('Choose an entry first.');
+    const plan = build();
+    const coins = await wait('Reading wallet coins', () => fetchWalletCoins(me.address, me.xonly));
+    const funding = chooseFunding(plan, coins);
+    const summary = summarize(plan, funding, me.xonly);
+    const excess = funding.fee - feeFor(plan, funding.coins.length);
+    if (excess >= MIN_CHANGE_SOMPI) {
+      throw new Error(`The network fee includes ${kas(excess)} of unallocated value. Add that amount to an output or return it to your wallet before signing.`);
     }
-  };
+    const req = walletRequest(plan, funding, me.xonly, { project: project.record?.name || '', ...(send ? {} : { note: CHECK_ONLY_NOTE }) });
+    await review({
+      ...summary,
+      walletInputs: funding.fromWallet + funding.change,
+      toWallet: summary.rows.filter(row => row.spk === p2pkSpkHex(me.xonly)).reduce((n, row) => n + row.sompi, 0n),
+    }, send ? 'Sign and submit' : 'Sign for check', me.address,
+    `The ${entry} entry spends ${kas(coin.value)} from ${coin.contract || 'the contract'}. ${send ? 'After wallet approval Covex will submit this spend.' : 'Only the engine will check this signature. Nothing will be sent to Kaspa.'}`);
+    const signed = req.needsWallet ? await wait('Review and approve in Covex Wallet', () =>
+      wallet.signTransactionInputs(req.txJsonString, req.options.signInputs, { covexReview: req.options.covexReview }, signal), 185000) : null;
+    progress('Verifying the signed spend');
+    const built = broadcastBody(plan, req, signed, { walletAddress: me.address, checkOnly: !send });
+    const body = send ? built : checkBody(built);
+    if (send) commit('Submitting to Kaspa. Keep this page open.');
+    else progress('Checking the spend without submitting');
+    const reply = await submitCovenantSpend(body, { signal });
+    const txid = send ? reply.txid : '';
+    if (send && onDone) Promise.resolve().then(onDone).catch(() => {});
+    return { txid, message: send ? 'Kaspa accepted the transaction. Confirmation is pending.' : 'The engine accepted this spend. Nothing was sent. Review again to submit it.' };
+  });
 
   return (
     <div className="dk-card" data-manage-spend={coin.covenant_id}>
-      <label className="dk-line">Entry{' '}
-        <select value={entry} onChange={(ev) => { setEntry(ev.target.value); setForm({}); }}>
-          {entry === '' ? <option value="">Choose an entry</option> : null}
-          {names.map((n) => <option key={n} value={n}>{n}</option>)}
-        </select>
-      </label>
-      {e ? e.params.map((p) => (
-        <label key={p.name} className="dk-line">{p.name} ({typeText(p.type)}){' '}
-          {p.type.kind === 'sig' ? <span className="dk-note">signed by your wallet</span> : <input value={form[p.name] ?? ''} onChange={(ev) => setForm((f) => ({ ...f, [p.name]: ev.target.value }))} />}
+      <fieldset className="cv-spend-form" disabled={!!state.busy || !!state.txid} style={{ minWidth: 0 }}>
+        <label className="dk-line">Entry{' '}
+          <select value={entry} onChange={(ev) => { setEntry(ev.target.value); setForm({}); }}>
+            {entry === '' ? <option value="">Choose an entry</option> : null}
+            {names.map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
         </label>
-      )) : null}
-      <label className="dk-line">Compute budget <input value={budget} onChange={(ev) => setBudget(ev.target.value)} inputMode="numeric" /></label>
-      <p className="dk-line">Outputs, in order. Write me for your wallet, a 32 byte key, or a script public key in hex.</p>
-      {outs.map((o, i) => (
-        <div key={i} className="dk-row">
-          <input aria-label={`Output ${i + 1} goes to`} value={o.to} onChange={(ev) => setOuts((xs) => xs.map((x, j) => (j === i ? { ...x, to: ev.target.value } : x)))} />
-          <input aria-label={`Output ${i + 1} KAS`} value={o.kas} onChange={(ev) => setOuts((xs) => xs.map((x, j) => (j === i ? { ...x, kas: ev.target.value } : x)))} />
-          {outs.length > 1 ? <button type="button" className="cs-btn cs-btn-ghost" onClick={() => setOuts((xs) => xs.filter((_, j) => j !== i))}>Remove</button> : null}
+        {e ? e.params.map((p) => (
+          <label key={p.name} className="dk-line">{p.name} ({typeText(p.type)}){' '}
+            {p.type.kind === 'sig' ? <span className="dk-note">signed by your wallet</span> : <input value={form[p.name] ?? ''} onChange={(ev) => setForm((f) => ({ ...f, [p.name]: ev.target.value }))} />}
+          </label>
+        )) : null}
+        <label className="dk-line">Compute budget <input inputMode="numeric" value={budget} onChange={(ev) => setBudget(ev.target.value)} /></label>
+        <p className="dk-line">Use me for your wallet, a mainnet address, a 32 byte key or a script public key in hex.</p>
+        {outs.map((o, i) => (
+          <div key={i} className="dk-row">
+            <label>Recipient {i + 1}<input aria-label={`Output ${i + 1} goes to`} value={o.to} onChange={(ev) => setOuts((xs) => xs.map((x, j) => (j === i ? { ...x, to: ev.target.value } : x)))} /></label>
+            <label>Amount in KAS<input inputMode="decimal" aria-label={`Output ${i + 1} KAS`} value={o.kas} onChange={(ev) => setOuts((xs) => xs.map((x, j) => (j === i ? { ...x, kas: ev.target.value } : x)))} /></label>
+            {outs.length > 1 ? <button type="button" className="cs-btn cs-btn-ghost" onClick={() => setOuts((xs) => xs.filter((_, j) => j !== i))}>Remove</button> : null}
+          </div>
+        ))}
+        <div className="dk-choice">
+          <button type="button" className="cs-btn cs-btn-ghost" onClick={() => setOuts((xs) => [...xs, { to: 'me', kas: '0' }])}>Add output</button>
+          <button type="button" className="cs-btn cs-btn-ghost" disabled={!!state.busy || !e} onClick={() => run('check')}>Check, nothing is sent</button>
+          <button type="button" className="cs-btn cs-btn-solid dk-primary" disabled={!!state.busy || !e} onClick={() => run('send')}>Sign and send</button>
         </div>
-      ))}
-      <div className="dk-choice">
-        <button type="button" className="cs-btn cs-btn-ghost" onClick={() => setOuts((xs) => [...xs, { to: 'me', kas: '0' }])}>Add output</button>
-        <button type="button" className="cs-btn cs-btn-ghost" disabled={state.busy || !e} onClick={() => run(false)}>Check, nothing is sent</button>
-        <button type="button" className="cs-btn cs-btn-solid dk-primary" disabled={state.busy || !e} onClick={() => run(true)}>Sign and send</button>
-      </div>
-      {state.summary ? <p className="dk-note">Network fee {kas(state.summary.networkFee)}, from your wallet {kas(state.summary.fromWallet)}.</p> : null}
-      {state.note ? <p className="dk-line" role="status">{state.note}</p> : null}
-      {state.txid ? <p className="dk-line">Transaction <ChainId value={state.txid} /></p> : null}
-      {state.error ? <p className="dk-line" role="alert">{state.error}</p> : null}
+      </fieldset>
+      <SpendFeedback flow={state} retry={run} reconnect={openDrawer} />
     </div>
   );
 }
@@ -194,7 +220,7 @@ function SpendForm({ project, coin, me, wallet, onDone, contract: given = null }
  */
 function ExploreControl({ project, me, wallet, onChange, holdsKas }) {
   const [checked, setCheck] = useState(null);
-  const [state, setState] = useState({ busy: false, error: '', note: '' });
+
   const hidden = project.creator_hidden_now === true;
   const mine = !!me.xonly && project.owner_xonly === me.xonly;
   // The check belongs to one event, record and state; an older answer is never shown for a newer one.
@@ -206,19 +232,20 @@ function ExploreControl({ project, me, wallet, onChange, holdsKas }) {
     return () => { live = false; };
   }, [mine, hidden, key, project.id, project.listed_now, holdsKas]);
   const check = checked && checked.key === key ? checked : null;
+  const state = useSpendApproval([me.address, key, wallet.activeWalletId].join('/'));
   if (!mine) return null;
   const sign = wallet?.signClaimMessage || wallet?.signMessage;
-  const act = async (onExplore) => {
-    if (typeof sign !== 'function') { setState({ busy: false, error: 'Connect the Covex Wallet that published this event.', note: '' }); return; }
-    setState({ busy: true, error: '', note: 'Sign the message in Covex Wallet. No KAS moves.' });
-    try {
-      const p = await setOnExplore({ project, onExplore, address: me.address, signMessage: sign });
-      setState({ busy: false, error: '', note: onExplore ? 'Back on Explore.' : 'Taken off Explore. Its page still opens at its own link.' });
-      onChange(p);
-    } catch (e) {
-      setState({ busy: false, error: e?.message || 'The change was not accepted.', note: '' });
-    }
-  };
+  const act = onExplore => state.run(onExplore ? 'show' : 'hide', async ({ signal, wait, fetchImpl, commit }) => {
+    if (typeof sign !== 'function') throw new Error('Connect the Covex Wallet that published this event.');
+    const signMessage = async message => {
+      const sig = await wait('Sign the message in Covex Wallet. No KAS moves', () => sign(message, null, signal), 185000);
+      commit('Saving listing changes');
+      return sig;
+    };
+    const p = await wait('Requesting listing change', () => setOnExplore({ project, onExplore, address: me.address, signMessage }, { fetchImpl }), 210000);
+    onChange(p);
+    return { message: onExplore ? 'Back on Explore.' : 'Taken off Explore. Its page still opens at its own link.' };
+  });
   return (
     <div className="dk-explore" data-testid="manage-explore">
       {hidden ? (
@@ -236,8 +263,7 @@ function ExploreControl({ project, me, wallet, onChange, holdsKas }) {
       ) : (
         <p className="dk-note" data-testid="manage-hide-refused">{check.reason || 'This event stays on Explore.'}</p>
       )}
-      {state.note ? <p className="dk-line" role="status">{state.note}</p> : null}
-      {state.error ? <p className="dk-line" role="alert">{state.error}</p> : null}
+      <SpendFeedback flow={state} retry={action => act(action === 'show')} reconnect={openDrawer} />
     </div>
   );
 }
@@ -291,7 +317,7 @@ function EventBlock({ id, first, me, wallet }) {
                 <div className="dk-fact"><dt>{c.contract}</dt><dd>{kas(BigInt(c.value))}</dd></div>
                 <div className="dk-fact"><dt>Covenant id</dt><dd><ChainId value={c.covenant_id} /></dd></div>
               </dl>
-              {open === c.covenant_id ? <SpendForm project={project} coin={c} me={me} wallet={wallet} onDone={load} /> : (
+              {open === c.covenant_id ? <SpendForm key={c.txid + ':' + c.index} project={project} coin={c} me={me} wallet={wallet} onDone={load} /> : (
                 <div className="dk-choice"><button type="button" className="cs-btn cs-btn-solid dk-primary" onClick={() => setOpen(c.covenant_id)}>Close and withdraw</button></div>
               )}
             </li>
@@ -336,7 +362,7 @@ function OtherOpenCoins({ me, wallet }) {
             <div className="dk-fact"><dt>Covenant id</dt><dd><ChainId value={r.covenant_id} /></dd></div>
             <div className="dk-fact"><dt>State</dt><dd>Opened by this wallet, nobody has joined</dd></div>
           </dl>
-          {open === r.covenant_id ? <SpendForm project={{ record: { name: r.title } }} contract={r.contract} coin={r.coin} me={me} wallet={wallet} onDone={load} /> : (
+          {open === r.covenant_id ? <SpendForm key={r.coin.txid + ':' + r.coin.index} project={{ record: { name: r.title } }} contract={r.contract} coin={r.coin} me={me} wallet={wallet} onDone={load} /> : (
             <div className="dk-choice"><button type="button" className="cs-btn cs-btn-solid dk-primary" onClick={() => setOpen(r.covenant_id)}>Cancel and take it back</button></div>
           )}
         </li>
@@ -351,8 +377,13 @@ export default function StudioManage() {
   const me = useMemo(() => ({ address, xonly: address ? xonlyOfAddress(address) : '' }), [address]);
   const [list, setList] = useState(null);
   useEffect(() => {
-    if (!address) { setList(null); return; }
-    queue(() => listProjects({ owner: address })).then((ps) => setList([...ps].sort((a, b) => Number(b.created_at || 0) - Number(a.created_at || 0)))).catch(() => setList([]));
+    let alive = true;
+    setList(null);
+    if (!address) return;
+    queue(() => listProjects({ owner: address })).then((ps) => {
+      if (alive) setList([...ps].sort((a, b) => Number(b.created_at || 0) - Number(a.created_at || 0)));
+    }).catch(() => { if (alive) setList(false); });
+    return () => { alive = false; };
   }, [address]);
   return (
     <main className="dk-page me-page" data-testid="studio-manage">
@@ -379,7 +410,7 @@ export default function StudioManage() {
           </div>
           {!address ? (
             <EmptyState title="Connect your Covex Wallet" text="Connect the Covex Wallet that deployed your events to see them here." />
-          ) : list === null ? <p className="me-text me-reading">Reading your events</p> : list.length === 0 ? (
+          ) : list === null ? <p className="me-text me-reading">Reading your events</p> : list === false ? <p role="alert">Could not read your events. Check your connection and reload.</p> : list.length === 0 ? (
             <EmptyState title="This wallet has no listed event." text="Events you publish through Covex Studio appear here, where you can manage their coins and their place on Explore.">
               <Link className="me-btn me-btn-primary" to="/build">Build an event</Link>
               <Link className="me-btn me-btn-ghost" to="/studio">Open Studio</Link>
@@ -395,7 +426,7 @@ export default function StudioManage() {
               <h2 className="me-card-title" id="me-coins-title">Open table coins</h2>
             </div>
             <p className="me-text">Coins this wallet opened at a Covex table that nobody joined. Cancel spends the coin through the cancel entry of the table's own covenant and pays this wallet.</p>
-            <OtherOpenCoins me={me} wallet={wallet} />
+            <OtherOpenCoins key={address} me={me} wallet={wallet} />
           </section>
         ) : null}
       </div>
