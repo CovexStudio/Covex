@@ -379,11 +379,19 @@ for (const file of migFiles) {
     constraintCount++;
   }
 
+  // VALIDATE is metadata only. Require an already modelled CHECK on this table.
+  let validateCount = 0;
+  const validateRe = /\bALTER\s+TABLE\s+(?:app\.)?([A-Za-z_][A-Za-z0-9_]*)\s+VALIDATE\s+CONSTRAINT\s+([A-Za-z_][A-Za-z0-9_]*)\s*;/gi;
+  while ((m = validateRe.exec(sql)) !== null) {
+    if (!checkConstraints.has(m[1] + '.' + m[2])) die(1, 'EXPOSURE BUDGET RED: unknown check to validate in ' + rel);
+    validateCount++;
+  }
+
   // 1f. Every CREATE TABLE / ALTER TABLE in the file must have been consumed by the loops above.
   const allCreates = (sql.match(/\bCREATE\s+TABLE\b/gi) || []).length;
   const allAlters = (sql.match(/\bALTER\s+TABLE\b/gi) || []).length;
   if (allCreates !== createCount) die(1, `EXPOSURE BUDGET RED: ${rel} has ${allCreates} CREATE TABLE statements but only ${createCount} in the modelled shape`);
-  if (allAlters !== alterCount + constraintCount + dropConstraintCount + setDefaultCount) die(1, `EXPOSURE BUDGET RED: ${rel} has ${allAlters} ALTER TABLE statements but only ${alterCount + constraintCount + dropConstraintCount + setDefaultCount} in the modelled ADD COLUMN, ALTER COLUMN SET DEFAULT, DROP CONSTRAINT, or named CHECK constraint shapes`);
+  if (allAlters !== alterCount + constraintCount + dropConstraintCount + setDefaultCount + validateCount) die(1, `EXPOSURE BUDGET RED: ${rel} has ${allAlters} ALTER TABLE statements but only ${alterCount + constraintCount + dropConstraintCount + setDefaultCount + validateCount} in the modelled ADD COLUMN, ALTER COLUMN SET DEFAULT, DROP CONSTRAINT, or named CHECK constraint shapes`);
 
   // 1g. Apply this file's DROP TABLE statements. The table leaves the model with every column
   // it carried: the console can hold no grant on a table Postgres no longer has. Dropping a

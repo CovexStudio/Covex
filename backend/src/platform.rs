@@ -4128,7 +4128,8 @@ mod tests {
 
     #[test]
     fn flagged_live_version_keeps_the_project_off_explore() {
-        let mut p = json!({ "record": { "listed": true }, "ui": { "review": "flagged", "version": 1 } });
+        let mut p = t273_signed_project([3u8; 32], &"ab".repeat(32), &"12".repeat(32), false);
+        p["ui"]["review"] = json!("flagged");
         assert!(live_flagged(&p));
         assert!(!listed_now(&p));
         p["ui"] = json!({ "review": "passed", "version": 2 });
@@ -4212,17 +4213,20 @@ mod tests {
 
     #[test]
     fn claim_moves_to_the_claimers_project_only() {
-        let addr = "kaspa:qqmpyavsgcl06j7xpawhu2xp4p7j0rwc7y3pvalzfefufshuurwaku55pchnw";
-        let x = xonly_of_address(addr).unwrap();
-        let mut projects = BTreeMap::new();
-        projects.insert("p1".to_string(), json!({ "id": "p1", "owner_xonly": x, "compiled": { "A": { "script_hash": "aa".repeat(32) } } }));
-        projects.insert("p2".to_string(), json!({ "id": "p2", "owner_xonly": "11".repeat(32), "compiled": { "A": { "script_hash": "bb".repeat(32) } } }));
+        let pid = "a1".repeat(32);
+        let other_id = "b2".repeat(32);
+        let mut first = t273_signed_project([3u8; 32], &pid, &"01".repeat(32), false);
+        let mut second = t273_signed_project([4u8; 32], &other_id, &"02".repeat(32), false);
+        first["compiled"] = json!({ "A": { "script_hash": "aa".repeat(32) } });
+        second["compiled"] = json!({ "A": { "script_hash": "bb".repeat(32) } });
+        let addr = first["owner_address"].clone();
+        let projects = BTreeMap::from([(pid.clone(), first), (other_id, second)]);
         let claim = json!({ "claimer_address": addr, "script_hash": "aa".repeat(32) });
-        assert_eq!(project_for_claim(&projects, &claim).as_deref(), Some("p1"));
+        assert_eq!(project_for_claim(&projects, &claim).as_deref(), Some(pid.as_str()));
         let other = json!({ "claimer_address": addr, "script_hash": "bb".repeat(32) });
         assert_eq!(project_for_claim(&projects, &other), None, "same code under another owner does not take a claim");
         let moved = json!({ "claimer_address": addr, "script_hash": "cc".repeat(32), "latest_script_hash": "aa".repeat(32) });
-        assert_eq!(project_for_claim(&projects, &moved).as_deref(), Some("p1"));
+        assert_eq!(project_for_claim(&projects, &moved).as_deref(), Some(pid.as_str()));
     }
 
     #[test]

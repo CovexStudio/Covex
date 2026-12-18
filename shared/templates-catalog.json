@@ -14,7 +14,7 @@
     },
     {
       "author": "Covex Official",
-      "category": "Atomic Swaps & HTLC",
+      "category": "P2SH Commitments",
       "description": "Release on revealing a secret preimage plus a signature. The HTLC building block.",
       "downloads": 0,
       "id": "p2sh-hashlock",

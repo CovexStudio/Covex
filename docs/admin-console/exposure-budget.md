@@ -16,15 +16,15 @@ Every field an owner console over this database could read, with its source, its
 
 ## Totals
 
-- Tables: 25 (2 dead). Columns: 267.
-- By class: customer-private 27, owner-only 103, public-chain-derived 137.
-- By console disposition: displayed 28, never-read 94, readable-not-displayed 145.
+- Tables: 25 (2 dead). Columns: 268.
+- By class: customer-private 27, owner-only 103, public-chain-derived 138.
+- By console disposition: displayed 28, never-read 94, readable-not-displayed 146.
 - Bearer credentials: 11. Readable columns no public endpoint serves: 47.
 
 ## Blast radius
 
 - **premise.** The console is fully compromised: an attacker holds whatever the console role can SELECT, over the tunnel, for as long as nobody notices. Phase 1 generates the role (deploy/pg-console-role.sql) from this budget and proves it powerless with a refusal suite; phase 2 serves the console on loopback only. Both are operator-applied on the box, so on a box where the grants have not been applied nothing enforces them yet. Every statement below is what a compromise would cost on the day it happens.
-- **what is readable.** 173 of 267 columns across 23 live tables (customer-private 9, owner-only 38, public-chain-derived 126). 28 of those are displayed by a planned panel; 145 are readable but never displayed (customer-private 5, owner-only 28, public-chain-derived 112), which is the first thing phase 1 narrows with column-level grants.
+- **what is readable.** 174 of 268 columns across 23 live tables (customer-private 9, owner-only 38, public-chain-derived 127). 28 of those are displayed by a planned panel; 146 are readable but never displayed (customer-private 5, owner-only 28, public-chain-derived 113), which is the first thing phase 1 narrows with column-level grants.
 - **what the console uniquely adds.** Most of what the console displays is already public for any given address, because the chain shows every payment to the published treasury address, and GET /paid-status and GET /deploy-capacity answer for any address without authentication. What the console uniquely adds is the aggregation (one list of every paying address instead of one query per address) plus the 47 readable columns that no public endpoint serves: accounts.expires_at, accounts.is_active, accounts.created_at, accounts.network, accounts.renewal_prompt_enabled, address_attestations.network, address_profiles.network, address_profiles.name_set_at, address_profiles.created_at, auth_tokens.address, auth_tokens.network, auth_tokens.tier, auth_tokens.used_for_deploy, auth_tokens.created_at, auth_tokens.expires_at, chain_facts.id, chess_tables.id, covenants.network, crawler_state.id, crawler_state.network, crawler_state.last_scanned_daa, crawler_state.backfill_gap_top, crawler_state.backfill_covered_top, crawler_state.backfill_seed_top, crawler_state.backfill_cursor_daa, crawler_state.backfill_cursor_hash, csp_reports.id, effect_authorizations.id, events.id, events.network, generated_uis.id, generated_uis.tier, generated_uis.is_published, generated_uis.featured, generated_uis.ui_generated_at, generated_uis.created_at, internal_effects.id, p2sh_covenants.network, payments.id, payments.confirmations, payments.status, payments.network, tier_quotes.id, visibilities.tier, visibilities.featured, visibilities.priority, zkmarket_jobs.network. That aggregation is the console's product and it is also what a breach exports, which is why the console reaches loopback only.
 - **what is never read.** 94 column(s) the console never reads and the phase 1 grant plan excludes: address_attestations.address, address_attestations.kas_domain, address_attestations.claimed_at, auth_tokens.token, chain_facts.tx_id, chain_facts.outpoint_index, chain_facts.amount_sompi, chain_facts.address, chain_facts.script_hex, chain_facts.accept_response, chain_facts.daa_score, chain_facts.observed_at, csp_reports.received_at, csp_reports.body_kind, csp_reports.report_disposition, csp_reports.effective_directive, csp_reports.blocked, csp_reports.document_path, csp_reports.source_origin, csp_reports.report_json, effect_authorizations.nonce, effect_authorizations.signer_address, effect_authorizations.signed_statement, effect_authorizations.signature_hex, effect_authorizations.output_index, effect_authorizations.amount_sompi, effect_authorizations.tier, effect_authorizations.tx_id, effect_authorizations.created_at, effect_authorizations.consumed_effect_id, event_covenant_links.event_id, event_covenant_links.covenant_tx_id, event_covenant_links.role, event_identities.event_id, event_identities.market_id, event_identities.source, event_identities.mapping_version, event_identities.reviewed_by, event_identities.reviewed_at, event_identities.notes, event_identities.deadline_kind, event_identities.publication_section, event_identities.reversed_at, event_identities.reverse_reason, generated_uis.covenant_id, generated_uis.ui_html, generated_uis.ui_config, generated_uis.slug, generated_uis.revision, generated_uis.content_digest, generated_uis.event_id, generated_uis.ui_schema_version, generated_uis.renderer_version, generated_uis.published_at, generated_uis.migration_provenance, internal_effects.chain_fact_id, internal_effects.effect_kind, internal_effects.effect_key, internal_effects.covenant_id, internal_effects.payment_id, internal_effects.tier_window_id, internal_effects.wallet_account_id, internal_effects.market_id, internal_effects.ticket_id, internal_effects.page_id, internal_effects.posted_at, market_bids.created_at, market_bids.legacy_below_minimum, market_settlement_outbox.market_id, market_settlement_outbox.status, market_settlement_outbox.claim_token, market_settlement_outbox.claim_expires_at, market_settlement_outbox.tx_id, market_settlement_outbox.submission_anchor, market_settlement_outbox.transaction_json, market_settlement_outbox.input_outpoints, market_settlement_outbox.output_outpoints, market_settlement_outbox.winning_side, market_settlement_outbox.revealed_secret, market_settlement_outbox.attempt_count, market_settlement_outbox.last_error, market_settlement_outbox.created_at, market_settlement_outbox.updated_at, market_studio.ui_html, market_studio.event_id, market_studio.ui_schema_version, market_studio.renderer_version, market_studio.published_at, market_studio.migration_provenance, markets.frozen_at, markets.created_at, markets.settlement_watch_anchor, p2sh_covenants.owner_addr, visibilities.custom_domain. 11 of them are bearer credentials: auth_tokens.token, effect_authorizations.nonce, effect_authorizations.signer_address, effect_authorizations.signed_statement, effect_authorizations.signature_hex, effect_authorizations.output_index, effect_authorizations.amount_sompi, effect_authorizations.tier, effect_authorizations.tx_id, effect_authorizations.created_at, effect_authorizations.consumed_effect_id. The oracle is the phase 1 refusal suite (backend/src/console_role_tests.rs), which applies the generated grants (deploy/pg-console-role.sql) to a fresh database and asserts every refusal as SQLSTATE 42501; the grants are operator-applied, so a box where they have not been applied is not yet enforcing them. The other read-only pattern in the tree (deploy/pg-roles.sql) grants every table and every future table, and the console role is never built on it.
 - **dead tables.** 2 table(s) declared dead in the policy and corroborated by the code scan (no SQL reference under backend/src), kept only because landed migrations are never edited, and granted nothing: event_covenant_links, event_identities.
@@ -134,7 +134,7 @@ Columns are in declaration order. `console` is `displayed` (a planned panel read
 ### covenants
 
 - Created in `backend/migrations/0001_schema.sql:50`. Row volume: LARGE (every indexed P2SH / covenant across all networks; tens of thousands+, the hot read table).
-- Referenced by: `backend/src/db.rs`, `backend/src/http_integration.rs`, `backend/src/main.rs`, `backend/src/zkmarket.rs`.
+- Referenced by: `backend/src/db.rs`, `backend/src/explore_allowlist.rs`, `backend/src/genesis_record.rs`, `backend/src/http_integration.rs`, `backend/src/main.rs`, `backend/src/removed_pages.rs`, `backend/src/zkmarket.rs`.
 - Phase 1 console role grant: SELECT on the table.
 
 | column | type | nullable | default | key | class | public via | console | panels | rule |
@@ -165,6 +165,7 @@ Columns are in declaration order. `console` is `displayed` (a planned panel read
 | `current_balance_kas` | `double precision` | yes |  |  | `public-chain-derived` | chain-or-site | readable-not-displayed |  | `covenants-public-catalog` |
 | `balance_checked_at` | `bigint` | no | `0` |  | `public-chain-derived` | chain-or-site | readable-not-displayed |  | `covenants-public-catalog` |
 | `classification_source` | `text` | no | `'structural'` |  | `public-chain-derived` | chain-or-site | readable-not-displayed |  | `covenants-public-catalog` |
+| `genesis_covenant_id` | `text` | no | `''` |  | `public-chain-derived` | chain-or-site | readable-not-displayed |  | `covenants-public-catalog` |
 
 ### crawler_state
 
@@ -272,7 +273,7 @@ Columns are in declaration order. `console` is `displayed` (a planned panel read
 ### generated_uis
 
 - Created in `backend/migrations/0001_schema.sql:154`. Row volume: MODERATE.
-- Referenced by: `backend/src/db.rs`, `backend/src/http_integration.rs`.
+- Referenced by: `backend/src/db.rs`, `backend/src/explore_allowlist.rs`, `backend/src/http_integration.rs`, `backend/src/removed_pages.rs`.
 - Phase 1 console role grant: column-level SELECT (id, owner_address, tier, is_published, featured, ui_generated_at, created_at), excluding covenant_id, ui_html, ui_config, slug, revision, content_digest, event_id, ui_schema_version, renderer_version, published_at, migration_provenance.
 
 | column | type | nullable | default | key | class | public via | console | panels | rule |
@@ -424,7 +425,7 @@ Columns are in declaration order. `console` is `displayed` (a planned panel read
 ### p2sh_covenants
 
 - Created in `backend/migrations/0001_schema.sql:235`. Row volume: MODERATE.
-- Referenced by: `backend/src/db.rs`, `backend/src/http_integration.rs`, `backend/src/parimutuel.rs`, `backend/src/zkmarket.rs`.
+- Referenced by: `backend/src/db.rs`, `backend/src/explore_allowlist.rs`, `backend/src/http_integration.rs`, `backend/src/parimutuel.rs`, `backend/src/removed_pages.rs`, `backend/src/zkmarket.rs`.
 - Phase 1 console role grant: column-level SELECT (tx_id, network, p2sh_address, redeem_script_hex, redeem_kind, amount_sompi, outpoint_index, spent_tx_id, created_at), excluding owner_addr.
 
 | column | type | nullable | default | key | class | public via | console | panels | rule |
@@ -584,7 +585,7 @@ The policy, as applied. Columns are exact names (patterns are refused), every na
 | `visibilities-covenant` | `visibilities` | `covenant_id` | `public-chain-derived` | chain |  | 1 | An on-chain transaction id. |
 | `visibilities-curation` | `visibilities` | `tier`, `featured`, `priority` | `owner-only` |  |  | 3 | Curation overrides the operator set: tier, featured, priority. |
 | `crawler-state-watermarks` | `crawler_state` | `last_scanned_daa`, `backfill_gap_top`, `backfill_covered_top`, `backfill_seed_top`, `backfill_cursor_daa`, `backfill_cursor_hash` | `owner-only` |  |  | 6 | Scan and backfill watermarks of our own indexer. Pure operational state. |
-| `covenants-public-catalog` | `covenants` | `tx_id`, `address`, `amount_kaspa`, `script_hash`, `script_hex`, `covenant_type`, `category`, `creator_addr`, `description`, `verified_tier`, `verified_payment_tx`, `verified_at`, `custom_ui_enabled`, `full_logic_summary`, `receiving_addresses`, `is_active`, `block_daa_score`, `timestamp`, `tier_rank`, `block_hash`, `reorged`, `source`, `current_balance_kas`, `balance_checked_at`, `classification_source` | `public-chain-derived` | chain-or-site |  | 25 | The public covenant catalog. Every column is either read from the chain by our own node or served publicly today: the list and detail endpoints (db.rs SELECT list; main.rs covenant_summary_json and the detail additions, including receiving_addresses), or GET /covenants/:id/actions, which serves verified_payment_tx and verified_at as the tier_verified action once a tier is not FREE (main.rs covenant_actions_handler). |
+| `covenants-public-catalog` | `covenants` | `tx_id`, `address`, `amount_kaspa`, `script_hash`, `script_hex`, `covenant_type`, `category`, `creator_addr`, `description`, `verified_tier`, `verified_payment_tx`, `verified_at`, `custom_ui_enabled`, `full_logic_summary`, `receiving_addresses`, `is_active`, `block_daa_score`, `timestamp`, `tier_rank`, `block_hash`, `reorged`, `source`, `current_balance_kas`, `balance_checked_at`, `classification_source`, `genesis_covenant_id` | `public-chain-derived` | chain-or-site |  | 26 | The public covenant catalog. Every column is either read from the chain by our own node or served publicly today: the list and detail endpoints (db.rs SELECT list; main.rs covenant_summary_json and the detail additions, including receiving_addresses), or GET /covenants/:id/actions, which serves verified_payment_tx and verified_at as the tier_verified action once a tier is not FREE (main.rs covenant_actions_handler). |
 | `p2sh-owner-anchor` | `p2sh_covenants` | `owner_addr` | `customer-private` |  | never-read | 1 | The wallet recorded as owner of the covenant's custody row. Deploy-path rows hold the deployer wallet, which is public as covenants.creator_addr; but claim-path rows hold whatever string the claimer supplied on the first claim (covenant_builder.rs claim_covenant_handler, stored verbatim by db.rs claim_p2sh_covenant), which is not on chain and is served by no endpoint, and it is the address the re-claim path binds its signature to and the spend builder resolves a signing key for (resolve_signing_key). An authorization anchor, not a chain fact. No panel needs it; excluded from the grant plan. |
 | `p2sh-public-records` | `p2sh_covenants` | `tx_id`, `p2sh_address`, `redeem_script_hex`, `redeem_kind`, `amount_sompi`, `outpoint_index`, `spent_tx_id`, `created_at` | `public-chain-derived` | chain-or-site |  | 8 | Script-locked records. The address, amount and spend marker are on the chain, and the redeem script, kind, outpoint and spend state are served by the public detail endpoint on purpose (main.rs: the redeem script is required to spend and is safe to publish), so nothing here is private today. |
 | `csp-violation-report` | `csp_reports` | `id`, `received_at`, `body_kind`, `report_disposition`, `effective_directive`, `blocked`, `document_path`, `source_origin`, `report_json` | `owner-only` |  | never-read | 8 | What a visitor's browser refused to load under the content policy, kept so that a report-only or enforcing policy collects something instead of nothing (backend/src/csp_report.rs; the policy names this sink with report-uri and report-to). Deliberately nothing about the visitor: the handler keeps the ORIGIN of what was blocked, never its URL, the PATH of the page, never its query string, and no address, user agent or cookie of any kind, so a compromised console learns which of the site's own pages the policy trips on and nothing about who was reading them. report_json is a 4 KiB cut of the report as posted, kept for the one time a field turns out to matter, and is the only column that could carry anything a browser put there; it is diagnostic and no query reads it. Rows expire after sixty days on insert. |
@@ -610,7 +611,7 @@ A NOLOGIN role of its own for the console, granted per table and per column from
 | `auth_tokens` | `address`, `network`, `tier`, `used_for_deploy`, `created_at`, `expires_at` |
 | `chain_facts` | `id` |
 | `chess_tables` | `id`, `document`, `updated_at` |
-| `covenants` | `tx_id`, `address`, `amount_kaspa`, `script_hash`, `script_hex`, `covenant_type`, `category`, `creator_addr`, `description`, `verified_tier`, `verified_payment_tx`, `verified_at`, `custom_ui_enabled`, `full_logic_summary`, `receiving_addresses`, `is_active`, `block_daa_score`, `timestamp`, `tier_rank`, `network`, `block_hash`, `reorged`, `source`, `current_balance_kas`, `balance_checked_at`, `classification_source` |
+| `covenants` | `tx_id`, `address`, `amount_kaspa`, `script_hash`, `script_hex`, `covenant_type`, `category`, `creator_addr`, `description`, `verified_tier`, `verified_payment_tx`, `verified_at`, `custom_ui_enabled`, `full_logic_summary`, `receiving_addresses`, `is_active`, `block_daa_score`, `timestamp`, `tier_rank`, `network`, `block_hash`, `reorged`, `source`, `current_balance_kas`, `balance_checked_at`, `classification_source`, `genesis_covenant_id` |
 | `crawler_state` | `id`, `network`, `last_scanned_daa`, `backfill_gap_top`, `backfill_covered_top`, `backfill_seed_top`, `backfill_cursor_daa`, `backfill_cursor_hash` |
 | `csp_reports` | `id` |
 | `effect_authorizations` | `id` |
@@ -744,18 +745,35 @@ backend/src/console_role_tests.rs applies deploy/pg-console-role.sql (generated 
 - `backend/migrations/0028_attestor_waiting.sql`
 - `backend/migrations/0029_restore_zkmarket.sql`
 - `backend/migrations/0030_chain_ledger.sql`
+- `backend/migrations/0031_entitlement_pending_check.sql`
+- `backend/migrations/0032_genesis_covenant_id.sql`
+- `backend/src/argent.rs`
 - `backend/src/attested_name.rs`
 - `backend/src/balance_refresher.rs`
+- `backend/src/bound_submit.rs`
 - `backend/src/broadcast.rs`
+- `backend/src/capability_fixture.rs`
+- `backend/src/chain_discovery.rs`
+- `backend/src/chat.rs`
+- `backend/src/chess_mirror.rs`
+- `backend/src/chess_moves.rs`
 - `backend/src/chess_table.rs`
+- `backend/src/chess_tables.rs`
+- `backend/src/child_coins.rs`
 - `backend/src/compiler.rs`
 - `backend/src/console.rs`
 - `backend/src/console_role_tests.rs`
 - `backend/src/continuation.rs`
+- `backend/src/contract_abi.rs`
 - `backend/src/covenant_builder.rs`
 - `backend/src/covenant_catalog.rs`
+- `backend/src/covenant_claim.rs`
+- `backend/src/covenant_exec.rs`
+- `backend/src/covenant_node_submit.rs`
 - `backend/src/covenant_types.rs`
+- `backend/src/covex_games.rs`
 - `backend/src/crawler.rs`
+- `backend/src/creator_hide.rs`
 - `backend/src/creator_images.rs`
 - `backend/src/csp_report.rs`
 - `backend/src/db.rs`
@@ -763,12 +781,20 @@ backend/src/console_role_tests.rs applies deploy/pg-console-role.sql (generated 
 - `backend/src/dev_wallets.rs`
 - `backend/src/disassembler.rs`
 - `backend/src/display_name.rs`
+- `backend/src/dotk_proxy.rs`
 - `backend/src/event_lifecycle.rs`
+- `backend/src/event_listings.rs`
+- `backend/src/event_templates.rs`
+- `backend/src/explore_allowlist.rs`
+- `backend/src/explore_bundle.rs`
 - `backend/src/exposure_budget_tests.rs`
 - `backend/src/external_crosscheck.rs`
+- `backend/src/genesis_plan.rs`
+- `backend/src/genesis_record.rs`
 - `backend/src/http_integration.rs`
 - `backend/src/indexer.rs`
 - `backend/src/kaspa_msg.rs`
+- `backend/src/koracle_archive.rs`
 - `backend/src/ledger.rs`
 - `backend/src/live.rs`
 - `backend/src/main.rs`
@@ -776,14 +802,28 @@ backend/src/console_role_tests.rs applies deploy/pg-console-role.sql (generated 
 - `backend/src/parimutuel.rs`
 - `backend/src/parimutuel_script.rs`
 - `backend/src/payer_resolver.rs`
+- `backend/src/payment_credit.rs`
 - `backend/src/payment_verifier.rs`
+- `backend/src/pending_spend.rs`
 - `backend/src/placement.rs`
+- `backend/src/platform.rs`
 - `backend/src/pricing.rs`
-- `backend/src/raffle.rs`
+- `backend/src/protocol_limits.rs`
 - `backend/src/rate.rs`
+- `backend/src/removed_pages.rs`
 - `backend/src/resolve.rs`
 - `backend/src/retention.rs`
+- `backend/src/scale_cache.rs`
+- `backend/src/silverscript_spend.rs`
 - `backend/src/site_config.rs`
+- `backend/src/site_data.rs`
+- `backend/src/site_history.rs`
+- `backend/src/site_live.rs`
+- `backend/src/site_share.rs`
+- `backend/src/studio_ws.rs`
+- `backend/src/testnet_post.rs`
+- `backend/src/tier_intent.rs`
+- `backend/src/toccata_oracle.rs`
 - `backend/src/ui_generator.rs`
 - `backend/src/wallet_covenant_fixture.rs`
 - `backend/src/wallet_deploy_fixture.rs`
@@ -791,6 +831,7 @@ backend/src/console_role_tests.rs applies deploy/pg-console-role.sql (generated 
 - `backend/src/wrpc.rs`
 - `backend/src/zk_chess_event.rs`
 - `backend/src/zk_market_escrow.rs`
+- `backend/src/zk_proof_gate.rs`
 - `backend/src/zkmarket.rs`
 - `docs/admin-console/exposure-policy.json`
 

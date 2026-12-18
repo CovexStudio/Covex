@@ -466,7 +466,8 @@
         "source",
         "current_balance_kas",
         "balance_checked_at",
-        "classification_source"
+        "classification_source",
+        "genesis_covenant_id"
       ],
       "class": "public-chain-derived",
       "public_via": "chain-or-site",
