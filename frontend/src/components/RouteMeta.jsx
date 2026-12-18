@@ -6,7 +6,7 @@ import { followHash, isLegacyExploreLink } from '../lib/scrollToHash';
 import { scrollToTop, scrollToTopSettled, shouldResetScroll } from '../lib/scrollToTop';
 import { pageTitle, subscribePageTitle, getPageTitleOverride } from '../lib/pageTitle.js';
 import { kindLabel, siteKindOf } from '../sites/siteKinds.js';
-import { ROUTES, SHARE_TITLE, DEFAULT_DESC, EVENT_DESC, STUDIO_DESC, cardOf, shareTitleOf } from '../lib/shareCards.js';
+import { ROUTES, SHARE_TITLE, DEFAULT_DESC, EVENT_DESC, STUDIO_DESC, cardOf, shareTitleOf, routeMetadata } from '../lib/shareCards.js';
 
 /*
  * RouteMeta: the tab title, meta description, canonical link, and
@@ -88,18 +88,20 @@ export default function RouteMeta() {
   useEffect(() => {
     // /covenant/:id/studio is the page builder. The covenant prefix would
     // otherwise title that tab Covenant.
+    const policy = routeMetadata(pathname);
     const studioPage = /^\/covenant\/[^/]+\/studio\/?$/.test(pathname);
     const ev = eventTitle(pathname);
     const studioLock = /^\/studio\/[0-9a-fA-F]{64}/.test(pathname);
-    const match = studioPage || studioLock
+    const match = policy.route || (studioPage || studioLock
       ? { t: 'Studio', d: STUDIO_DESC, card: 'studio', s: 'Covex Studio: build the interface for your covenant' }
       : ev
         ? { t: ev, d: EVENT_DESC, card: 'events' }
       : ROUTES.find((r) => {
         if (r.p === '/') return pathname === '/' || pathname === '';
         return r.p.endsWith('/') ? pathname.startsWith(r.p) : pathname === r.p;
-      });
-    const fromOverride = override && override.parts && override.parts.length
+      }));
+    const allowOverride = policy.index && !policy.route;
+    const fromOverride = allowOverride && override && override.parts && override.parts.length
       ? pageTitle(...override.parts)
       : '';
     const tabTitle = fromOverride || (match ? pageTitle(match.t) : (pathname === '/' ? pageTitle('Explore') : SITE_TAB_TITLE));
@@ -107,7 +109,7 @@ export default function RouteMeta() {
       ? tabTitle
       : (pathname === '/' || pathname === '' || !match) ? SHARE_TITLE : shareTitleOf(match);
     const card = cardOf(match && match.card);
-    const desc = (override && override.description) || (match ? match.d : DEFAULT_DESC);
+    const desc = (allowOverride && override && override.description) || (match ? match.d : DEFAULT_DESC);
     // Owner rule 13:40: the browser tab title is always just Covex, on every page and event site.
     // Page names stay in the share title only.
     document.title = SITE_TAB_TITLE;
@@ -126,20 +128,20 @@ export default function RouteMeta() {
 
     upsert('meta[name="description"]', meta('name', 'description')).setAttribute('content', desc);
 
-    // Per-route canonical + Open Graph url/title/description. The SPA serves one
-    // static index.html for every route, so without this every page inherits the
-    // homepage canonical/og:url and collapses onto "/" for JS-executing crawlers.
-    // pathname excludes the query string; strip a trailing slash (except root) so
-    // "/pricing" and "/pricing/" share one canonical.
-    let path = pathname;
-    if (path.length > 1 && path.endsWith('/')) path = path.slice(0, -1);
-    const url = siteUrl(path);
-    upsert('link[rel="canonical"]', () => {
-      const l = document.createElement('link');
-      l.setAttribute('rel', 'canonical');
-      return l;
-    }).setAttribute('href', url);
-    upsert('meta[property="og:url"]', meta('property', 'og:url')).setAttribute('content', url);
+    upsert('meta[name="robots"]', meta('name', 'robots'))
+      .setAttribute('content', policy.index ? 'index, follow' : 'noindex, nofollow');
+    if (policy.canonical) {
+      const url = siteUrl(policy.canonical);
+      upsert('link[rel="canonical"]', () => {
+        const l = document.createElement('link');
+        l.setAttribute('rel', 'canonical');
+        return l;
+      }).setAttribute('href', url);
+      upsert('meta[property="og:url"]', meta('property', 'og:url')).setAttribute('content', url);
+    } else {
+      document.head.querySelector('link[rel="canonical"]')?.remove();
+      document.head.querySelector('meta[property="og:url"]')?.remove();
+    }
     upsert('meta[property="og:title"]', meta('property', 'og:title')).setAttribute('content', shareTitle);
     upsert('meta[name="twitter:title"]', meta('name', 'twitter:title')).setAttribute('content', shareTitle);
     upsert('meta[property="og:description"]', meta('property', 'og:description')).setAttribute('content', desc);

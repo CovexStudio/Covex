@@ -35,7 +35,7 @@ const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)),
 const TIER_SURFACES = {
   'pages/Pricing.jsx': read('../../pages/Pricing.jsx'),
   'components/CovexTerminal.jsx': read('../CovexTerminal.jsx'),
-  'components/RouteMeta.jsx': read('../RouteMeta.jsx'),
+  'lib/shareCards.js': read('../../lib/shareCards.js'),
   'components/TierTransparency.jsx': read('../TierTransparency.jsx'),
   'components/TierStatusNotice.jsx': read('../TierStatusNotice.jsx'),
   'pages/CovenantStudio.jsx': read('../../pages/CovenantStudio.jsx'),
