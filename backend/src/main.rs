@@ -981,14 +981,36 @@ async fn events_payload(db: &db::Db, params: &HashMap<String, String>) -> Json<s
     }
 }
 
-/// Public portfolio summary for any address: covenants created, payments, totals.
+/// Bound address reads while keeping the legacy first page as the default.
+fn portfolio_offset(raw: Option<&String>) -> Option<i64> {
+    match raw {
+        None => Some(0),
+        Some(s) => s.parse::<i64>().ok().filter(|n| (0..=1_000_000).contains(n)),
+    }
+}
+
+#[test]
+fn address_pages_reject_ambiguous_offsets() {
+    assert_eq!(portfolio_offset(None), Some(0));
+    assert_eq!(portfolio_offset(Some(&"100".into())), Some(100));
+    for bad in ["-1", "1.5", "1000001", "null", ""] {
+        assert_eq!(portfolio_offset(Some(&bad.into())), None);
+    }
+}
+
 async fn address_summary_handler(
     Extension(db): Extension<db::Db>,
     axum::extract::Path(addr): axum::extract::Path<String>,
     Query(params): Query<HashMap<String, String>>,
-) -> Json<serde_json::Value> {
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, Json<serde_json::Value>)> {
     let network = params.get("network").cloned();
-    // Fully async sqlx reads; the JSON mapping below is CPU-light.
+    let offset = portfolio_offset(params.get("offset")).ok_or_else(|| {
+        (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(json!({"error":"Invalid portfolio offset"})),
+        )
+    })?;
+    // Keep the original page size and historical fields for existing clients.
     let (covs, total) = db::query_covenants(
         &db,
         network.as_deref(),
@@ -999,11 +1021,16 @@ async fn address_summary_handler(
         None,
         None,
         100,
-        0,
+        offset,
         false,
     )
     .await
-    .unwrap_or((vec![], 0));
+    .map_err(|_| {
+        (
+            axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({"error":"Portfolio temporarily unavailable"})),
+        )
+    })?;
     let ui_ids = db::get_custom_ui_id_set_cached(&db).await;
     let redeemable_ids = db::get_redeemable_id_set_cached(&db).await;
     let list: Vec<serde_json::Value> = covs
@@ -1031,9 +1058,12 @@ async fn address_summary_handler(
         .iter()
         .filter(|c| matches!(c.verified_tier.as_str(), "BUILDER" | "PRO" | "MAX"))
         .count();
-    Json(json!({
+    Ok(Json(json!({
         "address": addr,
         "covenants": list,
+        "offset": offset,
+        "limit": 100,
+        "summary_scope": "page",
         "total_covenants": total,
         "paid_covenants": paid,
         // Deploy-time sum (historic key) beside the verified one. A portfolio that only ever
@@ -1043,7 +1073,7 @@ async fn address_summary_handler(
         "verified_balance_kas": db::round_kas(verified_kas),
         "funded_covenants": funded,
         "unverified_covenants": unverified
-    }))
+    })))
 }
 
 async fn protocol_limits_handler() -> Json<serde_json::Value> {
