@@ -11,6 +11,8 @@ npm run build:webwallet
 npm run build:extension
 npm run build
 node scripts/route-meta-shells.mjs dist --with-root
+node scripts/check-shell-budget.mjs dist
+node scripts/check-build-workspace.mjs
 node scripts/check-no-undef.mjs
 node scripts/check-render-routes.mjs dist
 node scripts/check-phase1-mobile.mjs

@@ -155,6 +155,9 @@ export default defineConfig({
             // Chess LAST and lowest priority: React core has already been claimed by vendor-react,
             // so only the actual chess.js / react-chessboard code lands here (off the entry graph).
             { name: 'vendor-chess', priority: 10, test: /[\\/]node_modules[\\/](chess\.js|react-chessboard)[\\/]/ },
+            // Bundle the modules already required at startup together. Match the
+            // static entry graph only, so lazy routes keep their own boundaries.
+            { name: 'shell', priority: 1, tags: ['$initial'], test: /[\\/]src[\\/](lib|components|wallet)[\\/].*\.[jt]sx?$/ },
           ],
         },
       },

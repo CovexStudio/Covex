@@ -1,4 +1,27 @@
-# Covex read capacity
+# Covex performance and read capacity
+
+## What loads when you open Build
+
+The [bundler](../frontend/vite.config.js) groups shared startup code from the library, wallet and component directories. The group only captures modules in the static entry graph. Opening an editor still loads its route code separately.
+
+| Cold startup measurement | [Before](https://github.com/CovexStudio/Covex/commit/294b184879e04bea50a362c6fed70c4a1d56c2d5) | Grouped |
+|---|---:|---:|
+| Direct script and stylesheet files | 108 | 10 |
+| Direct bytes before compression | 2,486,483 | 2,482,227 |
+| Direct bytes with Node gzip level 6 | 690,011 | 662,261 |
+| Distinct script and stylesheet requests through the first edit | 144 | 46 |
+| Median time to a visible editor and ready fonts | 952.5 ms | 908 ms |
+
+These are local browser observations on December 18, 2026. Reducing the number of files had a much larger effect on request count than on elapsed time. The gzip figures count files independently and exclude HTTP headers. The browser test serves uncompressed files from disk with a 50 ms delay per resource. It opens six fresh contexts per build in alternating order at 390 × 844, blocks external dependencies and checks that the editor accepts text. The timer starts at navigation and stops before typing. The measurements include Playwright overhead. They do not predict public latency, LCP, compilation time or transaction throughput.
+
+The six times in milliseconds were 1036, 947, 971, 926, 958, 944 before grouping and 889, 907, 905, 909, 915, 937 after grouping. The run used Node 22.22.0, Rolldown 1.2.2 and Chromium 151.0.7922.34.
+
+From `frontend/` after the [production build](testing.md), run these checks with Playwright Chromium installed. To compare two trusted builds, supply both output directories as arguments to the benchmark. Use `--measure` after the directory in the first command to inspect an older build without applying the current thresholds.
+
+```sh
+node scripts/check-shell-budget.mjs dist
+node scripts/benchmark-shell.mjs dist
+```
 
 ## Public discovery under sustained reads
 
