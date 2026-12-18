@@ -32,9 +32,9 @@ function writeSession(address, v) {
 
 export function forgetSession(address) { writeSession(address, null); }
 
-async function call(path, { method = 'GET', body, token } = {}) {
+async function call(path, { method = 'GET', body, token, signal } = {}) {
   const r = await fetch(apiUrl(path), {
-    method,
+    method, signal,
     headers: { accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}), ...(token ? { 'x-covex-studio': token } : {}) },
     body: body ? JSON.stringify(body) : undefined,
     cache: 'no-store',
@@ -64,7 +64,7 @@ export async function openSession(address, signMessage) {
   return { ...v, address };
 }
 
-export const listWorkspaces = (token) => call('/platform/studio/projects', { token }).then((r) => r.projects || []);
+export const listWorkspaces = (token, signal) => call('/platform/studio/projects', { token, signal }).then((r) => r.projects || []);
 export const getWorkspace = (token, cid) => call(`/platform/studio/projects/${cid}?files=1`, { token }).then((r) => r.project);
 export const putWorkspace = (token, cid, meta) => call(`/platform/studio/projects/${cid}`, { method: 'PUT', token, body: { meta } });
 export const deleteWorkspace = (token, cid) => call(`/platform/studio/projects/${cid}`, { method: 'DELETE', token });

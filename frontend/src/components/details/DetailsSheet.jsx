@@ -10,11 +10,12 @@ import eventCss from './eventDetails.css?inline';
 import covenantCss from './covenantDetails.css?inline';
 import chainIdCss from '../ChainId.css?inline';
 import fixedCss from './detailsFixed.css?inline';
+import publishedCss from './publishedSource.css?inline';
 
 // The Details panel is Covex's own, the same on every event (owner 2026-12-09 08:38). It renders in
 // a shadow root on document.body, so no page stylesheet and no event theme (body[data-ev-theme])
 // can change its colours, fonts or background. Inherited properties are reset on the shadow host.
-const SHADOW_CSS = [sheetCss, eventCss, covenantCss, chainIdCss, fixedCss].join('\n');
+const SHADOW_CSS = [sheetCss, eventCss, covenantCss, chainIdCss, fixedCss, publishedCss].join('\n');
 
 function detailsShadowRoot() {
   if (typeof document === 'undefined' || !document.body) return null;

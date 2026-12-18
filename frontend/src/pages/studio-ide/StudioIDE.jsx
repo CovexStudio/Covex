@@ -4,8 +4,12 @@ import { createPortal } from 'react-dom';
 import { useWallet } from '../../components/WalletContext';
 import WalletButton from '../../components/WalletButton';
 import { readMine, saveMine, listMine } from '../../lib/platform/myCovenants.js';
-import { checkBundle, pathOk, typeOk, LIMITS, readZipReport, fileLimit, limitText, videoBytesOk, magicProblem, SITE_FILE_TYPES } from '../../lib/platform/bundle.js';
-import { readDraftCovenant, saveDraftCovenant, markDraftFunded, simulatedCoin, listDrafts } from '../../lib/platform/studioDrafts.js';
+import { checkBundle, toBase64, pathOk, typeOk, LIMITS, readZipReport, fileLimit, limitText, videoBytesOk, magicProblem, SITE_FILE_TYPES } from '../../lib/platform/bundle.js';
+import { readDraftCovenant, saveDraftCovenant, markDraftFunded, simulatedCoin } from '../../lib/platform/studioDrafts.js';
+import { isRemix, fundRemixOnce } from '../../lib/platform/remixDraft.js';
+import RemixReview from './RemixReview.jsx';
+import LifecycleControls from './LifecycleControls.jsx';
+import { SCENES, staticLook } from './ideLifecycle.js';
 import { fundRootCoin } from '../../lib/platform/fundRoot.js';
 import { xonlyOfAddress } from '../../lib/claim/claimModel.js';
 import { uiManifest, deployEvent, listProjects, getProject } from '../../lib/platform/api.js';
@@ -23,7 +27,7 @@ import { readTheme, layoutOf } from '../../lib/platform/eventTheme.js';
 import { netHandlers } from '../../lib/platform/netBridge.js';
 import { getCoin, readTx, getInstances } from '../../lib/platform/api.js';
 import { apiUrl, wsUrl } from '../../lib/apiBase.js';
-import { listWorkspaces, readSession, openSession, forgetSession, getWorkspace, putWorkspace, putFile, deleteFile, viewUrl, fromBase64, readDraft, writeDraft, snapshot, listVersions, getVersion } from './ideApi.js';
+import { readSession, openSession, forgetSession, getWorkspace, putWorkspace, putFile, deleteFile, viewUrl, fromBase64, readDraft, writeDraft, snapshot, listVersions, getVersion } from './ideApi.js';
 import { starterFiles, isText, encodeFiles, sortPaths, fileIcon, lintSite } from './ideFiles.js';
 import { SDK, sdkCompletions, covenantCompletions } from './ideSdk.js';
 import { compileSource, readTip, currentCoin, addressCoins, kasText } from './ideChain.js';
@@ -52,7 +56,6 @@ import IdeChecks, { useChecks } from './IdeChecks.jsx';
 import IdeShortcuts from './IdeShortcuts.jsx';
 import { writeZip } from './ideZip.js';
 import IdeCompare from './IdeCompare.jsx';
-import IdePicker, { pickerRows } from './IdePicker.jsx';
 import { bytesText } from './ideChecks.js';
 import { langOf, fileGroups, compiledShape } from './ideCraft.js';
 import IdeNotice, { useIdeOpen } from './IdeNotice.jsx';
@@ -72,6 +75,7 @@ import './ideHeader.css';
 import './ideFinish.css';
 import './ideLook.css';
 import './idePhoneFix.css';
+import './ideWorkspace.css';
 
 const IdeEditor = lazy(() => import('./IdeEditor.jsx'));
 const IdeInspect = lazy(() => import('./IdeInspect.jsx'));
@@ -226,8 +230,23 @@ function cardWithVideo(card, video) {
 export default function StudioIDE() {
   const { cid: rawCid = '' } = useParams();
   const cid = /^[0-9a-f]{64}$/.test(String(rawCid).toLowerCase()) ? String(rawCid).toLowerCase() : '';
-  const wallet = useWallet();
   useIdeOpen();
+  return <WorkspaceGate key={cid} cid={cid} />;
+}
+
+function WorkspaceGate({ cid }) {
+  const [remix] = useState(() => isRemix(cid));
+  const [review, setReview] = useState(null);
+  if (remix && !review) {
+    const draft = readDraftCovenant(cid);
+    if (draft?.funded_as) return <Navigate to={'/studio/w/' + draft.funded_as} replace />;
+    return <RemixReview id={cid} draft={draft} onReady={setReview} />;
+  }
+  return <Workspace cid={cid} remix={review} reviewRules={() => setReview(null)} />;
+}
+
+function Workspace({ cid, remix, reviewRules }) {
+  const wallet = useWallet();
   const me = wallet.address || '';
   const covexWallet = COVEX_WALLETS.has(wallet.activeWalletId);
   const phone = useMedia('(max-width: 899px)');
@@ -261,10 +280,16 @@ export default function StudioIDE() {
   const putWs = (token, id, m) => putWorkspace(token, id, { ...m, steps: metaRef.current.steps || [], feeds: metaRef.current.feeds || [], fee_vault: metaRef.current.fee_vault || '' });
   const [incoming, setIncoming] = useState(null);
   const incomingRef = useRef(null);
-  const [tabs, setTabs] = useState(['index.html', 'style.css', 'app.js']);
-  const [active, setActive] = useState('app.js');
-  const [session, setSession] = useState(() => readSession(me));
+  const [tabs, setTabs] = useState(() => remix ? ['index.html', ...Object.keys(files).filter(p => p !== 'index.html').slice(0, 2)] : ['index.html', 'style.css', 'app.js']);
+  const [active, setActive] = useState(remix ? 'index.html' : 'app.js');
+  const [session, setSession] = useState(() => remix ? null : readSession(me));
   const [sessionBusy, setSessionBusy] = useState(false);
+  const activeAddress = useRef(me);
+  activeAddress.current = me;
+  useEffect(() => {
+    activeAddress.current = me;
+    return () => { activeAddress.current = ''; };
+  }, [me]);
   const [view, setView] = useState('');
   const [rev, setRev] = useState(0);
   const [saveState, setSaveState] = useState('local');
@@ -273,12 +298,17 @@ export default function StudioIDE() {
   const [zoom, setZoom] = useState('fit');
   const [autoReload, setAutoReload] = useState(true);
   const [frameKey, setFrameKey] = useState(0);
+  const [scene, setScene] = useState('');
+  useEffect(() => { if (!files['index.html']?.text) setScene(''); }, [files]);
   const [activity, setActivity] = useState('files');
   const [sideOpen, setSideOpen] = useState(true);
   const [bottomOpen, setBottomOpen] = useState(true);
   const [bottomTab, setBottomTab] = useState('console');
   const [sideW, setSideW] = useState(300);
   const [previewW, setPreviewW] = useState(() => Math.round(layoutWidth() * 0.4));
+  useEffect(() => {
+    if (!phone) setPreviewW(width => width < 300 ? Math.max(300, Math.round(layoutWidth() * 0.4)) : width);
+  }, [phone]);
   const [bottomH, setBottomH] = useState(190);
   // The terminal opens tall enough to read a few commands and their answers.
   useEffect(() => { if (bottomTab === 'terminal') setBottomH((h) => (h < 280 ? 280 : h)); }, [bottomTab]);
@@ -291,7 +321,7 @@ export default function StudioIDE() {
   const routeRef = useRef({});
   const previewPageRef = useRef(HOME);
   previewPageRef.current = previewPage;
-  const openPreview = (pg, params = {}) => { routeRef.current = params; setPreviewQuery(frameQuery(params)); setPreviewPage(pg); };
+  const openPreview = (pg, params = {}) => { setScene(''); routeRef.current = params; setPreviewQuery(frameQuery(params)); setPreviewPage(pg); };
   const [sim, setSimState] = useState({ daa: '', wallet: undefined });
   const simRef = useRef(sim);
   simRef.current = sim;
@@ -300,7 +330,16 @@ export default function StudioIDE() {
   const benchRef = useRef({ key: '', compiled: null });
   const pageLayout = useRef('plain');
   const [cursor, setCursor] = useState({ line: 1, col: 1, lines: 1 });
-  const [fontSize, setFontSize] = useState(13.5);
+  const [fontSize, setFontSize] = useState(() => {
+    try {
+      const px = Number(localStorage.getItem('covex:studio-font'));
+      if (px >= 11 && px <= 22) return px;
+    } catch { /* Private browsing. */ }
+    return 13.5;
+  });
+  useEffect(() => {
+    try { localStorage.setItem('covex:studio-font', String(fontSize)); } catch { /* Session only. */ }
+  }, [fontSize]);
   const [cover, setCover] = useState(null);
   // The cover video: null keeps what the stored event has, '' removes it, a path sets it.
   const [coverVideo, setCoverVideo] = useState(null);
@@ -368,14 +407,14 @@ export default function StudioIDE() {
       if (!src?.source && !src?.artifact) return;
       setFactsBusy(true);
       try {
-        const f = await compileSource(src.source, src.constructor_args, src.artifact);
+        const f = remix?.facts ?? await compileSource(src.source, src.constructor_args, src.artifact);
         if (live) { setFacts(f); log('info', `Compiled ${f.contract}: ${f.size} bytes, ${f.entries.length} entries.`); }
       } catch (e) {
         if (live) setFactsErr(String(e.message || e));
       } finally { if (live) setFactsBusy(false); }
     })();
     return () => { live = false; };
-  }, [cid, entry, log]);
+  }, [cid, entry, log, remix]);
 
   // Opened by its funding transaction id: the workspace lives under the covenant id (design stream).
   useEffect(() => { const k = String(entry?.covenant_id || '').toLowerCase(); if (entry && !entry.draft && /^[0-9a-f]{64}$/.test(k) && k !== String(cid || '').toLowerCase()) navigate(`/studio/w/${k}`, { replace: true }); }, [entry, cid, navigate]);
@@ -445,14 +484,27 @@ export default function StudioIDE() {
     return () => clearInterval(id);
   }, [refreshChain]);
 
-  useEffect(() => { setSession(readSession(me)); }, [me]);
+  useEffect(() => {
+    setSession(remix ? null : readSession(me));
+    if (remix) { setView(''); setRev(0); }
+  }, [me, remix]);
 
   const signIn = async () => {
     if (!me) { openWallet(); return; }
     if (!covexWallet) { setToast('Studio uses Covex Wallet. Connect Covex Wallet to sign in.'); openWallet(); return; }
     setSessionBusy(true);
     try {
+      if (remix) {
+        const accepted = await new Promise(resolve => setModalAsk({
+          title: 'Save and run this copy?',
+          text: 'Signing in uploads this local workspace to Covex and runs its page scripts in an isolated preview. Review the files first. Wallet actions still require your approval.',
+          ok: 'Continue to sign in', cancel: 'Keep local', resolve,
+        }));
+        if (!accepted) return;
+      }
+      if (me !== activeAddress.current) throw new Error('The active wallet changed. Sign in again.');
       const s = await openSession(me, wallet.signMessage);
+      if (me !== activeAddress.current) throw new Error('The active wallet changed. Sign in again.');
       setSession(s);
       log('ok', 'Signed in. Your workspace is saved on Covex for this wallet.');
     } catch (e) {
@@ -486,7 +538,22 @@ export default function StudioIDE() {
               saveMine({ ...ws.meta.covenant });
             }
           }
-          if (serverNewer && ws.data && Object.keys(ws.data).length) {
+          // A reviewed copy is always local-first. Never replace inspected
+          // rules or files with an unrelated saved workspace.
+          if (remix) {
+            if (ws.meta?.event_id || ws.meta?.covenant?.source !== entry?.source ||
+                JSON.stringify(ws.meta?.covenant?.constructor_args) !== JSON.stringify(entry?.constructor_args) ||
+                Object.keys(ws.data || {}).length !== Object.keys(filesRef.current).length ||
+                Object.entries(ws.data || {}).some(([path, encoded]) => {
+                  const localFile = filesRef.current[path];
+                  return !localFile || encoded !== toBase64(localFile.bytes || new TextEncoder().encode(localFile.text));
+                })) {
+              setSession(null);
+              setToast('This saved workspace differs from your copy. Keeping your changes local.');
+              return;
+            }
+            setDirty(new Set(Object.keys(filesRef.current)));
+          } else if (serverNewer && ws.data && Object.keys(ws.data).length) {
             const next = {};
             for (const [p, b64] of Object.entries(ws.data)) {
               const bytes = fromBase64(b64);
@@ -809,7 +876,7 @@ export default function StudioIDE() {
 
   useEffect(() => {
     const frame = frameRef.current;
-    if (!frame || !view) return undefined;
+    if (!frame || !view || scene) return undefined;
     const wrap = (name, fn) => async (p) => {
       log('call', `${name}`, p);
       try { const r = await fn(p); log('reply', `${name} answered`, r); return r; } catch (e) { if (!quietErr(e)) log('error', `${name}: ${e.message || e}`); throw e; }
@@ -922,7 +989,7 @@ export default function StudioIDE() {
       pollMs: 5000,
     });
     return () => { stopLive(); hub.stop(); stop(); bridgeStop.current = null; };
-  }, [frameKey, view, project, me, covexWallet, root, previewRoot, simCoin, coin, facts, meta.event_id, log, wallet.activeWalletId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [frameKey, view, scene, project, me, covexWallet, root, previewRoot, simCoin, coin, facts, meta.event_id, log, wallet.activeWalletId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const el = previewBox.current;
@@ -936,7 +1003,7 @@ export default function StudioIDE() {
   const canTurn = dev0.id === 'phone' || dev0.id === 'tablet' || dev0.id === 'compare';
   const dev = canTurn && landscape && dev0.id !== 'compare' ? { ...dev0, w: dev0.h, h: dev0.w } : dev0;
   // Moving in or out of All swaps the main frame element, so the bridge restarts on the new one.
-  const pickDevice = (id) => { if ((id === 'compare') !== (device === 'compare')) setFrameKey((k) => k + 1); setDevice(id); };
+  const pickDevice = (id) => { if (id === 'compare') setScene(''); if ((id === 'compare') !== (device === 'compare')) setFrameKey((k) => k + 1); setDevice(id); };
   const fit = Math.min(1, (boxSize.w - 24) / dev.w);
   const scale = zoom === 'fit' ? fit : Number(zoom);
   const frameH = zoom === 'fit' ? Math.max(320, (boxSize.h - 24) / scale) : dev.h;
@@ -951,7 +1018,8 @@ export default function StudioIDE() {
   }, [coins, coin]);
 
   const ready = {
-    compiled: !!facts,
+    compiled: !!facts && (!remix || (entry?.source === remix.source && (silText ?? readSil()) === remix.source &&
+      facts.scriptHex === remix.facts.scriptHex && JSON.stringify(entry?.constructor_args) === JSON.stringify(remix.args))),
     coin: !!root || (isDraft && (() => { try { return kasToSompi(draftKas) >= 20000000n; } catch { return false; } })()),
     site: problems.filter((p) => p.level === 'error').length === 0,
     name: !!meta.name.trim(),
@@ -1033,12 +1101,29 @@ export default function StudioIDE() {
     if (!w) return;
     if (r.ok) w.resolve(r.value); else w.reject(new Error(r.error || 'Declined in Studio.'));
   };
+  const publishing = useRef(false);
+  const reviewAgain = async () => {
+    if (publishing.current) return;
+    if (Object.values(filesRef.current).some(f => f.bytes)) {
+      setToast('Export binary assets before reopening local review. Only text files are kept locally.');
+      return;
+    }
+    const files = Object.fromEntries(Object.entries(filesRef.current).map(([p, f]) => [p, f.text]));
+    if (!files['index.html'] || !writeDraft(cid, { files, meta })) {
+      setToast('Check index.html and browser storage before reopening review.');
+      return;
+    }
+    reviewRules();
+  };
   const doPublish = async () => {
+    if (publishing.current) return;
+    publishing.current = true;
+    let fundedId = '';
     setPublish({ busy: true, progress: 'Preparing', err: '', done: null });
     try {
       if (!me) { openWallet(); throw new Error('Connect Covex Wallet first.'); }
       if (!covexWallet) throw new Error('Deploying to Covex uses Covex Wallet. Connect Covex Wallet.');
-      if (!facts) throw new Error('The covenant does not compile yet.');
+      if (!ready.compiled) throw new Error(remix ? 'Review the updated rules and their script before funding.' : 'The covenant does not compile yet.');
       if (!root && !isDraft) throw new Error('The covenant needs an open coin. Deploy it in Build first.');
       if (coverVideo && !filesRef.current[coverVideo]) throw new Error(`The cover video ${coverVideo} is not in your files. Add it under Assets or pick another.`);
       await flushAll();
@@ -1046,9 +1131,14 @@ export default function StudioIDE() {
         // buildform G6: the draft gets its first coin now, then the same publish signature follows.
         setPublish((p) => ({ ...p, progress: 'Fund the first coin' }));
         const meX = xonlyOfAddress(me);
-        const ask = (summary) => new Promise((resolve) => setFundAsk({ summary, resolve }));
-        const funded = await fundRootCoin({ facts, contract: facts.contract, contractIndex: 0, sompi: kasToSompi(draftKas), me, meX, wallet, ask, project: meta.name || facts.contract });
+        const ask = summary => new Promise(resolve => {
+          if (me !== activeAddress.current) resolve(false);
+          else setFundAsk({ summary, resolve: yes => resolve(yes && me === activeAddress.current) });
+        });
+        const fund = () => fundRootCoin({ facts, contract: facts.contract, contractIndex: 0, sompi: kasToSompi(draftKas), me, meX, wallet, ask, project: meta.name || facts.contract });
+        const funded = remix ? await fundRemixOnce(cid, entry, fund) : await fund();
         const realCid = funded.covenant_id;
+        fundedId = realCid;
         saveMine({ covenant_id: realCid, txid: funded.txid, index: 0, address: facts.address, contract: facts.contract, source: entry?.source || '', constructor_args: entry?.constructor_args || [], artifact: entry?.artifact || null, sompi: String(kasToSompi(draftKas)), owner: me });
         markDraftFunded(cid, realCid);
         const texts = Object.fromEntries(Object.entries(filesRef.current).filter(([, f]) => f.text !== undefined).map(([p, f]) => [p, f.text]));
@@ -1068,6 +1158,7 @@ export default function StudioIDE() {
           cover: cover ? { sha256: cover.sha256, type: cover.type, size: cover.size } : null,
           card: coverVideo ? { video: coverVideo } : null,
         });
+        if (me !== activeAddress.current) throw new Error('The account changed after funding. Reopen this covenant to publish.');
         setPublish((p) => ({ ...p, progress: 'Sign in Covex Wallet' }));
         log('info', 'Deploying to Covex. Covex Wallet asks for one more signature.');
         const out = await deployEvent({
@@ -1119,18 +1210,27 @@ export default function StudioIDE() {
       log(review === 'flagged' ? 'error' : 'ok', review === 'passed' ? 'Deployed. It is live on Covex.' : review === 'flagged' ? `Deployed, but the review flagged the page: ${(out.ui.flags || []).join('; ')}` : 'Published. The page is still arriving.');
       setPublish({ busy: false, progress: '', err: '', done: out });
     } catch (e) {
+      if (fundedId) {
+        // A cancelled or failed publish never starts a second funding request.
+        if (activeAddress.current) navigate('/studio/w/' + fundedId, { replace: true });
+        else setPublish({ busy: false, progress: '', err: 'The first coin was funded. Reopen it from My covenants to publish.', done: null });
+        return;
+      }
       if (quietErr(e)) { setPublish({ busy: false, progress: '', err: '', done: null }); return; }
       const msg = String(e.message || e).slice(0, 400);
       log('error', `Deploy to Covex: ${msg}`);
       setPublish({ busy: false, progress: '', err: msg, done: null });
-    }
+    } finally { publishing.current = false; }
   };
 
   useEffect(() => {
     if (!fundAsk) return undefined;
     const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); fundAsk.resolve(false); setFundAsk(null); } };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      fundAsk.resolve(false);
+    };
   }, [fundAsk]);
 
   const go = (a) => {
@@ -1140,14 +1240,22 @@ export default function StudioIDE() {
 
   useEffect(() => {
     const onKey = (e) => {
+      if (e.defaultPrevented || e.isComposing || fundAsk || modalAsk || leaveAsk) return;
       const mod = e.metaKey || e.ctrlKey;
+      if (palette || keysOpen) {
+        if (e.key === 'Escape' || (mod && (e.key === '/' || e.key.toLowerCase() === 'k'))) {
+          e.preventDefault(); setPalette(false); setKeysOpen(false);
+        }
+        return;
+      }
+      if (e.key === 'Escape') { setNewFile(null); setConfirmDel(''); return; }
       if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); if (fmtSave) editorApi.current?.format?.(); flushAll().then(() => (session ? snapshot(session.token, cid, 'Saved by hand').then(() => log('ok', 'Saved a version.')) : null)).catch(() => {}); }
-      else if (mod && e.key === 'Enter') { e.preventDefault(); reload(); }
-      else if (mod && e.key.toLowerCase() === 'b') { e.preventDefault(); setSideOpen((v) => !v); }
-      else if (mod && e.key.toLowerCase() === 'j') { e.preventDefault(); setBottomOpen((v) => !v); }
+      else if (mod && !e.shiftKey && e.key === 'Enter') { e.preventDefault(); reload(); }
+      else if (mod && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleTools(); }
+      else if (mod && e.key.toLowerCase() === 'j') { e.preventDefault(); toggleConsole(); }
       else if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette((v) => !v); }
       else if (e.shiftKey && e.altKey && e.code === 'KeyF') { e.preventDefault(); formatNow(); }
-      else if (mod && !e.shiftKey && e.key.toLowerCase() === 'p') { e.preventDefault(); setPalette(true); }
+      else if (mod && !e.shiftKey && e.key.toLowerCase() === 'p') { e.preventDefault(); setPalette('files'); }
       else if (mod && e.key === '/') { e.preventDefault(); setKeysOpen((v) => !v); }
       else if (mod && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); setActivity('search'); setSideOpen(true); if (phone) setMTab('side'); }
       else if (mod && e.shiftKey && e.key.toLowerCase() === 'e') { e.preventDefault(); exportZip(); }
@@ -1160,14 +1268,12 @@ export default function StudioIDE() {
         if (goArm.current && Date.now() - goArm.current < 1200) { goArm.current = 0; const a = ACTIVITIES.find((x) => x.go === k); if (a) { e.preventDefault(); go(a.id); } }
         else if (k === 'G') goArm.current = Date.now();
       }
-      else if (e.key === 'Escape') { setPalette(false); setKeysOpen(false); setNewFile(null); setConfirmDel(''); }
+
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const [pickSaved, setPickSaved] = useState([]);
-  useEffect(() => { if (cid || !session) return; listWorkspaces(session.token).then((l) => setPickSaved(Array.isArray(l) ? l : [])).catch(() => {}); }, [cid, session]);
   useEffect(() => { if (!toast) return undefined; const id = setTimeout(() => setToast(''), 4200); return () => clearTimeout(id); }, [toast]);
 
   const endGuide = () => { setGuide(-1); try { localStorage.setItem('covex:studio-guide', 'done'); } catch { void 0; } };
@@ -1182,35 +1288,15 @@ export default function StudioIDE() {
   // Phones: the Tools strip scrolls sideways; the open tool always scrolls into view, so it is never cut at the edge.
   const toolStripRef = useRef(null);
   useEffect(() => { const el = toolStripRef.current?.querySelector('[aria-selected="true"]'); if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [activity, mTab, phone]);
-  const lookDoc = useMemo(() => {
-    const html = files?.['index.html']?.text;
-    if (!html || view) return '';
-    let out = String(html).replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/<script\b[^>]*\/>/gi, '');
-    out = out.replace(/<link\b[^>]*rel=["']?stylesheet["']?[^>]*>/gi, (tag) => { const m = tag.match(/href=["']?([^"'\s>]+)/i); const p = m ? m[1].replace(/^\.?\//, '') : ''; const t = p && files[p]?.text; return t != null ? `<style>${String(t).replace(/<\/style/gi, '<\\/style')}</style>` : ''; });
-    return out;
-  }, [files, view]);
+  const screen = !liveOnly && files['index.html']?.text ? scene : '';
+  const lookDoc = useMemo(() => view && !screen ? '' : staticLook(files, screen), [files, view, screen]);
+  const chooseScreen = id => {
+    if (id && device === 'compare') pickDevice('desktop');
+    setScene(id);
+    if (phone) setMTab('preview');
+  };
 
-  // Opening Studio drops the creator into the full editor on their newest covenant or draft.
-  // /studio?pick=1 (the Studio title in the header) lists them all. A browser with none sees the picker.
-  const autoOpen = (() => { if (cid) return ''; try { if (new URLSearchParams(window.location.search).has('pick')) return ''; return pickerRows(listMine(), listDrafts(), [])[0]?.id || ''; } catch { return ''; } })();
-  if (!cid && autoOpen) return <Navigate to={`/studio/w/${autoOpen}`} replace />;
-
-  if (!cid) {
-    // /studio with no covenant: the workspace shell with a compact picker.
-    return createPortal(
-      <div className="ide-root ide-picker-root" data-testid="studio-ide">
-        <header className="ide-top">
-          <Link to="/" className="ide-logo" aria-label="Covex home"><CovexLogo size={26} /></Link>
-          <span className="ide-studio is-static">Studio</span>
-          <span className="ide-grow" />
-          <div className="ide-wallet"><WalletButton /></div>
-        </header>
-        <IdeNotice />
-        <div className="ide-picker-stage"><IdePicker saved={pickSaved} /></div>
-      </div>,
-      document.body,
-    );
-  }
+  if (!cid) return <Navigate to="/studio?pick=1" replace />;
 
   const fileList = sortPaths(Object.keys(files));
   const saveLabel = { local: session ? 'Saving' : 'Saved in this browser', pending: 'Editing', saving: 'Saving', saved: 'Saved', error: 'Not saved' }[saveState] || 'Saved';
@@ -1424,6 +1510,13 @@ export default function StudioIDE() {
                 <li key={k} className={ready[k] ? 'is-ok' : 'is-no'}><span className="ide-check-label">{label}</span><span className="ide-check-state">{ready[k] ? 'Done' : 'Not yet'}</span></li>
               ))}
             </ul>
+            {remix ? (
+              <div className="ide-stack">
+                <p className="ide-fine">{!ready.compiled ? 'Compile and review your current rules before funding.' : remix.sameRules ? 'Same rules and inputs as the original. Page edits do not change who controls the new coin.' : 'This copy uses the rules and inputs you reviewed.'}</p>
+                <p className="ide-fine">Deploying locks new KAS from your wallet, even for page-only edits. Compilation cannot verify who owns the recipient keys.</p>
+                <button type="button" className="ide-btn" disabled={publish.busy} onClick={reviewAgain}>Review rules and page edits</button>
+              </div>
+            ) : null}
             {publish.err ? <p className="ide-err" role="alert">{publish.err}</p> : null}
             {publish.done ? (
               <div className="ide-done" role="status">
@@ -1432,7 +1525,7 @@ export default function StudioIDE() {
               </div>
             ) : null}
             <button type="button" className="ide-btn ide-btn-mint ide-btn-lg" disabled={publish.busy || !Object.values(ready).every(Boolean)} onClick={doPublish}>
-              {publish.busy ? publish.progress || 'Deploying' : meta.event_id ? 'Deploy update to Covex' : 'Deploy to Covex'}
+              {publish.busy ? publish.progress || 'Deploying' : remix ? 'Fund copy and deploy' : meta.event_id ? 'Deploy update to Covex' : 'Deploy to Covex'}
             </button>
             {!ready.wallet ? <button type="button" className="ide-btn" onClick={openWallet}>Connect Covex Wallet</button> : null}
             {meta.event_id ? <p className="ide-fine">Updates keep the same event and its link.</p> : null}
@@ -1515,6 +1608,7 @@ export default function StudioIDE() {
           {silOut.text ? <span className={'ide-ed-chip ' + (silOut.ok === false ? 'is-warn' : 'is-ok')} role="status">{silOut.ok === false ? 'Does not compile' : silOut.busy ? 'Compiling' : 'Compiles'}</span> : null}
           <span className="ide-ed-meta">SilverScript</span>
           <button type="button" className="ide-ed-act" disabled={silOut.busy || !silText} onClick={compileSil}>Compile</button>
+          {remix ? <button className="ide-ed-act" type="button" disabled={publish.busy} onClick={reviewAgain}>Review rules</button> : null}
           <Link className="ide-ed-act" to={'/sandbox?s=' + encodeURIComponent(encodeBuildShare(silText || ''))}>Open in Build</Link>
         </div>
       ) : null}
@@ -1571,10 +1665,14 @@ export default function StudioIDE() {
           <span className="ide-fine ide-nowrap">{dev.w} by {dev.h}{scale !== 1 ? `, ${Math.round(scale * 100)}%` : ''}</span>
         </>)}
         <span className="ide-grow" />
-        <label className="ide-toggle"><input type="checkbox" checked={autoReload} onChange={(e) => setAutoReload(e.target.checked)} /><span>Live</span></label>
+        {!screen && <label className="ide-toggle"><input type="checkbox" checked={autoReload} onChange={(e) => setAutoReload(e.target.checked)} /><span>Auto reload</span></label>}
         <button type="button" className="ide-icon-btn" aria-label="Reload preview" title={`Reload (${MOD}+Enter)`} onClick={reload}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" /></svg></button>
       </div>
-      {view && rev > 0 ? (
+      {!liveOnly && files['index.html']?.text ? (
+        <LifecycleControls scene={screen} setScene={chooseScreen} html={files['index.html'].text}
+          save={html => { replaceIn('index.html', html); setToast('Updated index.html. Check the screen in preview.'); }} />
+      ) : null}
+      {!screen && view && rev > 0 ? (
         <div className="ide-urlbar">
           <svg className="ide-urlbar-ic" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
           <span className="ide-urlbar-host" title="Your saved files, run against the real chain. Visitors see them after you deploy.">Preview</span>
@@ -1588,7 +1686,12 @@ export default function StudioIDE() {
         </div>
       ) : null}
       <div className="ide-preview-box" ref={previewBox}>
-        {view && rev > 0 && device === 'compare' ? (
+        {screen ? (
+          <div className="ide-device" style={{ width: dev.w * scale, height: frameH * scale }}>
+            <iframe className="ide-frame" key={frameKey} title={SCENES[screen][0] + ' design preview'} srcDoc={lookDoc}
+              sandbox="" referrerPolicy="no-referrer" style={{ width: dev.w, height: frameH, transform: `scale(${scale})` }} />
+          </div>
+        ) : view && rev > 0 && device === 'compare' ? (
           <IdeCompare src={`${viewUrl(view, rev, files[previewPage] ? previewPage : HOME)}#covenant=${cid}`} frameKey={frameKey} mainRef={frameRef} handlersRef={handlersRef} box={boxSize} turned={landscape} onLog={(t) => log('error', t)} />
         ) : view && rev > 0 ? (
           <div className={`ide-device is-${dev0.id}${canTurn && landscape ? ' is-turned' : ''}`} style={{ width: dev.w * scale, height: frameH * scale }}>
@@ -1672,7 +1775,7 @@ export default function StudioIDE() {
       export: (_, o) => { exportZip(); return [o.note('Exporting the project as .zip.')]; },
       deploy: (_, o) => { go('publish'); return [o.note('Opened Deploy. Every deploy is signed in Covex Wallet by you.')]; },
     },
-    hasPreview: !!(view && rev > 0),
+    hasPreview: !!(!scene && view && rev > 0),
     localRepl: (code, mode) => runLocalJs(code, mode),
     pages: () => pageList(filesRef.current),
     openPage: (pg) => openPreview(pg),
@@ -1731,42 +1834,53 @@ export default function StudioIDE() {
     </section>
   );
 
-  const pick = (area, tool) => { go(area); setTimeout(() => pickTool(area, tool), 30); };
+  const openTool = a => { setActivity(a); setSideOpen(true); if (phone) setMTab('side'); };
+  const toggleTools = () => phone ? setMTab(t => t === 'side' ? 'code' : 'side') : setSideOpen(v => !v);
+  const toggleConsole = () => phone ? setMTab(t => t === 'console' ? 'code' : 'console') : setBottomOpen(v => !v);
+  const pick = (area, tool) => { openTool(area); setTimeout(() => pickTool(area, tool), 30); };
   const showPanel = (t) => { setBottomTab(t); setBottomOpen(true); if (phone) setMTab('console'); };
   const paletteItems = [
-    ...ACTIVITIES.map((a) => ({ id: `go-${a.id}`, group: 'Tools', label: `Open ${a.label}`, keys: [a.key ? `Alt ${a.key}` : '', `G ${a.go}`].filter(Boolean).join(' or '), run: () => go(a.id) })),
+    ...ACTIVITIES.map((a) => ({ id: `go-${a.id}`, group: 'Tools', label: `Open ${a.label}`, keys: [a.key ? `Alt ${a.key}` : '', `G ${a.go}`].filter(Boolean).join(' or '), run: () => openTool(a.id) })),
     ...[['direction', 'Direction', 'a full look from your mood'], ['color', 'Color', 'palettes and ramps'], ['type', 'Type', 'font pairing and fluid sizes'], ['layout', 'Layout', 'grids, stages and building blocks'], ['blocks', 'Blocks', 'buttons, cards, seats, boards'], ['motion', 'Motion', 'timelines and easing'], ['scene', 'Scene', 'live backgrounds'], ['sound', 'Sound', 'interface sounds'], ['check', 'Check', 'contrast, reading and speed']].map(([k, l, d]) => ({ id: `design-${k}`, group: 'Design', label: `Design: ${l}, ${d}`, run: () => pick('design', k) })),
     ...[['color', 'Color'], ['gradient', 'Gradient'], ['type', 'Type'], ['shape', 'Shape'], ['box', 'Box'], ['motion', 'Motion']].map(([k, l]) => ({ id: `style-${k}`, group: 'Style', label: `Style: ${l}`, run: () => pick('style', k) })),
     { id: 'tx-build', group: 'Covenant', label: 'Transactions: build, test and sign a spend', run: () => pick('tx', 'build') },
     { id: 'tx-page', group: 'Covenant', label: 'Transactions: spends asked for by your page', run: () => pick('tx', 'page') },
     { id: 'tx-sent', group: 'Covenant', label: 'Transactions: sent', run: () => pick('tx', 'sent') },
-    { id: 'canvas', group: 'Design', label: 'Canvas: place, move and layer text, shapes, images and video', keys: 'G N', run: () => go('canvas') },
-    { id: 'simulate', group: 'Covenant', label: 'Simulate time, state and wallet in the preview', run: () => go('sim') },
+    { id: 'canvas', group: 'Design', label: 'Canvas: place, move and layer text, shapes, images and video', keys: 'G N', run: () => openTool('canvas') },
+    { id: 'simulate', group: 'Covenant', label: 'Simulate time, state and wallet in the preview', run: () => openTool('sim') },
     ...[['rules', 'Steps: write a step anyone can run'], ['run', 'Steps: runner'], ['vault', 'Steps: fee vault'], ['feeds', 'Steps: Facts']].map(([k, l]) => ({ id: `steps-${k}`, group: 'Covenant', label: l, run: () => pick('steps', k) })),
     { id: 'cov-source', group: 'Covenant', label: 'Open the covenant source, covenant.sil', run: () => openTab(SIL) },
-    { id: 'cov-paths', group: 'Covenant', label: 'Covenant: what each spend path leaves', run: () => go('covenant') },
+    { id: 'cov-paths', group: 'Covenant', label: 'Covenant: what each spend path leaves', run: () => openTool('covenant') },
     { id: 'cov-refresh', group: 'Covenant', label: 'Covenant: read the chain again', run: refreshChain },
+    ...(remix ? [{ id: 'remix', group: 'Covenant', label: 'Review remix rules and page changes', run: reviewAgain }] : []),
+    ...(!liveOnly && files['index.html']?.text ? Object.entries(SCENES).map(([id, [label]]) => ({
+      id: 'screen-' + id, group: 'Preview', label: 'Preview screen: ' + label, run: () => chooseScreen(id),
+    })) : []),
     { id: 'reload', group: 'Preview', label: 'Reload preview', keys: `${MOD} Enter`, run: reload },
-    ...DEVICES.map((d) => ({ id: `dev-${d.id}`, group: 'Preview', label: d.id === 'compare' ? 'Preview every screen side by side' : `Preview on ${d.label}`, run: () => pickDevice(d.id) })),
+    ...DEVICES.map((d) => ({ id: `dev-${d.id}`, group: 'Preview', label: d.id === 'compare' ? 'Preview every screen side by side' : `Preview on ${d.label}`, run: () => { pickDevice(d.id); if (phone) setMTab('preview'); } })),
     ...[['fit', 'Fit the preview to the panel'], ['0.5', 'Preview at half size'], ['1', 'Preview at full size']].map(([z, l]) => ({ id: `zoom-${z}`, group: 'Preview', label: l, keys: 'Alt Z', run: () => setZoom(z) })),
     { id: 'turn', group: 'Preview', label: landscape ? 'Turn the preview upright' : 'Turn the preview sideways', keys: 'Alt R', run: () => setLandscape((v) => !v) },
-    { id: 'new', group: 'Files', label: 'New file', run: () => { go('files'); setNewFile(''); } },
+    { id: 'new', group: 'Files', label: 'New file', run: () => { openTool('files'); setNewFile(''); } },
     { id: 'save', group: 'Files', label: 'Save a version', keys: `${MOD} S`, run: () => session && flushAll().then(() => snapshot(session.token, cid, 'Saved by hand')).then(() => log('ok', 'Saved a version.')).catch((e) => log('error', `Version: ${e.message || e}`)) },
-    { id: 'find', group: 'Files', label: 'Find in all files', keys: `${MOD} Shift F`, run: () => go('search') },
+    { id: 'find', group: 'Files', label: 'Find in all files', keys: `${MOD} Shift F`, run: () => openTool('search') },
     { id: 'zip', group: 'Files', label: 'Export the project as .zip', keys: `${MOD} Shift E`, run: exportZip },
     { id: 'blank', group: 'Files', label: 'Start blank: reset index.html, style.css and app.js', run: startBlank },
-    { id: 'import', group: 'Files', label: 'Import files or a .zip', run: () => { go('files'); setTimeout(() => uploadRef.current?.click(), 80); } },
+    { id: 'import', group: 'Files', label: 'Import files or a .zip', run: () => { openTool('files'); setTimeout(() => uploadRef.current?.click(), 80); } },
     { id: 'format', group: 'Editor', label: 'Format this file', keys: 'Shift Alt F', run: formatNow },
     { id: 'fmtsave', group: 'Editor', label: fmtSave ? 'Stop formatting on save' : 'Format files when saving', run: toggleFmtSave },
     { id: 'font+', group: 'Editor', label: 'Larger code', run: () => setFontSize((f) => Math.min(22, f + 1)) },
     { id: 'font-', group: 'Editor', label: 'Smaller code', run: () => setFontSize((f) => Math.max(11, f - 1)) },
-    { id: 'side', group: 'View', label: 'Show or hide the side panel', keys: `${MOD} B`, run: () => setSideOpen((v) => !v) },
-    { id: 'panel', group: 'View', label: 'Show or hide the console', keys: `${MOD} J`, run: () => setBottomOpen((v) => !v) },
+    { id: 'reset-view', group: 'View', label: 'Reset layout and code size', run: () => {
+      setFontSize(13.5); setSideW(300); setPreviewW(Math.round(layoutWidth() * 0.4)); setBottomH(190);
+      setZoom('fit'); setLandscape(false); setSideOpen(true); setActivity('files'); setMTab('code');
+    } },
+    { id: 'side', group: 'View', label: 'Show or hide the side panel', keys: `${MOD} B`, run: toggleTools },
+    { id: 'panel', group: 'View', label: 'Show or hide the console', keys: `${MOD} J`, run: toggleConsole },
     { id: 'console', group: 'View', label: 'Show the console', run: () => showPanel('console') },
     { id: 'terminal', group: 'View', label: 'Open the terminal', run: () => showPanel('terminal') },
     { id: 'problems', group: 'View', label: 'Show problems', run: () => showPanel('problems') },
     { id: 'checks', group: 'View', label: 'Run the page checks', keys: `${MOD} Shift Enter`, run: () => showPanel('checks') },
-    { id: 'deploy', group: 'Deploy', label: 'Deploy to Covex', keys: 'G L', run: () => go('publish') },
+    { id: 'deploy', group: 'Deploy', label: 'Deploy to Covex', keys: 'G L', run: () => openTool('publish') },
     { id: 'wallet', group: 'Deploy', label: 'Connect Covex Wallet', run: openWallet },
     ...(!session ? [{ id: 'signin', group: 'Deploy', label: 'Sign in with Covex Wallet', run: signIn }] : []),
     { id: 'guide', group: 'Help', label: 'Show the guide', run: () => setGuide(0) },
@@ -1825,6 +1939,7 @@ export default function StudioIDE() {
             {[['side', 'Tools'], ['code', 'Code'], ['preview', 'Preview'], ['console', 'Console']].map(([id, label]) => (
               <button key={id} type="button" className={`ide-mnav${mTab === id ? ' is-on' : ''}`} aria-current={mTab === id ? 'page' : undefined} onClick={() => setMTab(id)}>{label}{id === 'console' && errors ? <span className="ide-badge is-err">{errors}</span> : null}</button>
             ))}
+            <button type="button" className="ide-mnav" aria-label="Commands" aria-haspopup="dialog" onClick={() => setPalette(true)}>Search</button>
           </nav>
         </div>
       ) : (
@@ -1867,7 +1982,7 @@ export default function StudioIDE() {
         </footer>
       ) : null}
 
-      {palette ? <Palette items={paletteItems} onClose={() => setPalette(false)} /> : null}
+      {palette ? <Palette filesFirst={palette === 'files'} items={paletteItems} onClose={() => setPalette(false)} /> : null}
       {keysOpen ? <IdeShortcuts onClose={() => setKeysOpen(false)} /> : null}
 
 
@@ -1878,6 +1993,8 @@ export default function StudioIDE() {
         <div className="ide-palette-back ide-fund-back" role="dialog" aria-modal="true" aria-labelledby="ide-fund-title">
           <div className="ide-fund-sheet" data-testid="ide-fund-sheet">
             <div className="ide-sheet-head"><h2 id="ide-fund-title" className="ide-h3 ide-grow">Fund the first coin</h2><button type="button" className="ide-icon-btn ide-sheet-x" aria-label="Close" title="Close (Esc)" onClick={() => { fundAsk.resolve(false); setFundAsk(null); }}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
+            {remix && <p className="ide-fine">You are funding an independent copy. {remix.sameRules ? 'The original spending rules and recipients are unchanged. ' : ''}Check the script address before signing.</p>}
+            {remix && <code style={{ overflowWrap: 'anywhere' }}>{remix.facts.address}</code>}
             <ul className="ide-list">{fundAsk.summary.rows.map((r) => <li key={r.n}><span className="ide-mint">{kasText(r.sompi)}</span><span className="ide-fine">to {r.to}</span></li>)}</ul>
             <div className="ide-kv">
               <span className="ide-k">From your wallet</span><span className="ide-v">{kasText(fundAsk.summary.fromWallet)}</span>
@@ -1946,43 +2063,70 @@ const fuzzy = (q, text) => {
   return i === w.length ? score : 0;
 };
 
-function Palette({ items, onClose }) {
+function Palette({ items, onClose, filesFirst }) {
+  const [scope, setScope] = useState(filesFirst ? 'Files' : 'All');
+  const inputRef = useRef(null);
+  useEffect(() => {
+    const opener = document.activeElement;
+    inputRef.current?.focus();
+    return () => opener?.focus?.({ preventScroll: true });
+  }, []);
   const [q, setQ] = useState('');
   const [i, setI] = useState(0);
   const listRef = useRef(null);
-  const recent = useMemo(() => { try { return JSON.parse(localStorage.getItem(RECENT) || '[]'); } catch { return []; } }, []);
+  const recent = useMemo(() => { try { const ids = JSON.parse(localStorage.getItem(RECENT) || '[]'); return Array.isArray(ids) ? ids.slice(0, 8) : []; } catch { return []; } }, []);
   const list = useMemo(() => {
+    const choices = items.filter(item => {
+      if (scope === 'Files') return item.group === 'Open a file' || item.id === 'cov-source';
+      if (scope === 'Tools') return ['Tools', 'Design', 'Style', 'Covenant'].includes(item.group);
+      if (scope === 'View') return ['View', 'Editor', 'Preview'].includes(item.group);
+      return true;
+    });
     if (!q.trim()) {
+      if (scope !== 'All') return choices;
       const rec = recent.map((id) => items.find((it) => it.id === id)).filter(Boolean).slice(0, 5).map((it) => ({ ...it, group: 'Recent' }));
       const seen = new Set(rec.map((it) => it.id));
       return [...rec, ...items.filter((it) => !seen.has(it.id) && it.group !== 'Open a file')].slice(0, 80);
     }
-    return items.map((it) => ({ it, s: fuzzy(q, it.label) + (fuzzy(q, it.group || '') ? 2 : 0) })).filter((x) => x.s > 2 || fuzzy(q, x.it.label) > 0).sort((a, b) => b.s - a.s).slice(0, 60).map((x) => x.it);
-  }, [q, items, recent]);
+    return choices.map((it) => ({ it, s: fuzzy(q, it.label) + (fuzzy(q, it.group || '') ? 2 : 0) })).filter((x) => x.s > 2 || fuzzy(q, x.it.label) > 0).sort((a, b) => b.s - a.s).slice(0, 60).map((x) => x.it);
+  }, [q, items, recent, scope]);
   useEffect(() => { listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [i]);
   const run = (it) => { try { localStorage.setItem(RECENT, JSON.stringify([it.id, ...recent.filter((x) => x !== it.id)].slice(0, 8))); } catch { void 0; } onClose(); setTimeout(() => it.run(), 0); };
   return (
     <div className="ide-palette-back" onMouseDown={onClose}>
-      <div className="ide-palette" role="dialog" aria-modal="true" aria-label="Commands" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="ide-palette" role="dialog" aria-modal="true" aria-label="Commands" onMouseDown={(e) => e.stopPropagation()}
+        onKeyDown={e => {
+          if (e.key !== 'Tab') return;
+          const controls = e.currentTarget.querySelectorAll('input,button');
+          const start = controls[0], end = controls[controls.length - 1];
+          if (e.target === (e.shiftKey ? start : end)) { e.preventDefault(); (e.shiftKey ? end : start).focus(); }
+        }}>
         <div className="ide-palette-head">
           <input
-            autoFocus className="ide-input ide-palette-input" placeholder="Type a command, a tool or a file name" value={q}
-            aria-label="Command" aria-controls="ide-palette-list" aria-activedescendant={list[i] ? `pal-${list[i].id}` : undefined}
+            ref={inputRef} role="combobox" aria-expanded="true" aria-autocomplete="list" className="ide-input ide-palette-input" placeholder="Find commands, tools or files" value={q}
+            aria-label="Command" aria-controls="ide-palette-list" aria-activedescendant={list[i] ? `pal-${i}` : undefined}
             onChange={(e) => { setQ(e.target.value); setI(0); }}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || !list.length) return;
               if (e.key === 'ArrowDown') { e.preventDefault(); setI((x) => Math.min(list.length - 1, x + 1)); }
               else if (e.key === 'ArrowUp') { e.preventDefault(); setI((x) => Math.max(0, x - 1)); }
               else if (e.key === 'PageDown') { e.preventDefault(); setI((x) => Math.min(list.length - 1, x + 8)); }
               else if (e.key === 'PageUp') { e.preventDefault(); setI((x) => Math.max(0, x - 8)); }
               else if (e.key === 'Enter' && list[i]) { e.preventDefault(); run(list[i]); }
-              else if (e.key === 'Escape') onClose();
+
             }}
           />
           <button type="button" className="ide-icon-btn ide-palette-x" aria-label="Close" onClick={onClose}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
         </div>
+        <div role="group" aria-label="Search in" className="ide-pal-scopes">
+          {['All', 'Tools', 'Files', 'View'].map(s => (
+            <button key={s} type="button" aria-pressed={scope === s}
+              onClick={() => { setScope(s); setI(0); inputRef.current?.focus(); listRef.current.scrollTop = 0; }}>{s}</button>
+          ))}
+        </div>
         <ul id="ide-palette-list" ref={listRef} className="ide-palette-list" role="listbox" aria-label="Commands">
           {list.map((it, k) => (
-            <li key={it.id + k} id={`pal-${it.id}`} role="option" aria-selected={k === i} className={k === i ? 'is-on' : ''} onMouseEnter={() => setI(k)} onClick={() => run(it)}>
+            <li key={it.id + k} id={`pal-${k}`} role="option" aria-selected={k === i} className={k === i ? 'is-on' : ''} onMouseEnter={() => setI(k)} onClick={() => run(it)}>
               {k === 0 || list[k - 1].group !== it.group ? <span className="ide-pal-group" aria-hidden="true">{it.group}</span> : null}
               <span className="ide-pal-row"><span className="ide-pal-label">{it.label}</span>{it.keys ? <span className="ide-pal-keys">{it.keys.split(' ').map((p, n) => (p === 'or' ? <span key={n} className="ide-keys-or">or</span> : <kbd key={n}>{p}</kbd>))}</span> : null}</span>
             </li>

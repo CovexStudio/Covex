@@ -13,10 +13,10 @@ async function getJson(path, init) {
   return b;
 }
 
-export async function compileSource(source, args, artifact) {
+export async function compileSource(source, args, artifact, signal) {
   if (artifact?.script_hex) return compileFacts(factsBody(artifact));
   const norm = (args || []).map((a) => (a && typeof a === 'object' && !Array.isArray(a) ? { ...a, value: a.value ?? a.data, data: a.data ?? a.value } : a));
-  const b = await getJson('/compile', { method: 'POST', body: JSON.stringify({ source, constructor_args: norm }) });
+  const b = await getJson('/compile', { signal, method: 'POST', body: JSON.stringify({ source, constructor_args: norm }) });
   return compileFacts(b);
 }
 

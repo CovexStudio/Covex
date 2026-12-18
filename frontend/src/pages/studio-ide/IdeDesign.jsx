@@ -8,7 +8,7 @@ const TOOLS = [
   ['color', 'Color', 'Palettes and ramps in OKLCH'],
   ['type', 'Type', 'Font pairing and fluid sizes'],
   ['layout', 'Layout', 'Grids, stages and rails'],
-  ['blocks', 'Blocks', 'Buttons, seats, boards and clocks'],
+  ['blocks', 'Blocks', 'Contract terms, transaction summaries and controls'],
   ['motion', 'Motion', 'Timelines, scroll and hover animation'],
   ['scene', 'Scene', 'Live WebGL backgrounds'],
   ['sound', 'Sound', 'Interface sounds, no files'],
@@ -353,8 +353,8 @@ function TimelineTool({ onAppend, setToast }) {
 }
 
 function BlocksTool({ files, activePath, onInsert, onWrite, onAppend, setToast, art }) {
-  const [kind, setKind] = useState('seat');
-  const [name, setName] = useState('seat');
+  const [kind, setKind] = useState('terms');
+  const [name, setName] = useState('terms');
   const [size, setSize] = useState(8);
   const code = blockCode(kind, name, { size });
   const view = useRef(null);
@@ -381,7 +381,7 @@ function BlocksTool({ files, activePath, onInsert, onWrite, onAppend, setToast, 
       <Code text={code.html} onCopy={() => setToast('Copied.')} />
       <Code text={code.css} onCopy={() => setToast('Copied.')} />
       <button type="button" className="ide-btn ide-btn-mint" onClick={() => { put(); setToast('Added the ' + name + ' block.'); }}>Add markup and CSS</button>
-      <p className="ide-fine">Every block uses the colors, type and corners from Direction, keeps 44px touch targets and one clear focus ring, and fits a phone and a TV.</p>
+      <p className="ide-fine">These are HTML and CSS components. Connect real values and action handlers in your page code before deployment.</p>
     </div>
   );
 }

@@ -14,6 +14,7 @@ import { matchLegacyVersion } from '../../lib/legacySourceMatch.js';
 import CompiledCode, { SILVERC_PIN } from './CompiledCode.jsx';
 import { stripComments } from '../../lib/platform/stripComments.js';
 import './covenantDetails.css';
+import PublishedSource from './PublishedSource.jsx';
 
 const EXPLORER_TX = 'https://explorer.kaspa.org/txs/';
 const EXPLORER_ADDR = 'https://explorer.kaspa.org/addresses/';
@@ -577,6 +578,10 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
         </div>
       </div>
 
+      <PublishedSource key={kind+':'+vIdx+':'+(row?.covenant_id||'')} legacy={{
+        contract,redeem,compiler:kindSpec.silverc_sha256,verified:instanceVerified,
+        steps:history.hops.slice().reverse().map((h,i)=>({txid:h.tx_id,label:i?'Transition':'Earliest recorded',contract:contract?.contract}))
+      }}/>
       <EventListingSection listing={eventListing} keyValues={keyValues} />
 
       {row ? (

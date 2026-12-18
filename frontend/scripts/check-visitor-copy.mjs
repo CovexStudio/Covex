@@ -39,7 +39,10 @@ const SKIP = [/^pages\/Sandbox\.jsx$/, /^components\/Build[A-Z]\w*\.jsx$/, /^com
 
 export function problemsIn(text, rel = '') {
   const p = [];
-  if (SITE_WORD.test(text) && !SITE_SKIP.some((re) => re.test(rel))) p.push('says site or website');
+  // The public inspector identifies the website separately from covenant code.
+  const sourceLabel = rel === 'components/details/PublishedSource.jsx' &&
+    ['Website / UI source', 'Check all website files'].includes(text);
+  if (!sourceLabel && SITE_WORD.test(text) && !SITE_SKIP.some((re) => re.test(rel))) p.push('says site or website');
   if (OUTSIDE_FACTS.test(text)) p.push('says outside facts');
   if (DASH.test(text)) p.push('dash');
   const b = text.match(BANNED);

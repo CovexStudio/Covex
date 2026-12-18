@@ -31,6 +31,7 @@ function plainPayLine(p, contract, d) {
   return `${amount} goes to ${labelWords(plainPayee(p.to), lab)}`;
 }
 import './eventDetails.css';
+import PublishedSource from './PublishedSource.jsx';
 
 // Owner rule: visitors never read the word template. Kaspa's builtin names contain it, so the code view
 // shows it as code (the legacy Details panel does the same). the code view, Copy
@@ -674,6 +675,7 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
           </nav>
 
           <Section id="overview" title="Overview">
+            <PublishedSource key={project.id+':'+project.revision+':'+d.ui.version} project={project} d={d} />
             <Rows rows={[
               d.name ? ['Event', d.name] : null,
               ['Status', d.listed ? 'Listed on Explore' : 'Not listed on Explore'],

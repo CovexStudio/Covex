@@ -7,6 +7,9 @@ const T = {
 const cls = (c) => String(c || 'b').replace(/[^a-z0-9-]/gi, '').toLowerCase() || 'b';
 
 export const BLOCKS = [
+  ['terms', 'Contract terms', 'Expandable conditions, deadlines and refunds'],
+  ['review', 'Transaction summary', 'Read-only amount, fee and recipient fields'],
+  ['availability', 'Unavailable action', 'Explain a disabled action to all visitors'],
   ['buttons', 'Buttons', 'Main, quiet and danger, with every state'],
   ['stat', 'Locked stat', 'A live number with its label'],
   ['seat', 'Player seat', 'Name, clock and whose turn it is'],
@@ -24,6 +27,18 @@ export function blockCode(kind, name, opts = {}) {
   const n = Math.max(3, Math.min(10, Number(opts.size) || 8));
   const focus = '.' + c + ' :focus-visible{outline:2px solid ' + T.accent + ';outline-offset:3px}';
   switch (kind) {
+    case 'terms': return {
+      html: '<details class="' + c + '">\n  <summary>Contract terms</summary>\n  <dl>\n    <dt>Spending conditions</dt><dd data-terms="conditions">Not provided</dd>\n    <dt>Deadline</dt><dd data-terms="deadline">Not provided</dd>\n    <dt>Refund policy</dt><dd data-terms="refund">Not provided</dd>\n  </dl>\n</details>',
+      css: '.' + c + '{background:' + T.surface + ';border:1px solid ' + T.line + ';border-radius:' + T.rs + ';padding:8px 16px;color:' + T.text + '}\n.' + c + ' summary{min-height:44px;line-height:44px;font-weight:600;cursor:pointer}\n.' + c + ' dt{color:' + T.muted + '}\n.' + c + ' dd{margin:4px 0 16px;overflow-wrap:anywhere}\n' + focus,
+    };
+    case 'review': return {
+      html: '<dl class="' + c + '" aria-label="Transaction summary">\n  <dt>Recipient</dt><dd data-review="recipient">Unavailable</dd>\n  <dt>Amount</dt><dd data-review="amount">Unavailable</dd>\n  <dt>Network fee</dt><dd data-review="fee">Unavailable</dd>\n</dl>',
+      css: '.' + c + '{display:grid;grid:auto-flow / auto minmax(0,1fr);gap:14px;padding:16px;border:1px solid ' + T.line + ';border-radius:' + T.rs + ';color:' + T.text + '}\n.' + c + ' dt{color:' + T.muted + '}\n.' + c + ' dd{margin:0;text-align:end;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}',
+    };
+    case 'availability': return {
+      html: '<div class="' + c + '">\n  <button type="button" disabled aria-describedby="' + c + '-reason">Continue</button>\n  <p id="' + c + '-reason" role="status">Action unavailable until the contract state is verified.</p>\n</div>',
+      css: '.' + c + ' button{background:' + T.accent + ';color:' + T.ink + ';border:0;border-radius:' + T.rs + ';min-height:44px;padding:0 20px;font:inherit;cursor:pointer}\n.' + c + ' button:disabled{background:' + T.raised + ';color:' + T.muted + ';cursor:not-allowed}\n.' + c + ' p{color:' + T.muted + ';line-height:1.55;margin-top:8px}\n' + focus,
+    };
     case 'buttons': return {
       html: '<div class="' + c + '">\n  <button class="' + c + '-main" type="button">Join the game</button>\n  <button class="' + c + '-quiet" type="button">Watch</button>\n  <button class="' + c + '-danger" type="button">Cancel game</button>\n  <button class="' + c + '-main" type="button" disabled>Waiting</button>\n</div>',
       css: '.' + c + '{display:flex;flex-wrap:wrap;gap:12px}\n.' + c + ' button{min-height:44px;padding:0 20px;border-radius:' + T.rs + ';border:0;font:600 1rem/1 var(--f-text,system-ui);cursor:pointer;transition:transform .18s ' + T.ease + ',background-color .18s,box-shadow .18s}\n.' + c + '-main{background:' + T.accent + ';color:' + T.ink + '}\n.' + c + '-main:hover{filter:brightness(1.08)}\n.' + c + '-quiet{background:transparent;color:' + T.text + ';box-shadow:inset 0 0 0 1px ' + T.line + '}\n.' + c + '-quiet:hover{box-shadow:inset 0 0 0 1px ' + T.accent + '}\n.' + c + '-danger{background:transparent;color:' + T.bad + ';box-shadow:inset 0 0 0 1px currentColor}\n.' + c + ' button:active{transform:translateY(1px) scale(.98)}\n.' + c + ' button:disabled{opacity:.5;cursor:not-allowed;transform:none;filter:none}\n' + focus,
