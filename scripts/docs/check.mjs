@@ -14,6 +14,7 @@ const { chromium } = require('playwright');
 const repos=['Covex','Covex-Wallet','covex-recovery'];
 const documents = repos.flatMap(repo=>['README.md','CONTRIBUTING.md','docs/index.md'].map(f=>repo+'/'+f));
 documents.push('Covex/docs/guide-artwork.md','Covex/docs/logic-studio.md','Covex/docs/pending-outputs.md',
+  'Covex/docs/event-inspection.md','Covex/docs/event-embed.md',
   'Covex/docs/wallet-resume.md','covex-recovery/docs/project-recovery.md');
 const out=process.env.COVEX_DOCS_DIR;
 if(out) mkdirSync(out,{ recursive:true });

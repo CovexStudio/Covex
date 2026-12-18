@@ -1,5 +1,11 @@
 # Covex developer guide
 
+## Follow an event from its rules to its interface
+
+1. [Create two spending paths](logic-studio.md) and test what happens when a signature is missing.
+2. [Inspect a published event](event-inspection.md). Check its signed record, compare its script and download the exact interface files.
+3. [Make an independent draft](event-inspection.md#remix-a-project) or [embed a read-only event card](event-embed.md) on another site.
+
 [Wallet review recovery](wallet-resume.md) · [Pending outputs](pending-outputs.md) · [Project funding and spending](logic-studio.md#funding-and-spending-with-public-keys)
 
 [Start with the product](../README.md) · [Logic Studio](logic-studio.md) · [Kaspa capability matrix](kaspa-capability-matrix.md) · [Capacity measurements](capacity.md)

@@ -7,11 +7,19 @@
 
 # Covex
 
-[Create a custom rule](docs/logic-studio.md) · [Check a spending path](docs/logic-studio.md#funding-and-spending-with-public-keys) · [Recover offline](https://github.com/CovexStudio/covex-recovery/blob/main/docs/project-recovery.md)
+Design a Kaspa spending rule, test it with temporary keys and build a page where people can use it. A covenant can restrict who spends a coin, when it can move and what the next transaction must create. Kaspa enforces the script. The page helps people understand and use it.
 
-Write a spending rule in SilverScript, compile it for Kaspa, and build a page where people can use it. A covenant can restrict who spends a coin, when it can move and what the next transaction must create. Only the conditions encoded in the script are enforced on chain.
+[![A family vault in Visual mode with two alternative spending paths and a summary of the selected rule](assets/guide/visual.jpg)](https://covex.studio/design?start=vault&mode=Visual)
 
-Building and publishing are free. [Paid placement](https://covex.studio/pricing) moves events higher in Explore for a fixed validity period. When it lapses, the contract rules and funds are unchanged.
+*Try the family vault above. Two people can approve together. A separate path requires a delay and a recovery signature. The original approval path stays open after that delay.*
+
+| I want to… | Start here |
+| --- | --- |
+| Make a rule without code | [Guided and Visual modes](docs/logic-studio.md) |
+| Write a script or inspect bytes | [SilverScript editor](https://covex.studio/sandbox) · [Advanced mode](docs/logic-studio.md#inspect-raw-bytes) |
+| Learn from a community project | [Inspect and remix an event](docs/event-inspection.md) · [Embed its public summary](docs/event-embed.md) |
+| Review a proposed spend | [Check a spending path](docs/logic-studio.md#funding-and-spending-with-public-keys) · [My activity](https://covex.studio/activity) |
+| Prepare for an outage | [Save the right recovery files](https://github.com/CovexStudio/covex-recovery#which-file-do-you-have) |
 
 ## Try it without moving funds
 
@@ -19,11 +27,11 @@ Building and publishing are free. [Paid placement](https://covex.studio/pricing)
 2. Compile the draft. Inspect its arguments, entry points and diagnostics. Try one valid case and one that should fail. Stop before funding.
 3. Open an event in [Explore](https://covex.studio/explore). Use **Details** to compare the published source, script hash and root outputs. [Studio](https://covex.studio/studio) is where a creator works on the interface for a funded or claimed covenant.
 
-**The public application uses Kaspa mainnet.** Before committing value, check the exact spend and refund paths, keep the recovery kit for the covenant and verify the [offline recovery files](https://github.com/CovexStudio/covex-recovery#save-and-verify). Some branches require another signer or evidence that you cannot recreate later.
+**The public application uses Kaspa mainnet.** Drafting a rule moves no KAS. Funding locks real coins and incurs a network fee. Save the recovery kit and verify the [offline files](https://github.com/CovexStudio/covex-recovery#save-and-verify) first. Some branches require another signer or evidence you cannot recreate later. [Paid placement](https://covex.studio/pricing) raises an event in Explore for a fixed validity period. When it lapses, the spending conditions stay the same.
 
 <p align="center">
   <a href="assets/guide/build.jpg"><img src="assets/guide/build.jpg" width="28%" alt="Build editor with the SilverScript tab selected"></a>
-  <a href="assets/guide/studio.jpg"><img src="assets/guide/studio.jpg" width="28%" alt="Studio workspace with an empty local project list"></a>
+  <a href="assets/guide/studio.jpg"><img src="assets/guide/studio.jpg" width="28%" alt="Studio start screen with Guided, Visual, Advanced and SilverScript options"></a>
   <a href="assets/guide/cosign.jpg"><img src="assets/guide/cosign.jpg" width="37%" alt="Isolated co-sign review showing fee and net wallet change"></a>
 </p>
 

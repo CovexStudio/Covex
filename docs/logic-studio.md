@@ -4,6 +4,8 @@
 
 ## Try a spending rule
 
+[![A family vault with two routes to a spend](../assets/guide/visual.jpg)](https://covex.studio/design?start=vault&mode=Visual)
+
 1. In **Guided**, choose **Family vault**. The first path needs two of the three named participants. The alternative requires Dana after a specific DAA score. Check the names and open **Participants and public keys**. Leave the keys blank for this demonstration.
 2. Select **Approve** and **Run scenarios**. Check that the selected path succeeds and a missing witness fails. Select **Recover** and run again. A spend one score too early must fail. A passing lock-time check does not establish that the real chain has reached the score.
 3. Switch to **Visual**. Select **Approve**, add **Pay only this participant**, then choose the recipient. This rule fixes the single output script. To also constrain its value, add **Exact output amount** using integer sompi. A path without an amount check can permit a large fee. The constraints on one path do not apply to the others.
@@ -25,6 +27,22 @@ In **Advanced**, paste `5253935587`. This pushes two and three, adds them and co
 Open an opcode to see its stack effects. Entries that always fail when reached and unavailable instructions appear for reference. Push examples contain sample bytes. Review those bytes yourself. **Add witness** describes a push in serialization order. Supply encoded public test bytes, including any numeric encoding. The labels document intent. They do not prove the bytes have the right meaning. All scenario inputs are sent to the server for execution. Never use real secrets, recovery material or live signatures.
 
 Advanced input takes precedence over the retained visual rules. Switching back asks before clearing the separate raw representation. Export it first. Switching modes does not reconstruct SilverScript or graphical rules from opaque instructions. The separate [SilverScript editor](https://covex.studio/sandbox) has its own source and compiler.
+
+Use the instruction list to insert or move a push, duplicate a row or delete it. Check the disassembly after every edit. A byte inside pushed data is part of the argument. Its numeric value alone cannot turn it into an instruction.
+
+## Test and agree on a version
+
+Use the test bench to compare a permitted spend with one missing a required condition. Try the wrong signer and a premature refund. Check which path was exercised and the specific reason for rejection. A set of passing examples covers only those inputs.
+
+For eligible projects with public keys, expand **Propose an agreement**. Set the intended amount and create a proposal. Exchange the agreement file privately. Each reviewer should inspect the network, version digest, rules, participants and amount in their own session. Import a reply and combine matching approvals. A counterproposal starts a new round. Prior signatures cannot approve an edit.
+
+The agreement is a local review step held in the current tab. Save the file before leaving. Approval signs a message. Funding requires separate transaction approval. A voluntary review cannot add a signature requirement to a funded script.
+
+## Design the page for each state
+
+Open [Studio](https://covex.studio/studio) to edit the application. In the design preview, switch between draft, waiting, active, settling, completed, expired and refund screens. Edit a heading, message and accent to preview that state on different screen sizes. Saved screens are inert templates in `index.html`. The application must check the actual state before displaying one. Selecting a preview never moves a coin.
+
+For a community project, [review its files and make a separate draft](event-inspection.md#remix-a-project). To return to your wallet-related work, open [My activity](https://covex.studio/activity). Local drafts are counted separately from events associated with the selected address.
 
 ## Public package version 1
 
