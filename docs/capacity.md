@@ -1,5 +1,39 @@
 # Covex read capacity
 
+## Public discovery under sustained reads
+
+The first-page workload changed after the original measurements below. In the revised [listing handler](../backend/src/listing_reads.rs), overlapping readers of the same public page share one query and serialized response. Each router has its own map. At most 16 successful public entries of up to 768 KiB each can be reused. They expire 750 ms after the **start** of their fetch. A network, sort, funding state, class, visibility or limit change selects a different entry. A continuation, address, creator, category, keyword search, extra parameter or page over 100 rows bypasses sharing. This optimization never participates in funding, authorization, signing, settlement or broadcast decisions.
+
+The two collection routes together admit eight independent fetches with 128 additional waiting slots. Admission waits at most two seconds, each fetch has a ten-second budget and an individual caller stops waiting after thirteen seconds even if another caller cancels. Overload yields HTTP 503 with a retry delay. A failed read or incomplete header is ineligible for reuse. Concurrent participants in a single fetch can receive the same failure. Responses remain `no-store` to browsers.
+
+The [database reader](../backend/src/db.rs) obtains each page and its exact matching count in one read-only repeatable-read transaction. The first-page header aggregates are separate network-wide reads. The interactive and indexed filters now use the same SQL classification for the rows and their badges. Unfiltered badges still use the existing 15-second lookup and can lag the chain. Live spending checks are mandatory. Contract pagination binds limit and offset as parameters and skips the sort if the requested offset reaches the total. The transaction ID breaks sorting ties. Changes to balances or rank **between** page requests can still move a contract, so refresh a changing list before making a selection.
+
+For recent activity, request `/events?network=mainnet&limit=25`. If `next_before_id` is a decimal string, retain the filters and send that string in `before_id`. The next page excludes that ID and newer rows. A null cursor ends the feed. A separate `offset` option supports fixed snapshots. A nonzero offset combined with a cursor, an invalid cursor, an invalid offset or an address longer than 128 bytes receives HTTP 400. Each unfiltered total is the full current count in the page snapshot. Address-filtered responses keep a null total. A cursor prevents duplicates caused by newer inserts but cannot recover deleted history.
+
+### December 18 local release measurements
+
+The [activity fixture](../scripts/capacity-activity.sql) marks 25,000 of 100,000 synthetic contracts as holding value, with 390 interactive and 24,610 indexed. It preserves one million event records. No coins, real wallet or usable RPC service enter this workload. At release digest `420c0335f5fc601535406adbf4405677a8f0eb4fa9b17237cdbdf9a406a0e140`, each independent run scheduled 400 GETs per second over 100 local HTTP connections for 60 seconds. Each request's latency includes queueing and dispatch delay relative to its scheduled time. The mix was 25% contract details, 25% action histories, 12.5% event feed, 12.5% active listings, 12.5% funded interactive listings and 12.5% funded indexed listings. The two funded queries use the Explorer's actual 100-row first pages and visibility options.
+
+| Schema | Correct replies | p50 ms | p95 ms | p99 ms | Backend RSS start / peak / after 8 s idle (MiB) |
+|---|---:|---:|---:|---:|---:|
+| [Stock migrations](capacity/activity-unindexed.json) | 24,000 / 24,000 | 2.678 | 63.845 | 159.341 | 50.7 / 59.0 / 58.4 |
+| [Both optional indexes](capacity/activity.json) | 24,000 / 24,000 | 2.412 | 10.32 | 75.143 | 58.6 / 62.8 / 62.1 |
+
+In each 60-second run, 9,000 list GETs required 237 page queries and 3,000 activity GETs required 79 event counts. Queries with distinct filters and continuation offsets do not receive the same savings. The recorded digest identifies the measured local binary. A subsequent OpenAPI wording change and a cursor regression test are outside that binary. Later harness revisions separate aliased feed page queries from other reads and wait one second before measuring or checking an index change so previous first-page reads expire.
+
+At 1,000 synchronized clients in the [index rehearsal](capacity/activity.json), the 25%-per-route burst before adding any optional index completed 3,000 correct requests with a 342.7 ms p95. PostgreSQL executed one default listing page query and one feed count across that burst. With the optional indexes the p95 was 227.5 ms. The original, earlier explorer-heavy run on a different fixture had p95 near 15 seconds. The workloads use repeated identical first pages and share a warm host with unrelated build activity. They cannot establish a unique-query limit, a causal index speedup, a long-term memory trend or a production user capacity. Uncommon filters, deep offsets, cold caches and balance update costs still warrant separate measurement.
+
+The original partial index below targets `is_active = 1`. The Explorer instead defaults to `state=funded`, independent of archival state. The [lab-only index file](../scripts/capacity-index.sql) rehearses both the active index and a separate matching funded rank index with `WHERE balance_checked_at > 0 AND current_balance_kas > 0`. Both concurrent builds finished in 0.464 seconds total in the isolated database and occupied 13,131,776 and 3,301,376 bytes respectively. Valid and ready flags, two consecutive 100-row pages per class, their partition, exact totals, sorting fingerprint, end-of-list counts, feed cursor and rollback checks passed. Both indexes were removed in that private cluster and the same page fingerprint returned. There is no new SQLx migration. Keep the existing schema unless plans, disk and write measurements support a separate online change. Review each index independently under the procedure below.
+
+To reproduce the two activity runs, first follow the release build and Linux prerequisites below. Omitting `--save` leaves the recorded evidence untouched.
+
+```sh
+python3 scripts/capacity-benchmark.py --activity --without-index
+python3 scripts/capacity-benchmark.py --activity
+```
+
+## Earlier baseline
+
 **Local measurement, 18 December 2026.** The release backend returned the expected data on all 59,500 requests over nine stages. The highest throughput observed was **1,247 successful reads/s** at 1,000 synchronized clients. Tail latency rose sharply with additional clients. At 10,000 connections the slowest 5% took at least 10.36 seconds. No production service received this load.
 
 ![Observed response times and throughput by synchronized HTTP client count](capacity/reads.svg)

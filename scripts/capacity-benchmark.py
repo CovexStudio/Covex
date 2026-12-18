@@ -49,9 +49,17 @@ def probe(path):
         conn.close()
 
 
+def funded_path(key):
+    return '/covenants?network=mainnet&limit=100&state=funded&class=' + key + ('&include_raw=1' if key == 'interactive' else '')
+
+
 def validate(key, data, txid):
     if 'error' in data:
         return False
+    if key in ('interactive', 'indexed'):
+        rows = data.get('covenants', [])
+        return (len(rows) == 100 and data.get('total') == (390 if key == 'interactive' else 24610)
+                and all(row.get('interactive') is (key == 'interactive') for row in rows))
     if key == 'detail':
         return data.get('covenant', {}).get('tx_id') == txid
     if key == 'actions':
@@ -129,11 +137,17 @@ def run_private():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--save', action='store_true', help='save derived metrics to docs/capacity/local.json')
+    parser.add_argument('--save', action='store_true', help='save mode-specific metrics under docs/capacity/')
     parser.add_argument('--smoke', action='store_true', help='short validation run with the full fixture')
     parser.add_argument('--explorer', action='store_true', help='compare a list-heavy mix before and after a lab index')
     parser.add_argument('--studio', action='store_true', help='run browser scenarios against isolated API instead of generating traffic')
+    parser.add_argument('--activity', action='store_true', help='run fixed-rate traffic and a funded Explorer index rehearsal')
+    parser.add_argument('--without-index', action='store_true', help='measure --activity with the stock migrations only')
     args = parser.parse_args()
+    if args.without_index and not args.activity:
+        parser.error('Use --without-index with --activity')
+    if args.activity and (args.studio or args.explorer or args.smoke):
+        parser.error('Use --activity alone or with --save')
     if args.studio and (args.save or args.smoke or args.explorer):
         parser.error('Use --studio alone')
     if args.smoke and args.save:
@@ -148,7 +162,8 @@ def main():
         env = dict(PATH=f'{pg}:/usr/bin:/bin', HOME=tmp, PGHOST=tmp, PGPORT='58493',
                    PGUSER='capacity_fixture', PGDATABASE='postgres', LC_ALL='C',
                    LAB_ORIGINAL_NETNS=os.readlink('/proc/self/ns/net'),
-                   LAB_SMOKE=str(int(args.smoke)), LAB_EXPLORER=str(int(args.explorer)))
+                   LAB_SMOKE=str(int(args.smoke)), LAB_NO_INDEX=str(int(args.without_index)),
+                   LAB_ACTIVITY=str(int(args.activity)), LAB_EXPLORER=str(int(args.explorer or args.activity)))
         if args.studio:
             node = shutil.which('node')
             engine = os.environ.get('COVEX_TOCCATA_EXEC') or shutil.which('toccata-exec')
@@ -178,7 +193,9 @@ def main():
                     os.killpg(child.pid, signal.SIGTERM)
                     child.wait(timeout=5)
             if args.save:
-                out = ROOT / 'docs/capacity' / ('explorer.json' if args.explorer else 'local.json')
+                out = ROOT / 'docs/capacity' / (
+                    'activity-unindexed.json' if args.without_index else
+                    'activity.json' if args.activity else 'explorer.json' if args.explorer else 'local.json')
                 out.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(Path(tmp)/'metrics.json', out)
         finally:
@@ -304,7 +321,8 @@ def query_stats():
         WHEN query ILIKE 'SELECT COUNT(*) FROM events%' THEN 'feed_count'
         WHEN query ILIKE 'SELECT COUNT(*) FROM covenants%' THEN 'contract_count'
         WHEN query ILIKE 'SELECT%FROM events WHERE covenant_id%' THEN 'history'
-        WHEN query ILIKE 'SELECT%FROM events WHERE network%' THEN 'feed_page'
+        WHEN query ILIKE 'SELECT%FROM events WHERE network%'
+          OR query ILIKE 'SELECT%FROM events e WHERE%ORDER BY e.id DESC%' THEN 'feed_page'
         WHEN query ILIKE 'SELECT%FROM covenants WHERE tx_id%' THEN 'single_contract'
         WHEN query ILIKE 'SELECT%FROM covenants%LIMIT%' THEN 'contract_page'
         ELSE 'other_reads' END AS kind, calls, total_exec_time, shared_blks_hit, shared_blks_read, temp_blks_written
@@ -337,6 +355,104 @@ def profiles():
     return out
 
 
+def discovery_check():
+    """Check page continuity, class totals, count edges and descending feed cursor."""
+    first = probe('/events?network=mainnet&limit=25')
+    next_page = probe('/events?network=mainnet&limit=25&before_id=' + first['next_before_id'])
+    offset_page = probe('/events?network=mainnet&limit=25&offset=25')
+    if next_page != offset_page or [e['id'] for e in first['events']+next_page['events']] != list(range(1000000, 999950, -1)):
+        raise RuntimeError('Event cursor and offset disagree')
+    if 'error' not in probe('/events?before_id=5&offset=1'):
+        raise RuntimeError('Ambiguous feed cursor was accepted')
+    ids = []
+    for key in ('interactive', 'indexed'):
+        path = funded_path(key)
+        pages = [probe(path + '&offset=' + str(offset)) for offset in (0, 100)]
+        for page in pages:
+            if not validate(key, page, None):
+                raise RuntimeError('Unexpected ' + key + ' row count or class')
+        actual = [r['tx_id'] for p in pages for r in p['covenants']]
+        if len(set(actual)) != 200:
+            raise RuntimeError('Duplicate contract across pages')
+        ids.extend(actual)
+    if len(set(ids)) != 400:
+        raise RuntimeError('Class partition overlaps')
+    end = probe(funded_path('interactive') + '&offset=390')
+    if end.get('covenants') != [] or end.get('total') != 390:
+        raise RuntimeError('Last page lost its total')
+    return hashlib.sha256(''.join(ids).encode()).hexdigest()
+
+
+def index_rehearsal():
+    before = discovery_check()
+    start = CLOCK()
+    sql("SET covex.capacity_lab='yes';\n" + (ROOT/'scripts/capacity-index.sql').read_text())
+    elapsed = CLOCK() - start
+    sizes = json.loads(sql("""SELECT json_object_agg(c.relname, pg_relation_size(c.oid))
+        FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid
+        WHERE i.indrelid='app.covenants'::regclass AND i.indisvalid AND i.indisready
+          AND c.relname IN ('idx_covenants_active_network_rank','idx_covenants_funded_network_rank')"""))
+    time.sleep(1)  # let all pre-index 750ms snapshots expire
+    if not sizes or len(sizes) != 2 or before != discovery_check():
+        raise RuntimeError('Online build validity or page mismatch')
+    return dict(seconds=round(elapsed, 3), index_bytes=sizes, first_400_ids_sha256=before)
+
+
+def remove_lab_indexes(record):
+    for name in ['idx_covenants_active_network_rank', 'idx_covenants_funded_network_rank']:
+        if sql(f"""SELECT pg_relation_size('app.{name}') FROM pg_index
+                    WHERE indexrelid='app.{name}'::regclass AND indrelid='app.covenants'::regclass
+                    AND current_user='capacity_fixture' AND inet_server_addr() IS NULL
+                    AND to_regclass('public.covex_private_capacity_lab') IS NOT NULL""") != str(record['index_bytes'][name]):
+            raise RuntimeError('Unexpected private index')
+        sql(f'DROP INDEX CONCURRENTLY app.{name};')
+        if sql(f"SELECT to_regclass('app.{name}') IS NULL") != 't':
+            raise RuntimeError('Rollback failed')
+    if discovery_check() != record['first_400_ids_sha256']:
+        raise RuntimeError('Page mismatch after rollback')
+    record['rollback_verified'] = True
+
+
+async def activity(api, seconds=60, target=400, clients=100):
+    """Fixed offered rate. Include all lateness and queuing in end-to-end latency."""
+    sql("SELECT pg_stat_statements_reset();")
+    sockets = await asyncio.gather(*(asyncio.open_connection(BIND, PORT) for _ in range(clients)))
+    start = CLOCK() + .2
+    results = []
+    rss = []
+    async def drive(i):
+        for j in range(i, target * seconds, clients):
+            due = start + j / target
+            await asyncio.sleep(max(0, due - CLOCK()))
+            if j % 8 < 2:
+                key = 'interactive' if j % 8 else 'indexed'
+                item = key, funded_path(key), None
+            else:
+                item = request(j)
+            results.append(await one(*sockets[i], item, due))
+    async def monitor():
+        while len(results) < target * seconds:
+            if memory()['MemAvailable'] < 2500 or CLOCK()-start > seconds + 10:
+                raise RuntimeError('Activity stopped at resource or lateness limit')
+            rss.append(round(api.memory_info().rss / 2**20, 1))
+            await asyncio.sleep(.2)
+    try:
+        await asyncio.gather(monitor(), *(drive(i) for i in range(clients)))
+    finally:
+        for _, writer in sockets:
+            writer.close()
+    out = stats(results)
+    out.update(scheduled_seconds=seconds, offered_rps=target, sockets=clients,
+               launch_p95=percentile([r[3] for r in results],.95),
+               rss_start_mib=rss[0], rss_peak_mib=max(rss), rss_end_mib=rss[-1],
+               rss_every_5s_mib=rss[::25], db=query_stats(),
+               routes={k:stats([r for r in results if r[0] == k]) for k in sorted({r[0] for r in results})})
+    if out['success'] != target * seconds:
+        raise RuntimeError('Invalid sustained results ' + str(out['errors']))
+    print(f"Activity {out['success']} reads, p95 {out['p95']} ms", flush=True)
+    return out
+
+
 def run_benchmark(proc):
     api = psutil.Process(proc.pid)
     smoke = os.environ.get('LAB_SMOKE') == '1'
@@ -356,6 +472,11 @@ def run_benchmark(proc):
     explorer = os.environ.get('LAB_EXPLORER') == '1'
     if summary['tables'] != dict(covenants=100000, events=1000000, event_identities=100000, event_covenant_links=100000):
         raise RuntimeError('Unexpected row counts ' + str(summary['tables']))
+    active = os.environ.get('LAB_ACTIVITY') == '1'
+    if active:
+        sql("SET covex.capacity_lab='yes';\n" + (ROOT/'scripts/capacity-activity.sql').read_text())
+        time.sleep(1)
+        discovery_check()
     if smoke:
         # Exercise only on this run's private schema, in separate autocommit sessions.
         name = 'app.idx_covenants_active_network_rank'
@@ -382,14 +503,17 @@ def run_benchmark(proc):
         offset += result['count']
         if result['success'] < .95 * result['count']:
             raise RuntimeError('Stopping scale-up after >5% errors')
-    if explorer:
+    if explorer and os.environ.get('LAB_NO_INDEX') != '1':
         index = '''CREATE INDEX capacity_rank_lab ON app.covenants (
           network, tier_rank DESC, (COALESCE(current_balance_kas, amount_kaspa)) DESC,
           timestamp DESC, tx_id ASC
         ) WHERE is_active = 1'''
-        sql(index+'; ANALYZE app.covenants;')
-        summary['lab_index'] = index
-        summary['index_bytes'] = int(sql("SELECT pg_relation_size('app.capacity_rank_lab')"))
+        if active:
+            summary['rehearsal'] = index_rehearsal()
+        else:
+            sql(index+'; ANALYZE app.covenants;')
+            summary['lab_index'] = index
+            summary['index_bytes'] = int(sql("SELECT pg_relation_size('app.capacity_rank_lab')"))
         summary['indexed'] = []
         print('Isolated expression index built', flush=True)
         for i in [0, 1, 2, 3]:
@@ -401,6 +525,16 @@ def run_benchmark(proc):
             result = stage(api, clients, offset, smoke)
             summary['indexed'].append(result)
             offset += result['count']
+    if active:
+        time.sleep(1)  # start the sustained run without a first-page cache hit
+        summary['activity'] = asyncio.run(activity(api))
+        time.sleep(8)
+        summary['rss_after_idle_8s_mib'] = round(api.memory_info().rss/2**20,1)
+        if 'rehearsal' in summary:
+            remove_lab_indexes(summary['rehearsal'])
+    if active and any(item['count'] != item['success'] for key in ('stages', 'indexed')
+                      for item in summary.get(key, [])):
+        raise RuntimeError('Activity burst returned failures')
     time.sleep(2)
     summary['rss_end_mib'] = round(api.memory_info().rss/2**20,1)
     if json.loads(sql(counts)) != summary['tables']:

@@ -38,6 +38,7 @@ mod site_live; // live updates for event pages
 mod site_data; // live data sources for sites and covers
 mod site_history; // full event history, leaderboard and stats
 mod explore_bundle; // Explore in two requests
+mod listing_reads;
 mod scale_cache; // shared short caches for crowds
 mod child_coins; // unspent child coins counted in an event's locked KAS
 mod creator_hide; // creator takes an event off Explore while nobody else paid in
@@ -895,6 +896,7 @@ fn app_router(db: db::Db, client: Arc<kaspa_wrpc_client::KaspaRpcClient>) -> Rou
         .merge(chess_table::routes().layer(Extension(db.clone())))
         // ZK Market is parked until vProgs / L1-verified proofs are a product.
         // .merge(zkmarket::zkmarket_routes().layer(Extension(db.clone())))
+        .layer(Extension(Arc::new(listing_reads::Listings::default())))
         .layer(app)
         // Per-IP token bucket on expensive routes (oracle verifies spawn Node, compile
         // spawns silverc, /broadcast hits wRPC). GETs on list endpoints are cheap
@@ -940,50 +942,42 @@ async fn shutdown_signal() {
 
 async fn events_handler(
     Extension(db): Extension<db::Db>,
+    Extension(listings): Extension<Arc<listing_reads::Listings>>,
     Query(params): Query<HashMap<String, String>>,
-) -> Json<serde_json::Value> {
-    let network = params.get("network").cloned();
-    let limit: i64 = params
-        .get("limit")
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(30);
-    // Fully async sqlx reads (nothing blocks a Tokio worker any more): fetch the
-    // page AND the true total (a cheap COUNT) back to back.
-    // ?address= narrows the feed to the events of the covenants that address created. It is a
-    // join, not a column, because an event is about a covenant; see db::get_events_for_address.
-    // A bounded read before any query: an address is a bech32 string, not a payload.
-    let address = params
-        .get("address")
-        .map(|s| s.trim())
-        .filter(|s| !s.is_empty() && s.len() <= 128)
-        .map(|s| s.to_string());
+) -> axum::response::Response {
+    listings.read(true, &params, events_payload(&db, &params)).await
+}
 
-    // Fully async sqlx reads (nothing blocks a Tokio worker any more): fetch the
-    // page AND the true total (a cheap COUNT) back to back.
-    let result: anyhow::Result<(Vec<db::EventRow>, Option<i64>)> = async {
-        match address.as_deref() {
-            Some(addr) => {
-                let ev = db::get_events_for_address(&db, addr, network.as_deref(), limit).await?;
-                // No platform-wide total for a filtered feed: it would be a number about
-                // everybody rendered beside one address's rows.
-                Ok((ev, None))
-            }
-            None => {
-                let ev = db::get_events(&db, network.as_deref(), limit).await?;
-                let total = db::count_events(&db, network.as_deref()).await?;
-                Ok((ev, Some(total)))
-            }
-        }
+async fn events_payload(db: &db::Db, params: &HashMap<String, String>) -> Json<serde_json::Value> {
+    let network = params.get("network").map(String::as_str);
+    let limit = params.get("limit").and_then(|s| s.parse().ok()).unwrap_or(30);
+    let invalid = |message: &str| Json(json!({"error": message, "invalid_query": true, "events": []}));
+    let address = params.get("address").map(|s| s.trim()).filter(|s| !s.is_empty());
+    if address.is_some_and(|s| s.len() > 128) {
+        return invalid("Address filter exceeds 128 bytes.");
     }
-    .await;
-    match result {
-        Ok((ev, total)) => Json(json!({
+    let offset = match params.get("offset").map(|s| s.parse::<i64>()) {
+        None => 0,
+        Some(Ok(n)) if n >= 0 => n,
+        _ => return invalid("Use a nonnegative integer offset."),
+    };
+    let before_id = match params.get("before_id").map(|s| s.parse::<i64>()) {
+        None => None,
+        Some(Ok(n)) if n > 0 && offset == 0 => Some(n),
+        _ => return invalid("Use a positive before_id without an offset."),
+    };
+    match db::event_page(db, address, network, limit, offset, before_id).await {
+        Ok((ev, total, next)) => Json(json!({
             "events": ev,
             "total": total,
             "returned": ev.len(),
             "address": address,
+            "next_before_id": next.map(|n| n.to_string()),
         })),
-        Err(e) => Json(json!({"events": [], "error": e.to_string()})),
+        Err(e) => {
+            error!("Event page unavailable: {}", e);
+            Json(json!({"events": [], "error": "Event feed temporarily unavailable. Please retry."}))
+        }
     }
 }
 
@@ -1127,7 +1121,7 @@ async fn openapi_handler() -> Json<serde_json::Value> {
         },
         "servers": [{"url": site_config::public_url("api")}],
         "paths": {
-            "/covenants": {"get": {"summary": "List covenants", "parameters": [
+            "/covenants": {"get": {"summary": "List covenants. Public first pages can share a snapshot for 750 ms.", "parameters": [
                 {"name": "network", "in": "query", "schema": {"type": "string", "enum": ["mainnet"]}},
                 {"name": "limit", "in": "query", "schema": {"type": "integer", "maximum": 200, "default": 60}},
                 {"name": "offset", "in": "query", "schema": {"type": "integer", "default": 0}},
@@ -1136,13 +1130,15 @@ async fn openapi_handler() -> Json<serde_json::Value> {
                 {"name": "creator", "in": "query", "schema": {"type": "string"}},
                 {"name": "sort", "in": "query", "description": "List order. Unknown values fall back to tier.", "schema": {"type": "string", "enum": ["tier", "tvl", "newest", "oldest"], "default": "tier"}},
                 {"name": "state", "in": "query", "description": "Lifecycle filter. active = not archived (an archival flag, not liveness); funded / empty / unverified are the chain-verified liveness views (spent is an alias of empty). Unknown values fall back to active.", "schema": {"type": "string", "enum": ["active", "funded", "spent", "empty", "unverified", "all"], "default": "active"}},
-                {"name": "class", "in": "query", "description": "Covenant class. interactive = the redeem script is on record here AND the covenant is unspent, so it can be authorized, verified and claimed. indexed = everything else (a UTXO lock observed on chain, or a covenant already spent), display only: NOT claimable and NOT spendable through this API. The two partition the set. Unknown values apply no filter and serve both. The per-row interactive flag is served from a 15 second cache on list endpoints, so it can lag a spend or a deploy by up to that long. A found detail row is remembered for two seconds. A missing id is not remembered.", "schema": {"type": "string", "enum": ["interactive", "indexed"]}}
+                {"name": "class", "in": "query", "description": "Covenant class. interactive = the redeem script is on record here AND the covenant is unspent, so it can be authorized, verified and claimed. indexed = everything else (a UTXO lock observed on chain, or a covenant already spent), display only: NOT claimable and NOT spendable through this API. The two partition the set. Unknown values apply no filter and serve both. Filtered rows use the SQL class at their page snapshot. Unfiltered flags can lag by the 15 second badge cache plus the page sharing window. A found detail row is remembered for two seconds. A missing id is not remembered.", "schema": {"type": "string", "enum": ["interactive", "indexed"]}}
             ]}},
             "/covenants/{covenant_id}": {"get": {"summary": "Full covenant detail including script_hex and custom UI. A found row may be served again for two seconds. A missing id is not remembered. Also returns covenant_id, lineage (parent_id, root_id, successors), payload (raw_hex plus a decoded summary), and zk_tags (has_op_zk_precompile, zk_tag, proof_present, verified). Lineage stays null and empty because no parent column is stored. payload.raw_hex is null on this route because the transaction payload is not a stored column. A decoded summary has a kind only when the stored redeem matches a known template. An opaque payload has no kind. zk_tags.verified is none. Nothing here is a constructed proof.", "parameters": [{"name": "covenant_id", "in": "path", "required": true, "schema": {"type": "string"}}]}},
             "/events": {"get": {"summary": "Recent activity feed (discoveries, tier upgrades, resolutions). With ?address= the feed is narrowed to the events of the covenants that address created, which is a join through the covenant, because an event is about a covenant and carries no address of its own. A filtered feed reports no platform-wide total.", "parameters": [
                 {"name": "network", "in": "query", "schema": {"type": "string"}},
                 {"name": "address", "in": "query", "required": false, "description": "Narrow the feed to one creator address. Matched exactly.", "schema": {"type": "string"}},
-                {"name": "limit", "in": "query", "schema": {"type": "integer", "maximum": 200, "default": 30}}
+                {"name": "limit", "in": "query", "schema": {"type": "integer", "maximum": 200, "default": 30}},
+                {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0, "default": 0}},
+                {"name": "before_id", "in": "query", "description": "Use the preceding page's next_before_id string with the same filters and no offset. Null means the end. Public first pages can share a snapshot for 750 ms.", "schema": {"type": "string", "pattern": "^[1-9][0-9]*$"}}
             ]}},
             "/address/{addr}": {"get": {"summary": "Public portfolio for an address", "parameters": [{"name": "addr", "in": "path", "required": true, "schema": {"type": "string"}}]}},
             "/resolve/{query}": {"get": {"summary": "Smart-resolve a free-form query. Classifies it as a KNS .kas domain, a Kaspa address, a txid/covenant, or a keyword, and resolves .kas ownership via KNS (fail-closed). Powers the explorer search bar and AI/API callers.", "parameters": [
@@ -2239,8 +2235,13 @@ fn covenant_summary_json(
 
 async fn covenants_handler(
     Extension(db): Extension<db::Db>,
+    Extension(listings): Extension<Arc<listing_reads::Listings>>,
     Query(params): Query<HashMap<String, String>>,
-) -> Json<serde_json::Value> {
+) -> axum::response::Response {
+    listings.read(false, &params, covenants_payload(&db, &params)).await
+}
+
+async fn covenants_payload(db: &db::Db, params: &HashMap<String, String>) -> Json<serde_json::Value> {
     let network_filter = params.get("network").map(|s| s.to_string());
     // A NON-MAINNET FILTER IS REFUSED, NOT ANSWERED EMPTY.
     //
@@ -2290,10 +2291,8 @@ async fn covenants_handler(
     // class=indexed     -> everything else: observed UTXO locks and already-spent covenants
     //                      alike (display only). Anything else, including a hostile string, maps
     //                      to no clause and serves today's unfiltered list.
-    // NOTE the freshness seam: this filter runs as LIVE SQL while the per-row `interactive` flag
-    // below comes from the 15s cached id set, so within that window one response can contain a
-    // row the caller filtered for as interactive but which is labelled "interactive": false (or
-    // the reverse after a spend). Both sides apply the same rule; only their ages differ.
+    // A class-filtered page is already classified by SQL at this snapshot.
+    // Use that decision directly so a stale badge set cannot contradict it.
     let class = params.get("class").map(|s| s.as_str());
 
     // Curate by default: hide bare crawled P2SH commitments unless the caller explicitly searches
@@ -2306,7 +2305,7 @@ async fn covenants_handler(
 
     // Fully async sqlx reads (page + optional header aggregates + custom-UI badge set).
     let records_res = db::query_covenants(
-        &db,
+        db,
         network_filter.as_deref(),
         creator.as_deref(),
         q.as_deref(),
@@ -2319,13 +2318,24 @@ async fn covenants_handler(
         genuine_only,
     )
     .await;
-    let ui_ids = db::get_custom_ui_id_set_cached(&db).await;
+    let (records, total) = match records_res {
+        Ok(r) => r,
+        Err(e) => {
+            error!("Failed to query covenants: {}", e);
+            return Json(json!({"total": 0, "covenants": [], "error": "Contract list temporarily unavailable. Please retry."}));
+        }
+    };
+
+    let ui_ids = db::get_custom_ui_id_set_cached(db).await;
     // The interactive/indexed discriminator. A PK-only scan of a small table behind the same
     // 15s Arc cache as the custom-UI set, so serving the class signal costs one cached lookup
     // per request rather than one query per row.
-    let redeemable_ids = db::get_redeemable_id_set_cached(&db).await;
+    let redeemable_ids = match class {
+        Some("interactive" | "indexed") => None,
+        _ => Some(db::get_redeemable_id_set_cached(db).await),
+    };
     let stats_row = if want_stats {
-        db::covenant_stats(&db, network_filter.as_deref())
+        db::covenant_stats(db, network_filter.as_deref())
             .await
             .ok()
     } else {
@@ -2338,19 +2348,11 @@ async fn covenants_handler(
     // and that is this number, not the active subset. Served as a separate field so neither
     // meaning has to stand in for the other.
     let indexed_total: Option<i64> = if want_stats {
-        db::count_indexed_covenants(&db, network_filter.as_deref())
+        db::count_indexed_covenants(db, network_filter.as_deref())
             .await
             .ok()
     } else {
         None
-    };
-
-    let (records, total) = match records_res {
-        Ok(r) => r,
-        Err(e) => {
-            error!("Failed to query covenants: {}", e);
-            return Json(json!({"total": 0, "covenants": [], "error": e.to_string()}));
-        }
     };
 
     let list: Vec<serde_json::Value> = records
@@ -2361,7 +2363,9 @@ async fn covenants_handler(
                 db::has_custom_ui(&ui_ids, &c.tx_id),
                 // db::is_interactive normalizes through p2sh_key_for, so a builder-deployed
                 // "<txid>:0" row and a crawler-written bare txid resolve identically.
-                db::is_interactive(&redeemable_ids, &c.tx_id),
+                redeemable_ids.as_ref().map_or(class == Some("interactive"), |ids| {
+                    db::is_interactive(ids, &c.tx_id)
+                }),
                 db::ui_config_for_tier(&c.verified_tier),
             )
         })

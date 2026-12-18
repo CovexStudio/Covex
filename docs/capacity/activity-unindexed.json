@@ -1,0 +1,445 @@
+{
+  "utc": "2026-12-18T19:15:25.483378+00:00",
+  "binary_sha256": "420c0335f5fc601535406adbf4405677a8f0eb4fa9b17237cdbdf9a406a0e140",
+  "postgres": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+  "cores": 16,
+  "memory_mib": 15844,
+  "tables": {
+    "covenants": 100000,
+    "event_covenant_links": 100000,
+    "event_identities": 100000,
+    "events": 1000000
+  },
+  "migrations": 26,
+  "database_bytes": 420584471,
+  "plans": {
+    "feed_count": {
+      "ms": 41.97,
+      "root": {
+        "op": "Aggregate",
+        "index": null,
+        "rows": 1,
+        "loops": 1,
+        "hits": 788,
+        "reads": 0,
+        "children": [
+          {
+            "op": "Gather",
+            "index": null,
+            "rows": 3,
+            "loops": 1,
+            "hits": 788,
+            "reads": 0,
+            "children": [
+              {
+                "op": "Aggregate",
+                "index": null,
+                "rows": 1,
+                "loops": 3,
+                "hits": 788,
+                "reads": 0,
+                "children": [
+                  {
+                    "op": "Index Only Scan",
+                    "index": "idx_events_network",
+                    "rows": 333333,
+                    "loops": 3,
+                    "hits": 788,
+                    "reads": 0,
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "feed_page": {
+      "ms": 0.135,
+      "root": {
+        "op": "Limit",
+        "index": null,
+        "rows": 25,
+        "loops": 1,
+        "hits": 5,
+        "reads": 0,
+        "children": [
+          {
+            "op": "Index Scan",
+            "index": "events_pkey",
+            "rows": 25,
+            "loops": 1,
+            "hits": 5,
+            "reads": 0,
+            "children": []
+          }
+        ]
+      }
+    },
+    "history": {
+      "ms": 0.432,
+      "root": {
+        "op": "Limit",
+        "index": null,
+        "rows": 10,
+        "loops": 1,
+        "hits": 16,
+        "reads": 0,
+        "children": [
+          {
+            "op": "Sort",
+            "index": null,
+            "rows": 10,
+            "loops": 1,
+            "hits": 16,
+            "reads": 0,
+            "children": [
+              {
+                "op": "Index Scan",
+                "index": "idx_events_covenant",
+                "rows": 10,
+                "loops": 1,
+                "hits": 13,
+                "reads": 0,
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "rss_start_mib": 18.8,
+  "stages": [
+    {
+      "count": 1000,
+      "success": 1000,
+      "p50": 12.496,
+      "p95": 34.821,
+      "p99": 142.729,
+      "errors": {},
+      "clients": 100,
+      "processes": 1,
+      "waves": 10,
+      "seconds": 0.2742,
+      "successful_rps": 3646.7,
+      "launch_p95": 5.244,
+      "rss_peak_mib": 24.0,
+      "min_available_mib": 11959,
+      "peak_api_fds": 126,
+      "backend_cpu_seconds": 0.34,
+      "response_bytes": 8347042,
+      "routes": {
+        "list": {
+          "count": 250,
+          "success": 250,
+          "p50": 11.344,
+          "p95": 142.527,
+          "p99": 143.707,
+          "errors": {}
+        },
+        "feed": {
+          "count": 250,
+          "success": 250,
+          "p50": 10.889,
+          "p95": 16.652,
+          "p99": 20.942,
+          "errors": {}
+        },
+        "detail": {
+          "count": 250,
+          "success": 250,
+          "p50": 14.105,
+          "p95": 35.584,
+          "p99": 36.517,
+          "errors": {}
+        },
+        "actions": {
+          "count": 250,
+          "success": 250,
+          "p50": 13.574,
+          "p95": 32.54,
+          "p99": 35.827,
+          "errors": {}
+        }
+      },
+      "db": {
+        "contract_count": {
+          "kind": "contract_count",
+          "calls": 2,
+          "exec_ms": 38.92,
+          "hits": 6761,
+          "reads": 0,
+          "temp_writes": 0
+        },
+        "contract_page": {
+          "kind": "contract_page",
+          "calls": 1,
+          "exec_ms": 59.17,
+          "hits": 6754,
+          "reads": 0,
+          "temp_writes": 0
+        },
+        "history": {
+          "kind": "history",
+          "calls": 250,
+          "exec_ms": 47.05,
+          "hits": 3274,
+          "reads": 0,
+          "temp_writes": 0
+        },
+        "other_reads": {
+          "kind": "other_reads",
+          "calls": 501,
+          "exec_ms": 36.45,
+          "hits": 7664,
+          "reads": 0,
+          "temp_writes": 0
+        },
+        "single_contract": {
+          "kind": "single_contract",
+          "calls": 500,
+          "exec_ms": 40.15,
+          "hits": 4565,
+          "reads": 0,
+          "temp_writes": 0
+        }
+      }
+    },
+    {
+      "count": 3000,
+      "success": 3000,
+      "p50": 73.544,
+      "p95": 220.234,
+      "p99": 236.333,
+      "errors": {},
+      "clients": 1000,
+      "processes": 4,
+      "waves": 3,
+      "seconds": 0.4242,
+      "successful_rps": 7071.8,
+      "launch_p95": 11.975,
+      "rss_peak_mib": 50.6,
+      "min_available_mib": 11555,
+      "peak_api_fds": 1026,
+      "backend_cpu_seconds": 1.11,
+      "response_bytes": 25041121,
+      "routes": {
+        "list": {
+          "count": 750,
+          "success": 750,
+          "p50": 65.258,
+          "p95": 235.702,
+          "p99": 238.761,
+          "errors": {}
+        },
+        "feed": {
+          "count": 750,
+          "success": 750,
+          "p50": 30.307,
+          "p95": 96.752,
+          "p99": 98.456,
+          "errors": {}
+        },
+        "detail": {
+          "count": 750,
+          "success": 750,
+          "p50": 92.65,
+          "p95": 123.691,
+          "p99": 124.447,
+          "errors": {}
+        },
+        "actions": {
+          "count": 750,
+          "success": 750,
+          "p50": 64.871,
+          "p95": 110.305,
+          "p99": 113.68,
+          "errors": {}
+        }
+      },
+      "db": {
+        "contract_count": {
+          "kind": "contract_count",
+          "calls": 2,
+          "exec_ms": 60.49,
+          "hits": 6761,
+          "reads": 0,
+          "temp_writes": 0
+        },
+        "contract_page": {
+          "kind": "contract_page",
+          "calls": 1,
+          "exec_ms": 75.51,
+          "hits": 6754,
+          "reads": 0,
+          "temp_writes": 0
+        },
+        "feed_count": {
+          "kind": "feed_count",
+          "calls": 1,
+          "exec_ms": 45.9,
+          "hits": 788,
+          "reads": 0,
+          "temp_writes": 0
+        },
+        "history": {
+          "kind": "history",
+          "calls": 750,
+          "exec_ms": 130.01,
+          "hits": 9750,
+          "reads": 0,
+          "temp_writes": 0
+        },
+        "other_reads": {
+          "kind": "other_reads",
+          "calls": 1502,
+          "exec_ms": 49.71,
+          "hits": 9657,
+          "reads": 0,
+          "temp_writes": 0
+        },
+        "single_contract": {
+          "kind": "single_contract",
+          "calls": 1500,
+          "exec_ms": 95.65,
+          "hits": 13500,
+          "reads": 0,
+          "temp_writes": 0
+        }
+      }
+    }
+  ],
+  "activity": {
+    "count": 24000,
+    "success": 24000,
+    "p50": 2.678,
+    "p95": 63.845,
+    "p99": 159.341,
+    "errors": {},
+    "scheduled_seconds": 60,
+    "offered_rps": 400,
+    "sockets": 100,
+    "launch_p95": 1.944,
+    "rss_start_mib": 50.7,
+    "rss_peak_mib": 59.0,
+    "rss_end_mib": 58.4,
+    "rss_every_5s_mib": [
+      50.7,
+      54.4,
+      56.5,
+      56.6,
+      57.4,
+      58.1,
+      57.9,
+      58.1,
+      58.4,
+      58.3,
+      59.0,
+      58.3
+    ],
+    "db": {
+      "contract_count": {
+        "kind": "contract_count",
+        "calls": 474,
+        "exec_ms": 9067.87,
+        "hits": 774950,
+        "reads": 0,
+        "temp_writes": 0
+      },
+      "contract_page": {
+        "kind": "contract_page",
+        "calls": 237,
+        "exec_ms": 14590.73,
+        "hits": 758132,
+        "reads": 0,
+        "temp_writes": 0
+      },
+      "feed_count": {
+        "kind": "feed_count",
+        "calls": 79,
+        "exec_ms": 3772.75,
+        "hits": 62251,
+        "reads": 0,
+        "temp_writes": 0
+      },
+      "history": {
+        "kind": "history",
+        "calls": 6000,
+        "exec_ms": 886.9,
+        "hits": 78000,
+        "reads": 0,
+        "temp_writes": 0
+      },
+      "other_reads": {
+        "kind": "other_reads",
+        "calls": 12330,
+        "exec_ms": 9735.6,
+        "hits": 1600959,
+        "reads": 0,
+        "temp_writes": 0
+      },
+      "single_contract": {
+        "kind": "single_contract",
+        "calls": 12000,
+        "exec_ms": 983.2,
+        "hits": 108000,
+        "reads": 0,
+        "temp_writes": 0
+      }
+    },
+    "routes": {
+      "actions": {
+        "count": 6000,
+        "success": 6000,
+        "p50": 3.188,
+        "p95": 8.289,
+        "p99": 18.134,
+        "errors": {}
+      },
+      "detail": {
+        "count": 6000,
+        "success": 6000,
+        "p50": 3.711,
+        "p95": 9.44,
+        "p99": 19.057,
+        "errors": {}
+      },
+      "feed": {
+        "count": 3000,
+        "success": 3000,
+        "p50": 1.452,
+        "p95": 23.141,
+        "p99": 58.278,
+        "errors": {}
+      },
+      "indexed": {
+        "count": 3000,
+        "success": 3000,
+        "p50": 2.39,
+        "p95": 134.195,
+        "p99": 192.294,
+        "errors": {}
+      },
+      "interactive": {
+        "count": 3000,
+        "success": 3000,
+        "p50": 2.57,
+        "p95": 83.348,
+        "p99": 131.964,
+        "errors": {}
+      },
+      "list": {
+        "count": 3000,
+        "success": 3000,
+        "p50": 2.001,
+        "p95": 158.603,
+        "p99": 216.008,
+        "errors": {}
+      }
+    }
+  },
+  "rss_after_idle_8s_mib": 58.4,
+  "rss_end_mib": 58.4
+}

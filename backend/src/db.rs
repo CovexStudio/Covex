@@ -835,26 +835,49 @@ pub struct EventRow {
     pub timestamp: i64,
 }
 
-pub async fn get_events(
+// A page and its exact count must see the same rows, even during inserts or
+// archiving. Keep the transaction read-only and release it before formatting.
+const PAGE_SNAPSHOT: &str = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY";
+
+pub async fn event_page(
     db: &Db,
+    address: Option<&str>,
     network: Option<&str>,
     limit: i64,
-) -> anyhow::Result<Vec<EventRow>> {
+    offset: i64,
+    before_id: Option<i64>,
+) -> anyhow::Result<(Vec<EventRow>, Option<i64>, Option<i64>)> {
     let limit = limit.clamp(1, 200);
-    let rows = if let Some(net) = network {
-        sqlx::query("SELECT id, event_type, covenant_id, network, amount_kaspa, detail, timestamp FROM events WHERE network = $1 ORDER BY id DESC LIMIT $2")
-            .bind(net)
-            .bind(limit)
-            .fetch_all(db)
-            .await?
+    let mut snapshot = db.begin_with(PAGE_SNAPSHOT).await?;
+    let mut query = sqlx::QueryBuilder::<sqlx::Postgres>::new(
+        "SELECT e.id, e.event_type, e.covenant_id, e.network, e.amount_kaspa, e.detail, e.timestamp FROM events e",
+    );
+    if let Some(addr) = address {
+        query.push(" JOIN covenants c ON c.tx_id = e.covenant_id WHERE c.creator_addr = ").push_bind(addr);
     } else {
-        sqlx::query("SELECT id, event_type, covenant_id, network, amount_kaspa, detail, timestamp FROM events ORDER BY id DESC LIMIT $1")
-            .bind(limit)
-            .fetch_all(db)
-            .await?
+        query.push(" WHERE TRUE");
+    }
+    if let Some(net) = network {
+        query.push(" AND e.network = ").push_bind(net);
+    }
+    if let Some(id) = before_id {
+        query.push(" AND e.id < ").push_bind(id);
+    }
+    query.push(" ORDER BY e.id DESC LIMIT ").push_bind(limit + 1)
+        .push(" OFFSET ").push_bind(offset.max(0));
+    let rows = query.build().fetch_all(&mut *snapshot).await?;
+    let total = if address.is_some() {
+        None
+    } else if let Some(net) = network {
+        Some(sqlx::query_scalar("SELECT COUNT(*) FROM events WHERE network = $1")
+            .bind(net).fetch_one(&mut *snapshot).await?)
+    } else {
+        Some(sqlx::query_scalar("SELECT COUNT(*) FROM events")
+            .fetch_one(&mut *snapshot).await?)
     };
+    snapshot.commit().await?;
     let mut out = Vec::with_capacity(rows.len());
-    for r in &rows {
+    for r in rows.iter().take(limit as usize) {
         out.push(EventRow {
             id: r.try_get(0)?,
             event_type: r.try_get(1)?,
@@ -865,7 +888,8 @@ pub async fn get_events(
             timestamp: r.try_get(6)?,
         });
     }
-    Ok(out)
+    let next = if rows.len() > out.len() { out.last().map(|r| r.id) } else { None };
+    Ok((out, total, next))
 }
 
 /// The activity of ONE address: the events of the covenants that address created.
@@ -885,68 +909,14 @@ pub async fn get_events(
 ///
 /// creator_addr is matched exactly. A near-miss address is a different address, and returning
 /// somebody else's history for a mistyped one is the shape of every impersonation.
+#[cfg(test)]
 pub async fn get_events_for_address(
     db: &Db,
     address: &str,
     network: Option<&str>,
     limit: i64,
 ) -> anyhow::Result<Vec<EventRow>> {
-    let limit = limit.clamp(1, 200);
-    let rows = if let Some(net) = network {
-        sqlx::query(
-            "SELECT e.id, e.event_type, e.covenant_id, e.network, e.amount_kaspa, e.detail, e.timestamp
-             FROM events e
-             JOIN covenants c ON c.tx_id = e.covenant_id
-             WHERE c.creator_addr = $1 AND e.network = $2
-             ORDER BY e.id DESC LIMIT $3",
-        )
-        .bind(address)
-        .bind(net)
-        .bind(limit)
-        .fetch_all(db)
-        .await?
-    } else {
-        sqlx::query(
-            "SELECT e.id, e.event_type, e.covenant_id, e.network, e.amount_kaspa, e.detail, e.timestamp
-             FROM events e
-             JOIN covenants c ON c.tx_id = e.covenant_id
-             WHERE c.creator_addr = $1
-             ORDER BY e.id DESC LIMIT $2",
-        )
-        .bind(address)
-        .bind(limit)
-        .fetch_all(db)
-        .await?
-    };
-    let mut out = Vec::with_capacity(rows.len());
-    for r in &rows {
-        out.push(EventRow {
-            id: r.try_get(0)?,
-            event_type: r.try_get(1)?,
-            covenant_id: r.try_get(2)?,
-            network: r.try_get(3)?,
-            amount_kaspa: r.try_get(4)?,
-            detail: r.try_get(5)?,
-            timestamp: r.try_get(6)?,
-        });
-    }
-    Ok(out)
-}
-
-/// True count of events (optionally for one network), so /events can report the real total
-/// instead of the returned page length. A single indexed COUNT(*), so it is cheap.
-pub async fn count_events(db: &Db, network: Option<&str>) -> anyhow::Result<i64> {
-    let n: i64 = if let Some(net) = network {
-        sqlx::query_scalar("SELECT COUNT(*) FROM events WHERE network = $1")
-            .bind(net)
-            .fetch_one(db)
-            .await?
-    } else {
-        sqlx::query_scalar("SELECT COUNT(*) FROM events")
-            .fetch_one(db)
-            .await?
-    };
-    Ok(n)
+    Ok(event_page(db, Some(address), network, limit, 0, None).await?.0)
 }
 
 /// Whitelisted ORDER BY fragments for the covenant list (`sort` query param).
@@ -1277,21 +1247,28 @@ pub async fn query_covenants(
     for a in &args {
         count_q = count_q.bind(a.as_str());
     }
-    let total: i64 = count_q.fetch_one(db).await?;
+    let mut snapshot = db.begin_with(PAGE_SNAPSHOT).await?;
+    let total: i64 = count_q.fetch_one(&mut *snapshot).await?;
+    if offset.max(0) >= total {
+        snapshot.commit().await?;
+        return Ok((Vec::new(), total));
+    }
 
     let sql = format!(
-        "{} WHERE {} ORDER BY {} LIMIT {} OFFSET {}",
+        "{} WHERE {} ORDER BY {} LIMIT ${} OFFSET ${}",
         COVENANT_SELECT,
         where_sql,
         covenant_sort_order(sort),
-        limit.clamp(1, 200),
-        offset.max(0)
+        args.len() + 1,
+        args.len() + 2
     );
     let mut page_q = sqlx::query(&sql);
     for a in &args {
         page_q = page_q.bind(a.as_str());
     }
-    let rows = page_q.fetch_all(db).await?;
+    let rows = page_q.bind(limit.clamp(1, 200)).bind(offset.max(0))
+        .fetch_all(&mut *snapshot).await?;
+    snapshot.commit().await?;
     let mut result = rows
         .iter()
         .map(row_to_covenant)
@@ -4346,6 +4323,34 @@ mod address_history_tests {
         .execute(db)
         .await
         .expect("seed event");
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn cursor_skips_newer_insertions_and_keeps_address_scope(
+        pool_opts: sqlx::postgres::PgPoolOptions,
+        conn_opts: sqlx::postgres::PgConnectOptions,
+    ) {
+        let db = fresh(pool_opts, conn_opts).await;
+        for (id, creator) in [("first", A), ("second", B), ("third", A)] {
+            seed(&db, id, creator, "mainnet", "discovered").await;
+        }
+        let net = Some("mainnet");
+        let (page, total, cursor) = event_page(&db, None, net, 2, 0, None).await.unwrap();
+        assert_eq!(total, Some(3));
+        assert_eq!(cursor, Some(page[1].id));
+        assert_eq!(page[0].covenant_id, "third");
+        seed(&db, "newest", A, "mainnet", "discovered").await;
+        let (older, total, end) = event_page(&db, None, net, 2, 0, cursor).await.unwrap();
+        assert_eq!(total, Some(4));
+        assert_eq!(end, None);
+        assert_eq!(older.len(), 1);
+        assert_eq!(older[0].covenant_id, "first");
+        let (mine, total, next) = event_page(&db, Some(A), net, 1, 0, Some(page[0].id)).await.unwrap();
+        assert_eq!(mine[0].covenant_id, "first");
+        assert_eq!((total, next), (None, None));
+        let (empty, total, next) = event_page(&db, None, net, 2, 4, None).await.unwrap();
+        assert!(empty.is_empty());
+        assert_eq!((total, next), (Some(4), None));
     }
 
     #[sqlx::test(migrations = false)]
