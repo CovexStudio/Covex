@@ -221,12 +221,18 @@ html body .build-page.build-page.build-page #build-editor#build-editor textarea.
 html body .build-page.build-page.build-page #build-editor#build-editor.is-empty .silver-scroll { height: clamp(10rem, 24dvh, 16rem) !important; max-height: clamp(10rem, 24dvh, 16rem) !important; }
 html body .build-page.build-page.build-page #build-editor#build-editor.is-empty .silver-editor-floor { min-height: clamp(10rem, 24dvh, 16rem) !important; }
 html body .build-page.build-page.build-page #build-editor#build-editor .silver-empty-hint { color: rgba(247, 248, 250, 0.42); font-style: normal; white-space: pre-wrap; margin-left: 0.5ch; }
-/* Phones: the compiler switch and For agents share one even row. */
+/* Keep enough room for both compiler labels before fitting adjacent links. */
 @media (max-width: 639px) {
-  html body .build-page.build-page.build-page.build-page .build-head-tools { flex-wrap: nowrap; width: 100%; gap: 8px; }
-  html body .build-page.build-page.build-page.build-page .build-head-tools .argent-toggle { flex: 1 1 auto; min-width: 0; display: flex; }
-  html body .build-page.build-page.build-page.build-page .build-head-tools .argent-toggle-btn { flex: 1 1 0; min-width: 0; padding-inline: 8px; min-height: 44px; font-size: 14px; white-space: nowrap; }
+  html body .build-page.build-page.build-page.build-page .build-head-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; width: 100%; gap: 8px; }
+  html body .build-page.build-page.build-page.build-page .build-head-tools .argent-toggle { display: flex; min-width: 0; }
+  html body .build-page.build-page.build-page.build-page .build-head-tools .argent-toggle-btn { flex: 1 0 auto; padding-inline: 8px; min-height: 44px; font-size: 14px; white-space: nowrap; }
   html body .build-page.build-page.build-page.build-page .build-head-tools .studio-for-agents { flex: none; min-height: 44px; padding: 0 12px; font-size: 13.5px; white-space: nowrap; }
+}
+@media (max-width: 479px) {
+  html body .build-page.build-page.build-page.build-page .build-head-tools { grid-template-columns: 1fr 1fr; }
+  html body .build-page.build-page.build-page.build-page .build-head-tools .argent-toggle { grid-column: 1 / -1; }
+  html body .build-page.build-page.build-page.build-page .build-head-tools .argent-toggle-btn { flex-basis: 0; }
+  html body .build-page.build-page.build-page.build-page .build-head-tools .studio-for-agents { justify-content: center; }
 }
 /* The first fold of a column starts at the grid gap, so Add a rule, Compile detail and Test spend paths sit evenly. */
 html body .build-page.build-page.build-page .build-workspace .scroll-mt-36:first-child > .build-fold.mt-5:first-child { margin-top: 0; }

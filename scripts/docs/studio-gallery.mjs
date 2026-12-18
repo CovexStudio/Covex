@@ -14,6 +14,7 @@ const types = {'.html':'text/html', '.js':'text/javascript', '.css':'text/css',
 const browser = await chromium.launch();
 try {
   for (const [name, path, width, height, selector] of [
+    ['build', '/sandbox', 390, 844, '[data-testid="build-editor-input"]'],
     ['studio', '/studio', 390, 844, 'text=Covenant studio'],
     ['visual', '/design?start=vault&mode=Visual', 1270, 820, '[data-testid="logic-studio"]']
   ]) {

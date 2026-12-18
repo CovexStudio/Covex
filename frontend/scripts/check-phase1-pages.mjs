@@ -57,6 +57,21 @@ for (const name of engines) {
         for(const [width,height] of [...sizes.map(w=>[w,w<600?844:960]),[844,390],[667,320]]) {
           await page.setViewportSize({width,height});
           await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true)))));
+          if (path === '/sandbox') {
+            const fit=await page.locator('.build-head-tools').evaluate(el=>{
+              const parent=el.getBoundingClientRect();
+              const items=[...el.querySelectorAll('button,a')].filter(n=>n.getClientRects().length);
+              return items.length>=4 && items.every(n=>{
+                const box=n.getBoundingClientRect();
+                const text=document.createRange();
+                text.selectNodeContents(n);
+                const label=text.getBoundingClientRect();
+                return box.left>=parent.left-1 && box.right<=parent.right+1 &&
+                  label.left>=box.left+3 && label.right<=box.right-3;
+              });
+            });
+            assert(fit,'Build control or text outside its bounds at '+width+'px');
+          }
           const info=await page.evaluate(()=>({
             overflow:document.documentElement.scrollWidth-innerWidth,
             title:document.querySelector('h1')?.innerText?.slice(0,65),
