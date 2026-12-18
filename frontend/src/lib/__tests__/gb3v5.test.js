@@ -41,14 +41,15 @@ describe('gamePlay fees and tic_match v5 transitions', () => {
       outputs: [{ script_public_key_hex: 'aa20' + '11'.repeat(32) + '87', covenant: { covenant_id: '11'.repeat(32) } }],
       funding_input_compute_budget: 11,
     }, { extraInputs: 1 });
-    expect(ticMoveFee).toBeGreaterThanOrEqual(3_614_000);
+    // V1 uses 100 grams per budget unit per rusty-kaspa 2.1, with no v0 sigop charge.
+    expect(ticMoveFee).toBe(NETWORK_FEE_SOMPI);
 
     const chessRouteFee = estimateSpendFee({
       inputs: [{ compute_budget: 30, sig_slots: [0], signature_script_hex: '00'.repeat(1800) }],
       outputs: [{ script_public_key_hex: 'aa20' + '11'.repeat(32) + '87', covenant: { covenant_id: '11'.repeat(32) } }],
       funding_input_compute_budget: 11,
     }, { extraInputs: 1 });
-    expect(chessRouteFee).toBeGreaterThanOrEqual(4_730_800);
+    expect(chessRouteFee).toBe(NETWORK_FEE_SOMPI);
   });
 
   it('handles $0.0001 pips conversion and caps ticClaimOutputs at coin value', () => {

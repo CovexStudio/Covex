@@ -53,6 +53,8 @@ function Status({ runner }) {
   return (
     <div className={`rf-run rf-run-${runner.stage}`} role={runner.stage === 'error' ? 'alert' : 'status'} aria-live="polite">
       <p>{runner.message}</p>
+      {runner.cancel ? <button type="button" className="rf-btn rf-btn-wide" onClick={runner.cancel}>Cancel</button> : null}
+      {runner.retry ? <button type="button" className="rf-btn rf-btn-gold rf-btn-wide" onClick={runner.retry}>Retry Sign</button> : null}
       {runner.ready ? <button type="button" className="rf-btn rf-btn-gold rf-btn-wide" onClick={runner.send}>Send</button> : null}
     </div>
   );
@@ -85,12 +87,22 @@ function BuyPanel({ row, f, me, runner, onBought }) {
     });
     if (!r.ok || !r.body?.success) throw new Error(r.body?.error || 'The server did not build this buy.');
     const plan = r.body;
-    const coins = coinsFor(await fetchWalletCoins(me.address, me.xonly), n * f.ticket + RECEIPT_SOMPI + BUY_FEE_SOMPI);
-    if (!coins) throw new Error(`Your wallet needs ${kas(total + 20000000)} or more in up to 6 coins: the tickets, the 0.5 KAS ticket stub (it comes back after the draw) and the network fee.`);
-    const fee = Math.max(BUY_FEE_SOMPI, estimateSpendFee(plan, { extraInputs: coins.length }));
+    const available = await fetchWalletCoins(me.address, me.xonly);
+    let fee = BUY_FEE_SOMPI;
+    let coins;
+    for (let attempt = 0; attempt <= 6; attempt++) {
+      const need = n * f.ticket + RECEIPT_SOMPI + fee;
+      if (!Number.isSafeInteger(need)) throw new Error('The ticket amount is outside the exact payment range.');
+      coins = coinsFor(available, need);
+      if (!coins) throw new Error(`Your wallet needs ${kas(need + 20000000)} or more in up to 6 coins for the tickets, the refundable ticket stub and the network fee.`);
+      const required = estimateSpendFee(plan, { extraInputs: coins.length });
+      if (required <= fee) break;
+      fee = required;
+      if (attempt === 6) throw new Error('The fee could not be calculated. Refresh the raffle before signing.');
+    }
     const req = spendRequest(plan, { coins, xonly: me.xonly, coinCovenantId: row.covenant_id, game: 'New Years Raffle', networkFee: fee });
     signing();
-    const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview });
+    const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview }, signing.signal);
     checking();
     const check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
     const succ = plan.outputs?.[0];

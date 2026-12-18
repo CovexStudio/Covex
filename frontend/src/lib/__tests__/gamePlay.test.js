@@ -44,12 +44,20 @@ describe('game play through the wallet', () => {
     const digest = previewSignPskt(req).digests[0].sighashHex;
     expect(digest).toBe(prep.plan.sighash);
     expect(schnorr.verify(signed.signatures[0].signatureHex, digest, PK0)).toBe(true);
-    const body = genesisBroadcastBody(req.txJsonString, signed, { checkOnly: true, address: 'kaspa:qtest' });
+    // Keep the historical signature vector. Its old 10,000 sompi fee is no
+    // longer relayable, so exercise actual assembly with a freshly signed fee.
+    expect(() => genesisBroadcastBody(req.txJsonString, signed)).toThrow(/at least 1152400 sompi/);
+    const updated = JSON.parse(req.txJsonString);
+    updated.outputs[1].value = String(f.input_amount - f.stake_sompi - NETWORK_FEE_SOMPI);
+    const txJsonString = JSON.stringify(updated);
+    expect(() => genesisBroadcastBody(txJsonString, signed)).toThrow(/did not verify/);
+    const funded = signPsktWithKey({ ...req, txJsonString, privateKey: SK0 });
+    const body = genesisBroadcastBody(txJsonString, funded, { checkOnly: true, address: 'kaspa:qtest' });
     expect(body.check_only).toBe(true);
     expect(body.transaction.inputs[0].signatureScript).toMatch(/^41[0-9a-f]{128}01$/);
     expect([body.transaction.inputs[0].sigOpCount, body.transaction.inputs[0].computeBudget]).toEqual([0, 11]);
     expect(body.transaction.outputs[0].covenant).toEqual({ authorizingInput: 0, covenantId: prep.plan.covenant_id });
-    expect(body.transaction.outputs[1].amount).toBe(String(f.change_sompi));
+    expect(body.transaction.outputs[1].amount).toBe(updated.outputs[1].value);
     expect(body.source_addresses).toEqual(['kaspa:qtest']);
   });
 

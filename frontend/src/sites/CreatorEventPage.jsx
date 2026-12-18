@@ -1,3 +1,4 @@
+import { submitCovenantSpend } from '../lib/submitCovenantSpend.js';
 import { resultStepText } from '../lib/resolutionStep.js';
 import { walletSignEntries } from '../lib/p2shSignInputs.js';
 import CoinNote from '../components/CoinNote.jsx';
@@ -93,8 +94,8 @@ async function readTip() {
 }
 
 async function postBroadcast(body) {
-  const r = await fetch(apiUrl('/covenant/broadcast'), { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) });
-  return { ok: r.ok, status: r.status, reply: await r.json().catch(() => null) };
+  const reply = await submitCovenantSpend(body);
+  return { ok: true, status: 200, reply };
 }
 
 /** Every coin of the contracts named by the project's steps, with each coin's DAA from the node. */
@@ -507,16 +508,15 @@ export default function CreatorEventPage() {
       'tx.send': async ({ body, check_only: checkOnly }) => {
         const payload = { ...body, ...(checkOnly ? { check_only: true } : {}) };
         if (!checkOnly) delete payload.check_only;
-        const r = await fetch(apiUrl('/covenant/broadcast'), { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(payload) });
-        const out = await r.json().catch(() => null);
-        const txid = out?.tx_id || out?.transactionId || null;
+        const out = await submitCovenantSpend(payload);
+        const txid = checkOnly ? null : out.txid;
         // Latest coin tracking for every project: a CVX1 payload names the new coins, so the
         // page reports them as soon as Kaspa accepts the transaction. The server checks each one.
         const ph = String(body?.transaction?.payload || '');
-        if (!checkOnly && r.ok && txid && decodeCvx1(ph)) {
+        if (!checkOnly && txid && decodeCvx1(ph)) {
           postHintSoon({ project_id: pid, txid, payload_hex: ph }).catch(() => {});
         }
-        return { ok: r.ok, status: r.status, reply: out, txid };
+        return { ok: true, status: 200, reply: out, txid };
       },
       'tx.hint': async (h) => postHint({ ...h, project_id: pid }),
       // On-chain chat (chat stream): the chat key stays on this page; the site gets text.

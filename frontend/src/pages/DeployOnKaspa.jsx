@@ -1,3 +1,4 @@
+import { submitCovenantSpend } from '../lib/submitCovenantSpend.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { walletSignEntries } from '../lib/p2shSignInputs.js';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -9,7 +10,7 @@ import { cleanPlan, chooseFunding, summarize, walletRequest, broadcastBody, kas 
 import { compileFacts, rootPlan, kasToSompi, ctorParams } from '../lib/platform/workbench.js';
 import { readBuildForDeploy } from '../lib/claim/publishHandoff.js';
 import { getClaim } from '../lib/claim/claimApi.js';
-import { fetchWalletCoins, verdictOf } from '../lib/gamePlay.js';
+import { fetchWalletCoins } from '../lib/gamePlay.js';
 import { xonlyOfAddress } from '../lib/claim/claimModel.js';
 import { saveMine, studioPathOf, factsBody } from '../lib/platform/myCovenants.js';
 import './deployOnKaspa.css';
@@ -162,13 +163,8 @@ export default function DeployOnKaspa() {
       const signed = await wallet.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview });
       setStage('sending');
       const body = broadcastBody(review.plan, req, signed, { walletAddress: me });
-      const post = async (b) => { const r = await fetch(apiUrl('/covenant/broadcast'), { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(b) }); return { ok: r.ok, status: r.status, body: await r.json().catch(() => ({})) }; };
-      const check = await post({ ...body, check_only: true });
-      const v = verdictOf(check);
-      if (!v.accepted) throw new Error(v.reason);
-      const sent = await post(body);
-      const txid = sent.body?.tx_id || sent.body?.transactionId;
-      if (!sent.ok || !txid) throw new Error(sent.body?.error || 'The network did not take the transaction.');
+      await submitCovenantSpend({ ...body, check_only: true });
+      const { txid } = await submitCovenantSpend(body);
       const d = { covenant_id: req.genesisId || '', txid: String(txid).split(':')[0], index: 0, address: item.facts.address, sompi: String(review.plan.outputs[0].value_sompi), claimed: false };
       saveMine({ ...d, contract: item.contract, source: item.source, constructor_args: args, artifact: item.artifact || { language: 'silverscript', contract_name: item.facts.contract, script_hex: item.facts.scriptHex, abi: null, entries: item.facts.entries }, owner: me });
       setReview(null);

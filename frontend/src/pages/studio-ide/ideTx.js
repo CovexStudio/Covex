@@ -4,7 +4,7 @@ import { keylessBody } from '../../lib/platform/keeper.js';
 import { fetchWalletCoins } from '../../lib/gamePlay.js';
 import { scriptOfAddress } from '../../lib/claim/claimCall.js';
 import { humanEntryLabel, defaultEntryButtonText, parseArgType, typeLabel, typeText as argTypeText, checkArgValue, lockStateView } from '../../lib/entryArgs.js';
-import { apiUrl } from '../../lib/apiBase.js';
+import { requestJson, submitCovenantSpend } from '../../lib/submitCovenantSpend.js';
 
 export const SAMPLE_KEY = '11'.repeat(32);
 
@@ -172,18 +172,19 @@ export function planFee(plan, walletXonly) {
 }
 
 async function post(path, body) {
-  const r = await fetch(apiUrl(path), { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) });
-  const out = await r.json().catch(() => null);
-  return { ok: r.ok, status: r.status, reply: out };
+  const { ok, status, body: reply } = await requestJson(path, {
+    method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return { ok, status, reply };
 }
 
 export async function sendBody(body, checkOnly) {
   const payload = { ...body };
   if (checkOnly) payload.check_only = true; else delete payload.check_only;
-  const res = await post('/covenant/broadcast', payload);
-  const txid = res.reply?.tx_id || res.reply?.transactionId || null;
-  const refused = !res.ok || res.reply?.may_submit === false || res.reply?.ok === false;
-  return { ...res, txid, refused, message: String(res.reply?.message || res.reply?.error || res.reply?.reason || (refused ? 'HTTP ' + res.status : 'Accepted')).slice(0, 400) };
+  const reply = await submitCovenantSpend(payload);
+  return { ok: true, reply, txid: checkOnly ? null : reply.txid, refused: false,
+    message: checkOnly ? 'Engine check passed. Nothing was sent.' : 'Accepted by the node. Awaiting confirmation.' };
 }
 
 export async function engineRun({ facts, entry, source, ctor, coin, outputs, args, lockTime }) {

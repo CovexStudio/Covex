@@ -38,6 +38,12 @@ import {
   MACHINE_TIMEOUT_ACCEPTED, MACHINE_RESIGN_ACCEPTED, MACHINE_DRAW_ACCEPTED,
 } from '../lib/chessWitness.js';
 
+function exactStake(text, multiplier = 1n) {
+  const match = /^(\d{1,11})(?:\.(\d{1,8}))?$/.exec(String(text));
+  if (!match) throw new Error('The table amount is invalid.');
+  return (BigInt(match[1]) * 100000000n + BigInt((match[2] || '').padEnd(8, '0'))) * multiplier;
+}
+
 const MIN_STAKE = 1;
 const CLOCK_MIN_DAA = 600;
 const CLOCK_MAX_DAA = 8_640_000;
@@ -343,7 +349,13 @@ export function ChessHallProvider({ children, tableId = '' }) {
     if (busy) return;
     // no new deposit into the ply machine (lib/chessFence.js).
     if (UNSAFE_CHESS_FENCED) { toast.error(CHESS_FENCE_NOTE); return; }
+    let stakeSompi;
+    try { stakeSompi = exactStake(stake); if (exactStake(Number(stake)) !== stakeSompi) throw new Error('Enter an exact amount.'); }
+    catch (e) { toast.error(e.message); return; }
     const n = Number(stake);
+    if (stakeSompi > 2870000000000000000n) {
+      toast.error('Choose an amount the table can represent exactly.'); return;
+    }
     if (!Number.isFinite(n) || n < MIN_STAKE) { toast.error(`Amount at least ${MIN_STAKE} KAS.`); return; }
     setBusy(true);
     try {
@@ -357,7 +369,7 @@ export function ChessHallProvider({ children, tableId = '' }) {
         fromAddress: payerAddr,
         whiteKey,
         feeKey: CHESS_FEE_KEY,
-        stakeSompi: BigInt(Math.round(n * 1e8)),
+        stakeSompi,
         nowDaa: now,
         colorCommit: colorCommit(secret),
         clockDaa,
@@ -420,7 +432,7 @@ export function ChessHallProvider({ children, tableId = '' }) {
       const coin = {
         txid: match.deployTx,
         index: 0,
-        amount: BigInt(Math.round(Number(match.stakeKas) * 1e8)),
+        amount: exactStake(match.stakeKas),
         scriptHex: match.scriptHex,
       };
       const blackKey = hexToBytes(fundingKeyXonly(payerAddr));
@@ -473,7 +485,7 @@ export function ChessHallProvider({ children, tableId = '' }) {
       const coin = {
         txid: match.deployTx,
         index: 0,
-        amount: BigInt(Math.round(Number(match.stakeKas) * 2 * 1e8)),
+        amount: exactStake(match.stakeKas, 2n),
         scriptHex: match.scriptHex,
       };
       const plan = planReveal({
@@ -510,10 +522,11 @@ export function ChessHallProvider({ children, tableId = '' }) {
   };
 
   const sendMove = async (from, to, promotion) => {
-    if (!canMove || !match) return false;
-    const preview = new ChessJs(match.fen || START_FEN);
-    const mv = preview.move({ from, to, promotion: promotion || 'q' });
-    if (!mv) return false;
+    if (!canMove || !match || busy) return false;
+    try {
+      const preview = new ChessJs(match.fen || START_FEN);
+      if (!preview.move({ from, to, promotion: promotion || 'q' })) return false;
+    } catch { return false; }
     setSelected(null);
     setPromo(null);
     setBusy(true);
@@ -523,7 +536,7 @@ export function ChessHallProvider({ children, tableId = '' }) {
       const coin = {
         txid: match.deployTx,
         index: 0,
-        amount: BigInt(Math.round(Number(match.stakeKas) * 2 * 1e8)),
+        amount: exactStake(match.stakeKas, 2n),
         scriptHex: match.scriptHex,
       };
       const plan = planMove({
@@ -558,9 +571,8 @@ export function ChessHallProvider({ children, tableId = '' }) {
   };
 
   const tryMove = (from, to, promotion) => {
-    if (!canMove) return false;
-    const g = new ChessJs(match.fen || START_FEN);
-    const piece = g.get(from);
+    if (!canMove || busy || !game.moves({ square: from, verbose: true }).some(move => move.to === to)) return false;
+    const piece = game.get(from);
     if (!piece || piece.color !== myColor) return false;
     if (piece.type === 'p' && ((to[1] === '8' && piece.color === 'w') || (to[1] === '1' && piece.color === 'b')) && !promotion) {
       setPromo({ from, to });
@@ -587,7 +599,7 @@ export function ChessHallProvider({ children, tableId = '' }) {
       const coin = {
         txid: match.deployTx,
         index: 0,
-        amount: BigInt(Math.round(Number(match.stakeKas) * (match.status === 'seeking' ? 1 : 2) * 1e8)),
+        amount: exactStake(match.stakeKas, match.status === 'seeking' ? 1n : 2n),
         scriptHex: match.scriptHex,
       };
       const plan = planPayout({
@@ -613,7 +625,7 @@ export function ChessHallProvider({ children, tableId = '' }) {
         const cur = JSON.parse(localStorage.getItem('cvx-chess-stats-v1') || '{}');
         localStorage.setItem('cvx-chess-stats-v1', JSON.stringify({ played: Number(cur.played || 0) + 1 }));
       } catch { /* device-local hall stats */ }
-      toast.success('Kaspa confirmed the release.');
+      toast.success('Release submitted. Check the transaction for confirmation.');
     } catch (e) {
       if (typeof clearWalletBusy === 'function') clearWalletBusy();
       toast.error(e.message || String(e));
@@ -653,8 +665,10 @@ export function ChessHallProvider({ children, tableId = '' }) {
 
   const lockedTotal = match && match.joinerFunded ? match.stakeKas * 2 : (match ? match.stakeKas : 0);
   const seatKas = Number(match?.stakeKas || stake || MIN_STAKE) || MIN_STAKE;
-  const feeKas = Number(feeSompi(BigInt(Math.round(seatKas * 1e8)))) / 1e8;
-  const winKas = Number(winnerSompi(BigInt(Math.round(seatKas * 1e8)))) / 1e8;
+  let seatSompi = 0n;
+  try { seatSompi = exactStake(match?.stakeKas || stake || MIN_STAKE); } catch { /* incomplete amount */ }
+  const feeKas = Number(feeSompi(seatSompi)) / 1e8;
+  const winKas = Number(winnerSompi(seatSompi)) / 1e8;
   const state = match?.stateHex ? decodeState(hexToBytes(match.stateHex)) : null;
   const ticking = state && daa != null ? clocksAfterMove(state, daa) : null;
   const whiteLeft = ticking ? ticking.whiteLeft : (state ? state.whiteLeft : CLOCK_DAA);

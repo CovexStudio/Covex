@@ -1,3 +1,16 @@
+import { transactionIdFor } from '../../wallet/core/broadcast.js';
+
+// The fixture plans use the same illustrative outpoint. Each independent game needs its own coin.
+function withParent(plan, byte) {
+  const copy = structuredClone(plan);
+  copy.inputs[0].previous_outpoint.transaction_id = byte.repeat(32);
+  return copy;
+}
+
+function accepted(init) {
+  return { submitted: true, accepted: true, transactionId: transactionIdFor(JSON.parse(init.body)) };
+}
+
 // covexGames.test.js - rules mirror and the plan -> wallet -> broadcast -> observe path for
 // Connect 4, checkers and the dead man's switch. The fixture is a
 // set of real plans from the live POST /api/games/connect4/prepare-action (fake coin ids).
@@ -112,7 +125,7 @@ describe('transactions', () => {
     const fetcher = vi.fn(async (url, init) => {
       calls.push([url, JSON.parse(init.body)]);
       if (url.includes('prepare-action')) return { ok: true, status: 200, json: async () => fx.move };
-      if (url.includes('/covenant/broadcast')) return { ok: true, status: 200, json: async () => ({ success: true, tx_id: 'cd'.repeat(32) }) };
+      if (url.includes('/covenant/broadcast')) return { ok: true, status: 200, json: async () => (accepted(init)) };
       return { ok: true, status: 200, json: async () => ({ success: true }) };
     });
     const sign = vi.fn(async (txJson, idx) => {
@@ -123,24 +136,28 @@ describe('transactions', () => {
     const out = await runCovexAction('connect4', fx.active_row, 'move', { col: 3 }, {
       apiUrl: (p) => `/api${p}`, fetcher, signTransactionInputs: sign, walletXonly: G, address: 'kaspa:q',
     });
-    expect(out.txId).toBe('cd'.repeat(32));
+    expect(out.txId).toBe(transactionIdFor(calls[1][1]));
     expect(calls.map((c) => c[0])).toEqual([
       '/api/games/connect4/prepare-action', '/api/covenant/broadcast', `/api/events/templates/connect4/instances/${'22'.repeat(32)}/observe`,
     ]);
     const tx = calls[1][1].transaction;
     expect(tx.inputs[0].signatureScript).toContain('ee'.repeat(64));
     expect(tx.inputs[0].computeBudget).toBe(14);
-    expect(calls[2][1]).toEqual({ tx_id: 'cd'.repeat(32), index: 0, redeem_hex: fx.move.successor.redeem_hex, value_sompi: fx.move.outputs[0].value_sompi });
+    await expect(runCovexAction('connect4', fx.active_row, 'move', { col: 3 }, {
+      apiUrl: p => '/api' + p, fetcher, signTransactionInputs: sign, walletXonly: G, address: 'kaspa:q',
+    })).rejects.toThrow(/already in use/);
+    expect(calls.filter(([url]) => url.endsWith('/broadcast'))).toHaveLength(1);
+    expect(calls[2][1]).toEqual({ tx_id: transactionIdFor(calls[1][1]), index: 0, redeem_hex: fx.move.successor.redeem_hex, value_sompi: fx.move.outputs[0].value_sompi });
   });
   it('relays a keyless timeout without the wallet', async () => {
-    const fetcher = vi.fn(async (url) => ({ ok: true, status: 200, json: async () => (url.includes('prepare-action') ? fx.timeout : { success: true, tx_id: 'ef'.repeat(32) }) }));
+    const fetcher = vi.fn(async (url, init) => ({ ok: true, status: 200, json: async () => (url.includes('prepare-action') ? withParent(fx.timeout, '33') : accepted(init)) }));
     const out = await runCovexAction('connect4', fx.active_row, 'timeout', {}, { apiUrl: (p) => p, fetcher });
-    expect(out.txId).toBe('ef'.repeat(32));
+    expect(out.txId).toBe(transactionIdFor(JSON.parse(fetcher.mock.calls[1][1].body)));
   });
   it('funds a join from the wallet and signs the funding input too', async () => {
     const spk = `20${H}ac`;
-    const waiting = { ...fx.active_row, current_coin: { tx_id: '11'.repeat(32), index: 0, value_sompi: fx.create.genesis_value_sompi }, redeem_hex: fx.create.redeem_hex, state: fx.create.state };
-    const fetcher = vi.fn(async (url) => ({ ok: true, status: 200, json: async () => (url.includes('prepare-action') ? fx.join : { success: true, tx_id: '0a'.repeat(32) }) }));
+    const waiting = { ...fx.active_row, current_coin: { tx_id: '44'.repeat(32), index: 0, value_sompi: fx.create.genesis_value_sompi }, redeem_hex: fx.create.redeem_hex, state: fx.create.state };
+    const fetcher = vi.fn(async (url, init) => ({ ok: true, status: 200, json: async () => (url.includes('prepare-action') ? withParent(fx.join, '44') : accepted(init)) }));
     let signed;
     const sign = vi.fn(async (txJson, idx) => { signed = { tx: JSON.parse(txJson), idx }; return { signatures: [{ index: 1, signatureHex: 'aa'.repeat(64) }] }; });
     const utxos = [{ outpoint: { transactionId: 'bc'.repeat(32), index: 2 }, utxoEntry: { amount: '3000000000', scriptPublicKey: { scriptPublicKey: spk }, blockDaaScore: '9' } }];

@@ -160,7 +160,7 @@ export default function IdeTx({ factsBusy, factsErr, facts, entry: saved, coin: 
       return { body };
     } catch (e) {
       const m = String(e.message || e);
-      if (!quietErr(e)) { setResult({ kind: 'err', title: checkOnly ? 'Check did not finish' : 'Not sent', text: m }); log('error', (checkOnly ? 'Check: ' : 'Send: ') + m); }
+      if (!quietErr(e)) { setResult({ kind: 'err', title: checkOnly ? 'Check did not finish' : e?.outcomeUnknown ? 'Submission status unknown' : 'Not sent', text: m }); log('error', (checkOnly ? 'Check: ' : 'Send: ') + m); }
       throw e;
     } finally { setBusy(''); }
   };

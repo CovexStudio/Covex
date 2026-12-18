@@ -36,56 +36,126 @@ function txIdOf(body) {
 
 /** One action at a time: build, sign, engine check, then Send on the player's tap. */
 export function useGameRunner({ autoSend = false } = {}) {
-  // autoSend: send as soon as the server engine accepts the signed transaction (the wallet
-  // approval is the one confirmation, as on the other Covex sites). Without it the runner waits
-  // for a separate Send tap after the check.
+  const wallet = useWallet();
+  const identity = [wallet.activeWalletId, wallet.address, wallet.network, wallet.appNetwork].join('|');
+  const currentIdentity = useRef(identity);
+  currentIdentity.current = identity;
   const [stage, setStage] = useState('idle');
   const [message, setMessage] = useState('');
   const [pending, setPending] = useState(null);
-  const busy = stage === 'building' || stage === 'signing' || stage === 'checking' || stage === 'sending';
-  const sendNow = useCallback(async (p) => {
-    if (!p) return;
-    setStage('sending');
-    setMessage(`${p.label}: sending`);
-    try {
-      const reply = await p.send();
-      if (!reply.ok || reply.body?.submitted === false) throw new Error(reply.body?.reason || reply.body?.error || 'The node did not take it.');
-      const id = txIdOf(reply.body);
-      if (p.after) await p.after(id).catch(() => {});
-      setStage('sent');
-      setMessage(`${p.label}: sent${id ? `, transaction ${shortId(id)}` : ''}. The board updates when the network confirms it.`);
-      setPending(null);
-      if (p.next) p.next(id);
-    } catch (e) {
-      setStage('error');
-      setMessage(String(e?.message || e));
+  const [retry, setRetry] = useState(null);
+  const current = useRef(null);
+
+  const stop = useCallback((reason) => {
+    const active = current.current;
+    if (!active || active.sent) return;
+    current.current = null;
+    clearTimeout(active.timer);
+    active.controller.abort(new Error(reason));
+    setPending(null);
+    setRetry(null);
+    setStage('error');
+    setMessage(reason);
+  }, []);
+  useEffect(() => {
+    if (current.current?.identity !== identity) stop('Wallet changed. Review the action again.');
+    setRetry(null);
+  }, [identity, stop]);
+  useEffect(() => () => {
+    const active = current.current;
+    current.current = null;
+    if (active) {
+      clearTimeout(active.timer);
+      if (!active.sent) active.controller.abort();
     }
   }, []);
-  const run = useCallback(async (label, build) => {
+  const cancel = useCallback(() => stop('Cancelled. No game transaction was sent.'), [stop]);
+
+  const sendNow = useCallback(async (p) => {
+    if (!p || current.current !== p || p.sent) return;
+    if (p.identity !== currentIdentity.current || Date.now() >= p.deadline) {
+      stop('Review expired or wallet changed. Build the transaction again.');
+      return;
+    }
+    p.sent = true;
+    p.sending = true;
+    clearTimeout(p.timer);
     setPending(null);
-    setMessage(`${label}: building the transaction`);
+    setStage('sending');
+    setMessage(`${p.label} · Submitting to Kaspa`);
+    try {
+      const reply = await p.send();
+      const id = txIdOf(reply.body);
+      if (!reply.ok || reply.body?.submitted !== true || reply.body?.accepted !== true || !/^[0-9a-f]{64}$/i.test(id)) {
+        throw new Error(reply.body?.reason || reply.body?.error || 'No reliable submission result. Check your wallet before retrying.');
+      }
+      // Indexing is separate from network acceptance. A slow observer must
+      // never convert a successful send into either a retry or a frozen page.
+      p.sending = false;
+      if (current.current === p) {
+        setStage('sent');
+        setMessage(`${p.label} · Accepted by the node, transaction ${shortId(id)}. Waiting for confirmation.`);
+      }
+      try {
+        await p.after?.(id);
+        if (current.current === p) await p.next?.(id);
+      } catch {
+        if (current.current === p) setMessage(`Transaction ${shortId(id)} was accepted. The index has not caught up. Refresh to check it before taking another action.`);
+      }
+    } catch (e) {
+      if (current.current !== p) return;
+      setStage('error');
+      setMessage(String(e?.message || e));
+    } finally { if (current.current === p) current.current = null; }
+  }, [stop]);
+  const run = useCallback(async (label, build) => {
+    if ((current.current && !current.current.sent) || current.current?.sending) return;
+    if (wallet.networkMismatch || (wallet.appNetwork && wallet.appNetwork !== 'mainnet')) {
+      setStage('error');
+      setMessage('Switch your wallet and Covex to Kaspa mainnet first.');
+      return;
+    }
+    const p = { identity, controller: new AbortController(), deadline: Date.now() + 180000 };
+    current.current = p;
+    const active = () => {
+      if (current.current !== p || identity !== currentIdentity.current || Date.now() >= p.deadline) {
+        throw new Error('Review expired or wallet changed. Build the transaction again.');
+      }
+    };
+    p.timer = setTimeout(() => stop('This request expired. Review the action again.'), 180000);
+    setPending(null);
+    setRetry(null);
+    setMessage(`${label} · Preparing the transaction`);
     setStage('building');
     try {
+      const signing = () => { active(); p.signing = true; setStage('signing'); setMessage(`${label} · Review and sign in your wallet`); };
+      signing.signal = p.controller.signal;
       const out = await build({
-        signing: () => { setStage('signing'); setMessage(`${label}: confirm in your wallet`); },
-        checking: () => { setStage('checking'); setMessage(`${label}: the server engine is replaying it`); },
+        signing,
+        checking: () => { active(); p.signing = false; setStage('checking'); setMessage(`${label} · Checking the signed transaction`); },
       });
+      active();
       const v = verdictOf(out.reply);
-      const lab = out.label || label;
-      if (!v.accepted) { setStage('error'); setMessage(v.reason); return; }
-      const p = { label: lab, send: out.send, after: out.after, next: out.next };
+      if (!v.accepted) throw new Error(v.reason);
+      Object.assign(p, { label: out.label || label, send: out.send, after: out.after, next: out.next });
       if (autoSend) { await sendNow(p); return; }
       setPending(p);
       setStage('ready');
-      setMessage(`${lab}: the engine accepted it. Nothing is sent until you tap Send.`);
+      setMessage(`${p.label} · Engine check passed. Tap Send to submit.`);
     } catch (e) {
+      if (current.current !== p) return;
+      current.current = null;
+      clearTimeout(p.timer);
       setStage('error');
       setMessage(String(e?.message || e));
+      if (p.signing && !e?.outcomeUnknown && identity === currentIdentity.current) setRetry({ label, build });
     }
-  }, [autoSend, sendNow]);
+  }, [autoSend, sendNow, identity, stop, wallet.appNetwork, wallet.networkMismatch]);
   const send = useCallback(() => sendNow(pending), [pending, sendNow]);
   const say = useCallback((st, msg) => { setStage(st); setMessage(msg); }, []);
-  return { stage, message, busy: busy || stage === 'waiting', ready: stage === 'ready', run, send, say };
+  const cancellable = ['building', 'signing', 'checking', 'ready'].includes(stage);
+  return { stage, message, busy: cancellable || stage === 'sending' || stage === 'waiting', ready: stage === 'ready', run, send, say,
+    cancel: cancellable ? cancel : null, retry: retry ? () => run(retry.label, retry.build) : null };
 }
 
 function RunnerStatus({ runner }) {
@@ -93,6 +163,8 @@ function RunnerStatus({ runner }) {
   return (
     <div className={`cg-run cg-run-${runner.stage}`} role={runner.stage === 'error' ? 'alert' : 'status'} aria-live="polite">
       <p>{runner.message}</p>
+      {runner.cancel ? <button type="button" className="cg-btn cg-btn-ghost" onClick={runner.cancel}>Cancel</button> : null}
+      {runner.retry ? <button type="button" className="cg-btn cg-btn-solid" onClick={runner.retry}>Retry Sign</button> : null}
       {runner.ready ? <button type="button" className="cg-btn cg-btn-solid cg-btn-wide" onClick={runner.send}>Send</button> : null}
     </div>
   );
@@ -177,7 +249,7 @@ export function CreateSign({ kind, path, gameTitle, body, stakeSompi, commitHex 
     const prep = { ...r.body, funding };
     const req = genesisRequest(prep, coin, me.xonly, { game: gameTitle });
     signing();
-    const signed = await me.signTransactionInputs(req.txJsonString, [0], { covexReview: req.options.covexReview });
+    const signed = await me.signTransactionInputs(req.txJsonString, [0], { covexReview: req.options.covexReview }, signing.signal);
     checking();
     const check = genesisBroadcastBody(req.txJsonString, signed, { checkOnly: true, address: me.address, listingScript: req.listingScript });
     const reply = await postJson('/covenant/broadcast', check);
@@ -219,7 +291,7 @@ function useTicAction(row, me, runner) {
         // Step 1 of 2: the wallet sends exactly the match amount back to itself, so the join has its exact coin.
         const sreq = splitRequest(jc.split, one, me.xonly, { game: 'Tic tac toe' });
         signing();
-        const signed = await me.signTransactionInputs(sreq.txJsonString, [0], { covexReview: sreq.options.covexReview });
+        const signed = await me.signTransactionInputs(sreq.txJsonString, [0], { covexReview: sreq.options.covexReview }, signing.signal);
         checking();
         const check = splitBroadcastBody(sreq.txJsonString, signed, { checkOnly: true, address: me.address });
         return {
@@ -256,7 +328,7 @@ function useTicAction(row, me, runner) {
       const req = spendRequest(plan, { coins, xonly: me.xonly, coinCovenantId: row.covenant_id, game: 'Tic tac toe' });
       signing();
       const idx = walletSignEntries(req.options.signInputs);
-      const signed = await me.signTransactionInputs(req.txJsonString, idx, { covexReview: req.options.covexReview });
+      const signed = await me.signTransactionInputs(req.txJsonString, idx, { covexReview: req.options.covexReview }, signing.signal);
       checking();
       check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
     }
@@ -316,7 +388,7 @@ export function EventDepositPanel({ kind, title, row, daa }) {
     const plan = r.body;
     const req = spendRequest(plan, { coins: [coin], xonly: me.xonly, coinCovenantId: row.covenant_id, game: title });
     signing();
-    const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview });
+    const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview }, signing.signal);
     checking();
     const check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
     const succ = plan.outputs?.[0];
@@ -450,7 +522,7 @@ function useEventStep(kind, title, row, me, runner, onReceiptSpent) {
       }
       const req = spendRequest(plan, { coins, xonly: me.xonly, coinCovenantId: row.covenant_id, game: title });
       signing();
-      const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview });
+      const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview }, signing.signal);
       checking();
       check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
     } else {
@@ -478,7 +550,7 @@ function useOwnerClaim(path, body, title, me, runner, row) {
     const plan = r.body;
     const req = spendRequest(plan, { coins: [], xonly: me.xonly, coinCovenantId: row?.covenant_id, game: title });
     signing();
-    const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview });
+    const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview }, signing.signal);
     checking();
     const check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
     const succ = row && plan.outputs?.[0]?.redeem_hex ? plan.outputs[0] : null;
@@ -597,22 +669,13 @@ export function TicPlayPanel({ row, daa }) {
     covenant_id: row?.covenant_id, coin_tx_id: ticCoin.tx_id, coin_index: Number(ticCoin.index || 0),
     coin_value_sompi: Number(ticCoin.value_sompi), redeem_hex: row?.redeem_hex, owner_pk: me.xonly,
   }, 'Tic tac toe fee', me, runner, { ...row, kind: 'tic_match' });
-  const joinRef = useRef(null);
-  // The split is sent: wait for the exact coin to show in the wallet, then build the join.
+  // A split never authorizes a second signature. Return to Join once the coin confirms.
   const afterSplit = useCallback(async (one) => {
-    runner.say('waiting', `Step 2 of 2: waiting for your ${kasText(one)} coin to confirm, then the join is built`);
-    for (let i = 0; i < 45; i += 1) {
-      await new Promise((r) => setTimeout(r, 2000));
-      try {
-        if (planJoinCoins(await fetchWalletCoins(me.address, me.xonly), one).ready) { joinRef.current?.(); return; }
-      } catch { /* the index may lag a moment; keep waiting */ }
-    }
-    runner.say('error', 'The exact coin has not shown up yet. Tap Join again in a minute; it is used as soon as it confirms.');
-  }, [me.address, me.xonly, runner]);
+    runner.say('sent', `Waiting for your ${kasText(one)} coin to confirm. Tap Join again once it appears.`);
+  }, [runner]);
   const st = row?.state || {};
   const isSeat = st.commit != null;
   const join = useCallback(() => act('join', 'Step 2 of 2, join', { afterSplit, joinerSalt: isSeat ? randomHex32() : undefined }), [act, afterSplit, isSeat]);
-  joinRef.current = join;
   const savedSecret = useMemo(() => loadCommitSecret({ commitHex: st.commit, txId: row?.genesis_tx_id }), [st.commit, row?.genesis_tx_id]);
   const [manualSecret, setManualSecret] = useState('');
   const secretToUse = String(manualSecret || savedSecret || '').trim().toLowerCase();
@@ -815,7 +878,7 @@ function EventVaultBox({ listing, rows, onChange }) {
     if (!fee) throw new Error(`Your wallet needs one coin of at least ${kasText(FEE_COIN_MIN_SOMPI)} for the network fee.`);
     const req = spendRequest(plan, { coins: [fee], xonly: me.xonly, game: 'Close event' });
     signing();
-    const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview });
+    const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview }, signing.signal);
     checking();
     const check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
     return { reply: await postJson('/covenant/broadcast', check), send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }), after: async () => { setTimeout(onChange, 4000); } };

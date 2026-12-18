@@ -1,3 +1,4 @@
+import { exactSompi, checkRaffleCoin, fundingCoins, checkRafflePlan } from './raffleFunding.js';
 import { bytesToHex, hexToBytes } from './redeemer/covenantRedeemer.js';
 import { outputScriptForAddress } from './redeemer/spendSighash.js';
 import { decodeKaspaAddress, ADDRESS_VERSION } from './multiparty/kaspaAddress.js';
@@ -15,6 +16,7 @@ const CHANGE_DUST = 10000n;
 const P2PK_SIG_LEN = 66n;
 
 function buyerScript(address) {
+  if (!/^kaspa:/i.test(address)) throw new Error('Connect a Kaspa mainnet address.');
   const { version, payload } = decodeKaspaAddress(address);
   if (version !== ADDRESS_VERSION.PUBKEY) {
     throw new Error('Connect a schnorr Kaspa address. This payment is signed from that key.');
@@ -25,15 +27,7 @@ function buyerScript(address) {
 export function planSeedSend({ utxos, fromAddress, toScriptHex, stakeSompi = SEED_SOMPI }) {
   const payer = buyerScript(fromAddress);
   const changeScript = outputScriptForAddress(fromAddress);
-  const coins = [...utxos]
-    .map((utxo) => ({
-      txid: String(utxo.txid || '').toLowerCase(),
-      index: Number(utxo.index),
-      amount: BigInt(utxo.amountSompi),
-      scriptHex: String(utxo.scriptHex || '').trim().toLowerCase().replace(/^0x/, ''),
-    }))
-    .filter((utxo) => utxo.amount > 0n)
-    .sort((a, b) => (a.amount === b.amount ? a.txid.localeCompare(b.txid) : (a.amount > b.amount ? -1 : 1)));
+  const coins = fundingCoins(utxos, payer.scriptHex);
   const quote = (selected, lens) => minStandardFeeForShape(
     selected.map(() => ({ sigScriptLen: P2PK_SIG_LEN, sigOps: 1n })),
     lens,
@@ -43,7 +37,8 @@ export function planSeedSend({ utxos, fromAddress, toScriptHex, stakeSompi = SEE
   let total = 0n;
   let fee = 0n;
   let change = 0n;
-  const stake = BigInt(stakeSompi);
+  const stake = exactSompi(stakeSompi);
+  if (!/^aa20[0-9a-f]{64}87$/i.test(toScriptHex)) throw new Error('Invalid raffle lock script.');
   for (const coin of coins) {
     selected.push(coin);
     total += coin.amount;
@@ -52,10 +47,11 @@ export function planSeedSend({ utxos, fromAddress, toScriptHex, stakeSompi = SEE
     if (change < 0n) {
       fee = quote(selected, [35n]);
       change = total - stake - fee;
+      if (change >= CHANGE_DUST) change = -1n; // an extra output requires its own fee
     }
     if (change >= 0n) break;
   }
-  if (change < 0n) throw new Error('The wallet needs 2 KAS plus the network fee to open Lucky Kaspian.');
+  if (!selected.length || change < 0n) throw new Error('The wallet needs 2 KAS plus the network fee to open Lucky Kaspian.');
   if (change > 0n && change < CHANGE_DUST) {
     fee += change;
     change = 0n;
@@ -78,6 +74,7 @@ export function planSeedSend({ utxos, fromAddress, toScriptHex, stakeSompi = SEE
     prevSpkHex: coin.scriptHex || payer.scriptHex,
     signatureScriptHex: '',
   }));
+  checkRafflePlan(inputs, outputs, fee);
   return {
     inputs,
     outputs,
@@ -96,30 +93,12 @@ export function planTicket10Buy({ board, terms, covenant, utxos, buyerAddress, s
   const buyer = buyerScript(buyerAddress);
   const next = buyBoard(board, buyer.xonly, secretHash);
   const redeemNow = redeemRaffle(board, terms);
+  checkRaffleCoin(covenant, p2shScriptHex(redeemNow), covenantValue(filledCount(board), terms.seedSompi));
   const redeemNext = redeemRaffle(next, terms);
   const sig = signatureScript(redeemNow, buyWitness(buyer.xonly, secretHash));
   const payment = TICKET_SOMPI;
   const changeScript = outputScriptForAddress(buyerAddress);
-  const coins = [...utxos]
-    .map((utxo) => {
-      const raw = utxo.amountSompi ?? utxo.amount;
-      let amount = 0n;
-      try {
-        if (typeof raw === 'bigint') amount = raw;
-        else if (typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= 0) amount = BigInt(raw);
-        else if (typeof raw === 'string' && /^[0-9]+$/.test(raw.trim())) amount = BigInt(raw.trim());
-      } catch {
-        amount = 0n;
-      }
-      return {
-        txid: String(utxo.txid || '').toLowerCase(),
-        index: Number(utxo.index),
-        amount,
-        scriptHex: String(utxo.scriptHex || '').trim().toLowerCase().replace(/^0x/, ''),
-      };
-    })
-    .filter((utxo) => utxo.amount > 0n && utxo.txid)
-    .sort((a, b) => (a.amount === b.amount ? a.txid.localeCompare(b.txid) : (a.amount > b.amount ? -1 : 1)));
+  const coins = fundingCoins(utxos, buyer.scriptHex, covenant);
 
   const price = (selected) => {
     const inputs = [
@@ -146,6 +125,7 @@ export function planTicket10Buy({ board, terms, covenant, utxos, buyerAddress, s
     if (change < 0n) {
       fee = quote.one;
       change = total - payment - fee;
+      if (change >= CHANGE_DUST) change = -1n; // an extra output requires its own fee
     }
     if (change < 0n) continue;
     if (change > 0n && change < CHANGE_DUST) {
@@ -154,7 +134,7 @@ export function planTicket10Buy({ board, terms, covenant, utxos, buyerAddress, s
     }
     if (total >= payment + fee) break;
   }
-  if (!selected.length || total < payment + fee) {
+  if (!selected.length || change < 0n || total < payment + fee) {
     const kas = (n) => `${(Number(n) / 1e8).toFixed(2)} KAS`;
     throw new Error(`This ticket is ${kas(payment)}. The network fee for this script is about ${kas(fee || 0n)}. The connected wallet needs about ${kas(payment + (fee || 0n))}.`);
   }
@@ -193,6 +173,7 @@ export function planTicket10Buy({ board, terms, covenant, utxos, buyerAddress, s
       signatureScriptHex: '',
     })),
   ];
+  checkRafflePlan(inputs, outputs, fee);
   return {
     inputs,
     outputs,
@@ -210,6 +191,7 @@ export function planTicket10Buy({ board, terms, covenant, utxos, buyerAddress, s
 export function planTicket10Refund({ board, terms, covenant, utxos, payerAddress }) {
   const filled = filledCount(board);
   const redeem = redeemRaffle(board, terms);
+  checkRaffleCoin(covenant, p2shScriptHex(redeem), covenantValue(filledCount(board), terms.seedSompi));
   const sig = signatureScript(redeem, refundWitness());
   const outputs = [];
   for (let i = 0; i < filled; i += 1) {
@@ -230,6 +212,7 @@ export function planTicket10Refund({ board, terms, covenant, utxos, payerAddress
 export function planTicket10Draw({ board, terms, covenant, utxos, payerAddress, creatorSecret, ticketSecrets, winner }) {
   if (filledCount(board) !== TICKETS) throw new Error('the draw waits until every ticket is sold');
   const redeem = redeemRaffle(board, terms);
+  checkRaffleCoin(covenant, p2shScriptHex(redeem), covenantValue(filledCount(board), terms.seedSompi));
   const sig = signatureScript(redeem, drawWitness(creatorSecret, ticketSecrets));
   const outputs = [
     { valueSompi: WINNER_SOMPI, scriptVersion: 0, scriptHex: p2pkScriptHex(winner) },
@@ -243,15 +226,7 @@ function planFeeSpend({ covenant, utxos, payerAddress, outputs, signatureScript:
   const payer = buyerScript(payerAddress);
   const changeScript = outputScriptForAddress(payerAddress);
   const scriptLen = BigInt(sig.length);
-  const coins = [...utxos]
-    .map((utxo) => ({
-      txid: String(utxo.txid || '').toLowerCase(),
-      index: Number(utxo.index),
-      amount: BigInt(utxo.amountSompi),
-      scriptHex: String(utxo.scriptHex || '').trim().toLowerCase().replace(/^0x/, ''),
-    }))
-    .filter((utxo) => utxo.amount > 0n)
-    .sort((a, b) => (a.amount === b.amount ? a.txid.localeCompare(b.txid) : (a.amount > b.amount ? -1 : 1)));
+  const coins = fundingCoins(utxos, payer.scriptHex, covenant);
   const quote = (selected, lens) => {
     const inputs = [
       { sigScriptLen: scriptLen, sigOps: 1n },
@@ -272,6 +247,7 @@ function planFeeSpend({ covenant, utxos, payerAddress, outputs, signatureScript:
     if (change < 0n) {
       fee = quote(selected, outputs.map((o) => BigInt(o.scriptHex.length / 2)));
       change = total - fee;
+      if (change >= CHANGE_DUST) change = -1n; // an extra output requires its own fee
     }
     if (change >= 0n) break;
   }
@@ -310,6 +286,7 @@ function planFeeSpend({ covenant, utxos, payerAddress, outputs, signatureScript:
       signatureScriptHex: '',
     })),
   ];
+  checkRafflePlan(inputs, spent, fee);
   return {
     inputs,
     outputs: spent,

@@ -1,3 +1,4 @@
+import { submitCovenantSpend } from './submitCovenantSpend.js';
 // covexGames.js - Connect 4, checkers and the dead man's switch on Kaspa (,
 // t27u, t40u, 2026-11-25).
 //
@@ -345,8 +346,9 @@ export async function runCovexAction(kind, row, action, params, deps) {
       body.source_addresses = body.transaction.inputs.map((_, i) => (i < plan.inputs.length ? '' : address));
     }
   }
-  const sent = await postJson(fetcher, apiUrl('/covenant/broadcast'), body);
-  const txId = sent.tx_id || sent.transactionId;
+  const { txid: txId } = await submitCovenantSpend(body, {
+    fetchImpl: (_, init) => fetcher(apiUrl('/covenant/broadcast'), init),
+  });
   const next = plan.successor;
   if (txId && next && next.redeem_hex) {
     // Recording the new coin right after the send used to get 409 "That coin is not unspent

@@ -6,7 +6,7 @@
 // the piece worker checks the move). For each one the wallet signs, the server engine replays it
 // (check only) and the page sends it right after that check (the wallet approval is the one tap,
 // as on the other Covex sites). Draw offer and accept, resign,
-// timeout and payout use the same path. The script decides every outcome; this page only shows it.
+// timeout and payout use the same path. The script decides every outcome. This page only shows it.
 import { walletSignEntries } from '../lib/p2shSignInputs.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -19,7 +19,7 @@ import { formatUtcEstimate, getDaaRate, observeDaa } from '../lib/daa.js';
 import { setPageTitleOverride, clearPageTitleOverride } from '../lib/pageTitle.js';
 import {
   fetchWalletCoins, pickCoin, spendRequest, spendBroadcastBody, postJson, estimateSpendFee, NETWORK_FEE_SOMPI, FEE_COIN_MIN_SOMPI, SPLIT_MIN_CHANGE_SOMPI,
-  genesisRequest, genesisBroadcastBody,
+  genesisRequest, genesisBroadcastBody, createFeeSompi,
 } from '../lib/gamePlay.js';
 import { kasText, shortId, feePercent } from '../lib/covenantGames.js';
 import { loadCommitSecret, newCommitPair, randomHex32, saveCommitSecret, tagCommitSecretTx } from '../lib/commitReveal.js';
@@ -83,6 +83,7 @@ function usePayoutTx(coin) {
   const [tx, setTx] = useState('');
   const key = coin ? `${coin.address}|${coin.tx_id}|${coin.index || 0}` : '';
   useEffect(() => {
+    setTx('');
     if (!coin?.address) return undefined;
     const ctrl = new AbortController();
     fetchAddressTransactions(coin.address, 'mainnet', ctrl.signal, { limit: 20 })
@@ -118,34 +119,77 @@ export async function registerOpenedGame({ post, get, hash, txid, redeemHex, coi
   return false;
 }
 
-async function getJson(path) {
-  const res = await pacedFetch(apiUrl(path), { headers: { accept: 'application/json' } }, { timeoutMs: 12000 });
+async function getJson(path, signal) {
+  const res = await pacedFetch(apiUrl(path), { signal, headers: { accept: 'application/json' } }, { timeoutMs: 12000 });
   const body = await res.json().catch(() => null);
   if (!res.ok) throw new Error(body?.error || (isNodeBusy(res.status) ? NODE_CATCHING_UP : 'The index did not answer.'));
   return body;
 }
 
-/** The game row for one genesis, plus the network DAA, refreshed every few seconds. */
+// The backend caps a page at 50. Scan the index without an RPC per game,
+// then ask for the exact current coin using the row's exclusive cursor.
+export async function chessGameRow(hash, gtx, get = getJson, knownCursor = null) {
+  const base = `/chess/table/${hash}/games`;
+  const live = async cursor => {
+    const page = await get(`${base}?limit=1&cursor=${cursor + 1}`);
+    const first = page?.games?.[0];
+    return first?.genesis_tx_id === gtx ? first : null;
+  };
+  if (Number.isSafeInteger(knownCursor)) {
+    const existing = await live(knownCursor);
+    if (existing) return existing;
+  }
+  let cursor = null;
+  for (let page = 0; page < 50; page++) {
+    const result = await get(`${base}?limit=50&live_check=false${cursor ? '&cursor=' + cursor : ''}`);
+    if (!Array.isArray(result?.games)) throw new Error('The game index did not return a list of games.');
+    const row = result.games.find(g => g.genesis_tx_id === gtx);
+    if (row && Number.isSafeInteger(row.cursor)) return live(row.cursor);
+    if (!result.next_cursor) return null;
+    if (!Number.isSafeInteger(result.next_cursor) || (cursor && result.next_cursor >= cursor)) break;
+    cursor = result.next_cursor;
+  }
+  throw new Error('This game is outside the current index window. Refresh the table to check its state.');
+}
+
+const INITIAL_GAME = { row: null, daa: null, error: '', loading: true, table: null };
 export function useChessGame(hash, gtx) {
-  const [state, setState] = useState({ row: null, daa: null, error: '', loading: true, table: null });
+  const [state, setState] = useState(INITIAL_GAME);
+  const scope = hash + '/' + gtx;
+  const poll = useRef(null);
   const load = useCallback(async () => {
+    const run = poll.current;
+    if (!run || run.scope !== scope || run.loading) return;
+    run.loading = true;
+    const get = path => getJson(path, run.controller.signal);
     try {
-      const [games, tpl] = await Promise.all([getJson(`/chess/table/${hash}/games?limit=100`), getJson('/events/templates/chess').catch(() => null)]);
-      const row = (games.games || []).find((g) => g.genesis_tx_id === gtx) || null;
+      const [row, tpl] = await Promise.all([chessGameRow(hash, gtx, get, run.cursor), get('/events/templates/chess').catch(() => null)]);
+      if (run !== poll.current) return;
+      run.cursor = row?.cursor;
       const daa = Number(tpl?.virtual_daa_score ?? NaN);
       if (Number.isFinite(daa)) observeDaa(daa, Date.now());
       const table = (tpl?.templates || []).find((t) => t.template_hash === hash) || null;
-      setState((s) => ({ row, daa: Number.isFinite(daa) ? daa : s.daa, error: row ? '' : 'This game is not in the table index yet.', loading: false, table: table || s.table }));
+      setState((s) => ({ scope, row, daa: Number.isFinite(daa) ? daa : s.daa, error: row ? '' : 'This game is not in the table index yet.', loading: false, table: table || s.table }));
     } catch (e) {
-      setState((s) => ({ ...s, loading: false, error: String(e?.message || e) }));
-    }
-  }, [hash, gtx]);
+      if (run === poll.current) setState((s) => ({ ...s, scope, loading: false, error: String(e?.message || e) }));
+    } finally { run.loading = false; }
+  }, [scope, hash, gtx]);
   useEffect(() => {
+    const run = { scope, controller: new AbortController() };
+    poll.current = run;
+    setState(INITIAL_GAME);
     load();
-    const t = setInterval(load, 5000);
-    return () => clearInterval(t);
-  }, [load]);
-  return { ...state, reload: load };
+    const refresh = () => { if (!document.hidden) load(); };
+    const t = setInterval(refresh, 5000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', refresh);
+      poll.current = null;
+      run.controller.abort();
+    };
+  }, [scope, load]);
+  return { ...(state.scope === scope ? state : INITIAL_GAME), reload: load };
 }
 
 /** Record the next coin of a game once the node shows it (a few retries while it confirms). */
@@ -154,9 +198,10 @@ export async function observeCoin(hash, gtx, { tx_id, index = 0, redeem_hex }, {
   for (let i = 0; i < tries; i += 1) {
     last = await postJson(`/chess/table/${hash}/games/${gtx}/observe`, { tx_id, index, redeem_hex });
     if (last.ok) return last;
+    if (last.status < 500 && ![404, 409, 429].includes(last.status)) break;
     await sleep(waitMs);
   }
-  return last;
+  throw new Error('The move was submitted, but the chess index has not confirmed the next coin. Refresh before continuing.');
 }
 
 /** A wallet coin that pays the fee of a chess step, leaving change worth keeping. */
@@ -172,7 +217,7 @@ async function signAndCheck(me, plan, cid, { signing, checking }, coins = null) 
   if (!mine.length) throw new Error(`Your wallet needs a coin of at least ${kasText(estimateSpendFee(plan, { extraInputs: 1 }) + SPLIT_MIN_CHANGE_SOMPI)} for the network fee of this step.`);
   const req = spendRequest(plan, { coins: mine, xonly: me.xonly, coinCovenantId: cid, game: 'Chess' });
   signing();
-  const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview });
+  const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview }, signing.signal);
   checking();
   const check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
   return { check, reply: await postJson('/covenant/broadcast', check) };
@@ -185,6 +230,7 @@ export function useChessJoin(runner) {
     if (!me.address || !me.xonly) throw new Error('Connect Covex Wallet first.');
     const hash = row.template_hash;
     const dep = Number(row.deposit_sompi);
+    if (!Number.isSafeInteger(dep) || dep <= 0 || dep > CHESS_MAX_SOMPI) throw new Error('The game deposit is outside the exact funding range.');
     const seatJoin = row.opener_color === 'drawn' || Number(row.opener_color) === 2;
     const r = await postJson(`/chess/table/${hash}/prepare-join`, { ...coinBody(row), coin_value_sompi: dep, joiner_pk_hex: me.xonly, start_daa: Number(daa), ...(seatJoin ? { salt_hex: randomHex32() } : {}) });
     if (!r.ok || !r.body?.success) throw new Error(r.body?.error || 'The server did not build the join.');
@@ -255,6 +301,8 @@ function Board({ fields, flip, selected, targets, last, onSquare, disabled }) {
               type="button"
               key={sq}
               data-square={sq}
+              disabled={disabled}
+              aria-pressed={selected === sq}
               className={`chg-sq ${dark ? 'is-dark' : 'is-light'}${selected === sq ? ' is-selected' : ''}${t ? (t.capture ? ' is-capture' : ' is-target') : ''}${last?.includes(sq) ? ' is-last' : ''}`}
               onClick={() => onSquare(sq)}
               aria-label={`${sq}${key ? ` ${key}` : ''}${t ? ', legal move' : ''}`}
@@ -272,11 +320,11 @@ function Board({ fields, flip, selected, targets, last, onSquare, disabled }) {
 
 function Promotion({ color, onPick, onCancel }) {
   return (
-    <div className="chg-promo" role="dialog" aria-label="Promote the pawn">
+    <div className="chg-promo" role="dialog" aria-label="Promote the pawn" onKeyDown={(e) => { if (e.key === 'Escape') onCancel(); }}>
       <p className="chg-promo-title">Promote to</p>
       <div className="chg-promo-row">
         {['q', 'r', 'b', 'n'].map((p) => (
-          <button key={p} type="button" className="chg-promo-btn" onClick={() => onPick(p)} aria-label={{ q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' }[p]}>
+          <button key={p} type="button" className="chg-promo-btn" autoFocus={p === 'q'} onClick={() => onPick(p)} aria-label={{ q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' }[p]}>
             <img src={`/pieces/${color}${p.toUpperCase()}.png`} alt="" />
           </button>
         ))}
@@ -291,6 +339,8 @@ function RunnerBox({ runner }) {
   return (
     <div className={`cg-run cg-run-${runner.stage} chg-run`} role={runner.stage === 'error' ? 'alert' : 'status'} aria-live="polite">
       <p>{runner.message}</p>
+      {runner.cancel ? <button type="button" className="cg-btn cg-btn-ghost" onClick={runner.cancel}>Cancel</button> : null}
+      {runner.retry ? <button type="button" className="cg-btn cg-btn-solid" onClick={runner.retry}>Retry Sign</button> : null}
       {runner.ready ? <button type="button" className="cg-btn cg-btn-solid cg-btn-wide" onClick={runner.send} data-action="send">Send</button> : null}
     </div>
   );
@@ -317,11 +367,13 @@ export function ChessGameView({ hash, gtx, data }) {
   const turn = Number(fields?.turn) === 1 ? 'black' : 'white';
   const myTurn = !!myColor && myColor === turn && status === 0 && member === 'router';
   const [chessReady, setChessReady] = useState(false);
-  useEffect(() => { let on = true; loadChess().then(() => { if (on) setChessReady(true); }); return () => { on = false; }; }, []);
+  const [chessError, setChessError] = useState(false);
+  useEffect(() => { let on = true; loadChess().then(() => { if (on) setChessReady(true); }).catch(() => { if (on) setChessError(true); }); return () => { on = false; }; }, []);
   const game = useMemo(() => (chessReady && fields?.board ? gameOf(fields) : null), [chessReady, fields?.board, fields?.turn, fields?.castle_rights, fields?.en_passant_idx]); // eslint-disable-line react-hooks/exhaustive-deps
   const [selected, setSelected] = useState(null);
   const [promo, setPromo] = useState(null);
   const [offerDraw, setOfferDraw] = useState(false);
+  useEffect(() => { setSelected(null); setPromo(null); setOfferDraw(false); }, [row?.current_coin?.tx_id, me.xonly]);
   const [now, setNow] = useState(daa);
   const [log, setLog] = useState(() => { try { return JSON.parse(localStorage.getItem(`covex-chess-log:${gtx}`) || '[]'); } catch { return []; } });
   const prevRef = useRef(null);
@@ -357,13 +409,14 @@ export function ChessGameView({ hash, gtx, data }) {
   const coinDaa = useCallback(async () => {
     const rows = await getJson(`/address/${encodeURIComponent(row.current_coin.address)}/utxos`);
     const d = coinDaaOf(rows, row);
-    if (!Number.isFinite(d)) throw new Error('The game coin is not on the node yet. Wait for the last step to confirm.');
+    if (!Number.isSafeInteger(d) || d <= 0) throw new Error('The game coin is not on the node yet. Wait for the last step to confirm.');
     return d;
   }, [row]);
 
   // Apply: the worker checks the committed move and returns the coin to the router.
-  const applyStep = useCallback((workerCoin) => runner.run('Move, step 2 of 2', async (stages) => {
-    const body = workerCoin || coinBody(row);
+  const applyStep = useCallback(() => runner.run('Move, step 2 of 2', async (stages) => {
+    await coinDaa();
+    const body = coinBody(row);
     const a = await postJson(`/chess/table/${hash}/prepare-apply`, body);
     if (!a.ok || !a.body?.success) throw new Error(a.body?.error || 'The worker did not accept this move.');
     const plan = a.body;
@@ -373,24 +426,11 @@ export function ChessGameView({ hash, gtx, data }) {
       label: `Move, step 2 of 2 (the ${plan.successor?.member === 'router' ? 'board' : plan.successor?.member} takes the move)`,
       send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }),
       after: async (txid) => { if (txid) await observeCoin(hash, gtx, { tx_id: txid, index: 0, redeem_hex: plan.outputs[0].redeem_hex }); data.reload(); },
-      next: plan.next?.step === 'prepare-apply' ? (txid) => waitThenApply(txid, plan) : null,
     };
-  }), [row, hash, gtx, me, runner, data]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [row, hash, gtx, me, runner, data, coinDaa]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const waitThenApply = useCallback(async (txid, plan) => {
-    if (!txid) return;
-    runner.say('waiting', 'Waiting for the network to confirm step 1. Step 2 opens next.');
-    const coin = { covenant_id: row.covenant_id, coin_tx_id: txid, coin_index: 0, coin_value_sompi: Number(plan.outputs[0].value_sompi), redeem_hex: plan.outputs[0].redeem_hex };
-    const addr = plan.outputs[0].address;
-    for (let i = 0; i < 30; i += 1) {
-      const rows = await getJson(`/address/${encodeURIComponent(addr)}/utxos`).catch(() => []);
-      if ((rows || []).some((r) => String(r?.outpoint?.transactionId || '').toLowerCase() === txid.toLowerCase())) break;
-      await sleep(2000);
-    }
-    await observeCoin(hash, gtx, { tx_id: txid, index: 0, redeem_hex: plan.outputs[0].redeem_hex }, { tries: 3 });
-    applyStep(coin);
-  }, [row, hash, gtx, runner, applyStep]);
-
+  // A move's second fee needs fresh consent. Let the index prove that
+  // the worker output exists, then leave Finish the move to the player.
   const routeStep = useCallback((label, { from, to, promoCode = 0, action = 0 }) => runner.run(label, async (stages) => {
     const cd = await coinDaa();
     const r = await postJson(`/chess/table/${hash}/prepare-route`, routeBody(row, { from, to, promo: promoCode, action, nowDaa: Math.max(Number(daa), cd), coinDaa: cd }));
@@ -402,10 +442,13 @@ export function ChessGameView({ hash, gtx, data }) {
       reply,
       label: side ? label : `${label}, step 1 of 2 (clock charged ${plan.clock?.elapsed_daa ?? 0} DAA)`,
       send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }),
-      after: async (txid) => { if (txid && side) { await observeCoin(hash, gtx, { tx_id: txid, index: 0, redeem_hex: plan.outputs[0].redeem_hex }); data.reload(); } },
-      next: side ? null : (txid) => waitThenApply(txid, plan),
+      after: async (txid) => {
+        await observeCoin(hash, gtx, { tx_id: txid, index: 0, redeem_hex: plan.outputs[0].redeem_hex });
+        await data.reload();
+      },
+      next: side ? null : () => runner.say('sent', 'The first move coin was observed. Choose Finish the move to review the next network fee.'),
     };
-  }), [row, hash, gtx, daa, me, runner, coinDaa, waitThenApply, data]);
+  }), [row, hash, gtx, daa, me, runner, coinDaa, data]);
 
   const timeoutStep = useCallback(() => runner.run('Claim the win on time', async (stages) => {
     const t = await postJson(`/chess/table/${hash}/prepare-timeout`, coinBody(row));
@@ -451,7 +494,7 @@ export function ChessGameView({ hash, gtx, data }) {
     const plan = r.body;
     const req = spendRequest(plan, { coins: [], xonly: me.xonly, coinCovenantId: row.covenant_id, game: 'Chess fee' });
     stages.signing();
-    const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview });
+    const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview }, stages.signing.signal);
     stages.checking();
     const check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
     return {
@@ -514,7 +557,7 @@ export function ChessGameView({ hash, gtx, data }) {
   const onDrawDone = reveal.finish;
   useEffect(() => {
     if (reveal.stage !== 'shown' || !wantFlip) {
-      if (reveal.stage !== 'shown') { setFlipOn(false); setTurning(false); }
+      setFlipOn(false); setTurning(false);
       return undefined;
     }
     if (Number(fields?.ply) > 0) { setFlipOn(true); setTurning(false); return undefined; }
@@ -543,6 +586,8 @@ export function ChessGameView({ hash, gtx, data }) {
         <div className="chg-meta cg-fine"><span>{waiting ? `Deposit ${kasText(Number(row.deposit_sompi))}, waiting for the same from a second player` : `Both deposits ${kasText(Number(row.deposit_sompi) * 2)}`}{fee ? `, fee ${fee}` : ''}</span><ChainId value={row.covenant_id} kind="id" />{fields?.ply != null ? <span>ply {fields.ply}</span> : null}</div>
       </header>
 
+      {data.error ? <p className="cg-fine" role="alert">The board may be out of date. {data.error}</p> : null}
+      {chessError ? <p className="cg-fine" role="alert">Move hints could not load. Reconnect and reload the page.</p> : null}
       {livePlay ? <PlayFocus /> : null}
       <div className="chg-grid">
         <section className="chg-board-col" aria-label="Board">
@@ -603,10 +648,11 @@ export function ChessGameView({ hash, gtx, data }) {
             </div>
           ) : null}
 
-          {!waiting && !seated && status === 0 ? (
+          {note && !ended ? <p className="cg-fine">{note} is a local chess hint. This table settles by king capture, resignation, timeout or an agreed draw.</p> : null}
+        {!waiting && !seated && status === 0 ? (
             <div className="chg-panel">
               <p className="chg-panel-title">{myColor ? (myTurn ? 'Your move' : member !== 'router' ? 'A move is half way' : 'Opponent to move') : 'Watching'}</p>
-              {myTurn ? <p className="cg-fine">Tap a piece, then a highlighted square. Each move is two transactions: your signed route, then the piece check. Both charge a network fee from your wallet (about 0.15 KAS a move).</p> : status === 0 && member === 'router' ? <p className="cg-fine">Tap a piece of the side to move to see where it can go.</p> : null}
+              {myTurn ? <p className="cg-fine">Tap a piece, then a highlighted square. Each move is two transactions: your signed route, then the piece check. Review each network fee in your wallet. After the first coin appears, tap Finish the move.</p> : status === 0 && member === 'router' ? <p className="cg-fine">Tap a piece of the side to move to see where it can go.</p> : null}
               {member !== 'router' ? (
                 <button type="button" className="cg-btn cg-btn-solid cg-btn-wide" disabled={runner.busy} onClick={me.address ? () => applyStep() : openWalletDrawer} data-action="apply">Finish the move (step 2 of 2)</button>
               ) : null}
@@ -637,7 +683,7 @@ export function ChessGameView({ hash, gtx, data }) {
                   <p className="cg-fine">The game value went to the {status === 3 ? 'two players, half each' : 'winner'}, minus the event fee, which went to the event fee vault.</p>
                   {payoutTx ? (
                     <p className="cg-fine">Payout <a href={explorerTxUrl(payoutTx, 'mainnet')} target="_blank" rel="noreferrer" className="cs-mono"><ChainId value={payoutTx} kind="txid" copy={false} /></a></p>
-                  ) : <p className="cg-fine">Finding the payout transaction...</p>}
+                  ) : <p className="cg-fine">The payout link is not available yet. Check the game coin in the explorer.</p>}
                 </div>
               ) : status <= 3 ? (
                 <>
@@ -678,7 +724,7 @@ export default function ChessGamePage() {
   return (
     <main className="sg-page chg-page chg-hall" style={TOKENS} data-studio-games="chess-play">
       <SiteBackBar details={data.row ? <CovenantDetails kind="chess" row={{ ...data.row, redeem_hex: data.row.redeem_hex || data.row.current_coin?.redeem_hex, template_hash: data.row.template_hash || hash }} title="Kaspa Chess game" /> : <CovenantDetails kind="chess" title="Kaspa Chess game" />} />
-      <ChessGameView hash={hash} gtx={gtx} data={data} />
+      <ChessGameView key={hash + gtx} hash={hash} gtx={gtx} data={data} />
     </main>
   );
 }
@@ -734,23 +780,32 @@ export function ChessOpenPanel({ game, daa }) {
     const pair = newCommitPair();
     saveCommitSecret({ commitHex: pair.commitHex, secretHex: pair.secretHex, kind: 'chess' });
     setPendingCommit(pair.commitHex);
-    const fee = NETWORK_FEE_SOMPI;
+    let fee = NETWORK_FEE_SOMPI;
     const coins = await fetchWalletCoins(me.address, me.xonly);
-    const coin = pickCoin(coins, BigInt(dep + fee), { exact: true }) || pickCoin(coins, BigInt(dep + fee + SPLIT_MIN_CHANGE_SOMPI));
-    if (!coin) await mergeCoinsOrThrow(me, coins, BigInt(dep + fee + SPLIT_MIN_CHANGE_SOMPI), { what: 'Opening this table' });
-    const change = Number(coin.amount) - dep - fee;
-    const r = await postJson(`/chess/table/${table.template_hash}/prepare-open`, {
-      opener_pk_hex: me.xonly,
-            commit_hex: pair.commitHex,
-      deposit_sompi: dep,
-      outpoint_hex: coin.txid, outpoint_index: coin.index, input_amount: Number(coin.amount), change_sompi: change, spender_script_hex: `20${me.xonly}ac`,
-    });
-    if (!r.ok || !r.body?.success) throw new Error(r.body?.error || 'The server did not build the opening.');
-    const prep = { plan: r.body.plan, funding: { stake_sompi: dep, change_sompi: change }, redeem_hex: r.body.game.redeem_hex, kind: 'chess', fee_bps: r.body.game.fee_bps, listing_spawn: r.body.listing_spawn || null };
+    let prep;
+    let coin;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      coin = pickCoin(coins, BigInt(dep + fee), { exact: true }) || pickCoin(coins, BigInt(dep + fee + SPLIT_MIN_CHANGE_SOMPI));
+      if (!coin) await mergeCoinsOrThrow(me, coins, BigInt(dep + fee + SPLIT_MIN_CHANGE_SOMPI), { what: 'Opening this table' });
+      if (coin.amount > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('This coin is too large for exact game funding. Choose a smaller coin.');
+      const change = Number(coin.amount - BigInt(dep + fee));
+      const r = await postJson(`/chess/table/${table.template_hash}/prepare-open`, {
+        opener_pk_hex: me.xonly,
+        commit_hex: pair.commitHex,
+        deposit_sompi: dep,
+        outpoint_hex: coin.txid, outpoint_index: coin.index, input_amount: Number(coin.amount), change_sompi: change, spender_script_hex: `20${me.xonly}ac`,
+      });
+      if (!r.ok || !r.body?.success) throw new Error(r.body?.error || 'The server did not build the opening.');
+      prep = { openingAddress: r.body.game?.opening_address, plan: r.body.plan, funding: { stake_sompi: dep, change_sompi: change }, redeem_hex: r.body.game.redeem_hex, kind: 'chess', fee_bps: r.body.game.fee_bps, listing_spawn: r.body.listing_spawn || null };
+      const required = createFeeSompi(prep);
+      if (required <= fee) break;
+      if (attempt) throw new Error('Opening costs changed. Rebuild the game before signing.');
+      fee = required;
+    }
     const tableCoin = Number(prep.listing_spawn?.value_sompi || 0);
     const req = genesisRequest(prep, coin, me.xonly, { game: table.title, review: openReview(dep, tableCoin, fee, prep.fee_bps), massHint: `Open with at least ${CHESS_MIN_TEXT} KAS.` });
     signing();
-    const signed = await me.signTransactionInputs(req.txJsonString, [0], { covexReview: req.options.covexReview });
+    const signed = await me.signTransactionInputs(req.txJsonString, [0], { covexReview: req.options.covexReview }, signing.signal);
     checking();
     const check = genesisBroadcastBody(req.txJsonString, signed, { checkOnly: true, address: me.address, listingScript: req.listingScript });
     return {
@@ -762,7 +817,7 @@ export function ChessOpenPanel({ game, daa }) {
         if (pair) tagCommitSecretTx(pair.commitHex, txid);
         await registerOpenedGame({
           post: postJson, get: getJson, hash: table.template_hash, txid, redeemHex: prep.redeem_hex,
-          coinAddress: r.body.game?.opening_address || prep.plan?.outputs?.[0]?.address || '',
+          coinAddress: prep.openingAddress || prep.plan?.outputs?.[0]?.address || '',
         });
         setOpened({ hash: table.template_hash, gtx: txid });
       },
