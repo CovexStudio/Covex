@@ -15,64 +15,58 @@ function bytesToHex(bytes) {
   return out;
 }
 
-/** Opcode bytes in execution order. Push payloads are skipped. Null when the script is cut off. */
-export function walkOpcodes(scriptHex) {
+// This is the editor's limit. The site rail and genesis record share it.
+// Kaspa separately meters the entire signature script, including the witness.
+export const EDITOR_REDEEM_LIMIT = 10_000;
+const instructionSet = new Map(ATLAS.opcodes.table.map(row => [row.byte, row]));
+
+function scan(scriptHex, checkPolicy) {
   const hex = normalizeScriptHex(scriptHex);
-  if (!hex || hex.length % 2 !== 0 || !/^[0-9a-f]+$/.test(hex)) return null;
+  if (!hex || hex.length % 2 !== 0 || !/^[0-9a-f]+$/.test(hex)) {
+    return { error: 'Use an even number of hexadecimal digits for a Kaspa script.' };
+  }
   const bytes = new Uint8Array(hex.length / 2);
   for (let i = 0; i < bytes.length; i += 1) bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
   const found = [];
-  let i = 0;
-  while (i < bytes.length) {
-    const op = bytes[i];
-    if (op >= 1 && op <= 0x4b) {
-      if (i + 1 + op > bytes.length) return null;
-      found.push(op);
-      i += 1 + op;
-      continue;
-    }
-    if (op === 0x4c) {
-      if (i + 2 > bytes.length) return null;
-      const n = bytes[i + 1];
-      if (i + 2 + n > bytes.length) return null;
-      found.push(op);
-      i += 2 + n;
-      continue;
-    }
-    if (op === 0x4d) {
-      if (i + 3 > bytes.length) return null;
-      const n = bytes[i + 1] | (bytes[i + 2] << 8);
-      if (i + 3 + n > bytes.length) return null;
-      found.push(op);
-      i += 3 + n;
-      continue;
-    }
-    if (op === 0x4e) {
-      if (i + 5 > bytes.length) return null;
-      const n = new DataView(bytes.buffer).getUint32(i + 1, true);
-      if (i + 5 + n > bytes.length) return null;
-      found.push(op);
-      i += 5 + n;
-      continue;
+  const view = new DataView(bytes.buffer);
+  for (let i = 0; i < bytes.length;) {
+    const start = i;
+    const op = bytes[i++];
+    if (checkPolicy) {
+      const row = instructionSet.get(op);
+      if (!row?.engine_executable) {
+        const why = row?.class === 'disabled' ? 'disabled' : row?.class === 'always-illegal' ? 'always illegal' : 'unassigned';
+        return { error: 'Unsupported Kaspa opcode ' + (row?.name || 'unknown') + ' (0x' + op.toString(16).padStart(2, '0') +
+          ') at byte ' + start + '. This instruction is ' + why + '. Use an enabled opcode or push the value as data.' };
+      }
     }
     found.push(op);
-    i += 1;
+    if (op < 1 || op > 0x4e) continue;
+    const width = op <= 75 ? 0 : 2 ** (op - 0x4c);
+    if (i + width > bytes.length) {
+      return { incomplete: true, error: 'Incomplete data push at byte ' + start + '. Provide a ' + width + '-byte little-endian length.' };
+    }
+    const n = width === 4 ? view.getUint32(i, true) : width === 2 ? view.getUint16(i, true) : width === 1 ? bytes[i] : op;
+    i += width;
+    if (n > bytes.length - i) {
+      return { incomplete: true, error: 'Incomplete data push at byte ' + start + '. Expected ' + n + ' bytes, found ' +
+        (bytes.length - i) + '. Check the length or supply the missing data.' };
+    }
+    i += n;
   }
-  return found;
+  return { found };
 }
 
-const instructionSet = new Map(ATLAS.opcodes.table.map(row => [row.byte, row]));
+/** Decode every instruction boundary, including disabled bytes, for disassembly. */
+export function walkOpcodes(scriptHex) {
+  return scan(scriptHex, false).found || null;
+}
 
-export function scriptDefect(hex) {
-  const ops = walkOpcodes(hex);
-  if (!ops) return 'Incomplete Kaspa script. Check each data push and its byte length.';
-  for (const [index, byte] of ops.entries()) {
-    const row = instructionSet.get(byte);
-    if (!row?.engine_executable) {
-      return `Unsupported Kaspa opcode ${row?.name || 'unknown'} (0x${byte.toString(16).padStart(2, '0')}) at instruction ${index + 1}. Use an enabled opcode.`;
-    }
-  }
-  return null;
+export function scriptDefect(hex, { editing = false } = {}) {
+  const code = normalizeScriptHex(hex);
+  if (code.length > 2 * EDITOR_REDEEM_LIMIT) return 'This editor accepts at most 10,000 redeem bytes. Shorten the script or reduce pushed data.';
+  const result = scan(code, true);
+  return editing && result.incomplete ? null : result.error || null;
 }
 
 /** Hex of the 35-byte P2SH locking script for a redeem. */

@@ -3477,6 +3477,78 @@ fn resolve_oracle_xonly(custom_hex: &Option<String>) -> BResult<[u8; 32]> {
     }
 }
 
+/// Accept legacy JSON numbers (including exponent notation) and decimal
+/// strings. Read the original token so an adjacent sompi is never rounded
+/// away in an intermediate f64. Legacy response numbers are display-only.
+fn deploy_stake_sompi(raw: &serde_json::value::RawValue) -> BResult<u64> {
+    use kaspa_consensus_core::constants::MAX_SOMPI;
+    const FORMAT: &str = "Enter stake_kas as a positive KAS amount with at most eight decimal places.";
+    const RANGE: &str = "The stake must be between one sompi and the maximum KAS supply.";
+    let token = raw.get();
+    if token.len() > 128 {
+        return Err(FORMAT.into());
+    }
+    let decoded;
+    let text = if token.starts_with('"') {
+        decoded = serde_json::from_str::<String>(token).map_err(|_| FORMAT)?;
+        decoded.trim()
+    } else {
+        token
+    };
+    let (mantissa, exponent) = match text.split_once(['e', 'E']) {
+        Some((base, power)) => (base, power.parse::<i16>().map_err(|_| FORMAT)? as i32),
+        None => (text, 0),
+    };
+    let (whole, fraction) = match mantissa.split_once('.') {
+        Some((_, "")) => return Err(FORMAT.into()),
+        Some(fields) => fields,
+        None => (mantissa, ""),
+    };
+    if whole.is_empty() || !whole.bytes().chain(fraction.bytes()).all(|b| b.is_ascii_digit()) {
+        return Err(FORMAT.into());
+    }
+    let digits = format!("{whole}{fraction}");
+    let digits = digits.trim_start_matches('0');
+    let significant = digits.trim_end_matches('0');
+    if significant.is_empty() {
+        return Err(RANGE.into());
+    }
+    let scale = 8 + exponent - fraction.len() as i32 + (digits.len() - significant.len()) as i32;
+    if scale < 0 {
+        return Err(FORMAT.into());
+    }
+    significant
+        .parse::<u64>()
+        .ok()
+        .and_then(|n| n.checked_mul(10_u64.checked_pow(scale as u32)?))
+        .filter(|&n| n <= MAX_SOMPI)
+        .ok_or_else(|| RANGE.to_string())
+}
+
+#[cfg(test)]
+#[test]
+fn exact_deploy_stake_accepts_numbers_and_strings_without_sompi_rounding() {
+    let parse = |text: &str| {
+        let raw: Box<serde_json::value::RawValue> = serde_json::from_str(text).unwrap();
+        deploy_stake_sompi(&raw)
+    };
+    for (text, expected) in [
+        ("1", 100_000_000), ("1.0", 100_000_000), ("1e-8", 1),
+        ("0.0000000100", 1), ("1.23E+1", 1_230_000_000),
+        ("90071992.54740993", 9_007_199_254_740_993),
+        ("29000000000", 2_900_000_000_000_000_000),
+    ] {
+        assert_eq!(parse(text), Ok(expected));
+        assert_eq!(parse(&format!("\"{text}\"")), Ok(expected));
+    }
+    for text in [
+        "0", "-1", "1e-9", "2.000000001", "0.000000005", "1e9999",
+        "29000000000.00000001", "null", "true", "[]", "{}", r#""NaN""#, r#""2..1""#,
+    ] {
+        assert!(parse(text).is_err(), "{text}");
+    }
+}
+
 #[derive(Deserialize)]
 pub struct P2shDeployRequest {
     #[serde(default = "default_network")]
@@ -3487,7 +3559,7 @@ pub struct P2shDeployRequest {
     #[serde(default)]
     pub use_dev_mode: bool,
     /// Amount of KAS to LOCK into the P2SH covenant (genuinely script-locked).
-    pub stake_kas: f64,
+    pub stake_kas: Box<serde_json::value::RawValue>,
     pub redeem: RedeemSpec,
 }
 
@@ -4150,10 +4222,10 @@ pub async fn p2sh_deploy_handler(
         Err(e) => return err(e),
     };
 
-    let stake_sompi = (req.stake_kas * 100_000_000.0).round() as u64;
-    if stake_sompi == 0 {
-        return err("stake_kas must be > 0".into());
-    }
+    let stake_sompi = match deploy_stake_sompi(&req.stake_kas) {
+        Ok(amount) => amount,
+        Err(message) => return err(message),
+    };
     let baked = match &kind {
         RedeemKind::Keep { fee_sompi, .. } | RedeemKind::Whitelist { fee_sompi, .. } => {
             Some(*fee_sompi)
@@ -4313,13 +4385,13 @@ pub async fn p2sh_deploy_handler(
                     "Parimutuel market leg: two hashlock payout branches plus a CSV refund. \
                      Custody and payouts are on-chain; which branch wins is set by the secret \
                      the disclosed Covex oracle reveals. {} KAS locked",
-                    stake_sompi as f64 / 1e8
+                    crate::tier_intent::sompi_to_kas(stake_sompi)
                 )
             } else {
                 format!(
                     "Script-enforced {} covenant, {} KAS locked",
                     req.redeem.kind,
-                    stake_sompi as f64 / 1e8
+                    crate::tier_intent::sompi_to_kas(stake_sompi)
                 )
             };
             let _ = db::insert_deployed_covenant(
@@ -4355,6 +4427,7 @@ pub async fn p2sh_deploy_handler(
                 "outpoint": format!("{}:0", tx_id_str),
                 "locked_sompi": stake_sompi,
                 "locked_kas": stake_sompi as f64 / 100_000_000.0,
+                "locked_kas_exact": crate::tier_intent::sompi_to_kas(stake_sompi),
                 "enforcement_reality": "on-chain",
                 "note": "Funds are locked to the script hash, not the deployer. Spend via POST /covenant/p2sh/spend."
             }))
@@ -6210,7 +6283,7 @@ fn build_redeem_from_spec(spec: &RedeemSpec, owner_xonly: &[u8; 32]) -> BResult<
         if redeem.is_empty() || redeem.len() > PRICED_REDEEM_BYTES {
             return Err("compiled redeem script is empty or too large to deploy".into());
         }
-        crate::disassembler::validate_redeem(&redeem)?;
+        crate::disassembler::validate_deployable_redeem(&redeem)?;
         return Ok((redeem, "silverscript".into()));
     }
     let kind = parse_redeem_spec(spec, owner_xonly, None)?;
@@ -6224,7 +6297,7 @@ pub struct PrepareDeployRequest {
     /// The deployer's address (a 32-byte schnorr P2PK address). Funds the lock and, for the
     /// single-signer kinds, becomes the redeem key. The key itself is NEVER sent.
     pub deployer_addr: String,
-    pub stake_kas: f64,
+    pub stake_kas: Box<serde_json::value::RawValue>,
     pub redeem: RedeemSpec,
     /// Compile abi. When this is an object, the prepare answer includes
     /// compiled_entries. It does not change the funding transaction.
@@ -6316,10 +6389,10 @@ pub async fn prepare_deploy_handler(
         Ok(a) => a.to_string(),
         Err(e) => return err(e),
     };
-    let stake_sompi = (req.stake_kas * 100_000_000.0).round() as u64;
-    if stake_sompi == 0 {
-        return err("stake_kas must be > 0".into());
-    }
+    let stake_sompi = match deploy_stake_sompi(&req.stake_kas) {
+        Ok(amount) => amount,
+        Err(message) => return err(message),
+    };
     if let Some(fee) = redeem_kind
         .strip_prefix("keep:")
         .or_else(|| redeem_kind.strip_prefix("whitelist:"))
@@ -6520,6 +6593,7 @@ pub async fn prepare_deploy_handler(
         "redeem_kind": redeem_kind,
         "stake_sompi": stake_sompi,
         "locked_kas": stake_sompi as f64 / 100_000_000.0,
+        "locked_kas_exact": crate::tier_intent::sompi_to_kas(stake_sompi),
         // Present when the caller sent abi or source. Null fields stay null.
         // The funding transaction above is unchanged. Nothing here is broadcast.
         "compiled_entries": author["compiled_entries"],
@@ -6655,7 +6729,7 @@ pub async fn submit_deploy_handler(
             let recv = serde_json::to_string(&vec![pending.p2sh_address.clone()]).unwrap_or_default();
             let kind_base = pending.redeem_kind.split(':').next().unwrap_or(&pending.redeem_kind);
             let ctype = format!("p2sh-{kind_base}");
-            let summary = format!("Script-enforced {} covenant, {} KAS locked", kind_base, pending.stake_sompi as f64 / 1e8);
+            let summary = format!("Script-enforced {} covenant, {} KAS locked", kind_base, crate::tier_intent::sompi_to_kas(pending.stake_sompi));
             let _ = db::insert_deployed_covenant(
                 &db, &cid, &pending.p2sh_address, pending.stake_sompi, &crate::compute_script_hash(&p2sh_script_hex),
                 &p2sh_script_hex, &ctype, crate::covenant_catalog::category_for_deploy_kind(&pending.redeem_kind),
@@ -6702,6 +6776,7 @@ pub async fn submit_deploy_handler(
                 "outpoint": format!("{}:0", tx_id_str),
                 "locked_sompi": pending.stake_sompi,
                 "locked_kas": pending.stake_sompi as f64 / 100_000_000.0,
+                "locked_kas_exact": crate::tier_intent::sompi_to_kas(pending.stake_sompi),
                 "enforcement_reality": "on-chain",
                 "local_record": local_record,
                 "note": note

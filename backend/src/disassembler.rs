@@ -92,9 +92,8 @@ pub struct Token {
     /// overlay is on (e.g. "KIP-10", "KIP-16", "KIP-17", "KIP-20"). Display only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kip: Option<&'static str>,
-    /// True only for the 7 KIP-10 introspection opcodes, which have been consensus-active
-    /// on Kaspa mainnet since the Crescendo hard fork (May 2025). Every other overlay
-    /// opcode (KIP-16/17/20) is gated on the Toccata fork and is NOT live on mainnet yet.
+    /// True for active overlay instructions on post-Toccata mainnet. Each
+    /// execution still requires the correct transaction and engine context.
     #[serde(skip_serializing_if = "is_false")]
     pub mainnet_live: bool,
 }
@@ -777,20 +776,90 @@ mod tests {
 /// Admission policy for new scripts. Skip pushed bytes, including constructor
 /// state and nested scripts. This does not substitute for witness execution.
 pub fn validate_redeem(script: &[u8]) -> Result<(), String> {
+    validate_script(script, false)
+}
+
+/// Only the funding boundary rejects incomplete control flow and unconditional
+/// failures. The editor and disassembler must preserve individual fragments.
+/// This check cannot decide whether a conditional path has a valid witness.
+pub fn validate_deployable_redeem(script: &[u8]) -> Result<(), String> {
+    validate_script(script, true)
+}
+
+fn validate_script(script: &[u8], funding: bool) -> Result<(), String> {
     if script.is_empty() {
         return Err("A redeem script cannot be empty.".into());
     }
     let mut at = 0;
+    let mut branches = Vec::new();
     while at < script.len() {
         let op = script[at];
         if is_disabled_byte(op) || is_always_illegal_byte(op) || is_unknown_byte(op) {
-            return Err(format!("Unsupported Kaspa opcode {} (0x{op:02x}) at byte {at}.", opcode_name(op, true)));
+            let reason = if is_disabled_byte(op) {
+                "disabled"
+            } else if is_always_illegal_byte(op) {
+                "always illegal"
+            } else {
+                "unassigned"
+            };
+            return Err(format!(
+                "Unsupported Kaspa opcode {} (0x{op:02x}) at byte {at}. This instruction is {reason}. Use an enabled opcode or push the value as data.",
+                opcode_name(op, true)
+            ));
         }
-        let (_, next) = crate::covenant_builder::script_op_at(script, at)
+        let (data, next) = crate::covenant_builder::script_op_at(script, at)
             .ok_or_else(|| format!("Incomplete data push at byte {at}. Check the length and data."))?;
+        if funding {
+            match op {
+                0x63 | 0x64 => branches.push(at),
+                0x67 | 0x68 if branches.is_empty() => {
+                    return Err(format!(
+                        "{} at byte {at} needs a matching OpIf or OpNotIf.",
+                        opcode_name(op, true)
+                    ));
+                }
+                0x68 => {
+                    branches.pop();
+                }
+                0x50 | 0x62 | 0x6a | 0x89 | 0x8a if branches.is_empty() => {
+                    return Err(format!(
+                        "{} at byte {at} fails on every path. Remove it or guard it with a condition before funding.",
+                        opcode_name(op, true)
+                    ));
+                }
+                _ => {}
+            }
+            // Kaspa treats empty, zero and negative zero as false.
+            if next == script.len() && branches.is_empty() {
+                let false_push = op == 0 || data.is_some_and(|bytes| match bytes.split_last() {
+                    None => true,
+                    Some((last, rest)) => last & 0x7f == 0 && rest.iter().all(|&b| b == 0),
+                });
+                if false_push {
+                    return Err(format!(
+                        "The final push at byte {at} is always false. End the script with the condition that authorizes the spend."
+                    ));
+                }
+            }
+        }
         at = next;
     }
+    if let Some(at) = branches.last() {
+        return Err(format!("The branch at byte {at} is missing OpEndIf. Close it before funding."));
+    }
     Ok(())
+}
+
+#[test]
+fn impossible_funding_paths_fail_without_rejecting_conditional_exits() {
+    for hex in ["00", "0180", "020000", "4c00", "6a", "8951", "5163", "6768", "51636868"] {
+        let script = hex::decode(hex).unwrap();
+        validate_redeem(&script).unwrap();
+        assert!(validate_deployable_redeem(&script).is_err(), "{hex}");
+    }
+    for hex in ["00636a6851", "516351676a68", "51016a758b", "026368", "020100", "0181"] {
+        validate_deployable_redeem(&hex::decode(hex).unwrap()).unwrap();
+    }
 }
 
 #[test]

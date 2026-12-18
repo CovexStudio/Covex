@@ -765,76 +765,118 @@ fn extract_contract_name(abi_json: &serde_json::Value, fallback: &str) -> String
     fallback.to_string()
 }
 
+/// Keep source, constructor values and artifacts in one private directory per
+/// invocation. Two users often compile contracts with the same name.
+struct CompileFiles(std::path::PathBuf);
+
+impl CompileFiles {
+    fn new() -> Result<Self> {
+        let path = std::env::temp_dir().join(format!("covex_compile_{}", uuid::Uuid::new_v4()));
+        let mut builder = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        builder.create(&path).context("Create compiler workspace")?;
+        Ok(Self(path))
+    }
+}
+
+impl Drop for CompileFiles {
+    fn drop(&mut self) {
+        for name in ["contract.sil", "args.json", "artifact.json", "diagnostics.txt"] {
+            let _ = std::fs::remove_file(self.0.join(name));
+        }
+        if std::fs::remove_dir(&self.0).is_err() {
+            tracing::warn!("Could not fully clean up a compiler workspace");
+        }
+    }
+}
+
+fn wait_for_silverc(
+    child: &mut std::process::Child,
+    limit: std::time::Duration,
+) -> Result<std::process::ExitStatus> {
+    let started = std::time::Instant::now();
+    loop {
+        let timeout = match child.try_wait() {
+            Ok(Some(status)) => return Ok(status),
+            Ok(None) if started.elapsed() < limit => {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                continue;
+            }
+            Ok(None) => true,
+            Err(_) => false,
+        };
+        let _ = child.kill();
+        let _ = child.wait();
+        if timeout {
+            bail!("COMPILE_FAILED_DIAG:Compilation timed out after {} seconds. Reduce nested loops or split the contract, then compile again.", limit.as_secs());
+        }
+        bail!("COMPILER_UNAVAILABLE");
+    }
+}
+
+/// Both language paths share compilation, validation and cleanup. Only the
+/// author of verbatim SilverScript sees diagnostics containing source text.
+fn run_silverc(
+    binary: &str,
+    source: &str,
+    args: Option<&serde_json::Value>,
+    verbatim: bool,
+) -> Result<(serde_json::Value, Vec<u8>)> {
+    use std::io::Read;
+    use std::process::Stdio;
+
+    let files = CompileFiles::new()?;
+    let src = files.0.join("contract.sil");
+    let out = files.0.join("artifact.json");
+    let args_file = files.0.join("args.json");
+    let log_file = files.0.join("diagnostics.txt");
+    std::fs::write(&src, source).context("Write temporary .sil source")?;
+    let mut cmd = Command::new(binary);
+    cmd.arg(&src).arg("-o").arg(&out);
+    if let Some(args) = args {
+        std::fs::write(&args_file, serde_json::to_vec(args)?)?;
+        cmd.arg("--constructor-args").arg(&args_file);
+    }
+    // A file avoids blocking on a full pipe while enforcing the deadline.
+    let log = std::fs::File::create(&log_file)?;
+    cmd.stdin(Stdio::null()).stdout(log.try_clone()?).stderr(log);
+    let mut child = cmd.spawn().map_err(|e| {
+        tracing::error!(silverc_path = %binary, "Could not start silverc: {e}");
+        anyhow::anyhow!("COMPILER_UNAVAILABLE")
+    })?;
+    let status = wait_for_silverc(&mut child, std::time::Duration::from_secs(15))?;
+    if !status.success() {
+        tracing::info!("silverc rejected compilation (exit {:?})", status.code());
+        if !verbatim {
+            bail!("COMPILE_FAILED");
+        }
+        let mut buf = Vec::new();
+        std::fs::File::open(&log_file)?.take(8192).read_to_end(&mut buf)?;
+        let diagnostic = sanitize_compiler_diagnostic(&String::from_utf8_lossy(&buf), &src);
+        let diagnostic = diagnostic.replace(files.0.to_string_lossy().as_ref(), "<source>");
+        if diagnostic.is_empty() {
+            bail!("COMPILE_FAILED_DIAG:SilverScript compilation failed. Check entry types and constructor arguments.");
+        }
+        bail!("COMPILE_FAILED_DIAG:{diagnostic}");
+    }
+    let bytes = std::fs::read(out).context("silverc did not write an artifact")?;
+    let abi: serde_json::Value = serde_json::from_slice(&bytes).context("Read silverc artifact")?;
+    let bytecode = extract_bytecode(&abi)?;
+    if let Err(message) = crate::disassembler::validate_redeem(&bytecode) {
+        bail!("COMPILE_FAILED_DIAG:{message}");
+    }
+    Ok((abi, bytecode))
+}
+
 /// Compile a CompileUnit through silverc.
 pub fn compile(unit: &CompileUnit) -> Result<CompiledOutput> {
     let sil_source = emit_silverscript(unit);
-
-    let tmp_dir = std::env::temp_dir();
-    let src_path = tmp_dir.join(format!("covex_{}.sil", unit.covenant_name.to_lowercase()));
-    std::fs::write(&src_path, &sil_source).context("Failed to write temporary .sil file")?;
-
-    let args_path = tmp_dir.join(format!(
-        "covex_{}_args.json",
-        unit.covenant_name.to_lowercase()
-    ));
     let args = build_constructor_args(unit);
-    std::fs::write(&args_path, serde_json::to_string_pretty(&args)?)
-        .context("Failed to write constructor args file")?;
-
-    let out_path = tmp_dir.join(format!("covex_{}.json", unit.covenant_name.to_lowercase()));
-
-    // Run silverc
-    let resolved = silverc_path();
-    let mut cmd = Command::new(&resolved);
-    cmd.arg(&src_path).arg("-o").arg(&out_path);
-
-    // Only pass --constructor-args if there are params
-    if !args.as_array().map(|a| a.is_empty()).unwrap_or(true) {
-        cmd.arg("--constructor-args").arg(&args_path);
-    }
-
-    let output = match cmd.output() {
-        Ok(o) => o,
-        Err(e) => {
-            // Toolchain spawn failure (silverc missing / not on PATH). Log the real cause
-            // server-side; the caller only ever sees an opaque sentinel that the handler maps
-            // to a generic 503, never the internal "is silverc installed?" hint.
-            //
-            // The RESOLVED path is logged, not just the error. Without it the operator sees
-            // "No such file or directory" and cannot tell whether SILVERC_PATH was honoured,
-            // was blank, or was never set - which is the state this endpoint sat in.
-            tracing::error!(
-                silverc_path = %resolved,
-                silverc_path_env_set = std::env::var(SILVERC_PATH_ENV).is_ok(),
-                "compile preview unavailable: could not spawn silverc: {e}"
-            );
-            bail!("COMPILER_UNAVAILABLE");
-        }
-    };
-
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        // Log the compiler diagnostics server-side ONLY. Never echo silverc stdout/stderr or
-        // the emitted source back to the client (that would leak internals and the user source).
-        tracing::warn!(
-            "silverc compilation failed (exit {:?}); stdout={}; stderr={}",
-            output.status.code(),
-            stdout.trim(),
-            stderr.trim()
-        );
-        bail!("COMPILE_FAILED");
-    }
-
-    // Read JSON output
-    let json_bytes =
-        std::fs::read(&out_path).context("silverc succeeded but no output JSON was written")?;
-    let abi_json: serde_json::Value =
-        serde_json::from_slice(&json_bytes).context("Failed to parse silverc output JSON")?;
-
-    // Extract bytecode
-    let bytecode = extract_bytecode(&abi_json)?;
-    crate::disassembler::validate_redeem(&bytecode).map_err(anyhow::Error::msg)?;
+    let (abi_json, bytecode) = run_silverc(&silverc_path(), &sil_source, Some(&args), false)?;
 
     // Build script_hex (pure bytecode hex)
     let script_hex: String = bytecode.iter().map(|b| format!("{:02x}", b)).collect();
@@ -845,11 +887,6 @@ pub fn compile(unit: &CompileUnit) -> Result<CompiledOutput> {
     let payload_hex: String = payload.iter().map(|b| format!("{:02x}", b)).collect();
 
     let contract_name = extract_contract_name(&abi_json, &unit.covenant_name);
-
-    // Cleanup temp files
-    let _ = std::fs::remove_file(&src_path);
-    let _ = std::fs::remove_file(&args_path);
-    let _ = std::fs::remove_file(&out_path);
 
     Ok(CompiledOutput {
         contract_name,
@@ -953,7 +990,11 @@ fn sanitize_compiler_diagnostic(raw: &str, src_path: &std::path::Path) -> String
     }
     const MAX_DIAGNOSTIC: usize = 4000;
     if cleaned.len() > MAX_DIAGNOSTIC {
-        cleaned.truncate(MAX_DIAGNOSTIC);
+        let mut end = MAX_DIAGNOSTIC;
+        while !cleaned.is_char_boundary(end) {
+            end -= 1;
+        }
+        cleaned.truncate(end);
         cleaned.push_str("\n... (diagnostic truncated)");
     }
     cleaned
@@ -1031,73 +1072,13 @@ pub fn compile_silverscript_with(
         );
     }
 
-    // The temp names carry a per-call counter as well as the pid. Two requests
-    // compiling at the same moment inside ONE process share a pid, so a
-    // pid-only name has them writing each other's source file and reading each
-    // other's output: the caller would be handed a contract they did not
-    // submit. The DSL path names its files after the covenant instead, which
-    // has the same shape of problem for two callers compiling the same covenant
-    // name; that one is left alone here rather than changed underneath a path
-    // this commit is not touching.
-    static COMPILE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let tmp_dir = std::env::temp_dir();
-    let stamp = format!(
-        "{}_{}",
-        std::process::id(),
-        COMPILE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-    );
-    let src_path = tmp_dir.join(format!("covex_silverscript_{stamp}.sil"));
-    let out_path = tmp_dir.join(format!("covex_silverscript_{stamp}.json"));
-    let args_path = tmp_dir.join(format!("covex_silverscript_{stamp}_args.json"));
-
-    std::fs::write(&src_path, source).context("Failed to write temporary .sil file")?;
-
     let resolved = silverc_bin.unwrap_or_else(silverc_path);
-    let mut cmd = Command::new(&resolved);
-    cmd.arg(&src_path).arg("-o").arg(&out_path);
-    if supplied > 0 {
-        let args_json = serde_json::to_string_pretty(
-            constructor_args.expect("supplied > 0 implies constructor_args is Some"),
-        )?;
-        std::fs::write(&args_path, args_json).context("Failed to write constructor args file")?;
-        cmd.arg("--constructor-args").arg(&args_path);
-    }
-
-    let output = match cmd.output() {
-        Ok(o) => o,
-        Err(e) => {
-            tracing::error!(
-                silverc_path = %resolved,
-                silverc_path_env_set = std::env::var(SILVERC_PATH_ENV).is_ok(),
-                "compile preview unavailable: could not spawn silverc: {e}"
-            );
-            let _ = std::fs::remove_file(&src_path);
-            bail!("COMPILER_UNAVAILABLE");
-        }
-    };
-
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let combined = format!("{}\n{}", stderr.trim(), stdout.trim());
-        let diagnostic = sanitize_compiler_diagnostic(&combined, &src_path);
-        tracing::info!(
-            "silverscript compile rejected (exit {:?}): {}",
-            output.status.code(),
-            diagnostic
-        );
-        let _ = std::fs::remove_file(&src_path);
-        let _ = std::fs::remove_file(&args_path);
-        bail!("COMPILE_FAILED_DIAG:{diagnostic}");
-    }
-
-    let json_bytes =
-        std::fs::read(&out_path).context("silverc succeeded but no output JSON was written")?;
-    let abi_json: serde_json::Value =
-        serde_json::from_slice(&json_bytes).context("Failed to parse silverc output JSON")?;
-
-    let bytecode = extract_bytecode(&abi_json)?;
-    crate::disassembler::validate_redeem(&bytecode).map_err(anyhow::Error::msg)?;
+    let (abi_json, bytecode) = run_silverc(
+        &resolved,
+        source,
+        constructor_args.filter(|_| supplied > 0),
+        true,
+    )?;
     let script_hex: String = bytecode.iter().map(|b| format!("{:02x}", b)).collect();
 
     // The redeem script hash, and the lock that commits to it. Same shape the
@@ -1116,10 +1097,6 @@ pub fn compile_silverscript_with(
     let payload_hex: String = payload.iter().map(|b| format!("{:02x}", b)).collect();
 
     let contract_name = extract_contract_name(&abi_json, "Contract");
-
-    let _ = std::fs::remove_file(&src_path);
-    let _ = std::fs::remove_file(&args_path);
-    let _ = std::fs::remove_file(&out_path);
 
     Ok(CompiledOutput {
         contract_name,
@@ -2251,8 +2228,37 @@ Covenant BlackjackCovenant {
     }
 
     #[test]
+    fn concurrent_compiles_cannot_share_source_or_output() {
+        let first = CompileFiles::new().unwrap();
+        let second = CompileFiles::new().unwrap();
+        assert_ne!(first.0, second.0);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&first.0).unwrap().permissions().mode() & 0o077, 0);
+        }
+        let dir = first.0.clone();
+        for name in ["contract.sil", "args.json", "artifact.json", "diagnostics.txt"] {
+            std::fs::write(first.0.join(name), "one").unwrap();
+            assert!(!second.0.join(name).exists());
+        }
+        drop(first);
+        assert!(!dir.exists());
+        assert!(second.0.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn expired_compiler_is_stopped_and_reaped() {
+        let mut child = std::process::Command::new("sleep").arg("5").spawn().unwrap();
+        let error = wait_for_silverc(&mut child, std::time::Duration::from_millis(15)).unwrap_err();
+        assert!(error.to_string().contains("timed out"));
+        assert!(child.try_wait().unwrap().is_some());
+    }
+
+    #[test]
     fn a_diagnostic_is_capped() {
-        let raw = "x".repeat(9000);
+        let raw = "x".repeat(3999) + &"界".repeat(2000);
         let cleaned = sanitize_compiler_diagnostic(&raw, std::path::Path::new("/tmp/whatever.sil"));
         assert!(cleaned.len() < 4100, "length was {}", cleaned.len());
         assert!(cleaned.ends_with("(diagnostic truncated)"));

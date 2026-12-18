@@ -1,6 +1,6 @@
 // Plain reference text for the Opcodes page: one stack effect and one sentence per
 // opcode Kaspa names. Written against rusty-kaspa crypto/txscript/src/opcodes/mod.rs
-// (master 338d13c, 2026-11-15), the same engine the pinned covenant atlas was checked
+// (v2.1.0, 2026-12-18), the same engine the pinned covenant atlas was checked
 // against. Stack effects read left to right, the top of the stack is on the right.
 // Nothing here adds an opcode: the page lists only the 256 rows of the atlas table.
 
@@ -13,7 +13,7 @@ export const OPCODE_CATEGORIES = Object.freeze([
   { id: 'bitwise', label: 'Bitwise and equality', note: 'Byte by byte logic and exact equality.' },
   { id: 'arithmetic', label: 'Arithmetic', note: 'Signed integer math and comparisons. Results are numbers.' },
   { id: 'crypto', label: 'Hashes and signatures', note: 'BLAKE2b, BLAKE3, SHA-256, Schnorr and ECDSA checks, and the ZK precompile.' },
-  { id: 'time', label: 'Time locks', note: 'Absolute and relative locks counted in DAA score.' },
+  { id: 'time', label: 'Time locks', note: 'Absolute DAA or timestamp locks and relative DAA locks.' },
   { id: 'tx', label: 'Transaction introspection', note: 'Read the spending transaction: inputs, outputs, amounts, scripts and payload (KIP-10 and KIP-17).' },
   { id: 'covenant', label: 'Covenants', note: 'KIP-20 covenant ids, authorized outputs and chain block commitments.' },
   { id: 'rejected', label: 'Rejected bytes', note: 'Kaspa names these bytes and refuses to run them.' },
@@ -38,9 +38,9 @@ export function opcodeCategory(byte, klass) {
 }
 
 // Bytes the engine names and runs through, but whose body returns an error when it
-// actually executes (OpcodeReserved in rusty-kaspa). Inside a branch that is not taken
+// actually executes (OpcodeReserved or EarlyReturn in rusty-kaspa). Inside a branch that is not taken
 // they are skipped.
-export const FAILS_WHEN_RUN = Object.freeze(new Set(['OpReserved', 'OpVer', 'OpReserved1', 'OpReserved2']));
+export const FAILS_WHEN_RUN = Object.freeze(new Set(['OpReserved', 'OpVer', 'OpReserved1', 'OpReserved2', 'OpReturn']));
 
 const R = (stack, text) => Object.freeze({ stack, text });
 
@@ -91,7 +91,7 @@ export const OPCODE_REFERENCE = Object.freeze({
   OpOr: R('a b → a|b', 'Bitwise OR of two byte strings of equal length.'),
   OpXor: R('a b → a^b', 'Bitwise XOR of two byte strings of equal length.'),
   OpEqual: R('a b → bool', 'Pushes true if the two items are the same bytes.'),
-  OpEqualVerify: R('a b →', 'OpEqual then OpVerify: fails unless the two items are the same bytes.'),
+  OpEqualVerify: R('a b →', 'OpEqual then OpVerify. Fails unless the two items are the same bytes.'),
   OpReserved1: R('fails', 'Reserved. The script fails if this byte runs. It is skipped inside a branch that is not taken.'),
   OpReserved2: R('fails', 'Reserved. The script fails if this byte runs. It is skipped inside a branch that is not taken.'),
   Op1Add: R('n → n+1', 'Adds 1.'),
@@ -131,15 +131,15 @@ export const OPCODE_REFERENCE = Object.freeze({
   OpCheckSigVerify: R('sig key →', 'OpCheckSig then OpVerify.'),
   OpCheckMultiSig: R('sigs m keys n → bool', 'Checks that m signatures match m of the n keys, in key order. Kaspa takes no extra dummy item.'),
   OpCheckMultiSigVerify: R('sigs m keys n →', 'OpCheckMultiSig then OpVerify.'),
-  OpCheckLockTimeVerify: R('score →', 'Pops a lock value and fails unless the transaction lock time has reached it. Both must be DAA scores or both timestamps. Kaspa pops the value.'),
-  OpCheckSequenceVerify: R('age →', 'Pops a relative lock and fails unless this input has aged that many DAA since the block that created it. Kaspa pops the value.'),
+  OpCheckLockTimeVerify: R('lock →', 'Compares a little-endian lock value with transaction lock time. Both must be DAA scores or both timestamps. The input must be nonfinal.'),
+  OpCheckSequenceVerify: R('age →', 'Compares the required relative DAA delay with the input sequence. The high disable bit on the operand skips this check. Transaction validation enforces actual maturity.'),
   OpTxVersion: R('→ n', 'Pushes the transaction version.'),
   OpTxInputCount: R('→ n', 'Pushes the number of inputs.'),
   OpTxOutputCount: R('→ n', 'Pushes the number of outputs.'),
   OpTxLockTime: R('→ n', 'Pushes the transaction lock time.'),
   OpTxSubnetId: R('→ id', 'Pushes the 20 byte subnetwork id.'),
   OpTxGas: R('→ n', 'Pushes the transaction gas field.'),
-  OpTxPayloadSubstr: R('start end → bytes', 'Pushes a slice of the transaction payload.'),
+  OpTxPayloadSubstr: R('start end → bytes', 'Reads the transaction payload from start through end minus one. Both bounds must be in range.'),
   OpTxInputIndex: R('→ i', 'Pushes the index of the input this script is checking.'),
   OpOutpointTxId: R('i → txid', 'Pushes the 32 byte transaction id that input i spends from.'),
   OpOutpointIndex: R('i → n', 'Pushes the output index that input i spends.'),
@@ -169,8 +169,8 @@ export const OPCODE_REFERENCE = Object.freeze({
   OpChainblockSeqCommit: R('block → commit', 'Pushes the sequencing commitment of a selected chain block that is still within reach. Fails for a pruned or unselected block.'),
   OpOutputCovenantId: R('o → id', 'Pushes the covenant id output o carries, or zeros when it has none.'),
   OpOutputAuthorizingInput: R('o → i', 'Pushes the input that authorizes covenant output o, or -1.'),
-  OpCheckSigFromStack: R('sig msg key → bool', 'Checks a Schnorr signature over a 32 byte message hash taken from the stack, not over the transaction.'),
-  OpCheckSigFromStackECDSA: R('sig msg key → bool', 'Checks an ECDSA signature over a 32 byte message hash taken from the stack.'),
+  OpCheckSigFromStack: R('sig msg key → bool', 'Checks a Schnorr signature over a 32-byte message hash from the stack. Supply the signature without a sighash suffix.'),
+  OpCheckSigFromStackECDSA: R('sig msg key → bool', 'Checks a compact ECDSA signature over a 32-byte stack hash. Supply the signature without a sighash suffix.'),
   OpBlake3: R('x → hash', 'BLAKE3 of the top item, 32 bytes.'),
   OpBlake3WithKey: R('data key → hash', 'Keyed BLAKE3. The key must be exactly 32 bytes.'),
 });

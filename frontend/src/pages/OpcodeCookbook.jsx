@@ -141,6 +141,7 @@ const COMPACT = new Set(['constants', 'pushes', 'rejected']);
 const GROUP_LIMIT = Object.freeze({ pushes: 18, rejected: 18 });
 
 function statusOf(row) {
+  if (FAILS_WHEN_RUN.has(row.name)) return { id: 'warn', label: 'Fails if run' };
   if (row.button) return { id: 'build', label: 'Build rule' };
   if (row.executes && row.same?.kind === 'emits') return { id: 'studio', label: 'Compiles in Studio' };
   if (row.executes && row.same?.kind === 'same-logic') return { id: 'same', label: 'Same logic compiles' };
@@ -149,7 +150,6 @@ function statusOf(row) {
     if (row.klass === 'always-illegal') return { id: 'off', label: 'Always illegal' };
     return { id: 'off', label: 'Does not run' };
   }
-  if (FAILS_WHEN_RUN.has(row.name)) return { id: 'warn', label: 'Fails if run' };
   return { id: 'runs', label: 'Runs on Kaspa' };
 }
 

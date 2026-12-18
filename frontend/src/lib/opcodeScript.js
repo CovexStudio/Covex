@@ -6,7 +6,7 @@
 // Disabled, reserved, and always-illegal bytes are absent from this list.
 
 import ATLAS from '../generated/covenant-atlas.json';
-import { normalizeScriptHex, walkOpcodes, scriptDefect } from './kaspaScript.js';
+import { normalizeScriptHex, walkOpcodes, scriptDefect, EDITOR_REDEEM_LIMIT } from './kaspaScript.js';
 
 export function opcodeLabel(row) {
   return row?.covenant_era_overlay?.name || row?.name || '';
@@ -135,7 +135,7 @@ export function opcodesInScript(scriptHex) {
 
 const BY_NAME = new Map();
 const REFUSED = new Map();
-const MAX_REDEEM = 10_000;
+
 
 function remember(key, row) {
   const name = String(key || '').trim().toLowerCase();
@@ -252,23 +252,26 @@ function hexPush(token) {
 }
 
 function decodeString(body) {
-  let out = '';
+  // Byte escapes represent a single stack byte, including 80..ff.
+  // Encode ordinary Unicode segments as UTF-8 exactly once.
+  const encoder = new TextEncoder();
+  const parts = [];
+  let start = 0;
   for (let i = 0; i < body.length; i += 1) {
-    if (body[i] !== '\\') {
-      out += body[i];
-      continue;
-    }
-    const next = body[i + 1];
-    if (next === 'n') out += '\n';
-    else if (next === 't') out += '\t';
-    else if (next === '\\' || next === '"' || next === "'") out += next;
-    else if (next === 'x' && /^[0-9a-fA-F]{2}$/.test(body.slice(i + 2, i + 4))) {
-      out += String.fromCharCode(Number.parseInt(body.slice(i + 2, i + 4), 16));
+    if (body[i] !== '\\') continue;
+    if (i > start) parts.push(encoder.encode(body.slice(start, i)));
+    const next = body[++i];
+    if (next === 'n') parts.push(Uint8Array.of(10));
+    else if (next === 't') parts.push(Uint8Array.of(9));
+    else if (next === '\\' || next === '"' || next === "'") parts.push(encoder.encode(next));
+    else if (next === 'x' && /^[0-9a-fA-F]{2}$/.test(body.slice(i + 1, i + 3))) {
+      parts.push(Uint8Array.of(Number.parseInt(body.slice(i + 1, i + 3), 16)));
       i += 2;
     } else return null;
-    i += 1;
+    start = i + 1;
   }
-  return out;
+  parts.push(encoder.encode(body.slice(start)));
+  return concatBytes(parts);
 }
 
 function concatBytes(parts) {
@@ -288,72 +291,61 @@ function concatBytes(parts) {
  * This is not a SilverScript compile and it does not fund the address.
  */
 export function resolveKaspaScript(source) {
-  const raw = String(source ?? '').replace(/\r/g, '').trim();
-  if (!raw) return { ok: false, error: 'Write an opcode or redeem hex.' };
+  const raw = String(source ?? '').replace(/\r\n?/g, '\n');
+  if (!raw.trim()) return { ok: false, error: 'Write an opcode or redeem hex.' };
   if (isRawRedeemHex(raw)) {
     const hex = normalizeScriptHex(raw);
-    if (hex.length / 2 > MAX_REDEEM) {
-      return { ok: false, error: 'The redeem script is too large to lock from this page.' };
-    }
-    // Retain partial push bytes during editing. The artifact boundary
-    // refuses incomplete instructions before a lock can be built.
-    const error = walkOpcodes(hex) ? scriptDefect(hex) : null;
+    // Keep an incomplete push editable. Artifact construction checks it again.
+    const error = scriptDefect(hex, { editing: true });
     return error ? { ok: false, error } : { ok: true, hex };
   }
-  const stripped = raw
-    .split('\n')
-    .map((line) => {
-      const mark = line.search(/\/\/|#/);
-      return mark >= 0 ? line.slice(0, mark) : line;
-    })
-    .join('\n')
-    .replace(/,/g, ' ');
-  const token = /\s+|"([^"\\]|\\.)*"|'([^'\\]|\\.)*'|<[^>\n]*>|0x[0-9a-fA-F]+|-?\d+|[A-Za-z_][A-Za-z0-9_]*|./g;
+  // Recognize comments and separators outside strings. Removing them before
+  // tokenizing would alter literal bytes and therefore the resulting lock.
+  const token = /[\s,]+|\/\/[^\n]*|#[^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|<[^>\n]*>|0[xX][0-9a-fA-F]+|-?\d+|[A-Za-z_][A-Za-z0-9_]*|./g;
   const parts = [];
+  let size = 0;
   let match;
-  while ((match = token.exec(stripped)) !== null) {
+  const fail = message => {
+    const prefix = raw.slice(0, match.index);
+    return { ok: false, error: 'Line ' + prefix.split('\n').length + ', column ' +
+      (match.index - prefix.lastIndexOf('\n')) + '. ' + message };
+  };
+  while ((match = token.exec(raw)) !== null) {
     const word = match[0];
-    if (/^\s+$/.test(word)) continue;
+    if (/^[\s,#]/.test(word) || word.startsWith('//')) continue;
+    if (word.length > EDITOR_REDEEM_LIMIT * 4 + 2) return fail('This value is too large. Shorten the data push.');
+    if (word === '"' || word === "'") return fail('Unclosed string. End it with a matching quote on this line.');
     if (word.startsWith('<')) {
       const pushed = hexPush(word.slice(1, -1));
-      if (pushed.error) return { ok: false, error: pushed.error };
+      if (pushed.error) return fail(pushed.error);
       parts.push(pushed.bytes);
-      continue;
-    }
-    if (word.startsWith('0x') || word.startsWith('0X')) {
+    } else if (word.startsWith('0x') || word.startsWith('0X')) {
       const pushed = hexPush(word);
-      if (pushed.error) return { ok: false, error: pushed.error };
+      if (pushed.error) return fail(pushed.error);
       parts.push(pushed.bytes);
-      continue;
-    }
-    if (word.startsWith('"') || word.startsWith("'")) {
+    } else if (word.startsWith('"') || word.startsWith("'")) {
       const decoded = decodeString(word.slice(1, -1));
-      if (decoded === null) return { ok: false, error: 'That string uses an escape this editor does not know.' };
-      parts.push(pushBytes(new TextEncoder().encode(decoded)));
-      continue;
-    }
-    if (/^-?\d+$/.test(word)) {
+      if (decoded === null) return fail('Unknown string escape. Use a two-digit hex byte or escape the quote.');
+      parts.push(pushBytes(decoded));
+    } else if (/^-?\d+$/.test(word)) {
+      const digits = word.replace(/^-?0*/, '');
+      if (digits.length > 19 || (digits.length === 19 && digits > '9223372036854775807')) {
+        return fail('A script number must fit in eight signed-magnitude bytes. Use angle brackets to push raw hex.');
+      }
       parts.push(scriptNumberPush(word));
-      continue;
-    }
-    if (/^[A-Za-z_]/.test(word)) {
+    } else if (/^[A-Za-z_]/.test(word)) {
       const key = word.toLowerCase();
       const row = BY_NAME.get(key);
-      if (row) {
-        parts.push(opcodeFragment(row));
-        continue;
-      }
-      if (REFUSED.has(key)) return { ok: false, error: REFUSED.get(key) };
-      return { ok: false, error: `No Kaspa opcode is named ${word}.` };
+      if (!row) return fail(REFUSED.get(key) || ('No Kaspa opcode is named ' + word + '. Check the spelling in Opcodes.'));
+      parts.push(opcodeFragment(row));
+    } else {
+      return fail('Unexpected character “' + word + '”. Use opcode names or enclose hex bytes in angle brackets.');
     }
-    return { ok: false, error: `This editor cannot read “${word}” in a Kaspa script.` };
+    size += parts.at(-1).length;
+    if (size > EDITOR_REDEEM_LIMIT) return fail('This editor accepts at most 10,000 redeem bytes. Shorten the script or reduce pushed data.');
   }
   if (parts.length === 0) return { ok: false, error: 'Write an opcode or redeem hex.' };
-  const bytes = concatBytes(parts);
-  if (bytes.length > MAX_REDEEM) {
-    return { ok: false, error: 'The redeem script is too large to lock from this page.' };
-  }
-  return { ok: true, hex: bytesToHex(bytes) };
+  return { ok: true, hex: bytesToHex(concatBytes(parts)) };
 }
 
 const SCRIPT_TOKEN = /\/\/[^\n]*|#[^\n]*|"[^"\n]*"|'[^'\n]*'|<[^>\n]*>|0x[0-9a-fA-F]+|-?\d+|[A-Za-z_][\w]*/g;
