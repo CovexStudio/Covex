@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 700" role="img" aria-labelledby="title description">
+<title id="title">Covex local read capacity</title>
+<desc id="description">Measured median and tail response times and successful reads per second, by synchronized client count. Full figures appear in the report table.</desc>
+<rect width="1060" height="700" fill="#0b1621" rx="18"/>
+<g font-family="Inter,DejaVu Sans,sans-serif">
+<text x="38" y="48" text-anchor="start" font-size="27" fill="#eaf3fa" font-weight="700">Covex   /   Concurrent API reads</text>
+<text x="38" y="78" text-anchor="start" font-size="15" fill="#b6c8d8" font-weight="400">Isolated release build   •   59,500 validated responses   •   1,000,000 history records</text>
+<text x="38" y="115" text-anchor="start" font-size="14" fill="#eaf3fa" font-weight="600">RESPONSE TIME    /    milliseconds, log scale</text>
+<path d="M92 406.0H1008" stroke="#284151" stroke-width="1"/>
+<text x="79" y="411.0" text-anchor="end" font-size="13" fill="#b6c8d8" font-weight="400">1</text>
+<path d="M92 342.86H1008" stroke="#284151" stroke-width="1"/>
+<text x="79" y="347.86" text-anchor="end" font-size="13" fill="#b6c8d8" font-weight="400">10</text>
+<path d="M92 279.73H1008" stroke="#284151" stroke-width="1"/>
+<text x="79" y="284.73" text-anchor="end" font-size="13" fill="#b6c8d8" font-weight="400">100</text>
+<path d="M92 216.59H1008" stroke="#284151" stroke-width="1"/>
+<text x="79" y="221.59" text-anchor="end" font-size="13" fill="#b6c8d8" font-weight="400">1,000</text>
+<path d="M92 153.45H1008" stroke="#284151" stroke-width="1"/>
+<text x="79" y="158.45" text-anchor="end" font-size="13" fill="#b6c8d8" font-weight="400">10,000</text>
+<path d="M721 110h26" stroke="#4ee5c9" stroke-width="3"/>
+<text x="755" y="115" text-anchor="start" font-size="15" fill="#4ee5c9" font-weight="600">p50</text>
+<polyline fill="none" stroke="#4ee5c9" stroke-width="2.8" points="142.0,383.27 243.5,357.17 345.0,326.37 446.5,287.86 548.0,267.48 649.5,241.93 751.0,211.95 852.5,179.61 954.0,164.66"/>
+<circle cx="142.0" cy="383.27" r="3.5" fill="#4ee5c9"/>
+<circle cx="243.5" cy="357.17" r="3.5" fill="#4ee5c9"/>
+<circle cx="345.0" cy="326.37" r="3.5" fill="#4ee5c9"/>
+<circle cx="446.5" cy="287.86" r="3.5" fill="#4ee5c9"/>
+<circle cx="548.0" cy="267.48" r="3.5" fill="#4ee5c9"/>
+<circle cx="649.5" cy="241.93" r="3.5" fill="#4ee5c9"/>
+<circle cx="751.0" cy="211.95" r="3.5" fill="#4ee5c9"/>
+<circle cx="852.5" cy="179.61" r="3.5" fill="#4ee5c9"/>
+<circle cx="954.0" cy="164.66" r="3.5" fill="#4ee5c9"/>
+<path d="M817 110h26" stroke="#f8c763" stroke-width="3"/>
+<text x="851" y="115" text-anchor="start" font-size="15" fill="#f8c763" font-weight="600">p95</text>
+<polyline fill="none" stroke="#f8c763" stroke-width="2.8" points="142.0,346.09 243.5,315.08 345.0,307.06 446.5,280.52 548.0,256.78 649.5,231.01 751.0,204.84 852.5,172.83 954.0,152.48"/>
+<circle cx="142.0" cy="346.09" r="3.5" fill="#f8c763"/>
+<circle cx="243.5" cy="315.08" r="3.5" fill="#f8c763"/>
+<circle cx="345.0" cy="307.06" r="3.5" fill="#f8c763"/>
+<circle cx="446.5" cy="280.52" r="3.5" fill="#f8c763"/>
+<circle cx="548.0" cy="256.78" r="3.5" fill="#f8c763"/>
+<circle cx="649.5" cy="231.01" r="3.5" fill="#f8c763"/>
+<circle cx="751.0" cy="204.84" r="3.5" fill="#f8c763"/>
+<circle cx="852.5" cy="172.83" r="3.5" fill="#f8c763"/>
+<circle cx="954.0" cy="152.48" r="3.5" fill="#f8c763"/>
+<path d="M913 110h26" stroke="#c39afb" stroke-width="3"/>
+<text x="947" y="115" text-anchor="start" font-size="15" fill="#c39afb" font-weight="600">p99</text>
+<polyline fill="none" stroke="#c39afb" stroke-width="2.8" points="142.0,275.91 243.5,275.35 345.0,273.34 446.5,256.25 548.0,241.21 649.5,224.87 751.0,201.98 852.5,171.72 954.0,148.63"/>
+<circle cx="142.0" cy="275.91" r="3.5" fill="#c39afb"/>
+<circle cx="243.5" cy="275.35" r="3.5" fill="#c39afb"/>
+<circle cx="345.0" cy="273.34" r="3.5" fill="#c39afb"/>
+<circle cx="446.5" cy="256.25" r="3.5" fill="#c39afb"/>
+<circle cx="548.0" cy="241.21" r="3.5" fill="#c39afb"/>
+<circle cx="649.5" cy="224.87" r="3.5" fill="#c39afb"/>
+<circle cx="751.0" cy="201.98" r="3.5" fill="#c39afb"/>
+<circle cx="852.5" cy="171.72" r="3.5" fill="#c39afb"/>
+<circle cx="954.0" cy="148.63" r="3.5" fill="#c39afb"/>
+<text x="38" y="452" text-anchor="start" font-size="14" fill="#eaf3fa" font-weight="600">THROUGHPUT    /    validated responses per second</text>
+<path d="M92 601H1008" stroke="#284151" stroke-width="1"/>
+<rect x="113.0" y="572.5" width="58" height="28.5" rx="4" fill="#3396ad"/>
+<text x="142.0" y="563.5" text-anchor="middle" font-size="14" fill="#eaf3fa" font-weight="600">323</text>
+<text x="142.0" y="627" text-anchor="middle" font-size="15" fill="#eaf3fa" font-weight="400">10</text>
+<rect x="214.5" y="562.9" width="58" height="38.1" rx="4" fill="#3396ad"/>
+<text x="243.5" y="553.9" text-anchor="middle" font-size="14" fill="#eaf3fa" font-weight="600">432</text>
+<text x="243.5" y="627" text-anchor="middle" font-size="15" fill="#eaf3fa" font-weight="400">50</text>
+<rect x="316.0" y="532.5" width="58" height="68.5" rx="4" fill="#3396ad"/>
+<text x="345.0" y="523.5" text-anchor="middle" font-size="14" fill="#eaf3fa" font-weight="600">777</text>
+<text x="345.0" y="627" text-anchor="middle" font-size="15" fill="#eaf3fa" font-weight="400">100</text>
+<rect x="417.5" y="523.2" width="58" height="77.8" rx="4" fill="#3396ad"/>
+<text x="446.5" y="514.2" text-anchor="middle" font-size="14" fill="#eaf3fa" font-weight="600">882</text>
+<text x="446.5" y="627" text-anchor="middle" font-size="15" fill="#eaf3fa" font-weight="400">250</text>
+<rect x="519.0" y="504.3" width="58" height="96.7" rx="4" fill="#3396ad"/>
+<text x="548.0" y="495.3" text-anchor="middle" font-size="14" fill="#eaf3fa" font-weight="600">1,096</text>
+<text x="548.0" y="627" text-anchor="middle" font-size="15" fill="#eaf3fa" font-weight="400">500</text>
+<rect x="620.5" y="491.0" width="58" height="110.0" rx="4" fill="#3396ad"/>
+<text x="649.5" y="482.0" text-anchor="middle" font-size="14" fill="#eaf3fa" font-weight="600">1,247</text>
+<text x="649.5" y="627" text-anchor="middle" font-size="15" fill="#eaf3fa" font-weight="400">1,000</text>
+<rect x="722.0" y="497.3" width="58" height="103.7" rx="4" fill="#3396ad"/>
+<text x="751.0" y="488.3" text-anchor="middle" font-size="14" fill="#eaf3fa" font-weight="600">1,176</text>
+<text x="751.0" y="627" text-anchor="middle" font-size="15" fill="#eaf3fa" font-weight="400">2,000</text>
+<rect x="823.5" y="513.7" width="58" height="87.3" rx="4" fill="#3396ad"/>
+<text x="852.5" y="504.7" text-anchor="middle" font-size="14" fill="#eaf3fa" font-weight="600">990</text>
+<text x="852.5" y="627" text-anchor="middle" font-size="15" fill="#eaf3fa" font-weight="400">5,000</text>
+<rect x="925.0" y="513.8" width="58" height="87.2" rx="4" fill="#3396ad"/>
+<text x="954.0" y="504.8" text-anchor="middle" font-size="14" fill="#eaf3fa" font-weight="600">988</text>
+<text x="954.0" y="627" text-anchor="middle" font-size="15" fill="#eaf3fa" font-weight="400">10,000</text>
+<text x="548" y="664" text-anchor="middle" font-size="15" fill="#b6c8d8" font-weight="400">Open HTTP connections per wave    •    48% details, 48% actions, 2% event feed, 2% listings</text>
+</g></svg>

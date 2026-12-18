@@ -103,6 +103,7 @@ mod wrpc;
 mod zk_chess_event;
 mod zk_market_escrow;
 mod zk_proof_gate;
+mod scenario;
 #[allow(dead_code)]
 mod zkmarket;
 
@@ -783,6 +784,7 @@ fn app_router(db: db::Db, client: Arc<kaspa_wrpc_client::KaspaRpcClient>) -> Rou
         .route("/compile", post(compile_handler))
         .route("/protocol-limits", get(protocol_limits_handler))
         .route("/script/exec", post(exec_handler))
+        .route("/script/scenario", post(scenario::simulate).layer(axum::extract::DefaultBodyLimit::max(65536)))
         .route("/covenant/exec", post(covenant_exec_handler))
         .route("/covenant/post", post(covenant_post_handler))
         .route("/script/disassemble", post(disassemble_handler))
@@ -1417,11 +1419,7 @@ fn compile_visitor_from_request(req: &axum::extract::Request) -> Option<String> 
 }
 
 fn compile_parallelism() -> usize {
-    std::env::var("COVEX_COMPILE_CONCURRENCY")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(4usize)
-        .clamp(1, 16)
+    compiler::limits::parallelism()
 }
 
 /// One visitor keeps a slot free for someone else. A single check can still
@@ -1444,7 +1442,7 @@ fn compile_visitor_limit(key: &str) -> std::sync::Arc<tokio::sync::Semaphore> {
     if map.len() > 10_000 {
         let idle = map
             .iter()
-            .filter(|(_, (sem, cap))| sem.available_permits() >= *cap)
+            .filter(|(_, (sem, _))| Arc::strong_count(sem) == 1)
             .map(|(key, _)| key.clone())
             .collect::<Vec<_>>();
         for key in idle {
@@ -1458,44 +1456,127 @@ fn compile_visitor_limit(key: &str) -> std::sync::Arc<tokio::sync::Semaphore> {
         .clone()
 }
 
-struct CompilePermit {
-    _global: tokio::sync::SemaphorePermit<'static>,
+struct CompilePermit<'a> {
+    _global: tokio::sync::SemaphorePermit<'a>,
     _visitor: Option<tokio::sync::OwnedSemaphorePermit>,
 }
 
+#[derive(Debug)]
 enum CompileSlotError {
     Unavailable,
     Busy,
 }
 
-async fn take_compile_slot() -> Result<CompilePermit, CompileSlotError> {
-    let deadline = std::time::Instant::now() + Duration::from_secs(15);
-    let visitor_key = COMPILE_VISITOR.try_with(|key| key.clone()).ok();
-    let visitor = if let Some(key) = visitor_key {
-        let left = deadline.saturating_duration_since(std::time::Instant::now());
-        match tokio::time::timeout(left, compile_visitor_limit(&key).acquire_owned()).await {
-            Ok(Ok(permit)) => Some(permit),
-            Ok(Err(_)) => return Err(CompileSlotError::Unavailable),
-            Err(_) => return Err(CompileSlotError::Busy),
-        }
-    } else {
-        None
+/// A free slot stays usable by a different visitor even when one visitor
+/// fills the waiting room. Both acquisition steps share one queue deadline.
+async fn reserve_compile_slot<'a>(
+    global: &'a tokio::sync::Semaphore,
+    waiting: &tokio::sync::Semaphore,
+    visitor: Option<std::sync::Arc<tokio::sync::Semaphore>>,
+    deadline: Duration,
+) -> Result<CompilePermit<'a>, CompileSlotError> {
+    use tokio::sync::TryAcquireError;
+    let reserve_wait = || waiting.try_acquire().map_err(|_| CompileSlotError::Busy);
+    let acquire = async {
+        let mut queued = None;
+        let visitor = match visitor {
+            None => None,
+            Some(sem) => Some(match sem.clone().try_acquire_owned() {
+                Ok(p) => p,
+                Err(TryAcquireError::Closed) => return Err(CompileSlotError::Unavailable),
+                Err(TryAcquireError::NoPermits) => {
+                    queued = Some(reserve_wait()?);
+                    sem.acquire_owned().await.map_err(|_| CompileSlotError::Unavailable)?
+                }
+            }),
+        };
+        let permit = match global.try_acquire() {
+            Ok(p) => p,
+            Err(TryAcquireError::Closed) => return Err(CompileSlotError::Unavailable),
+            Err(TryAcquireError::NoPermits) => {
+                if queued.is_none() {
+                    queued = Some(reserve_wait()?);
+                }
+                global.acquire().await.map_err(|_| CompileSlotError::Unavailable)?
+            }
+        };
+        drop(queued);
+        Ok(CompilePermit { _global: permit, _visitor: visitor })
     };
-    let left = deadline.saturating_duration_since(std::time::Instant::now());
-    match tokio::time::timeout(left, compile_permits().acquire()).await {
-        Ok(Ok(permit)) => Ok(CompilePermit {
-            _global: permit,
-            _visitor: visitor,
-        }),
-        Ok(Err(_)) => Err(CompileSlotError::Unavailable),
-        Err(_) => Err(CompileSlotError::Busy),
-    }
+    tokio::time::timeout(deadline, acquire).await.map_err(|_| CompileSlotError::Busy)?
+}
+
+async fn take_compile_slot() -> Result<CompilePermit<'static>, CompileSlotError> {
+    static WAITING: std::sync::OnceLock<tokio::sync::Semaphore> = std::sync::OnceLock::new();
+    let waiting = WAITING.get_or_init(|| tokio::sync::Semaphore::new(2 * compile_parallelism()));
+    let visitor = COMPILE_VISITOR.try_with(|key| compile_visitor_limit(key)).ok();
+    reserve_compile_slot(compile_permits(), waiting, visitor, Duration::from_secs(2)).await
 }
 
 #[cfg(test)]
 mod compile_visitor_slot_tests {
     use super::{compile_visitor_key, compile_visitor_limit, per_visitor_compile_cap};
     use std::net::IpAddr;
+
+    #[tokio::test(start_paused = true)]
+    async fn queue_is_bounded_even_when_visitors_are_waiting() {
+        use super::{reserve_compile_slot, CompileSlotError};
+        use std::{sync::Arc, time::Duration};
+        use tokio::sync::Semaphore;
+        let all = Semaphore::new(2);
+        let waiting = Semaphore::new(1);
+        let first = Arc::new(Semaphore::new(1));
+        let next = Arc::new(Semaphore::new(1));
+        let wait = Duration::from_secs(2);
+        let _held = reserve_compile_slot(&all, &waiting, Some(first.clone()), wait).await.unwrap();
+        {
+            let queued = reserve_compile_slot(&all, &waiting, Some(first.clone()), wait);
+            tokio::pin!(queued);
+            tokio::select! {
+                biased;
+                _ = &mut queued => panic!("a second job from this visitor must wait"),
+                _ = std::future::ready(()) => {}
+            }
+            assert_eq!(waiting.available_permits(), 0);
+            let _other = reserve_compile_slot(&all, &waiting, Some(next.clone()), wait).await.unwrap();
+            let start = tokio::time::Instant::now();
+            let extra = reserve_compile_slot(&all, &waiting, None, wait).await;
+            assert!(matches!(extra, Err(CompileSlotError::Busy)));
+            assert_eq!(start.elapsed(), Duration::ZERO, "full queue must refuse immediately");
+        }
+        assert_eq!(waiting.available_permits(), 1, "cancelled waiter freed capacity");
+        let expired = reserve_compile_slot(&all, &waiting, Some(first), wait).await;
+        assert!(matches!(expired, Err(CompileSlotError::Busy)));
+        assert_eq!(waiting.available_permits(), 1);
+        let _again = reserve_compile_slot(&all, &waiting, Some(next), wait).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn global_timeout_releases_visitor_and_waiter_slots() {
+        use super::{reserve_compile_slot, CompileSlotError};
+        use std::{sync::Arc, time::Duration};
+        use tokio::sync::Semaphore;
+        let all = Semaphore::new(0);
+        let waiting = Semaphore::new(1);
+        let visitor = Arc::new(Semaphore::new(1));
+        let wait = Duration::from_secs(2);
+        let expired = reserve_compile_slot(&all, &waiting, Some(visitor.clone()), wait).await;
+        assert!(matches!(expired, Err(CompileSlotError::Busy)));
+        assert_eq!(visitor.available_permits(), 1);
+        assert_eq!(waiting.available_permits(), 1);
+        all.close();
+        let closed = reserve_compile_slot(&all, &waiting, None, wait).await;
+        assert!(matches!(closed, Err(CompileSlotError::Unavailable)));
+    }
+
+    #[test]
+    fn child_exhaustion_is_a_service_failure_not_a_syntax_diagnostic() {
+        let (status, axum::Json(body)) = super::map_compile_error(&anyhow::anyhow!(crate::compiler::limits::BUSY));
+        assert_eq!(status, axum::http::StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(body["success"], false);
+        assert!(body["error"].as_str().unwrap().contains("busy"));
+        assert!(body.get("compiler_message").is_none());
+    }
 
     #[test]
     fn cap_leaves_one_slot_for_someone_else() {
@@ -1572,6 +1653,7 @@ async fn rate_limit_middleware(
         path,
         "/compile"
             | "/script/exec"
+            | "/script/scenario"
             | "/script/disassemble"
             | "/script/decompile"
             | "/broadcast"
@@ -1610,7 +1692,7 @@ async fn rate_limit_middleware(
         return next.run(req).await;
     }
 
-    let compile_visitor = if matches!(path, "/compile" | "/script/exec" | "/covenant/exec") {
+    let compile_visitor = if matches!(path, "/compile" | "/script/exec" | "/script/scenario" | "/covenant/exec") {
         compile_visitor_from_request(&req)
     } else {
         None
@@ -2587,6 +2669,12 @@ fn map_compile_error(e: &anyhow::Error) -> (axum::http::StatusCode, Json<serde_j
     // stdout/stderr, or the emitted source). compiler::compile() logs the real cause
     // server-side and returns an opaque sentinel; map it to an honest public message.
     let text = e.to_string();
+    if text == compiler::limits::BUSY {
+        return (
+            axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({"success": false, "error": compiler::limits::BUSY})),
+        );
+    }
     if text.contains("COMPILER_UNAVAILABLE") {
         (
             axum::http::StatusCode::SERVICE_UNAVAILABLE,
@@ -2663,6 +2751,9 @@ async fn compile_handler(
             ))
         }
     };
+    // A disconnected request drops its future, but spawn_blocking runs to
+    // completion. Keep both permits attached to every active worker.
+    let permit = std::sync::Arc::new(permit);
     let input_amount = req.input_amount;
     let ctor = req.constructor_args;
     let mut use_latest = false;
@@ -2687,7 +2778,9 @@ async fn compile_handler(
         let ag_source = source.clone();
         let want_actor = req.actor.clone();
         let want_app = req.app.clone();
+        let lowering_permit = permit.clone();
         let lowered = tokio::task::spawn_blocking(move || {
+            let _permit = lowering_permit;
             let low = argent::lower(&ag_source, want_app.as_deref())?;
             let picked = low.pick(want_actor.as_deref())?.clone();
             Ok::<_, anyhow::Error>((low, picked))
@@ -2743,9 +2836,11 @@ async fn compile_handler(
         }
     }
     let source_for_abi = source.clone();
-    let compiled =
-        tokio::task::spawn_blocking(move || compiler::compile_source_with(&source, ctor.as_ref(), use_latest)).await;
-    drop(permit);
+    let compiled = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        compiler::compile_source_with(&source, ctor.as_ref(), use_latest)
+    })
+    .await;
     let compiled = match compiled {
         Ok(v) => v,
         Err(_) => {
@@ -3029,10 +3124,10 @@ async fn exec_handler(
     };
     let ctor = req.constructor_args;
     let joined = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
         run_exec_job(&mode, &args, &source, &script_hex, ctor.as_ref())
     })
     .await;
-    drop(permit);
     match joined {
         Ok(reply) => reply,
         Err(_) => Err(exec_unchecked(
@@ -3072,6 +3167,9 @@ fn run_exec_job(
             }
             Err(e) => {
                 let msg = e.to_string();
+                if msg == compiler::limits::BUSY {
+                    return Err(exec_unchecked(axum::http::StatusCode::SERVICE_UNAVAILABLE, compiler::limits::BUSY));
+                }
                 if msg.contains("COMPILER_UNAVAILABLE") {
                     return Err(exec_unchecked(
                         axum::http::StatusCode::SERVICE_UNAVAILABLE,

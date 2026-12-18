@@ -13,7 +13,8 @@
 use anyhow::{bail, Context, Result};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use std::process::Command;
+#[path = "compiler_limits.rs"]
+pub(crate) mod limits;
 
 // ── Data structures ────────────────────────────────────────────────────────
 
@@ -552,25 +553,27 @@ pub fn sha256_hex_of_file(path: &std::path::Path) -> Option<String> {
 /// The silverc file `Command::new` would spawn, resolved through `PATH` when
 /// the configured value is a bare name. Hashing the name `"silverc"` as a
 /// relative path would miss the binary the shell actually runs.
-fn silverc_file_path() -> Option<std::path::PathBuf> {
-    let raw = silverc_path();
-    let direct = std::path::PathBuf::from(&raw);
-    if direct.is_file() {
-        return Some(direct);
-    }
-    if raw.contains('/') || raw.contains('\\') {
-        return None;
-    }
-    let path_env = std::env::var_os("PATH")?;
-    std::env::split_paths(&path_env)
-        .map(|dir| dir.join(&raw))
-        .find(|candidate| candidate.is_file())
+fn compiler_file(raw: &str) -> Option<std::path::PathBuf> {
+    let path = if raw.contains('/') || raw.contains('\\') {
+        std::path::PathBuf::from(raw)
+    } else {
+        // Resolve before changing directories and clearing the child environment.
+        let path_env = std::env::var_os("PATH")?;
+        std::env::split_paths(&path_env)
+            .map(|dir| dir.join(raw))
+            .find(|candidate| candidate.is_file())?
+    };
+    path.is_file().then(|| path.canonicalize().ok()).flatten()
 }
 
 /// Hash of the silverc binary this process would spawn.
 /// Absent when that file cannot be read. Callers must omit the field.
 pub fn silverc_binary_sha256() -> Option<String> {
-    sha256_hex_of_file(&silverc_file_path()?)
+    let path = compiler_file(&silverc_path())?;
+    #[cfg(unix)]
+    return limits::binary_digest(&path);
+    #[cfg(not(unix))]
+    sha256_hex_of_file(&path)
 }
 
 /// Forms this silverc refuses, and the form that compiles instead.
@@ -771,7 +774,7 @@ struct CompileFiles(std::path::PathBuf);
 
 impl CompileFiles {
     fn new() -> Result<Self> {
-        let path = std::env::temp_dir().join(format!("covex_compile_{}", uuid::Uuid::new_v4()));
+        let path = std::env::temp_dir().canonicalize()?.join(format!("covex_compile_{}", uuid::Uuid::new_v4()));
         let mut builder = std::fs::DirBuilder::new();
         #[cfg(unix)]
         {
@@ -803,7 +806,8 @@ fn wait_for_silverc(
         let timeout = match child.try_wait() {
             Ok(Some(status)) => return Ok(status),
             Ok(None) if started.elapsed() < limit => {
-                std::thread::sleep(std::time::Duration::from_millis(5));
+                let delay = if started.elapsed().as_millis() < 5 { 1 } else { 5 };
+                std::thread::sleep(std::time::Duration::from_millis(delay));
                 continue;
             }
             Ok(None) => true,
@@ -829,13 +833,14 @@ fn run_silverc(
     use std::io::Read;
     use std::process::Stdio;
 
+    let _child_permit = limits::child_permit()?;
     let files = CompileFiles::new()?;
     let src = files.0.join("contract.sil");
     let out = files.0.join("artifact.json");
     let args_file = files.0.join("args.json");
     let log_file = files.0.join("diagnostics.txt");
     std::fs::write(&src, source).context("Write temporary .sil source")?;
-    let mut cmd = Command::new(binary);
+    let mut cmd = limits::command(binary, &files.0)?;
     cmd.arg(&src).arg("-o").arg(&out);
     if let Some(args) = args {
         std::fs::write(&args_file, serde_json::to_vec(args)?)?;
@@ -851,11 +856,21 @@ fn run_silverc(
     let status = wait_for_silverc(&mut child, std::time::Duration::from_secs(15))?;
     if !status.success() {
         tracing::info!("silverc rejected compilation (exit {:?})", status.code());
+        let mut buf = Vec::new();
+        std::fs::File::open(&log_file)?.take(8192).read_to_end(&mut buf)?;
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::unix::process::ExitStatusExt;
+            if buf.starts_with(b"prlimit:") || matches!(status.code(), Some(126 | 127)) {
+                bail!("COMPILER_UNAVAILABLE");
+            }
+            if status.signal() == Some(25) || buf.starts_with(b"memory allocation of ") {
+                bail!(limits::RESOURCE_LIMIT);
+            }
+        }
         if !verbatim {
             bail!("COMPILE_FAILED");
         }
-        let mut buf = Vec::new();
-        std::fs::File::open(&log_file)?.take(8192).read_to_end(&mut buf)?;
         let diagnostic = sanitize_compiler_diagnostic(&String::from_utf8_lossy(&buf), &src);
         let diagnostic = diagnostic.replace(files.0.to_string_lossy().as_ref(), "<source>");
         if diagnostic.is_empty() {
@@ -863,7 +878,7 @@ fn run_silverc(
         }
         bail!("COMPILE_FAILED_DIAG:{diagnostic}");
     }
-    let bytes = std::fs::read(out).context("silverc did not write an artifact")?;
+    let bytes = limits::read_artifact(&out)?;
     let abi: serde_json::Value = serde_json::from_slice(&bytes).context("Read silverc artifact")?;
     let bytecode = extract_bytecode(&abi)?;
     if let Err(message) = crate::disassembler::validate_redeem(&bytecode) {
@@ -2225,6 +2240,79 @@ Covenant BlackjackCovenant {
             "1548bbdd442ae3bc0c554dcc224384c738ae0fa40fe679b09bd5ac443fa65a2f"
         );
         assert!(sha256_hex_of_file(std::path::Path::new("/no/such/silverc-covex")).is_none());
+    }
+
+    // The local harness runs one workload per fresh process so peak RSS and
+    // slot counts cannot be contaminated by concurrent tests. No HTTP, node,
+    // database, wallet or signing operation is involved.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    #[ignore = "Local silverc throughput probe. Run scripts/capacity-compiler.py"]
+    async fn capacity_compiler_local() {
+        use std::{sync::Arc, time::Instant};
+
+        let workers: usize = std::env::var("COVEX_BENCH_WORKERS").unwrap().parse().unwrap();
+        let rounds: usize = std::env::var("COVEX_BENCH_ROUNDS").unwrap().parse().unwrap();
+        assert!((1..=64).contains(&workers) && (1..=64).contains(&rounds));
+        assert_eq!(silverc_binary_sha256().as_deref(), Some(PINNED_SILVERC));
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("toccata-engine/samples/phase1");
+        let mut fixtures = Vec::new();
+        for kind in ["channel", "hashlock", "htlc", "singlesig"] {
+            let read = |file: &str| std::fs::read_to_string(dir.join(kind).join(file)).unwrap();
+            let ctor: serde_json::Value = serde_json::from_str(&read("ctor.json")).unwrap();
+            fixtures.push((
+                serde_json::json!({"source": read("source.sil"), "constructor_args": ctor}),
+                read("redeem.hex").trim().to_owned(),
+            ));
+        }
+        let fixtures = Arc::new(fixtures);
+        let start = Arc::new(tokio::sync::Barrier::new(workers + 1));
+        let mut jobs = tokio::task::JoinSet::new();
+        for i in 0..workers {
+            let fixtures = fixtures.clone();
+            let start = start.clone();
+            jobs.spawn(async move {
+                let mut times = Vec::new();
+                let mut busy = 0;
+                start.wait().await;
+                for j in 0..rounds {
+                    let (req, expected) = &fixtures[(i + j) % fixtures.len()];
+                    let input = axum::Json(serde_json::from_value(req.clone()).unwrap());
+                    let started = Instant::now();
+                    match crate::compile_handler(input).await {
+                        Ok(axum::Json(body)) => {
+                            assert_eq!(body["compiler_sha256"], PINNED_SILVERC);
+                            assert_eq!(body["script_hex"], expected.as_str());
+                            assert_eq!(body["exec_verified"], false);
+                            times.push(started.elapsed().as_micros() as u64);
+                        }
+                        Err((status, axum::Json(body))) => {
+                            assert_eq!(status, axum::http::StatusCode::SERVICE_UNAVAILABLE);
+                            assert!(body["error"].as_str().unwrap().contains("busy"));
+                            busy += 1;
+                        }
+                    }
+                }
+                (times, busy)
+            });
+        }
+        let started = Instant::now();
+        start.wait().await;
+        let mut times = Vec::new();
+        let mut refused = 0;
+        while let Some(job) = jobs.join_next().await {
+            let (mut samples, busy) = job.unwrap();
+            times.append(&mut samples);
+            refused += busy;
+        }
+        let seconds = started.elapsed().as_secs_f64();
+        assert!(!times.is_empty());
+        times.sort_unstable();
+        let quantile = |pct: usize| times[(times.len() * pct).div_ceil(100) - 1] as f64 / 1000.0;
+        println!("COVEX_CAPACITY {}", serde_json::json!({
+            "workers": workers, "submitted": workers * rounds, "verified": times.len(),
+            "busy": refused, "p50_ms": quantile(50usize), "p95_ms": quantile(95usize),
+            "seconds": seconds, "compiles_s": times.len() as f64 / seconds
+        }));
     }
 
     #[test]
