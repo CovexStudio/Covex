@@ -1,6 +1,6 @@
 # Covex interface and terminology
 
-Use the existing dark surface, mint accent, angular mark and restrained line work. The homepage diagram shows the relationship between the locked output, script and next spend. It has no numerical activity claims. Keep creator-authored themes separate.
+Use the existing dark surface, mint accent, angular mark and restrained line work. Keep the homepage quiet when the DAG is paused. Keep creator-authored themes separate.
 
 | Element | Implementation |
 | --- | --- |
