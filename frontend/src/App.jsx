@@ -140,6 +140,7 @@ function DeployRedirect() {
 }
 const MyCovenants = lazy(() => import('./pages/MyCovenants.jsx'));
 const StudioManage = lazy(() => import('./pages/StudioManage.jsx')); // creator Close and withdraw, Unlist
+const StudioLanding = lazy(() => import('./pages/studio-ide/StudioLanding.jsx'));
 const StudioIDE = lazy(() => import('./pages/studio-ide/StudioIDE.jsx'));
 function PublishRoute() {
   const { search } = useLocation();
@@ -153,6 +154,7 @@ const ChessGamePage = lazy(() => import('./components/ChessGamePage.jsx'));
 const ChessPlayFixturePage = import.meta.env.DEV ? lazy(() => import('./pages/ChessPlayFixturePage.jsx')) : null;
 const CovenantEmbed = lazy(() => import('./pages/CovenantEmbed'));
 const LogicStudio = lazy(() => import('./pages/LogicStudio'));
+const ActivityCenter = lazy(() => import('./pages/ActivityCenter'));
 const Sandbox = lazy(() => import('./pages/Sandbox'));
 const BuildAlias = lazy(() => import('./components/BuildAlias.jsx'));
 const CosignPage = lazy(() => import('./pages/CosignPage.jsx')); // wallet stream G2: co-signed spends
@@ -619,7 +621,7 @@ function AppChrome() {
             <MintTitles />
             {siteMode ? null : <LearnNav />}
             <RouteErrorBoundary>
-            <Suspense key={location.pathname} fallback={
+            <Suspense key={location.pathname} fallback={location.pathname === '/design' ? <div style={{minHeight:'90dvh',padding:'8vh 6vw'}} role="status">Loading covenant editor…</div> :
               location.pathname === '/sandbox' ? (
                 <div className="build-page max-w-[1440px] mx-auto px-4 sm:px-6 pt-10 pb-40">
                   <h1 className="build-hook h-page h-display text-white">Write SilverScript. Compile it. <span className="build-hook-accent text-kaspa-green">Publish its interface.</span></h1>
@@ -680,7 +682,7 @@ function AppChrome() {
               {/* Retired standalone routes keep old bookmarks working. Covenant pages are
                   designed with Studio tools at /covenant/:id/studio. */}
               {/* design stream: /studio is the workspace shell; with no covenant it shows the picker. */}
-              <Route path="/studio" element={<Suspense fallback={null}><StudioIDE /></Suspense>} />
+              <Route path="/studio" element={<Suspense fallback={null}><StudioLanding /></Suspense>} />
               <Route path="/studio/games" element={<StudioGames />} />
               <Route path="/studio/games/chess/:hash/:gtx" element={<RemovedPageGate params={["gtx"]}><ChessGamePage /></RemovedPageGate>} />
               {import.meta.env.DEV ? <Route path="/dev/chess-play" element={<ChessPlayFixturePage />} /> : null}
@@ -711,6 +713,7 @@ function AppChrome() {
               <Route path="/agree" element={<Navigate to="/" replace />} />
               <Route path="/predict" element={<Navigate to="/" replace />} />
               <Route path="/design" element={<LogicStudio />} />
+              <Route path="/activity" element={<ActivityCenter />} />
               <Route path="/sandbox" element={<Sandbox />} />
               {/* The nav says Build, so /build opens it with the same query (step, rule, s). */}
               <Route path="/build" element={<BuildAlias />} />

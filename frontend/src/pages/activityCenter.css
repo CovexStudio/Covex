@@ -1,0 +1,55 @@
+.activity-center {
+  --ac-ink:#f1f5f6; --ac-muted:#abbac4; --ac-border:#2d363d;
+  --ac-surface:#10151a; --ac-accent:#66e4ce; --ac-warn:#ffbd8b;
+  max-width:1100px; margin:auto; padding:clamp(20px,4vw,48px) clamp(14px,3vw,30px);
+  color:var(--ac-ink); line-height:1.55; font-size:15px; overflow-wrap:anywhere;
+}
+.light .activity-center {
+  --ac-ink:#17232a; --ac-muted:#465a68; --ac-border:#cdd7dc;
+  --ac-surface:#fff; --ac-accent:#046657; --ac-warn:#863a00;
+}
+.activity-center header,.activity-center .ac-line {
+  display:flex; gap:8px 18px; align-items:center;
+  flex-wrap:wrap; justify-content:space-between;
+}
+.activity-center header {margin-bottom:20px}
+.activity-center :is(h1,h2,h3) {font-weight:620; margin:0; line-height:1.3}
+.activity-center h1 {font-size:clamp(26px,4vw,38px); letter-spacing:-.04em}
+.activity-center h2 {font-size:18px; display:flex; gap:10px; align-items:center; letter-spacing:-.02em}
+.activity-center h3 {font-size:15px}
+.activity-center svg {flex:none; color:var(--ac-accent)}
+.activity-center p {color:var(--ac-muted); margin:9px 0 15px; font-size:14px}
+.activity-center :is(a,button,summary) {
+  min-height:44px; cursor:pointer; font:inherit; font-weight:550;
+}
+.activity-center :is(a,button) {display:inline-flex; gap:8px; align-items:center; font-size:14px; color:var(--ac-accent)}
+.activity-center button {border:1px solid var(--ac-border); padding:8px 15px; border-radius:12px; background:var(--ac-surface)}
+.activity-center button:disabled {color:var(--ac-muted); cursor:wait}
+.activity-center button:hover:not(:disabled) {border-color:var(--ac-accent)}
+.activity-center a:hover {text-decoration:underline; text-underline-offset:4px}
+.activity-center :focus-visible {outline:2px solid var(--ac-accent); outline-offset:3px}
+.activity-center .ac-grid {display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:18px}
+.activity-center .ac-stack {display:grid; gap:18px; align-content:start; min-width:0; grid-template-columns:minmax(0,1fr)}
+.activity-center .ac-card {
+  background:var(--ac-surface); border:1px solid var(--ac-border);
+  border-radius:16px; padding:clamp(16px,2.4vw,26px);
+}
+.activity-center .ac-wallet {border-top:2px solid var(--ac-accent)}
+.activity-center .ac-amount {display:block; font-size:clamp(23px,3vw,30px); letter-spacing:-.03em; margin-top:16px; font-weight:600; font-variant-numeric:tabular-nums}
+.activity-center .ac-line {padding:13px 0; border-top:1px solid var(--ac-border)}
+.activity-center .ac-line:last-child {padding-bottom:0}
+.activity-center .ac-line :is(span,time) {font-size:13px; color:var(--ac-muted)}
+.activity-center ol {padding:0; margin:0; list-style:none}
+.activity-center code,.activity-center summary {font:13px/1.6 ui-monospace,monospace}
+.activity-center code {display:block; padding:4px 0}
+.activity-center summary {padding-block:12px}
+.activity-center .ac-empty {padding:16px; border-radius:10px; background:color-mix(in srgb,var(--ac-accent) 6%,transparent); color:var(--ac-ink)}
+.activity-center .ac-welcome {padding:clamp(24px,4vw,48px)}
+.activity-center .ac-welcome h2 {font-size:23px; margin-top:18px}
+.activity-center .ac-welcome button {margin-top:5px; background:#63e2cb; color:#0a2521; border:none}
+.activity-center [role=alert] {color:var(--ac-warn)}
+@media(max-width:740px) {
+  .activity-center .ac-grid {grid-template-columns:minmax(0,1fr)}
+  .activity-center .ac-stack {display:contents}
+  .activity-center .ac-drafts {order:1}
+}

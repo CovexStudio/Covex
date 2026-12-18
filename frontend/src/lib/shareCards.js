@@ -24,6 +24,7 @@ export const ROUTES = [
   { p: '/', t: 'Explore', d: DEFAULT_DESC, card: 'main', s: SHARE_TITLE },
   { p: '/explore', t: 'Explore', d: 'Browse live covenant events on Kaspa. Each one holds real KAS under rules enforced by Kaspa consensus, never by Covex.', card: 'explore', s: 'Live covenant events on Kaspa, Covex' },
   { p: '/design', t: 'Logic Studio', s: 'Logic Studio for Kaspa covenants, Covex', d: 'Explore Kaspa covenant rules in Guided, Visual and Advanced modes. Simulate scenarios in isolation and import or export a project.', card: 'studio' },
+  { p: '/activity', private: true, t: 'My activity', d: 'Review your balance, events, co-signing requests and drafts on this device.' },
   { p: '/studio/manage', private: true, t: 'Manage covenant', d: 'Review covenant actions with your connected wallet.' },
   { p: '/studio/my-covenants', private: true, t: 'My covenants', d: 'Review the covenants associated with your connected wallet.' },
   { p: '/studio/publish', private: true, t: 'Publish', d: 'Review your project and publication settings.' },
