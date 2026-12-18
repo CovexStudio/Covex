@@ -7023,13 +7023,13 @@ p, li, dd, dt, td, th, h1, h2, h3, h4, figcaption, label, a {
     display: contents;
   }
   #build-editor .silver-stage > .silver-shell {
-    order: 1;
+    order: 0;
   }
   #build-editor .editor-notes {
     order: 2;
   }
   #build-editor .opcode-catalog {
-    order: -1;
+    order: 1;
     max-height: 11rem;
     overflow: auto;
   }
@@ -7089,9 +7089,8 @@ p, li, dd, dt, td, th, h1, h2, h3, h4, figcaption, label, a {
   line-height: 1.25;
   min-width: 0;
 }
-/* The Opcodes tab lists every executable opcode. On a wide screen the list
-   is a column beside the editor. On a phone it is a short scroller above the
-   editor, so the writing surface stays on the first screen. */
+/* The library sits beside the editor on wide screens and below it on
+   phones so switching tabs keeps the writing surface in place. */
 #build-editor .opcode-catalog {
   background: #0c1018;
   color: #d5dde6;

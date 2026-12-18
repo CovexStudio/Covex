@@ -76,6 +76,27 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       const top = await page.locator('.silver-title [role=tab]').evaluateAll(tabs => tabs.map(t => t.getBoundingClientRect().top));
       assert.ok(Math.abs(top[0]-top[1]) < 2, 'Editor tabs must stay aligned at '+width);
       await capture('empty-'+width);
+      await page.getByRole('tab', {name:'Opcodes', exact:true}).click();
+      await page.locator('.opcode-catalog').waitFor();
+      const bounds = await page.evaluate(() => {
+        const rect = selector => document.querySelector(selector).getBoundingClientRect();
+        return {
+          tab: rect('.silver-title [role=tab]').top,
+          input: rect('[data-testid=build-editor-input]').top,
+          editor: rect('.silver-shell').bottom,
+          library: rect('.opcode-catalog').top,
+          hint: document.body.innerText.includes('Tab indents'),
+        };
+      });
+      assert.equal(bounds.hint, false, 'Shortcut instructions must stay out of the editor');
+      if (width < 760) {
+        assert.ok(bounds.library >= bounds.editor - 1, 'Keep the library below the mobile editor at '+width);
+        assert.ok(Math.abs(bounds.tab - top[0]) < 3, 'Switching lanes moved the tab at '+width);
+        assert.ok(bounds.input < page.viewportSize().height - 72, 'Opcode input out of view at '+width);
+      }
+      await capture('opcode-entry-'+width);
+      await page.getByRole('tab', {name:'Source', exact:true}).click();
+      assert.equal(await input.inputValue(), '');
     }
     for (const width of [390, 1440]) {
       await page.setViewportSize({width,height:width < 700 ? 844 : 950});
