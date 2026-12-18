@@ -96,7 +96,7 @@ export function validateProject(p,network){
     p.witness.length<=32 && p.witness.every(x=>['bytes','integer','signature','selector','preimage'].includes(x)),'Check the raw script and witness types.');
   return p;
 }
-function push(b){
+export function push(b){
   const n=b.length;
   if(!n)return '00';
   if(n===1 && b[0]>=1 && b[0]<=16)return (80+b[0]).toString(16);
