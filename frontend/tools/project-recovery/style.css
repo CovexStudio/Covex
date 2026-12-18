@@ -1,0 +1,19 @@
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+body{margin:0 auto;background:#0f1418;color:#f2f7f6;font:16px/1.55 system-ui,sans-serif}
+main{width:min(100%,660px);padding:24px clamp(15px,4vw,36px) 72px;margin:auto;overflow-wrap:anywhere}
+header{color:#71dfc6;font-weight:650;font-size:21px;padding-block:12px;border-bottom:1px solid #36424a}
+header span{font-size:15px;margin-inline-start:10px;font-weight:400;color:#bcc8cd}
+p,small{color:#bcc8cd}
+h1,h2{line-height:1.2;letter-spacing:-.03em;margin:28px 0 12px}
+h1{font-size:clamp(29px,5vw,36px)}
+h2{font-size:23px}
+label,code{display:block;margin:16px 0}
+input,select,button{display:block;width:100%;margin-top:5px;border:1px solid #4e5e69;border-radius:8px;padding:12px;color:inherit;background:#171e24;font:inherit;min-height:48px}
+button,summary{cursor:pointer;font-weight:600}
+button{color:#081c1b;background:#71dfc6;border:none;margin:18px 0}
+#reset,#unsigned{background:#202b31;color:#f2f7f6}
+:focus-visible{outline:2px solid #a2eddd;outline-offset:3px}
+#status{color:#ffcd94}
+code,#terms,#rules,#identity{white-space:pre-wrap;overflow-wrap:anywhere}
+code{font-size:14px}

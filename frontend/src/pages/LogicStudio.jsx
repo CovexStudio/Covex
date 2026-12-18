@@ -1,3 +1,4 @@
+import ProjectActions from './ProjectActions.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext.jsx';
@@ -178,7 +179,7 @@ function Project({network}){
         <button onClick={()=>notice(()=>download(exportProject(p),blankFile))}>Export</button>
       </div>
     </header>
-    <p>Design and test spending rules without a wallet. These projects do not fund or publish a contract.</p>
+    <p>Design and test spending rules without a wallet. Add public keys to review funding and spending separately.</p>
     <div className="ls-tools ls-modes">
       {['Guided','Visual','Advanced'].map(x=><button key={x} aria-pressed={mode===x} onClick={()=>changeMode(x)}>{x}</button>)}
       <Link to="/sandbox">SilverScript editor</Link>
@@ -285,6 +286,7 @@ function Project({network}){
         <div aria-live="polite">{results.map(r=><p key={r.label} className={r.unexpected?'ls-warn':''}>{r.label} · {r.result}{r.unexpected?' · unexpected result':''}</p>)}</div>
         <p>Execution checks the supplied input only. It cannot confirm relay fees, spendable coins, finality or recovery.</p>
       </>}
+      {!view.error&&!advanced&&view.unbound.length===0&&<ProjectActions project={p} network={network} branch={index} download={download}/> }
       <Link to="/opcodes">Opcode reference</Link> · <Link to="/recover">Recovery</Link>
     </aside>
     </div>

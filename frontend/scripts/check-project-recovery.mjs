@@ -1,0 +1,81 @@
+import {createServer} from 'vite';
+import {chromium,firefox,webkit} from 'playwright';
+import fs from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+
+const dir=process.env.COVEX_PROJECT_TOOL||'dist/tools';
+const filename=resolve(dir,'project-recovery.html');
+const digest=createHash('sha256').update(await fs.readFile(filename)).digest('hex');
+assert.equal((await fs.readFile(resolve(dir,'project-recovery.sha256'),'utf8')).trim(),digest+'  project-recovery.html');
+const report=process.env.COVEX_REPORTS;
+if(report)await fs.mkdir(report,{recursive:true});
+const server=await createServer({configFile:false,server:{middlewareMode:true,hmr:false},optimizeDeps:{noDiscovery:true}});
+try{
+  const {example,simulationKeys,exportProject}=await server.ssrLoadModule('/src/lib/logicProject.js');
+  const {buildProjectSpend,projectContext,assembleSpend}=await server.ssrLoadModule('/src/lib/logicSpend.js');
+  const keys=simulationKeys(),project=example('vault','mainnet');
+  project.actors.forEach(a=>{a.publicKey=keys.pub[a.id];});
+  const {program}=projectContext(project,project.network);
+  const coin={txid:'ab'.repeat(32),index:1,scriptHex:program.lock,amountSompi:'100000000'};
+  const plan=buildProjectSpend({project,network:project.network,branch:0,coin,recipient:keys.pub.d});
+  for(const name of (process.env.ENGINES||'chromium').split(' ')){
+    const browser=await ({chromium,firefox,webkit}[name]).launch({executablePath:name==='webkit'?process.env.WEBKIT_EXECUTABLE_PATH:undefined});
+    try{
+      const page=await browser.newPage({viewport:{width:375,height:815},offline:name!=='webkit',serviceWorkers:'block'});
+      page.setDefaultTimeout(6000);
+      await page.route(/^(https?|wss?):/,r=>r.abort());
+      const failures=[];
+      page.on('pageerror',e=>failures.push(e.message));
+      page.on('console',m=>{if(m.type()==='error')failures.push(m.text().slice(0,200));});
+      page.on('request',req=>{if(!req.url().startsWith('file:')&&!req.url().startsWith('blob:'))failures.push('unexpected network request');});
+      await page.goto(pathToFileURL(filename).href);
+      assert.deepEqual(failures,[]);
+      const load=async(text)=>page.setInputFiles('#file',{name:'project.json',mimeType:'application/json',buffer:Buffer.from(text)});
+      await load(exportProject(project).replace('Alice','Eve'));
+      await page.getByText('The project or its script has changed.',{exact:false}).waitFor();
+      await load(exportProject(project));
+      await page.fill('#txid',coin.txid);
+      await page.fill('#index',String(coin.index));
+      await page.fill('#amount',coin.amountSompi);
+      await page.fill('#recipient',plan.recipient);
+      await page.fill('#lock','00');
+      await page.click('#prepare');
+      assert.match(await page.textContent('#status'),/previous output/);
+      await page.fill('#lock',coin.scriptHex);
+      await page.click('#prepare');
+      await page.locator('#review').waitFor();
+      assert.ok((await page.textContent('#details')).includes(plan.digest));
+      const download=async selector=>{
+        const pending=page.waitForEvent('download');await page.click(selector);
+        return JSON.parse(await fs.readFile(await (await pending).path(),'utf8'));
+      };
+      assert.deepEqual(await download('#unsigned'),plan.tx);
+      const signatures={a:keys.sign('a',plan.digest),c:keys.sign('c',plan.digest)};
+      const fill=(id,value)=>page.fill('#signers input[data-key='+id+']',value);
+      await fill('a',signatures.c);await page.click('#finish');
+      assert.match(await page.textContent('#status'),/Invalid signature/);
+      await fill('a',signatures.a);await page.click('#finish');
+      assert.match(await page.textContent('#status'),/approvals/);
+      await fill('c',signatures.c);
+      assert.deepEqual(await download('#finish'),assembleSpend(plan,signatures).transaction);
+      await page.fill('#amount','90000000');
+      assert.ok(await page.locator('#review').isHidden());
+      await page.click('#prepare');
+      assert.equal(await page.locator('#signers input').first().inputValue(),'');
+      await page.click('#reset');
+      assert.ok(await page.locator('#context').isHidden());
+      assert.equal(await page.inputValue('#txid'),'');
+      for(const width of [320,375,390,430,768,1024,1440,1920]){
+        await page.setViewportSize({width,height:840});
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        // WebKit's screenshot helper injects a temporary stylesheet blocked by this file's CSP. Keep the policy intact.
+        if(report&&name!=='webkit'&&[375,1440].includes(width))await page.screenshot({caret:'initial',path:resolve(report,name+'-offline-'+width+'.png')});
+      }
+      assert.deepEqual(failures,[]);
+      console.log(name,'offline review, tamper rejection, verified threshold export, reset and eight widths passed');
+    }finally{await browser.close();}
+  }
+}finally{await server.close();}

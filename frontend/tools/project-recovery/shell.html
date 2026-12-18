@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-__CODE__'; style-src 'sha256-__CSS__'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Covex · Offline project recovery</title>
+<style>__STYLE__</style>
+</head><body>
+<main>
+<header>Covex <span>Project recovery · v1</span></header>
+<h1>Rebuild a project spend</h1>
+<p>For a saved Logic Studio project and an unbound P2SH output. Verify this tool first. Disconnect from the network and open the downloaded file locally. Keep wallet keys and recovery phrases out of this tool.</p>
+<noscript>Enable JavaScript locally to reconstruct the transaction.</noscript>
+<p id="status" role="alert"></p>
+<section id="load" hidden>
+<label>Public project file<input type="file" id="file" accept=".json,application/json"></label>
+</section>
+<section id="context" hidden>
+<h2 id="title"></h2>
+<p id="identity"></p>
+<label>Spending path<select id="path"></select></label>
+<p id="rules"></p>
+<p>Copy the previous output from a trusted node. Check its transaction ID, amount and unspent status independently. A coin with a covenant ID requires a different workflow.</p>
+<label>Transaction ID<input id="txid" maxlength="64"></label>
+<label>Output index<input id="index" inputmode="numeric" maxlength="10"></label>
+<label>Amount in sompi<input id="amount" inputmode="numeric" maxlength="19"></label>
+<label>Locking script hex, version 0<input id="lock" maxlength="74"></label>
+<label id="destination">Destination Kaspa address<input id="recipient" maxlength="120"></label>
+<div id="preimages"></div>
+<button id="prepare">Prepare transaction</button>
+</section>
+<section id="review" hidden>
+<h2>Review the exact payment</h2>
+<p id="terms"></p>
+<details><summary>Transaction and signing digest</summary><code id="details"></code></details>
+<p>Use an independent signer that can review this Kaspa v1 input. Confirm the full recipient, previous output, amount and fee on that device. Never sign a digest alone.</p>
+<button id="unsigned">Save unsigned transaction</button>
+<h2>Collect approvals</h2>
+<p>Provide only the required signatures, in hex. Each one must be for input 0 with SIGHASH_ALL. No key is required here. Another path could use the same signature for this transaction.</p>
+<div id="signers"></div>
+<p>A completed transaction can be submitted by anyone who receives it. It reveals any preimages. Verify maturity, the current outpoint, execution and relay fees with your node before submitting.</p>
+<button id="finish">Verify and export transaction</button>
+</section>
+<button id="reset" hidden>Clear session</button>
+</main><script>__SCRIPT__</script>
+</body></html>
