@@ -877,8 +877,9 @@ export default function Sandbox() {
           </div>
           <h1 className="build-hook relative z-10 h-page h-display text-white light:text-slate-900">Write {compilerMode === 'argent' ? 'Argent' : 'SilverScript'}. Compile it. <span className="build-hook-accent text-kaspa-green light:text-teal-700">Publish its interface.</span></h1>
         </div>
-        <div className="build-head-tools relative z-10">
+        <div className="build-head-tools relative z-10" style={{flexWrap:"wrap"}}>
           <CompilerToggle value={compilerMode} onChange={setCompilerMode} />
+          <Link to="/design" className="studio-for-agents">Visual builder</Link>
           <Link to="/developers" className="studio-for-agents" data-testid="studio-for-agents" aria-label="Developers: the public API">API</Link>
         </div>
       </div>

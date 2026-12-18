@@ -152,6 +152,7 @@ function PublishRoute() {
 const ChessGamePage = lazy(() => import('./components/ChessGamePage.jsx'));
 const ChessPlayFixturePage = import.meta.env.DEV ? lazy(() => import('./pages/ChessPlayFixturePage.jsx')) : null;
 const CovenantEmbed = lazy(() => import('./pages/CovenantEmbed'));
+const LogicStudio = lazy(() => import('./pages/LogicStudio'));
 const Sandbox = lazy(() => import('./pages/Sandbox'));
 const BuildAlias = lazy(() => import('./components/BuildAlias.jsx'));
 const CosignPage = lazy(() => import('./pages/CosignPage.jsx')); // wallet stream G2: co-signed spends
@@ -709,6 +710,7 @@ function AppChrome() {
               <Route path="/gift" element={<Navigate to="/" replace />} />
               <Route path="/agree" element={<Navigate to="/" replace />} />
               <Route path="/predict" element={<Navigate to="/" replace />} />
+              <Route path="/design" element={<LogicStudio />} />
               <Route path="/sandbox" element={<Sandbox />} />
               {/* The nav says Build, so /build opens it with the same query (step, rule, s). */}
               <Route path="/build" element={<BuildAlias />} />
