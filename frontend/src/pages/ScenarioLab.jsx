@@ -1,9 +1,70 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { kasAmount } from '../lib/logicProject.js';
+import { explanation, kasAmount } from '../lib/logicProject.js';
 import { CASE_LIMIT, pathCase, variants, boundaryCases, expectations, caseIssue, runCases } from '../lib/scenarioLab.js';
+import { quickChecks, scenarioFacts } from '../lib/logicChecks.js';
+import { signerRoles } from '../lib/scenarioLab.js';
 import './scenarioLab.css';
 
-const sameInput = (a,b) => ['index','lock','sequence','value','variant'].every(key=>a[key]===b[key]);
+const sameInput = (a,b) => ['index','lock','sequence','value','variant'].every(key=>a[key]===b[key])
+  && JSON.stringify(a.roles)===JSON.stringify(b.roles);
+
+function RoleChoices({row,path,project,update}) {
+  const available=signerRoles(path);
+  if (!available.length) return null;
+  const enabled=row.roles??available;
+  return <fieldset className="ls-test-roles">
+    <legend>Sample signers</legend>
+    <div className="ls-tools">
+      {available.map(id=><label key={id} className="ls-check">
+        <input type="checkbox" checked={enabled.includes(id)} onChange={e=>{
+          const checked=e.target.checked;
+          update({roles:available.filter(k=>k===id?checked:enabled.includes(k))});
+        }}/>
+        {project.actors.find(a=>a.id===id)?.name||'Participant '+id.toUpperCase()}
+      </label>)}
+    </div>
+    <small>Only selected test identities can sign. A group uses the first available signers in contract order.</small>
+  </fieldset>;
+}
+
+function CaseContext({view,row,project,result,onEdit}) {
+  const facts=scenarioFacts(view,row,project.witness.length);
+  const name=id=>project.actors.find(a=>a.id===id)?.name||'Participant '+id.toUpperCase();
+  const path=view.paths[row.index];
+  return <div className="ls-test-context">
+    <div className="sl-heading"><h3>{path?.label|| (view.opaque?'Raw script':'Selected path')}</h3>
+      {onEdit&&<button type="button" onClick={()=>onEdit(row.index)}>{view.opaque?'Edit code':'Edit rules'}</button>}</div>
+    {view.opaque ? <p>This script has no editable rule map. Inspect the instruction flow in Logic.</p> :
+      <ol>{project.paths[row.index].rules.map((r,i)=><li key={i}>{explanation(r,project)}</li>)}</ol>}
+    {facts.issue?<small>Correct this case to preview it.</small>:<>
+      <h3>Synthetic transaction</h3>
+      <dl>
+        <div><dt>Input</dt><dd>1 KAS</dd></div>
+        <div><dt>Output</dt><dd>{kasAmount(row.value)} KAS</dd></div>
+        <div><dt>Difference</dt><dd>{kasAmount(facts.remainder)} KAS</dd></div>
+        <div><dt>Destination</dt><dd>{facts.output}</dd></div>
+        {facts.checks.map((c,i)=><div key={i}><dt>{c.type==='quorum'?c.required+' of '+c.ids.length:'Signer'}</dt>
+          <dd>{c.signed.map(name).join(', ')||'None selected'}</dd></div>)}
+        <div><dt>Redeem size</dt><dd>{view.redeem.length/2} bytes</dd></div>
+      </dl>
+      <small>The difference is sample input minus output. Relay fees, mass and available coins are not checked.</small>
+      {(facts.reasons.length>0 || result)&&<div className="ls-test-reasons">
+        {result&&<div>Engine result · <Result result={result}/></div>}
+        {facts.reasons.length>0&&<><small>Input differences · independent of the engine verdict</small>
+          <ul>{facts.reasons.map((item,i)=><li key={i}>{item}</li>)}</ul></>}
+      </div>}
+      <details>
+        <summary>Script and witness order</summary>
+        <small>Committed P2SH lock</small><code>{view.lock}</code>
+        <small>Witness types, first push first</small>
+        <code>{row.variant==='missing'&&view.opaque?'Empty':(view.opaque?project.witness:
+          [...path.stack.flatMap(s=>s.type==='threshold'?Array(s.required).fill('signature'):[s.type]).slice(row.variant==='missing'?1:0),
+            ...path.controls.map(x=>x?'true':'false')]).join(' · ')||'Empty'}</code>
+        <small>Redeem script</small><code>{view.redeem}</code>
+      </details>
+    </>}
+  </div>;
+}
 
 function Result({result,active}) {
   if (!result) return active ? <span>Testing…</span> : null;
@@ -18,7 +79,7 @@ export default function ScenarioLab(props) {
   return <Bench key={props.network+'-'+props.view.lock+'-'+props.project.witness.length} {...props}/>;
 }
 
-function Bench({project,network,fixture,index,items,view}) {
+function Bench({project,network,fixture,index,items,view,dedicated,pathRequest,onEdit}) {
   const [cases,setCases]=useState(()=>[pathCase(view,index)]);
   const [selected,select]=useState(0);
   const [results,setResults]=useState([]);
@@ -45,25 +106,26 @@ function Bench({project,network,fixture,index,items,view}) {
   }
   // Discard verdicts before rendering a new input. Keep custom cases when only
   // sample bytes or labels change, and abort the old request on commit.
-  const [inputs,remember]=useState({project,fixture,index,items});
-  if (inputs.project!==project || inputs.fixture!==fixture || inputs.index!==index || inputs.items!==items) {
-    remember({project,fixture,index,items});
+  const [inputs,remember]=useState({project,fixture,index,items,pathRequest});
+  if (inputs.project!==project || inputs.fixture!==fixture || inputs.index!==index || inputs.items!==items || inputs.pathRequest!==pathRequest) {
+    remember({project,fixture,index,items,pathRequest});
     setBusy(false);
     setResults([]);
     setError('');
     setMessage('');
     confirmSamples(false);
-    if (inputs.index!==index && !view.opaque) {
+    if ((inputs.index!==index || inputs.pathRequest!==pathRequest) && !view.opaque) {
       const match=cases.findIndex(c=>c.index===index);
       if (match!==-1) select(match);
       else if (!limit) {setCases([...cases,pathCase(view,index)]);select(cases.length);}
+      else setMessage('Remove a case to make room for the selected path.');
     }
   }
-  useLayoutEffect(()=>()=>{current.current?.abort();current.current=null;},[project,fixture,index,items]);
+  useLayoutEffect(()=>()=>{current.current?.abort();current.current=null;},[project,fixture,index,items,pathRequest]);
 
   function update(part) {
     stop();
-    const next={...row,...part};
+    const next=Object.hasOwn(part,'index')?part:{...row,...part};
     if (!sameInput(row,next) && !Object.hasOwn(part,'expected')) next.expected='observe';
     setCases(cases.map((x,i)=>i===selected?next:x));
   }
@@ -112,10 +174,11 @@ function Bench({project,network,fixture,index,items,view}) {
 
   return <section className="sl-lab" aria-label="Custom scenarios">
     <div className="sl-heading">
-      <h2>Compare scenarios</h2>
+      <h2>{dedicated?"Test spending conditions":"Compare scenarios"}</h2>
       <span>1 KAS sample input · P2SH v0</span>
     </div>
-    <p>Try different transaction values against the same script. Each case runs separately on the reference engine. Editing the script starts a fresh comparison.</p>
+    {dedicated?<p>Choose inputs and predict an outcome. Run the exact script on the reference engine without a wallet or broadcast. Editing the script resets this comparison.</p>:
+      <p>Try different transaction values against the same script. Each case runs separately on the reference engine. Editing the script starts a fresh comparison.</p>}
     <div className="sl-work">
       <div className="sl-list">
         <div className="sl-heading"><h3>Test cases</h3><span>{cases.length} of {CASE_LIMIT}</span></div>
@@ -129,6 +192,7 @@ function Bench({project,network,fixture,index,items,view}) {
           </li>)}
         </ol>
         <div className="ls-tools">
+          {dedicated&&!view.opaque&&<button type="button" disabled={limit} onClick={()=>append(quickChecks(view,row.index,slots))}>Add failure cases</button>}
           <button type="button" disabled={limit} onClick={()=>append(boundaryCases(view,row.index,slots))}>Add boundaries</button>
           {view.paths.length>1&&<button type="button" disabled={limit} onClick={()=>append(view.paths.map((_,i)=>pathCase(view,i)))}>Add all paths</button>}
         </div>
@@ -149,6 +213,7 @@ function Bench({project,network,fixture,index,items,view}) {
           </select>
           <small>Changing paths restores that path’s sample inputs.</small>
         </label>}
+        {!personal&&<RoleChoices row={row} path={view.paths[row.index]} project={project} update={update}/>}
         <div className="sl-fields">
           {[['lock','Lock time'],['sequence','Input sequence'],['value','Output in sompi']].map(([key,title])=>
             <label key={key}>{title}
@@ -166,6 +231,7 @@ function Bench({project,network,fixture,index,items,view}) {
         <small>Changing an input resets the prediction. Set your expectation before running the comparison.</small>
         {issues[selected]&&<p role="alert">{issues[selected]}</p>}
       </div>
+      {dedicated&&<CaseContext row={row} project={project} view={view} result={results[selected]} onEdit={onEdit}/>}
     </div>
     {personal?<p className="ls-warn">Use a sample project with blank participant keys. The comparison only uses temporary test identities.</p>:
       view.opaque?<label className="ls-check"><input type="checkbox" checked={rawConsent} onChange={e=>{stop();confirmSamples(e.target.checked);}}/>

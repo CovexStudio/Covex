@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './buildPolish.css';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowLeft, KeyRound, Users, Coins, Clock, GitBranch, Hash, Layers, Code2, Workflow, BookOpen, ChevronRight, ChevronDown, Plus, Search, X } from '../lib/routeIcons.js';
+import { ArrowLeft, KeyRound, Users, Coins, Clock, GitBranch, Hash, Layers, Code2, BookOpen, ChevronRight, ChevronDown, Plus, Search, X } from '../lib/routeIcons.js';
 import SilverTerminal from '../components/SilverTerminal';
 import SilverReference from '../components/SilverReference';
 import { saveBuildCompile } from '../lib/studioEntries.js';
 import BuildStudioSync from '../components/BuildStudioSync.jsx';
+import BuildViews from '../components/BuildViews.jsx';
 import BuildProgress from '../components/BuildProgress.jsx';
 import { stepFromSearch, searchWithStep } from '../lib/buildSteps.js';
 import DaaCalculator from '../components/DaaCalculator';
@@ -506,7 +507,7 @@ export default function Sandbox() {
   // payer is shown a plain Build page with no acknowledgement that anything was
   // paid. It used to be mounted only inside the creator-only Terminal tab of a
   // covenant detail page, which no post-payment redirect goes anywhere near.
-  const { address } = useWallet();
+  const { address, appNetwork } = useWallet();
   const location = useLocation();
   const claimFirst = location.hash === '#claim' || new URLSearchParams(location.search).has('claim');
   const [buildStage, setBuildStage] = useState(() => (stageFromSearch(location.search) === 'fund' ? 'fund' : stepFromSearch(location.search)));
@@ -696,8 +697,12 @@ export default function Sandbox() {
   const codeRef = useRef(code);
   useLayoutEffect(() => { codeRef.current = code; }, [code]);
   const onCompiled = useCallback((next) => {
+    if (next.compiledFor != null && next.compiledFor !== codeRef.current) {
+      setCompiled({ result: null, compiledFor: null, stale: true });
+      return;
+    }
     setCompiled(next);
-    if (next?.result?.success && !next.stale) {
+    if (next?.result?.success && !next.stale && next.compiledFor === codeRef.current) {
       setBuildStage((stage) => (stage === 'rules' ? 'script' : stage));
       saveBuildCompile({ result: next.result, source: codeRef.current });
     }
@@ -861,7 +866,7 @@ export default function Sandbox() {
     </>
   );
   return (
-    <div id="build-desk" className={`build-page max-w-[1440px] ${buildStage === 'design' ? 'build-page-wide' : ''} mx-auto px-4 sm:px-6 pt-16 pb-28 sm:pb-40 relative`}>
+    <div id="build-desk" data-work-view={buildStage} className={`build-page max-w-[1440px] ${buildStage === 'design' ? 'build-page-wide' : ''} mx-auto px-4 sm:px-6 pt-16 pb-28 sm:pb-40 relative`}>
       {/* A broadcast tier payment is acknowledged at the top of the page the payer
           was sent to, before anything else competes for their attention. */}
       <div className="relative z-10">
@@ -872,10 +877,19 @@ export default function Sandbox() {
         <h1 className="desk-heading">Build a <span className="text-kaspa-green light:text-teal-700">covenant</span></h1>
         <div className="build-head-tools relative z-10">
           <CompilerToggle value={compilerMode} onChange={switchCompiler} />
-          <Link to="/design" className="desk-link"><Workflow size={16} aria-hidden="true" />Visual builder</Link>
           <Link to="/developers" className="desk-link" data-testid="studio-for-agents" aria-label="Developers: the public API"><BookOpen size={16} aria-hidden="true" />API</Link>
         </div>
       </div>
+
+      <BuildViews network={appNetwork} stage={buildStage} hasSource={Boolean((showingArgent ? agSource : code).trim())}
+        compiled={showResult && compiled.compiledFor === code ? compiled.result : null}
+        change={next => {
+          setBuildStage(next);
+          if (next === 'test') requestAnimationFrame(() => {
+            const panel = document.querySelector('[data-testid="test-bench-fold"]');
+            if (panel) panel.open = true;
+          });
+        }} />
 
       {/* A link to /claim, /sandbox#claim or /sandbox?claim= puts the claim section first, right under
           the page title, so the page still opens at the top (every page change opens at the top). */}
@@ -899,7 +913,7 @@ export default function Sandbox() {
 
       {buildStage === 'design' ? (
         <div id="ui-studio" className="scroll-mt-28">
-          <UiStudio compiled={compiled?.result?.language === 'silverscript' ? compiled : null} source={code} onBack={() => openBuildStage('script')} onNext={() => openBuildStage('fund')} />
+          <UiStudio key={compiled?.result?.script_hex || "empty"} compiled={compiled?.result?.language === 'silverscript' ? compiled : null} source={code} onBack={() => openBuildStage('script')} onNext={() => openBuildStage('fund')} />
         </div>
       ) : null}
 
@@ -1235,7 +1249,7 @@ export default function Sandbox() {
       {/* run any entry of this covenant on the engine before deploying.
           Full width under the workspace so the forms have room. */}
       <div className="build-bench-slot" data-slot="cs30-bench" hidden={buildStage === 'design'}>
-        <BuildTestBench source={code} compiled={compiled.result?.success && !compiled.stale ? compiled.result : null} />
+        <BuildTestBench key={compiled.result?.script_hex || "no-script"} source={code} compiled={compiled.result?.success && !compiled.stale ? compiled.result : null} />
       </div>
 
       {/* a covenant made elsewhere joins Build here, one quiet line under the

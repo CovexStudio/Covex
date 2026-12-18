@@ -28,11 +28,13 @@ describe('Build step in the URL', () => {
     expect(searchWithStep('?rule=oracle&step=rules', 'fund')).toBe('?rule=oracle&step=fund');
     expect(searchWithStep('?s=abc', 'rules')).toBe('?s=abc&step=rules');
   });
-  it('Sandbox reads and writes ?step and marks each step for tests', () => {
+  it('Sandbox reads and writes ?step and reports the active context without a numbered sequence', () => {
     const src = read('../pages/Sandbox.jsx');
     expect(src).toContain('stepFromSearch(location.search)');
     expect(src).toContain('searchWithStep(window.location.search, buildStage)');
-    expect(read('../components/BuildProgress.jsx')).toContain('data-testid={testStage ? `build-step-${testStage}` : undefined}');
+    const progress = read('../components/BuildProgress.jsx');
+    expect(progress).toContain('data-active={STEPS[state.active].id}');
+    expect(progress).not.toContain('HexStepTrack');
     expect(src).toContain("source={showingArgent && !argentLowered ? agSource : code}");
     expect(src).toContain("opcode={lane === 'script' && !showingArgent} compiled={compiled}");
   });

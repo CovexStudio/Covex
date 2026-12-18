@@ -49,8 +49,10 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
     async function checkLayout(stage) {
       const failures = await page.evaluate(() => {
         const bad = [];
+        const hint = document.getElementById('silver-tab-hint');
+        if (hint && hint.getBoundingClientRect().width > 1) bad.push('keyboard help visible');
         if (document.documentElement.scrollWidth > innerWidth + 1) bad.push('page overflow');
-        for (const el of document.querySelectorAll('.build-head-tools :is(a,button), .silver-title button,.build-progress-step,.desk-shortcuts button,.rule-library button')) {
+        for (const el of document.querySelectorAll('.build-head-tools :is(a,button), .silver-title button,.desk-edit-keys button,.desk-opcode-views button,.desk-opcode button,.desk-shortcuts button,.rule-library button')) {
           const r = el.getBoundingClientRect();
           if (!r.width || !r.height) continue;
           if (r.x < -1 || r.right > innerWidth+1 || el.scrollWidth > el.clientWidth+2 || el.scrollHeight > el.clientHeight+2) bad.push(el.textContent.slice(0,32));
@@ -66,7 +68,9 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       await page.evaluate(() => document.fonts.ready);
       assert.equal(await input.inputValue(), '');
       assert.equal(await compile.isDisabled(), true);
-      assert.equal(await page.getByTestId('build-step-fund').isDisabled(), true);
+      assert.equal(await page.locator('#build-desk .build-progress-track,[data-testid=build-step-fund]').count(), 0);
+      assert.equal(await page.getByTestId('build-review-continue').count(), 0);
+      assert.equal(await page.locator('[data-compiled="1"]').count(), 0);
       assert.equal(await page.locator('#add-a-rule').count(), 1);
       await checkLayout('initial');
       const top = await page.locator('.silver-title [role=tab]').evaluateAll(tabs => tabs.map(t => t.getBoundingClientRect().top));
@@ -83,14 +87,55 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       await capture('owner-'+width);
       testCompile = true;
       const owner = page.getByTestId('ctor-owner');
+      // Hold a valid reply until after a new revision succeeds. The test
+      // transport deliberately still delivers the old reply after abort.
+      await page.evaluate(() => {
+        const original = window.fetch;
+        window.fetch = (url, init) => {
+          if (init?.method !== 'POST' || !String(url).endsWith('/compile')) return original(url, init);
+          window.fetch = original;
+          return new Promise(resolve => {
+            window.releaseOldCompile = () => {
+              resolve(new Response(JSON.stringify({
+                success: true, language: 'silverscript', contract: 'Superseded', script_hex: '52',
+              })));
+              return init.signal?.aborted;
+            };
+          });
+        };
+      });
+      await owner.fill('33'.repeat(32));
+      await compile.click();
+      await page.waitForFunction(() => typeof window.releaseOldCompile === 'function');
       await owner.fill('11'.repeat(32));
       await compile.click();
       await page.locator('[data-testid=build-progress][data-active=fund]').waitFor();
       await page.waitForFunction(() => sessionStorage.getItem('covex:build:last-compile:v1'));
+      const oldAborted = await page.evaluate(async () => {
+        const aborted = window.releaseOldCompile();
+        delete window.releaseOldCompile;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return aborted;
+      });
+      assert.equal(oldAborted, true, 'An edited constructor must abort the earlier compile');
+      assert.equal(await page.evaluate(() =>
+        JSON.parse(sessionStorage.getItem('covex:build:last-compile:v1'))?.result?.script_hex), '51');
+      assert.equal(await page.getByTestId('compile-error').count(), 0);
+      assert.equal(await page.locator('[data-testid=build-progress][data-active=fund]').count(), 1);
+      const nav = view => page.getByRole('navigation',{name:'Project views'}).getByRole('button',{name:view,exact:true}).click();
+      await nav('Logic');
+      await page.getByRole('region',{name:'Script logic'}).waitFor();
+      await nav('Design');
+      await page.getByTestId('uis-name').waitFor();
+      await nav('Test');
+      await page.locator('[data-testid=test-bench-fold][open]').waitFor();
+      await nav('Code');
+      assert.equal(await owner.inputValue(),'11'.repeat(32));
       await owner.fill('22'.repeat(32));
       await page.locator('[data-testid=build-progress][data-active=compile]').waitFor();
       await page.waitForFunction(() => !sessionStorage.getItem('covex:build:last-compile:v1'));
-      assert.equal(await page.getByTestId('build-step-fund').isDisabled(),true);
+      assert.equal(await page.getByTestId('build-review-continue').count(), 0);
+      assert.equal(await page.locator('[data-verification],[data-compiled="1"]').count(), 0);
       testCompile = false;
       const custom = 'pragma silverscript ^0.1.0;\ncontract MyRule() {\n    entry spend(int limit) { require(limit > 5); }\n}';
       await input.fill(custom);
@@ -122,6 +167,25 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       await input.fill('OP_1');
       await compile.click();
       await page.locator('[data-script-opcode]').first().waitFor({state:'attached'});
+      assert.equal(await page.locator('[data-opcode-count-header]').first().textContent(), '1 byte, 1 opcode, 0 pushes');
+      assert.match(await page.getByTestId('build-compile-review').innerText(), /1 byte,/);
+      const opcodeSearch = page.locator('.opcode-catalog input');
+      await opcodeSearch.fill('OP_DUP');
+      const favorite = page.getByRole('button',{name:'Favorite OpDup', exact:true});
+      if (await favorite.getAttribute('aria-pressed') === 'true') await favorite.click();
+      await favorite.click();
+      assert.equal(await input.inputValue(),'OP_1', 'A favorite is not an edit');
+      await page.locator('.desk-opcode-views').getByText('Favorites').click();
+      await opcodeSearch.fill('0x76');
+      const dup = page.locator('.opcode-catalog [data-script-opcode="OpDup"]');
+      await dup.waitFor();
+      await checkLayout('opcode');
+      await capture('opcodes-'+width);
+      await dup.click();
+      await page.locator('.desk-opcode-views').getByText('Recent').click();
+      assert.equal(await dup.count(),1);
+      assert.match(await input.inputValue(), /OpDup/);
+      await page.getByTestId('build-clear').click();
       await page.getByRole('tab',{name:'Source',exact:true}).click();
       assert.equal(await input.inputValue(),edited);
       await page.locator('[data-compiler=argent]').click();
@@ -138,6 +202,13 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       await input.waitFor();
       assert.equal(await input.inputValue(),edited);
       await page.getByTestId('build-clear').click();
+      if (width === 390) {
+        await input.fill('owner');
+        await input.selectText();
+        await page.getByRole('button', { name: 'Insert parentheses' }).click();
+        assert.equal(await input.inputValue(), '(owner)');
+        await page.getByTestId('build-clear').click();
+      }
       await checkLayout('cleared');
       assert.deepEqual(errors,[]);
     }

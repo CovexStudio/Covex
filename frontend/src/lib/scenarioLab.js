@@ -24,6 +24,7 @@ export function variants(view, index, slots) {
   return {
     match:'Use sample inputs',
     ...((view.opaque ? slots : path?.stack.length) ? {missing:view.opaque ? 'Omit all witness items' : 'Omit first witness item'} : {}),
+    ...(path?.signers ? {signature:'Use an incorrect signature'} : {}),
     ...(path?.stack.some(x => x.type === 'preimage') ? {secret:'Supply wrong preimage'} : {}),
     destination:'Change destination'
   };
@@ -53,10 +54,20 @@ export function boundaryCases(view, index, slots) {
   return rows;
 }
 
+export function signerRoles(path) {
+  return [...new Set((path?.stack || []).flatMap(slot => slot.who || []))];
+}
+
 export function caseIssue(row, view, slots) {
   if (!Number.isInteger(row.index) || (view.opaque ? row.index !== 0 : !view.paths[row.index])) return 'Select an existing path.';
   if (!Object.hasOwn(expectations,row.expected)) return 'Choose an expected outcome.';
   if (!Object.hasOwn(variants(view,row.index,slots),row.variant)) return 'Choose an available test input.';
+  if (row.roles !== undefined) {
+    const roles = signerRoles(view.paths[row.index]);
+    if (!roles.length || !Array.isArray(row.roles) || new Set(row.roles).size !== row.roles.length ||
+        !row.roles.every(id => roles.includes(id))) return 'Choose participants from this path only.';
+    if (!row.roles.length && row.variant === 'signature') return 'Select at least one test signer to change a signature.';
+  }
   for (const [field,label] of [['lock','Lock time'],['sequence','Sequence']]) {
     if (!digits(row[field]) || BigInt(row[field]) > uint64) return label+' must be a whole number from 0 to '+uint64+'.';
   }
@@ -73,7 +84,7 @@ export function caseRequest({project,network,fixture,view,items,rawConsent}, row
   if (view.opaque && !rawConsent) throw new Error('Confirm the script and witness contain only sample data.');
   const raw = view.opaque ? project.witness.map((_,i)=>items[i] ?? '') : [];
   const request = makeScenario(project,network,fixture,row.index,row.variant,raw,
-    {lock:row.lock,sequence:row.sequence,value:row.value});
+    {lock:row.lock,sequence:row.sequence,value:row.value,roles:row.roles});
   if (request.redeem !== view.redeem) throw new Error('The script changed. Refresh the project before running tests.');
   if (request.items.length > 64 || request.items.reduce((sum,h)=>sum+h.length/2+3,0)>12000)
     throw new Error('Use fewer sample witness bytes. The engine allows up to 64 items within 12 KB.');

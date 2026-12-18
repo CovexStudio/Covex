@@ -23,7 +23,7 @@ export default function BuildCompileReview({ compiled, source = '' }) {
     <section id="build-compile-review" data-testid="build-compile-review" className="build-review studio-spec" aria-label="Script hash and spend paths">
       <p className="studio-spec-kicker">Compiled</p>
       <p className="studio-spec-sub">
-        {bytes ? `${bytes} bytes` : 'Compiled'}
+        {bytes ? `${bytes} ${bytes === 1 ? 'byte' : 'bytes'}` : 'Compiled'}
         {result.contract_name ? `, ${result.contract_name}` : ''}
         {entries.length ? `, ${entries.length} ${entries.length === 1 ? 'spend path' : 'spend paths'}` : ''}
       </p>

@@ -44,7 +44,7 @@ export default function OpcodeListing({ hex, entryNames = [] }) {
     <details className="opl" open data-opcode-listing>
       <summary className="opl-summary">
         <span className="opl-title">Opcodes</span>
-        <span className="opl-count" data-opcode-count-header>{listing.bytes} bytes, {listing.opcodes} opcodes, {listing.pushes} pushes</span>
+        <span className="opl-count" data-opcode-count-header>{listing.bytes} {listing.bytes === 1 ? 'byte' : 'bytes'}, {listing.opcodes} {listing.opcodes === 1 ? 'opcode' : 'opcodes'}, {listing.pushes} {listing.pushes === 1 ? 'push' : 'pushes'}</span>
       </summary>
       <div className="opl-tools">
         <CopyButton label="Copy hex" value={String(hex || '').toLowerCase()} />

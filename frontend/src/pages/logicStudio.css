@@ -1,10 +1,10 @@
-.logic-studio {
+.logic-studio:not(:where(.cv-project-views *)) {
   --ink:#f4f6f7; --muted:#a9b5c3; --line:#313941; --accent:#54ddc4;
   --surface:#101418; --field:#0a0d10; --line:#262d34;
   max-width:1680px; margin:auto; padding:16px clamp(12px,2.4vw,48px) 72px;
   color:var(--ink); font-size:14px; line-height:1.55; overflow-wrap:anywhere;
 }
-.light .logic-studio {
+.light .logic-studio:not(:where(.cv-project-views *)) {
   --ink:#15202e; --muted:#4b5c69; --line:#c3ccd1; --accent:#056454;
   --surface:#f6f9fa; --field:white;
 }
@@ -12,56 +12,56 @@
   display:flex; flex-wrap:wrap; align-items:center; gap:8px;
 }
 .logic-studio header,.logic-studio dl>div {justify-content:space-between}
-.logic-studio h1 {font-size:clamp(26px,4vw,36px); letter-spacing:-.04em; font-weight:650}
-.logic-studio h2 {font-size:19px; font-weight:600; line-height:1.3; margin:24px 0 12px}
-.logic-studio aside h2:first-child {margin-top:0}
-.logic-studio :is(p,small,dt) {color:var(--muted)}
-.logic-studio p {margin:10px 0}
-.logic-studio small {display:block; font-size:13px; margin-top:6px}
-.logic-studio :is(button,input,select,textarea,summary) {
+.logic-studio h1:not(:where(.cv-project-views *)) {font-size:clamp(26px,4vw,36px); letter-spacing:-.04em; font-weight:650}
+.logic-studio h2:not(:where(.cv-project-views *)) {font-size:19px; font-weight:600; line-height:1.3; margin:24px 0 12px}
+.logic-studio aside h2:first-child:not(:where(.cv-project-views *)) {margin-top:0}
+.logic-studio :is(p,small,dt):not(:where(.cv-project-views *)) {color:var(--muted)}
+.logic-studio p:not(:where(.cv-project-views *)) {margin:10px 0}
+.logic-studio small:not(:where(.cv-project-views *)) {display:block; font-size:13px; margin-top:6px}
+.logic-studio :is(button,input,select,textarea,summary):not(:where(.cv-project-views *)) {
   padding:9px 12px; min-height:44px; border-radius:8px; font-size:inherit; max-width:100%;
 }
-.logic-studio :is(input,select,textarea,button) {
+.logic-studio :is(input,select,textarea,button):not(:where(.cv-project-views *)) {
   color:var(--ink); background:var(--field); border:1px solid var(--line); min-width:0;
 }
-.logic-studio :is(input:not([type=checkbox],[hidden]),select,textarea) {width:100%;margin-top:5px}
+.logic-studio :is(input:not([type=checkbox],[hidden]),select,textarea):not(:where(.cv-project-views *)) {width:100%;margin-top:5px}
 .logic-studio :is(input,select,button):focus-visible,.logic-studio :focus-visible {outline:2px solid var(--accent); outline-offset:2px}
-.logic-studio :is(button,summary){cursor:pointer;font-weight:550}
-.logic-studio button:disabled {opacity:.55;cursor:default}
+.logic-studio :is(button,summary):not(:where(.cv-project-views *)) {cursor:pointer;font-weight:550}
+.logic-studio button:disabled:not(:where(.cv-project-views *)) {opacity:.55;cursor:default}
 .logic-studio button:not(:disabled):hover,.logic-studio button[aria-pressed=true] {border-color:var(--accent);color:var(--accent)}
 .logic-studio button.ls-primary:not(:disabled) {background:#54ddc4;color:#071b19;border-color:#54ddc4}
-.logic-studio a {display:inline-flex; align-items:center; min-height:44px;color:var(--accent);text-decoration:underline;text-underline-offset:4px}
-.logic-studio :is(label,legend){display:block;font-size:.95em;font-weight:500; margin:10px 0}
+.logic-studio a:not(:where(.cv-project-views *)) {display:inline-flex; align-items:center; min-height:44px;color:var(--accent);text-decoration:underline;text-underline-offset:4px}
+.logic-studio :is(label,legend):not(:where(.cv-project-views *)) {display:block;font-size:.95em;font-weight:500; margin:10px 0}
 .ls-person label {flex:1 1 170px;min-width:0}
 .logic-studio .ls-check {display:inline-flex;gap:8px;align-items:center;margin:0 12px 0 0}
 .logic-studio .ls-check input {height:20px;width:20px;accent-color:var(--accent)}
-.logic-studio details {margin:14px 0;border-block:1px solid var(--line)}
-.logic-studio summary {padding-inline:0}
+.logic-studio details:not(:where(.cv-project-views *)) {margin:14px 0;border-block:1px solid var(--line)}
+.logic-studio summary:not(:where(.cv-project-views *)) {padding-inline:0}
 .logic-studio code,.logic-studio textarea {font:14px/1.6 ui-monospace,monospace}
-.logic-studio code {display:block;overflow-wrap:anywhere;padding-block:6px 12px}
-.logic-studio summary code {display:inline;color:var(--accent)}
+.logic-studio code:not(:where(.cv-project-views *)) {display:block;overflow-wrap:anywhere;padding-block:6px 12px}
+.logic-studio summary code:not(:where(.cv-project-views *)) {display:inline;color:var(--accent)}
 .logic-studio .ls-ops {max-height:50dvh;overflow:auto;margin-top:12px}
 .logic-studio .ls-ops details {border-top:none;margin:0;padding:0 6px}
 .logic-studio .ls-ops details[open] {padding-bottom:14px}
-.logic-studio input[type=search] {margin-bottom:10px}
-.logic-studio dl>div {padding:6px 0; gap:6px; font-variant-numeric:tabular-nums}
-.logic-studio dl {margin-bottom:20px}
+.logic-studio input[type=search]:not(:where(.cv-project-views *)) {margin-bottom:10px}
+.logic-studio dl>div:not(:where(.cv-project-views *)) {padding:6px 0; gap:6px; font-variant-numeric:tabular-nums}
+.logic-studio dl:not(:where(.cv-project-views *)) {margin-bottom:20px}
 .logic-studio .ls-warn {color:#f2c07c}
-.logic-studio [role=alert] {color:#ffabab}
+.logic-studio [role=alert]:not(:where(.cv-project-views *)) {color:#ffabab}
 .light .logic-studio .ls-warn {color:#854000}
-.light .logic-studio [role=alert] {color:#982d29}
-.logic-studio [role=status] {color:var(--accent)}
+.light .logic-studio [role=alert]:not(:where(.cv-project-views *)) {color:#982d29}
+.logic-studio [role=status]:not(:where(.cv-project-views *)) {color:var(--accent)}
 
 .logic-studio :is(button,a,summary,.ls-tools,h3,.ls-title,.ls-modetools,.ls-rule-head,.ls-path-row,.ls-path-edit,.ls-feedback){
   display:flex;align-items:center;gap:8px;
 }
-.logic-studio :is(button,summary,a,small,p,h1,h2,h3){letter-spacing:normal}
-.logic-studio button {min-height:38px;justify-content:center;line-height:1.35;padding:8px 11px}
-.logic-studio :is(button,summary,a) svg{flex:none}
-.logic-studio h2 {margin-top:0;font-size:17px;font-weight:600;letter-spacing:-.02em}
-.logic-studio h3 {font-size:15px;font-weight:550}
-.logic-studio a {font-weight:550;text-decoration:none}
-.logic-studio a:hover{text-decoration:underline}
+.logic-studio :is(button,summary,a,small,p,h1,h2,h3):not(:where(.cv-project-views *)) {letter-spacing:normal}
+.logic-studio button:not(:where(.cv-project-views *)) {min-height:38px;justify-content:center;line-height:1.35;padding:8px 11px}
+.logic-studio :is(button,summary,a) svg:not(:where(.cv-project-views *)) {flex:none}
+.logic-studio h2:not(:where(.cv-project-views *)) {margin-top:0;font-size:17px;font-weight:600;letter-spacing:-.02em}
+.logic-studio h3:not(:where(.cv-project-views *)) {font-size:15px;font-weight:550}
+.logic-studio a:not(:where(.cv-project-views *)) {font-weight:550;text-decoration:none}
+.logic-studio a:hover:not(:where(.cv-project-views *)) {text-decoration:underline}
 .logic-studio .ls-title {flex:1 1 270px;min-width:0;color:var(--muted)}
 .ls-title h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .logic-studio .ls-title a {color:var(--muted);white-space:nowrap;flex-shrink:0}
@@ -199,4 +199,70 @@
   .ls-rule-head h3{width:100%}
   .ls-rule-head .ls-tools{justify-content:space-between;width:100%}
   .ls-library button svg{display:none}
+}
+
+/* Read-only instruction view and the dedicated synthetic test bench. */
+.logic-studio .ls-origin {margin-block:10px;justify-content:space-between}
+.logic-studio :is(.ls-inspect,.ls-test-context) {
+  min-width:0; border:1px solid var(--line);border-radius:12px;
+  padding:clamp(12px,1.4vw,22px);background:var(--surface);
+}
+.logic-studio .ls-inspect {margin:16px auto;max-width:1024px}
+.logic-studio .ls-inspect h2 {margin:0}
+.logic-studio .ls-graph-filters {margin-block:18px 10px}
+.logic-studio .ls-flow {padding:0;list-style:none;margin:12px 0}
+.logic-studio .ls-flow li {
+  border-inline-start:2px solid var(--line);
+  padding-inline-start:clamp(6px,1vw,12px);margin-inline-start:calc(var(--level)*clamp(6px,2vw,24px));
+}
+.logic-studio .ls-flow li[data-category=Checks] {border-color:var(--accent)}
+.logic-studio .ls-flow details {border-radius:6px;border:0;border-bottom:1px solid var(--line);padding:0;margin:0}
+.logic-studio .ls-flow summary {
+  display:grid;grid-template-columns:45px 1fr minmax(0,30%) 16px;
+  align-items:center;gap:8px;list-style:none;padding-inline:4px;
+}
+.logic-studio .ls-flow summary::-webkit-details-marker {display:none}
+.logic-studio .ls-flow summary:is(:hover,:focus-visible),
+.logic-studio .ls-flow details[open] {background:var(--field)}
+.logic-studio .ls-flow details[open] {padding-bottom:10px}
+.logic-studio .ls-flow details[open] svg {transform:rotate(90deg)}
+.logic-studio .ls-flow details>:not(summary) {margin-inline:10px}
+.logic-studio .ls-flow :is(span,samp) {color:var(--muted);font:13px/1.4 ui-monospace,monospace}
+.logic-studio .ls-flow samp {text-align:right}
+.logic-studio .ls-flow [data-category=Checks] b {color:var(--accent)}
+.logic-studio .ls-flow [data-category=Data] b {color:var(--muted);font-weight:500}
+.logic-studio :is(.ls-test-context,.ls-flow) code {display:block;white-space:pre-wrap;overflow-wrap:anywhere;max-height:12rem;overflow:auto}
+.logic-studio .ls-test-roles {margin:14px 0 0;padding:8px 0;border:0;min-inline-size:0}
+.logic-studio .ls-test-roles .ls-check {margin:0;padding:5px 10px;min-height:44px;background:var(--field);border-radius:8px;border:1px solid var(--line)}
+.logic-studio .ls-test-roles .ls-check:has(:checked) {border-color:var(--accent)}
+.logic-studio .ls-test-context :is(ol,ul) {padding-inline-start:1.2rem;margin-block:12px}
+.logic-studio .ls-test-context ol {list-style:decimal}
+.logic-studio .ls-test-context ul {list-style:disc}
+.logic-studio .ls-test-context li+li {margin-top:5px}
+.logic-studio .ls-test-context dl>div {border-bottom:1px solid var(--line);padding-block:6px}
+.logic-studio .ls-test-context dd {text-align:end;max-width:65%;margin-inline-start:auto}
+.logic-studio .ls-test-context details {margin-top:12px}
+.logic-studio .ls-test-reasons {border-inline-start:2px solid var(--line);padding-inline-start:10px;margin-top:12px}
+.logic-studio[data-view=test] .ls-test-dock {margin:0;padding:0;border:0;background:transparent}
+.logic-studio[data-view=test] .sl-lab {margin-top:0;padding-top:16px;border:0}
+.logic-studio[data-view=test] .sl-work {grid-template-columns:minmax(210px,.85fr) minmax(320px,1.35fr) minmax(234px,1fr);gap:14px}
+.logic-studio[data-view=test] .sl-actions {
+  position:sticky;bottom:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;
+  padding:10px 12px max(10px,env(safe-area-inset-bottom));z-index:2;
+}
+.logic-studio[data-view=test] :is(button,input,select) {scroll-margin-bottom:140px}
+@media (max-width:1000px) {
+  .logic-studio[data-view=test] .sl-work {grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)}
+  .logic-studio[data-view=test] .ls-test-context {grid-column:1/-1}
+}
+@media (max-width:730px) {
+  .logic-studio[data-view=test] .sl-work {grid-template-columns:minmax(0,1fr)}
+  .logic-studio[data-view=test] .sl-list ol {max-height:36dvh}
+  .logic-studio[data-view=test] .sl-actions {gap:6px}
+  .logic-studio .ls-flow summary {grid-template-columns:36px 1fr 16px;gap:4px}
+  .logic-studio .ls-flow summary samp {grid-row:2;grid-column:2;text-align:left}
+  .logic-studio .ls-flow summary svg {grid-column:3;grid-row:1}
+}
+@media (max-height:520px) {
+  .logic-studio[data-view=test] .sl-actions {position:static}
 }

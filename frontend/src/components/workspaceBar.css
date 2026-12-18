@@ -1,0 +1,72 @@
+.cv-views{position:relative;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line,#263039);margin-block:12px 16px;color:var(--ink,#ecf2f5);font:500 14px/1.35 Inter,system-ui,sans-serif}
+.cv-views nav{display:flex;align-items:stretch;flex-wrap:wrap;gap:6px;max-width:100%}
+.cv-views nav button,.cv-views summary,.cv-file-list :is(button,a){display:flex;align-items:center;justify-content:center;min-height:44px;background:transparent;padding:0 12px;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--muted,#bbc7cd);font:inherit;cursor:pointer}
+.cv-views nav button[aria-pressed=true]{border-bottom-color:var(--accent,#49eacb);color:var(--accent,#49eacb)}
+.cv-views :is(button,a,summary):hover{background:#839aae1a;color:inherit}
+.cv-views :focus-visible{outline:2px solid currentColor;outline-offset:-3px}
+.cv-file-menu{margin-left:auto}
+.cv-file-menu summary{list-style:none;padding-inline:6px;font-size:13px}
+.cv-file-menu summary::-webkit-details-marker{display:none}
+.cv-file-menu summary:after{content:'';margin:-4px 4px 0 9px;width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.cv-file-menu[open] summary:after{transform:rotate(225deg);margin-top:5px}
+.cv-file-list{position:absolute;inset:auto 0 auto auto;z-index:16;display:grid;max-height:70dvh;overflow:auto;background:var(--surface,#12181e);border:1px solid var(--line,#34414a);padding:6px;border-radius:12px;width:min(290px,100%);box-shadow:0 8px 26px #0004}
+.cv-file-list :is(a,button){justify-content:start;font-size:13px;text-align:left;border-radius:7px}
+.cv-file-list small{padding:10px}
+.cv-file-list textarea{background:#101820;color:white;min-width:0;min-height:130px}
+.cv-state{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding-block:4px 12px}
+.cv-state select{color:inherit;background:var(--surface,#141a1e);padding:9px 12px;min-height:42px;border:1px solid var(--line,#30404b);border-radius:8px;max-width:100%}
+.cv-state button{min-height:42px;padding:4px 10px}
+.cv-state small{flex:1 1 198px}
+.cv-project-problem{display:block;color:inherit;overflow-wrap:anywhere;line-height:1.55;padding-block:8px}
+.logic-studio:has(.cv-page-editor) > :is(.ls-modetools,.ls-work,.ls-test-dock,.ls-versions,.ls-feedback){display:none}
+.cv-page-editor{min-width:0}
+.cv-views nav button:active{background:#49eacb14}
+@media(max-width:540px){
+  .cv-views{gap:4px;font-size:13px}
+  .cv-views nav{flex:1;gap:0}
+  .cv-views nav button{flex:1;padding:0 6px}
+  .cv-file-menu summary{padding-inline:3px}
+}
+@media(max-width:360px){.cv-views nav button{padding-inline:4px}.cv-file-menu summary{font-size:12px}}
+.logic-studio > .cv-project-views:has(.cv-page-editor) ~ * {display:none}
+.cv-build-views{position:relative;z-index:11}
+.cv-build-views .logic-studio{padding-inline:0}
+#build-desk:is([data-work-view='logic'],[data-work-view='test']) > :is(.build-workspace,.build-claim-slot,.build-feedback,.build-continue),
+#build-desk[data-work-view='logic'] > .build-bench-slot {display:none}
+#build-desk[data-work-view='test'] > .build-bench-slot{display:block}
+.cv-page-editor .uis-real-path{line-height:1.55;display:grid;gap:12px}
+.cv-page-editor .uis-real-path .uis-btn{justify-self:start}
+.uis .uis-mini:disabled{opacity:.52;cursor:default}
+.uis .uis-pane{overflow-wrap:anywhere}
+.uis .uis-grid>*{min-width:0}
+.uis .uis-head-go,.uis .uis-bar{max-width:100%;flex-wrap:wrap}
+.cv-page-editor .uis .uis-in{font-size:16px}
+@media (max-width:640px){
+ .cv-page-editor .uis .uis-stage{padding:3px}
+ .cv-page-editor .uis-head{gap:8px}
+ .cv-page-editor .uis-head-go{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
+ .cv-page-editor .uis-head-go>*{min-height:44px;padding-inline:5px}
+ .cv-page-editor .uis .uis-bar{gap:8px}
+ .cv-page-editor .uis .uis-pane{max-height:42dvh}
+ .cv-page-editor .uis .uis-controls{position:relative}
+ .cv-page-editor .uis .uis-seg>button{padding-inline:6px;min-height:40px}
+}
+
+.logic-studio .cv-views .cv-file-menu{margin:0 0 0 auto;border:0}
+.cv-views .cv-file-menu summary{color:inherit;min-height:44px}
+.cv-page-editor .cv-state select{width:auto;margin:0}
+.cv-page-editor .uis .uis-head{margin:0 0 14px;padding:0;border:0}
+.cv-page-editor .uis .uis-head-go{gap:6px}
+.cv-page-editor .uis .uis-head-go button{font-size:13px;white-space:normal}
+.cv-page-editor .uis .uis-tabs button[aria-selected=true]{color:#06110d}
+.cv-page-editor .uis .uis-color{width:44px;height:44px;padding:2px}
+.cv-page-editor .uis .uis-seg>button{flex:auto}
+@media(min-width:900px){.cv-page-editor .uis-head-go{margin-left:auto}}
+@media(max-width:600px){
+ .cv-page-editor .cv-state{gap:4px 10px}
+ .cv-page-editor .cv-state small{flex:1 1 100%;font-size:12px}
+ .cv-page-editor .uis .uis-head-go button{padding-inline:3px}
+ .cv-page-editor .uis .uis-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .cv-page-editor .uis .uis-tabs button{padding-inline:3px}
+ .cv-page-editor .uis .uis-frame{height:min(68dvh,580px)}
+}

@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { previewModel } from '../lib/claim/previewModel.js';
 import { controlOf, readoutFace } from '../lib/claim/callForm.js';
-import { fieldLabel, kasOf, typeLabel } from '../lib/claim/claimModel.js';
+import { fieldLabel, typeLabel } from '../lib/claim/claimModel.js';
 import DesignedSite from '../sites/DesignedSite.jsx';
 import {
   BACKDROPS, BUTTONS, FONTS, LAYOUTS, SECTION_TYPES, SURFACES,
@@ -13,7 +13,7 @@ import {
 } from '../lib/siteDesign.js';
 import './uiStudio.css';
 
-const TABS = [['content', 'Content'], ['style', 'Style'], ['actions', 'Actions'], ['sections', 'Sections'], ['json', 'JSON and agents']];
+const TABS = [['content', 'Content'], ['style', 'Style'], ['actions', 'Actions'], ['sections', 'Sections'], ['json', 'JSON']];
 const VIEWPORTS = [['desktop', 'Desktop'], ['tablet', 'Tablet'], ['mobile', 'Mobile']];
 const ADDABLE = ['steps', 'faq', 'info', 'notice'];
 
@@ -57,21 +57,42 @@ function PreviewBody({ a, d }) {
   );
 }
 
-export default function UiStudio({ compiled, source = '', onBack, onNext }) {
+export default function UiStudio({ compiled, source = '', onBack, onNext, logic }) {
   const result = compiled?.result?.success && !compiled?.stale ? compiled.result : null;
-  const view = useMemo(() => (result ? previewModel({ source, result }) : null), [result, source]);
+  const compilerView = useMemo(() => (result ? previewModel({ source, result }) : null), [result, source]);
+  const view = logic?.model || compilerView;
   const scriptHex = String(result?.script_hex || '').toLowerCase();
-  const [config, setConfig] = useState(() => {
+  const [local, setLocal] = useState(() => {
+    if (logic) return null;
     const saved = readStudioDesign();
-    if (saved && ((scriptHex && saved.script_hex === scriptHex) || (saved.source && saved.source.trim() === String(source).trim()) || (saved.contract && saved.contract === view?.spec?.contract))) return saved.config;
+    if (saved && (scriptHex ? saved.script_hex === scriptHex : saved.source && saved.source === source)) return saved.config;
     return initialConfig(view);
   });
+  const config = logic ? logic.config : local;
+  const [saved, markSaved] = useState(null);
+  const [undo, setUndo] = useState([]);
+  const [redo, setRedo] = useState([]);
+  const write = logic ? logic.update : setLocal;
+  const setConfig = change => {
+    const next = typeof change === 'function' ? change(config) : change;
+    setUndo(list => [...list.slice(-39), config]);
+    setRedo([]);
+    write(next);
+  };
+  function history(back) {
+    const stack = back ? undo : redo;
+    if (!stack.length) return;
+    (back ? setUndo : setRedo)(stack.slice(0, -1));
+    (back ? setRedo : setUndo)(list => [...list, config]);
+    write(stack.at(-1));
+    if (tab === 'json') setJsonText(JSON.stringify(stack.at(-1), null, 2));
+  }
   const [tab, setTab] = useState('content');
   const [viewport, setViewport] = useState('desktop');
   const [expanded, setExpanded] = useState(false);
   const [jsonText, setJsonText] = useState('');
   const [jsonMsg, setJsonMsg] = useState({ error: '', ok: '' });
-  useEffect(() => { if (view?.ok) saveStudioDesign({ config: siteConfigOf(config), script_hex: scriptHex, source, contract: view?.spec?.contract || '' }); }, [config, scriptHex, source, view?.ok, view?.spec?.contract]);
+  useEffect(() => { if (!logic && view?.ok) markSaved(saveStudioDesign({ config: siteConfigOf(config), script_hex: scriptHex, source, contract: view?.spec?.contract || '' })); }, [logic, config, scriptHex, source, view?.ok, view?.spec?.contract]);
   useEffect(() => { if (tab === 'json') setJsonText(JSON.stringify(siteConfigOf(config), null, 2)); }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!view || !view.ok) {
@@ -127,15 +148,19 @@ export default function UiStudio({ compiled, source = '', onBack, onNext }) {
       site={config}
       design={d}
       kicker={`${view.spec?.contract || view.name} on Kaspa`}
-      chips={[{ label: 'Locked', value: kasOf(0) }, { label: 'Coins', value: '0' }, { label: 'Proof', value: 'Source match' }]}
+      chips={[{ label: 'Preview', value: logic?.stage || 'Before funding' }]}
       statsNode={readouts.length ? <div className="cx-reads">{readouts.map((r) => <div key={r.name} className="cx-read"><span className="cx-read-k">{r.label}</span><span className="cx-read-v">{String(r.value).length > 24 ? `${String(r.value).slice(0, 10)}...${String(r.value).slice(-8)}` : String(r.value)}</span></div>)}</div> : null}
       actions={actions}
-      renderActionBody={(a, dd) => <PreviewBody a={a} d={dd} />}
+      emptyActions={logic && !actions.length ? 'No confirmed action mapping. Inspect the script in Logic.' : undefined}
+      renderActionBody={(a, dd) => logic ? <div className="uis-real-path">
+        <strong>Path {a.index + 1} · {a.label}</strong><p>{a.description}</p>
+        <button type="button" className="uis-btn" onClick={() => logic.tryPath(a.index)}>Test this path</button>
+      </div> : <PreviewBody a={a} d={dd} />}
       detailsNode={(
         <section className="cs-panel" aria-label="Details">
           <p className="cs-label">Details</p>
           {view.lines.length ? <div className="uis-lines">{view.lines.slice(0, 4).map((l) => <p key={l} className="cs-fine">{l}</p>)}</div> : null}
-          <p className="cs-fine">{bytes.toLocaleString('en-US')} bytes. The address, covenant id and source download show here once it is funded and published.</p>
+          <p className="cs-fine">{bytes > 0 ? bytes.toLocaleString('en-US') + ' script bytes.' : 'No script available.'}</p>
         </section>
       )}
     />
@@ -144,14 +169,17 @@ export default function UiStudio({ compiled, source = '', onBack, onNext }) {
   return (
     <section className={`uis${expanded ? ' uis-expanded' : ''}`} data-testid="ui-studio" aria-label="Interface studio">
       <div className="uis-head">
-        <div className="min-w-0">
-          <p className="uis-kicker">Design UI</p>
-          <h2 className="uis-h">Design the interface</h2>
-          <p className="uis-note">Everything here changes how the page looks and reads. The actions and fields come from your compiled code. The preview is the page visitors will open.</p>
-        </div>
+        {!logic && <div className="min-w-0">
+          <h2 className="uis-h">Design UI</h2>
+          <p className="uis-note">The actions come from your compiled contract.</p>
+        </div>}
         <div className="uis-head-go">
-          <button type="button" className="uis-btn uis-btn-ghost" data-testid="ui-studio-back" onClick={onBack}>Back to code</button>
-          <button type="button" className="uis-btn" data-testid="ui-studio-next" onClick={onNext}>Next: Deploy on Kaspa</button>
+          <button type="button" className="uis-mini" disabled={!undo.length} onClick={() => history(true)}>Undo design</button>
+          <button type="button" className="uis-mini" disabled={!redo.length} onClick={() => history(false)}>Redo design</button>
+          {logic ? <button type="button" className="uis-mini" onClick={() => setExpanded(!expanded)}>{expanded ? 'Edit design' : 'Preview'}</button> : <>
+            <button type="button" className="uis-btn uis-btn-ghost" data-testid="ui-studio-back" onClick={onBack}>Back to code</button>
+            <button type="button" className="uis-btn" data-testid="ui-studio-next" onClick={onNext}>Review deployment</button>
+          </>}
         </div>
       </div>
       <div className="uis-grid">
@@ -177,7 +205,7 @@ export default function UiStudio({ compiled, source = '', onBack, onNext }) {
                   ))}
                   <LinkAdder disabled={d.links.length >= 6} onAdd={(l) => setD({ links: [...d.links, l] })} />
                 </div>
-                <label className="uis-check"><input type="checkbox" checked={config.listed} onChange={(e) => set({ listed: e.target.checked })} /> Show it in Explore once published</label>
+                {!logic && <label className="uis-check"><input type="checkbox" checked={config.listed} onChange={(e) => set({ listed: e.target.checked })} /> Show it in Explore once published</label>}
               </>
             ) : null}
             {tab === 'style' ? (
@@ -285,11 +313,11 @@ export default function UiStudio({ compiled, source = '', onBack, onNext }) {
             ) : null}
             {tab === 'json' ? (
               <>
-                <p className="uis-hint">The whole page as one JSON spec. Agents can write it in one go, paste it here and apply. The same spec goes to POST /api/claim/site-digest and /api/claim/site/&lt;id&gt; as the interface body when you publish.</p>
+                <p className="uis-hint">Edit the public presentation for this view. Applying JSON replaces its current design. Use public text and HTTPS links only.</p>
                 <textarea className="uis-in uis-json cs-mono" data-testid="uis-json" rows={18} spellCheck={false} value={jsonText} onChange={(e) => setJsonText(e.target.value)} />
                 <div className="uis-row">
                   <button type="button" className="uis-btn" data-testid="uis-json-apply" onClick={() => { try { const c = parseSiteConfig(jsonText); setConfig(c); setJsonText(JSON.stringify(c, null, 2)); setJsonMsg({ error: '', ok: 'Applied. Anything unknown was left out.' }); } catch (e) { setJsonMsg({ error: String(e.message || e), ok: '' }); } }}>Apply JSON</button>
-                  <button type="button" className="uis-btn uis-btn-ghost" data-testid="uis-json-copy" onClick={() => { navigator.clipboard?.writeText(JSON.stringify(siteConfigOf(config), null, 2)).then(() => setJsonMsg({ error: '', ok: 'Copied.' })).catch(() => {}); }}>Copy JSON</button>
+                  <button type="button" className="uis-btn uis-btn-ghost" data-testid="uis-json-copy" onClick={() => { if (!navigator.clipboard) { setJsonMsg({ error: 'Select and copy the JSON above.' }); return; } navigator.clipboard.writeText(jsonText).then(() => setJsonMsg({ ok: 'Copied.' })).catch(() => setJsonMsg({ error: 'Select and copy the JSON above.' })); }}>Copy JSON</button>
                   <button type="button" className="uis-btn uis-btn-ghost" data-testid="uis-json-reset" onClick={() => { const c = initialConfig(view); setConfig(c); setJsonText(JSON.stringify(c, null, 2)); setJsonMsg({ error: '', ok: 'Back to the starting design.' }); }}>Reset to defaults</button>
                 </div>
                 {jsonMsg.error ? <p className="uis-err" role="alert">{jsonMsg.error}</p> : null}
@@ -300,22 +328,22 @@ export default function UiStudio({ compiled, source = '', onBack, onNext }) {
         </div>
         <div className="uis-preview-col">
           <div className="uis-bar">
-            <span className="uis-label">Live preview</span>
+            <span className="uis-label">{logic?.stage || 'Live preview'}</span>
             <div className="uis-seg" role="group" aria-label="Preview width">
               {VIEWPORTS.map(([id, l]) => <button key={id} type="button" data-testid={`uis-viewport-${id}`} aria-pressed={viewport === id} onClick={() => setViewport(id)}>{l}</button>)}
             </div>
-            <button type="button" className="uis-mini" data-testid="uis-expand" aria-pressed={expanded} onClick={() => setExpanded((x) => !x)}>{expanded ? 'Show controls' : 'Full preview'}</button>
+            {!logic && <button type="button" className="uis-mini" data-testid="uis-expand" aria-pressed={expanded} onClick={() => setExpanded((x) => !x)}>{expanded ? 'Show controls' : 'Full preview'}</button>}
           </div>
           <div className="uis-stage" data-viewport={viewport} data-testid="uis-stage">
             <div className="uis-frame">{preview}</div>
           </div>
         </div>
       </div>
-      <div className="uis-foot">
+      {!logic && <div className="uis-foot">
         <button type="button" className="uis-btn uis-btn-ghost" onClick={onBack}>Back to code</button>
-        <span className="uis-note">Your design is saved on this device. After funding, claim the covenant and press Sign and publish on its interface to put this design live.</span>
-        <button type="button" className="uis-btn" data-testid="ui-studio-next-foot" onClick={onNext}>Next: Deploy on Kaspa</button>
-      </div>
+        <span className="uis-note">{saved === false ? 'Storage unavailable. Copy the JSON before leaving.' : 'After funding, claim the covenant to review and publish its interface.'}</span>
+        <button type="button" className="uis-btn" data-testid="ui-studio-next-foot" onClick={onNext}>Review deployment</button>
+      </div>}
     </section>
   );
 }

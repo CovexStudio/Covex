@@ -49,7 +49,7 @@ export function cleanUrl(v) {
   const s = String(v || '').trim().slice(0, 300);
   try {
     const u = new URL(s);
-    return u.protocol === 'https:' && !/[<>"'\s]/.test(s) ? u.toString() : '';
+    return u.protocol === 'https:' && !u.username && !u.password && !/[<>"'\s]/.test(s) ? u.toString() : '';
   } catch { return ''; }
 }
 
@@ -220,7 +220,8 @@ const STORE_KEY = 'covex:studio-site-design';
 const ls = () => { try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; } };
 
 export function saveStudioDesign(rec, storage = ls()) {
-  try { storage?.setItem(STORE_KEY, JSON.stringify({ ...rec, saved_at: Date.now() })); return true; } catch { return false; }
+  if (!storage) return false;
+  try { storage.setItem(STORE_KEY, JSON.stringify({ ...rec, saved_at: Date.now() })); return true; } catch { return false; }
 }
 
 export function readStudioDesign(storage = ls()) {

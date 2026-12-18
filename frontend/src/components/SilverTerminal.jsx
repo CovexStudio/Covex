@@ -315,7 +315,17 @@ export default function SilverTerminal({
 }) {
   const { address } = useWallet();
   const walletXonly = useMemo(() => schnorrXonlyHexFromAddress(address || ''), [address]);
-  const [state, setState] = useState({ loading: false, result: null, error: null });
+  // Restore one immutable source + arguments snapshot on mount only.
+  const [initial] = useState(() => {
+    if (example || loweredMode || draftIssue || scriptAssembleKey) return null;
+    try {
+      const saved = JSON.parse(window.sessionStorage.getItem(LAST_COMPILE_KEY) || 'null');
+      if (!saved || saved.lane !== lane || saved.code !== code || !saved.result) return null;
+      if (!saved.args || typeof saved.args !== 'object' || Array.isArray(saved.args)) return null;
+      return saved;
+    } catch { return null; }
+  });
+  const [state, setState] = useState({ loading: false, result: initial?.result ?? null, error: null });
   // The source that Clear removed, so one click brings it back.
   const [clearedSource, setClearedSource] = useState('');
   const [showAbi, setShowAbi] = useState(false);
@@ -326,7 +336,7 @@ export default function SilverTerminal({
   const [execReport, setExecReport] = useState(null);
   const [scriptSatisfier, setScriptSatisfier] = useState('');
   const [entryNames, setEntryNames] = useState('');
-  const [args, setArgs] = useState({});
+  const [args, setArgs] = useState(initial?.args ?? {});
   const [argErrors, setArgErrors] = useState({});
   // An example loads its constructor values. A wallet that connects afterwards fills the key slots.
   useEffect(() => {
@@ -344,11 +354,14 @@ export default function SilverTerminal({
   // panel when the buffer changes, so an author could delete the whole covenant
   // and the panel would keep showing bytes derived from source that no longer
   // exists, each with a Copy button one click from pasting them somewhere real.
-  const [compiledFor, setCompiledFor] = useState(null);
+  const [compiledFor, setCompiledFor] = useState(initial?.code ?? null);
   // Constructor inputs are immutable snapshots. A late reply for the same
   // source with different values must not authorize the current draft.
-  const [compiledArgs, setCompiledArgs] = useState(null);
+  const [compiledArgs, setCompiledArgs] = useState(initial?.args ?? null);
+  const previousLane = useRef(lane);
   useEffect(() => {
+    if (previousLane.current === lane) return;
+    previousLane.current = lane;
     setState({ loading: false, result: null, error: null });
     setCompiledFor(null);
     setExecReport(null);
@@ -431,6 +444,19 @@ export default function SilverTerminal({
     requestAnimationFrame(() => taRef.current?.focus());
   };
 
+  const editSelection = (open, close) => {
+    const ta = taRef.current;
+    if (!ta) return;
+    ta.focus({ preventScroll: true });
+    const from = ta.selectionStart;
+    const to = ta.selectionEnd;
+    const inserted = open + code.slice(from, to) + close;
+    if (!insertAsUserEdit(ta, from, to, inserted)) {
+      onCodeChange(code.slice(0, from) + inserted + code.slice(to));
+    }
+    requestAnimationFrame(() => ta.setSelectionRange(from + open.length, to + open.length));
+  };
+
   const onKeyDown = (e) => {
     // The shortcut every code surface has. Without it the only way to compile is
     // to leave the keyboard, which on a long source means leaving the caret too.
@@ -501,12 +527,20 @@ export default function SilverTerminal({
     }
   };
 
-  /** Send one compile request in one argument dialect. */
+  // Invalidate before paint, including an edit followed rapidly by undo.
+  // An old engine answer must never verify bytes from a newer compile.
+  const revision = useRef(0);
   const activeCompiler = useRef(new Set());
-  useEffect(() => {
-    const requests = activeCompiler.current;
-    return () => { for (const controller of requests) controller.abort(); };
-  }, []);
+  const supersede = () => {
+    revision.current++;
+    for (const controller of activeCompiler.current) controller.abort();
+  };
+  useLayoutEffect(() => {
+    setState(prev => prev.loading ? { loading: false, result: null, error: null } : prev);
+    setExecRunning(false);
+    setExecReport(null);
+    return supersede;
+  }, [code, args, lane, draftIssue, exampleKey]);
   const compilerFetch = async (url, init) => {
     const controller = new AbortController();
     activeCompiler.current.add(controller);
@@ -555,6 +589,9 @@ export default function SilverTerminal({
     // first shortcut a developer tries with an amber compile error. It also stops a second
     // request starting over one in flight, where whichever finished last would win the panel.
     if (loading || !code.trim()) return;
+    supersede();
+    setExecRunning(false);
+    const request = revision.current;
     if (lane === 'script') {
       const accepted = acceptKaspaScript(code);
       setCompiledFor(code);
@@ -633,13 +670,14 @@ export default function SilverTerminal({
         }
 
         const attempt = await postCompile(constructorArgs);
+        if (revision.current !== request) return;
         const transportStatus = attempt.unreachable !== undefined ? attempt.unreachable : attempt.status;
         if (attempt.unreachable !== undefined || Number(transportStatus) === 429) {
           setState({ loading: false, result: null, error: compilerTransportError(transportStatus) });
           return;
         }
         const d = attempt.data;
-        if (d.success) {
+        if (d?.success === true && attempt.status >= 200 && attempt.status < 300) {
           // A compiler body is unchecked even if a caller stamps it verified.
           // The engine route is the only place that may set those fields.
           setState({
@@ -666,6 +704,7 @@ export default function SilverTerminal({
         diagnostic: last?.compiler_message || null,
       });
     } catch (e) {
+      if (revision.current !== request) return;
       setState({ loading: false, result: null, error: String(e) });
     }
   };
@@ -678,12 +717,14 @@ export default function SilverTerminal({
     return () => clearTimeout(t);
   }, [autoCompileKey]);
 
-  const { loading, result, error, diagnostic } = state;
-  const badLine = diagnosticLine(diagnostic);
+  const { loading, result } = state;
   // A result describes the source it was compiled from. When the buffer moves on, the
   // panel must say so rather than keep claiming these bytes are what the editor shows.
   const changedArgs = lane === 'silver' && compiledArgs !== null && args !== compiledArgs;
   const stale = Boolean(draftIssue) || (compiledFor !== null && (code !== compiledFor || changedArgs));
+  const error = stale ? null : state.error;
+  const diagnostic = stale ? null : state.diagnostic;
+  const badLine = diagnosticLine(diagnostic);
   const scriptDeploy = useMemo(() => {
     if (!result?.script_hex) return null;
     if (result.language !== 'script' && result.language !== 'silverscript') return null;
@@ -729,6 +770,11 @@ export default function SilverTerminal({
   );
 
   const clearScriptEngine = () => {
+    // Editing the witness cancels its pending engine check immediately.
+    if (execRunning) {
+      supersede();
+      setExecRunning(false);
+    }
     setExecReport(null);
     setState((prev) => ({
       ...prev,
@@ -740,6 +786,7 @@ export default function SilverTerminal({
 
   const runScriptExec = async () => {
     if (!canRunScript) return;
+    const request = revision.current;
     setExecRunning(true);
     setExecReport(null);
     try {
@@ -755,7 +802,9 @@ export default function SilverTerminal({
       let data;
       try {
         data = await r.json();
+        if (request !== revision.current) return;
       } catch {
+        if (request !== revision.current) return;
         setState((prev) => ({
           ...prev,
           result: prev.result
@@ -803,6 +852,7 @@ export default function SilverTerminal({
         exit_code: data.exit_code ?? null,
       });
     } catch (e) {
+      if (request !== revision.current) return;
       setState((prev) => ({
         ...prev,
         result: prev.result
@@ -811,12 +861,13 @@ export default function SilverTerminal({
       }));
       setExecReport({ error: String(e), stderr: '', exit_code: null });
     } finally {
-      setExecRunning(false);
+      if (request === revision.current) setExecRunning(false);
     }
   };
 
   const runExec = async () => {
     if (!canRun) return;
+    const request = revision.current;
     setExecRunning(true);
     setExecReport(null);
     try {
@@ -833,7 +884,9 @@ export default function SilverTerminal({
       let data;
       try {
         data = await r.json();
+        if (request !== revision.current) return;
       } catch {
+        if (request !== revision.current) return;
         setState((prev) => ({
           ...prev,
           result: prev.result
@@ -889,6 +942,7 @@ export default function SilverTerminal({
         exit_code: data.exit_code ?? null,
       });
     } catch (e) {
+      if (request !== revision.current) return;
       setState((prev) => ({
         ...prev,
         result: prev.result
@@ -897,7 +951,7 @@ export default function SilverTerminal({
       }));
       setExecReport({ error: String(e), stderr: '', exit_code: null });
     } finally {
-      setExecRunning(false);
+      if (request === revision.current) setExecRunning(false);
     }
   };
 
@@ -905,7 +959,7 @@ export default function SilverTerminal({
   // editor is showing (or that the source has moved on). Called from an effect
   // rather than from compile() so a Clear / failed compile also clears deploy.
   useEffect(() => {
-    onCompiled({
+    onCompiled(stale ? { result: null, compiledFor, error: null, deploy: null, stale: true } : {
       result: state.result,
       // 2026-11-23 v4: a refused compile reaches the Build progress line.
       error: state.loading ? null : (state.error || null),
@@ -918,24 +972,7 @@ export default function SilverTerminal({
   // a compile survives leaving Build in this tab. Coming back (a reload, Deploy
   // on Kaspa from another page, /studio/publish?from=build) shows the same result for the same
   // source and values, so the deploy step never says to compile again right after a compile.
-  const restoredRef = useRef(false);
   useEffect(() => {
-    if (restoredRef.current) return;
-    restoredRef.current = true;
-    try {
-      const saved = JSON.parse(window.sessionStorage.getItem(LAST_COMPILE_KEY) || 'null');
-      if (!saved || saved.lane !== lane || saved.code !== code || !saved.result) return;
-      if (saved.args && typeof saved.args === 'object') {
-        setArgs(saved.args);
-        setCompiledArgs(saved.args);
-      }
-      setState({ loading: false, result: saved.result, error: null });
-      setCompiledFor(code);
-    } catch { /* nothing kept */ }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  useEffect(() => {
-    if (!restoredRef.current) return;
     if (stale) {
       try {
         const saved = JSON.parse(window.sessionStorage.getItem(LAST_COMPILE_KEY) || 'null');
@@ -1020,8 +1057,8 @@ export default function SilverTerminal({
           kind: stale ? 'stale' : 'compiled',
           mark: '',
           text: stale
-            ? `Source changed. The last compile (${result.bytecode_len ?? (result.script_hex ? result.script_hex.length / 2 : 0)} bytes) is out of date.`
-            : `Compiled. ${liveCompiledBytes} bytes, ${liveEntries} ${liveEntries === 1 ? 'spend path' : 'spend paths'}${verified ? ', engine checked' : ''}.`,
+            ? 'Source or values changed. Compile again to update the result.'
+            : `Compiled. ${liveBytes}, ${liveEntries} ${liveEntries === 1 ? 'spend path' : 'spend paths'}${verified ? ', engine checked' : ''}.`,
           closed: '',
         }
         : null;
@@ -1237,20 +1274,26 @@ export default function SilverTerminal({
           </div>
         </div>
 
+        {!loweredMode && lane === 'silver' && (
+          <div className="desk-edit-keys" role="group" aria-label="Source editing shortcuts">
+            {[['  ', '', 'Indent', 'Indent selection'], ['{', '}', '{ }', 'Insert braces'], ['(', ')', '( )', 'Insert parentheses'], ['[', ']', '[ ]', 'Insert brackets'], [';', '', ';', 'Insert semicolon']].map(([open, close, key, label]) => (
+              <button key={key} type="button" aria-label={label}
+                onMouseDown={event => event.preventDefault()} onClick={() => editSelection(open, close)}>{key}</button>
+            ))}
+          </div>
+        )}
         {!code ? blankTools : null}
         {draftIssue ? <p role="alert" className="rule-warning">Correct the highlighted rule to update the source. The editor still shows the last valid version.</p> : null}
         {/* One status line in the terminal's own voice: compiling, compiled,
             refused, and the closed-fund sentence all read here, in one style. */}
-        <div className="silver-foot">
-        {statusLine ? (
-          <div className="silver-status" role="status" aria-live="polite" data-status={statusLine.kind}>
-            <span className="silver-status-mark" aria-hidden="true">{statusLine.mark}</span>
-            <span className="silver-status-text">{statusLine.text}</span>
-            {statusLine.closed ? <span className="silver-status-closed" data-closed-fund="1">{statusLine.closed}</span> : null}
+        <p id="silver-tab-hint" hidden>Ctrl or Cmd + Enter compiles. Tab indents. Escape, then Tab, leaves the editor.</p>
+        {statusLine && (
+          <div className="silver-foot">
+            <div className="silver-status" role="status" aria-live="polite" data-status={statusLine.kind}>
+              <span className="silver-status-text">{statusLine.text}</span>
+            </div>
           </div>
-        ) : null}
-          <p id="silver-tab-hint" className={`editor-tab-hint ${loweredMode ? 'sr-only' : ''}`}>Ctrl or Cmd + Enter compiles.<span className="editor-tab-hint-more"> Tab indents. Escape, then Tab, leaves the editor.</span></p>
-        </div>
+        )}
 
         {/* Error, inside the same instrument so it sits on the compile it came from. */}
         {error && (() => {
@@ -1280,22 +1323,13 @@ export default function SilverTerminal({
         })()}
 
       {/* Output */}
-        {result && (
+        {result && !stale && (
         <div className="border-t border-white/[0.08] light:border-slate-200 bg-[#0c1018] light:bg-white p-4 space-y-3">
-          {/* The bytes below are derived from the source that was compiled, not from
-              the source on screen. Said plainly, at full contrast, because each of
-              those rows carries a Copy button. */}
-          {stale && (
-            <p className="rounded-xl border border-amber-500/40 light:border-amber-400 bg-amber-500/[0.08] light:bg-amber-50 px-3 py-2 text-[12px] text-amber-100 light:text-amber-900">
-              The source in the editor has changed since this was compiled. These bytes are the
-              earlier source, not what the editor shows now. Compile again to update them.
-            </p>
-          )}
           <div className="flex flex-wrap items-center gap-2">
             {verified ? <ShieldCheck size={15} className="text-kaspa-green light:text-teal-700" aria-hidden="true" /> : null}
             <span className="text-sm font-bold text-white light:text-slate-900">{result.contract_name || 'Covenant'}</span>
             <span className="text-[12px] tracking-wider text-[#f7f8fa] light:text-slate-600 font-mono" data-verification={verified ? 'exec-verified' : 'unchecked'} data-script-exec={scriptAccepted ? 'accepted' : 'unchecked'}>{scriptAccepted ? LABEL_SCRIPT_ACCEPTED : compileStatusLabel(verified)}</span>
-            <span className="ml-auto text-[12px] text-[#f7f8fa] light:text-slate-600 font-mono tabular-nums">{result.bytecode_len} bytes</span>
+            <span className="ml-auto text-[12px] text-[#f7f8fa] light:text-slate-600 font-mono tabular-nums">{liveBytes}</span>
           </div>
           {result.language === 'silverscript' && result.script_hex && !stale && compiledFor && !isContinuationSource(compiledFor) ? (
             <CompilerCrossCheck source={compiledFor} constructorArgs={result.constructor_args} scriptHex={result.script_hex} />
@@ -1379,7 +1413,7 @@ export default function SilverTerminal({
 
           {result.script_hex ? <OpcodeListing hex={result.script_hex} entryNames={entriesFromCompile(result, code).map((entry) => entry.name)} /> : null}
 
-          <div className={`grid sm:grid-cols-2 gap-3${stale ? ' opacity-70' : ''}`}>
+          <div className="grid sm:grid-cols-2 gap-3">
             {result.language === 'script' && isCovenantTemplate(code) ? (
               <>
                 <OutRow label="script_hex (compiled program)" value={result.script_hex} />

@@ -4,12 +4,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext.jsx';
 import { blocks, samples, rule, example, explanation, compileProject, simulationKeys,
-  makeScenario, importProject, exportProject, kasAmount } from '../lib/logicProject.js';
+  importProject, exportProject, kasAmount } from '../lib/logicProject.js';
 import { useSearchParams } from 'react-router-dom';
 import { ArrowDown, ArrowUp, ArrowUpRight, Braces, Copy, Clipboard, Download, FileUp, FilePlus2, KeyRound, Users, Timer, Clock, LockKeyhole, Send, Coins, GitBranch, Plus, Redo2, Save, Scan, Search, Settings2, Trash2, Undo2, X, History, ListChecks, LayoutPanelLeft, Play, RotateCcw, PanelRight, ChevronRight } from 'lucide-react';
 import ScenarioLab from './ScenarioLab.jsx';
 import ScriptBench from './ScriptBench.jsx';
-import { apiUrl } from '../lib/apiBase.js';
+import ProjectViews from '../components/ProjectViews.jsx';
+import LogicInspector from './LogicInspector.jsx';
+import { logicStore, openLogicSession } from '../lib/logicSession.js';
+import { quickChecks } from '../lib/logicChecks.js';
+import { runCases } from '../lib/scenarioLab.js';
 import './logicStudio.css';
 
 function download(text,name) {
@@ -63,7 +67,7 @@ function initial(kind,network,fixture){
   return next;
 }
 // Build a position map from the actual emitter output, including branch control bytes.
-export function byteMap(view){
+function byteMap(view){
   const offsets=[];
   let at=0;
   for(const [i,t] of view.paths.entries()){
@@ -100,17 +104,30 @@ const blankFile='covex-project.json';
 const maxEdits=60;
 export default function LogicStudio(){
   const {appNetwork}=useWallet();
-  return <Project key={appNetwork} network={appNetwork}/>;
-}
-function Project({network}){
-  const store='covex.logic.v1.'+network;
-  const [fixture]=useState(simulationKeys);
   const [query]=useSearchParams();
-  const [p,setP]=useState(()=>initial(query.get('start'),network,fixture));
+  return <Session key={JSON.stringify([appNetwork,query.getAll('workspace')])} network={appNetwork} query={query}/>;
+}
+function Session({query,network}){
+  const [source]=useState(()=>openLogicSession(query,network));
+  if(source.error)return <div className="logic-studio" data-testid="logic-studio">
+    <h1>Script unavailable</h1><p role="alert">{source.error}</p>
+    <div className="ls-tools"><Link to="/sandbox">Return to Build</Link><Link to="/design">Start a separate design</Link></div>
+  </div>;
+  return <Project network={network} source={source}/>;
+}
+function Project({network,source}){
+  const workspace=source.workspace;
+  const store=logicStore(network,workspace);
+  const [fixture]=useState(simulationKeys);
+  const [query,setQuery]=useSearchParams();
+  const [p,setP]=useState(()=>source.project||initial(query.get('start'),network,fixture));
   const [choice,choose]=useState(0);
-  const [mode,show]=useState(()=>Object.hasOwn(modes,query.get('mode'))?query.get('mode'):'Guided');
+  const [pathRequest,requestPath]=useState(0);
+  const testing=query.get('view')==='test';
+  const [mode,show]=useState(()=>p.raw.trim()||query.get('view')==='code'?'Advanced':
+    query.get('view')==='logic'?'Visual':Object.hasOwn(modes,query.get('mode'))?query.get('mode'):'Guided');
   const [past,setPast]=useState([]),[future,setFuture]=useState([]);
-  const [feedback,notify]=useState('');
+  const [feedback,notify]=useState(source.notice||'');
   const [busy,wait]=useState(false),[results,report]=useState([]);
   const [selected,select]=useState(0);
   const [items,setItems]=useState([]);
@@ -126,6 +143,17 @@ function Project({network}){
   const path=p.paths[index];
   const active=view.paths?.[index];
   const advanced=!!p.raw.trim();
+  const graph=advanced&&query.get('view')==='logic';
+  const personal=p.actors.some(actor=>actor.publicKey);
+  function openView(name){
+    stop();
+    const next=new URLSearchParams(query);
+    next.set('view',name);
+    setQuery(next,{replace:true,preventScrollReset:true});
+  }
+  function showCode(){show('Advanced');openView('code');}
+  function showLogic(){show(advanced?'Advanced':'Visual');openView('logic');}
+  function showTest(){openView('test');}
   function stop(){
     current.current?.abort();current.current=null;wait(false);
   }
@@ -225,31 +253,27 @@ function Project({network}){
       update({raw:'',witness:[]});
     }
     show(m);
+    if(query.has('view')) openView(m==='Advanced'?'code':'logic');
   };
   async function simulate(){
     if(current.current)return;
     const ctrl=new AbortController();current.current=ctrl;
-    const timer=setTimeout(()=>ctrl.abort(),30000);
     notify('');report([]);wait(true);
     try{
-      const tests=advanced?['match',...(items.length?['missing']:[])]:['match',
-        ...(active.stack.length?['missing']:[]),...(active.lock!=='0'||active.sequence!=='0'?['early']:[]),
-        ...(active.dest?['destination']:[]),...(active.value?['amount']:[]),
-        ...(active.stack.some(x=>x.type==='preimage')?['secret']:[])];
-      const labels={match:'Selected path',missing:'Missing witness',early:'Too early',destination:'Different destination',amount:'One sompi less',secret:'Incorrect secret'};
-      for(const test of tests){
-        const body=makeScenario(p,network,fixture,index,test,items);
-        const response=await fetch(apiUrl('/script/scenario'),{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',
-          body:JSON.stringify(body),signal:ctrl.signal});
-        const data=await response.json().catch(()=>({}));
-        if(current.current!==ctrl)return; if(ctrl.signal.aborted)throw new Error("Timeout");
-        if(!response.ok||data.broadcast!==false||data.context!=='p2sh-v0-synthetic'||!['accepted','rejected'].includes(data.result)){
-          throw new Error(data.error||'No reference result. Check the service and try again.');
+      const checks=quickChecks(view,index,p.witness.length);
+      let i=0;
+      // The quick button sends only generated fixtures or a public script.
+      // User-entered raw witness bytes always require the Test consent control.
+      await runCases({project:p,network,fixture,view,items,rawConsent:!p.witness.length},checks,{
+        signal:ctrl.signal,
+        onResult:({verdict,match})=>{
+          if(current.current!==ctrl)return;
+          const label=checks[i++].name;
+          report(old=>[...old,{label,result:verdict,unexpected:match===false}]);
         }
-        report(old=>[...old,{label:labels[test],result:data.result,unexpected:!advanced&&((test==='match')!==(data.result==='accepted'))}]);
-      }
-    }catch(e){if(current.current===ctrl)report(old=>[...old,{label:"Stopped",result:ctrl.signal.aborted?"Simulation timed out. Try again.":e.message,unexpected:false}]);}
-    finally{clearTimeout(timer);if(current.current===ctrl){current.current=null;wait(false);}}
+      });
+    }catch(e){if(current.current===ctrl)report(old=>[...old,{label:'Stopped',result:e.message,unexpected:false}]);}
+    finally{if(current.current===ctrl){current.current=null;wait(false);}}
   }
 
   const library=Object.entries(blocks).filter(([id,label])=>(label+' '+id+' '+({approve:'key',quorum:'threshold signers',time:'timelock',pay:'recipient',next:'state'}[id]||'')).toLowerCase().includes(filter.trim().toLowerCase()));
@@ -298,7 +322,7 @@ function Project({network}){
       <label>Public address or key<input autoComplete="off" placeholder="Sample key" value={a.publicKey} onChange={e=>update({actors:p.actors.map(x=>x===a?{...x,publicKey:e.target.value.trim()}:x)})}/></label>
     </div>)}
   </details>;
-  return <div className={'logic-studio'+(wide?' ls-wide':'')} data-mode={mode} data-testid="logic-studio" onKeyDown={e=>{
+  return <div className={'logic-studio'+(wide?' ls-wide':'')} data-mode={mode} data-view={testing?'test':graph?'logic':'edit'} data-testid="logic-studio" onKeyDown={e=>{
     if(e.key==='Escape')setWide(false);
     if(!(e.ctrlKey||e.metaKey))return;
     if(e.key.toLowerCase()==='s'){e.preventDefault();notice(snapshot);}
@@ -327,23 +351,34 @@ function Project({network}){
         <Tool short icon={wide?X:Scan} label={wide?'Exit focus mode':'Focus mode'} onClick={()=>setWide(!wide)}/>
       </div>
     </header>
+    <ProjectViews project={p} workspace={workspace} network={network} view={view} onLoad={load}
+      testing={testing} mode={graph?'Visual':mode} onCode={showCode} onLogic={showLogic} onTest={showTest}
+      onTryPath={i=>{if(Number.isInteger(i)&&i>=0&&i<p.paths.length){jumpTo(i);requestPath(t=>t+1);}showTest();}}/>
     {historyOpen&&<div className="ls-versions">
       <div className="ls-kicker">Versions saved in this tab</div>
       {snapshots.map((s,i)=><button key={i} onClick={()=>notice(()=>{load(importProject(s.source,network));showHistory(false);})}>{s.name||'Untitled project'} <small>{new Date(s.at).toLocaleString()}</small></button>)}
       {!snapshots.length&&<p>Save a draft to keep up to eight versions in this tab.</p>}
     </div>}
-    <div className="ls-modetools">
+    {!testing&&!graph&&<div className="ls-modetools">
       <nav className="ls-modes" aria-label="Editing mode">
         {Object.entries(modes).map(([x,Icon])=><button key={x} aria-pressed={mode===x} onClick={()=>changeMode(x)}><Icon aria-hidden="true" size={16}/>{x}</button>)}
       </nav>
       <div className="ls-tools ls-links">
         <a href="/sandbox" target="_blank" rel="noopener">SilverScript editor <ArrowUpRight size={14}/></a>
         <button onClick={()=>focusPanel(review)}><PanelRight size={15}/>Review</button>
-        {!view.error&&<button onClick={()=>{if(lab.current){const box=lab.current.querySelector('details'); if(box)box.open=true; focusPanel(lab);}}}><Play size={14}/>Test bench</button>}
+        {!view.error&&<button onClick={showTest}><Play size={14}/>Test bench</button>}
       </div>
-    </div>
+    </div>}
     {feedback&&<div className="ls-feedback" role="status">{feedback}<Tool label="Dismiss" icon={X} short onClick={()=>notify('')}/></div>}
-    <div className="ls-work">
+    {workspace&&<div className="ls-tools ls-origin">
+      <small>Separate script copy · {workspace.slice(0,8)}</small>
+      <button disabled={p.raw===source.original.raw} onClick={()=>{load(source.original);notify('Original bytes restored. Undo returns to your edit.');}}>Restore compiled bytes</button>
+    </div>}
+    {testing&&view.error&&<div className="ls-inspect">
+      <h2>Complete the script before testing</h2><p role="alert">{view.error}</p>
+      <button onClick={advanced?showCode:showLogic}>{advanced?'Edit code':'Edit rules'}</button>
+    </div>}
+    {!testing&&(graph?<LogicInspector key={p.raw} project={p} view={view} onCode={showCode} onTest={showTest}/>:<div className="ls-work">
     {mode!=='Advanced'&&<div className="ls-left" ref={rail} tabIndex={-1}>
       {visual?libraryPanel:<><h2>Start with a design</h2>{buttons}</>}
       <details className="ls-swap"><summary>{visual?'Starting points':'Rule library'}</summary>{visual?buttons:libraryPanel}</details>
@@ -439,7 +474,9 @@ function Project({network}){
         <dl>{[['Sample input','1 KAS'],['Output',kasAmount(active?.value||'99000000')+' KAS'],['Lock time',active?.lock||'0'],['Sequence',active?.sequence||'0']].map(([label,v])=>
           <div key={label}><dt>{label}</dt><dd>{v}</dd></div>)}</dl>
         <div className="ls-tools">
-          <button className="ls-primary" disabled={busy} onClick={simulate}><Play size={16}/>{busy?'Running…':'Run scenarios'}</button>
+          {personal?<small>Only blank participant keys can use the simulation.</small>:advanced&&p.witness.length?
+            <button onClick={showTest}>Review sample witnesses in Test</button>:
+          <button className="ls-primary" disabled={busy} onClick={simulate}><Play size={16}/>{busy?'Running…':'Run scenarios'}</button>}
           {busy&&<button onClick={stop}>Cancel</button>}
         </div>
         <div aria-live="polite">{results.map(r=><p key={r.label} className={r.unexpected?'ls-warn':''}>{r.label} · {r.result}{r.unexpected?' · unexpected result':''}</p>)}</div>
@@ -465,7 +502,7 @@ function Project({network}){
         agreement={room&&{amount:room.proposal.amount,ready:room.project===p&&room.proofs.length===room.proposal.participants.length,digest:room.proposal.digest}}/> }
       <div className="ls-tools"><Link to="/opcodes">Opcode reference</Link><Link to="/recover">Recovery</Link><Link to="/activity">My activity</Link></div>
     </aside>
-    </div>
-    {!view.error&&<div className="ls-test-dock" ref={lab} tabIndex={-1}><ScenarioLab project={p} network={network} fixture={fixture} index={index} items={items} view={view}/></div>}
+    </div>)}
+    {!view.error&&<div className="ls-test-dock" ref={lab} tabIndex={-1}><ScenarioLab pathRequest={pathRequest} dedicated={testing} onEdit={i=>{if(advanced)showCode();else{jumpTo(i);showLogic();}}} project={p} network={network} fixture={fixture} index={index} items={items} view={view}/></div>}
   </div>;
 }

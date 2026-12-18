@@ -49,7 +49,7 @@ export default function BuildReviewPanel({ compiled, source = '', onFund, onDesi
           {lines.length ? <ul className="bld-list">{lines.slice(0, 6).map((l) => <li key={l}>{l}</li>)}</ul> : <p className="bld-note">No plain summary could be read from this source.</p>}
           <dl className="bld-kv">
             {facts ? <div><dt>Script hash</dt><dd><ChainId value={facts.p2shHex.slice(4, 68)} kind="script" /></dd></div> : null}
-            {facts ? <div><dt>Size</dt><dd>{bytes.toLocaleString('en-US')} bytes{facts.stateful ? ', keeps state' : ', no state'}</dd></div> : null}
+            {facts ? <div><dt>Size</dt><dd>{bytes.toLocaleString('en-US')} {bytes === 1 ? 'byte' : 'bytes'}{facts.stateful ? ', keeps state' : ', no state'}</dd></div> : null}
             <div><dt>Ways to spend</dt><dd>{spec.entries.length === 1 ? '1 way to spend' : `${spec.entries.length} ways to spend`}</dd></div>
             {spec.params?.length ? <div><dt>Constructor values</dt><dd>{spec.params.length}</dd></div> : null}
             {model.readouts.length ? <div><dt>State values</dt><dd>{model.readouts.map((r) => r.label).join(', ')}</dd></div> : null}

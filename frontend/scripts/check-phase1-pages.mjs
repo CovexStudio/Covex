@@ -61,7 +61,12 @@ for (const name of engines) {
             const fit=await page.locator('.build-head-tools').evaluate(el=>{
               const parent=el.getBoundingClientRect();
               const items=[...el.querySelectorAll('button,a')].filter(n=>n.getClientRects().length);
-              return items.length>=4 && items.every(n=>{
+              const views=[...document.querySelectorAll('.cv-build-views nav button')];
+              return items.map(n=>n.textContent.trim()).join('|')==='SilverScript|Argent|API'
+                && views.map(n=>n.textContent.trim()).join('|')==='Code|Logic|Design|Test'
+                && views.every(n=>n.clientWidth>0 && n.scrollWidth<=n.clientWidth+1 &&
+                  n.getBoundingClientRect().right<=innerWidth+1 && n.getBoundingClientRect().left>=0)
+                && items.every(n=>{
                 const box=n.getBoundingClientRect();
                 const text=document.createRange();
                 text.selectNodeContents(n);

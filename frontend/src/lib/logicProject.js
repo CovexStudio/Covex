@@ -225,13 +225,31 @@ export function makeScenario(p,network,fixture,index,change='match',rawItems=[],
     guard(program.unbound.includes(id),'This participant uses a real public key. The simulator only signs for sample participants.');
     return fixture.sign(id,digests[0].sighashHex);
   };
+  // These choices affect only the synthetic witness. The same script,
+  // participant keys and contract order are retained for every comparison.
+  const allowed=overrides.roles;
+  guard(allowed===undefined || (Array.isArray(allowed)&&allowed.every(id=>program.unbound.includes(id))),
+    'Choose temporary participants only.');
+  const available=id=>!allowed || allowed.includes(id);
+  let corrupt=change==='signature';
+  function sample(id){
+    if (!id) return ''; // A missing participant contributes an empty slot.
+    const signed=signature(id);
+    if (!corrupt) return signed;
+    corrupt=false;
+    // Keep length and hash type intact. Test one incorrect signature.
+    return (signed[0]==='0'?'1':'0')+signed.slice(1);
+  }
   for(const slot of path.stack){
     if(slot.type==='preimage'){
       guard(slot.hash===hash(demoData),'Simulation uses the sample commitment only. Keep real preimages offline.');
       request.items.push(change==='secret'?'ff':hex(demoData));
-    }else if(slot.type==='threshold')request.items.push(...slot.who.slice(0,slot.required).map(signature));
-    else request.items.push(signature(slot.who));
+    }else if(slot.type==='threshold'){
+      const chosen=slot.who.filter(available);
+      for(let i=0;i<slot.required;i++)request.items.push(sample(chosen[i]));
+    }else request.items.push(sample(available(slot.who)?slot.who:null));
   }
+  guard(!corrupt,'Choose a participant who can sign this path to test an incorrect signature.');
   if(change==='missing')request.items.shift();
   request.items.push(...path.controls);
   return request;

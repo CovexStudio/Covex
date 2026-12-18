@@ -75,53 +75,25 @@
 #build-desk :is(.desk-link, .argent-toggle-btn):hover { background: var(--desk-hover); color: var(--desk-accent); }
 #build-desk :is(button, a, summary, input):focus-visible { outline: 2px solid var(--desk-accent); outline-offset: 2px; }
 
-/* Use a single row of labelled steps, including on small screens. */
-#build-desk .build-progress {
+/* Keep a blank draft quiet until the editor needs attention. */
+#build-desk .build-feedback {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
-  column-gap: 24px;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 8px;
-  max-width: none;
-  padding: 0;
-}
-#build-desk .build-progress-graph { width: min(100%, 450px); }
-#build-desk :is(.build-progress-compact,.build-progress-path,.build-progress-node-row) { display: none !important; }
-#build-desk .build-progress-track { display: flex; justify-content: space-between; margin: 0; gap: 6px; }
-#build-desk .build-progress-step {
-  flex-direction: row;
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  padding: 0;
-  min-height: 44px;
-  width: auto;
-  text-shadow: none;
-}
-#build-desk .build-progress-num {
-  display: inline-grid;
-  margin: 0;
-  opacity: 1;
-  place-items: center;
-  width: 23px;
-  height: 23px;
-  border-radius: 50%;
-  font-size: 11px;
-  font-weight: 560;
-  letter-spacing: 0;
-  background: var(--desk-surface);
+  column-gap: 12px;
+  font-size: 14px;
+  line-height: 1.5;
   color: var(--desk-muted);
-  border: 1px solid var(--desk-rule);
 }
-#build-desk .is-active .build-progress-num { color: #04211c !important; background: #50e7c9; border-color: transparent; }
-#build-desk .build-progress-name { margin: 0; color: var(--desk-muted) !important; font-size: 14px; letter-spacing: 0; text-shadow: none; }
-#build-desk .is-done .build-progress-num, #build-desk .build-progress-name.is-active { color: var(--desk-accent) !important; }
-#build-desk .build-progress-step:disabled { background: transparent !important; cursor: default; }
-#build-desk .build-progress-say { margin: 0; }
-#build-desk .build-progress-line { font-size: 14px; line-height: 1.5; color: var(--desk-muted); }
-#build-desk .build-progress-act { color: var(--desk-accent); padding: 0 4px; min-height: 44px; }
-#build-desk .build-workspace { margin-top: 12px; gap: 16px; }
+#build-desk .build-feedback p { margin: 0; }
+#build-desk .build-feedback p:not(:empty) { padding-top: 12px; }
+#build-desk .build-feedback[data-attention=true] p { color: #f3c28c; }
+#build-desk .build-feedback :is(a,button) {
+  display: inline-flex; align-items: center; min-height: 44px;
+  padding-top: 12px; color: var(--desk-accent);
+}
+#build-desk .build-feedback :is(a,button):hover { text-decoration: underline; }
+
 #build-desk .build-fold, #build-desk .build-opcode-panel, #build-desk .build-added-rule {
   background: var(--desk-surface);
   border: 1px solid var(--desk-rule);
@@ -230,12 +202,7 @@
   #build-desk .build-head-tools { width: 100%; gap: 6px; }
   #build-desk .desk-link { padding-inline: 6px; font-size: 13px; gap: 5px; }
   #build-desk .argent-toggle-btn { padding-inline: 8px; min-height: 44px; }
-  #build-desk .build-progress { margin-top: 6px; }
-  #build-desk .build-progress-step { gap: 4px; }
-  #build-desk .build-progress-name { font-size: 13px; }
-  #build-desk .build-progress-num { width: 20px; height: 20px; }
   #build-desk .build-workspace { margin-top: 6px; gap: 12px; }
-  #build-desk .build-progress-line { font-size: 13px; }
 }
 @media (max-width: 460px) {
   #build-desk .build-head-tools { justify-content: space-between; }
@@ -248,8 +215,6 @@
   #build-desk .build-head-tools { gap: 4px; }
   #build-desk .desk-link { padding-inline: 4px; }
   #build-desk .argent-toggle-btn { padding-inline: 5px; font-size: 13px; }
-  #build-desk .build-progress-num { display: none; }
-  #build-desk .build-progress-name { font-size: 14px; }
 
 }
 
@@ -330,4 +295,82 @@
 @media (max-width: 370px) {
   #build-desk .desk-shortcuts button { font-size: 12px; padding-inline: 6px; gap: 4px; }
   #build-desk .desk-shortcuts button svg { display: none; }
+}
+
+.desk-edit-keys { display: none; }
+#build-desk #build-editor .opcode-catalog {
+  background: var(--desk-surface);
+  color: var(--desk-ink);
+  border-radius: 12px;
+  border-color: var(--desk-rule);
+  scroll-padding-top: 186px;
+}
+#build-desk #build-editor .opcode-catalog-head {
+  background: var(--desk-surface);
+  padding: 14px 12px 0;
+}
+#build-desk #build-editor .opcode-catalog input {
+  font-size: 16px;
+  border-radius: 8px;
+  background: var(--desk-well);
+  color: var(--desk-ink);
+}
+#build-desk #build-editor .opcode-catalog-title { color: var(--desk-ink); }
+#build-desk #build-editor .opcode-catalog-note { color: var(--desk-muted); }
+#build-desk #build-editor .opcode-family > summary {
+  font: inherit;
+  font-size: 14px;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--desk-ink);
+}
+#build-desk #build-editor .opcode-family[open] > summary { color: var(--desk-accent); }
+#build-desk .desk-opcode-views { display: flex; padding: 4px 0; gap: 4px; }
+#build-desk .desk-opcode-views button, #build-desk .desk-edit-keys button {
+  min-height: 44px;
+  border-radius: 7px;
+  color: var(--desk-muted);
+  font-size: 14px;
+  flex: 1;
+}
+#build-desk .desk-opcode-views button[aria-pressed=true],
+#build-desk .desk-opcode-views button:hover,
+#build-desk .desk-edit-keys button:active {
+  background: var(--desk-hover);
+  color: var(--desk-accent);
+}
+#build-desk .desk-opcode { display: flex; gap: 4px; }
+#build-desk #build-editor .opcode-board .desk-opcode button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 44px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--desk-ink);
+}
+#build-desk #build-editor .desk-opcode .desk-byte { color: var(--desk-muted); font-size: 12px; }
+#build-desk #build-editor .opcode-board .desk-opcode button[aria-pressed] {
+  flex: 0 0 44px;
+  justify-content: center;
+  border-color: transparent;
+  color: var(--desk-muted);
+}
+#build-desk #build-editor .opcode-board .desk-opcode button[aria-pressed=true] { color: var(--desk-accent); }
+#build-desk #build-editor .opcode-board .desk-opcode button:hover { background: var(--desk-hover); }
+@media (max-width: 760px), (pointer: coarse) {
+  #build-desk .desk-edit-keys {
+    display: flex;
+    padding: 3px 8px;
+    background: #10151b;
+    border-top: 1px solid #29313a;
+  }
+  #build-desk .desk-edit-keys button { color: #d3dae2; min-width: 44px; }
+  #build-desk .desk-edit-keys button:first-child { flex: 1.4; }
+  #build-desk .desk-edit-keys button:not(:first-child) { font: 15px ui-monospace, monospace; }
+}
+@media (max-height: 580px) {
+  #build-desk #build-editor .opcode-catalog-head { position: static; }
+  #build-desk #build-editor .opcode-catalog { scroll-padding-top: 0; }
 }

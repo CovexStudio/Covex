@@ -84,7 +84,9 @@ describe('a compile result is tied to the source it was compiled from', () => {
     expect(SRC).toContain('compiledFor !== null && (code !== compiledFor || changedArgs)');
     expect(SRC).toContain('args !== compiledArgs');
     expect(SRC).toContain('setCompiledArgs(args)');
-    expect(SRC).toContain('setCompiledArgs(saved.args)');
+    expect(SRC).toContain('saved.lane !== lane || saved.code !== code');
+    expect(SRC).toContain('[compiledArgs, setCompiledArgs] = useState(initial?.args ?? null)');
+    expect(SRC).toContain('[args, setArgs] = useState(initial?.args ?? {})');
   });
 
   it('clears the stamp when the editor is cleared', () => {
@@ -113,10 +115,9 @@ describe('a compile result is tied to the source it was compiled from', () => {
     expect(SRC).not.toContain('tx.outputs.length == 1');
   });
 
-  it('keeps the enforcement note at full contrast even when the result is stale', () => {
-    // Only the derived-bytes grid dims. The honesty copy underneath is load-bearing
-    // and must never be the thing that fades.
-    expect(SRC).toMatch(/grid sm:grid-cols-2 gap-3\$\{stale \? ' opacity-70' : ''\}/);
+  it('hides the entire obsolete artifact and keeps the current enforcement note at full contrast', () => {
+    expect(SRC).toContain('{result && !stale && (');
+    expect(SRC).toContain('onCompiled(stale ? { result: null, compiledFor, error: null, deploy: null, stale: true }');
     const note = SRC.indexOf('These bytes are a redeem script');
     expect(note).toBeGreaterThan(-1);
     const around = SRC.slice(note - 600, note);

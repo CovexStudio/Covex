@@ -9,34 +9,34 @@ import BuildProgress from '../BuildProgress.jsx';
 
 const html = (el) => renderToStaticMarkup(createElement(MemoryRouter, null, el));
 
-describe('Build progress chrome', () => {
-  it('renders a connected hex track, Step N of 4, and no per-step bars', () => {
+describe('Contextual Build feedback', () => {
+  it('keeps the initial editor quiet without a numbered sequence or deploy link', () => {
     const out = html(createElement(BuildProgress, { source: '', compiled: null, stage: 'script' }));
     expect(out).toContain('data-testid="build-progress"');
-    expect(out).toContain('data-testid="build-progress-path"');
-    expect(out).toContain('data-testid="build-progress-compact"');
-    expect(out).toContain('build-progress-node');
-    expect(out).toContain('build-progress-hex');
-    expect(out).toContain('Step 1 of 4');
-    expect(out).toContain('Write');
-    expect(out).toContain('01');
-    expect(out).toContain('04');
-    expect(out).toContain('Deploy');
-    expect(out).toContain('Studio');
-    expect(out).not.toContain('Design UI');
-    expect(out).not.toContain('build-progress-bar');
-    expect(out).not.toContain('build-progress-shell');
+    expect(out).toContain('role="status"></p>');
+    expect(out).not.toMatch(/build-progress-(path|compact|node|hex|track)|Step \d|01|04|Deploy|Studio|<button/);
     expect(out).not.toMatch(/[\u2013\u2014]/);
-    expect(out).toContain('data-testid="build-step-script"');
   });
 
-  it('keeps Fund and Publish test hooks and lights Deploy after a clean compile', () => {
+  it('shows a current review, then removes all output after source or value changes', () => {
     const compiled = { result: { success: true, script_hex: 'aa', bytecode_len: 2, entries: [{}] }, stale: false };
-    const out = html(createElement(BuildProgress, { source: 'contract X(){}', compiled, stage: 'script' }));
+    const props = { source: 'contract X(){}', compiled, stage: 'script' };
+    const out = html(createElement(BuildProgress, props));
     expect(out).toContain('data-active="fund"');
-    expect(out).toContain('Step 3 of 4');
-    expect(out).not.toContain('data-testid="build-progress-deploy"');
-    expect(out).toContain('data-testid="build-step-fund"');
+    expect(out).toContain('2 bytes with 1 spend path');
+    expect(out).not.toContain('build-step-fund');
+    expect(out).not.toContain('<button');
+    const changed = html(createElement(BuildProgress, { ...props, compiled: { ...compiled, stale: true } }));
+    expect(changed).toContain('Compile again');
+    expect(changed).not.toContain('2 bytes');
+    expect(changed).toContain('data-active="compile"');
+  });
+
+  it('offers a direct return from an uncompiled funding link', () => {
+    const out = html(createElement(BuildProgress, { source: '', stage: 'fund' }));
+    expect(out).toContain('Compile your covenant first.');
+    expect(out).toContain('Back to the editor');
+    expect(out).not.toContain('Deploy on Kaspa');
   });
 });
 
