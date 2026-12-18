@@ -306,6 +306,9 @@ pub fn prepare_compiled(req: &PrepareCompiledRequest) -> Value {
         Ok(bytes) => bytes,
         Err(err) => return refusal(&err),
     };
+    if let Err(error) = crate::disassembler::validate_redeem(&redeem) {
+        return refusal(&error);
+    }
     let outpoint = match parse_even_hex(&req.outpoint_hex, "The outpoint must be 32 bytes of hex.") {
         Ok(bytes) if bytes.len() == 32 => {
             let mut id = [0u8; 32];

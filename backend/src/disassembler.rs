@@ -772,3 +772,41 @@ mod tests {
         assert_eq!(dis.asm, "");
     }
 }
+
+
+/// Admission policy for new scripts. Skip pushed bytes, including constructor
+/// state and nested scripts. This does not substitute for witness execution.
+pub fn validate_redeem(script: &[u8]) -> Result<(), String> {
+    if script.is_empty() {
+        return Err("A redeem script cannot be empty.".into());
+    }
+    let mut at = 0;
+    while at < script.len() {
+        let op = script[at];
+        if is_disabled_byte(op) || is_always_illegal_byte(op) || is_unknown_byte(op) {
+            return Err(format!("Unsupported Kaspa opcode {} (0x{op:02x}) at byte {at}.", opcode_name(op, true)));
+        }
+        let (_, next) = crate::covenant_builder::script_op_at(script, at)
+            .ok_or_else(|| format!("Incomplete data push at byte {at}. Check the length and data."))?;
+        at = next;
+    }
+    Ok(())
+}
+
+#[test]
+fn admission_matches_every_atlas_row_and_skips_push_data() {
+    let atlas: serde_json::Value = serde_json::from_str(include_str!("../../docs/covenant-lab/covenant-atlas.json")).unwrap();
+    let rows = atlas["opcodes"]["table"].as_array().unwrap();
+    assert_eq!(rows.len(), 256);
+    for (byte, row) in rows.iter().enumerate() {
+        assert_eq!(row["byte"], byte);
+        let mut op = vec![byte as u8];
+        match byte {
+            1..=75 => op.resize(byte + 1, 0xff),
+            76..=78 => op.resize(1 + (1 << (byte - 76)), 0),
+            _ => {}
+        }
+        assert_eq!(validate_redeem(&op).is_ok(), row["engine_executable"], "byte {byte}");
+    }
+    assert!(validate_redeem(&[0x4e, 255, 255, 255, 255]).is_err());
+}

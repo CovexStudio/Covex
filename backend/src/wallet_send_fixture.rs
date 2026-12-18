@@ -1,31 +1,6 @@
-//! wallet_send_fixture.rs - the ENGINE half of the wallet-core send oracle.
-//!
-//! The wallet's plain-send builder (frontend/src/wallet/core/sendTx.js) commits one
-//! deterministic signed transaction to tests/fixtures/wallet-core-send.json. Its DIGEST
-//! is proven against OFFICIAL consensus by the frontend suite's wasm-signer parity
-//! (sendTx.wasm.test.js), not here - deliberately, because of a known divergence:
-//!
-//! THE VENDORED PAYLOAD DIVERGENCE. vendor/kaspa-consensus-core/src/hashing/sighash.rs
-//! `payload_hash` documents that it departs from the official Toccata rule in exactly
-//! one case, a native transaction with an EMPTY payload: official -> ZERO_HASH, vendored
-//! -> hash(write_var_bytes(&[])), with a debug_assert declaring the case unreachable
-//! because every COVENANT tx carries a marker payload. A plain wallet send is the first
-//! Covex transaction shape with an empty payload, so the vendored digest for this
-//! fixture is intentionally NOT what the node verifies. `vendored_payload_divergence_is_
-//! real_and_detected` pins that fact so it can never rot into silent confusion.
-//!
-//! What the vendored stack DOES prove here, over the exact committed transaction bytes:
-//! the STRUCTURE. The engine executes each input's `[0x41, sig64, 0x01]` signature
-//! script against the sender's P2PK spk, with signatures made over the engine's own
-//! digest - so the framing, the spk shapes, the input binding, and the schnorr opcode
-//! path are all graded by the same code that grades covenant spends, and a flipped or
-//! swapped signature is refused.
-//!
-//! The bytes committed in the fixture are the official empty-payload digest.
-//! `toccata-exec replay` accepts those signature scripts. Re-signing the same
-//! inputs with this vendored hasher aborts in debug on the guard above, so
-//! that re-sign is not a second oracle.
-//!
+//! Wallet send digest and execution parity. The local signer, wasm fixture
+//! and Toccata interpreter must agree even when the native payload is empty.
+//! Re-signing is also exercised so swapped and forged witnesses fail.
 //! The signing key below is the receive-0 key of the all-zero-entropy TEST mnemonic -
 //! long-published test material (the canonical BIP39 zero vector). Never fund it.
 
@@ -182,14 +157,8 @@ mod tests {
         verdicts
     }
 
-    /// The divergence is real, detected, and points the right way: the vendored digest
-    /// for this empty-payload tx is NOT the digest the wallet signed (the official one,
-    /// proven by the wasm parity suite). If this ever starts PASSING equality, either
-    /// the vendored copy adopted the official empty-payload rule (good: fold the digest
-    /// proof back into this file) or the fixture stopped being an empty-payload tx
-    /// (investigate) - both demand a human look.
     #[test]
-    fn vendored_payload_divergence_is_real_and_detected() {
+    fn native_empty_payload_matches_wasm_for_every_input() {
         let fx = fixture();
         let signable = build(&fx, empty_sigs(&fx));
         let official: Vec<&str> = fx["sighashes"]
@@ -211,14 +180,7 @@ mod tests {
                 SIG_HASH_ALL,
                 &mut reused,
             );
-            assert_ne!(
-                &format!("{vendored}"),
-                official_digest,
-                "input {idx}: the vendored digest now EQUALS the official one for an \
-                 empty-payload tx - the payload divergence documented in \
-                 vendor/.../hashing/sighash.rs has changed; re-read it before trusting \
-                 either oracle"
-            );
+            assert_eq!(format!("{vendored}"), *official_digest, "sighash mismatch on input {idx}");
         }
     }
 
@@ -275,8 +237,6 @@ mod tests {
 
     /// The bytes the wallet committed are signed for the official empty-payload
     /// digest. toccata-exec is that rule, and this is the will-spend claim.
-    /// Re-signing those inputs with the vendored 0.15.0 hasher aborts in debug
-    /// on the empty-payload guard, so that re-sign is not a second oracle.
     #[test]
     fn committed_send_spends_on_v2_oracle() {
         let fx = fixture();

@@ -159,7 +159,7 @@ pub(crate) async fn fund_p2sh_mainnet(
             "dev wallet {dev_addr} has NO mainnet UTXOs - fund it first"
         ));
     }
-    let (selected, fee) = select_utxos_with_fee(&utxos, stake, 1, |u| u.utxo_entry.amount)?;
+    let (selected, fee) = select_utxos_with_fee(&utxos, stake, 1, 34 + redeem.len() as u64, |u| u.utxo_entry.amount)?;
     let (selected, fee) = if min_fee > fee {
         let amount_of =
             |u: &kaspa_rpc_core::RpcUtxosByAddressesEntry| -> u64 { u.utxo_entry.amount };

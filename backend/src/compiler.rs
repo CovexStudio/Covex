@@ -834,6 +834,7 @@ pub fn compile(unit: &CompileUnit) -> Result<CompiledOutput> {
 
     // Extract bytecode
     let bytecode = extract_bytecode(&abi_json)?;
+    crate::disassembler::validate_redeem(&bytecode).map_err(anyhow::Error::msg)?;
 
     // Build script_hex (pure bytecode hex)
     let script_hex: String = bytecode.iter().map(|b| format!("{:02x}", b)).collect();
@@ -1096,6 +1097,7 @@ pub fn compile_silverscript_with(
         serde_json::from_slice(&json_bytes).context("Failed to parse silverc output JSON")?;
 
     let bytecode = extract_bytecode(&abi_json)?;
+    crate::disassembler::validate_redeem(&bytecode).map_err(anyhow::Error::msg)?;
     let script_hex: String = bytecode.iter().map(|b| format!("{:02x}", b)).collect();
 
     // The redeem script hash, and the lock that commits to it. Same shape the

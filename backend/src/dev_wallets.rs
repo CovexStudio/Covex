@@ -213,14 +213,10 @@ mod tests {
             "backend/src/mainnet_treasury.address must hold exactly one non-empty line; it is \
              embedded verbatim as the treasury the payment verifier monitors"
         );
-        assert!(
-            TREASURY_ADDRESS_MAINNET.starts_with("kaspa:q"),
-            "the embedded mainnet treasury must be a mainnet kaspa: address, read: {TREASURY_ADDRESS_MAINNET}"
-        );
-        assert!(
-            TREASURY_ADDRESS_MAINNET.len() >= 58,
-            "the embedded mainnet treasury is too short to be a real address, read: {TREASURY_ADDRESS_MAINNET}"
-        );
+        let address = kaspa_addresses::Address::try_from(TREASURY_ADDRESS_MAINNET)
+            .expect("treasury must have a valid Kaspa version, payload and checksum");
+        assert_eq!(address.prefix, kaspa_addresses::Prefix::Mainnet);
+        assert_eq!(address.to_string(), TREASURY_ADDRESS_MAINNET);
         assert_eq!(
             TREASURY_ADDRESS_MAINNET.trim(),
             TREASURY_ADDRESS_MAINNET,

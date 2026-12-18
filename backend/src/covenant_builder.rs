@@ -2480,15 +2480,13 @@ pub fn select_utxos_for<T>(
 /// was worth. Bounds used, all provably covering the funding shapes this builder emits:
 /// every funding input is the deployer's own P2PK (66-byte schnorr sigscript, 1 sig-op);
 /// every output script is at most 35 bytes (P2SH aa20..87, or 34-byte P2PK change); the
-/// payload (marker + redeem) is bounded at 20000 bytes. That price covers
-/// `aa20`, the 32-byte script hash, and a redeem of 19966 bytes. Erring HIGH
-/// is a smaller change output; LOW is a dead tx.
-fn scaled_fee(num_inputs: usize, num_outputs: usize) -> u64 {
+/// payload is the marker, the 32-byte lock hash and the actual redeem.
+fn scaled_fee(num_inputs: usize, num_outputs: usize, payload_bytes: u64) -> u64 {
     let inputs: Vec<(u64, u64)> = (0..num_inputs.max(1))
         .map(|_| (P2PK_SIGSCRIPT_BYTES, 1))
         .collect();
     let outputs: Vec<u64> = (0..num_outputs.max(1)).map(|_| 35).collect();
-    min_standard_fee(compute_mass_for_shape(&inputs, &outputs, 20_000))
+    min_standard_fee(compute_mass_for_shape(&inputs, &outputs, payload_bytes))
 }
 
 /// Fee-aware coin selection for a funding tx. The fee depends on the input count, but the
@@ -2506,13 +2504,14 @@ pub fn select_utxos_with_fee<T>(
     utxos: &[T],
     locked_sompi: u64,
     non_change_outputs: usize,
+    payload_bytes: u64,
     amount_of: impl Fn(&T) -> u64,
 ) -> Result<(Vec<&T>, u64), String> {
     // Start from the floor fee (1 input, locked outputs + change).
-    let mut fee = scaled_fee(1, non_change_outputs + 1);
+    let mut fee = scaled_fee(1, non_change_outputs + 1, payload_bytes);
     let mut selected = select_utxos_for(utxos, locked_sompi.saturating_add(fee), &amount_of)?;
     loop {
-        let next_fee = scaled_fee(selected.len(), non_change_outputs + 1);
+        let next_fee = scaled_fee(selected.len(), non_change_outputs + 1, payload_bytes);
         if next_fee <= fee {
             break;
         }
@@ -4191,7 +4190,7 @@ pub async fn p2sh_deploy_handler(
     // balance, not their single biggest coin. All selected UTXOs are the deployer's own
     // P2PK, so the one deployer key signs every input (sign_with_multiple_v2 below).
     let (selected, fee) =
-        match select_utxos_with_fee(&utxos, stake_sompi, 1, |u| u.utxo_entry.amount) {
+        match select_utxos_with_fee(&utxos, stake_sompi, 1, 34 + redeem.len() as u64, |u| u.utxo_entry.amount) {
             Ok(v) => v,
             Err(e) => return err(e),
         };
@@ -6211,6 +6210,7 @@ fn build_redeem_from_spec(spec: &RedeemSpec, owner_xonly: &[u8; 32]) -> BResult<
         if redeem.is_empty() || redeem.len() > PRICED_REDEEM_BYTES {
             return Err("compiled redeem script is empty or too large to deploy".into());
         }
+        crate::disassembler::validate_redeem(&redeem)?;
         return Ok((redeem, "silverscript".into()));
     }
     let kind = parse_redeem_spec(spec, owner_xonly, None)?;
@@ -6348,7 +6348,7 @@ pub async fn prepare_deploy_handler(
     // selected UTXO is the deployer's own P2PK, so the browser signs each input with the
     // same key (one signature per input).
     let (selected, fee) =
-        match select_utxos_with_fee(&utxos, stake_sompi, 1, |u| u.utxo_entry.amount) {
+        match select_utxos_with_fee(&utxos, stake_sompi, 1, 34 + redeem.len() as u64, |u| u.utxo_entry.amount) {
             Ok(v) => v,
             Err(e) => return err(e),
         };
@@ -7445,17 +7445,18 @@ mod tests {
         // carrying a 20000-sompi fee, demanding 211500 for compute mass 2115. The fee for
         // that exact shape must cover the node's number, with margin, forever.
         assert!(
-            scaled_fee(1, 2) >= 211_500,
+            scaled_fee(1, 2, 128) >= 211_500,
             "scaled_fee(1,2) = {} < the node's 211500",
-            scaled_fee(1, 2)
+            scaled_fee(1, 2, 128)
         );
         // Monotone in both dimensions, and never below the historic floor.
-        assert!(scaled_fee(3, 2) > scaled_fee(1, 2));
-        assert!(scaled_fee(1, 3) > scaled_fee(1, 2));
-        assert!(scaled_fee(0, 0) >= TX_FEE);
+        assert!(scaled_fee(3, 2, 128) > scaled_fee(1, 2, 128));
+        assert!(scaled_fee(1, 3, 128) > scaled_fee(1, 2, 128));
+        assert!(scaled_fee(0, 0, 128) >= TX_FEE);
+        assert!(scaled_fee(1, 2, 20_000) > scaled_fee(1, 2, 128));
         // And not absurd: a plain deploy stays well under the client's 1-KAS refusal cap.
         assert!(
-            scaled_fee(1, 2) < 1_000_000,
+            scaled_fee(1, 2, 128) < 1_000_000,
             "a simple deploy fee should stay below 0.01 KAS"
         );
     }
@@ -7536,17 +7537,17 @@ mod tests {
 
         // Lock 2.5 KAS: greedy pulls 3 UTXOs, and the fee reported is the fee for the
         // SELECTED input count - the convergence this test exists to prove.
-        let (sel, fee) = select_utxos_with_fee(&utxos, 250_000_000, 1, amt).unwrap();
+        let (sel, fee) = select_utxos_with_fee(&utxos, 250_000_000, 1, 128, amt).unwrap();
         let sum: u64 = sel.iter().map(|u| **u).sum();
         assert!(
             sum >= 250_000_000 + fee,
             "sum {sum} must cover locked+fee {}",
             250_000_000 + fee
         );
-        assert_eq!(fee, scaled_fee(sel.len(), 2));
+        assert_eq!(fee, scaled_fee(sel.len(), 2, 128));
 
         // Total shortfall errors with the total-balance message.
-        let e = select_utxos_with_fee(&utxos, 400_000_000, 1, amt).unwrap_err();
+        let e = select_utxos_with_fee(&utxos, 400_000_000, 1, 128, amt).unwrap_err();
         assert!(e.contains("insufficient total balance"), "got: {e}");
     }
 
@@ -7846,7 +7847,7 @@ mod tests {
     }
 
     /// Whether the vendored 0.15.0 engine accepts this spend. A true result is
-    /// not a v2 spend. See `run_spend_generic_accept_is_not_a_v2_spend`.
+    /// not a v2 spend. See `native_empty_payload_spends_on_both_engines`.
     fn run_spend_generic(
         redeem: &[u8],
         lock_time: u64,
@@ -7897,48 +7898,15 @@ mod tests {
         );
     }
 
-    /// The helper signs with the vendored 0.15.0 sighash over an empty native
-    /// payload. A debug build aborts inside that hasher before a signature
-    /// exists, so there is no toccata-exec verdict on that path. When the
-    /// signature exists, the vendored engine accepts it and toccata-exec
-    /// rejects it. A true result from the helper is not a v2 spend.
     #[test]
-    fn run_spend_generic_accept_is_not_a_v2_spend() {
+    fn native_empty_payload_spends_on_both_engines() {
         let kp = test_keypair(11);
-        let xonly = kp.x_only_public_key().0.serialize();
-        let redeem = redeem_singlesig(&xonly).unwrap();
-        let signed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            populated_spend(&redeem, 0, 0, |s| {
-                build_p2sh_signature_script(s, 0, &kp, &redeem, &[]).unwrap()
-            })
-        }));
-        let signable = match signed {
-            Ok(tx) => tx,
-            Err(payload) => {
-                let text = if let Some(s) = payload.downcast_ref::<&str>() {
-                    (*s).to_string()
-                } else if let Some(s) = payload.downcast_ref::<String>() {
-                    s.clone()
-                } else {
-                    String::new()
-                };
-                assert!(
-                    text.contains("native + empty payload diverges"),
-                    "signer aborted without the empty-payload guard: {text}"
-                );
-                return;
-            }
-        };
-        assert!(
-            run_spend(&redeem, &kp, &[]),
-            "the vendored engine still accepts the signature it produced"
-        );
-        crate::toccata_oracle::assert_v2(
-            &signable,
-            0,
-            false,
-            "empty-payload 0.15.0 signature",
-        );
+        let redeem = redeem_singlesig(&kp.x_only_public_key().0.serialize()).unwrap();
+        let signable = populated_spend(&redeem, 0, 0, |s| {
+            build_p2sh_signature_script(s, 0, &kp, &redeem, &[]).unwrap()
+        });
+        assert!(run_spend(&redeem, &kp, &[]));
+        crate::toccata_oracle::assert_v2(&signable, 0, true, "native empty payload");
     }
 
     /// Production spend shape: version 0, payload `SPEND_MARKER_PAYLOAD`, native
