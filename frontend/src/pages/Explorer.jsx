@@ -1,4 +1,3 @@
-import CovenantDiagram from '../components/CovenantDiagram.jsx';
 import CreatorEventCard, { PlatformMeta, PlatformActions } from '../sites/CreatorEventCard.jsx'; // Studio events in the one events list
 import { useCreatorEvents } from '../lib/platform/useCreatorEvents.js';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from 'react';
@@ -36,7 +35,7 @@ import CovenantCardSkeleton from '../components/ui/CovenantCardSkeleton';
 import { Button } from '../components/ui/Button';
 import { readCovenantsResponse, formatHoldingKas } from '../lib/explorerResponse';
 import { ACTIVE_PLACEMENT_RANKS, sortExplorerCovenants } from '../lib/explorerSort.js';
-import { applyCreatorPlacement, attachCreatorPlacements, bestPlacement, withGroupPlacement, creatorAddressOf, designedEventSite, isGenericExploreTitle, lookupCreatorPlacements, publishedSiteTvl, chainTvlKas, sortPublicEvents, sortStudioEventMarkets, uniqueExploreRows } from '../lib/eventOrder.js';
+import { applyCreatorPlacement, attachCreatorPlacements, creatorAddressOf, designedEventSite, isGenericExploreTitle, lookupCreatorPlacements, publishedSiteTvl, chainTvlKas, sortPublicEvents, sortStudioEventMarkets, uniqueExploreRows } from '../lib/eventOrder.js';
 import { EMPTY_MARK } from '../siteRules.js';
 import { CHESS_EVENT_TX } from '../lib/standingEvents.js';
 
@@ -245,11 +244,29 @@ function poolsFromTheme(theme) {
   return null;
 }
 
-async function fetchJsonTimed(url, ms = 4000, priority = 1) {
+function readErrorMessage(error) {
+  return error?.name === 'ReadQueueBusy' || error?.status === 429
+    ? 'Too many requests. Wait a moment and try again.'
+    : 'Could not load covenants. Please try again.';
+}
+
+async function explorerJson(response, allowMissing = false) {
+  if (allowMissing && response.status === 404) return {};
+  if (!response.ok) {
+    const error = new Error(readErrorMessage(response));
+    error.status = response.status;
+    throw error;
+  }
+  const data = await response.json();
+  if (!data || data.error) throw new Error(readErrorMessage());
+  return data;
+}
+
+async function fetchJsonTimed(url, ms = 4000, priority = 1, signal) {
   try {
     // The timeout covers the read itself. Time spent waiting for a slot must
     // not count, or a queued catalogue read would abort before it started.
-    const r = await pacedFetch(url, {}, { priority, timeoutMs: ms });
+    const r = await pacedFetch(url, { signal }, { priority, timeoutMs: ms });
     if (!r || !r.ok) return null;
     return await r.json();
   } catch {
@@ -262,12 +279,15 @@ function useMainnetTipDaa() {
   const [tip, setTip] = useState(null);
   useEffect(() => {
     let stop = false;
+    const ctrl = new AbortController();
+    let pending = false;
     const pull = () => {
-      if (typeof document !== 'undefined' && document.hidden) return;
-      fetchJsonTimed(apiUrl('/status'), 4000, 1).then((d) => {
+      if (pending || (typeof document !== 'undefined' && document.hidden)) return;
+      pending = true;
+      fetchJsonTimed(apiUrl('/status'), 4000, 1, ctrl.signal).then((d) => {
         const n = Number(d?.node_sync?.mainnet?.tip_daa);
         if (!stop && n > 0) setTip(n);
-      });
+      }).finally(() => { pending = false; });
     };
     pull();
     const timer = setInterval(pull, 20000);
@@ -275,6 +295,7 @@ function useMainnetTipDaa() {
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       stop = true;
+      ctrl.abort();
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibility);
     };
@@ -288,19 +309,23 @@ function useSignedQuotes(symbols) {
   useEffect(() => {
     if (!key) return undefined;
     let stop = false;
+    const ctrl = new AbortController();
+    let pending = false;
     const load = () => {
+      if (pending || document.hidden) return;
+      pending = true;
       Promise.all(key.split(',').map((symbol) => (
-        fetchStudioMarketQuote(symbol)
+        fetchStudioMarketQuote(symbol, ctrl.signal)
           .then((quote) => [symbol, quote])
           .catch(() => [symbol, null])
       ))).then((rows) => {
         if (stop) return;
         setQuotes(Object.fromEntries(rows.filter(([, quote]) => quote)));
-      });
+      }).finally(() => { pending = false; });
     };
     load();
     const timer = setInterval(load, 20000);
-    return () => { stop = true; clearInterval(timer); };
+    return () => { stop = true; ctrl.abort(); clearInterval(timer); };
   }, [key]);
   return quotes;
 }
@@ -358,32 +383,28 @@ function fetchMainnetPaidStatus(addr, signal, priority = 1) {
   });
 }
 
-// Listed events read first. A growing indexed page must not cancel that read
-// or push it behind every other creator on the page.
-// covexx pass 4: the house wallets' best active paid window, for the event groups.
-const HOUSE_CREATOR_KEY = [...HOUSE_CREATOR_ADDRESSES].sort().join('\n');
-function useHousePlacement() {
-  const [placed, setPlaced] = useState(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    let stopped = false;
-    lookupCreatorPlacements(HOUSE_CREATOR_KEY.split('\n'), (addr) => fetchMainnetPaidStatus(addr, controller.signal, 2))
-      .then((found) => { if (!stopped) setPlaced(bestPlacement(found)); })
-      .catch(() => {});
-    return () => { stopped = true; controller.abort(); };
-  }, []);
-  return placed;
-}
-
 function useStampCreatorPlacements(addressKey, priority, setPlacementByAddress) {
+  // A new page often contains all the previously displayed creators. Reuse
+  // only recent successful placement reads in this mounted list.
+  const seen = useRef(new Map());
   useEffect(() => {
-    const addrs = addressKey ? addressKey.split('\n') : [];
+    const now = Date.now();
+    const addrs = addressKey ? addressKey.split('\n').filter((addr) => !seen.current.has(addr) || now - seen.current.get(addr) >= 8000) : [];
     if (!addrs.length) return undefined;
     const controller = new AbortController();
     let stopped = false;
-    lookupCreatorPlacements(addrs, (addr) => fetchMainnetPaidStatus(addr, controller.signal, priority))
-      .then((found) => {
-        if (stopped) return;
+    (async () => {
+      const found = {};
+      for (let i = 0; i < addrs.length; i += 5) {
+        const batch = await lookupCreatorPlacements(addrs.slice(i, i + 5), (addr) => fetchMainnetPaidStatus(addr, controller.signal, priority));
+        if (stopped) return null;
+        Object.assign(found, batch);
+      }
+      return found;
+    })().then((found) => {
+        if (stopped || !found) return;
+        for (const addr of Object.keys(found)) seen.current.set(addr, Date.now());
+        while (seen.current.size > 256) seen.current.delete(seen.current.keys().next().value);
         setPlacementByAddress((prev) => {
           const next = { ...prev };
           let changed = false;
@@ -511,7 +532,7 @@ function studioCatalogIds(covenants, eventIndex) {
 
 // 2026-11-23 v4: Explore keeps no card snapshot. There is
 // no session cache and no TTL for Studio pages: every visit reads every card's
-// page fresh, in one parallel wave, and the grid waits for all of them.
+// page fresh, in bounded batches, and the grid has a first-paint deadline.
 
 function usePaidCreatorCovenants(network, paidKey) {
   const [rows, setRows] = useState([]);
@@ -530,6 +551,7 @@ function usePaidCreatorCovenants(network, paidKey) {
       return undefined;
     }
     let stop = false;
+    const controller = new AbortController();
     if (!shownRef.current) setReady(false);
     (async () => {
       const out = [];
@@ -539,7 +561,7 @@ function usePaidCreatorCovenants(network, paidKey) {
           creator: addr,
           limit: '100',
         });
-        const d = await fetchJsonTimed(apiUrl(`/covenants?${params}`), 5000, 0);
+        const d = await fetchJsonTimed(apiUrl(`/covenants?${params}`), 5000, 2, controller.signal);
         const list = d && Array.isArray(d.covenants) ? d.covenants : [];
         out.push(...list);
       }));
@@ -549,7 +571,7 @@ function usePaidCreatorCovenants(network, paidKey) {
         shownRef.current = true;
       }
     })();
-    return () => { stop = true; };
+    return () => { stop = true; controller.abort(); };
   }, [network, paidKey]);
   return { rows, ready };
 }
@@ -620,28 +642,27 @@ function useStudioCatalog(covenants, eventIndex, seeded = {}) {
     const named = new Set(NAMED_STUDIO_COVENANT_IDS);
     // Read once per visit, never from storage: an id already read on this page
     // load is current, anything new is read now with the rest of its wave.
-    const need = ids.filter((id) => !named.has(id) && !askedRef.current.has(id));
-    let stop = false;
-    if (!need.length) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- marks this id set as answered; nothing to fetch
-      setSettledKey(key);
-      return undefined;
-    }
-    need.forEach((id) => askedRef.current.add(id));
+    const pending = ids.filter((id) => !named.has(id) && !askedRef.current.has(id));
+    const controller = new AbortController();
+    const { signal } = controller;
+    // Keep only a small wave in the pacer. Retain completed IDs on pagination,
+    // never mark a cancelled or throttled lookup as an answered page.
     (async () => {
-      const recs = {};
-      await Promise.all(need.map(async (id) => {
-        const d = await readStudioConfigByAlias(id, (path) => fetchJsonTimed(apiUrl(path), 5000, 0));
-        recs[id] = d ? (parseStudioConfig(d) || { absent: true }) : { missing: true };
-      }));
-      if (stop) {
-        need.forEach((id) => askedRef.current.delete(id));
-        return;
+      for (let i = 0; i < pending.length; i += 4) {
+        const need = pending.slice(i, i + 4);
+        const recs = {};
+        await Promise.all(need.map(async (id) => {
+          const d = await readStudioConfigByAlias(id, (path) => fetchJsonTimed(apiUrl(path), 5000, 2, signal));
+          if (signal.aborted) return;
+          recs[id] = d ? (parseStudioConfig(d) || { absent: true }) : { missing: true };
+        }));
+        if (signal.aborted) return;
+        for (const id of need) if (!recs[id].missing) askedRef.current.add(id);
+        setMap((prev) => ({ ...prev, ...recs }));
       }
-      setMap((prev) => ({ ...prev, ...recs }));
-      setSettledKey(key);
+      if (!signal.aborted) setSettledKey(key);
     })();
-    return () => { stop = true; };
+    return () => controller.abort();
   }, [key]);
   return useMemo(() => {
     const ids = key ? key.split(',').filter(Boolean) : [];
@@ -772,8 +793,7 @@ import { fundingLabel } from '../lib/covenantFunding.js';
 import { normalizeSearchTerm, covenantIdCandidates, looksLikeCovenantId, isScriptAddress } from '../lib/covenantId.js';
 import { classifyDotk } from '../lib/dotkName.js';
 import { isExploreNoise } from '../lib/exploreNoise.js';
-import { GameTemplateCard, exploreGames, useTemplates } from '../components/ExploreCovenantGames.jsx'; // RAFFLE t70u
-import { gameLiveTvlKas, gameNewestTimestamp } from '../lib/covenantGames.js';
+import { GameTemplateCard, useTemplates } from '../components/ExploreCovenantGames.jsx'; // RAFFLE t70u
 import { isRemovedPage, useRemovedPages } from '../lib/removedPages.js';
 
 // Middle-truncate a long address/hash for a compact resolved-chip readout
@@ -1039,15 +1059,11 @@ export default function Explorer({ exploreOnly = false } = {}) {
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const { body: templatesBody, error: templatesError, loading: templatesLoading } = useTemplates();
+  const { error: templatesError, loading: templatesLoading } = useTemplates();
   // 2026-11-30 Explore v4: the server allowlist, read fresh on every visit.
   const exploreEvents = useExploreEvents();
   const creatorEvents = useCreatorEvents();
   const removedPages = useRemovedPages();
-  const housePlacement = useHousePlacement();
-  const eventGames = useMemo(() => exploreGames(templatesBody).map((game) => withGroupPlacement(game, housePlacement)), [templatesBody, housePlacement]);
-
-
   // CLEAR MEANS CLEAR. This button appears only in the empty state, so every control
   // that can PRODUCE that empty state has to be part of the reset or the button looks
   // dead: it used to clear the category, the search and the panel, but left `sortBy`
@@ -1128,12 +1144,23 @@ export default function Explorer({ exploreOnly = false } = {}) {
     covenantClass: klass,
   })}`), [kaspaNetwork, includeRaw, sortBy]);
 
+  const pageReads = useRef(null);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional state sync/reset inside this effect (data-fetch loading reset, dependency-change reset, or external-event handler); React Compiler perf advisory, not a render-loop bug; tests cover the behavior
     setLoading(true);
     setError(null);
     setOffset(0);
+    setLoadingMore(false);
+    const controller = new AbortController();
+    pageReads.current = controller;
+    const { signal } = controller;
+    const failed = (err) => {
+      if (signal.aborted) return;
+      setError(readErrorMessage(err));
+      setLoading(false);
+    };
     const acceptPage = (data) => {
+      if (signal.aborted) return null;
       const { error: respError, covenants: list, total } = readCovenantsResponse(data);
       if (respError) {
         // A 200 carrying {error} is a backend failure, NOT an empty network. Surface it
@@ -1148,8 +1175,8 @@ export default function Explorer({ exploreOnly = false } = {}) {
       return { list, total };
     };
     if (showSpentHistory) {
-      pacedFetch(buildListUrl(0), {}, { priority: 0 })
-        .then(res => res.json())
+      pacedFetch(buildListUrl(0), { signal }, { priority: 0 })
+        .then(explorerJson)
         .then(data => {
           const page = acceptPage(data);
           if (!page) return;
@@ -1158,11 +1185,11 @@ export default function Explorer({ exploreOnly = false } = {}) {
           setHasMore(page.total > page.list.length);
           setLoading(false);
         })
-        .catch(() => { setError('Could not load covenants'); setLoading(false); });
-      return;
+        .catch(failed);
+      return () => controller.abort();
     }
-    pacedFetch(sectionUrl('interactive', 0), {}, { priority: 0 })
-      .then((res) => res.json())
+    pacedFetch(sectionUrl('interactive', 0), { signal }, { priority: 0 })
+      .then(explorerJson)
       .then((interactiveData) => {
         const interactivePage = acceptPage(interactiveData);
         if (!interactivePage) return;
@@ -1179,13 +1206,15 @@ export default function Explorer({ exploreOnly = false } = {}) {
         setHasMore(false);
         setLoading(false);
       })
-      .catch(() => { setError('Could not load covenants'); setLoading(false); });
+      .catch(failed);
+    return () => controller.abort();
   }, [kaspaNetwork, buildListUrl, sectionUrl, reloadKey, showSpentHistory]);
 
   // Realtime: new covenants stream in over the websocket as the chain is indexed. Prepend them to
   // the top of the grid and bump the live count, so the explorer updates without a page refresh.
   useEffect(() => {
     if (showSpentHistory) return; // a newly discovered covenant is active, never history
+    const controller = new AbortController();
     let ws; let mounted = true;
     try {
       ws = new WebSocket(wsUrl('/ws'));
@@ -1222,7 +1251,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
             insertInto(cov.interactive ? setInteractiveRows : setIndexedRows)(cov);
           };
           if (d.covenant_id) {
-            pacedFetch(apiUrl(`/covenants/${encodeURIComponent(d.covenant_id)}?network=${kaspaNetwork}`))
+            pacedFetch(apiUrl(`/covenants/${encodeURIComponent(d.covenant_id)}?network=${kaspaNetwork}`), { signal: controller.signal }, { priority: 2 })
               .then((r) => (r.ok ? r.json() : null))
               .then((full) => {
                 const row = full && (full.covenant || full);
@@ -1236,7 +1265,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
         } catch { /* ignore non-JSON frames */ }
       };
     } catch { /* ws unavailable; the page-load fetch still shows recent covenants */ }
-    return () => { mounted = false; try { ws && ws.close(); } catch { /* non-fatal: ws already closed */ } };
+    return () => { mounted = false; controller.abort(); try { ws && ws.close(); } catch { /* non-fatal: ws already closed */ } };
   }, [kaspaNetwork, showSpentHistory]);
 
   // Every fetched covenant is already on screen, so the scroll sentinel has one job:
@@ -1245,10 +1274,12 @@ export default function Explorer({ exploreOnly = false } = {}) {
   const loadMore = useCallback(() => {
     if (!hasMore || loadingMore) return;
     const nextOffset = offset + FETCH_LIMIT;
+    const signal = pageReads.current?.signal;
     setLoadingMore(true);
-    pacedFetch(buildListUrl(nextOffset), {}, { priority: 0 })
-      .then(r => r.json())
+    pacedFetch(buildListUrl(nextOffset), { signal }, { priority: 0 })
+      .then(explorerJson)
       .then(data => {
+        if (signal?.aborted) return;
         const more = (Array.isArray(data.covenants) ? data.covenants : []);
         setCovenants(prev => {
           const seen = new Set(prev.map(c => c.tx_id));
@@ -1257,8 +1288,8 @@ export default function Explorer({ exploreOnly = false } = {}) {
         setOffset(nextOffset);
         setHasMore((data.total || 0) > nextOffset + more.length);
       })
-      .catch(() => {})
-      .finally(() => setLoadingMore(false));
+      .catch((err) => { if (!signal?.aborted) setError(readErrorMessage(err)); })
+      .finally(() => { if (!signal?.aborted) setLoadingMore(false); });
   }, [offset, buildListUrl, hasMore, loadingMore]);
 
   const loadMoreSection = useCallback((klass) => {
@@ -1267,10 +1298,12 @@ export default function Explorer({ exploreOnly = false } = {}) {
     if (!moreReady || loadingMore) return;
     const currentOffset = isInteractive ? interactiveOffset : indexedOffset;
     const nextOffset = currentOffset + FETCH_LIMIT;
+    const signal = pageReads.current?.signal;
     setLoadingMore(true);
-    pacedFetch(sectionUrl(klass, nextOffset), {}, { priority: 0 })
-      .then(r => r.json())
+    pacedFetch(sectionUrl(klass, nextOffset), { signal }, { priority: 0 })
+      .then(explorerJson)
       .then(data => {
+        if (signal?.aborted) return;
         const more = Array.isArray(data.covenants) ? data.covenants : [];
         const append = (prev) => {
           const seen = new Set(prev.map(c => c.tx_id));
@@ -1287,18 +1320,20 @@ export default function Explorer({ exploreOnly = false } = {}) {
         }
         setCovenants(append);
       })
-      .catch(() => {})
-      .finally(() => setLoadingMore(false));
+      .catch((err) => { if (!signal?.aborted) setError(readErrorMessage(err)); })
+      .finally(() => { if (!signal?.aborted) setLoadingMore(false); });
   }, [interactiveHasMore, indexedHasMore, interactiveOffset, indexedOffset, loadingMore, sectionUrl]);
 
   // Run the creator-address search path for a given address, on a given network.
   // Shared by the raw-address branch and the KNS-resolved-owner branch.
   const searchGeneration = useRef(0);
-  useEffect(() => () => { ++searchGeneration.current; }, []);
+  const searchRead = useRef(null);
+  useEffect(() => () => { ++searchGeneration.current; searchRead.current?.abort(); }, []);
   const runWalletSearch = useCallback((addr, net) => {
     const generation = searchGeneration.current;
-    pacedFetch(apiUrl(`/covenants?network=${net}&creator=${encodeURIComponent(addr)}&limit=200`), {}, { priority: 0 })
-      .then(r => r.json())
+    const signal = searchRead.current?.signal;
+    pacedFetch(apiUrl(`/covenants?network=${net}&creator=${encodeURIComponent(addr)}&limit=200`), { signal }, { priority: 0 })
+      .then(explorerJson)
       .then(d => {
         if (generation !== searchGeneration.current) return;
         const matches = Array.isArray(d.covenants) ? d.covenants : [];
@@ -1317,6 +1352,9 @@ export default function Explorer({ exploreOnly = false } = {}) {
     const q = normalizeSearchTerm(typeof overrideTerm === 'string' ? overrideTerm : searchQuery);
     if (!q) return;
     const generation = ++searchGeneration.current;
+    searchRead.current?.abort();
+    searchRead.current = new AbortController();
+    const { signal } = searchRead.current;
     setSearchLoading(true); setSearchError(null); setSearchResults(null); setResolvedChip(null);
 
     // Covex displays Kaspa mainnet only. A pasted testnet (kaspatest:) address has no results
@@ -1353,8 +1391,8 @@ export default function Explorer({ exploreOnly = false } = {}) {
       }
       const asked = dotkTry ? dotkTry.display : q;
       const resolveOn = (resolveNet) =>
-        pacedFetch(apiUrl(`/resolve/${encodeURIComponent(asked)}?network=${resolveNet}`), {}, { priority: 0 })
-          .then(r => (r.ok ? r.json() : {}));
+        pacedFetch(apiUrl(`/resolve/${encodeURIComponent(asked)}?network=${resolveNet}`), { signal }, { priority: 0 })
+          .then((r) => explorerJson(r, true));
 
       const chipFrom = (d) => {
         const sub = d?.dotk?.kind === 'subname';
@@ -1435,12 +1473,12 @@ export default function Explorer({ exploreOnly = false } = {}) {
       ])].slice(0, 12);
       const localHits = pool.filter((c) => rowMatchesSearch(c, studioCatalogRef.current, term));
       const standing = [];
-      const extraFetches = extraIds.map((id) => pacedFetch(apiUrl(`/covenants/${encodeURIComponent(id)}`), {}, { priority: 0 })
+      const extraFetches = extraIds.map((id) => pacedFetch(apiUrl(`/covenants/${encodeURIComponent(id)}`), { signal }, { priority: 0 })
         .then((r) => (r.ok ? r.json() : {}))
         .then((d) => d.covenant || null)
         .catch(() => null));
       return Promise.all([
-        pacedFetch(apiUrl(`/covenants?network=${net}&q=${encodeURIComponent(expanded)}&limit=100`), {}, { priority: 0 }).then((r) => r.json()),
+        pacedFetch(apiUrl(`/covenants?network=${net}&q=${encodeURIComponent(expanded)}&limit=100`), { signal }, { priority: 0 }).then(explorerJson),
         ...extraFetches,
       ])
         .then(([d, ...extra]) => {
@@ -1484,8 +1522,8 @@ export default function Explorer({ exploreOnly = false } = {}) {
       const candidates = covenantIdCandidates(q);
       const tryNext = (i) => {
         if (i >= candidates.length) return runKeywordSearch(q, { idFallback: true });
-        return pacedFetch(apiUrl(`/covenants/${encodeURIComponent(candidates[i])}`), {}, { priority: 0 })
-          .then(r => (r.ok ? r.json() : {}))
+        return pacedFetch(apiUrl(`/covenants/${encodeURIComponent(candidates[i])}`), { signal }, { priority: 0 })
+          .then((r) => explorerJson(r, true))
           .then(d => {
             if (generation !== searchGeneration.current) return;
             if (!d.covenant) return tryNext(i + 1);
@@ -1510,6 +1548,8 @@ export default function Explorer({ exploreOnly = false } = {}) {
   useEffect(() => {
     const raw = searchQuery.trim();
     if (!raw) {
+      searchRead.current?.abort();
+      setSearchLoading(false);
       setSearchResults(null);
       setSearchError(null);
       setResolvedChip(null);
@@ -1527,7 +1567,6 @@ export default function Explorer({ exploreOnly = false } = {}) {
   // Catalog membership chooses a card's presentation, never its placement priority.
   // Sort the surviving active rows once, after current balances are available.
   const pageCreatorKey = [...new Set(covenants.map((c) => creatorAddressOf(c)).filter((addr) => addr && !HOUSE_CREATOR_ADDRESSES.has(addr)))].sort().join('\n');
-  useStampCreatorPlacements(pageCreatorKey, 1, setPlacementByAddress);
   const paidCreatorKey = Object.keys(placementByAddress).length > 0
     ? Object.entries(placementByAddress)
       .filter(([, placed]) => placed && ACTIVE_PLACEMENT_RANKS.includes(placed.placement_rank))
@@ -1678,18 +1717,20 @@ export default function Explorer({ exploreOnly = false } = {}) {
       return { id: row.slice(0, split), address: row.slice(split + 1) };
     }).filter(Boolean) : [];
     if (!targets.length) return undefined;
+    const controller = new AbortController();
     let stop = false;
     const run = async () => {
       const next = {};
       for (const target of targets) {
+        if (stop) return;
         const live = liveBalances[target.address];
         if (!(live && live.status === 'ok' && live.sompi === 0)) continue;
         try {
           const hop = await followLiveP2sh({
             originTxId: target.id,
             originAddress: target.address,
-            fetchUtxos: (addr) => fetchAddressUtxos(addr, kaspaNetwork, undefined, { fallback: true }),
-            fetchTxs: (addr) => fetchAddressTransactions(addr, kaspaNetwork),
+            fetchUtxos: (addr) => fetchAddressUtxos(addr, kaspaNetwork, controller.signal, { fallback: true }),
+            fetchTxs: (addr) => fetchAddressTransactions(addr, kaspaNetwork, controller.signal),
           });
           if (hop && hop.hop >= 1 && hop.amountSompi > 0n) {
             next[target.id] = {
@@ -1703,7 +1744,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
       if (!stop) setP2shFollow(next);
     };
     run();
-    return () => { stop = true; };
+    return () => { stop = true; controller.abort(); };
   }, [followTargetsKey, liveBalances, kaspaNetwork]);
   const marketVolumes = useMemo(
     () => marketVolumesFromLiveBalances(allMarketPools, liveBalances),
@@ -1878,15 +1919,6 @@ export default function Explorer({ exploreOnly = false } = {}) {
         }) || HOUSE_COVENANT_IDS.has(bareTx(c.tx_id)),
       };
     });
-  const templateEventRows = eventGames.map((game) => ({
-    kind: 'event_template',
-    game,
-    tvl_kas: gameLiveTvlKas(game),
-    timestamp: gameNewestTimestamp(game),
-    placement_rank: game.placement_rank,
-    placement_expires_at: game.placement_expires_at,
-    creator_tier: game.creator_tier,
-  }));
   // Events deployed from Studio: the same rows, the same tier stamp and the same sort as the rest.
   const creatorEventRows = creatorEvents.rows.map((row) => applyCreatorPlacement(row, placementByAddress));
   const publicEvents = uniqueExploreRows(
@@ -1954,12 +1986,10 @@ export default function Explorer({ exploreOnly = false } = {}) {
       ...creatorEvents.rows.map((row) => creatorAddressOf(row)),
     ].filter((addr) => addr && !HOUSE_CREATOR_ADDRESSES.has(addr)),
   )].sort().join('\n');
-  const listedCreators = new Set(listedCreatorKey ? listedCreatorKey.split('\n') : []);
-  const otherCreatorKey = [...new Set(
-    covenants.map((row) => creatorAddressOf(row)).filter((addr) => addr && !listedCreators.has(addr) && !HOUSE_CREATOR_ADDRESSES.has(addr)),
-  )].sort().join('\n');
-  useStampCreatorPlacements(listedCreatorKey, 0, setPlacementByAddress);
-  useStampCreatorPlacements(otherCreatorKey, 2, setPlacementByAddress);
+  // One lookup per creator across the two overlapping sets. Keep the
+  // first list request ahead of all supplemental tier reads.
+  const creatorKey = [...new Set([pageCreatorKey, listedCreatorKey].flatMap((key) => key ? key.split('\n') : []))].sort().join('\n');
+  useStampCreatorPlacements(creatorKey, 1, setPlacementByAddress);
 
   // Search is the kind filter. An empty browse is an empty index, not a kind
   // the visitor picked from a menu.
@@ -2010,9 +2040,6 @@ export default function Explorer({ exploreOnly = false } = {}) {
         <div className="covex-aurora" style={{ top: 0, left: 0, right: 0, marginLeft: 'auto', marginRight: 'auto', width: 900, height: 420, maxWidth: '92vw' }} aria-hidden="true" />
         <div className="covex-first-screen-inner relative max-w-6xl mx-auto grid w-full items-center gap-4 pt-3 text-left sm:gap-10 sm:pt-5 flex-1 min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,32rem)_minmax(0,1fr)] lg:items-stretch lg:gap-6 xl:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]">
           <div className="isolate relative z-10 flex h-full min-w-0 flex-col justify-center py-4 text-left animate-[slide-up_0.55s_cubic-bezier(0.16,1,0.3,1)_0.05s_both]">
-          <div className="cx-chain-label">
-            <span aria-hidden="true" />Kaspa {isMainnet(kaspaNetwork) ? 'mainnet' : kaspaNetwork}
-          </div>
           <h1 className="h-display covex-hook-title text-white light:text-slate-900 mb-3 animate-[slide-up_0.55s_cubic-bezier(0.16,1,0.3,1)_0.05s_both]">
             Interactive<br />
             Covenants on<br />
@@ -2021,8 +2048,10 @@ export default function Explorer({ exploreOnly = false } = {}) {
             </span>
           </h1>
           <p className="lede covex-hook-lede mb-6 animate-[slide-up_0.55s_cubic-bezier(0.16,1,0.3,1)_0.08s_both]">
-            Build a contract in <span className="text-kaspa-green light:text-emerald-700 font-semibold">SilverScript</span> and
-            design its interface in Studio. Kaspa checks the spending rules whenever someone moves the funds.
+            Rules written in{' '}
+            <span className="text-kaspa-green light:text-emerald-700 font-semibold">SilverScript</span>, enforced by Kaspa.<br className="hidden sm:inline" />{' '}
+            Build the event interface around them in Studio<br className="hidden sm:inline" />{' '}
+            and publish it all with one signature.
           </p>
           <div className="covex-hero-actions flex flex-wrap gap-3">
             <Button asChild variant="kaspa" size="lg" className="covex-build-cta h-14 min-h-12 rounded-2xl">
@@ -2030,17 +2059,16 @@ export default function Explorer({ exploreOnly = false } = {}) {
                 to="/sandbox"
                 className="px-8 font-bold"
               >
-                Build a covenant
+                Build your own Covenant
               </Link>
             </Button>
           </div>
           </div>
-          <CovenantDiagram />
           <a
             href="#explorer-results"
             className="covex-community-cta group mt-6 sm:mt-12 lg:mt-0 lg:self-end"
             data-community-hook="1"
-            aria-label="Explore live events"
+            aria-label="See what the Kaspa community has built"
             onClick={(event) => {
               const node = document.getElementById('explorer-results');
               if (!node) return;
@@ -2050,7 +2078,9 @@ export default function Explorer({ exploreOnly = false } = {}) {
             }}
           >
             <h2 className="covex-community-cta-copy">
-              Explore <span className="covex-community-cta-kaspa">live events</span>
+              See what the<br />
+              <span className="covex-community-cta-kaspa">Kaspa</span> community<br />
+              has built
               <svg
                 className="covex-community-cta-chevron covex-scroll-cue md:hidden"
                 viewBox="0 0 20 12"
@@ -2483,7 +2513,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
                     to="/sandbox"
                     className="covex-build-door inline-flex w-fit max-w-full items-center justify-center text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#49eacb] focus-visible:ring-offset-2 focus-visible:ring-offset-[#05070a]"
                   >
-                    Build a covenant
+                    Build your own Covenant
                   </Link>
                 </div>}
               </div>
