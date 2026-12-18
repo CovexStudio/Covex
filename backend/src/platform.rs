@@ -2276,6 +2276,95 @@ fn bundle_not_found(path: &str, framed: bool) -> Response {
     plain_not_found()
 }
 
+// Only this public response can be read by a third-party event card. Do not
+// pass through the full record, scripts, signer, project files or actions.
+fn embed_response(p: &Value) -> Response {
+    if !listed_now(p) { return plain_not_found(); }
+    let record = &p["record"];
+    let contracts: Vec<_> = record["contracts"].as_array().into_iter()
+        .flatten().map(|c| json!({"name": c["name"]})).collect();
+    let roots: Vec<_> = record["roots"].as_array().into_iter()
+        .flatten().map(|c| json!({"contract": c["contract"]})).collect();
+    ([(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"), (header::CACHE_CONTROL, "no-store")],
+        Json(json!({ "ok": true, "project": {
+            "id":p["id"], "listed_now":true,
+            "record":{"name":record["name"],"summary":record["summary"],"contracts":contracts,"roots":roots},
+            "ui":{"version":p["ui"]["version"],"review":"passed"}
+        }}))).into_response()
+}
+
+async fn embed_handler(Path(id): Path<String>) -> Response {
+    if !is_hex64(&id) { return plain_not_found(); }
+    load_arc("projects").get(&id).map(embed_response).unwrap_or_else(plain_not_found)
+}
+
+// A read-only view of the current published site. Keep executable HTML on the
+// frame-only route. Never read an editor workspace or a pending upload.
+fn source_file(p: &Value, ver: u64, path: &str, text: bool) -> Option<(usize, String)> {
+    let ui = &p["record"]["ui"];
+    let live = &p["ui"];
+    if !path_ok(path) || live["version"].as_u64() != Some(ver)
+        || live["review"] != "passed" || live["digest"] != ui["digest"] {
+        return None;
+    }
+    let mime = content_type(path)?;
+    if text != (mime.starts_with("text/") || matches!(mime, "application/json" | "image/svg+xml" | "model/gltf+json")) {
+        return None;
+    }
+    let entry = ui["entry"].as_str()?;
+    let meta = check_meta(entry, &ui["files"]).ok()?;
+    if ui["digest"] != manifest_digest_meta(entry, &meta) { return None; }
+    meta.get(path).cloned()
+}
+
+fn source_response(bytes: Vec<u8>, size: usize, digest: &str) -> Response {
+    if bytes.len() != size || sha256_hex(&bytes) != digest {
+        return bad(StatusCode::CONFLICT, "ui_changed", "Reload the event and check the file again.");
+    }
+    ([
+        (header::CONTENT_TYPE, "text/plain; charset=utf-8"),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (header::CONTENT_SECURITY_POLICY, "default-src 'none'; frame-ancestors 'none'; sandbox"),
+        (header::CACHE_CONTROL, "no-store"),
+        (header::CONTENT_DISPOSITION, "attachment; filename=\"studio-source.txt\""),
+    ], bytes).into_response()
+}
+
+async fn source_handler(Path(fields): Path<(String, u64, String)>) -> Response {
+    read_attachment(fields, true).await
+}
+
+async fn asset_handler(Path(fields): Path<(String, u64, String)>) -> Response {
+    read_attachment(fields, false).await
+}
+
+async fn read_attachment((id, ver, path): (String, u64, String), text: bool) -> Response {
+    static READS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+    let Ok(permit) = READS.try_acquire() else {
+        return bad(StatusCode::TOO_MANY_REQUESTS, "busy", "Retry the download in a moment.");
+    };
+    if !is_hex64(&id) { return plain_not_found(); }
+    let expected = || load_arc("projects").get(&id).and_then(|p| source_file(p, ver, &path, text));
+    let Some((size, digest)) = expected() else { return plain_not_found() };
+    let full = format!("{}/sites/{id}/{ver}/files/{path}", dir());
+    use tokio::io::AsyncReadExt;
+    let Ok(f) = tokio::fs::File::open(full).await else { return plain_not_found() };
+    let mut bytes = Vec::new();
+    if f.take(size as u64 + 1).read_to_end(&mut bytes).await.is_err()
+        || expected().as_ref().map(|(_, h)| h) != Some(&digest) {
+        return plain_not_found();
+    }
+    let mut r = tokio::task::spawn_blocking(move || {
+        let _hold = permit;
+        source_response(bytes, size, &digest)
+    }).await.unwrap_or_else(|_| plain_not_found());
+    if !text && r.status().is_success() {
+        r.headers_mut().insert(header::CONTENT_TYPE,HeaderValue::from_static("application/octet-stream"));
+        r.headers_mut().insert(header::CONTENT_DISPOSITION,HeaderValue::from_static("attachment; filename=\"studio-asset.bin\""));
+    }
+    r
+}
+
 async fn bundle_handler(Path((id, ver, path)): Path<(String, u64, String)>, headers: axum::http::HeaderMap) -> Response {
     let id = hex_clean(&id);
     let dest = headers.get("sec-fetch-dest").and_then(|v| v.to_str().ok());
@@ -3598,11 +3687,67 @@ pub fn routes() -> Router {
         .route("/platform/projects/:key/cover-video", get(cover_video_handler))
         .route("/platform/projects/:key/card", get(card_code_handler).post(card_code_upload_handler).layer(DefaultBodyLimit::max(1024 * 1024)))
         .route("/platform/by-claim/:hash", get(by_claim_handler))
+        .route("/platform/projects/:key/source/:ver/*path", get(source_handler))
+        .route("/platform/projects/:key/asset/:ver/*path", get(asset_handler))
+        .route("/platform/projects/:key/embed", get(embed_handler))
         .route("/site-bundle/:id/:ver/*path", get(bundle_handler))
 }
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn embed_only_exposes_public_summary_for_listed_events() {
+        let id = "11".repeat(32);
+        let mut p = t273_signed_project([4u8;32], &id, &"22".repeat(32), false);
+        p["record"] = serde_json::json!({"name":"Example","contracts":[{"name":"Sample","source":"omitted"}]});
+        p["ui"] = serde_json::json!({"review":"passed","version":1});
+        let r = super::embed_response(&p);
+        assert_eq!(r.status(),200);
+        assert_eq!(r.headers()["access-control-allow-origin"],"*");
+        let b = axum::body::to_bytes(r.into_body(),4096).await.unwrap();
+        let v:serde_json::Value = serde_json::from_slice(&b).unwrap();
+        assert_eq!(v["project"]["record"]["contracts"][0],serde_json::json!({"name":"Sample"}));
+        assert!(v["project"].get("signature").is_none());
+        p["ui"]["review"] = serde_json::json!("flagged");
+        assert_eq!(super::embed_response(&p).status(),404);
+    }
+
+    #[test]
+    fn public_source_matches_active_manifest_only() {
+        let body = b"<html>Studio</html>";
+        let digest = super::sha256_hex(body);
+        let ui = super::normalize_ui(&serde_json::json!({"entry":"ui/index.html","files":{
+            "ui/index.html":{"size":body.len(),"sha256":digest},
+            "photo.png":{"size":4,"sha256":super::sha256_hex(b"test")}
+        }})).unwrap();
+        let mut p = serde_json::json!({"record":{"ui":ui},"ui":{"version":7,"review":"passed","digest":ui["digest"]}});
+        let get = |p: &serde_json::Value| super::source_file(p,7,"ui/index.html",true);
+        assert_eq!(get(&p), Some((body.len(),digest)));
+        assert!(super::source_file(&p,6,"ui/index.html",true).is_none());
+        assert!(super::source_file(&p,7,"ui/index.html",false).is_none());
+        assert!(super::source_file(&p,7,"photo.png",false).is_some());
+        for path in ["photo.png","index.html","../index.html","private.js"] {
+            assert!(super::source_file(&p,7,path,true).is_none());
+        }
+        p["ui"]["review"] = serde_json::json!("pending");
+        assert!(get(&p).is_none());
+        p["ui"]["review"] = serde_json::json!("passed");
+        p["record"]["ui"]["files"]["photo.png"]["size"] = serde_json::json!(42);
+        assert!(get(&p).is_none());
+    }
+
+    #[test]
+    fn public_source_is_inert_and_byte_checked() {
+        let b = b"<!doctype html>\r\n";
+        let digest = super::sha256_hex(b);
+        let r = super::source_response(b.to_vec(),b.len(),&digest);
+        assert_eq!(r.status(),200);
+        assert_eq!(r.headers()["content-type"],"text/plain; charset=utf-8");
+        assert_eq!(r.headers()["x-content-type-options"],"nosniff");
+        assert!(r.headers()["content-security-policy"].to_str().unwrap().contains("sandbox"));
+        assert_eq!(super::source_response(b.to_vec(),b.len()+1,&digest).status(),409);
+        assert_eq!(super::source_response(vec![32;b.len()],b.len(),&digest).status(),409);
+    }
     #[test]
     fn explore_fix_1216_last_unspent_memory() {
         super::last_unspent_set("ab:1", true);
