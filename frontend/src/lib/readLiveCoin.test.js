@@ -63,6 +63,13 @@ function coinReads(overrides = {}) {
 }
 
 describe('read the live coin', () => {
+  it('does not treat a reorg or an accepted pending output as confirmed context', () => {
+    expect(coinReads({index:{reorged:true}}).live).toBe(false);
+    const utxo = {txid:FIXTURE_TX, index:0, amountSompi:BIG};
+    for (const extra of [{pending:true},{reorged:true},{is_accepted:false},{covenantId:'ef'.repeat(32)}]) {
+      expect(coinReads({utxos:[{...utxo,...extra}]}).live).toBe(false);
+    }
+  });
   it('keeps an amount above 2^53 as a string when both reads agree', () => {
     const coin = coinReads();
     expect(coin.live).toBe(true);

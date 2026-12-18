@@ -1114,9 +1114,12 @@ export default function CovenantInteractive() {
       config: covenant.custom_ui_config,
       viewerAddress: address,
     });
-    if (seeded) setRaffleLive(seeded);
+    setRaffleLive(seeded ? { ...seeded, preview: true } : null);
     let stop = false;
+    let loading = false;
     const pull = () => {
+      if (loading || document.hidden) return;
+      loading = true;
       walkRaffleLive({
         kind,
         originTxId: String(id || '').split(':')[0],
@@ -1130,12 +1133,15 @@ export default function CovenantInteractive() {
       }).then((walked) => {
         if (stop || !walked) return;
         setRaffleLive(walked.view);
+        if (walked.coin.pending) return;
         setLiveFollow({
           tx_id: walked.coin.txid,
           address: walked.address,
           current_balance_kas: Number(walked.amountSompi) / 1e8,
         });
-      }).catch(() => {});
+      }).catch(() => {
+        if (!stop) setRaffleLive(null);
+      }).finally(() => { loading = false; });
     };
     pull();
     const iv = setInterval(pull, 8000);
@@ -1202,7 +1208,7 @@ export default function CovenantInteractive() {
   // decide whether the covenant is spent - that column froze at first sighting.
   const eventIndex = useMemo(() => buildReviewedEventIndex([]), []);
   const eventProjection = eventForCovenant(covenant, eventIndex);
-  const raffleKas = raffleLive && Number.isFinite(Number(raffleLive.lockedKas))
+  const raffleKas = raffleLive && !raffleLive.pending && !raffleLive.preview && Number.isFinite(Number(raffleLive.lockedKas))
     ? Number(raffleLive.lockedKas)
     : null;
   const fundReading = followBal > 0
@@ -1241,7 +1247,7 @@ export default function CovenantInteractive() {
     // deploy-time amount while the live figure is still loading or unavailable.
     // Live reading first, then the backend's verified balance. Only when NOTHING has verified this
     // covenant does the deploy-time figure stand in, because it is then the only number that exists.
-    const raffleLocked = raffleLive && Number.isFinite(Number(raffleLive.lockedKas))
+    const raffleLocked = raffleLive && !raffleLive.pending && !raffleLive.preview && Number.isFinite(Number(raffleLive.lockedKas))
       ? Number(raffleLive.lockedKas)
       : null;
     const locked = raffleLocked != null
@@ -1312,6 +1318,7 @@ export default function CovenantInteractive() {
       total_locked: `${locked.toLocaleString()} KAS`,
       tx_count: actions.length,
       raffle: raffleLive || null,
+      raffle_pending: !!raffleLive?.pending,
       raffle_filled: raffleLive ? String(raffleLive.filled) : (liveProfile?.kind === 'raffle_lucky' || liveProfile?.kind === 'raffle_ten' ? '0' : ''),
       raffle_tickets: raffleLive ? String(raffleLive.tickets) : (liveProfile?.kind === 'raffle_lucky' ? '50' : liveProfile?.kind === 'raffle_ten' ? '10' : ''),
       raffle_open: raffleLive ? String(raffleLive.open) : (liveProfile?.kind === 'raffle_lucky' ? '50' : liveProfile?.kind === 'raffle_ten' ? '10' : ''),
@@ -2248,7 +2255,7 @@ export default function CovenantInteractive() {
         signTransactionInputs,
         broadcastTransaction,
       });
-      toast.success(`Ticket bought. ${String(result.id).slice(0, 12)}`);
+      toast.info(`Ticket accepted by the node. Confirmation pending for ${String(result.id).slice(0, 12)}.`);
     } catch (error) {
       if (typeof clearWalletBusy === 'function') clearWalletBusy();
       toast.error(error?.message || 'The ticket was not bought.');

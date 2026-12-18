@@ -98,3 +98,15 @@ describe('v1PlanSigning: backend plan -> Covex Wallet -> /covenant/broadcast bod
     expect(r.createsCovenant).toBe(true);
   });
 });
+
+it('refuses pending version 1 contexts, sentinel DAA, reorgs and duplicate outpoints', () => {
+  const request = extra => walletRequestFromPlan(plan(), {computeBudget:50, ...extra});
+  expect(() => request({coinPending:true})).toThrow('index');
+  expect(() => request({coinDaaScore:'18446744073709551615'})).toThrow('index');
+  const moved = plan();
+  moved.inputs[0].reorged = true;
+  expect(() => walletRequestFromPlan(moved,{computeBudget:50})).toThrow('index');
+  const duplicate = plan();
+  duplicate.inputs.push(duplicate.inputs[0]);
+  expect(() => walletRequestFromPlan(duplicate,{computeBudget:50})).toThrow('same coin');
+});

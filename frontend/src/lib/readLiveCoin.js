@@ -119,6 +119,10 @@ export function liveCoinFromReads({ askedId, index, transaction, utxos }) {
   if (asked === SIMULATION_ID) {
     return closed('The local simulation id is not a live coin. This page does not send KAS.');
   }
+  if (index?.reorged || transaction?.is_accepted === false || transaction?.isAccepted === false ||
+      transaction?.pending || transaction?.reorged) {
+    return closed('The transaction is pending or no longer accepted. Refresh after the node confirms its status.');
+  }
   const seenTx = hexId(transaction?.transaction_id || transaction?.transactionId || transaction?.txId);
   if (!seenTx || seenTx !== txid) {
     return closed('The transaction is not the indexed output. This page does not send KAS.');
@@ -159,6 +163,10 @@ export function liveCoinFromReads({ askedId, index, transaction, utxos }) {
       ? 'The index revealed the script. '
       : 'The index did not reveal the script. ';
     return closed(`${spentText}The address read did not list that coin. It is not unspent. ${revealText}The deploy-time amount is not the balance. This page does not send KAS.`, seenCovenantId);
+  }
+  if (listed.pending || listed.reorged || listed.is_accepted === false || listed.isAccepted === false ||
+      (listed.covenantId && listed.covenantId !== seenCovenantId)) {
+    return closed('The second read has no confirmed matching covenant context. Refresh before using this coin.', seenCovenantId);
   }
   const secondAmount = amountText(listed.amountSompi ?? listed?.utxoEntry?.amount);
   if (!secondAmount) {

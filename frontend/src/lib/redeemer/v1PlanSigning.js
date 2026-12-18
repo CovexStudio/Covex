@@ -38,6 +38,19 @@ function u64(value, what) {
   return n.toString();
 }
 
+function restU64(value, name) {
+  const exact = u64(value, name);
+  return BigInt(exact) > BigInt(Number.MAX_SAFE_INTEGER) ? exact : Number(exact);
+}
+
+function requireIndexed(input) {
+  const score = input?.block_daa_score ?? input?.blockDaaScore ?? input?.utxo?.blockDaaScore;
+  if (input?.pending || input?.utxo?.pending || input?.reorged || input?.is_accepted === false ||
+      input?.unspent === false || String(score) === '18446744073709551615') {
+    throw new Error('Wait for the node to index the version 1 input and its covenant binding. A pending or spent output cannot be used for replay.');
+  }
+}
+
 function budgetOf(value, what) {
   const n = Number(value);
   if (!Number.isInteger(n) || n < 0 || n > 0xffff) throw new Error(`${what} must be an integer from 0 to 65535.`);
@@ -78,6 +91,9 @@ export function walletRequestFromPlan(plan, opts = {}) {
   checkPlan(plan);
   const extraInputs = Array.isArray(opts.extraInputs) ? opts.extraInputs : [];
   const inputCount = plan.inputs.length + extraInputs.length;
+  requireIndexed({pending: opts.coinPending, blockDaaScore: opts.coinDaaScore});
+  plan.inputs.forEach(requireIndexed);
+  extraInputs.forEach(requireIndexed);
   const coinCovenantId = opts.coinCovenantId ? String(opts.coinCovenantId).trim().toLowerCase() : null;
   if (coinCovenantId && !HEX32.test(coinCovenantId)) throw new Error('coinCovenantId must be 32 bytes of hex.');
 
@@ -95,7 +111,7 @@ export function walletRequestFromPlan(plan, opts = {}) {
     return {
       transactionId: txid,
       index: Number(outpoint.index ?? 0),
-      sequence: String(inp.sequence ?? 0),
+      sequence: u64(inp.sequence ?? 0, 'Input sequence'),
       sigOpCount: 0,
       computeBudget: budgetOf(budgetRaw, `Plan input ${i} compute budget`),
       signatureScript: script,
@@ -111,6 +127,18 @@ export function walletRequestFromPlan(plan, opts = {}) {
       },
     };
   });
+
+  const unique = new Set();
+  for (const input of [...inputs,...extraInputs]) {
+    const txid = String(input.transactionId || '').toLowerCase();
+    const at = Number(input.index);
+    if (!HEX32.test(txid) || !/^\d+$/.test(String(input.index)) || !Number.isInteger(at) || at > 0xffffffff) {
+      throw new Error('Invalid version 1 input outpoint.');
+    }
+    const key = txid + ':' + at;
+    if (unique.has(key)) throw new Error('A version 1 transaction cannot spend the same coin twice.');
+    unique.add(key);
+  }
 
   const outputs = plan.outputs.map((o, n) => {
     const script = hexOf(o.script_public_key_hex, `Plan output ${n} script`);
@@ -144,7 +172,7 @@ export function walletRequestFromPlan(plan, opts = {}) {
     inputs: [...inputs, ...extraInputs],
     outputs,
     subnetworkId: NATIVE_SUBNETWORK,
-    lockTime: String(plan.lock_time ?? 0),
+    lockTime: u64(plan.lock_time ?? 0, 'Lock time'),
     gas: '0',
     // The step payload ("cvx" 01 index successor state) lets chain discovery follow the coin.
     payload: /^([0-9a-f]{2})*$/i.test(String(plan?.payload_hex || '')) ? String(plan?.payload_hex || '').toLowerCase() : '',
@@ -225,7 +253,7 @@ export function broadcastBodyFromSigned(plan, signed, opts = {}) {
     return {
       previousOutpoint: { transactionId: inp.transactionId, index: Number(inp.index) },
       signatureScript: script,
-      sequence: Number(inp.sequence ?? 0),
+      sequence: restU64(inp.sequence ?? 0, 'Input sequence'),
       sigOpCount: Number(inp.sigOpCount ?? 0),
       ...(inp.computeBudget !== undefined && inp.computeBudget !== null ? { computeBudget: Number(inp.computeBudget) } : {}),
     };
@@ -245,7 +273,7 @@ export function broadcastBodyFromSigned(plan, signed, opts = {}) {
       version: 1,
       inputs,
       outputs,
-      lockTime: Number(request.lockTime ?? 0),
+      lockTime: restU64(request.lockTime ?? 0, 'Lock time'),
       subnetworkId: NATIVE_SUBNETWORK,
       payload: String(request.payload || ''),
     },

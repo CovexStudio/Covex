@@ -330,6 +330,11 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
   const utxoList = Array.isArray(utxos) ? utxos : [];
   const firstUtxo = utxoList.length > 0 ? utxoList[0] : null;
   const dest = String(destAddr || '').trim();
+  const [feeQuote, setFeeQuote] = useState(null);
+  const review = JSON.stringify([kit.network, kind, branch, firstUtxo?.txid, firstUtxo?.index,
+    firstUtxo?.amountSompi?.toString(), dest]);
+  const revised = feeQuote?.review === review ? feeQuote : null;
+
 
   // The spent coin's value as an EXACT bigint. kaspaPublicApi carries it as a decimal string
   // precisely so it never passes through Number(): a sompi amount above 2^53 rounded by a double
@@ -725,6 +730,10 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
       // The same gate the buttons render, re-asserted here: the buttons are the UI contract,
       // this is the one that actually protects the funds.
       if (blockReason) throw new Error(blockReason);
+      if (mode === 'broadcast' && firstUtxo) {
+        const { pendingChain } = await import('../wallet/core/pendingChain.js');
+        pendingChain.assertAvailable([{ transactionId: firstUtxo.txid, index: firstUtxo.index }]);
+      }
       if (!kit.redeem_script_hex) throw new Error('This kit has no redeem script, so the spend cannot be assembled here.');
       if (kind === 'conditional_pool' && branch !== 'refund') {
         const privHex = resolvePrivKey();
@@ -945,44 +954,28 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
         setResult({ json });
         setStatus({ kind: 'ok', msg: 'Signed transaction exported. Broadcast it from the cold-recovery tool or any Kaspa node.' });
       } else {
-        // broadcast() asks this site's own relay first, then the public REST API, then walks
-        // the known wRPC node URLs for this network and finally the public Resolver, so the
-        // spend still goes out when this site is down. A network with no browser-reachable
-        // public node fails here, and broadcast() surfaces an honest error pointing at the
-        // always-available Sign-and-export path.
-        // FEE ADAPTATION: a relay-policy rejection names the node's exact fee requirement,
-        // and for a SINGLE-SIGNER spend the key is right here, so the spend is rebuilt and
-        // re-signed with exactly that fee. nextClaimFee holds the whole decision rule
-        // (co-signed spends are never rebuilt; there are hard ceilings) and is unit-tested.
-        let feeSompi = spendFee;
-        for (let attempt = 1; ; attempt += 1) {
-          const tx = await buildAndSign(feeSompi);
-          try {
-            const txid = await broadcast(tx, net, { nodeUrls: wrpcNodesFor(kit.network) });
-            setResult({ txid });
-            setStatus({
-              kind: 'ok',
-              msg: feeSompi === DEFAULT_FEE_SOMPI
-                ? 'Broadcast accepted by a Kaspa node.'
-                : `Broadcast accepted by a Kaspa node (fee raised to ${feeSompi} sompi to meet its relay policy).`,
-            });
-            break;
-          } catch (e) {
-            if (bakedFee != null) throw e;
-            const decision = nextClaimFee({
-              errorMessage: e?.message,
-              currentFee: feeSompi,
-              attempt,
-              cosigned: quorumKind || isChannelClose,
-              utxoAmountSompi: utxoAmount,
-            });
-            if (!decision.retry) {
-              if (decision.reason) throw new Error(decision.reason, { cause: e });
-              throw e;
-            }
-            feeSompi = decision.fee;
-            setStatus({ kind: 'info', msg: `The node's relay policy requires a ${feeSompi}-sompi fee; rebuilding and re-signing with exactly that fee...` });
+        // A fee change is a new transaction. Only another explicit click
+        // approves a fresh signature, and the quote belongs to this spend.
+        const feeSompi = revised?.fee ?? spendFee;
+        const tx = await buildAndSign(feeSompi);
+        try {
+          const txid = await broadcast(tx, net, { nodeUrls: wrpcNodesFor(kit.network) });
+          setResult({ txid });
+          setFeeQuote(null);
+          setStatus({ kind: 'ok', msg: 'Accepted by a Kaspa node. Confirmation is pending.' });
+        } catch (e) {
+          if (e?.outcomeUnknown || !e?.nodeVerdict || bakedFee != null) throw e;
+          const attempt = revised?.attempt ?? 1;
+          const decision = nextClaimFee({
+            errorMessage: e?.message, currentFee: feeSompi, attempt,
+            cosigned: quorumKind || isChannelClose, utxoAmountSompi: utxoAmount,
+          });
+          if (!decision.retry) {
+            if (decision.reason) throw new Error(decision.reason, { cause: e });
+            throw e;
           }
+          setFeeQuote({ fee: decision.fee, attempt: attempt + 1, review });
+          setStatus({ kind: 'info', msg: `The node refused the original fee. Review the revised fee of ${decision.fee} sompi before signing again.` });
         }
       }
     } catch (e) {
@@ -1313,7 +1306,7 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
             className="w-full"
             title={blockReason || (!canBroadcastInBrowser ? 'This service is Kaspa-only; a legacy kit from another network cannot be broadcast here.' : 'Build, sign locally, and broadcast')}
           >
-            {busy ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} Sign &amp; broadcast
+            {busy ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} {revised ? `Sign & broadcast with ${revised.fee} sompi fee` : 'Sign & broadcast'}
           </Button>
           <button
             onClick={() => run('export')}

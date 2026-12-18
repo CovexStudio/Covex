@@ -1,14 +1,7 @@
-// covenantRedeemer.broadcastPath.test.js - the REST-first broadcast decision rules.
-//
-// Three contracts, each a real failure mode:
-//   1. REST success never touches the wasm/wRPC path at all (the hang cannot recur).
-//   2. A node VERDICT over REST (4xx with the node's words) is FINAL - thrown verbatim so
-//      the fee-adaptive caller can parse it, and the wRPC walk is NOT tried.
-//   3. Only a TRANSPORT failure (fetch threw / 5xx) falls through to the wRPC walk, whose
-//      connects are bounded - and the final error names both failures.
-//
-// The wasm loader is mocked at the kasSigner boundary; REST via opts.fetchImpl.
-
+// Only explicit non-submission permits switching transports. Each case
+// builds its own outpoint because a prior acceptance reserves that coin.
+import { transactionIdFor } from '../../wallet/core/broadcast.js';
+import { restTransactionFromSigned } from './covenantRedeemer.js';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const rpcConnects = [];
@@ -39,13 +32,14 @@ const { requiredFeeFromError } = await import('./claimFeeRetry');
 
 // A stub signed tx whose SafeJSON shape mirrors the wasm's (proven by the wasm-backed
 // converter test; this file only exercises the routing decisions above it).
+let inputIndex = 0;
 function stubSignedTx() {
   return {
     serializeToSafeJSON: () => ({
       version: 0,
       inputs: [{
         transactionId: 'aa'.repeat(32),
-        index: 0,
+        index: inputIndex,
         sequence: '0',
         sigOpCount: 1,
         signatureScript: '4101',
@@ -61,7 +55,11 @@ function stubSignedTx() {
   };
 }
 
-const ACCEPT_TXID = 'e'.repeat(64);
+let ACCEPT_TXID;
+beforeEach(() => {
+  inputIndex++;
+  ACCEPT_TXID = transactionIdFor(restTransactionFromSigned(stubSignedTx()));
+});
 
 const okFetch = async () => new Response(JSON.stringify({ transactionId: ACCEPT_TXID }), { status: 200 });
 
@@ -98,20 +96,17 @@ describe('broadcast - REST first', () => {
     expect(rpcConnects).toHaveLength(0);
   });
 
-  it('a transport failure falls through to the wRPC walk with BOUNDED connects', async () => {
+  it('a preselected wRPC path bounds each connection', async () => {
     let err = null;
     try {
       await broadcast(stubSignedTx(), 'mainnet', {
-        fetchImpl: transportFailFetch,
+        fetchImpl: transportFailFetch, restUrls: [],
         nodeUrls: ['wss://example.invalid/borsh'],
       });
     } catch (e) {
       err = e;
     }
     expect(err).toBeTruthy();
-    // Both failure legs are named in the final error.
-    expect(err.message).toContain('REST:');
-    expect(err.message).toContain('wRPC:');
     expect(err.message).toContain('Sign & export');
     // The pinned node AND the Resolver fallback were each attempted, every connect bounded:
     // the wasm default (Retry strategy) would block forever, which was the 2026-08-17 hang.

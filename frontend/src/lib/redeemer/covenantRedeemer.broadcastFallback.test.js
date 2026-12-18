@@ -1,18 +1,7 @@
-// covenantRedeemer.broadcastFallback.test.js - the REST walk: the site's own relay first, the
-// public REST endpoint second, the wRPC walk last (owner decision, 2026-09-06).
-//
-// The rules under test, each a real failure mode:
-// 1. The site relayed: done, nobody else is asked.
-// 2. The site could not relay (503 node down, 404 no API, a transport failure): the public
-//      endpoint is asked next, and a success there never reaches the wRPC walk.
-// 3. A 400 from the site is the node's verdict on this exact transaction: final, in the
-//      node's own words, parseable by the fee-adaptive claim loop; nothing else is asked.
-// 4. A 504 from the site means the node took the transaction and went silent: final, says
-//      the outcome is unknown; resubmitting elsewhere could spend the same coins twice.
-// 5. Both REST endpoints down: the wRPC walk runs exactly as before.
-//
-// The wasm loader is mocked at the kasSigner boundary; REST via opts.fetchImpl.
-
+// Only explicit non-submission permits switching transports. Each case
+// builds its own outpoint because a prior acceptance reserves that coin.
+import { transactionIdFor } from '../../wallet/core/broadcast.js';
+import { restTransactionFromSigned } from './covenantRedeemer.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const rpcConnects = [];
@@ -31,11 +20,12 @@ vi.mock('../kasSigner.js', () => ({
 const { broadcast, restBroadcastEndpoints, sameOriginBroadcastUrl, MAINNET_REST_BROADCAST_URL } = await import('./covenantRedeemer');
 const { requiredFeeFromError } = await import('./claimFeeRetry');
 
+let inputIndex = 0;
 function stubSignedTx() {
   return {
     serializeToSafeJSON: () => ({
       version: 0,
-      inputs: [{ transactionId: 'aa'.repeat(32), index: 0, sequence: '0', sigOpCount: 1, signatureScript: '4101' }],
+      inputs: [{ transactionId: 'aa'.repeat(32), index: inputIndex, sequence: '0', sigOpCount: 1, signatureScript: '4101' }],
       outputs: [{ value: '4824500', scriptPublicKey: { version: 0, script: '20' + 'cd'.repeat(32) + 'ac' } }],
       lockTime: '0',
       subnetworkId: '0'.repeat(40),
@@ -44,7 +34,11 @@ function stubSignedTx() {
   };
 }
 
-const TXID = 'e'.repeat(64);
+let TXID;
+beforeEach(() => {
+  inputIndex++;
+  TXID = transactionIdFor(restTransactionFromSigned(stubSignedTx()));
+});
 const SITE = sameOriginBroadcastUrl();
 const FEE_REJECT_BODY = 'Rejected transaction: transaction has 2000 fees which is under the required amount of 175500 for compute mass 1755';
 
@@ -90,13 +84,15 @@ describe('broadcast - the site relay first', () => {
     expect(fetchImpl.calls).toEqual([SITE, MAINNET_REST_BROADCAST_URL]);
     expect(rpcConnects).toHaveLength(0);
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(String(warn.mock.calls[0][0])).toMatch(/gave no verdict/);
+    expect(String(warn.mock.calls[0][0])).toMatch(/could not relay/);
   });
 
-  it('a site transport failure or a 404 (no API on this host) also walks on to the public endpoint', async () => {
+  it('a lost reply stops immediately but a missing relay permits a public attempt', async () => {
     const down = fakeFetch({ [SITE]: new TypeError('fetch failed'), [MAINNET_REST_BROADCAST_URL]: resp(200, { transactionId: TXID }) });
-    await expect(broadcast(stubSignedTx(), 'mainnet', { fetchImpl: down })).resolves.toBe(TXID);
-    expect(down.calls).toEqual([SITE, MAINNET_REST_BROADCAST_URL]);
+    await expect(broadcast(stubSignedTx(), 'mainnet', { fetchImpl: down })).rejects.toMatchObject({outcomeUnknown:true, txid:TXID});
+    expect(down.calls).toEqual([SITE]);
+    inputIndex++;
+    TXID = transactionIdFor(restTransactionFromSigned(stubSignedTx()));
     const noApi = fakeFetch({ [SITE]: resp(404, 'not found'), [MAINNET_REST_BROADCAST_URL]: resp(200, { transactionId: TXID }) });
     await expect(broadcast(stubSignedTx(), 'mainnet', { fetchImpl: noApi })).resolves.toBe(TXID);
     expect(rpcConnects).toHaveLength(0);
@@ -120,8 +116,8 @@ describe('broadcast - the site relay first', () => {
     expect(rpcConnects).toHaveLength(0);
   });
 
-  it('a public 4xx after a site 503 is the node verdict, and both REST legs down means the wRPC walk', async () => {
-    const rejected = fakeFetch({ [SITE]: resp(503, 'down'), [MAINNET_REST_BROADCAST_URL]: resp(400, FEE_REJECT_BODY) });
+  it('a public rejection is final, and an ambiguous relay outage cannot be retried', async () => {
+    const rejected = fakeFetch({ [SITE]: resp(503, {submitted:false}), [MAINNET_REST_BROADCAST_URL]: resp(400, FEE_REJECT_BODY) });
     await expect(broadcast(stubSignedTx(), 'mainnet', { fetchImpl: rejected })).rejects.toThrow(/required amount of 175500/);
     expect(rpcConnects).toHaveLength(0);
 
@@ -129,9 +125,27 @@ describe('broadcast - the site relay first', () => {
     let err = null;
     try { await broadcast(stubSignedTx(), 'mainnet', { fetchImpl: allDown, nodeUrls: ['wss://example.invalid/borsh'] }); } catch (e) { err = e; }
     expect(err).toBeTruthy();
-    expect(err.message).toContain('REST:');
-    expect(err.message).toContain('wRPC:');
-    expect(allDown.calls).toEqual([SITE, MAINNET_REST_BROADCAST_URL]);
-    expect(rpcConnects.length).toBe(2);
+    expect(err.outcomeUnknown).toBe(true);
+    expect(allDown.calls).toEqual([SITE]);
+    expect(rpcConnects).toHaveLength(0);
   });
+});
+
+it('reserves the outpoint when the submitted ID differs and never retries a duplicate', async () => {
+  const fetchImpl = fakeFetch({[SITE]:resp(200,{transactionId:'ee'.repeat(32)})});
+  await expect(broadcast(stubSignedTx(),'mainnet',{fetchImpl})).rejects.toMatchObject({txid:TXID,outcomeUnknown:true});
+  await expect(broadcast(stubSignedTx(),'mainnet',{fetchImpl})).rejects.toMatchObject({txid:TXID,outcomeUnknown:true});
+  expect(fetchImpl.calls).toEqual([SITE]);
+});
+
+it('bounds a lost body and keeps u64 fields exact', async () => {
+  const tx = stubSignedTx().serializeToSafeJSON();
+  tx.inputs[0].sequence = '18446744073709551615';
+  const signed = {serializeToSafeJSON:() => tx};
+  expect(restTransactionFromSigned(signed).transaction.inputs[0].sequence).toBe(tx.inputs[0].sequence);
+  const fetchImpl = vi.fn(async () => ({status:200,ok:true,text:() => new Promise(() => {})}));
+  await expect(broadcast(signed,'mainnet',{fetchImpl,timeoutMs:10})).rejects.toMatchObject({outcomeUnknown:true});
+  expect(fetchImpl).toHaveBeenCalledOnce();
+  tx.version = 1;
+  expect(() => restTransactionFromSigned(signed)).toThrow('version 1');
 });

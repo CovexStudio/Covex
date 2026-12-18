@@ -20,7 +20,7 @@
 //
 // MAINNET ONLY (owner directive 2026-08-10): the per-testnet API and backend-fallback routing
 // this module used to carry are gone with the testnet support itself.
-import { pendingChain } from '../wallet/core/pendingChain.js';
+import { pendingOutputs } from './redeemer/pendingOutputs.js';
 import { outputScriptForAddress } from './redeemer/spendSighash.js';
 import { apiUrl } from './apiBase.js';
 import { pacedFetch } from './edgeReadPace.js';
@@ -239,7 +239,10 @@ function parseUtxos(arr) {
     index: u?.outpoint?.index ?? 0,
     amountSompi: exactSompiString(u?.utxoEntry?.amount),
     daaScore: Number(u?.utxoEntry?.blockDaaScore) || null,
-    scriptHex: scriptHexFromUtxoEntry(u?.utxoEntry),
+    scriptHex: Number(u?.utxoEntry?.scriptPublicKey?.version ?? 0) === 0 ? scriptHexFromUtxoEntry(u?.utxoEntry) : '',
+    ...(u?.utxoEntry?.isCoinbase ? {isCoinbase:true} : {}),
+    ...(u?.utxoEntry?.covenantId ? {covenantId:u.utxoEntry.covenantId} : {}),
+    ...(u?.reorged || u?.is_accepted === false ? {reorged:true} : {}),
   }));
 }
 
@@ -262,7 +265,7 @@ export async function fetchAddressUtxos(address, network, signal, opts = {}) {
     opts,
   );
   if (!opts.includePending || network !== 'mainnet' || !address.startsWith('kaspa:')) return coins;
-  return pendingChain.merge(outputScriptForAddress(address).scriptHex, coins);
+  return pendingOutputs.merge(outputScriptForAddress(address).scriptHex, coins);
 }
 
 function parseAddressTransactions(body) {

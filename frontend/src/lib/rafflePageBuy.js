@@ -1,3 +1,8 @@
+import { boundedApproval } from './signingRequest.js';
+import { pendingOutputs } from './redeemer/pendingOutputs.js';
+import { outputScriptForAddress } from './redeemer/spendSighash.js';
+import { transactionIdFor } from '../wallet/core/broadcast.js';
+import { pendingChain } from '../wallet/core/pendingChain.js';
 // Buy one raffle ticket from a Studio-published covenant page.
 // The page supplies the live hop (after a previous ticket) and Covex Wallet signs
 // the buyer coins. The covenant redeem stays on input 0.
@@ -170,39 +175,28 @@ export function normalizeP2shScriptHex(hex) {
   return h;
 }
 
-function coinFromRows(rows) {
-  const list = Array.isArray(rows) ? rows : [];
-  let total = 0n;
-  let coin = null;
-  for (const row of list) {
-    try {
-      const amount = BigInt(row.amountSompi || row.amount || 0);
-      if (amount > 0n) {
-        total += amount;
-        if (!coin) coin = { ...row, amount };
-      }
-    } catch { /* skip */ }
-  }
-  return { total, coin };
-}
-
-function liveIfFunded(t, terms, board, address, txId, hop, viewerAddress, kind, rows) {
-  const { total, coin } = coinFromRows(rows);
-  if (!(total > 0n) || !coin) return null;
+function liveIfFunded(t, terms, board, address, txId, hop, viewerAddress, kind, rows, expectedIndex = null) {
   const live = t.kitAddress(t.publicKit(terms, board));
   const lookup = String(address || '').trim();
   if (live.address && lookup && live.address !== lookup) return null;
-  const script = normalizeP2shScriptHex(coin.scriptHex);
-  if (script && script !== live.scriptHex) return null;
-  const amount = BigInt(coin.amountSompi || coin.amount || total);
+  const eligible = pendingOutputs.merge(live.scriptHex, rows)
+    .filter(c => BigInt(c.amountSompi) === live.value);
+  const matches = eligible.filter(c => c.txid === txId && (expectedIndex === null || c.index === expectedIndex));
+  // A published kit can already represent a later board. Accept its unique
+  // exact lock/value only if no specific continuation outpoint was required.
+  const candidates = matches.length || expectedIndex !== null ? matches : eligible;
+  if (candidates.length !== 1) return null;
+  const coin = candidates[0];
+  const script = coin.scriptHex;
+  const amount = BigInt(coin.amountSompi);
   return {
     hop,
     live,
     board,
     terms,
-    view: liveRaffleFacts(live, amount, viewerAddress, raffleTicketSompi(kind), { address: live.address || lookup, hop }),
+    view: { ...liveRaffleFacts(live, amount, viewerAddress, raffleTicketSompi(kind), { address: live.address || lookup, hop }), pending: !!coin.pending },
     coin: {
-      txid: String(coin.txid || txId).toLowerCase(),
+      txid: coin.txid, pending: !!coin.pending,
       index: Number(coin.index ?? 0),
       amount,
       scriptHex: script || live.scriptHex,
@@ -212,7 +206,11 @@ function liveIfFunded(t, terms, board, address, txId, hop, viewerAddress, kind, 
   };
 }
 
-export async function walkRaffleLive({
+export function walkRaffleLive(options) {
+  return boundedApproval(() => readRaffleBoard(options), 30000, 'Board lookup timed out. Refresh and retry.');
+}
+
+async function readRaffleBoard({
   kind,
   originTxId,
   originAddress,
@@ -224,6 +222,7 @@ export async function walkRaffleLive({
   viewerAddress,
 } = {}) {
   if (!family(kind)) throw new Error('This page is not a ticket board.');
+  const deadline = Date.now() + 30000;
   const t = toolsFor(kind);
   const pullUtxos = async (addr) => (typeof fetchUtxos === 'function' && addr ? fetchUtxos(addr) : []);
 
@@ -235,7 +234,10 @@ export async function walkRaffleLive({
         await pullUtxos(seeded.address),
       );
       if (hit) return hit;
-    } catch { /* origin walk next */ }
+    } catch (error) {
+      if (error?.code === 'stale_parent') throw error;
+      // The origin may still be readable when an optional published kit is invalid.
+    }
   }
 
   let terms = null;
@@ -258,17 +260,38 @@ export async function walkRaffleLive({
   }
   if (!terms || !board) throw new Error('This board has no live kit yet.');
   let hop = 0;
-  for (let step = 0; step < 64; step += 1) {
+  let index = Number(String(originTxId || '').split(':')[1] ?? 0);
+  const visited = new Set();
+  for (let step = 0; step < 64 && Date.now() < deadline; step += 1) {
     const hit = liveIfFunded(
       t, terms, board, address, txId, hop, viewerAddress, kind,
-      await pullUtxos(address),
+      await pullUtxos(address), index,
     );
     if (hit) return hit;
-    if (typeof fetchTxs !== 'function') break;
+    const point = txId + ':' + index;
+    if (visited.has(point)) throw new Error('The board history repeats an output. Refresh the draw.');
+    visited.add(point);
+    const previous = t.kitAddress(t.publicKit(terms, board));
+    const local = pendingOutputs.next(txId, index, previous.scriptHex);
+    if (local) {
+      const expected = t.kitAddress(local.state);
+      if (expected.scriptHex !== local.scriptHex) throw new Error('The pending board does not match the next lock.');
+      txId = local.txid;
+      index = local.index;
+      board = expected.board;
+      address = expected.address;
+      hop += 1;
+      continue;
+    }
+    if (Date.now() >= deadline || typeof fetchTxs !== 'function') break;
     const txs = await fetchTxs(address);
     let next = null;
     let spendTx = null;
     for (const tx of (Array.isArray(txs) ? txs : [])) {
+      if (tx.is_accepted === false || tx.isAccepted === false || tx.reorged) continue;
+      const first = tx.inputs?.[0];
+      if (String(first?.previous_outpoint_hash ?? first?.previousOutpoint?.transactionId ?? '').toLowerCase() !== txId ||
+          Number(first.previous_outpoint_index ?? first.previousOutpoint?.index ?? 0) !== index) continue;
       const hopOut = pickContinuationOutput(tx, txId);
       if (hopOut) {
         next = hopOut;
@@ -286,7 +309,10 @@ export async function walkRaffleLive({
     if (pushes[0]?.length === 64 && pushes[1]?.length === 64) {
       board = t.buyBoard(board, hexToBytes(pushes[0]), hexToBytes(pushes[1]));
     }
+    const expected = t.kitAddress(t.publicKit(terms, board));
+    if (next.address !== expected.address || next.amountSompi !== expected.value) break;
     txId = next.txId;
+    index = 0; // the ticket covenant always returns the board to output zero
     address = next.address;
     hop += 1;
   }
@@ -311,6 +337,7 @@ export async function buyPublishedRaffleTicket({
   broadcastTransaction,
 } = {}) {
   if (!family(kind)) throw new Error('This page is not a ticket board.');
+  if (!/^kaspa:/.test(payerAddress)) throw new Error('Connect a Kaspa mainnet address.');
   const { version } = decodeKaspaAddress(payerAddress);
   if (version !== ADDRESS_VERSION.PUBKEY) {
     throw new Error('Connect a schnorr Kaspa address.');
@@ -333,7 +360,9 @@ export async function buyPublishedRaffleTicket({
   if (nowScript && utxoScript && nowScript !== utxoScript) {
     throw new Error('This page reconstructed a different lock than the coin on Kaspa. Refresh and buy again.');
   }
-  const buyerUtxos = await fetchUtxos(payerAddress);
+  const utxos = addr => boundedApproval(() => fetchUtxos(addr), 15000, 'Coin lookup timed out. Refresh and retry.');
+  const payerScript = outputScriptForAddress(payerAddress).scriptHex;
+  const buyerUtxos = pendingOutputs.merge(payerScript, await utxos(payerAddress));
   const secretHash = blake2b(crypto.getRandomValues(new Uint8Array(16)), { dkLen: 32 });
   const plan = t.planBuy({
     board: live.board,
@@ -343,8 +372,34 @@ export async function buyPublishedRaffleTicket({
     buyerAddress: payerAddress,
     secretHash,
   });
-  const signed = await signTransactionInputs(t.walletTx(plan), plan.buyerIndexes);
-  const signatures = t.sigs(signed, plan);
-  const id = await broadcastTransaction(t.rest(plan, signatures));
-  return { id, nextKit: t.publicKit(live.terms, plan.next), nextAddress: plan.nextAddress };
+  return pendingOutputs.review(coin, async () => {
+    pendingChain.assertAvailable(plan.inputs);
+    const signed = await boundedApproval(() => signTransactionInputs(t.walletTx(plan), plan.buyerIndexes),
+      155000, 'Ticket signature expired. Reconnect your wallet and try again.');
+    const signatures = t.sigs(signed, plan);
+    const transaction = t.rest(plan, signatures);
+    const nextKit = t.publicKit(live.terms, plan.next);
+    const successor = t.kitAddress(nextKit);
+    const expected = transactionIdFor(transaction);
+    const [boardRows, feeRows] = await Promise.all([utxos(live.address), utxos(payerAddress)]);
+    const fresh = pendingOutputs.merge(live.scriptHex, boardRows);
+    const payer = pendingOutputs.merge(payerScript, feeRows);
+    if (plan.inputs.slice(1).some(i => !payer.some(c => c.txid === i.transactionId &&
+        c.index === i.index && BigInt(c.amountSompi) === i.amountSompi))) {
+      throw new Error('Your funding coins changed during approval. Review the ticket again.');
+    }
+    if (!fresh.some(c => c.txid === coin.txid && c.index === coin.index && BigInt(c.amountSompi) === coin.amount)) {
+      pendingOutputs.invalidate(coin.txid);
+      throw new Error('The board changed during approval. Refresh before trying again.');
+    }
+    const id = await broadcastTransaction(transaction);
+    if (expected !== id) {
+      const error = new Error('Submission outcome unknown. Check transaction ' + expected + ' before retrying.');
+      error.txid = expected;
+      error.outcomeUnknown = true;
+      throw error;
+    }
+    pendingOutputs.remember(coin, id, 0, successor.scriptHex, successor.value, nextKit);
+    return { id, nextKit, nextAddress: plan.nextAddress, pending: true };
+  });
 }

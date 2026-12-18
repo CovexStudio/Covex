@@ -89,7 +89,7 @@ export function nextClaimFee({ errorMessage, currentFee, attempt, cosigned, utxo
     return {
       retry: false,
       reason: `The node demands a ${required}-sompi fee, above the ${MAX_ADAPTIVE_FEE_SOMPI}-sompi `
-        + `ceiling this page will pay automatically. It will not spend that much of your coin on `
+        + `ceiling this page can propose. It will not spend that much of your coin on `
         + `fees without you choosing to: use the cold-recovery tool and set the fee yourself.`,
     };
   }
