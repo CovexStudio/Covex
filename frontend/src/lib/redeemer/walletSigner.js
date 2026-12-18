@@ -642,6 +642,13 @@ export async function signWithKastle(provider, plan, opts = {}) {
       { inputIndex: 0, scriptHex: redeemHex, signType: 'All' },
     ]);
   } catch (e) {
+    // Only an explicit capability refusal permits another review. A rejection,
+    // a timeout or an ambiguous failure must never trigger a second request.
+    if (typeof provider.signPskt === 'function' &&
+        ['UNSUPPORTED_SCRIPT', 'UNSUPPORTED_P2SH', 'UNSUPPORTED_SCRIPT_TYPE'].includes(e?.code) &&
+        !e.cancelled && !e.outcomeUnknown) {
+      return signWithKasware(provider, plan, opts);
+    }
     throw new Error(`The wallet could not sign this covenant spend (${e && e.message ? e.message : e}). This can happen when a wallet does not support custom P2SH covenant inputs. Use the recovery key tool.`, { cause: e });
   }
   const extracted = extractWalletSignatures(signed, [0], opts.signerXonly);

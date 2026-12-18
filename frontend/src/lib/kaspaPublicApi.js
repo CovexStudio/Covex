@@ -20,6 +20,8 @@
 //
 // MAINNET ONLY (owner directive 2026-08-10): the per-testnet API and backend-fallback routing
 // this module used to carry are gone with the testnet support itself.
+import { pendingChain } from '../wallet/core/pendingChain.js';
+import { outputScriptForAddress } from './redeemer/spendSighash.js';
 import { apiUrl } from './apiBase.js';
 import { pacedFetch } from './edgeReadPace.js';
 
@@ -250,7 +252,7 @@ function parseUtxos(arr) {
 export async function fetchAddressUtxos(address, network, signal, opts = {}) {
   if (!address) throw new Error('No address.');
   if (!PUBLIC_API[network]) throw new Error('No public node for this network.');
-  return sameOriginThenPublic(
+  const coins = await sameOriginThenPublic(
     'UTXO read',
     network,
     sameOriginUtxosUrl(address),
@@ -259,6 +261,8 @@ export async function fetchAddressUtxos(address, network, signal, opts = {}) {
     signal,
     opts,
   );
+  if (!opts.includePending || network !== 'mainnet' || !address.startsWith('kaspa:')) return coins;
+  return pendingChain.merge(outputScriptForAddress(address).scriptHex, coins);
 }
 
 function parseAddressTransactions(body) {

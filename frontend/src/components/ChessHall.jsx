@@ -1,3 +1,4 @@
+import { hostedWalletUsesFullTab } from '../wallet/hosted/hostedProvider.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChessHallContext, useChessHall } from './chessHallContext.js';
 export { useChessHall };
@@ -13,7 +14,9 @@ import { fetchChessLobby, fetchChessTable, postChessTable } from '../lib/chessEv
 import { siteUrl } from '../lib/siteOrigin.js';
 import EventChrome from '../components/EventChrome.jsx';
 import { payerFromClick } from '../lib/walletClick.js';
-import { fetchAddressTransactions, fetchAddressUtxos } from '../lib/kaspaPublicApi.js';
+import { fetchAddressTransactions, fetchAddressUtxos as confirmedUtxos } from '../lib/kaspaPublicApi.js';
+const fetchAddressUtxos = (address, network, signal, options) =>
+  confirmedUtxos(address, network, signal, { ...options, includePending: true });
 import { fetchChessOrigin, walkChessMatch } from '../lib/chessLiveWalk.js';
 import { broadcastTransaction } from '../wallet/core/broadcast.js';
 import { hexToBytes, bytesToHex } from '../lib/redeemer/covenantRedeemer.js';
@@ -321,7 +324,7 @@ export function ChessHallProvider({ children, tableId = '' }) {
   }
 
   async function payer(action) {
-    if (typeof prepareWalletWindow === 'function' && !prepareWalletWindow()) {
+    if (!hostedWalletUsesFullTab(globalThis.window) && typeof prepareWalletWindow === 'function' && !prepareWalletWindow()) {
       toast.error('Allow pop-ups for covex.studio, then press the button again.');
       return;
     }
@@ -329,7 +332,6 @@ export function ChessHallProvider({ children, tableId = '' }) {
       address,
       canSignCovenant,
       covenantSignReason,
-      prepareWalletWindow,
       signalWalletBusy,
       clearWalletBusy,
       connect,

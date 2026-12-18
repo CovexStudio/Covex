@@ -30,6 +30,7 @@
 // The public REST shape is proven live on mainnet (the phase 3 owner round); the same-origin
 // relay accepts that shape unchanged and answers with the same `transactionId` field.
 
+import { pendingChain } from './pendingChain.js';
 import { COLLIDED_COPY, isCollidedSpend } from './collidedSpend.js';
 import { blake2b } from '@noble/hashes/blake2b';
 import { blake3 } from '@noble/hashes/blake3';
@@ -334,7 +335,7 @@ async function postWithTimeout(doFetch, url, restTransaction, externalSignal, ti
  */
 export async function broadcastTransaction(restTransaction, opts = {}) {
   const network = String(opts.network ?? 'mainnet').toLowerCase();
-  if (!network.startsWith('mainnet')) {
+  if (network !== 'mainnet') {
     throw new Error(`This wallet is mainnet-only and will not broadcast to "${network}".`);
   }
   if (!restTransaction || typeof restTransaction !== 'object' || !restTransaction.transaction) {
@@ -446,6 +447,8 @@ export async function broadcastTransaction(restTransaction, opts = {}) {
         localTxid,
       );
     }
+    // Bookkeeping must never turn an accepted payment into a retry.
+    try { pendingChain.accepted(localTxid, restTransaction.transaction); } catch { /* use chain reads */ }
     return localTxid;
   }
   if (withPayload && !priorAttemptMayHaveBeenAccepted) {

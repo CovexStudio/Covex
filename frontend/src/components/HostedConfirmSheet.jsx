@@ -11,6 +11,7 @@ export default function HostedConfirmSheet({
   body,
   confirmLabel = 'Approve in Covex Wallet',
   waiting = false,
+  error,
   onConfirm,
   onOpenWallet,
   onDecline,
@@ -42,26 +43,26 @@ export default function HostedConfirmSheet({
           <X size={18} aria-hidden="true" />
         </button>
         <h2 id="covex-approval-title" className="m-0 pr-11 text-[17px] font-semibold leading-tight tracking-[-0.01em] text-[#f5f7fa]">
-          {waiting ? 'Waiting for Covex Wallet' : title}
+          {waiting ? 'Review your signature' : title}
         </h2>
         <p className="mt-1.5 mb-0 text-[14px] leading-[1.45] text-white/60">
           {waiting ? 'Review the outputs and fee in Covex Wallet, then approve.' : body}
         </p>
+        {error && <p role="alert" className="mt-2 text-sm text-red-300">{error}</p>}
         <div className="mt-4 flex gap-2">
           <button
             type="button"
             className="min-h-11 flex-1 rounded-xl bg-white/[0.04] text-[14px] font-semibold text-white/70 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)] transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgba(73,234,203,0.7)] disabled:opacity-40"
             onClick={onDecline}
-            disabled={waiting}
           >
-            Decline
+            {waiting ? 'Cancel' : 'Decline'}
           </button>
           <button
             type="button"
             className="min-h-11 flex-[1.5] rounded-xl bg-[rgba(73,234,203,0.09)] px-3 text-[14.5px] font-semibold text-[#a8f3e4] shadow-[inset_0_0_0_1px_rgba(73,234,203,0.34)] transition-colors hover:bg-[rgba(73,234,203,0.15)] hover:text-[#c4fbef] hover:shadow-[inset_0_0_0_1px_rgba(73,234,203,0.5)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgba(73,234,203,0.7)]"
             onClick={waiting ? onOpenWallet : onConfirm}
           >
-            {waiting ? 'Open Covex Wallet' : confirmLabel}
+            {waiting ? 'Open Covex Wallet' : error ? 'Retry Sign' : confirmLabel}
           </button>
         </div>
       </div>

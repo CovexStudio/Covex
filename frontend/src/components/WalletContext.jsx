@@ -1,3 +1,4 @@
+import { mobileCovexBridge, requestPlanSignature } from '../lib/signingRequest.js';
 /* eslint-disable react-refresh/only-export-components -- this module intentionally co-exports its component(s) with related constants/hooks/helpers (e.g. a Provider plus its useX hook). That only affects dev Fast Refresh granularity, never the production build or tests; splitting these into separate files is not warranted here. */
 import { createContext, useContext, useCallback, useMemo, useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { toast } from './ToastContext';
@@ -646,7 +647,7 @@ function walletsForDevice() {
     // extensions stay in this list only when they are not paused, so a proved signer
     // can still surface by its own id instead of a generic alias.
     if (mobile) {
-      const rank = (w) => w.hosted ? 0 : (detectedHere(w) && !w.paymentsOnly && !w.disabled ? 1 : 2);
+      const rank = (w) => w.id === 'Covex' && mobileCovexBridge(window) ? -1 : w.hosted ? 0 : (detectedHere(w) && !w.paymentsOnly && !w.disabled ? 1 : 2);
       if (rank(a) !== rank(b)) return rank(a) - rank(b);
     }
     return (b.recommended ? 1 : 0) - (a.recommended ? 1 : 0);
@@ -1676,10 +1677,10 @@ function WalletBridge({ children }) {
   }, [activeWalletId, devMode]);
 
   const signalWalletBusy = useCallback(() => {
-    if (devMode) return;
+    if (devMode || activeWalletId !== 'CovexWeb') return;
     const connection = getHostedWalletConnection();
     if (connection && typeof connection.signalBusy === 'function') connection.signalBusy();
-  }, [devMode]);
+  }, [devMode, activeWalletId]);
 
   const clearWalletBusy = useCallback(() => {
     const connection = getHostedWalletConnection();
@@ -1770,6 +1771,7 @@ function WalletBridge({ children }) {
       if (typeof provider.getNetwork === 'function') live = await provider.getNetwork();
       else if (typeof provider.request === 'function') live = await provider.request({ method: 'getNetwork' });
     } catch { /* cannot read; fall through to "unverifiable" below */ }
+    if (live == null && provider.isCovex) throw new Error('Could not verify the Covex Wallet network. Reconnect and retry.');
     if (live == null) return; // wallet does not report its network: leave it to the signer.
     // COMPARE CANONICAL IDS, NOT SPELLINGS. Wallets write the same network many ways
     // ('kaspa_mainnet', 'mainnet', 'mainnet-1'), and this guard used a strict !== against the
@@ -1823,7 +1825,7 @@ function WalletBridge({ children }) {
   // Sign only the named inputs of a transaction the page built in full. The covenant
   // input is omitted from signInputs, so the wallet signs the buyer's coins and leaves
   // the continuation witness untouched. The page checks each signature before broadcast.
-  const signTransactionInputs = useCallback(async (txJsonString, inputIndexes, extraOptions = null) => {
+  const signTransactionInputs = useCallback(async (txJsonString, inputIndexes, extraOptions = null, signal) => {
     const cap = covenantSignCapability();
     if (!cap.ok) throw new Error(cap.reason || 'Connect a wallet that can sign this payment.');
     const provider = getActiveProvider();
@@ -1848,12 +1850,14 @@ function WalletBridge({ children }) {
       }
       return { index: entry, sighashType: 1 };
     });
-    await assertWalletOnAppNetwork(provider, cap.family);
-    return provider.signPskt({
-      txJsonString,
-      // extraOptions carries the covenant review facts (covexReview) for the wallet screen only.
-      options: { ...(extraOptions && typeof extraOptions === 'object' ? extraOptions : {}), signInputs },
-    });
+    const cancelHosted = () => getHostedWalletConnection()?.cancelSigning?.();
+    if (provider.isCovexHosted) signal?.addEventListener('abort', cancelHosted, { once: true });
+    try {
+      return await requestPlanSignature(provider, txJsonString, signInputs, extraOptions,
+        () => assertWalletOnAppNetwork(provider, cap.family), signal);
+    } finally {
+      signal?.removeEventListener('abort', cancelHosted);
+    }
   }, [covenantSignCapability, assertWalletOnAppNetwork, getActiveProvider]);
 
   // Sign a covenant DEPLOY (funding tx) with the connected wallet. prepare-deploy now returns a

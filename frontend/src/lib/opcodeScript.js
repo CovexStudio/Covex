@@ -6,7 +6,7 @@
 // Disabled, reserved, and always-illegal bytes are absent from this list.
 
 import ATLAS from '../generated/covenant-atlas.json';
-import { normalizeScriptHex } from './kaspaScript.js';
+import { normalizeScriptHex, walkOpcodes, scriptDefect } from './kaspaScript.js';
 
 export function opcodeLabel(row) {
   return row?.covenant_era_overlay?.name || row?.name || '';
@@ -108,52 +108,7 @@ export function assembleOpcodes(rows) {
   return rows.map((row) => fragmentHex(row)).join('');
 }
 
-/** Opcode bytes in execution order. Push payloads are skipped. Null when the script is cut off. */
-export function walkOpcodes(scriptHex) {
-  const hex = normalizeScriptHex(scriptHex);
-  if (!hex || hex.length % 2 !== 0 || !/^[0-9a-f]+$/.test(hex)) return null;
-  const bytes = new Uint8Array(hex.length / 2);
-  for (let i = 0; i < bytes.length; i += 1) bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-  const found = [];
-  let i = 0;
-  while (i < bytes.length) {
-    const op = bytes[i];
-    if (op >= 1 && op <= 0x4b) {
-      if (i + 1 + op > bytes.length) return null;
-      found.push(op);
-      i += 1 + op;
-      continue;
-    }
-    if (op === 0x4c) {
-      if (i + 2 > bytes.length) return null;
-      const n = bytes[i + 1];
-      if (i + 2 + n > bytes.length) return null;
-      found.push(op);
-      i += 2 + n;
-      continue;
-    }
-    if (op === 0x4d) {
-      if (i + 3 > bytes.length) return null;
-      const n = bytes[i + 1] | (bytes[i + 2] << 8);
-      if (i + 3 + n > bytes.length) return null;
-      found.push(op);
-      i += 3 + n;
-      continue;
-    }
-    if (op === 0x4e) {
-      if (i + 5 > bytes.length) return null;
-      const n = bytes[i + 1] | (bytes[i + 2] << 8) | (bytes[i + 3] << 16) | (bytes[i + 4] << 24);
-      if (i + 5 + n > bytes.length) return null;
-      found.push(op);
-      i += 5 + n;
-      continue;
-    }
-    found.push(op);
-    i += 1;
-  }
-  return found;
-}
-
+export { walkOpcodes };
 const OPCODE_BY_BYTE = new Map(
   (ATLAS.opcodes?.table || []).map((row) => [row.byte, {
     byte: row.byte,
@@ -340,7 +295,10 @@ export function resolveKaspaScript(source) {
     if (hex.length / 2 > MAX_REDEEM) {
       return { ok: false, error: 'The redeem script is too large to lock from this page.' };
     }
-    return { ok: true, hex };
+    // Retain partial push bytes during editing. The artifact boundary
+    // refuses incomplete instructions before a lock can be built.
+    const error = walkOpcodes(hex) ? scriptDefect(hex) : null;
+    return error ? { ok: false, error } : { ok: true, hex };
   }
   const stripped = raw
     .split('\n')

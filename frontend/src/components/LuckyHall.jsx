@@ -1,8 +1,12 @@
+import { useTicketApproval } from './useTicketApproval.js';
+import { boundedApproval, mobileCovexBridge } from '../lib/signingRequest.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useWallet } from './WalletContext';
 import EventChrome from './EventChrome.jsx';
-import { fetchAddressTransactions, fetchAddressUtxos } from '../lib/kaspaPublicApi';
+import { fetchAddressTransactions, fetchAddressUtxos as confirmedUtxos } from '../lib/kaspaPublicApi';
+const fetchAddressUtxos = (address, network, signal, options) =>
+  confirmedUtxos(address, network, signal, { ...options, includePending: true });
 import { apiUrl } from '../lib/apiBase';
 import { fetchNowDaa } from '../lib/composer/nowDaa.js';
 import { projectedTipDaa, absoluteProgress } from '../lib/liveTrackers.js';
@@ -113,7 +117,8 @@ export default function RaffleHall({
   const [qty, setQty] = useState(1);
   const [refunded, setRefunded] = useState(false);
   const [pendingRound, setPendingRound] = useState(false);
-  const [buyConfirm, setBuyConfirm] = useState(null);
+  const approval = useTicketApproval();
+  const { dialog: buyConfirm, show: setBuyConfirm } = approval;
 
   const parsed = useMemo(() => {
     try {
@@ -298,24 +303,32 @@ export default function RaffleHall({
   async function connectNow() {
     if (!openWallet()) return;
     try {
-      await connect('CovexWeb');
+      await connect(mobileCovexBridge(globalThis.window) ? 'Covex' : 'CovexWeb');
     } catch (error) {
       setStatus(error?.message || 'The wallet did not open.');
     }
   }
 
-  async function submitPlan(plan, label) {
+  async function submitPlan(plan, label, run) {
     setBusy(true);
     setStatus(label);
     setTxid('');
     try {
-      const signed = await signTransactionInputs(walletTxJson(plan), plan.buyerIndexes);
+      const signed = await signTransactionInputs(walletTxJson(plan), plan.buyerIndexes, null, run?.signal);
+      run?.signal.throwIfAborted();
       const signatures = signaturesFromWallet(signed, plan);
-      const id = await broadcastTransaction(restTransaction(plan, signatures));
+      const transaction = restTransaction(plan, signatures);
+      if (run) {
+        run.submitting = true;
+        setBuyConfirm(null);
+        setStatus('Submitting the signed transaction. Check its status before trying again.');
+      }
+      const id = await broadcastTransaction(transaction);
       setTxid(id);
       setStatus(`Submitted. ${id}`);
       return id;
     } catch (error) {
+      if (run) throw error;
       setStatus(error?.message || 'The covenant did not move.');
       return '';
     } finally {
@@ -456,19 +469,23 @@ export default function RaffleHall({
       setBuyConfirm({ count: n });
       return;
     }
-    setBuyConfirm({ count: n, waiting: true });
-    const payer = await payerFor('buy a ticket');
-    if (!payer) {
-      setBuyConfirm(null);
-      return;
-    }
+    const run = approval.start(n);
+    if (!run) return;
+    let completed = 0;
     let board = parsed.board;
     let liveCoin = coin;
     try {
+      const payer = await boundedApproval(() => payerFor('buy a ticket'), 155000,
+        'Wallet connection timed out. Reconnect and retry.', run.signal);
+      if (!payer) { approval.finish(run); return; }
       for (let i = 0; i < n; i += 1) {
         const raw = (i === 0 && ticketSecret.trim()) || `seat-${Date.now()}-${i}-${Math.random().toString(16).slice(2)}`;
         const hash = blake2b256(new TextEncoder().encode(raw));
-        const utxos = await fetchAddressUtxos(payer, 'mainnet');
+        run.submitting = false;
+        run.signal.throwIfAborted();
+        setBuyConfirm({ count: n - i, waiting: true });
+        const utxos = await boundedApproval(() => fetchAddressUtxos(payer, 'mainnet', run.signal),
+          15000, 'Coin lookup timed out. Check your connection and retry.', run.signal);
         const plan = planTicket10Buy({
           board,
           terms: parsed.terms,
@@ -479,11 +496,9 @@ export default function RaffleHall({
         });
         const nextKit = publicKit(parsed.terms, plan.next);
         const text = JSON.stringify(nextKit, null, 2);
-        const id = await submitPlan(plan, n === 1 ? 'Buying one 1 KAS ticket.' : `Buying ticket ${i + 1} of ${n}.`);
-        if (!id) {
-          setBuyConfirm(null);
-          return;
-        }
+        const id = await submitPlan(plan, n === 1 ? 'Buying one 1 KAS ticket.' : `Buying ticket ${i + 1} of ${n}.`, run);
+        if (!id) throw new Error('No transaction ID returned. Check wallet history.');
+        completed++;
         setKitText(text);
         localStorage.setItem(KIT_KEY, text);
         const secrets = JSON.parse(localStorage.getItem(`${KIT_KEY}.tickets`) || '[]');
@@ -507,17 +522,20 @@ export default function RaffleHall({
             kit: nextKit,
           }),
           payer,
-          creatorAddr,
+          creatorAddr: i + 1 === n ? creatorAddr : null,
           signMessage,
           prepareWalletWindow,
-        });
+        }).catch(() => setStatus('Ticket submitted. The public board update failed. Refresh to check the latest coin.'));
       }
       setTicketSecret('');
-      setBuyConfirm(null);
+      approval.finish(run);
       setStatus(n === 1 ? 'Ticket bought. The seat is on this board.' : `${n} tickets bought. Your seats are on this board.`);
     } catch (error) {
-      setBuyConfirm(null);
-      setStatus(error?.message || 'The ticket was not bought.');
+      if (run.signal.aborted) return;
+      const message = error?.message || 'The ticket could not be signed.';
+      const safe = !run.submitting && completed === 0 && !error?.outcomeUnknown;
+      approval.finish(run, safe ? { count: n, error: message } : null);
+      setStatus(completed ? `${completed} submitted. ${message}` : message);
     }
   }
 
@@ -899,7 +917,8 @@ export default function RaffleHall({
         waiting={Boolean(buyConfirm?.waiting)}
         onConfirm={() => buyTicket(buyConfirm.count, { approved: true })}
         onOpenWallet={() => openWallet()}
-        onDecline={() => setBuyConfirm(null)}
+        error={buyConfirm?.error}
+        onDecline={approval.cancel}
       />
     </div>
   );
