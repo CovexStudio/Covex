@@ -20,3 +20,9 @@ The observed production runtime uses systemd for the backend and Kaspa node. No 
 - `backend/src/compiler.rs` invokes the configured SilverScript executable. The observed compiler accepts the 0.1.0 language pragma. The executable has no usable version flag. Match its SHA-256 with the operator manifest. [Capability matrix](kaspa-capability-matrix.md) and [covenant checks](covenant-support.md) distinguish compilation, execution and relay.
 - `frontend/src/wallet` and `wallet/web` are shared with Covex-Wallet. Hosted and extension transports retain a distinct permission boundary. Short-lived browser request state, account identity and outpoint reservations are separate from persisted chain data. See [wallet signing](wallet-signing.md) and [transaction lifecycle](transaction-lifecycle.md).
 - Read `KASPA_NETWORK`, `KASPA_WRPC_URL`, `SILVERC_PATH`, `KASPA_ZK_PRECOMPILE_ENABLED` and `BIND_ADDR` through the relevant service configuration. Never include private endpoints, runtime secrets or wallet material in client builds or release metadata.
+
+## Project and portfolio boundaries
+
+[Studio projects](studio-projects.md) pair public spending rules with page designs. The editor keeps in-progress state in this tab. The Test view sends synthetic scenarios for execution and does not ask a wallet to sign. UI previews can illustrate an application state without changing the state of a real output.
+
+The portfolio reads `GET /address/{addr}` on the API. Supply the network and a nonnegative offset. Each response covers at most 100 covenants and any summary marked `summary_scope: page` describes only those rows. The list filters the loaded page locally. A failed read is unavailable until a successful retry. My covenants separates local records from creator workspaces for the current address. A saved deposit amount describes the record at creation time. Check the outpoint before relying on its current value.

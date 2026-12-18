@@ -1,6 +1,6 @@
 # Logic Studio
 
-[Open Logic Studio](https://covex.studio/design) from **Build → Visual builder**. No account is needed. It constructs a redeem script, its P2SH locking script and a synthetic spend. With public keys, you can also [fund and spend a supported project](#funding-and-spending-with-public-keys). Use [Build](https://covex.studio/sandbox) for existing SilverScript and supported deployment workflows.
+[Open Logic Studio](https://covex.studio/design) from **Build → Project → Visual builder**. No account is needed. It constructs a redeem script, its P2SH locking script and a synthetic spend. With public keys, you can also [fund and spend a supported project](#funding-and-spending-with-public-keys). Use [Build](https://covex.studio/sandbox) for existing SilverScript and supported deployment workflows.
 
 ## Try a spending rule
 

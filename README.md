@@ -23,15 +23,17 @@ Design a Kaspa spending rule, test it with temporary keys and build a page where
 
 ## Try it without moving funds
 
-1. Open [Build](https://covex.studio/sandbox) and choose a rule or enter SilverScript. Read the [authoring guide](docs/logic-studio.md) for the Guided, Visual and Advanced workflows.
+1. Open [Build](https://covex.studio/sandbox) and choose a rule or enter SilverScript. Choose **Project → Visual builder** to start with [spending conditions](docs/logic-studio.md).
 2. Compile the draft. Inspect its arguments, entry points and diagnostics. Try one valid case and one that should fail. Stop before funding.
 3. Open an event in [Explore](https://covex.studio/explore). Use **Details** to compare the published source, script hash and root outputs. [Studio](https://covex.studio/studio) is where a creator works on the interface for a funded or claimed covenant.
+
+[Open a Studio project](docs/studio-projects.md) to edit the rules, try alternative designs for different states and exercise a spending path. The guide includes a portable family vault example and offline file validation commands.
 
 **The public application uses Kaspa mainnet.** Drafting a rule moves no KAS. Funding locks real coins and incurs a network fee. Save the recovery kit and verify the [offline files](https://github.com/CovexStudio/covex-recovery#save-and-verify) first. Some branches require another signer or evidence you cannot recreate later. [Paid placement](https://covex.studio/pricing) raises an event in Explore for a fixed validity period. When it lapses, the spending conditions stay the same.
 
 <p align="center">
   <a href="assets/guide/build.jpg"><img src="assets/guide/build.jpg" width="28%" alt="Build editor with the SilverScript compiler and Source tab selected"></a>
-  <a href="assets/guide/studio.jpg"><img src="assets/guide/studio.jpg" width="28%" alt="Studio start screen with Guided, Visual, Advanced and SilverScript options"></a>
+  <a href="assets/guide/studio.jpg"><img src="assets/guide/studio.jpg" width="28%" alt="Studio start screen with Code, Logic, Design and Test"></a>
   <a href="assets/guide/cosign.jpg"><img src="assets/guide/cosign.jpg" width="37%" alt="Isolated co-sign review showing fee and net wallet change"></a>
 </p>
 

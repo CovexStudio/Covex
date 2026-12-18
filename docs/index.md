@@ -2,6 +2,8 @@
 
 ## Follow an event from its rules to its interface
 
+[Studio projects and application files](studio-projects.md) · [Example application](examples/family-vault.application.json)
+
 1. [Create two spending paths](logic-studio.md) and test what happens when a signature is missing.
 2. [Inspect a published event](event-inspection.md). Check its signed record, compare its script and download the exact interface files.
 3. [Make an independent draft](event-inspection.md#remix-a-project) or [embed a read-only event card](event-embed.md) on another site.
