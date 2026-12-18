@@ -30,12 +30,22 @@ Design a Kaspa spending rule, test it with temporary keys and build a page where
 **The public application uses Kaspa mainnet.** Drafting a rule moves no KAS. Funding locks real coins and incurs a network fee. Save the recovery kit and verify the [offline files](https://github.com/CovexStudio/covex-recovery#save-and-verify) first. Some branches require another signer or evidence you cannot recreate later. [Paid placement](https://covex.studio/pricing) raises an event in Explore for a fixed validity period. When it lapses, the spending conditions stay the same.
 
 <p align="center">
-  <a href="assets/guide/build.jpg"><img src="assets/guide/build.jpg" width="28%" alt="Build editor with the SilverScript tab selected"></a>
+  <a href="assets/guide/build.jpg"><img src="assets/guide/build.jpg" width="28%" alt="Build editor with the SilverScript compiler and Source tab selected"></a>
   <a href="assets/guide/studio.jpg"><img src="assets/guide/studio.jpg" width="28%" alt="Studio start screen with Guided, Visual, Advanced and SilverScript options"></a>
   <a href="assets/guide/cosign.jpg"><img src="assets/guide/cosign.jpg" width="37%" alt="Isolated co-sign review showing fee and net wallet change"></a>
 </p>
 
 *Build, Studio and a co-signing review on mobile. The review uses isolated test inputs. Select a screen to enlarge it.*
+
+### From a blank editor to a first rule
+
+Open [Build](https://covex.studio/build) and choose **Fixed owner**. Covex inserts a short SilverScript contract. Inspect the generated condition and enter the intended public key below the editor. **Compile** requests bytecode. Changing the key invalidates the previous result. Test an authorized and an unauthorized spend before considering funding.
+
+- **Add a rule** searches conditions and opcode names. If a rule requires a hash, enter the commitment. Keep its preimage private.
+- **Source**, **Opcodes** and **Argent** have separate working buffers. Keep an independent copy before reloading. The browser only tries to restore the SilverScript draft in the same tab.
+- [Visual builder](https://covex.studio/design) provides another way to create a project. Opening the builder does not translate an arbitrary text draft into visual blocks.
+
+[Run the Build browser checks](docs/HANDBOOK.md#browser-checks) · [Inspect a published event and make an independent copy](docs/event-inspection.md)
 
 ## What the node checks
 

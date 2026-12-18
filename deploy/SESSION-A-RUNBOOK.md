@@ -4,7 +4,7 @@ This is the owner's keyboard-time procedure. Every command is run by a human: fr
 workstation that holds the box key, or, where marked **on the box**, inside an ssh session.
 Documenting the ssh commands here is deliberate; this file is for the person who is allowed to
 run them. Credentials are read by name (`COVEX_GITHUB`, `COVEX_HOST`, `COVEX_SSH_KEY`) and never
-printed, per [the check rule](../the contributor notes).
+printed, per [the check rule](../CONTRIBUTING.md).
 
 ## Right now (as of 2026-08-10): hosted CI is retired, and this runbook changed under it
 

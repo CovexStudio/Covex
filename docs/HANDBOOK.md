@@ -4,7 +4,7 @@ This is the longer runbook: what the product is, how a covenant page is built, t
 
 > **Status.** Covex runs on Kaspa mainnet. The live backend, covenant indexer, site, hosted wallet, and Studio are deployed together from one identified commit. `/api/status` is the live source for node connection, sync, network, and build identity.
 
-> **Move the origin.** To stand this stack up on Azure (or any new VM) after the current box is gone, follow [deploy/HOSTING.md](deploy/HOSTING.md). Live nginx and systemd as of 29 Oct 2026 are under [deploy/live-box/](deploy/live-box/).
+> **Move the origin.** To stand this stack up on Azure (or any new VM) after the current box is gone, follow [deploy/HOSTING.md](../deploy/HOSTING.md). Live nginx and systemd as of 29 Oct 2026 are under [deploy/live-box/](../deploy/live-box/).
 
 > **Product scope.** Covex ships chain-enforced covenant primitives, an Explorer, a compiler and deploy flow, a creator-controlled Studio page for each deployed covenant, and a first-party hosted wallet. Historical parimutuel tickets remain visible only for status and buyer recovery; new market funding and settlement broadcasting are disabled on mainnet.
 
@@ -12,7 +12,7 @@ This is the longer runbook: what the product is, how a covenant page is built, t
 
 > **What the explorer shows.** No placeholder data, ever, but "real" is not the same as "created on Covex". Archival imports carry their provenance and conservative enforcement label. Counts and balances move, so use the live API rather than a dated README snapshot.
 
-> **Script engine.** The in-tree Atlas is 256 opcode bytes: 210 engine-executable, 6 disabled (`OpLeft`, `OpRight`, `Op2Mul`, `Op2Div`, `OpLShift`, `OpRShift`), 38 reserved-unknown, and 2 always-illegal (`OpVerIf`, `OpVerNotIf`). The execution oracle is rusty-kaspa v2.0.1 with covenants enabled. The production node binary is kaspad 2.1.0 as of 2026-09-30. Script construction stays on kaspa-txscript 0.15.0. The changelog is [frontend/public/changelog.md](frontend/public/changelog.md). It is a record of the site, not a second copy of the code.
+> **Script engine.** The in-tree Atlas is 256 opcode bytes: 210 engine-executable, 6 disabled (`OpLeft`, `OpRight`, `Op2Mul`, `Op2Div`, `OpLShift`, `OpRShift`), 38 reserved-unknown, and 2 always-illegal (`OpVerIf`, `OpVerNotIf`). The execution oracle is rusty-kaspa v2.0.1 with covenants enabled. The production node binary is kaspad 2.1.0 as of 2026-09-30. Script construction stays on kaspa-txscript 0.15.0. The changelog is [frontend/public/changelog.md](../frontend/public/changelog.md). It is a record of the site, not a second copy of the code.
 
 ---
 
@@ -139,7 +139,7 @@ Covex is a Rust indexing and transaction-planning backend, a React Explorer and 
 - **Backend:** Rust, Axum, `kaspa-wrpc-client` (Borsh wRPC), Postgres via `sqlx` (schema `app`, startup migrations), Tokio background tasks, `secp256k1` Schnorr signing. Three independent background workers per network give defense in depth: a *crawler* that walks the selected-parent chain recognizing covenant envelopes and reconciles reorgs every cycle (fail-safe, never deletes), a *live indexer* polling seed addresses for fresh UTXOs, and a *payment guardian* watching the treasury to confirm tier payments. Finality is derived honestly at read time (final / confirming / pending) from the live virtual tip.
 - **Attestor integration:** hash-reveal and signature-dependent covenants are classified as hybrid or oracle-attested according to the exact script and record. The market detail API exposes the available identity, endpoint, relationship, committed hashes, fee terms, and status, or an explicit absence.
 - **Infra, one box behind Cloudflare.** Both the **API** (`api.covex.studio`) and the **site** (`covex.studio`, plus `www.`) are served from a single Hetzner box: systemd + nginx in front of the Rust binary, the static bundle served from disk by the same nginx, Postgres and the Kaspa node on the same host, the node provisioned on the data volume and at tip, nightly verified database backups with a weekly restore drill. Graceful shutdown drains in-flight HTTP and WebSocket connections on restart. `deploy/nginx-covex-site.conf` owns the security headers and proxies `/api` same-origin, WebSocket upgrades included. Cloudflare provides DNS and the edge proxy.
-- **Deploy state, and how drift is caught.** GitHub and the box used to drift silently: the site was once ten days behind `main` and the backend fifty commits behind, with nothing red anywhere. Since 2026-08-10 hosted CI is retired by owner decision and the whole ship path is the box pulling from GitHub: `ops/land.ps1` merges locally, runs the full local gate (`ops/ci-full.ps1`) on the merged tree, and pushes `main` with an annotated `gate-pass/<sha12>` tag only on exit 0; `covex-autodeploy.timer` on the box polls `main` every five minutes, verifies the tag, builds backend and frontend from that exact source and installs what it built ([deploy/server/AUTODEPLOY.md](deploy/server/AUTODEPLOY.md)). No SSH credential for the box exists anywhere but the box's operator, and no compiled artifact travels to it. Drift is caught on the box itself: the deploy-freshness check in `deploy/server/covex-selfcheck.sh` compares what production serves against `origin/main` every 30 minutes and alerts once a gap outlasts a day (its selftest proves it can go red; `scripts/check-deploy-freshness.sh` is the same comparison runnable from any workstation). `/status` reports the exact commit the live backend is running in `git_commit_full`, baked in at build time; the legacy `git_commit` field stays eight characters for the installed deployer's one-release transition. `dist/build-info.json` stamps the full commit of a frontend build. Read the full fields rather than assuming the default branch is what is live.
+- **Deploy state, and how drift is caught.** GitHub and the box used to drift silently: the site was once ten days behind `main` and the backend fifty commits behind, with nothing red anywhere. Since 2026-08-10 hosted CI is retired by owner decision and the whole ship path is the box pulling from GitHub: `ops/land.ps1` merges locally, runs the full local gate (`ops/ci-full.ps1`) on the merged tree, and pushes `main` with an annotated `gate-pass/<sha12>` tag only on exit 0; `covex-autodeploy.timer` on the box polls `main` every five minutes, verifies the tag, builds backend and frontend from that exact source and installs what it built ([deploy/server/AUTODEPLOY.md](../deploy/server/AUTODEPLOY.md)). No SSH credential for the box exists anywhere but the box's operator, and no compiled artifact travels to it. Drift is caught on the box itself: the deploy-freshness check in `deploy/server/covex-selfcheck.sh` compares what production serves against `origin/main` every 30 minutes and alerts once a gap outlasts a day (its selftest proves it can go red; `scripts/check-deploy-freshness.sh` is the same comparison runnable from any workstation). `/status` reports the exact commit the live backend is running in `git_commit_full`, baked in at build time; the legacy `git_commit` field stays eight characters for the installed deployer's one-release transition. `dist/build-info.json` stamps the full commit of a frontend build. Read the full fields rather than assuming the default branch is what is live.
 
 ### How it all works (live on Kaspa)
 
@@ -280,7 +280,7 @@ Tier names, current prices, and validity come from the live `GET /api/tiers` res
 `/etc/covex/tier-pricing.json` on the box, which the backend
 re-reads whenever it changes, so a price change is an edit and a save: no rebuild, no gate run, no
 deploy, no restart. The full procedure, the validation rules and the failure behaviour are in
-[deploy/TIER-PRICING.md](deploy/TIER-PRICING.md).
+[deploy/TIER-PRICING.md](../deploy/TIER-PRICING.md).
 
 A payment credits **the most valuable tier whose price it covers**. Distinct prices behave as a
 ladder; a flat table credits the top tier, so a payer is never given less than the tier whose
@@ -320,14 +320,14 @@ cd backend && cargo fmt --all --check \
 
 ### Configuration: no hostname is hard-coded
 
-Every public web address the software emits comes from configuration with a production default, so an unconfigured build behaves exactly like production and a staging build can be pointed elsewhere without editing source. The full annotated list is in [.env.example](.env.example).
+Every public web address the software emits comes from configuration with a production default, so an unconfigured build behaves exactly like production and a staging build can be pointed elsewhere without editing source. The full annotated list is in [.env.example](../.env.example).
 
 | Variable | Read by | Unset means | What it controls |
 |----------|---------|-------------|------------------|
-| `COVEX_PUBLIC_ORIGIN` | backend, [backend/src/site_config.rs](backend/src/site_config.rs) | `https://covex.studio` | Every absolute URL the backend emits: the OpenAPI `servers` entry, the Open Graph canonical and image URLs, the OG fallback redirect, the social-card footer |
+| `COVEX_PUBLIC_ORIGIN` | backend, [backend/src/site_config.rs](../backend/src/site_config.rs) | `https://covex.studio` | Every absolute URL the backend emits: the OpenAPI `servers` entry, the Open Graph canonical and image URLs, the OG fallback redirect, the social-card footer |
 | `COVEX_CORS_ORIGINS` | backend, same module | the six exact origins in `DEFAULT_CORS_ORIGINS` | Which browser origins may call the API cross-origin. Comma-separated, whole-origin match, never a wildcard |
-| `VITE_API_BASE` | frontend, [frontend/src/lib/apiBase.js](frontend/src/lib/apiBase.js) | `/api` (same-origin, rewritten at the edge) | Where the browser sends backend calls. An absolute origin is called directly, including WebSocket upgrades |
-| `VITE_SITE_ORIGIN` | frontend, [frontend/src/lib/siteOrigin.js](frontend/src/lib/siteOrigin.js) and the origin token in `index.html` | `https://covex.studio` | Canonical links, Open Graph URLs and the share fallback |
+| `VITE_API_BASE` | frontend, [frontend/src/lib/apiBase.js](../frontend/src/lib/apiBase.js) | `/api` (same-origin, rewritten at the edge) | Where the browser sends backend calls. An absolute origin is called directly, including WebSocket upgrades |
+| `VITE_SITE_ORIGIN` | frontend, [frontend/src/lib/siteOrigin.js](../frontend/src/lib/siteOrigin.js) and the origin token in `index.html` | `https://covex.studio` | Canonical links, Open Graph URLs and the share fallback |
 
 Three host lists stay literal **on purpose**, and should not be "fixed":
 
@@ -344,9 +344,9 @@ This is enforced at boot, not merely documented: if `COVEX_ORACLE_KEY`, `REFEREE
 
 ## 10. Documentation
 
-- [Operations Runbook](docs/OPERATIONS_RUNBOOK.md): health checks, backups, restore drills, security verification, and what is still missing
-- [Contributing](CONTRIBUTING.md): branch and gate expectations for a change
-- [Environment reference](.env.example): every variable, with its default
+- [Operations Runbook](../docs/OPERATIONS_RUNBOOK.md): health checks, backups, restore drills, security verification, and what is still missing
+- [Contributing](../CONTRIBUTING.md): branch and gate expectations for a change
+- [Environment reference](../.env.example): every variable, with its default
 
 ### The gates
 
@@ -364,36 +364,28 @@ These run as steps of the local gate (`scripts/ci-local.sh`, which the full gate
 | `scripts/check-site-rules.sh` (with its `.selftest.sh` run first) | the browser tab leaving `Covex`, or an em dash anywhere in the shipped site |
 | `scripts/check-no-payment-just-confirmed.sh` | the "confirmed at broadcast" lie coming back |
 | `scripts/check-no-privacy-mixer.sh` | the removed mixer co-sign path returning |
-| `scripts/check-treasury-address-agreement.sh` (with its `.selftest.sh` run first) | the address the site shows a paying customer drifting away from the address the payment verifier monitors, which on 2026-08-05 meant customers paying an address nothing was watching. The backend also refuses to boot on a disagreement; [the runbook](deploy/TREASURY-ADDRESS-MISMATCH.md) says why resolving it is an owner decision about funds, not a file edit |
+| `scripts/check-treasury-address-agreement.sh` (with its `.selftest.sh` run first) | the address the site shows a paying customer drifting away from the address the payment verifier monitors, which on 2026-08-05 meant customers paying an address nothing was watching. The backend also refuses to boot on a disagreement; [the runbook](../deploy/TREASURY-ADDRESS-MISMATCH.md) says why resolving it is an owner decision about funds, not a file edit |
 | `scripts/check-no-lucide-barrel.sh` (with its `.selftest.sh` run first) | a static icon-barrel import quietly inflating the bundle. Its git pathspec used to require at least one directory level, so `frontend/src/App.jsx` and `frontend/src/main.jsx` (the eager entry pair, whose chunk is exactly what the gate protects) and every `.ts`/`.tsx` source were outside the scan; the selftest plants the import in each of those places and demands red |
 | `frontend/scripts/check-preview-env.mjs` | a preview deployment built against production infrastructure |
 | `frontend` `check:cold-tool`, `check:cold-tool-satisfier` | the offline recovery tool drifting from the backend's claim matrix and satisfier |
-| `frontend` `test:e2e` ([the browser harness](frontend/e2e/README.md)) | a route, a build step or a money surface that compiles and passes in jsdom but is broken in a real browser |
+| [Build browser checks](../frontend/scripts/check-build-workspace.mjs) | Rule edits that overwrite a draft, hidden inputs, clipped controls and failure recovery |
 
-### The browser harness
+### Browser checks
 
-`npm run test:e2e` in `frontend/` drives a real Chromium over the real app: every registered
-route, the consent gate, the explorer, the build flow, the wallet connect, the tier payment sheet
-and the cold-recovery page. It was the `browser` job of hosted CI, which the `gate` job required;
-since hosted CI retired on 2026-08-10 nothing runs it automatically (it is not a step of
-`scripts/ci-local.sh` or `ops/ci-full.ps1`), so run it by hand before landing a change to any of
-those surfaces.
+From `frontend/`, run the following after installing the locked dependencies and Playwright engines.
 
-**No test can spend.** [`frontend/e2e/fixtures/moneyGuard.js`](frontend/e2e/fixtures/moneyGuard.js)
-is armed on every test and aborts, inside the browser, any request to a value-moving backend route
-or a live Kaspa node, plus anything the config did not allowlist. Service workers are blocked
-because their traffic would bypass that interception, and the stub wallet's signing methods all
-throw. Journeys that really move funds sit behind an owner-only flag that is off by default and
-refuses mainnet outright. The guard is itself gated: `money-guard.selftest.spec.js` drives a live
-browser into attempting a broadcast and demands the guard go red.
+```sh
+npm run build
+node scripts/check-build-workspace.mjs
+node scripts/check-argent-lifecycle.mjs chromium firefox webkit
+```
 
-A second, strictly read-only suite (`npm run test:e2e:smoke`) checks a DEPLOYED site: routes
-render, no console errors, the security headers configured in `deploy/nginx-covex-site.conf` are actually
-on the wire, no mixed content, and deep links hit the SPA fallback. Its scheduled leg retired
-with hosted CI on 2026-08-10; it is now a workstation tool, run by hand after a deploy worth
-double-checking, while the box curls the same public surface (reachability, headers, SPA
-fallback, the `/embed/` carve-out) every 30 minutes from `deploy/server/covex-selfcheck.sh`.
-Full documentation: [frontend/e2e/README.md](frontend/e2e/README.md).
+The Build suite serves the local distribution through Playwright request interception.
+It blocks service workers and WebSockets, forces a compiler outage and checks that
+the author can recover their work. The [Argent suite](../frontend/scripts/check-argent-lifecycle.mjs)
+renders the actual panel with in-memory compiler responses. Neither suite tests
+a live wallet, a real payment, or network acceptance. Use isolated fixtures for
+transaction paths. Keep real wallets and production RPC out of automated tests.
 
 ### Staleness is a red build
 
