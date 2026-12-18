@@ -1,0 +1,70 @@
+/* Wallet, sharing and approval surfaces. Keep active choices reachable on short screens. */
+html body :is(.cv-gate.cx-gate,#wallet-connect-dialog,[data-covex=ticket-approval-popup]>div,[aria-labelledby=share-embed-title],[aria-labelledby=recovery-kit-title],[aria-labelledby=transparency-modal-title]) {
+  --dialog-bg:#101416; --dialog-text:#f2f6f7; --dialog-copy:#c3ccce; --dialog-border:#30383b;
+  color:var(--dialog-text); background:var(--dialog-bg) !important;
+  border-color:var(--dialog-border); box-shadow:0 20px 72px #0006;
+  overscroll-behavior:contain; overflow-wrap:anywhere; color-scheme:dark;
+}
+html.light body :is(.cv-gate.cx-gate,#wallet-connect-dialog,[aria-labelledby=share-embed-title],[aria-labelledby=transparency-modal-title]) {
+  --dialog-bg:white; --dialog-text:#101416; --dialog-copy:#414f52; --dialog-border:#dee6e6;
+  color-scheme:light;
+}
+html body :is([aria-labelledby=share-embed-title],[aria-labelledby=recovery-kit-title],[aria-labelledby=transparency-modal-title],[data-covex=ticket-approval-popup]>div) {
+  max-height:calc(100dvh - 2rem - env(safe-area-inset-bottom)); border-radius:18px; overflow-y:auto;
+}
+html body :is([aria-labelledby=share-embed-title],[aria-labelledby=recovery-kit-title],[data-covex=ticket-approval-popup]>div) h2 { font-size:1.16rem; line-height:1.3; letter-spacing:-.02em; }
+html body :is(.cv-gate.cx-gate,#wallet-connect-dialog,[role=dialog][aria-modal=true]) :is(button,a,summary):focus-visible {
+  outline:2px solid #52dfc6; outline-offset:2px;
+}
+body:has(.cv-gate,.wallet-connect-root,[data-covex=ticket-approval-popup]) {overflow:hidden;}
+html body .cv-gate.cx-gate {
+  border-radius:20px; padding:0 !important; width:min(100%,30rem);
+  max-height:calc(100dvh - max(24px,env(safe-area-inset-top)) - env(safe-area-inset-bottom));
+  overflow:hidden;
+}
+html body .cv-gate.cx-gate::before { display:none; }
+.cv-gate .cv-gate-title {display:flex; align-items:center; justify-content:space-between; padding:1rem 1rem .5rem 1.5rem; gap:1rem;}
+html body .cv-gate .cv-gate-title h2 { color:var(--dialog-text); font-size:clamp(1.13rem,5.75vw,1.4rem) !important; font-weight:650; letter-spacing:-.035em; line-height:1.2; margin:0 !important; }
+html body .cv-gate .cv-gate-title button { width:44px; height:44px; flex:none; border-radius:10px; font-size:1.6rem; color:var(--dialog-copy); }
+html body .cv-gate .cv-gate-title button:hover {background:#8882;}
+html body .cv-gate.cx-gate > div:nth-child(2) {flex:1 1 auto; padding:0 1.5rem .85rem; margin:0; overscroll-behavior:contain; scrollbar-width:thin;}
+html body .cv-gate.cx-gate .cx-gate-list {display:block; padding:0; margin:0; list-style:none;}
+html body .cv-gate.cx-gate .cx-gate-list li {display:block; background:none; box-shadow:none; padding:.7rem 0; border:0; border-radius:0; color:var(--dialog-copy); font-size:.897rem; line-height:1.5; }
+html body .cv-gate.cx-gate .cx-gate-list li+li {border-top:1px solid var(--dialog-border);}
+html body .cv-gate.cx-gate .cx-gate-list strong {font-weight:620; color:var(--dialog-text);}
+html body .cv-gate.cx-gate > div p { font-size:.81rem; color:var(--dialog-copy); line-height:1.55; margin:0; text-align:start; }
+html body .cv-gate.cx-gate > div:last-child { padding:1rem 1.5rem .65rem; margin:0; border-top:1px solid var(--dialog-border); }
+html body .cv-gate.cx-gate > div:last-child button { min-height:44px; margin:0; border-radius:11px; color:var(--dialog-text); font-size:.91rem; }
+html body .cv-gate.cx-gate > div:last-child .cx-btn-calm { margin:.85rem 0 .25rem; min-height:48px; background:#49eacb; color:#062621; font-weight:650; box-shadow:none; }
+html body .cv-gate.cx-gate > div:last-child .cx-btn-calm:hover { background:#74eed6; }
+html body #wallet-connect-dialog .wallet-connect-title {font-size:1.5rem; letter-spacing:-.03em; line-height:1.25; color:var(--dialog-text);}
+html body #wallet-connect-dialog :is(.wallet-connect-lede,.wallet-connect-hint) {font-size:.875rem; line-height:1.5; color:var(--dialog-copy);}
+html body #wallet-connect-dialog .wallet-choice-orb { background:none; box-shadow:none; border:none; margin-bottom:8px; width:48px; height:48px;}
+html body #wallet-connect-dialog .wallet-connect-body {padding-block-end:calc(1.25rem + env(safe-area-inset-bottom)); overflow-y:auto; overscroll-behavior:contain;}
+html body #wallet-connect-dialog .wallet-connect-close {width:44px;height:44px; border-radius:12px;}
+html body #wallet-connect-dialog .wallet-choice--offered { min-height:52px; border-radius:12px; }
+html body [data-covex=ticket-approval-popup]>div {padding:1.35rem; margin-bottom:env(safe-area-inset-bottom);}
+html body [data-covex=ticket-approval-popup] p:not([role=alert]) {font-size:.918rem; line-height:1.5; color:var(--dialog-copy);}
+@media (max-width:480px){
+  html body .cv-gate.cx-gate > div:nth-child(2),html body .cv-gate.cx-gate > div:last-child {padding-inline:1.1rem;}
+  html body .cv-gate .cv-gate-title {padding:.6rem .5rem .2rem 1.1rem;}
+}
+@media (max-height:520px) {
+  html body .cv-gate.cx-gate {display:block;overflow-y:auto;}
+  html body .cv-gate.cx-gate .cv-gate-title {padding-block:.3rem;}
+}
+
+html body .wallet-connect-scrim {background:rgb(0 0 0 / 60%);backdrop-filter:blur(4px);}
+html body #wallet-connect-dialog {
+  inset:0; margin:auto; height:fit-content; width:min(100% - 32px, 410px);
+  max-height:calc(100dvh - 32px); border:1px solid var(--dialog-border); border-radius:20px;
+}
+html body #wallet-connect-dialog .wallet-connect-header {justify-content:flex-end;min-height:50px;padding:8px 10px 0;}
+html body #wallet-connect-dialog .wallet-connect-intro {margin:0 0 18px;}
+html body #wallet-connect-dialog .wallet-connect-body {scrollbar-gutter:auto;}
+html body #wallet-connect-dialog .wallet-connect-notice-dismiss {min-height:44px;color:var(--dialog-text);}
+html body :is(.site-spend-sheet > div:first-child,.tps-card) {border-radius:18px;overflow-wrap:anywhere;}
+html body :is(.site-spend-sheet,.tps-card) :is(button,input,textarea):focus-visible {outline:2px solid #44c1ac;outline-offset:3px;}
+@media (max-width:520px) {
+  html body #wallet-connect-dialog {inset:auto 0 0;width:100%;border-radius:20px 20px 0 0;max-height:calc(100dvh - 12px);}
+}

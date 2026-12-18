@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useDialog } from '../lib/useDialog';
-import { Check, ShieldCheck } from '../lib/icons.js';
+import '../styles/dialogs.css';
 import '../styles/walletConnectCalm.css';
 
 export default function LegalModal({ onAccept, onAcceptGesture, onDismiss }) {
@@ -42,10 +42,10 @@ export default function LegalModal({ onAccept, onAcceptGesture, onDismiss }) {
 
   const strong = 'font-semibold text-white light:text-slate-900';
   const points = [
-    <>Funds lock to a <strong className={strong}>Kaspa script</strong>, and Kaspa consensus is the referee.</>,
-    <>Once deployed, a covenant is <strong className={strong}>permanently immutable</strong>. No one, including Covex, can change, delete, or reverse it.</>,
-    <>Covex <strong className={strong}>does not create, control, or operate</strong> covenants. It indexes public on-chain data and shows optional interfaces.</>,
-    <>On-chain data can <strong className={strong}>lag, reorg, or arrive incomplete</strong>. Verify every amount, address, and script before you sign.</>,
+    <>A <strong className={strong}>Kaspa script</strong> decides when funds can move.</>,
+    <><strong className={strong}>Deployed rules are permanent.</strong> Covex cannot change or reverse them.</>,
+    <>Covex displays public chain data. <strong className={strong}>You control your keys.</strong> Covex cannot sign for you.</>,
+    <>Chain data may be delayed or change during a reorganization. <strong className={strong}>Check each amount, address and script</strong> before signing.</>,
     <>On-chain payments in KAS are <strong className={strong}>non-refundable</strong> once confirmed on Kaspa. Your non-waivable statutory rights are unaffected, and where a refund is owed the amount you paid is returned in full to the address it came from.</>,
   ];
 
@@ -58,20 +58,17 @@ export default function LegalModal({ onAccept, onAcceptGesture, onDismiss }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`cx-gate max-w-lg w-full p-5 sm:p-7 flex flex-col min-h-0 max-h-[min(92dvh,calc(100dvh-16px))] transition-transform duration-300 outline-none light:bg-white ${fadeOut ? 'scale-95' : 'scale-100'}`}
+        className={`cx-gate cv-gate max-w-lg w-full p-5 sm:p-7 flex flex-col min-h-0 max-h-[min(92dvh,calc(100dvh-16px))] transition-transform duration-300 outline-none light:bg-white ${fadeOut ? 'scale-95' : 'scale-100'}`}
       >
-        <div className="relative flex flex-col items-center text-center shrink-0">
-          <span className="cx-gate-icon" aria-hidden="true"><ShieldCheck size={22} /></span>
-          <h2 id={titleId} className="mt-4 text-[22px] font-semibold tracking-[-0.02em] text-white light:text-slate-900">Before you continue</h2>
-          <p className="mt-2 max-w-sm text-[14px] leading-6 text-white/70 light:text-slate-600">
-            Your wallet signs. Covex holds no keys and moves no funds. A few things to know first.
-          </p>
-        </div>
+        <header className="cv-gate-title">
+          <h2 id={titleId}>Before you continue</h2>
+          {onDismiss && <button type="button" aria-label="Close" onClick={onDismiss}>×</button>}
+        </header>
 
         <div className="relative mt-5 text-sm text-[#f7f8fa] light:text-slate-700 leading-relaxed overflow-y-auto min-h-0 flex-1 -mx-1 px-1">
           <ul className="cx-gate-list">
             {points.map((point, i) => (
-              <li key={i}><Check size={16} strokeWidth={2.5} aria-hidden="true" /><span>{point}</span></li>
+              <li key={i}><span>{point}</span></li>
             ))}
           </ul>
 
@@ -79,7 +76,7 @@ export default function LegalModal({ onAccept, onAcceptGesture, onDismiss }) {
               one never cancels the action this gate is standing in front of. The footer links
               to the same three pages. */}
           <p className="mt-4 text-[13px] leading-6 text-white/70 light:text-slate-600">
-            For the full picture, see the{' '}
+            Read the{' '}
             <a href="/terms" target="_blank" rel="noopener noreferrer" className="text-kaspa-green hover:underline">Terms and Conditions</a>,
             the{' '}
             <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-kaspa-green hover:underline">Privacy Policy</a>,
@@ -90,11 +87,10 @@ export default function LegalModal({ onAccept, onAcceptGesture, onDismiss }) {
 
         <div className="relative shrink-0 mt-5 pt-4 border-t border-white/10 light:border-slate-200 space-y-2.5">
           <p className="text-[12px] text-white/55 light:text-slate-500 leading-relaxed text-center">
-            By continuing you confirm you control your own keys and that deployed covenants are immutable.
+            By continuing, you confirm that you control your keys and understand that deployed rules are permanent.
           </p>
           <button
             onClick={handleAccept}
-            autoFocus
             className="cx-btn cx-btn-calm w-full"
           >
             Continue to Covex
@@ -104,7 +100,7 @@ export default function LegalModal({ onAccept, onAcceptGesture, onDismiss }) {
               onClick={onDismiss}
               className="w-full min-h-11 px-6 rounded-xl text-[13px] font-medium text-white/60 light:text-slate-500 hover:text-white light:hover:text-slate-900 transition-colors"
             >
-              Not now, keep browsing without this action
+              Not now
             </button>
           )}
         </div>

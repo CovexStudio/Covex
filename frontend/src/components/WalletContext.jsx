@@ -1174,8 +1174,9 @@ function WalletBridge({ children }) {
         setError(blocked);
         return { success: false, error: blocked };
       }
-      setError('Connecting a wallet needs the one-time acknowledgment of how Covex works.');
-      return { success: false, error: 'Acknowledgment declined' };
+      // Closing the acknowledgement is intentional. Keep the page available for browsing.
+      setError(null);
+      return { success: false, cancelled: true, error: 'Acknowledgment declined' };
     }
     // InApp is never offered. Keep the ALL_WALLETS fallback for named roster ids only.
     const wallet = walletsForDevice().find(w => w.id === walletId) || ALL_WALLETS.find(w => w.id === walletId);

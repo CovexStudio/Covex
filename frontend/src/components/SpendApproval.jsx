@@ -88,7 +88,7 @@ function Review({ data, cancel }) {
     <dialog ref={dialog} className="cv-spend-review" aria-labelledby={heading}
       onCancel={e => { e.preventDefault(); cancel(); }}>
       <div className="cv-spend-scroll">
-        <p className="cv-spend-network">Kaspa mainnet</p>
+        <div className="cv-spend-heading"><p className="cv-spend-network">Kaspa mainnet</p><button type="button" aria-label="Close spend review" onClick={cancel}>×</button></div>
         <h2 id={heading} tabIndex={-1} autoFocus>Review this spend</h2>
         <p>{purpose}</p>
         <dl>
@@ -96,7 +96,7 @@ function Review({ data, cancel }) {
           {account && <>
           <div><dt>Wallet inputs</dt><dd>{kas(summary.walletInputs)}</dd></div>
           <div><dt>To your wallet</dt><dd>{kas(summary.toWallet)}</dd></div>
-          <div><dt>Wallet balance change</dt><dd>{delta < 0n ? '−' : '+'}{kas(delta < 0n ? -delta : delta)}</dd></div>
+          <div className="cv-spend-net"><dt>Wallet balance change</dt><dd>{delta < 0n ? '−' : '+'}{kas(delta < 0n ? -delta : delta)}</dd></div>
           </>}
         </dl>
         {account && <details><summary>Signing account</summary><code>{account}</code></details>}

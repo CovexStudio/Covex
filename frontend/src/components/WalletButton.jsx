@@ -429,8 +429,8 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
     setPendingId(wallet.id);
     // The action-triggered legal gate lives in the app root. Keeping this modal drawer open
     // would leave that root inert, making the visible gate unreachable to pointer, keyboard,
-    // and accessibility APIs. Remove the drawer before the gate renders. If the action is
-    // declined or fails, restore the drawer so its truthful error and retry controls remain.
+    // and accessibility APIs. Remove the drawer before the gate renders. If connection fails,
+    // restore the drawer with retry controls. Dismissing the gate ends the interaction.
     const awaitingLegalGate = !isAccepted();
     if (awaitingLegalGate) {
       setLeaving(false);
@@ -442,7 +442,7 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
       // keep the drawer open so the surfaced message is visible and the user can retry after
       // returning - connect() resolves a result object and never throws (no-throw contract).
       if (res?.success) closeDrawer();
-      else if (awaitingLegalGate) setOpen(true);
+      else if (awaitingLegalGate && !res?.cancelled) setOpen(true);
       return res;
     } finally {
       setPendingId(null);
