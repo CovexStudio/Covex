@@ -4,52 +4,52 @@ const PRODUCT_MAP = [
   {
     number: '01',
     label: 'Explore',
-    title: 'Live events that hold real KAS.',
-    body: 'Every card on Explore is a covenant that still holds KAS, with an event interface its creator built. Paid tiers list first, and within a tier more locked KAS ranks higher. When a covenant is spent, its event leaves Explore.',
+    title: 'See what the Kaspa community has built.',
+    body: 'Open an event to see how it works. Check the rules, current coin and transaction history in Details before participating. Paid placement affects the order of listings.',
   },
   {
     number: '02',
     label: 'Build',
-    title: 'Write the rules in SilverScript.',
-    body: 'Write your covenant, enter its starting values and compile it. Test every entry on the Kaspa engine before any KAS moves. Made a covenant somewhere else? Claim it in Build with a signed proof and carry on from the same point.',
+    title: 'Choose a spending rule or write your own.',
+    body: 'Start in Guided mode, combine conditions visually or write SilverScript in Build. Try a valid spend and a case that should fail. Use only sample values for simulations.',
   },
   {
     number: '03',
     label: 'Studio',
     title: 'Build the event interface around the rules.',
-    body: 'Studio is a full workspace: code editor, terminal, live phone and desktop previews, assets, covers, live data and checks. You write every page yourself. Studio has tools, not ready made events.',
+    body: 'Edit the page, preview it at different sizes and design screens for each stage of the event. Remix an eligible project to start from a local copy with its own rules and interface.',
   },
   {
     number: '04',
     label: 'Publish',
-    title: 'One signature puts it all on Covex.',
-    body: 'When everything works, you publish from Studio. Covex Wallet funds the covenant if it has no coin yet, and one signature publishes the code, the interface, the cover and the Details together. Covex gives the event its address and its place on Explore.',
+    title: 'Review the publication and the funding separately.',
+    body: 'The creator signs the publication record. Funding a new covenant requires a separate transaction. Check the amount, destination, change and fee in the wallet before approving.',
   },
 ];
 
 const ENFORCEMENT_ROWS = [
   {
     label: 'Kaspa consensus',
-    title: 'The covenant settles itself.',
-    body: 'Kaspa runs the covenant code on every spend. It decides who can move the KAS, when and where it goes. Covex never decides an outcome and cannot move a coin.',
+    title: 'Kaspa checks each spend.',
+    body: 'A transaction must supply the signatures, data and outputs the script requires. Someone must still construct and submit it. Reaching a deadline alone moves no KAS.',
   },
   {
     label: 'Signers',
-    title: 'Outside results need named signers.',
-    body: 'When an event depends on something off chain, like a price or a score, the creator names signers. They only sign the result, and the covenant checks their signatures on chain. Creators can ask for several signers, a challenge window, backup signers and a refund deadline.',
+    title: 'An external result depends on its signers.',
+    body: 'A price or score needs a source outside Kaspa. Check which public keys the script accepts, how many must sign and whether a refund path exists if they never respond.',
   },
   {
     label: 'Details',
-    title: 'Every event explains itself.',
-    body: 'Covex reads each covenant\'s code and writes its Details panel: what each action needs, who can send it and where the KAS goes. The panel looks the same on every event, so you can compare them fairly.',
+    title: 'Compare the interface with the spending rule.',
+    body: 'Look for published source, compiled bytes and interface files. A matching hash confirms the bytes you received. Older events may lack a source file, an action map or complete history.',
   },
 ];
 
 const STUDIO_FACTS = [
   ['Editor and terminal', 'Write SilverScript, HTML, CSS and script with syntax checks, search across files and a terminal.'],
   ['Live previews', 'See your interface on phone, tablet and desktop side by side as you type.'],
-  ['Test bench', 'Run every entry of your covenant on the Kaspa engine with test keys before any KAS moves.'],
-  ['Pre-publish checks', 'Studio checks links, contrast, size and phone layout so nothing overlaps or gets cut off.'],
+  ['Test bench', 'Compare spending paths with temporary keys. Check failures as well as successes.'],
+  ['Pre-publish checks', 'Check links, contrast and layout. Inspect the result on a phone before publishing.'],
 ];
 
 const SECTIONS = [
@@ -77,7 +77,7 @@ export default function AboutPage() {
             Write the rules. Build the interface. <span className="text-kaspa-green light:text-teal-700">Publish with one signature.</span>
           </h1>
           <p className="lede mt-5 max-w-2xl">
-            Covex is a studio and a showcase for Kaspa covenants. Creators write the rules in SilverScript, build an event interface around them in Studio and publish both with one signature. Kaspa enforces the rules, and each covenant settles by its own code.
+            Design a covenant, test who can spend it and create an interface people can use. Publishing records the work with one signature. Funding puts KAS under the spending rules.
           </p>
           <nav className="cx-hero-flow mt-7" aria-label="Where to start">
             <Link to="/" className="cx-flow-step"><b>Explore</b><span>Covenants on Kaspa</span></Link>
@@ -106,7 +106,7 @@ export default function AboutPage() {
             <section>
               <H2 id="enforcement" kicker="2.">Who enforces what</H2>
               <p className="mt-4 text-[16px] leading-[1.7] text-[#e6e8ed] light:text-slate-700">
-                Covex is the studio and the shop window. The rules, the money and the outcome belong to the covenant on Kaspa.
+                A page describes an action. The wallet asks for approval. Kaspa checks the transaction against the rules of the coin being spent.
               </p>
               <div className="cx-tiles cx-tiles-accent mt-6">
                 {ENFORCEMENT_ROWS.map((row) => (
@@ -122,7 +122,7 @@ export default function AboutPage() {
             <section>
               <H2 id="studio" kicker="3.">Studio is where you build.</H2>
               <p className="mt-4 text-[16px] leading-[1.7] text-[#e6e8ed] light:text-slate-700">
-                There is no account and nothing pre-made. Reach Studio by compiling and funding a covenant in Build, or by claiming one you made elsewhere. Either way you land in the same workspace.
+                There is no account required to explore a design. Start a <Link className="underline" to="/design">practice project</Link>, write a contract in Build or open an existing workspace in <Link className="underline" to="/studio">Studio</Link>.
               </p>
               <dl className="cx-tiles cx-tiles-2 mt-6">
                 {STUDIO_FACTS.map(([term, detail]) => (
@@ -140,14 +140,14 @@ export default function AboutPage() {
                 Covex Wallet keeps its encrypted vault on your device, on its own web address, apart from every event. Each spend opens a plain-words review of what it does, where the KAS goes and the fee before you sign. Private keys never reach Covex servers.
               </p>
               <p className="mt-4 text-[16px] leading-[1.7] text-[#e6e8ed] light:text-slate-700">
-                Building, signing and every covenant action go through Covex Wallet. Tier payments can come from any Kaspa wallet.
+                You can draft and simulate without a wallet. Connect Covex Wallet to approve a supported spend. Tier payments can come from any Kaspa wallet.
               </p>
             </section>
 
             <section id="indexed" className="scroll-mt-28">
               <H2 kicker="5.">Listed events</H2>
               <p className="mt-4 text-[16px] leading-[1.7] text-[#e6e8ed] light:text-slate-700">
-                Only events published through the Studio publish are listed, and only while their covenant holds KAS. A creator cannot hide a live event. To retire one, it is spent through its own rules, and then it leaves Explore.
+                Listing and funding are separate. A missing event card does not prove that a coin was spent. Keep the transaction ID, output index, script and recovery information so you can check the coin independently.
               </p>
               <p className="mt-4 text-[16px] leading-[1.7] text-[#e6e8ed] light:text-slate-700">
                 Want the full picture? <Link to="/readme" className="text-kaspa-green underline-offset-4 hover:underline">How Covex works</Link> walks through an event from start to finish.

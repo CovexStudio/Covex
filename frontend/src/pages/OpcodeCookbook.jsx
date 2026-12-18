@@ -513,12 +513,12 @@ function OpcodeHero({ rows }) {
         Every opcode Kaspa <span className="text-kaspa-green light:text-teal-700">names</span>.
       </h1>
       <p className="lx-lede">
-        Search any byte Kaspa names, see what it does to the stack, and open the Build rule that writes it. Below the index: ten small locks that compile today, to show how each rule reads in SilverScript.
+        Look up a byte, inspect its stack effect and see how to write it. The examples below show how small spending rules compile. A valid instruction still needs the right inputs and transaction context.
       </p>
       <div className="lx-stats">
-        <Stat value={rows.length} label="bytes named" />
-        <Stat value={executes} label="run on Kaspa" />
-        <Stat value={compiling} label="written by Build rules" tone="lx-stat-accent" />
+        <Stat value={rows.length} label="byte values" />
+        <Stat value={executes} label="executable in context" />
+        <Stat value={compiling} label="emitted by Build rules" tone="lx-stat-accent" />
         <Stat value={kip} label="covenant era opcodes" />
       </div>
       <nav className="lx-jump" aria-label="Sections">

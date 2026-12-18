@@ -36,7 +36,7 @@ const PATH_STEPS = [
   ['Write', 'Write your covenant in SilverScript in Build and enter its starting values. Lists, keys, amounts and grouped values all work.'],
   ['Compile and test', 'Compile it, then run every entry on the Kaspa engine with test keys, one coin or several at once, before any KAS moves.'],
   ['Build the interface', 'Open Studio and build the event interface, its pages, its cover and its Explore card with your own code, files and live data.'],
-  ['Publish', 'Publish from Studio. Covex Wallet funds the covenant if it has no coin yet, and one signature puts the code, the interface, the cover and the Details on Covex together.'],
+  ['Publish', 'Use one signature to publish the record. Review any funding transaction separately in Covex Wallet. Save the recovery kit before committing KAS.'],
 ];
 
 const RESULT_ROWS = [
@@ -82,14 +82,14 @@ export default function Readme() {
               A covenant is a set of spending rules locked onto coins on Kaspa. Once KAS sits under those rules, Kaspa itself checks every spend against them. No person, and not Covex, can move the coins any other way or change the rules later.
             </p>
             <p className={P}>
-              The creator writes the rules and builds the interface. The covenant settles itself: when its conditions are met, anyone can send the spend it allows, and Kaspa accepts it. Covex never decides an outcome, never holds a key, cannot move a coin and never broadcasts a settlement on its own.
+              A participant prepares a transaction that satisfies a spending path and submits it for validation. A deadline alone does not trigger a payment. Covex never decides an outcome, holds your signing keys or initiates a payment. It never broadcasts a settlement on its own.
             </p>
           </section>
 
           <section>
             <H2 id="path">One way onto Covex</H2>
             <p className={P}>
-              Every event is published the same way, by everyone, through Studio. There are two ways in. Take the full route in Build: write, compile and fund a covenant, then open Studio. Or, if you already made a covenant elsewhere, claim it in Build with a signed proof, and you land in Studio in the same state.
+              Start in <Link to="/design" className={A}>Logic Studio</Link> to try a design with sample keys. To work with SilverScript, write and compile it in Build. If you already have a compatible covenant, claim it in Build with a signed proof. Use <Link to="/studio" className={A}>Studio</Link> to shape the interface.
             </p>
             <ol className="cx-tiles cx-tiles-num mt-6">
               {PATH_STEPS.map(([t, d]) => (
@@ -110,7 +110,7 @@ export default function Readme() {
               Explore lists every published event whose covenant still holds KAS. Events on a paid tier come first, MAX, then PRO, then Builder, then Free, and within each tier the event with more KAS locked ranks higher. The same rule applies to everyone and is enforced by the server. Tier prices are on <Link to="/pricing" className={A}>Pricing</Link>.
             </p>
             <p className={P}>
-              A creator cannot hide or unlist a live event. When a covenant is spent and holds no KAS, its event and cover leave Covex. An old event is retired by spending it through its own rules.
+              A listing is a view of indexed data. If a card disappears, check the last known output and any successor on Kaspa. A change in visibility cannot spend a coin.
             </p>
           </section>
 
@@ -127,7 +127,7 @@ export default function Readme() {
           <section>
             <H2 id="details">Details: what the code really does</H2>
             <p className={P}>
-              Every event has a Details panel that Covex writes from the covenant code and the coins on chain, with no effort from the creator. It says, action by action, who can send it, how many signatures it needs, which signed data or proof it takes, which time lock it waits for and where the KAS goes. When Covex cannot follow a line of code, it says so instead of guessing.
+              Open Details to compare the published rules, exact script bytes and interface files where available. In Verification, check the creator signature and file hashes separately. A successful check alone cannot show whether you can spend a coin.
             </p>
             <p className={P}>
               The panel looks the same on every event and never takes the event's colours, so you can compare events fairly. A creator's own comments show only as a note marked as not checked.
@@ -165,10 +165,10 @@ export default function Readme() {
           <section>
             <H2 id="sites">Event interfaces, live data and chat</H2>
             <p className={P}>
-              An event interface is the creator's own code. It runs sealed inside the event page: it can never reach your wallet, your keys, other events or Covex itself, and it talks to Covex only through a small toolkit. Covex adds the locked KAS, the share link and the Details into the interface's own design.
+              The creator supplies the interface. Covex displays it in an isolated frame. Supported actions go through a limited interface and still require wallet approval. Inspect the actual outputs in the wallet, especially if a page promises a refund.
             </p>
             <p className={P}>
-              Interfaces can show live figures, such as a KAS price from a public source, a countdown or recent moves on chain. Shown data is for display only. It never decides an outcome; only the covenant does.
+              A price, countdown or score can help explain an event. Only the evidence checked by the script affects a spend. For eligible events, choose Remix to inspect the code and create your own local draft.
             </p>
             <p className={P}>
               Players can chat inside an event. Messages are sent on Kaspa and sealed so only the people in the chat can read them.
@@ -178,14 +178,14 @@ export default function Readme() {
           <section>
             <H2 id="fees">Fees</H2>
             <p className={P}>
-              Building, testing and publishing on Covex is free. Every transaction pays a small Kaspa network fee. If an event takes a fee, its creator wrote it into the covenant, and Details shows how much and who gets it. Covex earns from paid placement tiers, which are optional; see <Link to="/pricing" className={A}>Pricing</Link>.
+              Drafting and testing a rule moves no KAS. Check network fees and any payment to the creator in the transaction preview. Paid placement is optional and its benefits lapse after the validity period. See <Link to="/pricing" className={A}>Pricing</Link>.
             </p>
           </section>
 
           <section>
             <H2 id="outlive">If Covex goes away</H2>
             <p className={P}>
-              Your coins never depend on Covex. They sit on Kaspa under their covenant. With the covenant's script and the keys or secrets it asks for, you can spend a coin you hold from <Link to="/recover" className={A}>Recover funds</Link> or from the offline tool, with no event interface at all.
+              Save the recovery kit, current outpoint and redeem script before you need them. Check the supported paths in <Link to="/recover" className={A}>Recover funds</Link>. An offline tool still needs the required signatures, evidence and transaction context. A public source archive alone cannot recover a coin.
             </p>
             <p className={P}>
               Before you put KAS into any event, read the <Link to="/risk" className={A}>Risk Disclosure</Link>. To learn about the network itself, start with <Link to="/kaspa" className={A}>What is Kaspa</Link>, and for the technical design read the <Link to="/whitepaper" className={A}>Whitepaper</Link>.

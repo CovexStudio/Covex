@@ -342,6 +342,9 @@ function cleanDev(v, key = '') {
 
 // Drop every earlier published copy no spec names any more (older copies still carried comments).
 function prune() {
+  // A clean checkout can have neither the deployment registry nor any earlier
+  // output. Leave the optional source collection alone when nothing was built.
+  if (!published.size || !fs.existsSync(OUT) || !fs.existsSync(SRC_OUT)) return;
   const named = new Set();
   for (const f of fs.readdirSync(OUT).filter((x) => x.endsWith('.json'))) {
     for (const m of fs.readFileSync(path.join(OUT, f), 'utf8').matchAll(/\/covenant-src\/v\/([0-9a-f]{64}\.sil)/g)) named.add(m[1]);

@@ -98,7 +98,7 @@ export default function Whitepaper() {
             Covenants on <span className="text-kaspa-green light:text-teal-700">Kaspa</span>
           </h1>
           <p className="mt-3 font-mono text-[12px] leading-relaxed text-[#f2f4f7] light:text-slate-500">
-            Covex on mainnet after Toccata. Updated 10 December 2026.
+            Covex on mainnet after Toccata. Updated 18 December 2026.
           </p>
           <p className="lede mt-5 max-w-2xl">
             How Covex turns SilverScript into live events on Kaspa, and who is
@@ -122,12 +122,11 @@ export default function Whitepaper() {
                 never holds keys or funds and never decides an outcome.
               </P>
               <P>
-                Every event is published the same way, through Studio and Covex Wallet,
-                and listed on Explore while its covenant holds KAS. A paid tier moves an
-                event up for a validity period that then lapses, and never changes the
-                script Kaspa runs.
-                This paper describes the design: the network it relies on, the path from
-                source to live event, who is trusted for what, and the limits that remain.
+                Studio records publication separately from the transaction that funds
+                a covenant. A paid tier can raise an event in Explore for a fixed validity
+                period. When placement lapses, the script and locked funds are unchanged.
+                This paper traces a rule from source to spend and identifies which
+                decisions depend on a wallet, participant or external signer.
               </P>
             </section>
 
@@ -197,24 +196,25 @@ export default function Whitepaper() {
             <section>
               <H2 id="product" kicker="3.">{SECTIONS[2].n}</H2>
               <P>
-                Covex has four parts. Build is where covenant code is written,
-                compiled and tested. Studio is the workspace for the event interface. Explore
-                lists live events. Covex Wallet signs, on its own web address, apart from
-                every event interface.
+                Creators can assemble spending paths in <Link to="/design">Logic Studio</Link>
+                {' '}or compile SilverScript in Build. Studio edits the event interface.
+                Explore lists published events. Covex Wallet reviews requests independently
+                of the creator’s interface.
               </P>
               <P>
-                SilverScript compiles, through silverc, to Kaspa redeem bytes. Every source
-                starts with <code>pragma silverscript ^0.1.0;</code>. Covex uses
-                one compiler version on the server and names it in Build, so a source that
-                compiles in Studio compiles the same way at publish. Every Kaspa opcode the
-                engine executes is listed on <Link to="/opcodes">Opcodes</Link>, with how to write
-                it in SilverScript on this compiler.
+                The SilverScript compiler produces redeem bytes from the source and
+                constructor values. Preserve the source version declaration, such as
+                {' '}<code>pragma silverscript ^0.1.0;</code>, and record the precise compiler
+                build and inputs. The <Link to="/opcodes">opcode reference</Link> distinguishes
+                direct compiler output, equivalent expressions and instructions that
+                require raw script. A successful compilation alone cannot establish
+                that the intended witness will work.
               </P>
               <P>
-                There are two ways into Studio. A creator can compile and fund a covenant
-                in Build, or claim one made elsewhere by proving control of a key it names
-                or showing its source; Covex recompiles the source and must reach the exact
-                script on chain. Both leave the creator in the same state.
+                A creator can start locally, open an eligible published project through
+                Remix or claim a compatible covenant through Build. Remix copies public
+                rules and page files into a separate draft. The original coin, permissions
+                and approvals stay with the original project.
               </P>
               <Sequence steps={LIFE} caption="From source to live event. Kaspa holds the coin at every step after funding. Covex never holds a key." />
               <P>
@@ -235,9 +235,9 @@ export default function Whitepaper() {
                 plain words before anything is signed.
               </P>
               <P>
-                The wallet signs every signature type Kaspa supports, signs messages for
-                entries that check signed data, and collects signatures from several
-                people for one spend. A partly signed spend travels as a link, a file or a
+                Wallet support depends on the request, signature type and input data.
+                Each signer needs the relevant keys and transaction context. An unsupported
+                request must stop before signing. A partly signed spend travels as a link, a file or a
                 pending slot on Covex, never with a key, and each signer checks the same
                 transaction before adding a signature.
               </P>
@@ -332,7 +332,7 @@ export default function Whitepaper() {
             </section>
 
             <p className="mt-6 text-[13px] leading-relaxed text-[#9aa0a8] light:text-slate-600">
-              Keys stay in your wallet. Kaspa holds the coins and settles every event.
+              Keys stay in your wallet. Save the script and recovery information separately.
             </p>
           </div>
         </div>

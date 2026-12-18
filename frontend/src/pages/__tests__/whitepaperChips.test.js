@@ -28,7 +28,9 @@ describe('whitepaper contents', () => {
     expect(SRC).not.toContain('Figure 2.');
     expect(SRC).toContain('function Sequence');
     expect(SRC).toContain('function Roles');
-    expect(SRC).toContain('Updated 10 December 2026.');
+    expect(SRC).toContain('Updated 18 December 2026.');
+    expect(SRC).toContain('A successful compilation alone cannot establish');
+    expect(SRC).not.toContain('signs every signature type');
     expect(SRC).not.toContain('text-[#f7f8fa]/70');
     expect(SRC).not.toContain('kas-storm');
     expect(SRC).not.toContain('cvx-paper-cover');
