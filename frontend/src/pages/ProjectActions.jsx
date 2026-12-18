@@ -14,14 +14,14 @@ import {pendingChain} from '../wallet/core/pendingChain.js';
 
 export default function ProjectActions(props){
   const wallet=useWallet();
-  return <Actions key={JSON.stringify([props.project,props.branch,wallet.activeWalletId,wallet.address,wallet.network,wallet.networkMismatch])}
+  return <Actions key={JSON.stringify([props.project,props.branch,props.agreement,wallet.activeWalletId,wallet.address,wallet.network,wallet.networkMismatch])}
     {...props} wallet={wallet}/>;
 }
 
-function Actions({project,network,branch,wallet,download}){
+function Actions({project,network,branch,wallet,download,agreement}){
   const {address,networkMismatch,activeWalletId}=wallet;
   const key=schnorrXonlyHexFromAddress(address);
-  const [amount,change]=useState(''),[recipient,pay]=useState('');
+  const [amount,change]=useState(agreement?.amount||''),[recipient,pay]=useState('');
   const [coins,list]=useState(null),[plan,review]=useState(null);
   const [sigs,signatures]=useState({}),[checked,accept]=useState(null);
   const [saved,save]=useState(false),[busy,wait]=useState(''),[error,warn]=useState('');
@@ -58,6 +58,7 @@ function Actions({project,network,branch,wallet,download}){
     }
   }
   function prepare(){
+    if(agreement&&(!agreement.ready||agreement.amount!==amount))return;
     run('Testing paths and finding wallet coins',async(signal,valid)=>{
       await rehearseFunding(project,network,{signal});
       valid();
@@ -118,13 +119,13 @@ function Actions({project,network,branch,wallet,download}){
     <a href="/tools/project-recovery.html" download>Save offline recovery tool</a>
     {!plan?<fieldset disabled={!!busy}>
       <legend>Fund the project</legend>
-      {why?<p>{why}</p>:<>
+      {agreement&&!agreement.ready?<p>Review and collect approvals for this proposal before funding.</p>:why?<p>{why}</p>:<>
         <p>Save the public project and check all participant keys. The wallet pays the fee in addition to the locked amount. Losing the required keys can make this money inaccessible.</p>
         <div className="ls-tools">
           <button onClick={()=>download(exportProject(project),'covex-project.json')}>Save project</button>
           <label className="ls-check"><input type="checkbox" checked={saved} onChange={e=>save(e.target.checked)}/>I saved the project and verified the keys and recovery requirements.</label>
         </div>
-        <label>Amount to lock in KAS<input maxLength={24} inputMode="decimal" value={amount} onChange={e=>change(e.target.value)}/></label>
+        <label>Amount to lock in KAS<input readOnly={!!agreement} maxLength={24} inputMode="decimal" value={amount} onChange={e=>change(e.target.value)}/></label>
         <button disabled={!canSign||!saved||!amount} onClick={prepare}>Check paths and preview funding</button>
       </>}
       <h2>Spend · {path.label}</h2>

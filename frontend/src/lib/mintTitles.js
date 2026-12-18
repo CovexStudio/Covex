@@ -4,7 +4,9 @@
 
 const ACCENT = 'text-kaspa-green light:text-teal-700';
 const ALREADY = '.text-kaspa-green, .text-teal-700, .covex-community-cta-kaspa, [class*="49eacb"], [class*="kaspa-green"]';
-const SKIP = 'nav, footer, pre, code, .silver-code, .covex-studio, [data-puck], #explorer-results, [data-event-face], [contenteditable="true"], .site-header';
+// These surfaces replace individual text nodes as the selected rule, request or
+// account changes. Wrapping a React-owned text node breaks later insertions.
+const SKIP = 'nav, footer, pre, code, .silver-code, .covex-studio, .logic-studio, .activity-center, .psrc, dialog, [role="dialog"], [data-puck], #explorer-results, [data-event-face], [contenteditable="true"], .site-header';
 
 const READING = '.cx-about, .cx-readme, .cx-paper, .cx-kaspa, .cx-doc';
 

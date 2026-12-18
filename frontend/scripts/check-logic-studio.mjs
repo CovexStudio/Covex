@@ -53,6 +53,9 @@ for(const engine of (process.env.ENGINES||'chromium').split(' ')){
     await run('Too early');
     await snap('savings-390');
     await pick('Family vault');
+    await studio.getByLabel('Project name').waitFor();
+    assert.equal(await studio.getByLabel('Project name').inputValue(),'Family vault');
+    assert.equal(await studio.locator('[data-mint-word]').count(),0);
     await run('Missing witness');
     await pick('Recover');
     await run('Too early');

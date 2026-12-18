@@ -1,10 +1,14 @@
 import ProjectActions from './ProjectActions.jsx';
+import { Agreement } from './Agreement.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext.jsx';
-import { blocks, samples, palette, rule, example, explanation, compileProject, simulationKeys,
+import { blocks, samples, rule, example, explanation, compileProject, simulationKeys,
   makeScenario, importProject, exportProject, kasAmount } from '../lib/logicProject.js';
-import { fragmentHex } from '../lib/opcodeScript.js';
+import { useSearchParams } from 'react-router-dom';
+import { ArrowDown, ArrowUp, ArrowUpRight, Braces, Copy, Clipboard, Download, FileUp, FilePlus2, KeyRound, Users, Timer, Clock, LockKeyhole, Send, Coins, GitBranch, Plus, Redo2, Save, Scan, Search, Settings2, Trash2, Undo2, X, History, ListChecks, LayoutPanelLeft, Play, RotateCcw, PanelRight, ChevronRight } from 'lucide-react';
+import ScenarioLab from './ScenarioLab.jsx';
+import ScriptBench from './ScriptBench.jsx';
 import { apiUrl } from '../lib/apiBase.js';
 import './logicStudio.css';
 
@@ -40,28 +44,57 @@ function RuleForm({r,people,replace}){
     {r.type==='next'&&<small>This checks the destination script only. Save the matching redeem script separately.</small>}
   </label>;
 }
-function OpcodeBrowser({append}){
-  const [q,setQ]=useState('');
-  const [category,setCategory]=useState('');
-  const rows=palette.filter(r=>(!category||category===r.family) &&
-    [r.name,r.name.replace(/^Op/,'OP_'),'0x'+r.byte.toString(16).padStart(2,'0'),r.family,r.text,r.stack].join(' ').toLowerCase().includes(q.trim().toLowerCase()));
-  return <section>
-    <h2>Opcode library</h2>
-    <div className="ls-tools">
-      <input type="search" aria-label="Find opcode" placeholder="Name, byte or effect" value={q} onChange={e=>setQ(e.target.value)}/>
-      <select aria-label="Opcode category" value={category} onChange={e=>setCategory(e.target.value)}>
-        <option value="">All groups</option>{[...new Set(palette.map(r=>r.family))].map(x=><option key={x}>{x}</option>)}
-      </select>
-    </div>
-    <div className="ls-ops" tabIndex={0} aria-label="Opcode results">
-      {rows.map(r=><details key={r.byte}><summary><code>{r.byte.toString(16).padStart(2,'0')}</code> {r.name} {!r.usable&&' · reference only'}</summary>
-        <p>{r.text}</p><code>{r.stack}</code>
-        {r.usable?<button onClick={()=>append(fragmentHex(r))}>Add {r.name}</button>:<p>This byte is unavailable or fails on execution.</p>}
-        {r.byte>0&&r.byte<=78&&<small>Inserts a zero-filled example. Edit the data bytes before use.</small>}
-      </details>)}
-      {!rows.length&&<p>No match. Try a byte such as 0xac.</p>}
-    </div>
-  </section>;
+
+const symbols = {approve: KeyRound, quorum: Users, time: Clock, delay: Timer, secret: LockKeyhole, pay: Send, amount: Coins, next: GitBranch};
+const purposes = {savings:'Wait for a score, then sign',vault:'Two approvals or a later exit',escrow:'Secret claim or delayed refund',restricted:'Fix one payment and recipient',successor:'Choose the next locking script',custom:'Combine your own conditions'};
+const modes = {Guided: ListChecks, Visual: GitBranch, Advanced: Braces};
+function Mark({type}) {
+  const Icon=symbols[type]||FilePlus2;
+  return <Icon size={17} strokeWidth={1.75} aria-hidden="true"/>;
+}
+function Tool({icon:Icon,label,short,children,...rest}){
+  return <button type="button" className={'ls-tool'+(short?' is-short':'')} aria-label={label} title={label} {...rest}>
+    <Icon size={16} aria-hidden="true"/>{!short&&<span>{label}</span>}{children}
+  </button>;
+}
+function initial(kind,network,fixture){
+  const next=example(Object.hasOwn(samples,kind)?kind:'savings',network);
+  if(kind==='successor')next.paths[0].rules[0].value=compileProject(example('savings',network),network,fixture.pub).lock;
+  return next;
+}
+// Build a position map from the actual emitter output, including branch control bytes.
+export function byteMap(view){
+  const offsets=[];
+  let at=0;
+  for(const [i,t] of view.paths.entries()){
+    if(i>0)at++;
+    if(i<view.paths.length-1)at++;
+    offsets.push(t.parts.map(({hex})=>{
+      const start=at;
+      at+=hex.length/2;
+      if(view.redeem.slice(start*2,at*2)!==hex)throw new Error('Condition does not match the compiled script.');
+      return {start,hex};
+    }));
+    at++;
+  }
+  return offsets;
+}
+function useGrab(){
+  const grip=useRef(null);
+  return {
+    onPointerDown(e){
+      if(e.pointerType!=='mouse'||e.button!==0||e.target.closest('button,input,textarea,label,summary,select,[draggable=true]'))return;
+      const el=e.currentTarget;
+      el.setPointerCapture(e.pointerId);
+      grip.current={x:e.clientX+el.scrollLeft,y:e.clientY+el.scrollTop};
+    },
+    onPointerMove(e){
+      if(grip.current&&e.currentTarget.hasPointerCapture(e.pointerId)){
+        e.currentTarget.scrollTo(grip.current.x-e.clientX,grip.current.y-e.clientY);
+      }
+    },
+    onLostPointerCapture(){grip.current=null;}
+  };
 }
 const blankFile='covex-project.json';
 const maxEdits=60;
@@ -72,9 +105,10 @@ export default function LogicStudio(){
 function Project({network}){
   const store='covex.logic.v1.'+network;
   const [fixture]=useState(simulationKeys);
-  const [p,setP]=useState(()=>example('savings',network));
+  const [query]=useSearchParams();
+  const [p,setP]=useState(()=>initial(query.get('start'),network,fixture));
   const [choice,choose]=useState(0);
-  const [mode,show]=useState('Guided');
+  const [mode,show]=useState(()=>Object.hasOwn(modes,query.get('mode'))?query.get('mode'):'Guided');
   const [past,setPast]=useState([]),[future,setFuture]=useState([]);
   const [feedback,notify]=useState('');
   const [busy,wait]=useState(false),[results,report]=useState([]);
@@ -82,6 +116,7 @@ function Project({network}){
   const [items,setItems]=useState([]);
   const [filter,search]=useState('');
   const [scale,resize]=useState(100);
+  const [room,setRoom]=useState(null);
   const current=useRef(null), drag=useRef(null), file=useRef(null);
   const view=useMemo(()=>{
     try{return compileProject(p,network,fixture.pub);}
@@ -108,14 +143,72 @@ function Project({network}){
     if(!stack.length)return;
     (undo?setPast:setFuture)(stack.slice(0,-1));
     (undo?setFuture:setPast)(x=>[...x,p]);
-    refresh(stack.at(-1));select(0);choose(0);
+    setClip(null);refresh(stack.at(-1));select(0);choose(0);
   }
   function update(part){edit({...p,...part});}
   function changePath(part){update({paths:p.paths.map((x,i)=>i===index?{...x,...part}:x)});}
   function replace(i,r){changePath({rules:path.rules.map((x,j)=>j===i?r:x)});}
+  const [wide,setWide]=useState(false);
+  const [clip,setClip]=useState(null);
+  const [picked,mark]=useState([]);
+  const [historyOpen,showHistory]=useState(false);
+  const [snapshots,setSnapshots]=useState(()=>{try {
+    const saved=JSON.parse(sessionStorage.getItem(store+'.versions')||'[]');
+    return Array.isArray(saved)?saved.filter(x=>typeof x?.source==='string'&&typeof x.name==='string').slice(0,8):[];
+  }catch{return [];}});
+  const board=useRef(null), rail=useRef(null), review=useRef(null), lab=useRef(null), inspector=useRef(null);
+  const grip=useGrab();
+  const visual=mode==='Visual';
+  const position=Math.max(0,Math.min(selected,path.rules.length-1));
+  const focusRule=path.rules[position];
+  const mapping=!advanced&&!view.error?byteMap(view):null;
+  useEffect(()=>{mark([]);},[p,index]);
+  function snapshot(){
+    const source=exportProject(p);
+    const next=[{source,name:p.name,at:Date.now()},...snapshots.filter(x=>x.source!==source)].slice(0,8);
+    sessionStorage.setItem(store,source);
+    sessionStorage.setItem(store+'.versions',JSON.stringify(next));setSnapshots(next);
+    notify('Public project saved in this tab. Witness values are excluded.');
+  }
+  function focusPanel(ref){
+    const target=ref.current;
+    target?.focus({preventScroll:true});
+    target?.scrollIntoView({block:'nearest'});
+  }
+  function jumpTo(i,j=0){
+    if(i!==index){stop();report([]);}
+    choose(i);select(j);
+    requestAnimationFrame(()=>{
+      board.current?.querySelector('[data-path="'+i+'"] [data-step="'+j+'"]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+    });
+  }
+  function pickPath(i,j=0){
+    jumpTo(i,j);
+    if(visual && window.innerWidth<981)requestAnimationFrame(()=>focusPanel(inspector));
+  }
+  function addPath(copy){
+    if(p.paths.length>=12)return;
+    const branch=copy?{...path,label:path.label.slice(0,54)+' copy'}:{label:'Path '+(p.paths.length+1),rules:[]};
+    update({paths:[...p.paths,branch]});jumpTo(p.paths.length);
+  }
+  function copySelection(){
+    const rules=picked.length?path.rules.filter((_,i)=>picked.includes(i)):[focusRule];
+    setClip(rules);mark([]);notify('Copied '+rules.length+' to this project. Select a path to paste.');
+  }
+  function pasteSelection(){
+    if(!clip||clip.length+path.rules.length>32)return;
+    const rules=path.rules.slice();
+    rules.splice(position+1,0,...clip);changePath({rules});jumpTo(index,Math.min(position+1,path.rules.length));
+  }
+  function fit(){
+    const el=board.current;
+    if(!el)return;
+    resize(Math.max(60, Math.min(115,Math.floor(100*(el.clientWidth-38)/(p.paths.length*244)))));
+    el.scrollTo(0,0);
+  }
   function add(type){
     if(path.rules.length>=32)return;
-    changePath({rules:[...path.rules,rule(type)]});select(path.rules.length);
+    changePath({rules:[...path.rules,rule(type)]});jumpTo(index,path.rules.length);
   }
   function move(i,j){
     if(i===null||i===j||j<0||j>=path.rules.length)return;
@@ -123,12 +216,12 @@ function Project({network}){
     rules.splice(j,0,...rules.splice(i,1));changePath({rules});select(j);
   }
   function load(next){
-    edit(next);choose(0);select(0);setItems([]);show(next.raw.trim()?'Advanced':'Guided');
+    setClip(null);edit(next);choose(0);select(0);setItems([]);show(next.raw.trim()?'Advanced':'Guided');
   }
   function notice(fn){try{fn();}catch(e){notify(e.message);}}
   const changeMode=m=>{
     if(m!=='Advanced' && advanced){
-      if(!window.confirm('Return to the rule project? Export your separate raw version first. Undo can restore it in this tab.'))return;
+      if(!window.confirm('Return to your rules? Save or export the raw project first. Undo restores the raw script and witness types in this tab.'))return;
       update({raw:'',witness:[]});
     }
     show(m);
@@ -158,86 +251,162 @@ function Project({network}){
     }catch(e){if(current.current===ctrl)report(old=>[...old,{label:"Stopped",result:ctrl.signal.aborted?"Simulation timed out. Try again.":e.message,unexpected:false}]);}
     finally{clearTimeout(timer);if(current.current===ctrl){current.current=null;wait(false);}}
   }
-  return <div className="logic-studio" data-testid="logic-studio" onKeyDown={e=>{
-    if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'&&!['INPUT','TEXTAREA'].includes(e.target.tagName)){
-      e.preventDefault();history(!e.shiftKey);
-    }
+
+  const library=Object.entries(blocks).filter(([id,label])=>(label+' '+id+' '+({approve:'key',quorum:'threshold signers',time:'timelock',pay:'recipient',next:'state'}[id]||'')).toLowerCase().includes(filter.trim().toLowerCase()));
+  const buttons = <div className="ls-library">
+    {Object.entries(samples).map(([id,title])=>
+      <button key={id} aria-label={title} aria-pressed={p.name===title} onClick={()=>load(initial(id,network,fixture))}>
+        <Mark type={({savings:'time',vault:'quorum',escrow:'secret',restricted:'pay',successor:'next'})[id]}/>
+        <span>{title}<small>{purposes[id]}</small></span>
+      </button>)}
+  </div>;
+  const libraryPanel=<div className="ls-library">
+    <h2>Add a condition</h2>
+    <div className="ls-search"><Search size={16}/><input type="search" placeholder="Find a rule" aria-label="Search conditions" value={filter} onChange={e=>search(e.target.value)}/></div>
+    {library.map(([type,label])=><button key={type} onClick={()=>add(type)} disabled={path.rules.length>=32}
+       draggable={visual} onDragStart={e=>{drag.current={type};e.dataTransfer.setData('text/plain',label);}} onDragEnd={()=>drag.current=null}>
+      <Mark type={type}/>{label}<Plus size={14}/></button>)}
+    {!library.length&&<p>No matching rule. Try “signature” or “amount”.</p>}
+    {path.rules.length>=32&&<small>Each path fits 32 conditions.</small>}
+  </div>;
+  function drop(e,i,at){
+    e.preventDefault();e.stopPropagation();
+    const item=drag.current; drag.current=null;
+    if(!item)return;
+    if(item.type){
+      const rules=p.paths[i].rules.slice();if(rules.length>=32)return;
+      rules.splice(at,0,rule(item.type));update({paths:p.paths.map((t,k)=>k===i?{...t,rules}:t)});jumpTo(i,at);
+    }else if(item.from===i && i===index)move(item.at,Math.min(at,path.rules.length-1));
+    else notify('Copy a condition to reuse it on another path. The original path stays intact.');
+  }
+  function ruleTools(i){
+    const r=path.rules[i];
+    return <div className="ls-tools ls-item-tools">
+      <Tool icon={ArrowUp} short label="Move up" disabled={!i} onClick={()=>move(i,i-1)}/>
+      <Tool icon={ArrowDown} short label="Move down" disabled={i===path.rules.length-1} onClick={()=>move(i,i+1)}/>
+      <Tool icon={Copy} short label="Duplicate" disabled={path.rules.length>=32} onClick={()=>{
+        const rules=path.rules.slice();rules.splice(i+1,0,r);changePath({rules});jumpTo(index,i+1);
+      }}/>
+      <Tool icon={Trash2} label="Remove" short onClick={()=>{changePath({rules:path.rules.filter((_,k)=>k!==i)});select(Math.max(0,i-1));}}/>
+    </div>;
+  }
+  const people=<details className="ls-people">
+    <summary><Users size={16}/> Participants and public keys</summary>
+    <p>Blank keys use temporary test participants. Enter only public keys or addresses. The simulator cannot sign for real participants.</p>
+    {p.actors.map((a,i)=><div key={a.id} className="ls-person">
+      <label>Name {i+1}<input value={a.name} maxLength={36} onChange={e=>update({actors:p.actors.map(x=>x===a?{...x,name:e.target.value}:x)})}/></label>
+      <label>Public address or key<input autoComplete="off" placeholder="Sample key" value={a.publicKey} onChange={e=>update({actors:p.actors.map(x=>x===a?{...x,publicKey:e.target.value.trim()}:x)})}/></label>
+    </div>)}
+  </details>;
+  return <div className={'logic-studio'+(wide?' ls-wide':'')} data-mode={mode} data-testid="logic-studio" onKeyDown={e=>{
+    if(e.key==='Escape')setWide(false);
+    if(!(e.ctrlKey||e.metaKey))return;
+    if(e.key.toLowerCase()==='s'){e.preventDefault();notice(snapshot);}
+    if(['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return;
+    if(e.key.toLowerCase()==='z'){e.preventDefault();history(!e.shiftKey);}
   }}>
-    <header>
-      <h1>Logic Studio</h1>
-      <div className="ls-tools">
-        <button disabled={!past.length} onClick={()=>history(true)}>Undo</button>
-        <button disabled={!future.length} onClick={()=>history(false)}>Redo</button>
-        <button onClick={()=>notice(()=>{sessionStorage.setItem(store,exportProject(p));notify('Public project saved in this tab. Witness values are excluded.');})}>Save draft</button>
-        <button onClick={()=>notice(()=>{const s=sessionStorage.getItem(store);if(!s)throw new Error('No saved draft in this tab.');load(importProject(s,network));})}>Restore</button>
-        <button onClick={()=>file.current.click()}>Import</button>
+    <header className="ls-heading">
+      <div className="ls-title"><Link to="/studio?pick=1" aria-label="Studio projects"><LayoutPanelLeft size={17}/>Studio</Link><ChevronRight size={16}/>
+        <h1>Logic Studio</h1>
+        <input aria-label="Project name" value={p.name} onChange={e=>update({name:e.target.value})} maxLength={80} placeholder="Untitled project"/>
+      </div>
+      <div className="ls-tools ls-file-tools">
+        <Tool short icon={Undo2} label="Undo" disabled={!past.length} onClick={()=>history(true)}/>
+        <Tool short icon={Redo2} label="Redo" disabled={!future.length} onClick={()=>history(false)}/>
+        <Tool icon={Save} label="Save draft" onClick={()=>notice(snapshot)}/>
+        <Tool short icon={RotateCcw} label="Restore" onClick={()=>notice(()=>{const s=sessionStorage.getItem(store);if(!s)throw new Error('No saved draft in this tab.');load(importProject(s,network));})}/>
+        <Tool short icon={History} label="Saved versions" aria-pressed={historyOpen} onClick={()=>showHistory(!historyOpen)}/>
+        <Tool icon={FileUp} label="Import" onClick={()=>file.current.click()}/>
         <input ref={file} hidden type="file" accept=".json,application/json" aria-label="Import project" onChange={async e=>{
           const f=e.target.files[0];e.target.value='';if(!f)return;
           try{if(f.size>160000)throw new Error('Select a file under 160 KB.');const text=await f.text();load(importProject(text,network));}
           catch(error){notify(error.message);}
         }}/>
-        <button onClick={()=>notice(()=>download(exportProject(p),blankFile))}>Export</button>
+
+        <Tool icon={Download} label="Export" onClick={()=>notice(()=>download(exportProject(p),blankFile))}/>
+        <Tool short icon={wide?X:Scan} label={wide?'Exit focus mode':'Focus mode'} onClick={()=>setWide(!wide)}/>
       </div>
     </header>
-    <p>Design and test spending rules without a wallet. Add public keys to review funding and spending separately.</p>
-    <div className="ls-tools ls-modes">
-      {['Guided','Visual','Advanced'].map(x=><button key={x} aria-pressed={mode===x} onClick={()=>changeMode(x)}>{x}</button>)}
-      <Link to="/sandbox">SilverScript editor</Link>
+    {historyOpen&&<div className="ls-versions">
+      <div className="ls-kicker">Versions saved in this tab</div>
+      {snapshots.map((s,i)=><button key={i} onClick={()=>notice(()=>{load(importProject(s.source,network));showHistory(false);})}>{s.name||'Untitled project'} <small>{new Date(s.at).toLocaleString()}</small></button>)}
+      {!snapshots.length&&<p>Save a draft to keep up to eight versions in this tab.</p>}
+    </div>}
+    <div className="ls-modetools">
+      <nav className="ls-modes" aria-label="Editing mode">
+        {Object.entries(modes).map(([x,Icon])=><button key={x} aria-pressed={mode===x} onClick={()=>changeMode(x)}><Icon aria-hidden="true" size={16}/>{x}</button>)}
+      </nav>
+      <div className="ls-tools ls-links">
+        <a href="/sandbox" target="_blank" rel="noopener">SilverScript editor <ArrowUpRight size={14}/></a>
+        <button onClick={()=>focusPanel(review)}><PanelRight size={15}/>Review</button>
+        {!view.error&&<button onClick={()=>{if(lab.current){const box=lab.current.querySelector('details'); if(box)box.open=true; focusPanel(lab);}}}><Play size={14}/>Test bench</button>}
+      </div>
     </div>
-    <p role="status">{feedback}</p>
+    {feedback&&<div className="ls-feedback" role="status">{feedback}<Tool label="Dismiss" icon={X} short onClick={()=>notify('')}/></div>}
     <div className="ls-work">
-    <article>
-      <label>Project name<input value={p.name} onChange={e=>update({name:e.target.value})} maxLength={80}/></label>
-      {mode==='Guided'&&<>
-        <h2>What should happen to the funds?</h2>
-        <div className="ls-tools">{Object.entries(samples).map(([id,title])=><button key={id}
-          onClick={()=>{const preset=example(id,network);
-            if(id==='successor')preset.paths[0].rules[0].value=compileProject(example('savings',network),network,fixture.pub).lock;
-            load(preset);
-          }}>{title}</button>)}</div>
-        <p>Choose an example or start blank. Undo returns to your last project.</p>
-      </>}
-      {!advanced&&<details>
-        <summary>Participants and public keys</summary>
-        <p>Blank keys use temporary test participants. Enter only public keys or addresses. The simulator cannot sign for real participants.</p>
-        {p.actors.map((a,i)=><div key={a.id} className="ls-person">
-          <label>Name {i+1}<input value={a.name} maxLength={36} onChange={e=>update({actors:p.actors.map(x=>x===a?{...x,name:e.target.value}:x)})}/></label>
-          <label>Public address or key<input autoComplete="off" placeholder="Sample key" value={a.publicKey} onChange={e=>update({actors:p.actors.map(x=>x===a?{...x,publicKey:e.target.value.trim()}:x)})}/></label>
-        </div>)}
-      </details>}
-      {mode!=='Advanced'?<>
-        <h2>Spending paths</h2>
-        <p>Any one path can spend. All conditions on the chosen path must hold.</p>
-        <div className="ls-tools">{p.paths.map((x,i)=><button key={i} aria-pressed={i===index} onClick={()=>{stop();report([]);choose(i);select(0);}}>{x.label||'Path '+(i+1)}</button>)}
-          <button disabled={p.paths.length>=12} onClick={()=>{update({paths:[...p.paths,{label:'Path '+(p.paths.length+1),rules:[]}]});choose(p.paths.length);select(0);}}>Add path</button>
+    {mode!=='Advanced'&&<div className="ls-left" ref={rail} tabIndex={-1}>
+      {visual?libraryPanel:<><h2>Start with a design</h2>{buttons}</>}
+      <details className="ls-swap"><summary>{visual?'Starting points':'Rule library'}</summary>{visual?buttons:libraryPanel}</details>
+      <small>{visual?'Add rules to the selected path. Drag a rule onto a path or tap to add.':'Changing designs replaces your draft. Undo returns to it.'}</small>
+    </div>}
+    <article className="ls-center">
+    {mode!=='Advanced'?<>
+      <div className="ls-path-row">
+        <div><h2>Spending paths</h2><p>Choose any one path. All its conditions must hold.</p></div>
+        <Tool icon={Plus} label="Add path" disabled={p.paths.length>=12} onClick={()=>addPath(false)}/>
+      </div>
+      <div className="ls-tools ls-paths">{p.paths.map((x,i)=><button key={i} aria-pressed={i===index} onClick={()=>jumpTo(i)}>{x.label||'Path '+(i+1)}</button>)}</div>
+      {visual&&<div className="ls-tools ls-zoom">
+        <button onClick={()=>resize(Math.max(60,scale-10))} aria-label="Zoom out">−</button>
+        <button onClick={()=>resize(100)}>{scale}%</button>
+        <button onClick={()=>resize(Math.min(140,scale+10))} aria-label="Zoom in">+</button>
+        <button onClick={fit}>Fit</button>
+        <Tool short icon={Copy} label="Duplicate path" disabled={p.paths.length>=12} onClick={()=>addPath(true)}/>
+        <Tool short icon={Trash2} label="Remove path" disabled={p.paths.length===1} onClick={()=>{update({paths:p.paths.filter((_,i)=>i!==index)});choose(0);select(0);}}/>
+      </div>}
+      {visual?<div className="ls-graph" ref={board} tabIndex={0} aria-label="Connected spending paths" {...grip}>
+        <div className="ls-tree" style={{'--branch':244*scale/100+'px','--nodeSize':Math.max(13,14*scale/100)+'px'}}>
+          <div className="ls-root">{p.paths.length>1?'Any one path':'Covenant input'}</div>
+          <div className="ls-columns">
+            {p.paths.map((t,i)=><div key={i} data-path={i} className="ls-lane" aria-current={index===i} onDragOver={e=>e.preventDefault()} onDrop={e=>drop(e,i,t.rules.length)}>
+              <button className="ls-lane-name" onClick={()=>jumpTo(i)}><span>Path {i+1}</span> {t.label||'Untitled'}</button>
+              {t.rules.map((r,j)=><div className="ls-block" key={j} data-step={j}
+                onDragOver={e=>e.preventDefault()} onDrop={e=>drop(e,i,j)}>
+                <button aria-pressed={index===i&&position===j} draggable={index===i}
+                  onClick={()=>pickPath(i,j)} data-rule={r.type}
+                  onDragStart={e=>{drag.current={from:i,at:j};e.dataTransfer.setData('text/plain',blocks[r.type]);}} onDragEnd={()=>drag.current=null}>
+                  <span><Mark type={r.type}/>{blocks[r.type]}</span>
+                  <small>{explanation(r,p)}</small>
+                </button>
+                {index===i&&<input type="checkbox" aria-label={'Select rule '+(j+1)+' to copy'} checked={picked.includes(j)} onChange={()=>mark(picked.includes(j)?picked.filter(x=>x!==j):[...picked,j])}/>}
+              </div>)}
+              <button className="ls-tail" onClick={()=>{jumpTo(i);focusPanel(rail);}}><Plus size={14}/>Add rule</button>
+            </div>)}
+          </div>
         </div>
-        <label>Action name<input value={path.label} maxLength={60} onChange={e=>changePath({label:e.target.value})}/></label>
-        {mode==='Visual'&&<div className="ls-tools">
-          <button onClick={()=>resize(Math.max(80,scale-10))} aria-label="Zoom out">−</button>
-          <button onClick={()=>resize(100)}>{scale}%</button>
-          <button onClick={()=>resize(Math.min(140,scale+10))} aria-label="Zoom in">+</button>
-          <button disabled={p.paths.length>=12} onClick={()=>{update({paths:[...p.paths,{...path,label:path.label+' copy'}]});choose(p.paths.length);}}>Duplicate path</button>
-          <button disabled={p.paths.length===1} onClick={()=>{update({paths:p.paths.filter((_,i)=>i!==index)});choose(0);}}>Remove path</button>
-        </div>}
-        <ol className="ls-rules" style={{fontSize:(mode==='Visual'?scale:100)+'%'}}>
-          {path.rules.map((r,i)=><li key={i} data-selected={i===selected} onFocus={()=>select(i)}
-            draggable={mode==='Visual'} onDragStart={()=>drag.current=i} onDragEnd={()=>drag.current=null}
-            onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();move(drag.current,i);drag.current=null;}}>
-            <button className="ls-rule" onClick={()=>select(i)}>{i+1}. {blocks[r.type]}</button>
+      </div>:null}
+      <div className="ls-inspector" tabIndex={-1} ref={inspector}>
+        <div className="ls-path-edit"><label>Action name<input value={path.label} maxLength={60} onChange={e=>changePath({label:e.target.value})}/></label>
+        {visual&&<div className="ls-tools">
+          <button onClick={copySelection} disabled={!focusRule}>Copy {picked.length||1}</button>
+          <Tool icon={Clipboard} label="Paste" onClick={pasteSelection} disabled={!clip||clip.length+path.rules.length>32}/>
+        </div>}</div>
+        {visual&&focusRule&&<>
+          <div className="ls-rule-head"><h3><Settings2 size={16}/>{blocks[focusRule.type]}</h3>{ruleTools(position)}</div>
+          <RuleForm r={focusRule} people={p.actors} replace={x=>replace(position,x)}/>
+        </>}
+        {!visual&&<ol className="ls-rules">
+          {path.rules.map((r,i)=><li key={i} data-selected={i===position} onFocus={()=>select(i)}>
+            <div className="ls-rule-head"><h3><Mark type={r.type}/>{blocks[r.type]}</h3>{ruleTools(i)}</div>
             <RuleForm r={r} people={p.actors} replace={x=>replace(i,x)}/>
-            <div className="ls-tools">{mode==='Visual'&&<>
-              <button disabled={!i} onClick={()=>move(i,i-1)}>Move up</button>
-              <button disabled={i===path.rules.length-1} onClick={()=>move(i,i+1)}>Move down</button>
-              <button disabled={path.rules.length===32} onClick={()=>changePath({rules:[...path.rules,r]})}>Duplicate</button>
-            </>}
-            <button onClick={()=>changePath({rules:path.rules.filter((_,j)=>i!==j)})}>Remove</button></div>
           </li>)}
-        </ol>
-        <h2>Add a condition</h2>
-        {mode==='Visual'&&<input type="search" placeholder="Search conditions" aria-label="Search conditions" value={filter} onChange={e=>search(e.target.value)}/>}
-        <div className="ls-tools">{Object.entries(blocks).filter(([,label])=>mode!=='Visual'||label.toLowerCase().includes(filter.toLowerCase())).map(([type,label])=>
-          <button key={type} onClick={()=>add(type)} disabled={path.rules.length>=32}>{label}</button>)}</div>
-      </>:<>
+        </ol>}
+      </div>
+      {people}
+      {!visual&&<div className="ls-guided-add"><h2>Add a condition</h2><div className="ls-tools">{Object.entries(blocks).map(([type,label])=>
+        <button key={type} onClick={()=>add(type)} disabled={path.rules.length>=32}><Mark type={type}/>{label}</button>)}</div></div>}
+      {visual&&<div className="ls-tools ls-jump"><button onClick={()=>focusPanel(rail)}><Plus size={16}/>Rule library</button><button onClick={()=>focusPanel(review)}>Review path</button></div>}
+    </>:<>
         <h2>Raw script or assembly</h2>
         <p>Enter a separate script to inspect. Your visual paths remain in the project. Only enter public script data.</p>
         <textarea rows={5} value={p.raw} placeholder="Op2 Op3 OpAdd Op5 OpEqual" aria-label="Redeem hex or assembly" spellCheck={false}
@@ -250,45 +419,53 @@ function Project({network}){
           </select></label><label>Encoded test bytes<input autoComplete="off" value={items[i]||''} onChange={e=>{stop();report([]);setItems(p.witness.map((_,j)=>j===i?e.target.value:items[j]||''));}}/></label></div>)}
         <div className="ls-tools"><button onClick={()=>update({witness:[...p.witness,'bytes']})}>Add witness</button>
           <button disabled={!p.witness.length} onClick={()=>update({witness:p.witness.slice(0,-1)})}>Remove last item</button></div></>}
-        <OpcodeBrowser append={code=>notice(()=>{
-          const text=p.raw.trim();
-          if(!text)return update({raw:code});
-          if(!/^[a-f0-9\s]+$/i.test(text))throw new Error('Copy the assembled redeem bytes into this field to append a byte.');
-          update({raw:text+code});
-        })}/>
+        <ScriptBench raw={p.raw} onChange={raw=>update({raw})} view={view} onNotice={notify}/>
       </>}
     </article>
-    <aside aria-label="Project review">
-      <h2>{advanced?'Script review':path.label||'Selected path'}</h2>
+    <aside ref={review} tabIndex={-1} aria-label="Project review">
+      <div className="ls-kicker">Review · {network}</div>
+      <h2>{advanced?'Raw script':path.label||'Selected path'}</h2>
       {!advanced&&<>
-        {path.rules.map((r,i)=><p key={i}>{explanation(r,p)}</p>)}
-        {!active?.dest&&<p className="ls-warn">No recipient restriction on this path.</p>}
+        {path.rules.map((r,i)=><div className="ls-review-line" key={i}><Mark type={r.type}/><span>{explanation(r,p)}</span></div>)}
+        {!active?.dest&&!view.error&&<p className="ls-warn">No recipient restriction on this path.</p>}
+        {!view.error&&!path.rules.some(r=>r.type==='approve'||r.type==='quorum')&&<p className="ls-warn">No signature required. Anyone satisfying these conditions can spend. Funding is unavailable.</p>}
         {p.paths.length===1&&<p>No alternate exit. Missing a required key or secret can lock funds indefinitely.</p>}
         {p.paths.some(t=>t.rules.some(r=>r.type==='time'))&&p.paths.length>1&&<p>A delayed path does not close earlier paths.</p>}
       </>}
       {view.error?<p role="alert">{view.error}</p>:<>
         {advanced?<p>Raw bytes are preserved. The purpose and safety of this program are unknown.</p>:
-          view.unbound.length>0&&<p className="ls-warn">Temporary sample keys. Export saves your rules as a draft. Do not send funds to this script.</p>}
+          view.unbound.length>0&&<p className="ls-note">Temporary test keys. Export saves your rules as a draft. Do not send funds to this script.</p>}
+        <h2>Test this path</h2>
+        <dl>{[['Sample input','1 KAS'],['Output',kasAmount(active?.value||'99000000')+' KAS'],['Lock time',active?.lock||'0'],['Sequence',active?.sequence||'0']].map(([label,v])=>
+          <div key={label}><dt>{label}</dt><dd>{v}</dd></div>)}</dl>
+        <div className="ls-tools">
+          <button className="ls-primary" disabled={busy} onClick={simulate}><Play size={16}/>{busy?'Running…':'Run scenarios'}</button>
+          {busy&&<button onClick={stop}>Cancel</button>}
+        </div>
+        <div aria-live="polite">{results.map(r=><p key={r.label} className={r.unexpected?'ls-warn':''}>{r.label} · {r.result}{r.unexpected?' · unexpected result':''}</p>)}</div>
+        <small>Test witnesses go to the server’s Kaspa engine in a simulated version 0 P2SH spend. No broadcast. Only use sample values.</small>
         <details open={mode!=='Guided'}>
           <summary>Script and P2SH lock · {view.redeem.length/2} bytes</summary>
-          <code>{view.redeem}</code>
-          {mode==='Visual'&&active?.parts[selected]&&<><small>Selected condition</small><code>{active.parts[selected].hex}</code></>}
+          {visual&&mapping&&<div className="ls-mapping">
+            <small>Byte offset · select to edit the condition</small>
+            {mapping[index].map(({start,hex},n)=><button key={n} aria-pressed={n===position} onClick={()=>pickPath(index,n)}>
+              <span>{start.toString(16).padStart(4,'0')} · {blocks[path.rules[n].type]}</span><code>{hex}</code>
+            </button>)}
+          </div>}
+          <small>Complete redeem script</small><code>{view.redeem}</code>
+          <button onClick={async()=>{try{await navigator.clipboard.writeText(view.redeem);notify('Redeem script copied.');}catch{notify('Clipboard unavailable. Select the redeem script above.');}}}>Copy script</button>
           <small>Locking script</small><code>{view.lock}</code>
           <small>Instruction order</small><code>{view.rows.map(x=>x.name).join(' ')}</code>
           {active&&<><small>Witness order, bottom to top</small><code>{[...active.stack.map(x=>x.type),...active.controls.map(x=>x?'true':'false')].join(' · ')||'No stack arguments'}</code></>}
         </details>
-        <h2>Test this path</h2>
-        <dl>{[['Sample input','1 KAS'],['Output',kasAmount(active?.value||'99000000')+' KAS'],['Lock time',active?.lock||'0'],['Sequence',active?.sequence||'0']].map(([label,v])=>
-          <div key={label}><dt>{label}</dt><dd>{v}</dd></div>)}</dl>
-        <p>Run a synthetic version 0 P2SH spend on the server’s Kaspa engine. Only use sample witnesses. No transaction is sent to Kaspa.</p>
-        <div className="ls-tools"><button className="ls-primary" disabled={busy} onClick={simulate}>{busy?'Running…':'Run scenarios'}</button>
-        {busy&&<button onClick={stop}>Cancel</button>}</div>
-        <div aria-live="polite">{results.map(r=><p key={r.label} className={r.unexpected?'ls-warn':''}>{r.label} · {r.result}{r.unexpected?' · unexpected result':''}</p>)}</div>
-        <p>Execution checks the supplied input only. It cannot confirm relay fees, spendable coins, finality or recovery.</p>
+        <small>Execution checks this input only. It cannot confirm relay fees, spendable coins, finality or recovery.</small>
       </>}
-      {!view.error&&!advanced&&view.unbound.length===0&&<ProjectActions project={p} network={network} branch={index} download={download}/> }
-      <Link to="/opcodes">Opcode reference</Link> · <Link to="/recover">Recovery</Link>
+      <Agreement project={p} network={network} room={room} setRoom={setRoom} load={load} download={download}/>
+      {!view.error&&!advanced&&view.unbound.length===0&&<ProjectActions project={p} network={network} branch={index} download={download}
+        agreement={room&&{amount:room.proposal.amount,ready:room.project===p&&room.proofs.length===room.proposal.participants.length,digest:room.proposal.digest}}/> }
+      <div className="ls-tools"><Link to="/opcodes">Opcode reference</Link><Link to="/recover">Recovery</Link><Link to="/activity">My activity</Link></div>
     </aside>
     </div>
+    {!view.error&&<div className="ls-test-dock" ref={lab} tabIndex={-1}><ScenarioLab project={p} network={network} fixture={fixture} index={index} items={items} view={view}/></div>}
   </div>;
 }

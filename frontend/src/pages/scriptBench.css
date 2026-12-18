@@ -1,0 +1,76 @@
+.logic-studio .script-bench {
+  container: bench / inline-size;
+  min-width: 0;
+  margin: 24px 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.script-bench .sb-title,
+.script-bench .sb-encoding {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.script-bench .sb-title h4 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -.02em }
+.script-bench .sb-title small { margin: 0 }
+.script-bench .sb-section { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 4px }
+.script-bench .sb-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px }
+.logic-studio .script-bench input[type=search] { margin-bottom: 0 }
+.logic-studio .script-bench .sb-check { display: flex; align-items: center; gap: 9px; margin: 0; width: fit-content; cursor: pointer }
+.script-bench .sb-check input { width: 20px; height: 20px; accent-color: var(--accent) }
+.script-bench samp { font: 13px/1.5 ui-monospace, monospace; color: var(--muted) }
+.script-bench .sb-scroll {
+  position: relative;
+  margin-top: 12px;
+  padding: 4px;
+  max-height: min(285px, 42dvh);
+  overflow: auto;
+  scrollbar-color: var(--line) var(--field);
+  scrollbar-gutter: stable;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.logic-studio .script-bench .sb-scroll button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 3.2em 3.8em minmax(0, 1fr) minmax(0, auto);
+  gap: 6px;
+  align-items: center;
+  text-align: left;
+  border: 1px solid transparent;
+  padding: 8px;
+  font-size: 14px;
+  border-radius: 7px;
+}
+.logic-studio .script-bench .sb-library button { grid-template-columns: 3em minmax(0, 1fr) minmax(0, 38%) }
+.script-bench .sb-scroll button > :last-child { text-align: right }
+.script-bench .sb-scroll small { margin: 0 }
+.logic-studio .script-bench .sb-scroll button:hover { background: var(--surface); color: var(--accent) }
+.logic-studio .script-bench .sb-scroll button[aria-pressed=true] {
+  background: color-mix(in srgb, var(--accent) 10%, var(--field));
+  border-color: var(--accent);
+}
+.script-bench .sb-scroll button:focus-visible { outline-offset: -2px }
+.script-bench button[data-current=true] small,
+.script-bench .sb-scroll button[aria-pressed=true] samp,
+.script-bench .sb-note samp,
+.script-bench .sb-encoding samp { color: var(--accent) }
+.script-bench .sb-note { border-radius: 12px; margin-top: 10px; padding: 14px; background: var(--surface) }
+.script-bench .sb-note small:first-child { margin: 0 0 6px }
+.script-bench .sb-note strong { margin-right: 8px }
+.script-bench .sb-note code { max-height: 10em; overflow: auto; white-space: pre-wrap }
+.script-bench .sb-note details[open] { padding-bottom: 10px }
+.script-bench .sb-note p { font-size: 14px; margin: 6px 0 12px }
+@container bench (max-width: 430px) {
+  .script-bench .sb-fields { grid-template-columns: minmax(0, 1fr); gap: 0 }
+  .logic-studio .script-bench .sb-list button { grid-template-columns: 3.2em 3.8em minmax(0, 1fr); gap: 2px 6px }
+  .logic-studio .script-bench .sb-library button { grid-template-columns: 3em minmax(0, 1fr); gap: 2px 6px }
+  .script-bench .sb-scroll button > :last-child { grid-column: 2 / -1; text-align: left }
+  .script-bench .sb-encoding button { width: 100% }
+  .script-bench .sb-note { padding: 12px }
+  .script-bench .sb-note .ls-tools button { flex: 1 1 42%; padding-inline: 8px }
+}

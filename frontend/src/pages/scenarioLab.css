@@ -1,0 +1,65 @@
+.logic-studio .sl-lab {
+  margin-block: 36px 12px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.sl-lab .sl-heading, .sl-lab .sl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.sl-lab .sl-heading {justify-content: space-between}
+.sl-lab .sl-heading > span {color: var(--muted); font-size: 13px}
+.sl-lab .sl-heading :is(h2,h3) {margin: 0; font-weight: 600; letter-spacing: -.02em}
+.sl-lab .sl-heading h3 {font-size: 17px}
+.sl-lab .sl-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr);
+  align-items: start;
+  gap: clamp(16px,3vw,32px);
+  margin: 22px 0 16px;
+}
+.sl-lab .sl-list ol {
+  margin: 12px 0;
+  padding: 4px;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+  max-height: min(440px, 50dvh);
+  overflow: auto;
+}
+.sl-lab .sl-list ol button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  text-align: left;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.sl-lab .sl-list ol button[aria-pressed=true] {
+  background: color-mix(in srgb,var(--accent) 8%,var(--surface));
+}
+.sl-lab .sl-list strong {font-weight: 600}
+.sl-lab .sl-list ol span {font-weight: 450; font-size: 13px}
+.sl-lab .sl-list ol span:not(.ls-warn,.sl-verdict) {color: var(--muted)}
+.sl-lab .sl-verdict {color: var(--accent)}
+.sl-lab .sl-edit {background: var(--surface); padding: clamp(14px,2vw,22px); border-radius: 14px}
+.sl-lab .sl-fields {
+  display: grid;
+  gap: 8px 14px;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%, 200px),1fr));
+  align-items: start;
+}
+.sl-lab .sl-fields label {margin: 4px 0; min-width: 0}
+.sl-lab .sl-fields button {align-self: end; margin-bottom: 4px}
+.sl-lab .sl-actions {margin-top: 14px}
+.sl-lab .sl-actions [role=status] {font-size: 14px}
+.sl-lab .ls-check input {flex-shrink: 0}
+@media (max-width: 760px) {
+  .sl-lab .sl-work {grid-template-columns: minmax(0,1fr)}
+  .sl-lab .sl-list ol {max-height: min(260px,38dvh)}
+  .sl-lab .sl-actions {padding-bottom: max(8px,env(safe-area-inset-bottom))}
+  .sl-lab .sl-actions button {flex: 1 1 130px}
+}

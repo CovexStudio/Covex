@@ -196,7 +196,7 @@ export function simulationKeys(){
   return {pub:Object.fromEntries(actors.map(id=>[id,hex(schnorr.getPublicKey(keyring[id]))])),
     sign:(id,digest)=>hex(schnorr.sign(digest,keyring[id]))+'01'};
 }
-export function makeScenario(p,network,fixture,index,change='match',rawItems=[]){
+export function makeScenario(p,network,fixture,index,change='match',rawItems=[],overrides={}){
   const program=compileProject(p,network,fixture.pub);
   const path=program.paths[index];
   if(!program.opaque)guard(path,'Select a valid path.');
@@ -208,6 +208,14 @@ export function makeScenario(p,network,fixture,index,change='match',rawItems=[])
     sequence:change==='early'&&seq!=='0'?diff(seq):seq,
     value:change==='amount'?diff(path?.value||'99000000'):path?.value||'99000000',
     output:change==='destination'?('20'+fixture.pub.d+'ac'===path?.dest?'20'+fixture.pub.a+'ac':'20'+fixture.pub.d+'ac'):path?.dest||program.lock,sigops:Math.max(path?.signers||0,1),items:[]};
+  // Apply scenario fields before hashing. Never sign a digest for a different test transaction.
+  for(const k of ['lock','sequence','value']){
+    const n=overrides[k];
+    if(n==null) continue;
+    guard(typeof n==='string' && /^(0|[1-9]\d{0,19})$/.test(n) && BigInt(n)<=18446744073709551615n,
+      'Use an unsigned 64-bit integer for '+k+'.');
+    request[k]=n;
+  }
   guard(BigInt(request.value)>0 && BigInt(request.value)<=100000000n,'This simulator uses a one KAS input. Choose an output within that value.');
   if(program.opaque){request.items=change==='missing'?[]:rawItems;return request;}
   const tx={version:0,lockTime:request.lock,inputs:[{transactionId:'00'.repeat(32),index:0,sequence:request.sequence,sigOpCount:request.sigops,
