@@ -46,7 +46,7 @@ const CHANCE_NOUN = new RegExp(`\\b${'po' + 't'}s?\\b`, 'i');
 
 describe('the Build page default state', () => {
   it('renders the editor and its add-on section, so this file grades something real', () => {
-    expect(pageHtml).toMatch(/Write SilverScript\. Compile it\. <span[^>]*>Publish its interface\.<\/span>/);
+    expect(pageHtml).toMatch(/<h1[^>]*>Build a <span[^>]*>covenant<\/span>/);
     expect(pageHtml).toContain('Add Oracle');
     expect(pageHtml).toContain('SilverScript');
     expect(pageHtml).toContain('Compile');

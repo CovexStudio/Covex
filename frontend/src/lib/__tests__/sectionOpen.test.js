@@ -83,7 +83,8 @@ describe('section open wiring', () => {
     expect(app).toContain("import Recover from './pages/Recover'");
     expect(app).toContain("void import('./pages/Sandbox')");
     expect(app).toContain("location.pathname === '/sandbox'");
-    expect(app).toContain('Write SilverScript. Compile it. <span className="build-hook-accent text-kaspa-green">Publish its interface.</span>');
+    expect(app).toContain('Loading the covenant editor');
+    expect(app).toContain('className="desk-heading">Build a ');
     expect(app).toContain('<BrowserRouter useTransitions={false}>');
     expect(app).not.toContain('flushSync');
     expect(app).not.toContain('startTransition');

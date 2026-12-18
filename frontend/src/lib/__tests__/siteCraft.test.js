@@ -23,11 +23,12 @@ describe('no status dots, bullets or bars before labels', () => {
       expect(t, f).not.toMatch(/content:\s*['"][\u2022\u25cf\u00b7]['"]/);
     }
   });
-  it('shows plain feature rows on Pricing and the Build kicker keeps its SilverScript icon', () => {
+  it('shows plain feature rows on Pricing and Build starts with a plain heading', () => {
     const pricing = read('pages/Pricing.jsx');
     expect(pricing).toContain('pricing-feature');
     expect(pricing).not.toMatch(/<Check size=\{14\}/);
-    expect(read('pages/Sandbox.jsx')).toMatch(/<Terminal size=\{18\}/); // restored the kicker chip
+    expect(read('pages/Sandbox.jsx')).not.toContain('className="build-kicker');
+    expect(read('pages/Sandbox.jsx')).toContain('className="desk-heading');
   });
 });
 

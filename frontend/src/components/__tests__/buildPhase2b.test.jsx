@@ -34,7 +34,7 @@ describe('step rail', () => {
     expect(s.done(2)).toBe(false);
     expect(s.steps[2].label).toBe('Deploy');
     expect(s.steps[3].label).toBe('Studio');
-    expect(s.line).toContain('Next, put it on Kaspa');
+    expect(s.line).toContain('Check spending paths before funding');
     expect(s.action).toBeNull();
   });
   it('marks Review done once the person moves to Fund, and Fund is the active step', () => {

@@ -2,7 +2,7 @@ import SecretCommit from './SecretCommit.jsx';
 import CtorValueField from './CtorValueField.jsx';
 import CompilerCrossCheck from './CompilerCrossCheck.jsx';
 import { isComposite, isBlank } from '../lib/ctorValues.js';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button } from './ui/Button';
 import {
   Copy,
@@ -310,6 +310,8 @@ export default function SilverTerminal({
   autoCompileKey = 0,
   loweredMode = false,
   barLead = null,
+  blankTools = null,
+  draftIssue = '',
 }) {
   const { address } = useWallet();
   const walletXonly = useMemo(() => schnorrXonlyHexFromAddress(address || ''), [address]);
@@ -343,6 +345,9 @@ export default function SilverTerminal({
   // and the panel would keep showing bytes derived from source that no longer
   // exists, each with a Copy button one click from pasting them somewhere real.
   const [compiledFor, setCompiledFor] = useState(null);
+  // Constructor inputs are immutable snapshots. A late reply for the same
+  // source with different values must not authorize the current draft.
+  const [compiledArgs, setCompiledArgs] = useState(null);
   useEffect(() => {
     setState({ loading: false, result: null, error: null });
     setCompiledFor(null);
@@ -543,6 +548,7 @@ export default function SilverTerminal({
 
   const compileRef = useRef(null);
   const compile = async () => {
+    if (draftIssue) return;
     // THE SAME CONDITION THE COMPILE BUTTON IS DISABLED ON, at the one choke point both
     // entry points pass through. Ctrl+Enter reached this function unguarded, so the empty
     // buffer this editor opens with by directive POSTed an empty source and answered the
@@ -586,6 +592,7 @@ export default function SilverTerminal({
     // `code` closure, so the captured value is exactly the source that every terminal
     // state of this run describes.
     setCompiledFor(code);
+    setCompiledArgs(args);
 
     const continuation = compileContinuation(code);
     if (continuation) {
@@ -662,7 +669,7 @@ export default function SilverTerminal({
       setState({ loading: false, result: null, error: String(e) });
     }
   };
-  compileRef.current = compile;
+  useLayoutEffect(() => { compileRef.current = compile; });
   // The Argent panel loads generated SilverScript and asks for one compile, after the constructor
   // values of the starter have been set. A blank wallet slot stops it with the usual message.
   useEffect(() => {
@@ -675,7 +682,8 @@ export default function SilverTerminal({
   const badLine = diagnosticLine(diagnostic);
   // A result describes the source it was compiled from. When the buffer moves on, the
   // panel must say so rather than keep claiming these bytes are what the editor shows.
-  const stale = compiledFor !== null && code !== compiledFor;
+  const changedArgs = lane === 'silver' && compiledArgs !== null && args !== compiledArgs;
+  const stale = Boolean(draftIssue) || (compiledFor !== null && (code !== compiledFor || changedArgs));
   const scriptDeploy = useMemo(() => {
     if (!result?.script_hex) return null;
     if (result.language !== 'script' && result.language !== 'silverscript') return null;
@@ -917,18 +925,29 @@ export default function SilverTerminal({
     try {
       const saved = JSON.parse(window.sessionStorage.getItem(LAST_COMPILE_KEY) || 'null');
       if (!saved || saved.lane !== lane || saved.code !== code || !saved.result) return;
-      if (saved.args && typeof saved.args === 'object') setArgs(saved.args);
+      if (saved.args && typeof saved.args === 'object') {
+        setArgs(saved.args);
+        setCompiledArgs(saved.args);
+      }
       setState({ loading: false, result: saved.result, error: null });
       setCompiledFor(code);
     } catch { /* nothing kept */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
-    if (!restoredRef.current || state.loading || !state.result || compiledFor !== code) return;
+    if (!restoredRef.current) return;
+    if (stale) {
+      try {
+        const saved = JSON.parse(window.sessionStorage.getItem(LAST_COMPILE_KEY) || 'null');
+        if (saved?.lane === lane && saved.code === compiledFor) window.sessionStorage.removeItem(LAST_COMPILE_KEY);
+      } catch { /* session storage unavailable */ }
+      return;
+    }
+    if (state.loading || !state.result || compiledFor !== code) return;
     try { window.sessionStorage.setItem(LAST_COMPILE_KEY, JSON.stringify({ lane, code, args, result: state.result })); } catch { /* storage full */ }
     rememberCompile({ result: state.result, source: code });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.result, state.loading, compiledFor]);
+  }, [state.result, state.loading, compiledFor, stale]);
 
   /**
    * Put the caret on the line the compiler named, select it, and BRING IT INTO
@@ -1013,7 +1032,7 @@ export default function SilverTerminal({
         {lane === 'script'
           ? 'Write opcode names, pushes, or redeem hex.'
           : code.trim() && !argsReady
-          ? 'Fill every value. Compile stays off until each one is set.'
+          ? 'Enter the required values below to enable Compile.'
           : isContinuationSource(code)
             ? 'Compiled from the continuation bytes. silverc does not emit this script.'
             : ''}
@@ -1024,7 +1043,7 @@ export default function SilverTerminal({
             {signature?.name || 'Values'}
           </h3>
           <p className="mt-0.5 text-[13px] leading-5 text-[#f7f8fa] light:text-slate-600">
-            These values are fixed into the script when it compiles.
+            The compiled script commits to these values.
           </p>
           <div className="covex-field-grid mt-3">
             {params.map((p) => (isComposite(p.shape) ? (
@@ -1092,7 +1111,7 @@ export default function SilverTerminal({
             onClick={() => onLaneChange('silver')}
             className={`silver-lane-btn ${lane !== 'script' ? 'is-on' : ''}`}
           >
-            SilverScript
+            Source
           </button>
           <button
             type="button"
@@ -1139,6 +1158,7 @@ export default function SilverTerminal({
               aria-label="Clear the editor"
               title="Clear the editor"
               data-testid="build-clear"
+              disabled={!code}
               onClick={() => { if (code.trim()) setClearedSource(code); onCodeChange(''); setState({ loading: false, result: null, error: null }); setExecReport(null); setScriptSatisfier(''); setEntryNames(''); setArgs({}); setArgErrors({}); setCompiledFor(null); taRef.current?.focus(); }}
               className="silver-clear silver-act inline-flex items-center"
             >
@@ -1160,9 +1180,9 @@ export default function SilverTerminal({
               data-compile="1"
               data-testid="build-compile"
               onClick={compile}
-              disabled={loading || !code.trim() || !argsReady}
+              disabled={loading || !code.trim() || !argsReady || !!draftIssue}
               aria-describedby="compile-reason"
-              title={!code.trim() ? 'Write a script before compiling.' : !argsReady ? 'Fill every constructor value before compiling.' : loading ? 'Compiling.' : undefined}
+              title={draftIssue || (!code.trim() ? 'Write a script before compiling.' : !argsReady ? 'Fill every constructor value before compiling.' : loading ? 'Compiling.' : undefined)}
               className="covex-btn-mint silver-act silver-compile"
             >
               {loading ? <Loader2 size={14} className="animate-spin" /> : null} {loweredMode ? 'Compile with values' : 'Compile'}
@@ -1190,7 +1210,7 @@ export default function SilverTerminal({
                   : (
                     <>
                       <span className="silver-prompt-caret" aria-hidden="true" />
-                      <span className="silver-empty-hint">{lane === 'script' ? 'Type opcodes such as OP_CHECKSIG, or paste redeem hex.' : 'Write your covenant here, paste it, or open Add a rule below.'}</span>
+                      <span className="silver-empty-hint">{lane === 'script' ? 'Type opcodes such as OP_CHECKSIG, or paste redeem hex.' : 'Write or paste SilverScript here…'}</span>
                     </>
                   )}
                 {'\n'}
@@ -1217,6 +1237,8 @@ export default function SilverTerminal({
           </div>
         </div>
 
+        {!code ? blankTools : null}
+        {draftIssue ? <p role="alert" className="rule-warning">Correct the highlighted rule to update the source. The editor still shows the last valid version.</p> : null}
         {/* One status line in the terminal's own voice: compiling, compiled,
             refused, and the closed-fund sentence all read here, in one style. */}
         <div className="silver-foot">

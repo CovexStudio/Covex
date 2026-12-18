@@ -23,8 +23,8 @@ export default function OpcodeCatalog({ onPick }) {
     >
       <div className="opcode-catalog-head">
         <p className="opcode-catalog-lead">
-          <span className="opcode-catalog-title">210 opcodes Kaspa runs.</span>{' '}
-          <span className="opcode-catalog-note">Search or open a group. 46 bytes Kaspa rejects are not listed.</span>
+          <span className="opcode-catalog-title">{EXECUTABLE_OPCODES.length} opcode encodings.</span>{' '}
+          <span className="opcode-catalog-note">Five always fail when reached. 46 bytes Kaspa rejects are not listed.</span>
         </p>
         <label>
           <span className="sr-only">Find an opcode</span>

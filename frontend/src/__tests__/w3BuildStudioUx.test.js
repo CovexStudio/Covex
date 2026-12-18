@@ -33,7 +33,8 @@ describe('Build step in the URL', () => {
     expect(src).toContain('stepFromSearch(location.search)');
     expect(src).toContain('searchWithStep(window.location.search, buildStage)');
     expect(read('../components/BuildProgress.jsx')).toContain('data-testid={testStage ? `build-step-${testStage}` : undefined}');
-    expect(src).toContain('<BuildProgress argent={compilerMode === \'argent\'} source={code} compiled={compiled}');
+    expect(src).toContain("source={showingArgent && !argentLowered ? agSource : code}");
+    expect(src).toContain("opcode={lane === 'script' && !showingArgent} compiled={compiled}");
   });
   it('Clear can be undone, and the editor and Compile carry test ids', () => {
     const t = read('../components/SilverTerminal.jsx');

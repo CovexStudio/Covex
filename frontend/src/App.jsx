@@ -623,14 +623,11 @@ function AppChrome() {
             <RouteErrorBoundary>
             <Suspense key={location.pathname} fallback={location.pathname === '/design' ? <div style={{minHeight:'90dvh',padding:'8vh 6vw'}} role="status">Loading covenant editor…</div> :
               location.pathname === '/sandbox' ? (
-                <div className="build-page max-w-[1440px] mx-auto px-4 sm:px-6 pt-10 pb-40">
-                  <h1 className="build-hook h-page h-display text-white">Write SilverScript. Compile it. <span className="build-hook-accent text-kaspa-green">Publish its interface.</span></h1>
-                  <p className="build-invite build-hook-note mt-3 text-white">
-                    Compile, fund it from your wallet, then publish the page.
-                  </p>
-                  <p className="build-intro mt-2 max-w-xl text-[15px] leading-relaxed text-[#f7f8fa]">
-                    Write the covenant, add a rule under the editor, then compile.
-                  </p>
+                <div id="build-desk" className="build-page max-w-[1440px] mx-auto px-4 sm:px-6 pt-6 pb-40" role="status">
+                  <h1 className="desk-heading">Build a <span className="text-kaspa-green light:text-teal-700">covenant</span></h1>
+                  <span className="sr-only">Loading the covenant editor…</span>
+                  <div className="skeleton h-12 mt-3 rounded-xl" />
+                  <div className="skeleton h-80 mt-4 rounded-xl" />
                 </div>
               ) : (
               <div className="max-w-3xl mx-auto px-4 py-16 space-y-4" aria-hidden="true">

@@ -1,9 +1,6 @@
-// ArgentPanel.jsx (,: same header as SilverScript). The Argent terminal on Build: one big editor with the shared bar (language,
-// byte count, examples, clear, Compile), a short plain warning, and a result line with the actor picker.
-// Compile asks the server to run argentc, then hands the SilverScript of one actor to the Build page,
-// which compiles it with the pinned silverc and shows Details and the site preview. This panel sends
-// nothing that spends.
-import { useRef, useState } from 'react';
+// Argent converts one actor at a time into SilverScript. An answer belongs
+// only to the exact editor request that started it, even after a retry.
+import { useLayoutEffect, useRef, useState } from 'react';
 import { apiUrl } from '../lib/apiBase';
 import TerminalBar from './TerminalBar.jsx';
 import { Button } from './ui/Button';
@@ -39,85 +36,149 @@ export function CompilerToggle({ value = 'silverscript', onChange }) {
   );
 }
 
+function usableActors(answer, selectedName) {
+  const names = new Set();
+  return typeof answer.app === 'string' && (!selectedName || selectedName === answer.selected.name)
+    && answer.actors.every(actor => {
+      if (typeof actor?.name !== 'string' || !actor.name.trim() || names.has(actor.name)) return false;
+      names.add(actor.name);
+      return typeof actor.silverscript_source === 'string' && actor.silverscript_source.trim()
+        && (actor.constructor_params == null || (Array.isArray(actor.constructor_params)
+          && actor.constructor_params.every(p => typeof p?.name === 'string')));
+    });
+}
+
+// The timer releases the UI even if cancellation never settles the fetch.
+// The wall-clock check also covers tabs suspended across the deadline.
+function startCompile(request, onTimeout) {
+  const controller = new globalThis.AbortController();
+  const deadline = Date.now() + 30000;
+  let timer;
+  const job = {
+    signal: controller.signal, expire,
+    stop() {
+      if (request.current !== job) return;
+      request.current = null;
+      clearTimeout(timer);
+      window.removeEventListener('pageshow', expire);
+      window.removeEventListener('focus', expire);
+      document.removeEventListener('visibilitychange', expire);
+      controller.abort();
+    },
+  };
+  function expire(force) {
+    if (request.current !== job || (force !== true && Date.now() < deadline)) return;
+    job.stop();
+    onTimeout();
+  }
+  request.current = job;
+  timer = setTimeout(() => expire(true), 30000);
+  window.addEventListener('pageshow', expire);
+  window.addEventListener('focus', expire);
+  document.addEventListener('visibilitychange', expire);
+  return job;
+}
+
 export default function ArgentPanel({ active = true, source = '', onSource, onLoaded, onReset }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [diagnostic, setDiagnostic] = useState('');
-  const [lowered, setLowered] = useState(null);
-  const [exampleId, setExampleId] = useState('');
-  const [cleared, setCleared] = useState(null);
+  const [result, setResult] = useState(null);
+  const [cleared, setCleared] = useState('');
   const taRef = useRef(null);
   const tabIndents = useRef(true);
+  const request = useRef(null);
+  const listeners = useRef({ onLoaded, onReset });
+  const current = active && result?.source === source ? result : null;
+  const { busy, lowered, error, diagnostic, cancelled } = current || {};
 
-  const exampleFor = () => null; //  no starter code ships, so nothing was loaded from one.
+  // Parent renders can change callbacks while a compile is running.
+  useLayoutEffect(() => { listeners.current = { onLoaded, onReset }; });
+  useLayoutEffect(() => () => request.current?.stop(), [active, source]);
+  const hadOutput = useRef(false);
+  useLayoutEffect(() => {
+    if (hadOutput.current && !lowered) listeners.current.onReset?.();
+    hadOutput.current = !!lowered;
+  }, [lowered]);
 
-  const clearResult = () => {
-    setLowered(null);
-    setError('');
-    setDiagnostic('');
-    onReset?.();
+  // A controlled source can also be replaced without a textarea event.
+  // Discard the old result even if the previous source is later restored.
+  if (result && !current) setResult(null);
+
+  const invalidate = () => {
+    request.current?.stop();
+    setResult(null);
   };
 
-  const pickExample = (ex) => {
-    setExampleId(ex.id);
-    clearResult();
-    onSource?.(ex.source);
+  const changeSource = next => {
+    if (next === source) return;
+    invalidate();
+    onSource?.(next);
+  };
+
+  const load = (answer, actor) => {
+    setResult({ source, lowered: { app: answer.app, actors: answer.actors, selected: actor.name } });
+    listeners.current.onLoaded?.(terminalExample(null, actor), actor, { autoCompile: !needsOtherActor(actor) });
+  };
+
+  const cancel = () => {
+    if (!request.current) return;
+    request.current.stop();
+    setResult({ source, cancelled: true });
     taRef.current?.focus();
   };
 
-  const load = (answer, actor, ex) => {
-    setLowered({ app: answer.app, actors: answer.actors, selected: actor.name });
-    onLoaded?.(terminalExample(ex, actor), actor, { autoCompile: !needsOtherActor(actor) });
-  };
-
   const compile = async () => {
-    if (busy || !source.trim()) return;
-    setBusy(true);
-    setError('');
-    setDiagnostic('');
+    if (!active || request.current || !source.trim()) return;
+    invalidate();
+    const job = startCompile(request, () => {
+      setResult({ source, error: 'Argent took longer than 30 seconds. Your source is still here. Check your connection and retry.' });
+    });
+    setResult({ source, busy: true });
     let answer;
     try {
       const r = await fetch(apiUrl('/compile'), {
         method: 'POST',
+        signal: job.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(argentRequest(source)),
       });
-      let data = null;
-      try { data = await r.json(); } catch { data = null; }
+      const data = await r.json().catch(() => null);
       answer = readArgentAnswer(r.status, data);
+      if (answer.ok && (!r.ok || !usableActors(answer, data.argent.selected_actor))) {
+        answer = { ok: false, error: 'Argent returned an incomplete result. Retry before using the generated code.' };
+      }
     } catch {
       answer = readArgentAnswer(0, null);
     }
-    setBusy(false);
+    // A backgrounded tab can process the response before the overdue timer.
+    job.expire();
+    if (request.current !== job) return;
+    job.stop();
     if (!answer.ok) {
-      setLowered(null);
-      onReset?.();
-      setError(answer.error);
-      setDiagnostic(answer.diagnostic);
+      setResult({ source, error: answer.error, diagnostic: answer.diagnostic });
       return;
     }
-    load(answer, answer.selected, exampleFor(exampleId));
+    load(answer, answer.selected);
   };
 
-  const pickActor = (actor) => {
-    if (!lowered) return;
-    load({ app: lowered.app, actors: lowered.actors }, actor, exampleFor(exampleId));
+  const pickActor = actor => {
+    if (!lowered || request.current || lowered.selected === actor.name) return;
+    listeners.current.onReset?.();
+    load(lowered, actor);
   };
-
 
   const onKeyDown = (e) => {
+    if (e.nativeEvent.isComposing || e.repeat && e.key === 'Enter') return;
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault();
       compile();
       return;
     }
-    if (e.key === 'Escape') { tabIndents.current = false; return; }
+    if (e.key === 'Escape') { if (busy) cancel(); tabIndents.current = false; return; }
     if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
       if (!tabIndents.current) { tabIndents.current = true; return; }
       e.preventDefault();
       const ta = e.currentTarget;
       ta.setRangeText('    ', ta.selectionStart, ta.selectionEnd, 'end');
-      onSource?.(ta.value);
+      changeSource(ta.value);
     }
   };
 
@@ -150,7 +211,7 @@ export default function ArgentPanel({ active = true, source = '', onSource, onLo
             <button
               type="button"
               data-testid="argent-undo-clear"
-              onClick={() => { onSource?.(cleared.source); setExampleId(cleared.exampleId || ''); setCleared(null); clearResult(); taRef.current?.focus(); }}
+              onClick={() => { changeSource(cleared); setCleared(''); taRef.current?.focus(); }}
               className="silver-clear silver-act inline-flex items-center"
             >
               Undo clear
@@ -162,7 +223,7 @@ export default function ArgentPanel({ active = true, source = '', onSource, onLo
               title="Clear the editor"
               data-testid="argent-clear"
               disabled={blank}
-              onClick={() => { if (source.trim()) setCleared({ source, exampleId }); setExampleId(''); clearResult(); onSource?.(''); taRef.current?.focus(); }}
+              onClick={() => { setCleared(source); changeSource(''); taRef.current?.focus(); }}
               className="silver-clear silver-act inline-flex items-center"
             >
               Clear
@@ -172,12 +233,12 @@ export default function ArgentPanel({ active = true, source = '', onSource, onLo
             shimmer
             data-compile="1"
             data-testid="argent-compile"
-            aria-label="Compile Argent source"
+            aria-label={error || cancelled ? 'Retry Argent compilation' : 'Compile Argent source'}
             disabled={busy || blank}
             onClick={compile}
             className="covex-btn-mint silver-act silver-compile"
           >
-            {busy ? 'Compiling' : 'Compile'}
+            {busy ? 'Compiling' : error || cancelled ? 'Retry' : 'Compile'}
           </Button>
         </TerminalBar>
 
@@ -195,20 +256,26 @@ export default function ArgentPanel({ active = true, source = '', onSource, onLo
             autoCorrect="off"
             wrap="off"
             value={source}
-            onChange={(e) => onSource?.(e.target.value)}
+            onChange={(e) => { setCleared(''); changeSource(e.target.value); }}
             onKeyDown={onKeyDown}
             onFocus={() => { tabIndents.current = true; }}
           />
         </div>
 
         <div className="argent-foot" role="status" aria-live="polite">
-          {busy ? <span className="argent-status">Compiling</span> : null}
+          {busy ? (
+            <div className="flex w-full flex-wrap items-center justify-between gap-2">
+              <span className="argent-status">Generating SilverScript</span>
+              <button type="button" className="silver-clear silver-act min-h-11" data-testid="argent-cancel" onClick={cancel}>Cancel</button>
+            </div>
+          ) : null}
+          {cancelled && <span className="argent-status">Compilation cancelled. Retry when ready.</span>}
           {!busy && lowered ? (
             <span className="argent-status" data-testid="argent-result">
-              Compiled <strong>{lowered.app || 'your app'}</strong>, {lowered.actors.length} {lowered.actors.length === 1 ? 'actor' : 'actors'}. SilverScript for <strong>{lowered.selected}</strong> is ready below.
+              Generated SilverScript for <strong>{lowered.app || 'your app'}</strong>, {lowered.actors.length} {lowered.actors.length === 1 ? 'actor' : 'actors'}. Review <strong>{lowered.selected}</strong> below.
             </span>
           ) : null}
-          {!busy && !lowered && !error ? <span className="argent-status argent-status-quiet" id="argent-hint">Ctrl or Cmd + Enter compiles.<span className="argent-hint-more"> Tab indents. Escape, then Tab, leaves the editor.</span></span> : <span id="argent-hint" className="sr-only">Ctrl or Cmd + Enter compiles.</span>}
+          {!busy && !cancelled && !lowered && !error ? <span className="argent-status argent-status-quiet" id="argent-hint">Ctrl or Cmd + Enter compiles.<span className="argent-hint-more"> Tab indents. Escape, then Tab, leaves the editor.</span></span> : <span id="argent-hint" className="sr-only">Ctrl or Cmd + Enter compiles.</span>}
         </div>
 
         {error ? (

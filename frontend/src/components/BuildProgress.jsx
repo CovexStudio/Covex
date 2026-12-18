@@ -85,10 +85,10 @@ export function buildProgressState({ source = '', compiled = null, stage = 'scri
       : 'Compile your covenant first.';
     action = { kind: 'stage', to: 'script', label: 'Back to the editor' };
   } else if (ok) {
-    line = `It compiles to ${bytes} ${bytes === 1 ? 'byte' : 'bytes'}${entries ? ` with ${entries} ${entries === 1 ? 'spend path' : 'spend paths'}` : ''}. Next, put it on Kaspa.`;
+    line = `It compiles to ${bytes} ${bytes === 1 ? 'byte' : 'bytes'}${entries ? ` with ${entries} ${entries === 1 ? 'spend path' : 'spend paths'}` : ''}. Check spending paths before funding.`;
     action = null; //  the review card holds the one Deploy on Kaspa button.
   } else if (stale) {
-    line = 'The source changed. Compile again to update the result.';
+    line = 'Source or values changed. Compile again before funding.';
   } else if (refused) {
     line = 'The compile failed. The line and reason are under the editor.';
   } else if (wrote) {
@@ -101,7 +101,7 @@ export function buildProgressState({ source = '', compiled = null, stage = 'scri
 }
 
 
-export default function BuildProgress({ source, compiled, stage = 'script', fundClosed = false, onStage, fundTick = 0, receiverBound = false, argent = false }) {
+export default function BuildProgress({ source, compiled, stage = 'script', fundClosed = false, onStage, fundTick = 0, receiverBound = false, argent = false, opcode = false, draftIssue = '' }) {
   const hex = compiled?.result?.success && !compiled?.stale ? compiled.result.script_hex : '';
   // fundTick changes after a deploy saves its covenant on this device.
   const funded = fundTick >= 0 ? fundedSiteFor(hex) : null;
@@ -112,6 +112,17 @@ export default function BuildProgress({ source, compiled, stage = 'script', fund
   if (argent && state.line === 'Write SilverScript in the editor, then compile.') {
     state.line = 'Write Argent in the editor, then compile.';
     state.action = null;
+  }
+  if (stage === 'script' && !state.attention && !state.reached) {
+    state.line = argent ? 'Write Argent to generate SilverScript.' : opcode
+      ? 'Enter instructions or paste a redeem script.' : 'Write your own rules or';
+    if (opcode) state.action = null;
+  }
+  if (draftIssue) {
+    state.attention = true;
+    state.line = 'Check the rule values before compiling.';
+  } else if (stage === 'script' && !state.attention && state.reached === 1) {
+    state.line = 'Review the source and any required values.';
   }
   const action = state.action;
   const navigate = useNavigate();
@@ -141,6 +152,8 @@ export default function BuildProgress({ source, compiled, stage = 'script', fund
             type="button"
             className={cls}
             aria-current={isActive ? 'step' : undefined}
+            disabled={step.stage === 'fund' && state.reached < 2}
+            title={step.stage === 'fund' && state.reached < 2 ? 'Compile your covenant before reviewing deployment.' : undefined}
             aria-controls={step.stage === 'fund' ? 'build-fund' : 'build-editor'}
             data-testid={testStage ? `build-step-${testStage}` : undefined}
             onClick={() => onStage?.(step.stage, step.id)}
@@ -161,7 +174,7 @@ export default function BuildProgress({ source, compiled, stage = 'script', fund
                 onClick={() => onStage?.(action.to)}
                 className="build-progress-act"
               >
-                {action.label}
+                {action.to === 'rules' ? 'browse the library' : action.label}
               </button>
             </>
           ) : action?.kind === 'deploy' ? (

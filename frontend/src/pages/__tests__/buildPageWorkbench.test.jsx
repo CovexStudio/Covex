@@ -41,9 +41,9 @@ describe('the Build page still starts as one empty editor', () => {
     expect(SANDBOX_SRC).not.toContain('The script keeps two percent for the founder.');
     expect(SANDBOX_SRC).not.toContain('A pay list of up to eight keys can be deployed.');
     expect(SANDBOX_SRC).not.toContain('A prediction roster');
-    // pass 3: the hero is the SilverScript line; no Covex-does-it claim.
-    expect(SANDBOX_SRC).toContain("'SilverScript'}. Compile it.");
-    expect(SANDBOX_SRC).toContain('Publish its interface.');
+    expect(pageHtml).toMatch(/<h1[^>]*>Build a <span[^>]*>covenant<\/span>/);
+    expect(pageHtml).toContain('aria-label="Insert a first rule"');
+    expect(pageHtml).toContain('href="/design"');
     expect(SANDBOX_SRC).not.toContain('Covex gives it a live interface');
     expect(SANDBOX_SRC).not.toContain('Start in the editor');
     expect(SANDBOX_SRC).not.toContain('A compiled script on this page does not fund.');
@@ -80,7 +80,8 @@ describe('the Build page still starts as one empty editor', () => {
     const terminalHtml = render(<SilverTerminal code="" onCodeChange={() => {}} lane="script" />);
     expect(terminalHtml).toContain('data-opcode-catalog="1"');
     expect(terminalHtml).toContain('data-opcode-count="210"');
-    expect(terminalHtml).toContain('210 opcodes Kaspa runs.');
+    expect(terminalHtml).toContain('210 opcode encodings.');
+    expect(terminalHtml).toContain('Five always fail when reached.');
     expect(terminalHtml).toContain('46 bytes Kaspa rejects are not listed.');
     // Declutter (t39u): the editor note no longer repeats the catalog count.
     expect(terminalHtml).not.toContain('This list is all 210.');

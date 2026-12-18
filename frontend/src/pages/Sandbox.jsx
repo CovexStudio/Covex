@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './buildPolish.css';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Terminal, ChevronRight, ChevronDown, Plus, Search, X, ArrowRight } from '../lib/routeIcons.js';
+import { Link, useLocation } from 'react-router-dom';
+import { ArrowLeft, KeyRound, Users, Coins, Clock, GitBranch, Hash, Layers, Code2, Workflow, BookOpen, ChevronRight, ChevronDown, Plus, Search, X } from '../lib/routeIcons.js';
 import SilverTerminal from '../components/SilverTerminal';
 import SilverReference from '../components/SilverReference';
 import { saveBuildCompile } from '../lib/studioEntries.js';
@@ -10,7 +10,7 @@ import BuildProgress from '../components/BuildProgress.jsx';
 import { stepFromSearch, searchWithStep } from '../lib/buildSteps.js';
 import DaaCalculator from '../components/DaaCalculator';
 import PendingPaymentNotice from '../components/PendingPaymentNotice';
-import { HeroScrim } from '../components/LearnShell.jsx';
+import './buildDesk.css';
 import { useWallet } from '../components/WalletContext';
 import {
   setResolution,
@@ -23,7 +23,7 @@ import { BUILD_FUNCTIONS, BUILD_GROUPS, applyBuildFunction, resolveBuildValues }
 import { applyResolution } from '../lib/resolutionRule.js';
 import ResultSettings from '../components/ResultSettings.jsx';
 
-const RULE_TABS = Object.freeze([{ id: 'all', label: 'Every opcode' }, ...BUILD_GROUPS]);
+const RULE_TABS = Object.freeze([...BUILD_GROUPS, { id: 'all', label: 'Every opcode' }]);
 import { compilingOpcodeButtons } from '../lib/buildOpcodeButtons';
 import PALETTE_OPCODES from '../lib/buildPaletteOpcodes.json';
 import { SILVERC_REFUSED } from '../lib/silvercPolicy';
@@ -103,8 +103,8 @@ function AddOnSection({ title, active, onToggle, keyLabel, keyValue, onKeyChange
   );
 }
 
-function composeAdded(rules) {
-  let source = '';
+function composeAdded(rules, base = '') {
+  let source = base;
   // Result settings carry their own state and entries, so they go in after every other rule and
   // the other rules keep adding to their own entries.
   const isResult = (rule) => rule.id === 'oracle' && rule.values?.resolution?.attest === 'value';
@@ -130,7 +130,7 @@ function RuleFields({ chosen, values, error, onValue, onAdd, onRemove }) {
   const columns = fields.length > 1;
   return (
     <div className="mt-3 pt-1">
-      <p id="construct-detail" className="max-w-3xl text-[15px] leading-relaxed text-[#f7f8fa] light:text-slate-800">{chosen.detail}</p>
+      <p className="max-w-3xl text-[15px] leading-relaxed text-[#f7f8fa] light:text-slate-800">{chosen.detail}</p>
       {fields.length > 0 ? (
         <div className={`mt-4 grid grid-cols-1 gap-3 ${columns ? 'sm:grid-cols-2' : ''}`}>
           {fields.map((field) => (
@@ -149,7 +149,7 @@ function RuleFields({ chosen, values, error, onValue, onAdd, onRemove }) {
           ))}
         </div>
       ) : chosen.settings ? null : (
-        <p className="mt-3 text-[13px] text-[#f7f8fa] light:text-slate-700">Nothing to type for this rule.</p>
+        <p className="mt-3 text-[13px] text-[#f7f8fa] light:text-slate-700">Edit this condition directly in the source.</p>
       )}
       {error && (
         <p className="mt-3 text-[13px] leading-relaxed text-amber-200 light:text-amber-800" role="alert">{error}</p>
@@ -178,93 +178,22 @@ function RuleFields({ chosen, values, error, onValue, onAdd, onRemove }) {
   );
 }
 
-function placeSelectedChip(row) {
-  if (!row || row.clientWidth <= 0) return;
-  if (row.scrollWidth <= row.clientWidth + 1) {
-    if (row.scrollLeft !== 0) row.scrollLeft = 0;
-    return;
-  }
-  const selected = row.querySelector('[role="tab"][aria-selected="true"]');
-  if (!selected) return;
-  const fade = 28;
-  const pad = 8;
-  const rowBox = row.getBoundingClientRect();
-  const chip = selected.getBoundingClientRect();
-  const limitRight = rowBox.right - fade - pad;
-  const limitLeft = rowBox.left + pad;
-  if (chip.left >= limitLeft && chip.right <= limitRight) return;
-  const visible = Math.max(chip.width, rowBox.width - fade - pad * 2);
-  const targetLeft = rowBox.left + Math.max(pad, (visible - chip.width) / 2);
-  row.scrollLeft += chip.left - targetLeft;
-}
+const GROUP_ICONS = { keys: KeyRound, together: Users, tx: Coins, time: Clock, logic: GitBranch, data: Hash, paths: Layers, all: Code2 };
 
-function ruleColumnCount() {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return 1;
-  if (window.matchMedia('(min-width: 640px)').matches) return 2;
-  return 1;
-}
-
-function useRuleColumns() {
-  const [cols, setCols] = useState(ruleColumnCount);
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return undefined;
-    const mid = window.matchMedia('(min-width: 640px)');
-    const apply = () => setCols(mid.matches ? 2 : 1);
-    apply();
-    mid.addEventListener('change', apply);
-    return () => {
-      mid.removeEventListener('change', apply);
-    };
-  }, []);
-  return cols;
-}
-
-function BuildFold({ title, note, children }) {
-  return (
-    <details className="build-fold">
-      <summary className="build-fold-summary">
-        <span className="min-w-0">
-          <span className="build-fold-title">{title}</span>
-          {note ? <span className="build-fold-note">{note}</span> : null}
-        </span>
-        <ChevronDown size={16} className="build-fold-chevron" aria-hidden="true" />
-      </summary>
-      <div className="build-fold-body">{children}</div>
-    </details>
-  );
-}
-
-function RulePanel({ groupId, onGroup, ruleId, values, error, onChoose, onValue, onAdd, onWire, onScriptOpcode }) {
+function RulePanel({ needsValues, groupId, onGroup, ruleId, values, error, onChoose, onValue, onAdd, onWire, onScriptOpcode }) {
   const [query, setQuery] = useState('');
   const [byteQuery, setByteQuery] = useState('');
-  const chipRowRef = useRef(null);
-  const composerRef = useRef(null);
+  const search = useRef(null);
+  const back = useRef(null);
   const compilingRef = useRef(null);
   const executableRef = useRef(null);
-  const cols = useRuleColumns();
-  useEffect(() => {
-    const row = chipRowRef.current;
-    if (!row) return undefined;
-    const place = () => placeSelectedChip(row);
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(place);
-    });
-    window.addEventListener('resize', place);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener('resize', place);
-    };
-  }, [groupId, query]);
-  useEffect(() => {
-    const node = composerRef.current;
-    if (!node || !ruleId) return undefined;
-    const box = node.getBoundingClientRect();
-    const header = 88;
-    if (box.top >= header && box.bottom <= window.innerHeight - 8) return undefined;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    node.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' });
-    return undefined;
-  }, [ruleId]);
+  const showGroups = () => {
+    setQuery('');
+    onGroup('');
+    if (compilingRef.current) compilingRef.current.open = false;
+    if (executableRef.current) executableRef.current.open = false;
+    search.current?.focus();
+  };
   const q = query.trim().toLowerCase();
   useEffect(() => {
     if (q && compilingRef.current) compilingRef.current.open = true;
@@ -289,18 +218,18 @@ function RulePanel({ groupId, onGroup, ruleId, values, error, onChoose, onValue,
     if (!groupId || groupId === 'all') return true;
     return button.fn.group === groupId;
   });
-  const chosenIndex = rules.findIndex((fn) => fn.id === ruleId);
-  const chosen = chosenIndex >= 0 ? rules[chosenIndex] : null;
-  const composerAfter = chosen ? Math.min(rules.length, (Math.floor(chosenIndex / cols) + 1) * cols) : -1;
+  const chosen = rules.find((fn) => fn.id === ruleId);
   const groupLabelOf = (id) => BUILD_GROUPS.find((group) => group.id === id)?.label || '';
   return (
-    <section id="add-a-rule" className="build-rule-panel scroll-mt-36 flex flex-col gap-4">
+    <section aria-label="Rule library" className="build-rule-panel scroll-mt-36 flex flex-col gap-4">
       <div className="flex flex-col gap-3">
         <div className="relative">
           <Search size={16} className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-[#49eacb]" aria-hidden="true" />
           <label className="block">
             <span className="sr-only">Find a rule</span>
             <input
+              ref={search}
+              onKeyDown={(event) => { if (event.key === 'Escape') showGroups(); }}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Find a rule"
@@ -317,55 +246,40 @@ function RulePanel({ groupId, onGroup, ruleId, values, error, onChoose, onValue,
             </button>
           ) : null}
         </div>
-        <div
-          ref={chipRowRef}
-          className="flex w-full flex-wrap gap-2 pb-1"
-          role="tablist"
-          aria-label="Rule groups"
-        >
-          {RULE_TABS.map((group) => {
-            const on = !q && group.id === groupId;
-            return (
-              <button
-                key={group.id}
-                type="button"
-                role="tab"
-                aria-selected={on}
-                aria-label={`${group.label}, ${counts.get(group.id)} ${counts.get(group.id) === 1 ? 'rule' : 'rules'}`}
-                onClick={() => {
-                  setQuery('');
-                  if (group.id === groupId) {
-                    onGroup('');
-                    if (group.id === 'all') {
-                      if (compilingRef.current) compilingRef.current.open = false;
-                      if (executableRef.current) executableRef.current.open = false;
-                    }
-                    return;
-                  }
-                  onGroup(group.id);
-                  const showOpcodes = group.id === 'all';
-                  if (compilingRef.current) compilingRef.current.open = showOpcodes;
-                  if (executableRef.current) executableRef.current.open = showOpcodes;
-                }}
-                className={`covex-btn-chip shrink-0 gap-2 text-[13px] focus-visible:ring-2 focus-visible:ring-white/70 ${on ? 'is-on' : ''}`}
-              >
-                <span>{group.label}</span>
-                <span aria-hidden="true" className={`font-mono text-[12px] font-medium tabular-nums leading-none ${on ? 'text-current' : 'text-white/70 light:text-slate-500'}`}>{counts.get(group.id)}</span>
-              </button>
-            );
-          })}
-        </div>
+        {q || groupId ? (
+          <button type="button" ref={back} className="rule-back" onClick={showGroups}>
+            <ArrowLeft size={16} aria-hidden="true" />
+            All groups
+            <span>{q ? rules.length + (rules.length === 1 ? ' result' : ' results') : groupId === 'all' ? 'Opcodes' : groupLabelOf(groupId)}</span>
+          </button>
+        ) : (
+          <div className="rule-library" role="group" aria-label="Rule groups">
+            {RULE_TABS.map((group) => {
+              const Icon = GROUP_ICONS[group.id] || Code2;
+              const count = group.id === 'all' ? EXECUTABLE_OPCODES.length : counts.get(group.id);
+              return (
+                <button type="button" key={group.id} data-rule-group={group.id}
+                  onClick={() => {
+                    onGroup(group.id);
+                    if (compilingRef.current) compilingRef.current.open = group.id === 'all';
+                    requestAnimationFrame(() => back.current?.focus({ preventScroll: true }));
+                  }}>
+                  <Icon size={17} aria-hidden="true" />
+                  <span>{group.label}</span>
+                  <span className="rule-count">{count}</span>
+                  <ChevronRight size={15} aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
-      {!q && !groupId ? (
-        <p className="text-[14px] leading-6 text-[#f7f8fa] light:text-slate-700">
-          Pick a group to see its rules.
-        </p>
-      ) : null}
-      {!q && groupId === 'all' ? (
-        <p className="text-[14px] leading-6 text-[#f7f8fa] light:text-slate-700">
-          All opcodes are listed below.
-        </p>
-      ) : null}
+      {chosen && needsValues && chosen.fields?.length ? (
+        <div className="rule-required">
+          <strong>{chosen.label}</strong>
+          <RuleFields chosen={chosen} values={values} error={error} onValue={onValue} onAdd={onAdd} />
+        </div>
+      ) : error ? <p role="alert" className="rule-warning">{error}</p> : null}
       {rules.length > 0 ? (
         <div className="build-rule-board">
           {rules.map((fn) => {
@@ -393,7 +307,7 @@ function RulePanel({ groupId, onGroup, ruleId, values, error, onChoose, onValue,
       ) : q ? (
         <p className="rounded-2xl border border-white/10 px-4 py-6 text-center text-[14px] leading-6 text-[#f7f8fa] light:border-slate-200 light:text-slate-800">No rule matches that.</p>
       ) : null}
-      <details className="build-opcode-panel" ref={compilingRef} aria-label="Opcodes these rules compile">
+      <details className="build-opcode-panel" hidden={!q && !groupId} ref={compilingRef} aria-label="Opcodes these rules compile">
         <summary className="build-fold-summary">
           <span className="min-w-0">
             <span className="build-fold-title" data-opcode-count={opcodeButtons.length}>
@@ -439,10 +353,10 @@ function RulePanel({ groupId, onGroup, ruleId, values, error, onChoose, onValue,
           ) : null}
         </div>
       </details>
-      <ExecutableOpcodeList query={byteQuery} onQuery={setByteQuery} onPick={onScriptOpcode} panelRef={executableRef} />
+      <div hidden={!q && !groupId}><ExecutableOpcodeList query={byteQuery} onQuery={setByteQuery} onPick={onScriptOpcode} panelRef={executableRef} /></div>
       <details className="group rounded-2xl border border-white/15 bg-transparent light:border-slate-200">
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 text-[14px] font-bold text-white outline-none focus-visible:ring-2 focus-visible:ring-kaspa-green/50 light:text-slate-900 sm:px-5 [&::-webkit-details-marker]:hidden">
-          What these rules can and cannot do
+          Compiler support and limits
           <ChevronDown size={16} className="shrink-0 text-[#49eacb] transition-transform group-open:rotate-180" aria-hidden="true" />
         </summary>
         <div className="space-y-3 px-4 pb-4 sm:px-5 sm:pb-5">
@@ -472,8 +386,8 @@ function ExecutableOpcodeList({ query, onQuery, onPick, panelRef }) {
     <details className="build-opcode-panel" ref={panelRef} aria-label="Executable opcodes" data-script-opcode-count={EXECUTABLE_OPCODES.length} data-silver-opcode-count={coverage.silver} data-script-only-count={coverage.script}>
       <summary className="build-fold-summary">
         <span className="min-w-0">
-          <span className="build-fold-title">210 executable opcodes</span>
-          <span className="build-fold-note">Open a family to write one opcode.</span>
+          <span className="build-fold-title">{EXECUTABLE_OPCODES.length} opcode encodings</span>
+          <span className="build-fold-note">Five instructions always fail when reached.</span>
         </span>
         <ChevronDown size={16} className="build-fold-chevron" aria-hidden="true" />
       </summary>
@@ -595,7 +509,6 @@ export default function Sandbox() {
   const { address } = useWallet();
   const location = useLocation();
   const claimFirst = location.hash === '#claim' || new URLSearchParams(location.search).has('claim');
-  const navigateTo = useNavigate();
   const [buildStage, setBuildStage] = useState(() => (stageFromSearch(location.search) === 'fund' ? 'fund' : stepFromSearch(location.search)));
   // The step lives in the address (?step=rules, ?step=fund), so a link, a reload or an
   // agent lands on the same step. replaceState keeps the router and history untouched.
@@ -631,19 +544,38 @@ export default function Sandbox() {
     window.addEventListener('resize', measure);
     return () => { ro?.disconnect(); window.removeEventListener('resize', measure); };
   }, [buildStage]);
+  const [ruleGroup, setRuleGroup] = useState(() => {
+    const id = new URLSearchParams(location.search).get('rule') || '';
+    const fn = BUILD_FUNCTIONS.find((item) => item.id === id && item.id !== 'ticket-draw');
+    return fn?.group || '';
+  });
+  const [baseSource, setBaseSource] = useState('');
+  const [addedRules, setAddedRules] = useState([]);
+  const [constructId, setConstructId] = useState(() => {
+    const id = new URLSearchParams(location.search).get('rule') || '';
+    const fn = BUILD_FUNCTIONS.find((item) => item.id === id && item.id !== 'ticket-draw');
+    return fn ? fn.id : '';
+  });
   const openBuildStage = (stage) => {
     setBuildStage(stage === 'rules' ? 'script' : stage);
-    if (stage === 'rules') setRuleGroup((current) => current || 'keys');
+    if (stage === 'rules') setRuleGroup('');
     requestAnimationFrame(() => {
       const node = stage === 'rules'
         ? document.getElementById('add-a-rule')
         : document.getElementById(stage === 'fund' ? 'build-fund' : stage === 'design' ? 'ui-studio' : 'build-editor');
       if (!node) return;
-      if (stage === 'rules' && node.tagName === 'DETAILS') node.open = true;
+      if (stage === 'rules' && node.tagName === 'DETAILS') {
+        node.open = true;
+        node.querySelector('input')?.focus({ preventScroll: true });
+      }
       const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       node.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
     });
   };
+  const libraryRef = useRef(null);
+  useLayoutEffect(() => {
+    if ((window.matchMedia('(min-width: 1024px)').matches || stepFromSearch(window.location.search) === 'rules') && libraryRef.current) libraryRef.current.open = true;
+  }, []);
   const [lane, setLane] = useState('silver');
   const [example, setExample] = useState(null);
   const [exampleKey, setExampleKey] = useState(0);
@@ -654,7 +586,8 @@ export default function Sandbox() {
   const [argentLowered, setArgentLowered] = useState(false);
   const [scriptAssembleKey, setScriptAssembleKey] = useState(0);
   const insertScriptOpcode = (row) => {
-    setCode((current) => writeOpcode(current, row, lane));
+    setRawCode((current) => writeOpcode(current, row, 'script'));
+    resetOutput();
     setLane('script');
     setBuildStage('script');
     setScriptAssembleKey((n) => n + 1);
@@ -669,14 +602,27 @@ export default function Sandbox() {
   // THE source of truth is the editor buffer. The toggles below derive their
   // on/off state from what the source actually declares, so a hand-edited
   // directive and a toggled one can never disagree.
-  const [code, setCode] = useState(() => {
+  const [silverCode, setSilverCode] = useState(() => {
     const shared = decodeBuildShare(new URLSearchParams(location.search).get('s'));
     if (shared) return shared;
     return readSandboxDraft()?.source || '';
   });
+  // A raw instruction or compiler result must never replace a hand-written program.
+  const [rawCode, setRawCode] = useState('');
+  const [loweredCode, setLoweredCode] = useState('');
+  const [code, setCode] = compilerMode === 'argent' ? [loweredCode, setLoweredCode]
+    : lane === 'script' ? [rawCode, setRawCode] : [silverCode, setSilverCode];
+  const [storageFull, setStorageFull] = useState(false);
   useEffect(() => {
-    writeSandboxDraft({ source: code });
-  }, [code]);
+    let failed = false;
+    try {
+      writeSandboxDraft({ source: silverCode });
+      failed = Boolean(silverCode) && readSandboxDraft()?.source !== silverCode;
+    } catch { failed = true; }
+    let current = true;
+    queueMicrotask(() => { if (current) setStorageFull(failed); });
+    return () => { current = false; };
+  }, [silverCode]);
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     if (params.get('kind') || params.get('phase') !== 'logic') return undefined;
@@ -689,36 +635,66 @@ export default function Sandbox() {
     if (!fn) return undefined;
     setConstructId(fn.id);
     setRuleGroup(fn.group);
-    if (code.trim()) return undefined;
+    if (silverCode.trim() || compilerMode !== 'silverscript') return undefined;
     const next = {};
     for (const field of fn.fields || []) next[field.id] = field.default ?? '';
     const check = resolveBuildValues(fn, next);
     if (!check.ok) return undefined;
-    setCode(applyBuildFunction('', fn.id, next));
+    setBaseSource('');
+    setSilverCode(applyBuildFunction('', fn.id, next));
     setAddedRules([{ uid: `seed-${fn.id}`, id: fn.id, values: next }]);
     setBuildStage('script');
     return undefined;
     // Open-on-Build deep links write one compiling contract into an empty editor.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.search]);
-  const [ruleGroup, setRuleGroup] = useState(() => {
-    const id = new URLSearchParams(location.search).get('rule') || '';
-    const fn = BUILD_FUNCTIONS.find((item) => item.id === id && item.id !== 'ticket-draw');
-    return fn?.group || '';
-  });
-  const [addedRules, setAddedRules] = useState([]);
-  const [constructId, setConstructId] = useState(() => {
-    const id = new URLSearchParams(location.search).get('rule') || '';
-    const fn = BUILD_FUNCTIONS.find((item) => item.id === id && item.id !== 'ticket-draw');
-    return fn ? fn.id : '';
-  });
   const [ruleValues, setRuleValues] = useState({});
   const [ruleError, setRuleError] = useState('');
-  const [compiled, setCompiled] = useState({ result: null, compiledFor: null, stale: false });
+  const [invalidEdit, setInvalidEdit] = useState('');
+  const [needsValues, setNeedsValues] = useState(false);
+  const [lastCompile, setCompiled] = useState({ result: null, compiledFor: null, stale: false });
+  const showingArgent = compilerMode === 'argent';
+  const compiled = (invalidEdit && !showingArgent && lane === 'silver') || (showingArgent && !argentLowered) || (lastCompile.compiledFor != null && lastCompile.compiledFor !== code)
+    ? { result: null, compiledFor: null, stale: true }
+    : lastCompile;
+  const showResult = compiled.result?.success && !compiled.stale;
+  const resetOutput = () => {
+    setCompiled({ result: null, compiledFor: null, stale: false });
+    setBuildStage('script');
+    setExample(null);
+    setAutoCompileKey(0);
+    setScriptAssembleKey(0);
+    setRuleError('');
+    setNeedsValues(false);
+  };
+  const switchCompiler = (next) => {
+    if (next === compilerMode) return;
+    resetOutput();
+    setArgentLowered(false);
+    setLoweredCode('');
+    setCompilerMode(next);
+    setLane('silver');
+  };
+  const switchLane = (next) => {
+    if (lane === next) return;
+    resetOutput();
+    setLane(next);
+  };
+  const editSource = (next) => {
+    if (!showingArgent && lane === 'silver') {
+      // Manual edits become the new baseline. A future field change must
+      // never rebuild a stale list of rules over the author's changes.
+      setAddedRules([]);
+      setInvalidEdit('');
+      setRuleError('');
+      setNeedsValues(false);
+    }
+    setCode(next);
+  };
   // Studio opens for a covenant compiled here this session. Keep the source and the
   // redeem in session storage, never a key.
   const codeRef = useRef(code);
-  codeRef.current = code;
+  useLayoutEffect(() => { codeRef.current = code; }, [code]);
   const onCompiled = useCallback((next) => {
     setCompiled(next);
     if (next?.result?.success && !next.stale) {
@@ -729,10 +705,12 @@ export default function Sandbox() {
   // A claimed covenant (BuildClaim) arrives the way a compiled one does: its source and constructor
   // values go into the editor and it compiles; Continue to deploy then carries its coin to Deploy.
   const loadClaimed = useCallback(({ source, values }) => {
+    resetOutput();
     setCompilerMode('silverscript');
     setLane('silver');
     setAddedRules([]);
-    setCode(source);
+    setInvalidEdit('');
+    setSilverCode(source);
     setExample({ source, values: values || {} });
     setExampleKey((n) => n + 1);
     setAutoCompileKey((n) => n + 1);
@@ -786,7 +764,7 @@ export default function Sandbox() {
   });
 
   const toggleOracle = () => {
-    if (oracleOn) { setCode(setResolution(code, null)); return; }
+    if (oracleOn) { editSource(setResolution(code, null)); return; }
     // Re-seed from the CURRENT source at the moment the panel turns on. The state
     // lists were seeded once, from the initial (empty) buffer, so a hand-written
     // ';; Key:' / ';; Threshold:' directive was never picked up and the first
@@ -802,17 +780,17 @@ export default function Sandbox() {
     );
     setResolvers(nextResolvers);
     setThreshold(nextThreshold);
-    setCode(writeOracle(nextResolvers, nextThreshold));
+    editSource(writeOracle(nextResolvers, nextThreshold));
   };
   const changeResolver = (i, v) => {
     const next = resolvers.map((r, idx) => (idx === i ? v : r));
     setResolvers(next);
-    if (oracleOn) setCode(writeOracle(next, effectiveThreshold));
+    if (oracleOn) editSource(writeOracle(next, effectiveThreshold));
   };
   const addResolver = () => {
     const next = [...resolvers, ''];
     setResolvers(next);
-    if (oracleOn) setCode(writeOracle(next, effectiveThreshold));
+    if (oracleOn) editSource(writeOracle(next, effectiveThreshold));
   };
   const removeResolver = (i) => {
     const next = resolvers.filter((_, idx) => idx !== i);
@@ -820,39 +798,61 @@ export default function Sandbox() {
     setResolvers(list);
     const q = Math.min(threshold, Math.max(1, list.map((r) => r.trim()).filter(Boolean).length));
     setThreshold(q);
-    if (oracleOn) setCode(writeOracle(list, q));
+    if (oracleOn) editSource(writeOracle(list, q));
   };
   const zkComment = sourceHasProofCheck(code);
   const clearZkComment = () => {
     if (!zkComment) return;
-    setCode(sourceWithoutProofCheck(code));
+    editSource(sourceWithoutProofCheck(code));
+  };
+  const replaceRules = (next) => {
+    const built = composeAdded(next, baseSource);
+    setAddedRules(next);
+    setInvalidEdit(built.ok ? '' : built.error);
+    setRuleError(built.ok ? '' : built.error);
+    if (built.ok) setSilverCode(built.source);
   };
   const updateAdded = (uid, field, value) => {
-    setAddedRules((current) => {
-      const next = current.map((rule) => (
-        rule.uid === uid ? { ...rule, values: { ...rule.values, [field]: value } } : rule
-      ));
-      const built = composeAdded(next);
-      if (built.ok) { setCode(built.source); setRuleError(''); }
-      else setRuleError(built.error);
-      return next;
-    });
+    replaceRules(addedRules.map((rule) => rule.uid === uid
+      ? { ...rule, values: { ...rule.values, [field]: value } } : rule));
   };
-  const removeAdded = (uid) => {
-    setAddedRules((current) => {
-      const next = current.filter((rule) => rule.uid !== uid);
-      const built = composeAdded(next);
-      if (built.ok) {
-        setRuleError('');
-        setCode(built.source);
-      }
-      return next;
+  const removeAdded = (uid) => replaceRules(addedRules.filter((rule) => rule.uid !== uid));
+  const addRule = (fn, values) => {
+    if (!fn) return;
+    if (fn.id === 'bool-path' && /tx\.outputs\.length\s*==\s*1/.test(silverCode)) {
+      setRuleError('This rule needs multiple outputs. Remove the single-output condition first.');
+      return;
+    }
+    const check = resolveBuildValues(fn, values);
+    if (!check.ok) {
+      setNeedsValues(true);
+      setRuleError(check.error);
+      requestAnimationFrame(() => libraryRef.current?.querySelector('.rule-required input')?.focus());
+      return;
+    }
+    const base = addedRules.length ? baseSource : silverCode;
+    const next = [...addedRules, { uid: fn.id + '-' + Date.now(), id: fn.id, values }];
+    const built = composeAdded(next, base);
+    if (!built.ok) { setRuleError(built.error); return; }
+    setBaseSource(base);
+    setNeedsValues(false);
+    setInvalidEdit('');
+    setRuleError('');
+    setAddedRules(next);
+    setSilverCode(built.source);
+    setBuildStage('script');
+    requestAnimationFrame(() => {
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      document.getElementById('build-editor')?.scrollIntoView({
+        behavior: reduce ? 'auto' : 'smooth',
+        block: 'nearest',
+      });
     });
   };
   const changeThreshold = (v) => {
     const q = Math.min(Math.max(1, Number(v) || 1), Math.max(1, namedResolvers.length));
     setThreshold(q);
-    if (oracleOn) setCode(writeOracle(resolvers, q));
+    if (oracleOn) editSource(writeOracle(resolvers, q));
   };
   const reviewNodes = (
     <>
@@ -861,26 +861,19 @@ export default function Sandbox() {
     </>
   );
   return (
-    <div className={`build-page max-w-[1440px] ${buildStage === 'design' ? 'build-page-wide' : ''} mx-auto px-4 sm:px-6 pt-16 pb-28 sm:pb-40 relative`}>
+    <div id="build-desk" className={`build-page max-w-[1440px] ${buildStage === 'design' ? 'build-page-wide' : ''} mx-auto px-4 sm:px-6 pt-16 pb-28 sm:pb-40 relative`}>
       {/* A broadcast tier payment is acknowledged at the top of the page the payer
           was sent to, before anything else competes for their attention. */}
       <div className="relative z-10">
         <PendingPaymentNotice connectedAddress={address} />
       </div>
 
-      {/* Header: one compact row. The page name on the left, the compiler switch and the agent link on the right. */}
       <div className="build-page-head build-head relative z-10 mb-0">
-        <div className="relative isolate min-w-0">
-          <HeroScrim />
-          <div className="build-kicker relative z-10 flex items-center gap-2.5 mb-1.5">
-            <Terminal size={18} className="text-kaspa-green light:text-emerald-700 shrink-0" />
-          </div>
-          <h1 className="build-hook relative z-10 h-page h-display text-white light:text-slate-900">Write {compilerMode === 'argent' ? 'Argent' : 'SilverScript'}. Compile it. <span className="build-hook-accent text-kaspa-green light:text-teal-700">Publish its interface.</span></h1>
-        </div>
-        <div className="build-head-tools relative z-10" style={{flexWrap:"wrap"}}>
-          <CompilerToggle value={compilerMode} onChange={setCompilerMode} />
-          <Link to="/design" className="studio-for-agents">Visual builder</Link>
-          <Link to="/developers" className="studio-for-agents" data-testid="studio-for-agents" aria-label="Developers: the public API">API</Link>
+        <h1 className="desk-heading">Build a <span className="text-kaspa-green light:text-teal-700">covenant</span></h1>
+        <div className="build-head-tools relative z-10">
+          <CompilerToggle value={compilerMode} onChange={switchCompiler} />
+          <Link to="/design" className="desk-link"><Workflow size={16} aria-hidden="true" />Visual builder</Link>
+          <Link to="/developers" className="desk-link" data-testid="studio-for-agents" aria-label="Developers: the public API"><BookOpen size={16} aria-hidden="true" />API</Link>
         </div>
       </div>
 
@@ -897,7 +890,7 @@ export default function Sandbox() {
         const currentIndex = BUILD_STAGES.findIndex((stage) => stage.id === current.id);
         return (
           <>
-      <BuildProgress argent={compilerMode === 'argent'} source={code} compiled={compiled} stage={buildStage} fundClosed={compiledFundClosed} fundTick={fundTick} receiverBound={compiledReceiverBound(code)} onStage={(stage, id) => { if (stage === 'studio') return; openBuildStage(stage); if (id === 'review') setTimeout(() => document.getElementById('build-review')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }} />
+      <BuildProgress argent={compilerMode === 'argent'} draftIssue={!showingArgent && lane === 'silver' ? invalidEdit : ''} source={showingArgent && !argentLowered ? agSource : code} opcode={lane === 'script' && !showingArgent} compiled={compiled} stage={buildStage} fundClosed={compiledFundClosed} fundTick={fundTick} receiverBound={compiledReceiverBound(code)} onStage={(stage, id) => { if (stage === 'studio') return; openBuildStage(stage); if (id === 'review') setTimeout(() => document.getElementById('build-review')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }} />
       {buildStage === 'fund' ? null : <BuildContinue compiled={compiled} source={code} onDeploy={() => openBuildStage('fund')} />}
       <h2 className="sr-only">{current.title}{currentIndex < 0 ? '' : ''}</h2>
           </>
@@ -910,33 +903,51 @@ export default function Sandbox() {
         </div>
       ) : null}
 
-      <div ref={workspaceRef} style={buildStage === 'design' ? { display: 'none' } : undefined} data-build-stage={buildStage} data-compiled={compiled?.result?.success && !compiled?.stale ? '1' : '0'} className={`build-workspace relative z-10 mt-5 grid grid-cols-1 items-start gap-5 sm:mt-6 lg:gap-6 ${buildStage === 'fund' ? 'lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)] lg:rounded-3xl lg:p-6' : buildStage === 'rules' ? 'lg:grid-cols-[minmax(0,1fr)_minmax(320px,440px)]' : ''}`}>
+      <div ref={workspaceRef} data-library={compilerMode === 'silverscript' && lane === 'silver' && buildStage !== 'fund' && !showResult ? 'on' : 'off'} style={buildStage === 'design' ? { display: 'none' } : undefined} data-build-stage={buildStage} data-compiled={compiled?.result?.success && !compiled?.stale ? '1' : '0'} className={`build-workspace relative z-10 mt-5 grid grid-cols-1 items-start gap-5 sm:mt-6 lg:gap-6 ${buildStage === 'fund' ? 'lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)] lg:rounded-3xl lg:p-6' : buildStage === 'rules' ? 'lg:grid-cols-[minmax(0,1fr)_minmax(320px,440px)]' : ''}`}>
         <div className={`min-w-0 lg:block ${buildStage === 'fund' ? 'lg:sticky lg:top-24 lg:col-start-1 lg:row-start-1' : ''} ${buildStage === 'rules' ? 'lg:order-1' : ''}`}>
           <ArgentPanel
             active={compilerMode === 'argent'}
             source={agSource}
             onSource={setAgSource}
-            onReset={() => setArgentLowered(false)}
+            onReset={() => {
+              setArgentLowered(false);
+              setLoweredCode('');
+              if (showingArgent) resetOutput();
+            }}
             onLoaded={(ex, actor, opts) => {
               setLane('silver');
-              setCode(ex.source);
-              setAddedRules([]);
+              setLoweredCode(ex.source);
               setExample(ex);
               setExampleKey((n) => n + 1);
               setBuildStage('script');
               setArgentLowered(true);
-              if (opts && opts.autoCompile) setAutoCompileKey((n) => n + 1);
+              setAutoCompileKey(opts?.autoCompile ? 1 : 0);
             }}
           />
           <div className="build-silver-slot" hidden={compilerMode === 'argent' && !argentLowered}>
             <SilverTerminal
               code={code}
-              onCodeChange={setCode}
+              key={compilerMode + lane + (showingArgent ? ':' + exampleKey + ':' + argentLowered : '')}
+              draftIssue={!showingArgent && lane === 'silver' ? invalidEdit : ''}
+              blankTools={!code && !showingArgent && lane === 'silver' ? (
+                <div className="desk-shortcuts" role="group" aria-label="Insert a first rule">
+                  <span>Start with a rule</span>
+                  <div>
+                    {['owner', 'either-fixed', 'all-of-3'].map((id) => {
+                      const fn = BUILD_FUNCTIONS.find((item) => item.id === id);
+                      return <button key={id} type="button" onClick={() => addRule(fn, {})} title={fn.detail} data-first-rule={id}>
+                        <Plus size={15} aria-hidden="true" />{fn.label}
+                      </button>;
+                    })}
+                  </div>
+                </div>
+              ) : null}
+              onCodeChange={editSource}
               onCompiled={onCompiled}
               compiledFundClosed={compiledFundClosed}
               compiledSelected={compiledSelected}
               lane={lane}
-              onLaneChange={setLane}
+              onLaneChange={switchLane}
               scriptAssembleKey={scriptAssembleKey}
               example={example}
               exampleKey={exampleKey}
@@ -945,6 +956,9 @@ export default function Sandbox() {
               barLead={null}
             />
           </div>
+          {storageFull && !showingArgent && lane === 'silver' && (
+            <p role="alert" className="rule-warning">This draft could not be saved in full. Copy the source before leaving.</p>
+          )}
           {buildStage === 'fund' ? reviewNodes : null}
         </div>
 
@@ -954,7 +968,7 @@ export default function Sandbox() {
           </div>
         )}
 
-        {addedRules.length > 0 && buildStage !== 'fund' ? (
+        {addedRules.length > 0 && !showingArgent && lane === 'silver' && buildStage !== 'fund' ? (
           <div className="build-rule-board">
             {addedRules.map((rule) => {
               const fn = BUILD_FUNCTIONS.find((item) => item.id === rule.id);
@@ -965,7 +979,7 @@ export default function Sandbox() {
                   <RuleFields
                     chosen={fn}
                     values={rule.values}
-                    error={ruleError}
+                    error={invalidEdit}
                     onValue={(field, value) => updateAdded(rule.uid, field, value)}
                     onRemove={() => removeAdded(rule.uid)}
                   />
@@ -982,16 +996,17 @@ export default function Sandbox() {
           </div>
         ) : null}
 
-        <details id="add-a-rule" hidden={compilerMode === 'argent'} className={`build-fold min-w-0 scroll-mt-36 ${buildStage === 'rules' ? 'lg:order-2' : ''}`}>
+        <details id="add-a-rule" ref={libraryRef} hidden={compilerMode === 'argent' || lane === 'script'} className={`build-fold min-w-0 scroll-mt-36 ${buildStage === 'rules' ? 'lg:order-2' : ''}`}>
           <summary className="build-fold-summary">
             <span className="min-w-0">
               <span className="build-fold-title">Add a rule</span>
-              <span className="build-fold-note">Optional. Writes a ready-made line into the editor.</span>
+              <span className="build-fold-note">Choose a condition for your script.</span>
             </span>
             <ChevronDown size={16} className="build-fold-chevron" aria-hidden="true" />
           </summary>
           <div className="build-fold-body">
           <RulePanel
+            needsValues={needsValues}
             groupId={ruleGroup}
             onGroup={setRuleGroup}
             ruleId={constructId}
@@ -999,67 +1014,22 @@ export default function Sandbox() {
             error={ruleError}
             onChoose={(fn) => {
               setConstructId(fn.id);
+              setNeedsValues(false);
               setRuleError('');
               const next = {};
-              for (const field of fn.fields || []) next[field.id] = field.default;
+              for (const field of fn.fields || []) next[field.id] = field.default ?? '';
               setRuleValues(next);
             }}
             onValue={(id, value) => {
               setRuleError('');
               setRuleValues((current) => ({ ...current, [id]: value }));
             }}
-            onAdd={() => {
-              const fn = BUILD_FUNCTIONS.find((item) => item.id === constructId);
-              if (!fn) return;
-              if (fn.id === 'bool-path' && /tx\.outputs\.length\s*==\s*1/.test(code)) {
-                setRuleError('Yes or no cannot be added on top of a rule that already requires one output. The no branch would never pass.');
-                return;
-              }
-              const check = resolveBuildValues(fn, ruleValues);
-              if (!check.ok) {
-                setRuleError(check.error);
-                return;
-              }
-              setRuleError('');
-              setCode((current) => applyBuildFunction(current, fn.id, ruleValues));
-              setAddedRules((current) => [...current, { uid: `${fn.id}-${Date.now()}`, id: fn.id, values: ruleValues }]);
-              setBuildStage('script');
-              const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-              requestAnimationFrame(() => {
-                document.getElementById('build-editor')?.scrollIntoView({
-                  behavior: reduce ? 'auto' : 'smooth',
-                  block: 'start',
-                });
-              });
-            }}
+            onAdd={() => addRule(BUILD_FUNCTIONS.find((item) => item.id === constructId), ruleValues)}
             onScriptOpcode={insertScriptOpcode}
             onWire={(fn) => {
               const next = {};
               for (const field of fn.fields || []) next[field.id] = field.default ?? '';
-              if (fn.id === 'bool-path' && /tx\.outputs\.length\s*==\s*1/.test(code)) {
-                setRuleError('Yes or no cannot be added on top of a rule that already requires one output. The no branch would never pass.');
-                return;
-              }
-              const check = resolveBuildValues(fn, next);
-              if (!check.ok) {
-                setRuleError(check.error);
-                return;
-              }
-              setRuleError('');
-              setRuleValues(next);
-              // The Oracle rule is SilverScript: a script-lane editor starts clean, like the old Add oracle button did.
-              const fromScript = fn.id === 'oracle' && lane === 'script';
-              if (fromScript) setLane('silver');
-              setCode((current) => applyBuildFunction(fromScript ? '' : current, fn.id, next));
-              setAddedRules((current) => [...current, { uid: `${fn.id}-${Date.now()}`, id: fn.id, values: next }]);
-              setBuildStage('script');
-              const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-              requestAnimationFrame(() => {
-                document.getElementById('build-editor')?.scrollIntoView({
-                  behavior: reduce ? 'auto' : 'smooth',
-                  block: 'start',
-                });
-              });
+              addRule(fn, next);
             }}
           />
           </div>
@@ -1078,7 +1048,7 @@ export default function Sandbox() {
               <div className="build-fold-body">
             {!(compiled.result?.success && !compiled.stale) && !code.trim() ? (
               <p className="text-[14px] leading-6 text-[#f7f8fa] light:text-slate-700" data-testid="compile-detail-empty">
-                Compile first. This fold then shows the mass, the fundable set, the witness plan, and a shareable build link.
+                Compile first. You can then review mass, funding support and required witnesses before sharing your script.
               </p>
             ) : null}
             <CovenantSiteRail source={code} artifact={compiled.result?.success && !compiled.stale ? compiled.result : null} deploy={compiled.result?.success && !compiled.stale ? (compiled.deploy || null) : null} />

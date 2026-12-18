@@ -68,7 +68,8 @@ describe('Studio interface chrome', () => {
   });
 
   it('keeps Build, Studio, and the lock page as three different jobs', () => {
-    expect(sandbox).toMatch(/Write \{compilerMode === 'argent' \? 'Argent' : 'SilverScript'\}\. Compile it\. <span[^>]*>Publish its interface\.<\/span>/);
+    expect(sandbox).toContain('className="desk-heading">Build a ');
+    expect(sandbox).toContain('<CompilerToggle value={compilerMode}');
     expect(editor).toContain('{gateName}');
     expect(studio).toContain('Navigate to={`/covenant/${bound}/studio`}');
     expect(studio).toContain('<StudioCanvas');

@@ -1,0 +1,333 @@
+/* Build uses the same progress and editor controls as other pages.
+   Scope the workbench to this route so Claim and Studio keep their own layout. */
+#build-desk {
+  --desk-ink: #edf2f6;
+  --desk-muted: #a7b3bf;
+  --desk-accent: #50e7c9;
+  --desk-surface: #0e1217;
+  --desk-well: #080b10;
+  --desk-rule: #242b34;
+  --desk-hover: #181f27;
+  --desk-inside: 16px;
+  max-width: 1376px;
+  padding-top: 24px;
+}
+.light #build-desk {
+  --desk-ink: #1c2633;
+  --desk-muted: #4a5a68;
+  --desk-accent: #006f60;
+  --desk-surface: #fff;
+  --desk-well: #f6f8fa;
+  --desk-rule: #d7dfe6;
+  --desk-hover: #edf4f7;
+}
+#build-desk [hidden] { display: none !important; }
+#build-desk .build-page-head, #build-desk .build-head-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+#build-desk .build-page-head { justify-content: space-between; }
+#build-desk .desk-heading {
+  margin: 0;
+  color: var(--desk-ink);
+  font-size: clamp(26px, 2.45vw, 36px);
+  letter-spacing: -.042em;
+  font-weight: 690;
+  line-height: 1.18;
+}
+#build-desk .argent-toggle {
+  border-radius: 10px;
+  padding: 3px;
+  background: var(--desk-surface);
+  border: 1px solid var(--desk-rule);
+  gap: 2px;
+}
+#build-desk .argent-toggle-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 7px;
+  min-height: 36px;
+  padding-inline: 14px;
+  color: var(--desk-muted);
+  font-size: 14px;
+  white-space: nowrap;
+}
+#build-desk .argent-toggle-btn[aria-pressed=true] {
+  background: var(--desk-hover);
+  color: var(--desk-ink);
+  border-color: var(--desk-rule);
+}
+#build-desk .desk-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 10px;
+  min-height: 44px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 540;
+  color: var(--desk-ink);
+}
+#build-desk .desk-link svg { color: var(--desk-muted); }
+#build-desk :is(.desk-link, .argent-toggle-btn):hover { background: var(--desk-hover); color: var(--desk-accent); }
+#build-desk :is(button, a, summary, input):focus-visible { outline: 2px solid var(--desk-accent); outline-offset: 2px; }
+
+/* Use a single row of labelled steps, including on small screens. */
+#build-desk .build-progress {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 24px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+  max-width: none;
+  padding: 0;
+}
+#build-desk .build-progress-graph { width: min(100%, 450px); }
+#build-desk :is(.build-progress-compact,.build-progress-path,.build-progress-node-row) { display: none !important; }
+#build-desk .build-progress-track { display: flex; justify-content: space-between; margin: 0; gap: 6px; }
+#build-desk .build-progress-step {
+  flex-direction: row;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 0;
+  min-height: 44px;
+  width: auto;
+  text-shadow: none;
+}
+#build-desk .build-progress-num {
+  display: inline-grid;
+  margin: 0;
+  opacity: 1;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 560;
+  letter-spacing: 0;
+  background: var(--desk-surface);
+  color: var(--desk-muted);
+  border: 1px solid var(--desk-rule);
+}
+#build-desk .is-active .build-progress-num { color: #04211c !important; background: #50e7c9; border-color: transparent; }
+#build-desk .build-progress-name { margin: 0; color: var(--desk-muted) !important; font-size: 14px; letter-spacing: 0; text-shadow: none; }
+#build-desk .is-done .build-progress-num, #build-desk .build-progress-name.is-active { color: var(--desk-accent) !important; }
+#build-desk .build-progress-step:disabled { background: transparent !important; cursor: default; }
+#build-desk .build-progress-say { margin: 0; }
+#build-desk .build-progress-line { font-size: 14px; line-height: 1.5; color: var(--desk-muted); }
+#build-desk .build-progress-act { color: var(--desk-accent); padding: 0 4px; min-height: 44px; }
+#build-desk .build-workspace { margin-top: 12px; gap: 16px; }
+#build-desk .build-fold, #build-desk .build-opcode-panel, #build-desk .build-added-rule {
+  background: var(--desk-surface);
+  border: 1px solid var(--desk-rule);
+  border-radius: 12px;
+  box-shadow: none;
+}
+#build-desk .build-fold-summary { padding: 14px var(--desk-inside); }
+#build-desk .build-fold-note { color: var(--desk-muted) !important; font-size: 13px; }
+#build-desk .build-fold-chevron { color: var(--desk-muted); }
+#build-desk .build-fold-body { padding-inline: var(--desk-inside); }
+#build-desk .build-fold-title { line-height: 1.45; color: var(--desk-ink) !important; }
+
+@media (min-width: 1024px) {
+  #build-desk .build-workspace[data-library=on] {
+    grid-template-columns: minmax(0, 1fr) clamp(322px, 29%, 370px);
+  }
+  #build-desk [data-library=on] > #add-a-rule {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    align-self: start;
+    position: sticky;
+    top: 82px;
+    max-height: calc(100dvh - 106px);
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--desk-rule) transparent;
+    scrollbar-gutter: stable;
+  }
+}
+#build-desk #add-a-rule > summary { min-height: 60px; padding-block: 12px; }
+#build-desk #add-a-rule > summary .build-fold-title { font-size: 17px; font-weight: 620; }
+#build-desk #add-a-rule[open] > summary .build-fold-note { display: none; }
+#build-desk #add-a-rule input {
+  background: var(--desk-well);
+  color: var(--desk-ink);
+  border: 1px solid var(--desk-rule);
+  border-radius: 8px;
+}
+#build-desk #add-a-rule input::placeholder { color: var(--desk-muted); }
+#build-desk #add-a-rule .build-rule-panel { padding: 0 !important; background: transparent !important; gap: 8px; }
+#build-desk .rule-library { display: flex; flex-direction: column; }
+#build-desk .rule-back, #build-desk .rule-library button {
+  display: flex;
+  min-height: 44px;
+  padding: 6px 8px;
+  gap: 12px;
+  align-items: center;
+  text-align: left;
+  border-radius: 7px;
+  color: var(--desk-ink);
+  font-size: 14px;
+  font-weight: 510;
+}
+#build-desk .rule-library button svg, #build-desk .rule-back svg { color: var(--desk-muted); flex-shrink: 0; }
+#build-desk .rule-count, #build-desk .rule-back span { margin-left: auto; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--desk-muted); }
+#build-desk :is(.rule-back, .rule-library button):hover { background: var(--desk-hover); }
+#build-desk :is(.rule-back, .rule-library button):hover svg { color: var(--desk-accent); }
+#build-desk #add-a-rule .build-rule-board, #build-desk #add-a-rule .build-opcode-board { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+#build-desk #add-a-rule .build-rule-card { border-radius: 8px; padding: 12px; box-shadow: none; transform: none; }
+#build-desk #add-a-rule .build-rule-card:hover { background: var(--desk-hover); }
+#build-desk #add-a-rule .build-rule-card > span:last-child { color: var(--desk-muted) !important; }
+#build-desk #add-a-rule .rule-required { min-width: 0; overflow-wrap: anywhere; }
+#build-desk .rule-warning { font-size: 14px; padding-block: 12px; color: var(--desk-ink); }
+#build-desk .build-rule-panel > details:last-child summary { padding-inline: 6px; font-size: 13px; color: var(--desk-muted) !important; font-weight: 500; }
+#build-desk .build-rule-panel > details:last-child { border: 0 !important; border-top: 1px solid var(--desk-rule) !important; border-radius: 0; }
+#build-desk .build-workspace .build-silver-slot #build-editor .silver-shell {
+  background: #090c11 !important;
+  border: 1px solid #29313a !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+}
+#build-desk .build-workspace .build-silver-slot #build-editor .silver-scroll { background: #090c11 !important; }
+#build-desk .build-workspace .build-silver-slot #build-editor .silver-title,
+#build-desk .build-workspace .build-silver-slot #build-editor .silver-foot { background: #10151b !important; }
+#build-desk .build-workspace .build-silver-slot #build-editor .silver-title { padding: 8px 12px; }
+#build-desk .build-workspace .build-silver-slot #build-editor .silver-actions .silver-clear:disabled { display: none; }
+#build-desk .build-workspace .build-silver-slot #build-editor .silver-shell .silver-lane-btn {
+  box-shadow: none !important;
+  color: #b6c0cd !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  border-radius: 7px !important;
+  font-weight: 540;
+}
+#build-desk .build-workspace .build-silver-slot #build-editor .silver-shell .silver-lane-btn.is-on {
+  color: #f4f7fb !important;
+  background: #212a34 !important;
+}
+#build-desk .build-workspace .build-silver-slot #build-editor .silver-shell .silver-compile {
+  box-shadow: none !important;
+  border-radius: 8px !important;
+}
+#build-desk .build-workspace .build-silver-slot #build-editor .silver-shell .silver-compile:disabled { color: #9cbdba !important; background: #162e2c !important; border-color: transparent !important; }
+#build-desk .build-workspace .build-silver-slot #build-editor .silver-shell :is(.silver-empty-hint,.editor-tab-hint,.silver-bytes) {
+  color: #a1afbf !important;
+  letter-spacing: 0;
+}
+#build-desk .build-workspace .build-silver-slot #build-editor .silver-shell .editor-tab-hint { font-family: inherit; }
+#build-desk .build-workspace .build-silver-slot #build-editor .silver-shell:focus-within { border-color: #427a71 !important; }
+@media (min-width: 1024px) {
+  #build-desk .build-workspace[data-library=on]:has(#add-a-rule[open]) { row-gap: 12px; }
+  #build-desk .build-workspace[data-library=on] #build-lock-result > details { margin-top: 0; }
+}
+@media (max-width: 760px) {
+  #build-desk { padding-top: 12px; --desk-inside: 12px; }
+  #build-desk .build-head-tools { width: 100%; gap: 6px; }
+  #build-desk .desk-link { padding-inline: 6px; font-size: 13px; gap: 5px; }
+  #build-desk .argent-toggle-btn { padding-inline: 8px; min-height: 44px; }
+  #build-desk .build-progress { margin-top: 6px; }
+  #build-desk .build-progress-step { gap: 4px; }
+  #build-desk .build-progress-name { font-size: 13px; }
+  #build-desk .build-progress-num { width: 20px; height: 20px; }
+  #build-desk .build-workspace { margin-top: 6px; gap: 12px; }
+  #build-desk .build-progress-line { font-size: 13px; }
+}
+@media (max-width: 460px) {
+  #build-desk .build-head-tools { justify-content: space-between; }
+  #build-desk .desk-link svg { display: none; }
+  #build-desk .build-workspace .build-silver-slot #build-editor .silver-title .silver-bytes { display: none; }
+  #build-desk .build-workspace .build-silver-slot #build-editor .silver-title:not(:has(.silver-clear:enabled)) .silver-lane-tabs { flex: 1 1 150px; }
+  #build-desk .build-workspace .build-silver-slot #build-editor .silver-title:not(:has(.silver-clear:enabled)) .silver-actions { flex: 0 0 auto; width: auto; }
+}
+@media (max-width: 370px) {
+  #build-desk .build-head-tools { gap: 4px; }
+  #build-desk .desk-link { padding-inline: 4px; }
+  #build-desk .argent-toggle-btn { padding-inline: 5px; font-size: 13px; }
+  #build-desk .build-progress-num { display: none; }
+  #build-desk .build-progress-name { font-size: 14px; }
+
+}
+
+#build-desk .desk-shortcuts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 20px 22px;
+  font-size: 13px;
+  color: #a7b3bf;
+  background: #090c11;
+}
+#build-desk .desk-shortcuts > div { display: flex; flex-wrap: wrap; gap: 8px; }
+#build-desk .desk-shortcuts button {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-size: 14px;
+  color: #e4ecf1;
+  background: #141a22;
+  border: 1px solid #29313a;
+  border-radius: 8px;
+  font-weight: 500;
+  min-height: 44px;
+  padding: 6px 12px;
+}
+#build-desk .desk-shortcuts button svg { color: #50e7c9; }
+#build-desk .desk-shortcuts button:hover { border-color: #50e7c9; }
+#build-desk .rule-warning { padding-inline: var(--desk-inside); }
+@media (max-width: 639px) {
+  #build-desk .desk-shortcuts { padding: 0 12px 14px; }
+  #build-desk .desk-shortcuts button { font-size: 13px; padding-inline: 8px; }
+  #build-desk .desk-shortcuts button:last-child { display: none; }
+  #build-desk #build-editor .silver-shell .silver-title .silver-lane-btn { padding-inline: 6px; }
+  #build-desk #build-editor .silver-shell .silver-title .silver-compile { padding-inline: 12px !important; }
+}
+
+/* Compact toolbar and a short editing surface for small contracts.
+   The source and overlay share a height so their scroll positions agree. */
+#build-desk .build-workspace .build-silver-slot #build-editor .silver-shell .silver-scroll {
+  background: #090c11 !important;
+}
+#build-desk .build-workspace #build-editor .silver-shell .silver-bytes { letter-spacing: 0; color: #a7b3bf !important; }
+#build-desk .build-workspace #build-editor .silver-shell .silver-foot .editor-tab-hint {
+  font-family: inherit;
+  color: #a7b3bf !important;
+}
+#build-desk #build-editor .silver-actions .silver-compile.silver-act:disabled {
+  color: #a6c4c0 !important;
+  border-color: #274240 !important;
+  background: #192b2d !important;
+}
+#build-desk .build-workspace[data-library=on]:has(.silver-rail input) {
+  --term-h: clamp(16rem, 34dvh, 30rem);
+}
+#build-desk .build-workspace .build-silver-slot #build-editor .silver-title .silver-lane-tabs {
+  flex-wrap: nowrap !important;
+  min-width: 0;
+}
+@media (max-width: 639px) {
+  #build-desk .build-workspace .build-silver-slot #build-editor .silver-title .silver-lane-tabs .silver-lane-btn {
+    min-width: 0;
+    width: auto;
+    flex: 1 1 auto !important;
+    font-size: 13px;
+    padding-inline: 5px !important;
+  }
+  #build-desk .build-workspace .build-silver-slot #build-editor .silver-shell .silver-title .silver-compile.silver-act {
+    padding-inline: 12px !important;
+  }
+  #build-desk .build-workspace #build-editor .silver-title .silver-lane-tabs { gap: 2px; }
+  #build-desk .build-workspace #build-editor .silver-shell .silver-title .silver-lane-tabs { display: flex; }
+  #build-desk .build-workspace #build-editor .silver-title .silver-bytes { display: none; }
+  #build-desk .desk-shortcuts { padding-top: 12px; }
+}
+
+@media (max-width: 370px) {
+  #build-desk .desk-shortcuts button { font-size: 12px; padding-inline: 6px; gap: 4px; }
+  #build-desk .desk-shortcuts button svg { display: none; }
+}

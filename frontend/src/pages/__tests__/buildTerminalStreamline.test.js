@@ -114,7 +114,7 @@ describe('the clutter is gone and the house rules hold', () => {
     expect(terminal).not.toContain('cx-notes-empty');
   });
   it('the Add a rule fold is hidden on the Argent side', () => {
-    expect(sandbox).toContain("hidden={compilerMode === 'argent'}");
+    expect(sandbox).toContain("hidden={compilerMode === 'argent' || lane === 'script'}");
   });
   it('the site preview chip has no status dot', () => {
     expect(read('components/BuildReviewPanel.jsx')).not.toContain('bld-dot');

@@ -142,7 +142,7 @@ html body .build-page.build-page.build-page #build-editor#build-editor .silver-a
 html body .build-page.build-page.build-page #build-editor#build-editor button.silver-clear { border: 1px solid rgba(255, 255, 255, 0.1) !important; background: rgba(255, 255, 255, 0.03) !important; color: rgba(234, 246, 244, 0.86); }
 html body .build-page.build-page.build-page #build-editor#build-editor button.silver-clear:hover { border-color: rgba(73, 234, 203, 0.45) !important; background: rgba(73, 234, 203, 0.06) !important; }
 html body .build-page.build-page.build-page #build-editor#build-editor .silver-compile { padding: 0 22px !important; font-size: 14px !important; font-weight: 800 !important; border: 1px solid #49eacb !important; background: #49eacb !important; color: #04120e !important; box-shadow: 0 8px 24px -10px rgba(73, 234, 203, 0.55) !important; }
-html body .build-page.build-page.build-page #build-editor#build-editor .silver-compile:disabled { opacity: 1 !important; background: rgba(73, 234, 203, 0.08) !important; border-color: rgba(73, 234, 203, 0.22) !important; color: rgba(73, 234, 203, 0.55) !important; box-shadow: none !important; }
+html body .build-page.build-page.build-page #build-editor#build-editor .silver-compile:disabled { opacity: 1 !important; background: rgba(73, 234, 203, 0.08) !important; border-color: rgba(73, 234, 203, 0.22) !important; color: #a6c4c0 !important; box-shadow: none !important; }
 html body .build-page.build-page.build-page #build-editor#build-editor .silver-foot { min-height: 40px; padding: 8px 14px; border-top: 1px solid rgba(255, 255, 255, 0.06); }
 html body .build-page.build-page.build-page #build-editor#build-editor .silver-foot .editor-tab-hint { font-size: 12px; color: rgba(170, 186, 196, 0.62); font-family: var(--cs-mono, 'JetBrains Mono', ui-monospace, monospace); }
 @media (max-width: 639px) {
@@ -169,7 +169,7 @@ html body .build-page.build-page.build-page .argent-shell .silver-act { height: 
 html body .build-page.build-page.build-page .argent-shell button.silver-clear { border: 1px solid rgba(255, 255, 255, 0.1) !important; background: rgba(255, 255, 255, 0.03) !important; color: rgba(234, 246, 244, 0.86); }
 html body .build-page.build-page.build-page .argent-shell button.silver-clear:hover { border-color: rgba(73, 234, 203, 0.45) !important; background: rgba(73, 234, 203, 0.06) !important; }
 html body .build-page.build-page.build-page .argent-shell .silver-compile { padding: 0 22px !important; font-size: 14px !important; font-weight: 800 !important; border: 1px solid #49eacb !important; background: #49eacb !important; color: #04120e !important; box-shadow: 0 8px 24px -10px rgba(73, 234, 203, 0.55) !important; }
-html body .build-page.build-page.build-page .argent-shell .silver-compile:disabled { opacity: 1 !important; background: rgba(73, 234, 203, 0.08) !important; border-color: rgba(73, 234, 203, 0.22) !important; color: rgba(73, 234, 203, 0.55) !important; box-shadow: none !important; }
+html body .build-page.build-page.build-page .argent-shell .silver-compile:disabled { opacity: 1 !important; background: rgba(73, 234, 203, 0.08) !important; border-color: rgba(73, 234, 203, 0.22) !important; color: #a6c4c0 !important; box-shadow: none !important; }
 html body .build-page.build-page.build-page .argent-shell .silver-lane-btn { cursor: default; }
 @media (max-width: 639px) {
   html body .build-page.build-page.build-page .argent-shell .silver-title { padding: 10px; }
@@ -218,8 +218,8 @@ html body .build-page.build-page.build-page #build-editor#build-editor textarea.
 
 /* Build looks finished on phones and desktop.
    An empty editor is a compact, labelled box that grows to the full terminal as soon as there is code. */
-html body .build-page.build-page.build-page #build-editor#build-editor.is-empty .silver-scroll { height: clamp(10rem, 24dvh, 16rem) !important; max-height: clamp(10rem, 24dvh, 16rem) !important; }
-html body .build-page.build-page.build-page #build-editor#build-editor.is-empty .silver-editor-floor { min-height: clamp(10rem, 24dvh, 16rem) !important; }
+html body .build-page.build-page.build-page #build-editor#build-editor.is-empty .silver-scroll { height: clamp(8rem, 22dvh, 14rem) !important; max-height: clamp(8rem, 22dvh, 14rem) !important; }
+html body .build-page.build-page.build-page #build-editor#build-editor.is-empty .silver-editor-floor { min-height: clamp(8rem, 22dvh, 14rem) !important; }
 html body .build-page.build-page.build-page #build-editor#build-editor .silver-empty-hint { color: rgba(247, 248, 250, 0.42); font-style: normal; white-space: pre-wrap; margin-left: 0.5ch; }
 /* Keep enough room for both compiler labels before fitting adjacent links. */
 @media (max-width: 639px) {

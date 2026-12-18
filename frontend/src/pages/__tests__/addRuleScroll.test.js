@@ -32,7 +32,8 @@ describe('Build workspace', () => {
     expect(SRC).toContain("document.getElementById('build-editor')?.scrollIntoView({");
     expect(SRC).toContain("document.getElementById('add-a-rule')");
     expect(SRC).toContain("node.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })");
-    expect(SRC).toContain("setRuleGroup((current) => current || 'keys')");
+    expect(SRC).toContain("if (stage === 'rules') setRuleGroup('')");
+    expect(SRC).toContain("node.querySelector('input')?.focus");
     expect(SRC).toContain("buildStage === 'rules' ? 'lg:grid-cols-[minmax(0,1fr)_minmax(320px,440px)]'");
     expect(SRC).not.toContain('window.scrollTo(');
     expect(SRC).toContain("behavior: reduce ? 'auto' : 'smooth'");

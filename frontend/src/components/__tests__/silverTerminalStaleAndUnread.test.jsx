@@ -81,7 +81,10 @@ describe('a compile result is tied to the source it was compiled from', () => {
   });
 
   it('derives staleness by comparing the buffer with that stamp', () => {
-    expect(SRC).toMatch(/const stale = compiledFor !== null && code !== compiledFor;/);
+    expect(SRC).toContain('compiledFor !== null && (code !== compiledFor || changedArgs)');
+    expect(SRC).toContain('args !== compiledArgs');
+    expect(SRC).toContain('setCompiledArgs(args)');
+    expect(SRC).toContain('setCompiledArgs(saved.args)');
   });
 
   it('clears the stamp when the editor is cleared', () => {
