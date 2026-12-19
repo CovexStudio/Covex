@@ -23,6 +23,10 @@ node scripts/check-shell-budget.mjs dist
 node scripts/benchmark-shell.mjs dist
 ```
 
+## Concurrent activity writes
+
+See the [isolated write and restart comparison](capacity-writes.md) for measurements of same-key retries, activity deduplication, cursor reads during updates, and PostgreSQL lock contention. The listing writes exercise the storage layer only. Measuring publication also requires the compiler and on-chain verification.
+
 ## Public discovery under sustained reads
 
 The first-page workload changed after the original measurements below. In the revised [listing handler](../backend/src/listing_reads.rs), overlapping readers of the same public page share one query and serialized response. Each router has its own map. At most 16 successful public entries of up to 768 KiB each can be reused. They expire 750 ms after the **start** of their fetch. A network, sort, funding state, class, visibility or limit change selects a different entry. A continuation, address, creator, category, keyword search, extra parameter or page over 100 rows bypasses sharing. This optimization never participates in funding, authorization, signing, settlement or broadcast decisions.

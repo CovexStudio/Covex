@@ -1,0 +1,2030 @@
+{
+  "activity_mode": "serialized",
+  "binary_sha256": "988d195a3786afc7f188c1614961846b7ed92482f320a29c5a25628fa03374a5",
+  "postgres": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+  "cpu_count": 1,
+  "nice": 12,
+  "seed": 2000,
+  "stages": [
+    {
+      "stage": 1,
+      "writers": 1,
+      "readers": 1,
+      "seconds": 16.002,
+      "attempts": 80,
+      "listings": 80,
+      "conflicts": 0,
+      "event_rows": 80,
+      "extra_events": 0,
+      "settle_check_ms": 1.58,
+      "timings_ms": {
+        "listing": {
+          "n": 80,
+          "p50": 4.694,
+          "p95": 15.867,
+          "p99": 246.264,
+          "max": 246.264
+        },
+        "event_check_and_insert": {
+          "n": 80,
+          "p50": 2.639,
+          "p95": 12.622,
+          "p99": 14.697,
+          "max": 14.697
+        },
+        "http": {
+          "n": 16,
+          "p50": 5.211,
+          "p95": 20.386,
+          "p99": 20.386,
+          "max": 20.386
+        },
+        "dispatch": {
+          "n": 80,
+          "p50": 1.599,
+          "p95": 3.736,
+          "p99": 51.013,
+          "max": 51.013
+        }
+      },
+      "unique_listings_s": 4.999,
+      "late_ticks": 0,
+      "wal_bytes": 191384,
+      "samples": [
+        {
+          "t": 0.02,
+          "api_pg": 5,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.94,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 0.504,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 15.96,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 1.003,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 15.96,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 1.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 15.96,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 2.005,
+          "api_pg": 5,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 15.96,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 2.504,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 15.97,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 3.006,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 15.97,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 3.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 15.98,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 4.005,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 15.98,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 4.502,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 15.98,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 5.005,
+          "api_pg": 5,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 15.98,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 5.502,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 15.98,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 6.004,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 15.98,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 6.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 15.98,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 7.004,
+          "api_pg": 5,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 15.98,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 7.502,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 15.98,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 8.003,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 15.98,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 8.502,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 15.99,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 9.004,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 15.99,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 9.502,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.0,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 10.004,
+          "api_pg": 5,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.0,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 10.502,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.0,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 11.004,
+          "api_pg": 5,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.0,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 11.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.0,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 12.003,
+          "api_pg": 5,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.0,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 12.502,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.0,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 13.005,
+          "api_pg": 5,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.0,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 13.502,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.01,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 14.004,
+          "api_pg": 5,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.01,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 14.502,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.01,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 15.005,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.01,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 15.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.01,
+          "descriptors": 15,
+          "threads": 2
+        }
+      ],
+      "idle": {
+        "rss_mib": 18.0,
+        "uss_mib": 16.01,
+        "descriptors": 15,
+        "threads": 2
+      }
+    },
+    {
+      "stage": 2,
+      "writers": 4,
+      "readers": 2,
+      "seconds": 16.001,
+      "attempts": 320,
+      "listings": 260,
+      "conflicts": 60,
+      "event_rows": 260,
+      "extra_events": 0,
+      "settle_check_ms": 1.5,
+      "timings_ms": {
+        "listing": {
+          "n": 320,
+          "p50": 5.699,
+          "p95": 27.058,
+          "p99": 186.015,
+          "max": 186.722
+        },
+        "event_check_and_insert": {
+          "n": 320,
+          "p50": 3.575,
+          "p95": 14.128,
+          "p99": 23.741,
+          "max": 33.817
+        },
+        "http": {
+          "n": 32,
+          "p50": 5.342,
+          "p95": 8.486,
+          "p99": 9.283,
+          "max": 9.283
+        },
+        "dispatch": {
+          "n": 320,
+          "p50": 1.96,
+          "p95": 4.539,
+          "p99": 6.115,
+          "max": 6.555
+        }
+      },
+      "unique_listings_s": 16.249,
+      "late_ticks": 0,
+      "wal_bytes": 608816,
+      "samples": [
+        {
+          "t": 0.005,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.01,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 0.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.02,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 1.004,
+          "api_pg": 5,
+          "active_pg": 2,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.02,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 1.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.02,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 2.006,
+          "api_pg": 5,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.02,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 2.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.02,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 3.004,
+          "api_pg": 5,
+          "active_pg": 2,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.02,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 3.502,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.02,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 4.004,
+          "api_pg": 5,
+          "active_pg": 3,
+          "lock_waiters": 2,
+          "rss_mib": 18.0,
+          "uss_mib": 16.02,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 4.504,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.02,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 5.006,
+          "api_pg": 5,
+          "active_pg": 3,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.02,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 5.506,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.03,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 6.004,
+          "api_pg": 5,
+          "active_pg": 3,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.03,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 6.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.03,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 7.004,
+          "api_pg": 5,
+          "active_pg": 2,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.03,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 7.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.03,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 8.004,
+          "api_pg": 5,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.03,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 8.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.03,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 9.003,
+          "api_pg": 5,
+          "active_pg": 3,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.03,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 9.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.03,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 10.007,
+          "api_pg": 5,
+          "active_pg": 4,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.03,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 10.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.03,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 11.005,
+          "api_pg": 5,
+          "active_pg": 4,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.03,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 11.504,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.03,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 12.005,
+          "api_pg": 5,
+          "active_pg": 4,
+          "lock_waiters": 3,
+          "rss_mib": 18.0,
+          "uss_mib": 16.03,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 12.502,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.03,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 13.004,
+          "api_pg": 5,
+          "active_pg": 4,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.03,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 13.504,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.03,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 14.005,
+          "api_pg": 5,
+          "active_pg": 2,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.03,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 14.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.03,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 15.006,
+          "api_pg": 5,
+          "active_pg": 4,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.03,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 15.504,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.03,
+          "descriptors": 15,
+          "threads": 2
+        }
+      ],
+      "idle": {
+        "rss_mib": 18.0,
+        "uss_mib": 16.04,
+        "descriptors": 15,
+        "threads": 2
+      }
+    },
+    {
+      "stage": 3,
+      "writers": 8,
+      "readers": 4,
+      "seconds": 16.005,
+      "attempts": 640,
+      "listings": 500,
+      "conflicts": 140,
+      "event_rows": 500,
+      "extra_events": 0,
+      "settle_check_ms": 7.05,
+      "timings_ms": {
+        "listing": {
+          "n": 640,
+          "p50": 10.561,
+          "p95": 39.986,
+          "p99": 79.501,
+          "max": 80.02
+        },
+        "event_check_and_insert": {
+          "n": 640,
+          "p50": 11.863,
+          "p95": 35.604,
+          "p99": 56.675,
+          "max": 70.447
+        },
+        "http": {
+          "n": 64,
+          "p50": 4.729,
+          "p95": 24.61,
+          "p99": 93.894,
+          "max": 93.894
+        },
+        "dispatch": {
+          "n": 640,
+          "p50": 2.127,
+          "p95": 8.124,
+          "p99": 28.883,
+          "max": 37.106
+        }
+      },
+      "unique_listings_s": 31.241,
+      "late_ticks": 0,
+      "wal_bytes": 1181760,
+      "samples": [
+        {
+          "t": 0.01,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.04,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 0.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.04,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 1.005,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.04,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 1.502,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.04,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 2.004,
+          "api_pg": 5,
+          "active_pg": 5,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.04,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 2.502,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.04,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 3.006,
+          "api_pg": 5,
+          "active_pg": 8,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.04,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 3.504,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.04,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 4.005,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.04,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 4.502,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.04,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 5.005,
+          "api_pg": 5,
+          "active_pg": 8,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.05,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 5.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.05,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 6.005,
+          "api_pg": 5,
+          "active_pg": 8,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.05,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 6.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.05,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 7.005,
+          "api_pg": 5,
+          "active_pg": 8,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.05,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 7.505,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.05,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 8.005,
+          "api_pg": 5,
+          "active_pg": 5,
+          "lock_waiters": 4,
+          "rss_mib": 18.0,
+          "uss_mib": 16.05,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 8.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.05,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 9.003,
+          "api_pg": 5,
+          "active_pg": 4,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.05,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 9.505,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.05,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 10.006,
+          "api_pg": 5,
+          "active_pg": 7,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.05,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 10.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.05,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 11.008,
+          "api_pg": 5,
+          "active_pg": 8,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.05,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 11.504,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.05,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 12.009,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.05,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 12.505,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.05,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 13.008,
+          "api_pg": 5,
+          "active_pg": 7,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.05,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 13.507,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.05,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 14.081,
+          "api_pg": 5,
+          "active_pg": 7,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.05,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 14.52,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.05,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 15.062,
+          "api_pg": 5,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.06,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 15.507,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 18.0,
+          "uss_mib": 16.06,
+          "descriptors": 15,
+          "threads": 2
+        }
+      ],
+      "idle": {
+        "rss_mib": 18.0,
+        "uss_mib": 16.06,
+        "descriptors": 15,
+        "threads": 2
+      }
+    },
+    {
+      "stage": 4,
+      "writers": 8,
+      "readers": 4,
+      "seconds": 16.002,
+      "attempts": 640,
+      "listings": 500,
+      "conflicts": 140,
+      "event_rows": 500,
+      "extra_events": 0,
+      "settle_check_ms": 1.29,
+      "timings_ms": {
+        "listing": {
+          "n": 640,
+          "p50": 7.558,
+          "p95": 37.305,
+          "p99": 257.325,
+          "max": 261.493
+        },
+        "event_check_and_insert": {
+          "n": 640,
+          "p50": 6.947,
+          "p95": 31.17,
+          "p99": 34.051,
+          "max": 41.085
+        },
+        "http": {
+          "n": 64,
+          "p50": 6.993,
+          "p95": 16.972,
+          "p99": 41.974,
+          "max": 41.974
+        },
+        "dispatch": {
+          "n": 640,
+          "p50": 2.422,
+          "p95": 7.831,
+          "p99": 66.589,
+          "max": 70.901
+        }
+      },
+      "unique_listings_s": 31.247,
+      "late_ticks": 0,
+      "wal_bytes": 1408376,
+      "samples": [
+        {
+          "t": 0.013,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.82,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 0.505,
+          "api_pg": 5,
+          "active_pg": 8,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.83,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 1.013,
+          "api_pg": 5,
+          "active_pg": 8,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.84,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 1.509,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.84,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 2.014,
+          "api_pg": 5,
+          "active_pg": 7,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 2.507,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 3.011,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 3.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 4.005,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 4.504,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 5.01,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 5.505,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 6.011,
+          "api_pg": 5,
+          "active_pg": 3,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 6.505,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 7.011,
+          "api_pg": 5,
+          "active_pg": 4,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 7.505,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 8.007,
+          "api_pg": 5,
+          "active_pg": 8,
+          "lock_waiters": 7,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 8.505,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 9.01,
+          "api_pg": 5,
+          "active_pg": 7,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 9.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 10.006,
+          "api_pg": 5,
+          "active_pg": 5,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 10.504,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 11.007,
+          "api_pg": 5,
+          "active_pg": 8,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 11.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 12.006,
+          "api_pg": 5,
+          "active_pg": 4,
+          "lock_waiters": 3,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 12.504,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 13.009,
+          "api_pg": 5,
+          "active_pg": 7,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 13.505,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 14.006,
+          "api_pg": 5,
+          "active_pg": 7,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 14.505,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 15.009,
+          "api_pg": 5,
+          "active_pg": 7,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 15.505,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        }
+      ],
+      "idle": {
+        "rss_mib": 19.88,
+        "uss_mib": 17.85,
+        "descriptors": 15,
+        "threads": 2
+      }
+    },
+    {
+      "stage": 5,
+      "writers": 4,
+      "readers": 2,
+      "seconds": 16.002,
+      "attempts": 320,
+      "listings": 260,
+      "conflicts": 60,
+      "event_rows": 260,
+      "extra_events": 0,
+      "settle_check_ms": 1.39,
+      "timings_ms": {
+        "listing": {
+          "n": 320,
+          "p50": 5.329,
+          "p95": 18.471,
+          "p99": 137.878,
+          "max": 138.079
+        },
+        "event_check_and_insert": {
+          "n": 320,
+          "p50": 3.813,
+          "p95": 15.205,
+          "p99": 27.091,
+          "max": 27.713
+        },
+        "http": {
+          "n": 32,
+          "p50": 5.303,
+          "p95": 10.804,
+          "p99": 10.977,
+          "max": 10.977
+        },
+        "dispatch": {
+          "n": 320,
+          "p50": 1.964,
+          "p95": 4.754,
+          "p99": 5.608,
+          "max": 6.045
+        }
+      },
+      "unique_listings_s": 16.248,
+      "late_ticks": 0,
+      "wal_bytes": 853784,
+      "samples": [
+        {
+          "t": 0.01,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 0.506,
+          "api_pg": 5,
+          "active_pg": 2,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 1.004,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.88,
+          "uss_mib": 17.85,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 1.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 2.004,
+          "api_pg": 5,
+          "active_pg": 4,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 2.504,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 3.006,
+          "api_pg": 5,
+          "active_pg": 3,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 3.505,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 4.005,
+          "api_pg": 5,
+          "active_pg": 2,
+          "lock_waiters": 1,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 4.506,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 5.008,
+          "api_pg": 5,
+          "active_pg": 3,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 5.505,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 6.007,
+          "api_pg": 5,
+          "active_pg": 4,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 6.504,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 7.005,
+          "api_pg": 5,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 7.504,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 8.007,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 8.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 9.005,
+          "api_pg": 5,
+          "active_pg": 4,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 9.51,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 10.003,
+          "api_pg": 5,
+          "active_pg": 4,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 10.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 11.005,
+          "api_pg": 5,
+          "active_pg": 2,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 11.504,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 12.006,
+          "api_pg": 5,
+          "active_pg": 4,
+          "lock_waiters": 3,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 12.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 13.006,
+          "api_pg": 5,
+          "active_pg": 2,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 13.504,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 14.005,
+          "api_pg": 5,
+          "active_pg": 4,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 14.504,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 15.005,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 15.503,
+          "api_pg": 5,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 20.0,
+          "uss_mib": 17.91,
+          "descriptors": 15,
+          "threads": 2
+        }
+      ],
+      "idle": {
+        "rss_mib": 20.0,
+        "uss_mib": 17.91,
+        "descriptors": 15,
+        "threads": 2
+      }
+    }
+  ],
+  "boots": [
+    {
+      "readable_ms": 1233.84,
+      "settle_check_ms": 2.81,
+      "rss_mib": 17.88,
+      "uss_mib": 15.94,
+      "descriptors": 16,
+      "threads": 2
+    },
+    {
+      "readable_ms": 124.02,
+      "settle_check_ms": 6.37,
+      "rss_mib": 19.88,
+      "uss_mib": 17.82,
+      "descriptors": 16,
+      "threads": 2
+    }
+  ],
+  "pre_restart": {
+    "listings": 840,
+    "events": 840,
+    "distinct_events": 840
+  },
+  "load_before_restart": {
+    "ms": 1.584,
+    "tree": {
+      "node": "Sort",
+      "rows": 840,
+      "hits": 147,
+      "reads": 0,
+      "children": [
+        {
+          "node": "Seq Scan",
+          "rows": 840,
+          "hits": 144,
+          "reads": 0,
+          "children": []
+        }
+      ]
+    }
+  },
+  "final": {
+    "listings": 1600,
+    "events": 1600,
+    "distinct_events": 1600
+  },
+  "plans": {
+    "listing_reload": {
+      "ms": 2.73,
+      "tree": {
+        "node": "Sort",
+        "rows": 1600,
+        "hits": 277,
+        "reads": 0,
+        "children": [
+          {
+            "node": "Seq Scan",
+            "rows": 1600,
+            "hits": 274,
+            "reads": 0,
+            "children": []
+          }
+        ]
+      }
+    },
+    "trim_candidates": {
+      "ms": 2.023,
+      "tree": {
+        "node": "Aggregate",
+        "rows": 1,
+        "hits": 895,
+        "reads": 0,
+        "children": [
+          {
+            "node": "Seq Scan",
+            "rows": 0,
+            "hits": 895,
+            "reads": 0,
+            "children": [
+              {
+                "node": "Limit",
+                "rows": 3600,
+                "hits": 828,
+                "reads": 0,
+                "children": [
+                  {
+                    "node": "Index Only Scan",
+                    "rows": 3600,
+                    "hits": 828,
+                    "reads": 0,
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "feed": {
+      "ms": 0.051,
+      "tree": {
+        "node": "Limit",
+        "rows": 26,
+        "hits": 25,
+        "reads": 0,
+        "children": [
+          {
+            "node": "Index Scan",
+            "rows": 26,
+            "hits": 25,
+            "reads": 0,
+            "children": []
+          }
+        ]
+      }
+    },
+    "before": {
+      "ms": 0.093,
+      "tree": {
+        "node": "Limit",
+        "rows": 26,
+        "hits": 6,
+        "reads": 0,
+        "children": [
+          {
+            "node": "Index Scan",
+            "rows": 26,
+            "hits": 6,
+            "reads": 0,
+            "children": []
+          }
+        ]
+      }
+    },
+    "existence": {
+      "ms": 0.036,
+      "tree": {
+        "node": "Limit",
+        "rows": 0,
+        "hits": 2,
+        "reads": 0,
+        "children": [
+          {
+            "node": "Index Scan",
+            "rows": 0,
+            "hits": 2,
+            "reads": 0,
+            "children": []
+          }
+        ]
+      }
+    }
+  },
+  "deadlocks": 0
+}

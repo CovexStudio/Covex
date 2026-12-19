@@ -1,0 +1,2030 @@
+{
+  "activity_mode": "legacy",
+  "binary_sha256": "988d195a3786afc7f188c1614961846b7ed92482f320a29c5a25628fa03374a5",
+  "postgres": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+  "cpu_count": 1,
+  "nice": 12,
+  "seed": 2000,
+  "stages": [
+    {
+      "stage": 1,
+      "writers": 1,
+      "readers": 1,
+      "seconds": 16.001,
+      "attempts": 80,
+      "listings": 80,
+      "conflicts": 0,
+      "event_rows": 80,
+      "extra_events": 0,
+      "settle_check_ms": 2.48,
+      "timings_ms": {
+        "listing": {
+          "n": 80,
+          "p50": 5.703,
+          "p95": 16.395,
+          "p99": 204.764,
+          "max": 204.764
+        },
+        "event_check_and_insert": {
+          "n": 80,
+          "p50": 2.423,
+          "p95": 12.593,
+          "p99": 15.081,
+          "max": 15.081
+        },
+        "http": {
+          "n": 16,
+          "p50": 5.238,
+          "p95": 8.548,
+          "p99": 8.548,
+          "max": 8.548
+        },
+        "dispatch": {
+          "n": 80,
+          "p50": 1.66,
+          "p95": 3.491,
+          "p99": 19.76,
+          "max": 19.76
+        }
+      },
+      "unique_listings_s": 5.0,
+      "late_ticks": 0,
+      "wal_bytes": 191384,
+      "samples": [
+        {
+          "t": 0.007,
+          "api_pg": 4,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 17.75,
+          "uss_mib": 15.82,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 0.502,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.75,
+          "uss_mib": 15.83,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 1.004,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.75,
+          "uss_mib": 15.83,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 1.502,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.75,
+          "uss_mib": 15.83,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 2.004,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.75,
+          "uss_mib": 15.83,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 2.503,
+          "api_pg": 4,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 17.75,
+          "uss_mib": 15.84,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 3.005,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.75,
+          "uss_mib": 15.84,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 3.502,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.84,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 4.003,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.84,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 4.509,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.84,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 5.004,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.84,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 5.502,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.84,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 6.006,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.84,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 6.503,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.84,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 7.005,
+          "api_pg": 4,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.84,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 7.502,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 8.004,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 8.503,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 9.004,
+          "api_pg": 4,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 9.502,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 10.004,
+          "api_pg": 4,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 10.503,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 11.006,
+          "api_pg": 4,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 11.502,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 12.004,
+          "api_pg": 4,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 12.502,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 13.004,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 13.503,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 14.004,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 14.502,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 15.005,
+          "api_pg": 4,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 15.502,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 14,
+          "threads": 2
+        }
+      ],
+      "idle": {
+        "rss_mib": 17.88,
+        "uss_mib": 15.86,
+        "descriptors": 14,
+        "threads": 2
+      }
+    },
+    {
+      "stage": 2,
+      "writers": 4,
+      "readers": 2,
+      "seconds": 16.001,
+      "attempts": 320,
+      "listings": 260,
+      "conflicts": 60,
+      "event_rows": 320,
+      "extra_events": 60,
+      "settle_check_ms": 2.05,
+      "timings_ms": {
+        "listing": {
+          "n": 320,
+          "p50": 2.935,
+          "p95": 4.84,
+          "p99": 7.178,
+          "max": 7.251
+        },
+        "event_check_and_insert": {
+          "n": 320,
+          "p50": 2.738,
+          "p95": 4.791,
+          "p99": 6.91,
+          "max": 7.321
+        },
+        "http": {
+          "n": 32,
+          "p50": 4.635,
+          "p95": 7.928,
+          "p99": 8.318,
+          "max": 8.318
+        },
+        "dispatch": {
+          "n": 320,
+          "p50": 1.726,
+          "p95": 2.695,
+          "p99": 4.914,
+          "max": 5.171
+        }
+      },
+      "unique_listings_s": 16.249,
+      "late_ticks": 0,
+      "wal_bytes": 650856,
+      "samples": [
+        {
+          "t": 0.006,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 0.504,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 1.006,
+          "api_pg": 4,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 1.502,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 2.004,
+          "api_pg": 4,
+          "active_pg": 2,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 2.503,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 3.004,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 3.503,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 4.005,
+          "api_pg": 4,
+          "active_pg": 4,
+          "lock_waiters": 3,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 4.503,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 5.004,
+          "api_pg": 4,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.86,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 5.502,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.87,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 6.003,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.87,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 6.503,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.87,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 7.005,
+          "api_pg": 4,
+          "active_pg": 4,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.88,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 7.504,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.88,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 8.005,
+          "api_pg": 4,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.88,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 8.503,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.88,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 9.004,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.88,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 9.502,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.88,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 10.004,
+          "api_pg": 4,
+          "active_pg": 4,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.88,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 10.504,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.88,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 11.004,
+          "api_pg": 4,
+          "active_pg": 4,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.88,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 11.503,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.88,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 12.005,
+          "api_pg": 4,
+          "active_pg": 2,
+          "lock_waiters": 1,
+          "rss_mib": 17.88,
+          "uss_mib": 15.88,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 12.502,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.88,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 13.005,
+          "api_pg": 4,
+          "active_pg": 2,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.88,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 13.503,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.88,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 14.006,
+          "api_pg": 4,
+          "active_pg": 3,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.88,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 14.502,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.88,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 15.005,
+          "api_pg": 4,
+          "active_pg": 3,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.88,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 15.503,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.88,
+          "descriptors": 14,
+          "threads": 2
+        }
+      ],
+      "idle": {
+        "rss_mib": 17.88,
+        "uss_mib": 15.88,
+        "descriptors": 14,
+        "threads": 2
+      }
+    },
+    {
+      "stage": 3,
+      "writers": 8,
+      "readers": 4,
+      "seconds": 16.002,
+      "attempts": 640,
+      "listings": 500,
+      "conflicts": 140,
+      "event_rows": 640,
+      "extra_events": 140,
+      "settle_check_ms": 4.16,
+      "timings_ms": {
+        "listing": {
+          "n": 640,
+          "p50": 3.906,
+          "p95": 7.749,
+          "p99": 10.455,
+          "max": 12.245
+        },
+        "event_check_and_insert": {
+          "n": 640,
+          "p50": 3.873,
+          "p95": 6.93,
+          "p99": 12.126,
+          "max": 12.495
+        },
+        "http": {
+          "n": 64,
+          "p50": 4.908,
+          "p95": 11.227,
+          "p99": 12.487,
+          "max": 12.487
+        },
+        "dispatch": {
+          "n": 640,
+          "p50": 1.967,
+          "p95": 3.837,
+          "p99": 6.554,
+          "max": 6.734
+        }
+      },
+      "unique_listings_s": 31.246,
+      "late_ticks": 0,
+      "wal_bytes": 1266896,
+      "samples": [
+        {
+          "t": 0.007,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.88,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 0.504,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.88,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 1.006,
+          "api_pg": 4,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.88,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 1.504,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.89,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 2.005,
+          "api_pg": 4,
+          "active_pg": 5,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.89,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 2.504,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.89,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 3.005,
+          "api_pg": 4,
+          "active_pg": 8,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.89,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 3.503,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.89,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 4.008,
+          "api_pg": 4,
+          "active_pg": 6,
+          "lock_waiters": 5,
+          "rss_mib": 17.88,
+          "uss_mib": 15.89,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 4.504,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.89,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 5.008,
+          "api_pg": 4,
+          "active_pg": 6,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.89,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 5.504,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.89,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 6.005,
+          "api_pg": 4,
+          "active_pg": 7,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.89,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 6.503,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.9,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 7.006,
+          "api_pg": 4,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.9,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 7.503,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.9,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 8.01,
+          "api_pg": 4,
+          "active_pg": 3,
+          "lock_waiters": 3,
+          "rss_mib": 17.88,
+          "uss_mib": 15.9,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 8.504,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.9,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 9.007,
+          "api_pg": 4,
+          "active_pg": 6,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.9,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 9.504,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.9,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 10.007,
+          "api_pg": 4,
+          "active_pg": 8,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.9,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 10.503,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.9,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 11.01,
+          "api_pg": 4,
+          "active_pg": 2,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.9,
+          "descriptors": 15,
+          "threads": 2
+        },
+        {
+          "t": 11.503,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.9,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 12.006,
+          "api_pg": 4,
+          "active_pg": 8,
+          "lock_waiters": 7,
+          "rss_mib": 17.88,
+          "uss_mib": 15.9,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 12.503,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.9,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 13.007,
+          "api_pg": 4,
+          "active_pg": 6,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.9,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 13.503,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.9,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 14.004,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.9,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 14.504,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.9,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 15.007,
+          "api_pg": 4,
+          "active_pg": 7,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.9,
+          "descriptors": 14,
+          "threads": 2
+        },
+        {
+          "t": 15.511,
+          "api_pg": 4,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 17.88,
+          "uss_mib": 15.91,
+          "descriptors": 14,
+          "threads": 2
+        }
+      ],
+      "idle": {
+        "rss_mib": 17.88,
+        "uss_mib": 15.91,
+        "descriptors": 14,
+        "threads": 2
+      }
+    },
+    {
+      "stage": 4,
+      "writers": 8,
+      "readers": 4,
+      "seconds": 16.001,
+      "attempts": 640,
+      "listings": 500,
+      "conflicts": 140,
+      "event_rows": 639,
+      "extra_events": 139,
+      "settle_check_ms": 1.27,
+      "timings_ms": {
+        "listing": {
+          "n": 640,
+          "p50": 3.741,
+          "p95": 17.031,
+          "p99": 307.167,
+          "max": 308.027
+        },
+        "event_check_and_insert": {
+          "n": 640,
+          "p50": 3.215,
+          "p95": 13.779,
+          "p99": 59.299,
+          "max": 66.096
+        },
+        "http": {
+          "n": 64,
+          "p50": 4.018,
+          "p95": 13.51,
+          "p99": 19.619,
+          "max": 19.619
+        },
+        "dispatch": {
+          "n": 640,
+          "p50": 1.74,
+          "p95": 5.203,
+          "p99": 124.44,
+          "max": 125.865
+        }
+      },
+      "unique_listings_s": 31.248,
+      "late_ticks": 0,
+      "wal_bytes": 1500048,
+      "samples": [
+        {
+          "t": 0.012,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.43,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 0.504,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.43,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 1.006,
+          "api_pg": 6,
+          "active_pg": 7,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.45,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 1.503,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.45,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 2.009,
+          "api_pg": 6,
+          "active_pg": 6,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.46,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 2.505,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.46,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 3.003,
+          "api_pg": 6,
+          "active_pg": 8,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.46,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 3.503,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.46,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 4.007,
+          "api_pg": 6,
+          "active_pg": 8,
+          "lock_waiters": 7,
+          "rss_mib": 19.5,
+          "uss_mib": 17.47,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 4.504,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.47,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 5.017,
+          "api_pg": 6,
+          "active_pg": 7,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.47,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 5.503,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.47,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 6.004,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.47,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 6.504,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.48,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 7.006,
+          "api_pg": 6,
+          "active_pg": 8,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.48,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 7.503,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.49,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 8.006,
+          "api_pg": 6,
+          "active_pg": 8,
+          "lock_waiters": 7,
+          "rss_mib": 19.5,
+          "uss_mib": 17.49,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 8.502,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.49,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 9.005,
+          "api_pg": 6,
+          "active_pg": 8,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.49,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 9.503,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.49,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 10.005,
+          "api_pg": 6,
+          "active_pg": 8,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.49,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 10.514,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.49,
+          "descriptors": 17,
+          "threads": 2
+        },
+        {
+          "t": 11.006,
+          "api_pg": 6,
+          "active_pg": 3,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.49,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 11.503,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.49,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 12.005,
+          "api_pg": 6,
+          "active_pg": 3,
+          "lock_waiters": 2,
+          "rss_mib": 19.5,
+          "uss_mib": 17.49,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 12.503,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.49,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 13.004,
+          "api_pg": 6,
+          "active_pg": 5,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.49,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 13.502,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.49,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 14.003,
+          "api_pg": 6,
+          "active_pg": 5,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.49,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 14.502,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.49,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 15.01,
+          "api_pg": 6,
+          "active_pg": 4,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.49,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 15.503,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.49,
+          "descriptors": 16,
+          "threads": 2
+        }
+      ],
+      "idle": {
+        "rss_mib": 19.5,
+        "uss_mib": 17.49,
+        "descriptors": 16,
+        "threads": 2
+      }
+    },
+    {
+      "stage": 5,
+      "writers": 4,
+      "readers": 2,
+      "seconds": 16.001,
+      "attempts": 320,
+      "listings": 260,
+      "conflicts": 60,
+      "event_rows": 320,
+      "extra_events": 60,
+      "settle_check_ms": 1.96,
+      "timings_ms": {
+        "listing": {
+          "n": 320,
+          "p50": 2.689,
+          "p95": 5.032,
+          "p99": 11.061,
+          "max": 14.418
+        },
+        "event_check_and_insert": {
+          "n": 320,
+          "p50": 2.621,
+          "p95": 4.633,
+          "p99": 5.92,
+          "max": 10.093
+        },
+        "http": {
+          "n": 32,
+          "p50": 4.861,
+          "p95": 8.87,
+          "p99": 10.109,
+          "max": 10.109
+        },
+        "dispatch": {
+          "n": 320,
+          "p50": 1.771,
+          "p95": 2.78,
+          "p99": 3.612,
+          "max": 5.693
+        }
+      },
+      "unique_listings_s": 16.249,
+      "late_ticks": 0,
+      "wal_bytes": 896880,
+      "samples": [
+        {
+          "t": 0.007,
+          "api_pg": 6,
+          "active_pg": 2,
+          "lock_waiters": 1,
+          "rss_mib": 19.5,
+          "uss_mib": 17.49,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 0.503,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.49,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 1.006,
+          "api_pg": 6,
+          "active_pg": 3,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.49,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 1.503,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.55,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 2.005,
+          "api_pg": 6,
+          "active_pg": 4,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.55,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 2.502,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.55,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 3.004,
+          "api_pg": 6,
+          "active_pg": 3,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.55,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 3.502,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.55,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 4.005,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.55,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 4.502,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.56,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 5.004,
+          "api_pg": 6,
+          "active_pg": 2,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.56,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 5.503,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.56,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 6.004,
+          "api_pg": 6,
+          "active_pg": 3,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.56,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 6.505,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.56,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 7.005,
+          "api_pg": 6,
+          "active_pg": 4,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.56,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 7.502,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.56,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 8.003,
+          "api_pg": 6,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.56,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 8.509,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.56,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 9.004,
+          "api_pg": 6,
+          "active_pg": 3,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.56,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 9.503,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.56,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 10.005,
+          "api_pg": 6,
+          "active_pg": 2,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.56,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 10.502,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.56,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 11.004,
+          "api_pg": 6,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.56,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 11.503,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.56,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 12.006,
+          "api_pg": 6,
+          "active_pg": 2,
+          "lock_waiters": 2,
+          "rss_mib": 19.5,
+          "uss_mib": 17.56,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 12.503,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.56,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 13.006,
+          "api_pg": 6,
+          "active_pg": 1,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.56,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 13.502,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.56,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 14.004,
+          "api_pg": 6,
+          "active_pg": 4,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.56,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 14.506,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.57,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 15.004,
+          "api_pg": 6,
+          "active_pg": 3,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.57,
+          "descriptors": 16,
+          "threads": 2
+        },
+        {
+          "t": 15.503,
+          "api_pg": 6,
+          "active_pg": 0,
+          "lock_waiters": 0,
+          "rss_mib": 19.5,
+          "uss_mib": 17.57,
+          "descriptors": 16,
+          "threads": 2
+        }
+      ],
+      "idle": {
+        "rss_mib": 19.5,
+        "uss_mib": 17.57,
+        "descriptors": 16,
+        "threads": 2
+      }
+    }
+  ],
+  "boots": [
+    {
+      "readable_ms": 2737.71,
+      "settle_check_ms": 2.27,
+      "rss_mib": 17.75,
+      "uss_mib": 15.82,
+      "descriptors": 15,
+      "threads": 2
+    },
+    {
+      "readable_ms": 120.54,
+      "settle_check_ms": 4.89,
+      "rss_mib": 19.5,
+      "uss_mib": 17.43,
+      "descriptors": 17,
+      "threads": 2
+    }
+  ],
+  "pre_restart": {
+    "listings": 840,
+    "events": 1040,
+    "distinct_events": 840
+  },
+  "load_before_restart": {
+    "ms": 0.871,
+    "tree": {
+      "node": "Sort",
+      "rows": 840,
+      "hits": 148,
+      "reads": 0,
+      "children": [
+        {
+          "node": "Seq Scan",
+          "rows": 840,
+          "hits": 145,
+          "reads": 0,
+          "children": []
+        }
+      ]
+    }
+  },
+  "final": {
+    "listings": 1600,
+    "events": 1999,
+    "distinct_events": 1600
+  },
+  "plans": {
+    "listing_reload": {
+      "ms": 1.669,
+      "tree": {
+        "node": "Sort",
+        "rows": 1600,
+        "hits": 277,
+        "reads": 0,
+        "children": [
+          {
+            "node": "Seq Scan",
+            "rows": 1600,
+            "hits": 274,
+            "reads": 0,
+            "children": []
+          }
+        ]
+      }
+    },
+    "trim_candidates": {
+      "ms": 1.449,
+      "tree": {
+        "node": "Aggregate",
+        "rows": 1,
+        "hits": 1260,
+        "reads": 0,
+        "children": [
+          {
+            "node": "Seq Scan",
+            "rows": 0,
+            "hits": 1260,
+            "reads": 0,
+            "children": [
+              {
+                "node": "Limit",
+                "rows": 3999,
+                "hits": 1181,
+                "reads": 0,
+                "children": [
+                  {
+                    "node": "Index Only Scan",
+                    "rows": 3999,
+                    "hits": 1181,
+                    "reads": 0,
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "feed": {
+      "ms": 0.053,
+      "tree": {
+        "node": "Limit",
+        "rows": 26,
+        "hits": 26,
+        "reads": 0,
+        "children": [
+          {
+            "node": "Index Scan",
+            "rows": 26,
+            "hits": 26,
+            "reads": 0,
+            "children": []
+          }
+        ]
+      }
+    },
+    "before": {
+      "ms": 0.055,
+      "tree": {
+        "node": "Limit",
+        "rows": 26,
+        "hits": 6,
+        "reads": 0,
+        "children": [
+          {
+            "node": "Index Scan",
+            "rows": 26,
+            "hits": 6,
+            "reads": 0,
+            "children": []
+          }
+        ]
+      }
+    },
+    "existence": {
+      "ms": 0.031,
+      "tree": {
+        "node": "Limit",
+        "rows": 0,
+        "hits": 2,
+        "reads": 0,
+        "children": [
+          {
+            "node": "Index Scan",
+            "rows": 0,
+            "hits": 2,
+            "reads": 0,
+            "children": []
+          }
+        ]
+      }
+    }
+  },
+  "deadlocks": 0
+}

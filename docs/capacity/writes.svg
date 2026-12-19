@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="930" height="416" viewBox="0 0 930 416" role="img" aria-labelledby="title description">
+<title id="title">Repeated activity and completion time across five controlled stages</title>
+<desc id="description">Comparison of the earlier activity query and the serialized recheck. The local API restarted before stage four. Values appear in the report tables.</desc>
+<rect width="930" height="416" fill="#10151b"/>
+<g font-family="system-ui, sans-serif" fill="#eef5f7" font-size="15">
+<rect x="25" y="22" width="18" height="10" fill="#d4a165"/>
+<text x="51" y="32" font-weight="400">Previous SQL</text>
+<rect x="205" y="22" width="18" height="10" fill="#48e7c9"/>
+<text x="231" y="32" font-weight="400">Serialized recheck</text>
+<text x="25" y="72" font-weight="600">Writer count</text>
+<text x="184" y="72" font-weight="600">Excess activity rows</text>
+<text x="531" y="72" font-weight="600">Activity SQL p95, milliseconds</text>
+<text x="25" y="116" font-weight="400">1</text>
+<text x="25" y="178" font-weight="400">4</text>
+<text x="25" y="240" font-weight="400">8</text>
+<path d="M25 269H900" stroke="#718291" stroke-dasharray="4 6"/>
+<text x="25" y="302" font-weight="400">8 after restart</text>
+<text x="25" y="364" font-weight="400">4</text>
+<rect x="184" y="93" height="12" width="0.0" fill="#d4a165"/>
+<text x="193.0" y="105" font-weight="400">0</text>
+<rect x="184" y="113" height="12" width="0.0" fill="#48e7c9"/>
+<text x="193.0" y="125" font-weight="400">0</text>
+<rect x="184" y="155" height="12" width="107.14" fill="#d4a165"/>
+<text x="300.14" y="167" font-weight="400">60</text>
+<rect x="184" y="175" height="12" width="0.0" fill="#48e7c9"/>
+<text x="193.0" y="187" font-weight="400">0</text>
+<rect x="184" y="217" height="12" width="250.0" fill="#d4a165"/>
+<text x="443.0" y="229" font-weight="400">140</text>
+<rect x="184" y="237" height="12" width="0.0" fill="#48e7c9"/>
+<text x="193.0" y="249" font-weight="400">0</text>
+<rect x="184" y="279" height="12" width="248.21" fill="#d4a165"/>
+<text x="441.21000000000004" y="291" font-weight="400">139</text>
+<rect x="184" y="299" height="12" width="0.0" fill="#48e7c9"/>
+<text x="193.0" y="311" font-weight="400">0</text>
+<rect x="184" y="341" height="12" width="107.14" fill="#d4a165"/>
+<text x="300.14" y="353" font-weight="400">60</text>
+<rect x="184" y="361" height="12" width="0.0" fill="#48e7c9"/>
+<text x="193.0" y="373" font-weight="400">0</text>
+<rect x="531" y="93" height="12" width="88.42" fill="#d4a165"/>
+<text x="628.42" y="105" font-weight="400">12.593</text>
+<rect x="531" y="113" height="12" width="88.63" fill="#48e7c9"/>
+<text x="628.63" y="125" font-weight="400">12.622</text>
+<rect x="531" y="155" height="12" width="33.64" fill="#d4a165"/>
+<text x="573.64" y="167" font-weight="400">4.791</text>
+<rect x="531" y="175" height="12" width="99.2" fill="#48e7c9"/>
+<text x="639.2" y="187" font-weight="400">14.128</text>
+<rect x="531" y="217" height="12" width="48.66" fill="#d4a165"/>
+<text x="588.66" y="229" font-weight="400">6.93</text>
+<rect x="531" y="237" height="12" width="250.0" fill="#48e7c9"/>
+<text x="790.0" y="249" font-weight="400">35.604</text>
+<rect x="531" y="279" height="12" width="96.75" fill="#d4a165"/>
+<text x="636.75" y="291" font-weight="400">13.779</text>
+<rect x="531" y="299" height="12" width="218.87" fill="#48e7c9"/>
+<text x="758.87" y="311" font-weight="400">31.17</text>
+<rect x="531" y="341" height="12" width="32.53" fill="#d4a165"/>
+<text x="572.53" y="353" font-weight="400">4.633</text>
+<rect x="531" y="361" height="12" width="106.76" fill="#48e7c9"/>
+<text x="646.76" y="373" font-weight="400">15.205</text>
+</g></svg>

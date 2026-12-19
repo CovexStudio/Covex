@@ -769,7 +769,7 @@ pub async fn record_event(
     amount_kaspa: f64,
     detail: &str,
 ) {
-    let _ = sqlx::query(
+    let inserted = sqlx::query(
         "INSERT INTO events (event_type, covenant_id, network, amount_kaspa, detail) VALUES ($1, $2, $3, $4, $5)",
     )
     .bind(event_type)
@@ -779,6 +779,19 @@ pub async fn record_event(
     .bind(detail)
     .execute(db)
     .await;
+    if inserted.is_ok() {
+        publish_and_trim(db, event_type, covenant_id, network, amount_kaspa, detail).await;
+    }
+}
+
+async fn publish_and_trim(
+    db: &Db,
+    event_type: &str,
+    covenant_id: &str,
+    network: &str,
+    amount_kaspa: f64,
+    detail: &str,
+) {
     crate::live::publish(
         event_type,
         serde_json::json!({
@@ -800,8 +813,13 @@ pub async fn record_event(
     .await;
 }
 
-/// Record an event only once per (event_type, covenant_id). Used for
-/// idempotent loops like the payment guardian that re-scan history.
+// Key collisions only serialize unrelated callers. The actual row check always
+// compares both original strings. Transaction scope releases the lock on rollback.
+const EVENT_ONCE_LOCK: &str =
+    "SELECT pg_advisory_xact_lock(hashtext('covex:activity:' || $1::text), hashtext($2::text))";
+
+/// Suppress repeats of (event_type, covenant_id) while the event is retained.
+/// This is a best-effort activity feed, never the source of payment finality.
 pub async fn record_event_once(
     db: &Db,
     event_type: &str,
@@ -810,17 +828,35 @@ pub async fn record_event_once(
     amount_kaspa: f64,
     detail: &str,
 ) {
-    let exists =
-        sqlx::query("SELECT 1 FROM events WHERE event_type = $1 AND covenant_id = $2 LIMIT 1")
+    // At READ COMMITTED the statement AFTER the lock sees the previous
+    // holder's commit. Combining both statements into a CTE would race.
+    let write = async {
+        let mut tx = db.begin_with("BEGIN ISOLATION LEVEL READ COMMITTED").await?;
+        sqlx::query("SET LOCAL lock_timeout = '2s'")
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query(EVENT_ONCE_LOCK)
             .bind(event_type)
             .bind(covenant_id)
-            .fetch_optional(db)
-            .await
-            .ok()
-            .flatten()
-            .is_some();
-    if !exists {
-        record_event(db, event_type, covenant_id, network, amount_kaspa, detail).await;
+            .execute(&mut *tx)
+            .await?;
+        let inserted = sqlx::query(
+            "INSERT INTO events (event_type, covenant_id, network, amount_kaspa, detail)
+             SELECT $1, $2, $3, $4, $5
+             WHERE NOT EXISTS (SELECT 1 FROM events WHERE event_type = $1 AND covenant_id = $2)",
+        )
+        .bind(event_type)
+        .bind(covenant_id)
+        .bind(network)
+        .bind(amount_kaspa)
+        .bind(detail)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok::<bool, sqlx::Error>(inserted.rows_affected() == 1)
+    };
+    if let Ok(true) = write.await {
+        publish_and_trim(db, event_type, covenant_id, network, amount_kaspa, detail).await;
     }
 }
 
@@ -4323,6 +4359,96 @@ mod address_history_tests {
         .execute(db)
         .await
         .expect("seed event");
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn record_event_once_rechecks_after_the_competing_transaction_commits(
+        pool_opts: sqlx::postgres::PgPoolOptions,
+        conn_opts: sqlx::postgres::PgConnectOptions,
+    ) {
+        let db = fresh(pool_opts.max_connections(3), conn_opts).await;
+        let mut holder = db.begin().await.unwrap();
+        sqlx::query(EVENT_ONCE_LOCK)
+            .bind("activity")
+            .bind("same")
+            .execute(&mut *holder)
+            .await
+            .unwrap();
+        let other = db.clone();
+        let writer = tokio::spawn(async move {
+            record_event_once(&other, "activity", "same", "testnet-12", 0.0, "late").await;
+        });
+        // Wait for actual contention instead of relying on task scheduling.
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            loop {
+                let waiting: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT 1 FROM pg_locks
+                     WHERE locktype='advisory' AND NOT granted
+                     AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))",
+                )
+                .fetch_one(&mut *holder)
+                .await
+                .unwrap();
+                if waiting {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("writer never serialized with the existing holder");
+        sqlx::query(
+            "INSERT INTO events(event_type, covenant_id, network, detail)
+             VALUES ('activity','same','testnet-12','first')",
+        )
+        .execute(&mut *holder)
+        .await
+        .unwrap();
+        holder.commit().await.unwrap();
+        writer.await.unwrap();
+        let rows: Vec<String> = sqlx::query_scalar("SELECT detail FROM events")
+            .fetch_all(&db)
+            .await
+            .unwrap();
+        assert_eq!(rows, vec!["first"]);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn record_event_once_serializes_retries_but_keeps_distinct_and_repeatable_events(
+        pool_opts: sqlx::postgres::PgPoolOptions,
+        conn_opts: sqlx::postgres::PgConnectOptions,
+    ) {
+        let db = fresh(pool_opts.max_connections(4), conn_opts).await;
+        let mut tasks = tokio::task::JoinSet::new();
+        for _ in 0..24 {
+            let client = db.clone();
+            tasks.spawn(async move {
+                record_event_once(&client, "activity", "first", "testnet-12", 0.0, "log").await;
+            });
+        }
+        while let Some(result) = tasks.join_next().await {
+            result.unwrap();
+        }
+        record_event_once(&db, "other", "first", "testnet-12", 0.0, "log").await;
+        record_event_once(&db, "activity", "second", "testnet-12", 0.0, "log").await;
+        for _ in 0..2 {
+            record_event(&db, "regular", "first", "testnet-12", 0.0, "log").await;
+        }
+        let rows: Vec<(String, String)> =
+            sqlx::query_as("SELECT event_type, covenant_id FROM events ORDER BY id")
+                .fetch_all(&db)
+                .await
+                .unwrap();
+        assert_eq!(
+            rows,
+            vec![
+                ("activity".into(), "first".into()),
+                ("other".into(), "first".into()),
+                ("activity".into(), "second".into()),
+                ("regular".into(), "first".into()),
+                ("regular".into(), "first".into()),
+            ]
+        );
     }
 
     #[sqlx::test(migrations = false)]

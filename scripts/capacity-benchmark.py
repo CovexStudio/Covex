@@ -44,6 +44,8 @@ def probe(path):
     try:
         conn.request('GET', path)
         response = conn.getresponse()
+        if os.environ.get('LAB_WRITES') == '1' and response.status != 200:
+            raise RuntimeError(f'Unexpected HTTP status {response.status} for synthetic activity')
         return json.loads(response.read())
     finally:
         conn.close()
@@ -98,6 +100,11 @@ def run_private():
     env = dict(os.environ, BIND_ADDR=f'{BIND}:{PORT}', DATABASE_URL=(
         f"postgresql://capacity_fixture@localhost:{os.environ['PGPORT']}/postgres?host={Path.cwd()}"),
         KASPA_WRPC_URL='ws://127.0.0.1:58492', RUST_LOG='error')
+    if os.environ.get('LAB_WRITES') == '1':
+        import runpy
+        experiment = runpy.run_path(str(ROOT / 'scripts/capacity-writes.py'))
+        experiment['run'](env, BINARY, sql, probe)
+        return
     with open('api.log', 'wb') as log:
         proc = sp.Popen([str(BINARY)], env=env, stdout=log, stderr=log)
         try:
@@ -155,7 +162,16 @@ def main():
     parser.add_argument('--activity', action='store_true', help='run fixed-rate traffic and a funded Explorer index rehearsal')
     parser.add_argument('--without-index', action='store_true', help='measure --activity with the stock migrations only')
     parser.add_argument('--compiler', action='store_true', help='exercise HTTP compiler tests against an isolated API')
+    parser.add_argument('--writes', action='store_true', help='bounded isolated SQL writes, feed reads and API restart')
+    parser.add_argument('--legacy-activity', action='store_true', help='compare the previous activity SQL in --writes')
     args = parser.parse_args()
+    if args.legacy_activity and not args.writes:
+        parser.error('Use --legacy-activity with --writes')
+    if args.writes and any([args.studio,args.compiler,args.smoke,args.explorer,args.activity,args.without_index]):
+        parser.error('Use --writes alone or with --save')
+    if args.writes:
+        os.sched_setaffinity(0, {max(os.sched_getaffinity(0))})
+        os.nice(max(0, 12 - os.nice(0)))
     if args.compiler and any([args.studio,args.save,args.smoke,args.explorer,args.activity,args.without_index]):
         parser.error('Use --compiler alone')
     if args.without_index and not args.activity:
@@ -176,6 +192,7 @@ def main():
         env = dict(PATH=f'{pg}:/usr/bin:/bin', HOME=tmp, PGHOST=tmp, PGPORT='58493',
                    PGUSER='capacity_fixture', PGDATABASE='postgres', LC_ALL='C',
                    LAB_ORIGINAL_NETNS=os.readlink('/proc/self/ns/net'),
+                   LAB_WRITES=str(int(args.writes)), LAB_LEGACY_ACTIVITY=str(int(args.legacy_activity)),
                    LAB_SMOKE=str(int(args.smoke)), LAB_NO_INDEX=str(int(args.without_index)),
                    LAB_ACTIVITY=str(int(args.activity)), LAB_EXPLORER=str(int(args.explorer or args.activity)))
         if args.compiler:
@@ -215,6 +232,7 @@ def main():
                     child.wait(timeout=5)
             if args.save:
                 out = ROOT / 'docs/capacity' / (
+                    'writes-legacy.json' if args.legacy_activity else 'writes.json' if args.writes else
                     'activity-unindexed.json' if args.without_index else
                     'activity.json' if args.activity else 'explorer.json' if args.explorer else 'local.json')
                 out.parent.mkdir(parents=True, exist_ok=True)
