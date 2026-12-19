@@ -95,6 +95,15 @@ export function normalizeDesign(raw) {
     backdrop: pick(s.backdrop, BACKDROPS, 'standard'),
     buttons: pick(s.buttons, BUTTONS, 'rounded'),
   };
+  // Optional overrides keep older bundles byte-stable. Only typed values
+  // cross the preview / public renderer boundary.
+  const ranges = { titleSize:[22,96], phoneSize:[20,56], gap:[8,64], corners:[0,32], inset:[8,48] };
+  for (const [k,[min,max]] of Object.entries(ranges)) {
+    if (Number.isInteger(s[k]) && s[k]>=min && s[k]<=max) style[k]=s[k];
+  }
+  if (typeof s.background==='string' && HEX.test(s.background)) style.background=s.background.toUpperCase();
+  if (['start','center','end'].includes(s.align)) style.align=s.align;
+  if (['fade','rise'].includes(s.motion)) style.motion=s.motion;
   const actions = {};
   const rawActs = d.actions && typeof d.actions === 'object' ? d.actions : {};
   for (const [k0, a] of Object.entries(rawActs).slice(0, 48)) {
@@ -129,11 +138,33 @@ export function normalizeDesign(raw) {
 /** True when a stored site carries a design from UI Studio. Old sites never do. */
 export const hasDesign = (site) => !!(site && site.design && typeof site.design === 'object' && Object.keys(site.design).length);
 
+function luminance(hex) {
+  const [r,g,b] = hex.slice(1).match(/../g).map(value=>{
+    const v=parseInt(value,16)/255;
+    return v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4;
+  });
+  return 0.2126*r+0.7152*g+0.0722*b;
+}
+
+// Keep unmodified designs byte-compatible. A custom surface can make a
+// previously legible accent disappear, so resolve its ink before rendering.
+export function pagePalette(st) {
+  const base=presetOf(st.preset);
+  if (!st.background || !HEX.test(st.background)) return base;
+  const bg=luminance(st.background);
+  const light=bg>0.179;
+  const text=light?'#000000':'#ffffff';
+  const requested=HEX.test(st.accent)?st.accent:base.accent;
+  const target=luminance(requested);
+  const ratio=(Math.max(target,bg)+0.05)/(Math.min(target,bg)+0.05);
+  return {...base,bg:st.background,light,text,muted:text,accent:ratio>=4.5?requested:text};
+}
+
 /** CSS custom properties for a design. Every value is from a fixed list or a checked hex colour. */
 export function designVars(design) {
   const st = (design || defaultDesign()).style;
-  const p = presetOf(st.preset);
-  const accent = st.accent || p.accent;
+  const p = pagePalette(st);
+  const accent = st.background ? p.accent : st.accent || p.accent;
   const veil = { subtle: 0.38, standard: 0.58, deep: 0.8 }[st.backdrop] ?? 0.58;
   const radius = { rounded: '14px', pill: '999px', square: '6px' }[st.buttons] || '14px';
   const font = {

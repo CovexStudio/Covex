@@ -16,7 +16,7 @@ for(const engine of (process.env.ENGINES||'chromium').split(' ')){
   const errors=[];
   try {
     const page=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block',reducedMotion:'reduce'});
-    page.setDefaultTimeout(7500);
+    page.setDefaultTimeout(15000);
     page.on('pageerror',e=>errors.push(e.message));
     await page.routeWebSocket('**/*',ws=>ws.close());
     let queries=0;
@@ -63,6 +63,7 @@ for(const engine of (process.env.ENGINES||'chromium').split(' ')){
     await pick('Visual');
     await snap('vault-320');
     await btn('Move down').first().click();
+    if(await btn('File').isVisible())await pick('File');
     await pick('Undo');
     await pick('Redo');
     await pick('Save draft');

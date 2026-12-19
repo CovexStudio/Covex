@@ -8,6 +8,7 @@ import { blocks, samples, rule, example, explanation, compileProject, simulation
 import { useSearchParams } from 'react-router-dom';
 import { ArrowDown, ArrowUp, ArrowUpRight, Braces, Copy, Clipboard, Download, FileUp, FilePlus2, KeyRound, Users, Timer, Clock, LockKeyhole, Send, Coins, GitBranch, Plus, Redo2, Save, Scan, Search, Settings2, Trash2, Undo2, X, History, ListChecks, LayoutPanelLeft, Play, RotateCcw, PanelRight, ChevronRight } from 'lucide-react';
 import ScenarioLab from './ScenarioLab.jsx';
+import RawEditor from './RawEditor.jsx';
 import ScriptBench from './ScriptBench.jsx';
 import ProjectViews from '../components/ProjectViews.jsx';
 import LogicInspector from './LogicInspector.jsx';
@@ -15,6 +16,7 @@ import { logicStore, openLogicSession } from '../lib/logicSession.js';
 import { quickChecks } from '../lib/logicChecks.js';
 import { runCases } from '../lib/scenarioLab.js';
 import './logicStudio.css';
+import './studioDesk.css';
 
 function download(text,name) {
   const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));
@@ -102,30 +104,30 @@ function useGrab(){
 }
 const blankFile='covex-project.json';
 const maxEdits=60;
-export default function LogicStudio(){
+export default function LogicStudio({explorer} = {}){
   const {appNetwork}=useWallet();
   const [query]=useSearchParams();
-  return <Session key={JSON.stringify([appNetwork,query.getAll('workspace')])} network={appNetwork} query={query}/>;
+  return <Session explorer={explorer} key={JSON.stringify([appNetwork,query.getAll('workspace'),query.getAll('start')])} network={appNetwork} query={query}/>;
 }
-function Session({query,network}){
+function Session({query,network,explorer}){
   const [source]=useState(()=>openLogicSession(query,network));
   if(source.error)return <div className="logic-studio" data-testid="logic-studio">
     <h1>Script unavailable</h1><p role="alert">{source.error}</p>
     <div className="ls-tools"><Link to="/sandbox">Return to Build</Link><Link to="/design">Start a separate design</Link></div>
   </div>;
-  return <Project network={network} source={source}/>;
+  return <Project explorer={explorer} network={network} source={source}/>;
 }
-function Project({network,source}){
+function Project({network,source,explorer}){
   const workspace=source.workspace;
   const store=logicStore(network,workspace);
   const [fixture]=useState(simulationKeys);
   const [query,setQuery]=useSearchParams();
-  const [p,setP]=useState(()=>source.project||initial(query.get('start'),network,fixture));
+  const [p,setP]=useState(()=>source.project||initial(query.get('start')||(explorer?'vault':'savings'),network,fixture));
   const [choice,choose]=useState(0);
   const [pathRequest,requestPath]=useState(0);
   const testing=query.get('view')==='test';
   const [mode,show]=useState(()=>p.raw.trim()||query.get('view')==='code'?'Advanced':
-    query.get('view')==='logic'?'Visual':Object.hasOwn(modes,query.get('mode'))?query.get('mode'):'Guided');
+    query.get('view')==='logic'||explorer||query.get('start')?'Visual':Object.hasOwn(modes,query.get('mode'))?query.get('mode'):'Guided');
   const [past,setPast]=useState([]),[future,setFuture]=useState([]);
   const [feedback,notify]=useState(source.notice||'');
   const [busy,wait]=useState(false),[results,report]=useState([]);
@@ -187,6 +189,12 @@ function Project({network,source}){
   const board=useRef(null), rail=useRef(null), review=useRef(null), lab=useRef(null), inspector=useRef(null);
   const grip=useGrab();
   const visual=mode==='Visual';
+  const [rulePanel,setLibrary]=useState(false);
+  const [mobileRules,setMobileRules]=useState(false);
+  const [showFiles,toggleFiles]=useState(true);
+  const [showReview,toggleReview]=useState(true);
+  const [hasSaved,refreshSaved]=useState(0);
+  const [more,setMore]=useState(false);
   const position=Math.max(0,Math.min(selected,path.rules.length-1));
   const focusRule=path.rules[position];
   const mapping=!advanced&&!view.error?byteMap(view):null;
@@ -196,7 +204,7 @@ function Project({network,source}){
     const next=[{source,name:p.name,at:Date.now()},...snapshots.filter(x=>x.source!==source)].slice(0,8);
     sessionStorage.setItem(store,source);
     sessionStorage.setItem(store+'.versions',JSON.stringify(next));setSnapshots(next);
-    notify('Public project saved in this tab. Witness values are excluded.');
+    refreshSaved(n=>n+1);notify('Public project saved in this tab. Witness values are excluded.');
   }
   function focusPanel(ref){
     const target=ref.current;
@@ -212,7 +220,7 @@ function Project({network,source}){
   }
   function pickPath(i,j=0){
     jumpTo(i,j);
-    if(visual && window.innerWidth<981)requestAnimationFrame(()=>focusPanel(inspector));
+    if(visual && window.innerWidth<1100)requestAnimationFrame(()=>focusPanel(inspector));
   }
   function addPath(copy){
     if(p.paths.length>=12)return;
@@ -252,7 +260,7 @@ function Project({network,source}){
       if(!window.confirm('Return to your rules? Save or export the raw project first. Undo restores the raw script and witness types in this tab.'))return;
       update({raw:'',witness:[]});
     }
-    show(m);
+    show(m);toggleFiles(true);setLibrary(false);setMobileRules(false);
     if(query.has('view')) openView(m==='Advanced'?'code':'logic');
   };
   async function simulate(){
@@ -322,7 +330,7 @@ function Project({network,source}){
       <label>Public address or key<input autoComplete="off" placeholder="Sample key" value={a.publicKey} onChange={e=>update({actors:p.actors.map(x=>x===a?{...x,publicKey:e.target.value.trim()}:x)})}/></label>
     </div>)}
   </details>;
-  return <div className={'logic-studio'+(wide?' ls-wide':'')} data-mode={mode} data-view={testing?'test':graph?'logic':'edit'} data-testid="logic-studio" onKeyDown={e=>{
+  return <div className={'logic-studio'+(wide?' ls-wide':'')} data-explorer={explorer?'true':undefined} data-files={showFiles} data-review={showReview} data-mode={mode} data-view={testing?'test':graph?'logic':'edit'} data-testid="logic-studio" onKeyDown={e=>{
     if(e.key==='Escape')setWide(false);
     if(!(e.ctrlKey||e.metaKey))return;
     if(e.key.toLowerCase()==='s'){e.preventDefault();notice(snapshot);}
@@ -330,11 +338,14 @@ function Project({network,source}){
     if(e.key.toLowerCase()==='z'){e.preventDefault();history(!e.shiftKey);}
   }}>
     <header className="ls-heading">
-      <div className="ls-title"><Link to="/studio?pick=1" aria-label="Studio projects"><LayoutPanelLeft size={17}/>Studio</Link><ChevronRight size={16}/>
+      <div className="ls-title">{explorer && !testing && !graph && mode!=='Advanced' && query.get('view')!=='design'
+          ? <Tool short icon={LayoutPanelLeft} label="Projects" aria-pressed={showFiles} onClick={()=>{toggleFiles(!showFiles);setLibrary(false);setMobileRules(false);}}/>
+          : <><Link to="/studio?pick=1" aria-label="Studio projects"><LayoutPanelLeft size={17}/>Studio</Link><ChevronRight size={16}/></>}
         <h1>Logic Studio</h1>
         <input aria-label="Project name" value={p.name} onChange={e=>update({name:e.target.value})} maxLength={80} placeholder="Untitled project"/>
       </div>
-      <div className="ls-tools ls-file-tools">
+      <button type="button" className="ls-more" aria-expanded={more} onClick={()=>setMore(!more)}>File</button>
+      <div className="ls-tools ls-file-tools" data-expanded={more}>
         <Tool short icon={Undo2} label="Undo" disabled={!past.length} onClick={()=>history(true)}/>
         <Tool short icon={Redo2} label="Redo" disabled={!future.length} onClick={()=>history(false)}/>
         <Tool icon={Save} label="Save draft" onClick={()=>notice(snapshot)}/>
@@ -351,7 +362,7 @@ function Project({network,source}){
         <Tool short icon={wide?X:Scan} label={wide?'Exit focus mode':'Focus mode'} onClick={()=>setWide(!wide)}/>
       </div>
     </header>
-    <ProjectViews project={p} workspace={workspace} network={network} view={view} onLoad={load}
+    <ProjectViews saveRequest={hasSaved} project={p} workspace={workspace} network={network} view={view} onLoad={load}
       testing={testing} mode={graph?'Visual':mode} onCode={showCode} onLogic={showLogic} onTest={showTest}
       onTryPath={i=>{if(Number.isInteger(i)&&i>=0&&i<p.paths.length){jumpTo(i);requestPath(t=>t+1);}showTest();}}/>
     {historyOpen&&<div className="ls-versions">
@@ -364,9 +375,12 @@ function Project({network,source}){
         {Object.entries(modes).map(([x,Icon])=><button key={x} aria-pressed={mode===x} onClick={()=>changeMode(x)}><Icon aria-hidden="true" size={16}/>{x}</button>)}
       </nav>
       <div className="ls-tools ls-links">
-        <a href="/sandbox" target="_blank" rel="noopener">SilverScript editor <ArrowUpRight size={14}/></a>
-        <button onClick={()=>focusPanel(review)}><PanelRight size={15}/>Review</button>
-        {!view.error&&<button onClick={showTest}><Play size={14}/>Test bench</button>}
+        {(!explorer||rulePanel||!visual||!showFiles)&&<a href="/sandbox" target="_blank" rel="noopener">SilverScript &amp; Argent <ArrowUpRight size={14}/></a>}
+        <button aria-pressed={showReview} onClick={()=>{
+          if(window.innerWidth>=1100)toggleReview(!showReview);
+          else {toggleReview(true);requestAnimationFrame(()=>focusPanel(review));}
+        }}><PanelRight size={15}/>Review</button>
+        {visual&&<button className="ls-open-rules" aria-expanded={mobileRules} onClick={()=>{toggleFiles(true);setMobileRules(!mobileRules);setLibrary(true);}}><Plus size={14}/>Rules</button>}
       </div>
     </div>}
     {feedback&&<div className="ls-feedback" role="status">{feedback}<Tool label="Dismiss" icon={X} short onClick={()=>notify('')}/></div>}
@@ -379,10 +393,15 @@ function Project({network,source}){
       <button onClick={advanced?showCode:showLogic}>{advanced?'Edit code':'Edit rules'}</button>
     </div>}
     {!testing&&(graph?<LogicInspector key={p.raw} project={p} view={view} onCode={showCode} onTest={showTest}/>:<div className="ls-work">
-    {mode!=='Advanced'&&<div className="ls-left" ref={rail} tabIndex={-1}>
+    {mode!=='Advanced'&&<div className="ls-left" data-open={mobileRules} ref={rail} tabIndex={-1}>
+      {explorer && <div className="ls-rail-tabs">
+        <button aria-pressed={!rulePanel} onClick={()=>setLibrary(false)}>Projects</button>
+        <button aria-pressed={rulePanel} onClick={()=>setLibrary(true)}>Rules</button>
+      </div>}
+      {explorer && !rulePanel ? <div key={hasSaved}>{explorer}</div> : <>
       {visual?libraryPanel:<><h2>Start with a design</h2>{buttons}</>}
       <details className="ls-swap"><summary>{visual?'Starting points':'Rule library'}</summary>{visual?buttons:libraryPanel}</details>
-      <small>{visual?'Add rules to the selected path. Drag a rule onto a path or tap to add.':'Changing designs replaces your draft. Undo returns to it.'}</small>
+      <small>{visual?'Add rules to the selected path. Drag a rule onto a path or tap to add.':'Changing designs replaces your draft. Undo returns to it.'}</small></>}
     </div>}
     <article className="ls-center">
     {mode!=='Advanced'?<>
@@ -401,21 +420,21 @@ function Project({network,source}){
       </div>}
       {visual?<div className="ls-graph" ref={board} tabIndex={0} aria-label="Connected spending paths" {...grip}>
         <div className="ls-tree" style={{'--branch':244*scale/100+'px','--nodeSize':Math.max(13,14*scale/100)+'px'}}>
-          <div className="ls-root">{p.paths.length>1?'Any one path':'Covenant input'}</div>
+          <div className="ls-root"><LockKeyhole size={15}/>{p.paths.length>1?'Any one path':'Covenant input'}</div>
           <div className="ls-columns">
             {p.paths.map((t,i)=><div key={i} data-path={i} className="ls-lane" aria-current={index===i} onDragOver={e=>e.preventDefault()} onDrop={e=>drop(e,i,t.rules.length)}>
               <button className="ls-lane-name" onClick={()=>jumpTo(i)}><span>Path {i+1}</span> {t.label||'Untitled'}</button>
               {t.rules.map((r,j)=><div className="ls-block" key={j} data-step={j}
                 onDragOver={e=>e.preventDefault()} onDrop={e=>drop(e,i,j)}>
                 <button aria-pressed={index===i&&position===j} draggable={index===i}
-                  onClick={()=>pickPath(i,j)} data-rule={r.type}
+                  onClick={()=>{toggleReview(true);pickPath(i,j);}} data-rule={r.type}
                   onDragStart={e=>{drag.current={from:i,at:j};e.dataTransfer.setData('text/plain',blocks[r.type]);}} onDragEnd={()=>drag.current=null}>
                   <span><Mark type={r.type}/>{blocks[r.type]}</span>
                   <small>{explanation(r,p)}</small>
                 </button>
                 {index===i&&<input type="checkbox" aria-label={'Select rule '+(j+1)+' to copy'} checked={picked.includes(j)} onChange={()=>mark(picked.includes(j)?picked.filter(x=>x!==j):[...picked,j])}/>}
               </div>)}
-              <button className="ls-tail" onClick={()=>{jumpTo(i);focusPanel(rail);}}><Plus size={14}/>Add rule</button>
+              <button className="ls-tail" onClick={()=>{jumpTo(i);setLibrary(true);setMobileRules(true);toggleFiles(true);requestAnimationFrame(()=>focusPanel(rail));}}><Plus size={14}/>Add rule</button>
             </div>)}
           </div>
         </div>
@@ -427,6 +446,7 @@ function Project({network,source}){
           <Tool icon={Clipboard} label="Paste" onClick={pasteSelection} disabled={!clip||clip.length+path.rules.length>32}/>
         </div>}</div>
         {visual&&focusRule&&<>
+          {mapping&&<div className="ls-compiled ls-portable-code"><small>Script bytes · offset {mapping[index][position].start}</small><code>{mapping[index][position].hex}</code></div>}
           <div className="ls-rule-head"><h3><Settings2 size={16}/>{blocks[focusRule.type]}</h3>{ruleTools(position)}</div>
           <RuleForm r={focusRule} people={p.actors} replace={x=>replace(position,x)}/>
         </>}
@@ -440,12 +460,14 @@ function Project({network,source}){
       {people}
       {!visual&&<div className="ls-guided-add"><h2>Add a condition</h2><div className="ls-tools">{Object.entries(blocks).map(([type,label])=>
         <button key={type} onClick={()=>add(type)} disabled={path.rules.length>=32}><Mark type={type}/>{label}</button>)}</div></div>}
-      {visual&&<div className="ls-tools ls-jump"><button onClick={()=>focusPanel(rail)}><Plus size={16}/>Rule library</button><button onClick={()=>focusPanel(review)}>Review path</button></div>}
+      {visual&&<div className="ls-tools ls-jump"><button onClick={()=>focusPanel(rail)}><Plus size={16}/>Rule library</button><button aria-pressed={showReview} onClick={()=>{
+          if(window.innerWidth>=1100)toggleReview(!showReview);
+          else {toggleReview(true);requestAnimationFrame(()=>focusPanel(review));}
+        }}>Review path</button></div>}
     </>:<>
         <h2>Raw script or assembly</h2>
-        <p>Enter a separate script to inspect. Your visual paths remain in the project. Only enter public script data.</p>
-        <textarea rows={5} value={p.raw} placeholder="Op2 Op3 OpAdd Op5 OpEqual" aria-label="Redeem hex or assembly" spellCheck={false}
-          onChange={e=>update({raw:e.target.value})}/>
+        <p>Only enter public script data. Your visual paths remain separate.</p>
+        <RawEditor value={p.raw} onChange={raw=>update({raw})}/>
         {advanced&&<><h2>Witness order</h2>
         <p>First entry is pushed first. Values are temporary public test bytes. Never paste a live signature or secret.</p>
         {p.witness.map((type,i)=><div className="ls-person" key={i}><label>Item {i+1}
@@ -458,10 +480,20 @@ function Project({network,source}){
       </>}
     </article>
     <aside ref={review} tabIndex={-1} aria-label="Project review">
+      {visual&&mapping&&focusRule&&<section className="ls-selection" aria-label="Condition code">
+        <div className="ls-kicker">Selected condition</div>
+        <h2><Mark type={focusRule.type}/>{blocks[focusRule.type]}</h2>
+        <p>{explanation(focusRule,p)}</p>
+        <div className="ls-compiled">
+          <small>Script bytes · offset {mapping[index][position].start}</small>
+          <code>{mapping[index][position].hex}</code>
+        </div>
+        <button onClick={()=>focusPanel(inspector)}><Settings2 size={15}/>Edit condition</button>
+      </section>}
       <div className="ls-kicker">Review · {network}</div>
       <h2>{advanced?'Raw script':path.label||'Selected path'}</h2>
       {!advanced&&<>
-        {path.rules.map((r,i)=><div className="ls-review-line" key={i}><Mark type={r.type}/><span>{explanation(r,p)}</span></div>)}
+        {path.rules.map((r,i)=>visual&&mapping&&position===i?null:<div className="ls-review-line" key={i}><Mark type={r.type}/><span>{explanation(r,p)}</span></div>)}
         {!active?.dest&&!view.error&&<p className="ls-warn">No recipient restriction on this path.</p>}
         {!view.error&&!path.rules.some(r=>r.type==='approve'||r.type==='quorum')&&<p className="ls-warn">No signature required. Anyone satisfying these conditions can spend. Funding is unavailable.</p>}
         {p.paths.length===1&&<p>No alternate exit. Missing a required key or secret can lock funds indefinitely.</p>}

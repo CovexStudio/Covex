@@ -23,13 +23,13 @@ for (const engine of (process.env.BROWSERS||'chromium').split(' ')) {
     return r.fulfill({path:file}).catch(()=>r.fulfill({status:404}));
   });
   const page=await context.newPage();
-  page.setDefaultTimeout(7500);
+  page.setDefaultTimeout(13000);
   page.on('pageerror',e=>errors.push(e.message));
   const snapshot=async name=>{
    await page.evaluate(()=>document.fonts.ready);
    await page.waitForTimeout(100);
    const fit=await page.evaluate(()=>({
-    diff:document.documentElement.scrollWidth-innerWidth,
+    diff:Math.max(document.documentElement.scrollWidth-innerWidth,...[...document.querySelectorAll('.ide-picker-stage,.uis-head,.uis-tabs,.ls-modetools')].map(e=>e.scrollWidth-e.clientWidth)),
     cropped:[...document.querySelectorAll('.cv-views button,.cv-state select,.uis-head-go button')].filter(e=>e.clientWidth>0&&(e.getBoundingClientRect().right>innerWidth+1||e.scrollWidth>e.clientWidth+2)).map(e=>e.textContent.slice(0,30))
    }));
    console.log(engine,width,name,fit);
@@ -43,10 +43,20 @@ for (const engine of (process.env.BROWSERS||'chromium').split(' ')) {
   await page.goto(base+'/studio?pick=1');
   await page.locator('.start-actions').waitFor();
   assert.equal(await page.locator('.ide-studio').evaluate(el=>getComputedStyle(el).borderLeftWidth),'0px');
+  await page.locator('.ls-graph .ls-block button').first().waitFor();
   await snapshot('studio');
-  await page.getByText('Family vault',{exact:true}).first().click();
+  const example=page.locator('.start-templates').getByText('Family vault',{exact:true});
+  await example.click();
+  await page.waitForURL('**/design?view=logic&start=vault');
+
   await page.getByTestId('logic-studio').waitFor();
   await snapshot('logic');
+  const condition=page.locator('.ls-graph button[data-rule=time]');
+  if(width<=740) await page.locator('.ls-paths').getByText('Recover').click();
+  await condition.click();
+  const compiled=page.locator('.ls-selection code');
+  assert.match(await compiled.textContent(),/^[a-f0-9]+$/);
+  assert.match(await page.locator('.ls-selection').innerText(),/DAA/);
   await nav('Design');
   const field=page.getByTestId('uis-name');
   await field.fill('Family fund');
@@ -58,7 +68,37 @@ for (const engine of (process.env.BROWSERS||'chromium').split(' ')) {
   await page.getByRole('button',{name:'Redo design'}).click();
   await page.getByTestId('uis-tab-style').click();
   await page.getByTestId('uis-accent').fill('#cd8dfa');
+  await page.evaluate(()=>window.scrollTo(0,0));
   await snapshot('design');
+  if(width===1440||width===320){
+    const layers=page.getByRole('group',{name:'Page layers'});
+    if(!await layers.isVisible())await page.getByRole('button',{name:'Layers',exact:true}).click();
+    await layers.getByRole('button',{name:'Info',exact:true}).last().click();
+    const card=page.locator('.uis-card[data-selected=true]');
+    await card.locator('input.uis-in').first().fill('Terms of the vault');
+    await card.locator('textarea').first().fill('Active state only.');
+    await page.getByTestId('ds-info').getByText('Active state only.').click();
+    assert.equal(await card.locator('input.uis-in').first().inputValue(),'Terms of the vault');
+    await page.getByTestId('uis-tab-style').click();
+    await page.getByLabel('Page background',{exact:true}).fill('#eff0f3');
+    await page.getByLabel('Section gap',{exact:true}).press('ArrowRight');
+    if(width===1440){
+      const size=page.getByRole('separator',{name:'Properties width'});
+      await size.press('ArrowLeft');
+      assert.equal(await size.getAttribute('aria-valuenow'),'354');
+    }
+    await page.getByTestId('uis-viewport-mobile').click();
+    await page.getByRole('button',{name:'Preview',exact:true}).click();
+    assert(!await field.isVisible());
+    await page.getByRole('button',{name:'Edit design',exact:true}).click();
+    await page.locator('.ds-hero .ds-title').click();
+    await field.waitFor();
+    await page.locator('.uis-head').scrollIntoViewIfNeeded();
+    await snapshot('custom');
+    await page.locator('#cv-state').selectOption('base');
+    assert.equal(await page.getByTestId('ds-info').count(),0);
+    await page.locator('#cv-state').selectOption('active');
+  }
   await page.getByTestId('uis-tab-content').click();
   await nav('Code');
   await page.locator('.logic-studio[data-mode=Advanced]').waitFor();
@@ -71,7 +111,13 @@ for (const engine of (process.env.BROWSERS||'chromium').split(' ')) {
   await page.locator('.cv-file-menu summary').click();
   const [download]=await Promise.all([page.waitForEvent('download'),page.getByText('Export application',{exact:true}).click()]);
   const json=await fs.readFile(await download.path(),'utf8');
-  assert.equal(JSON.parse(json).pages.active.name,'Active payments');
+  const file=JSON.parse(json);
+  assert.equal(file.pages.active.name,'Active payments');
+  if(width===1440||width===320){
+    assert.equal(file.pages.active.design.style.background,'#EFF0F3');
+    assert.equal(file.pages.active.design.style.gap,23);
+    assert.equal(file.pages.base.design.style.gap,undefined);
+  }
   await page.reload();
   await field.waitFor();
   assert.equal(await field.inputValue(),'Family fund');

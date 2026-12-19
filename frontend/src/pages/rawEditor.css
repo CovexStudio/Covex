@@ -1,0 +1,79 @@
+.logic-studio .raw-editor {
+  --raw-bg:#0c0f12;--raw-op:#49eacb;--raw-num:#f3c081;--raw-string:#b8d5fa;--raw-comment:#94a1ae;
+  --raw-font:14px/23px ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
+  border:1px solid var(--line);border-radius:8px;min-width:0;background:var(--raw-bg);
+  container-type:inline-size;margin-block:14px;color:var(--ink);
+}
+.light .logic-studio .raw-editor {
+  --raw-bg:#fff;--raw-op:#006954;--raw-num:#854313;--raw-string:#124b99;--raw-comment:#556274;
+}
+.raw-editor :is(.raw-tools,.raw-info) {
+  display:flex;align-items:center;gap:4px;flex-wrap:wrap;
+  padding:4px 10px 4px 14px;color:var(--muted);font-size:13px;
+}
+.raw-editor .raw-tools {border-bottom:1px solid var(--line)}
+.raw-editor .raw-tools>span {margin-inline-end:auto}
+.logic-studio .raw-editor .raw-tools button {
+  display:inline-flex;align-items:center;gap:6px;min-height:32px;
+  padding:4px 8px;background:transparent;border:0;border-radius:4px;font-size:13px;
+}
+.logic-studio .raw-editor .raw-tools button:not(:disabled):hover {background:var(--surface);color:var(--raw-op)}
+.raw-editor .raw-body {
+  display:grid;grid-template-columns:calc(var(--gutter) + 22px) minmax(0,1fr);
+  font:var(--raw-font);direction:ltr;
+}
+.raw-editor .raw-gutter,.raw-editor .raw-pad {position:relative;min-width:0}
+.raw-editor .raw-gutter {border-inline-end:1px solid var(--line);color:var(--raw-comment);text-align:right}
+.raw-editor .raw-back,.raw-editor .raw-gutter>div {
+  position:absolute;inset:0;pointer-events:none;user-select:none;overflow:hidden;
+}
+.raw-editor .raw-gutter {overflow:hidden}
+.raw-editor .raw-gutter>div {height:max-content;padding:12px 10px 12px 0;white-space:pre}
+.raw-editor .raw-back>div {width:max-content}
+/* Native textarea owns caret, scroll, selection and editing. Keep metrics
+   identical across both layers, including the first tab and empty lines. */
+.logic-studio .raw-editor .raw-pad :is(textarea,.raw-back>div) {
+  box-sizing:border-box;font:var(--raw-font);font-variant-ligatures:none;font-kerning:none;
+  tab-size:4;letter-spacing:normal;word-spacing:normal;text-align:left;text-indent:0;
+  white-space:pre;word-break:normal;overflow-wrap:normal;direction:ltr;
+  margin:0;padding:12px;border:0;border-radius:0;background:transparent;
+}
+.logic-studio .raw-editor .raw-pad textarea {
+  position:relative;display:block;padding:12px;width:100%;resize:vertical;min-height:120px;
+  overflow:auto;scrollbar-color:var(--line) var(--raw-bg);color:transparent;caret-color:var(--ink);
+  -webkit-text-fill-color:transparent;outline-offset:-2px;
+}
+.logic-studio .raw-editor textarea::placeholder {color:var(--raw-comment);-webkit-text-fill-color:var(--raw-comment);opacity:1}
+.logic-studio .raw-editor textarea::selection {color:transparent;background:color-mix(in srgb,var(--raw-op) 24%,transparent)}
+.raw-editor [data-tone=sv-keyword] {color:var(--raw-op)}
+.raw-editor [data-tone=sv-number] {color:var(--raw-num)}
+.raw-editor [data-tone=sv-comment] {color:var(--raw-comment)}
+.raw-editor :is([data-tone=sv-string],[data-tone=bytes]) {color:var(--raw-string)}
+.raw-editor .raw-options {position:relative;max-height:160px;overflow:auto;overscroll-behavior:contain;border-top:1px solid var(--line)}
+.raw-editor [role=option] {
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:10px;
+  min-height:38px;cursor:pointer;padding:7px 14px;font:13px/1.45 ui-monospace,monospace;
+}
+.raw-editor [role=option]>span+span {text-align:right;color:var(--muted)}
+.raw-editor [role=option]:hover {background:var(--surface)}
+.raw-editor [role=option][aria-selected=true] {
+  color:var(--raw-op);background:color-mix(in srgb,var(--raw-op) 8%,var(--raw-bg));
+  box-shadow:inset 3px 0 var(--raw-op);
+}
+.raw-editor .raw-info {justify-content:space-between;border-top:1px solid var(--line);padding-block:7px;font-variant-numeric:tabular-nums}
+.logic-studio .raw-editor>small {padding:0 12px 8px;margin:0;color:var(--raw-op)}
+@media(max-width:760px) {
+  .logic-studio .raw-editor {--raw-font:16px/25px ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace}
+  .logic-studio .raw-editor .raw-tools button,.raw-editor [role=option] {min-height:44px}
+}
+@container(max-width:365px) {
+  .raw-editor .raw-tools {gap:0;justify-content:space-between;padding-inline:5px}
+  .raw-editor .raw-tools>span {display:none}
+  .raw-editor .raw-info {padding-inline:10px}
+  .raw-editor [role=option] {grid-template-columns:minmax(0,1fr);gap:2px}
+  .raw-editor [role=option]>span+span {text-align:left}
+}
+@media (forced-colors:active) {
+  .logic-studio .raw-editor .raw-back {display:none}
+  .logic-studio .raw-editor .raw-pad textarea {color:CanvasText;-webkit-text-fill-color:CanvasText}
+}

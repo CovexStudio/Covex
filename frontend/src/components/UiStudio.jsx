@@ -2,16 +2,19 @@
 // that just compiled. Left: content, style, per action copy, sections and the JSON spec. Right: the
 // live page, drawn by the same renderer /studio/s/<id> uses. Actions and fields come from the
 // compiled code; this step only changes how the page reads and looks, never the covenant.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { previewModel } from '../lib/claim/previewModel.js';
 import { controlOf, readoutFace } from '../lib/claim/callForm.js';
 import { fieldLabel, typeLabel } from '../lib/claim/claimModel.js';
 import DesignedSite from '../sites/DesignedSite.jsx';
 import {
   BACKDROPS, BUTTONS, FONTS, LAYOUTS, SECTION_TYPES, SURFACES,
-  arrangeActions, cleanText, defaultDesign, parseSiteConfig, presetOf, readStudioDesign, saveStudioDesign, siteConfigOf,
+  arrangeActions, cleanText, defaultDesign, parseSiteConfig, pagePalette, presetOf, readStudioDesign, saveStudioDesign, siteConfigOf,
 } from '../lib/siteDesign.js';
 import './uiStudio.css';
+import './designDesk.css';
+import { DesignLayers, Divider } from './DesignLayers.jsx';
+import { PanelLeft, PanelRight, Redo2, Undo2, Maximize, Minimize } from 'lucide-react';
 
 const TABS = [['content', 'Content'], ['style', 'Style'], ['actions', 'Actions'], ['sections', 'Sections'], ['json', 'JSON']];
 const VIEWPORTS = [['desktop', 'Desktop'], ['tablet', 'Tablet'], ['mobile', 'Mobile']];
@@ -89,11 +92,19 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
   }
   const [tab, setTab] = useState('content');
   const [viewport, setViewport] = useState('desktop');
+  const [layers, showLayers] = useState(()=>typeof window!=='object'||window.innerWidth>=1100);
+  const [properties, showProperties] = useState(true);
+  const [width, resize] = useState(338);
+  const [selected, select] = useState('content');
+  const root = useRef(null);
   const [expanded, setExpanded] = useState(false);
   const [jsonText, setJsonText] = useState('');
   const [jsonMsg, setJsonMsg] = useState({ error: '', ok: '' });
   useEffect(() => { if (!logic && view?.ok) markSaved(saveStudioDesign({ config: siteConfigOf(config), script_hex: scriptHex, source, contract: view?.spec?.contract || '' })); }, [logic, config, scriptHex, source, view?.ok, view?.spec?.contract]);
-  useEffect(() => { if (tab === 'json') setJsonText(JSON.stringify(siteConfigOf(config), null, 2)); }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
+  function setPanel(id){
+    if(id==='json'&&tab!=='json')setJsonText(JSON.stringify(siteConfigOf(config),null,2));
+    setTab(id);
+  }
 
   if (!view || !view.ok) {
     return (
@@ -126,15 +137,36 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
     setD({ actions: next });
   };
   const setSec = (i, patch) => setD({ sections: d.sections.map((s, k) => (k === i ? { ...s, ...patch } : s)) });
+  function inspect(target) {
+    select(target);
+    showProperties(true);
+    const section = Number.isInteger(target);
+    setTab(section?'sections':target);
+    if (window.innerWidth<1100) showLayers(false);
+    requestAnimationFrame(()=>{
+      const panel=root.current?.querySelector('.uis-controls');
+      const detail=section?panel?.querySelector('[data-layer-index="'+target+'"]'):null;
+      const input=detail?.querySelector('.uis-in')||detail?.querySelector('input')||panel?.querySelector('[role=tabpanel] input');
+      if(!detail)panel?.querySelector('.uis-pane')?.scrollTo(0,0);
+      (detail||panel)?.scrollIntoView({block:'nearest'});
+      input?.focus({preventScroll:true});
+    });
+  }
+  function selectCanvas(e){
+    if (expanded || e.target.closest('button,a,input,summary,select,textarea')) return;
+    if (e.target.closest('.ds-hero,.ds-footer')) inspect('content');
+    const el = e.target.closest('[data-design-layer]');
+    if(el) inspect(+el.dataset.designLayer);
+  }
   const moveSec = (i, dir) => {
     const j = i + dir; if (j < 0 || j >= d.sections.length) return;
-    const next = [...d.sections]; [next[i], next[j]] = [next[j], next[i]]; setD({ sections: next });
+    const next = [...d.sections]; next.splice(j,0,next.splice(i,1)[0]); setD({ sections: next });inspect(j);
   };
   const addSec = (type) => {
     const base = { type, on: true, title: (SECTION_TYPES.find(([id]) => id === type) || [])[1] || '' };
     if (type === 'steps' || type === 'faq') base.items = [{ title: '', body: '' }];
     else base.body = '';
-    setD({ sections: [...d.sections, base] });
+    setD({ sections: [...d.sections, base] });inspect(d.sections.length);
   };
   const preset = presetOf(d.style.preset);
   const accent = d.style.accent || preset.accent;
@@ -167,25 +199,30 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
   );
 
   return (
-    <section className={`uis${expanded ? ' uis-expanded' : ''}`} data-testid="ui-studio" aria-label="Interface studio">
+    <section ref={root} data-layers={layers&&!expanded} data-properties={properties&&!expanded}
+      style={{'--inspector':width+'px'}} className={`uis uis-desk${expanded ? ' uis-expanded' : ''}`} data-testid="ui-studio" aria-label="Interface studio">
       <div className="uis-head">
         {!logic && <div className="min-w-0">
           <h2 className="uis-h">Design UI</h2>
           <p className="uis-note">The actions come from your compiled contract.</p>
         </div>}
         <div className="uis-head-go">
-          <button type="button" className="uis-mini" disabled={!undo.length} onClick={() => history(true)}>Undo design</button>
-          <button type="button" className="uis-mini" disabled={!redo.length} onClick={() => history(false)}>Redo design</button>
-          {logic ? <button type="button" className="uis-mini" onClick={() => setExpanded(!expanded)}>{expanded ? 'Edit design' : 'Preview'}</button> : <>
+          {!expanded&&<button type="button" className="uis-mini" aria-pressed={layers} onClick={()=>showLayers(!layers)}><PanelLeft size={15}/>Layers</button>}
+          {!expanded&&<button type="button" className="uis-mini" aria-pressed={properties} onClick={()=>showProperties(!properties)}><PanelRight size={15}/>Properties</button>}
+          <button type="button" className="uis-mini" aria-label="Undo design" title="Undo design" disabled={!undo.length} onClick={() => history(true)}><Undo2 size={16}/></button>
+          <button type="button" className="uis-mini" aria-label="Redo design" title="Redo design" disabled={!redo.length} onClick={() => history(false)}><Redo2 size={16}/></button>
+          {logic ? <button type="button" aria-label={expanded?'Edit design':'Preview'} title={expanded?'Edit design':'Preview'} className="uis-mini uis-full" onClick={() => setExpanded(!expanded)}>{expanded ? <><Minimize size={15}/>Edit design</> : <><Maximize size={15}/>Preview</>}</button> : <>
             <button type="button" className="uis-btn uis-btn-ghost" data-testid="ui-studio-back" onClick={onBack}>Back to code</button>
             <button type="button" className="uis-btn" data-testid="ui-studio-next" onClick={onNext}>Review deployment</button>
           </>}
         </div>
       </div>
       <div className="uis-grid">
+        {layers&&!expanded&&<DesignLayers sections={d.sections} add={addSec} move={moveSec} toggle={setSec} select={inspect} current={selected}/>}
+        {properties&&!expanded&&<Divider width={width} resize={resize}/>}
         <div className="uis-controls" data-testid="ui-studio-controls">
           <div className="uis-tabs" role="tablist" aria-label="Design sections">
-            {TABS.map(([id, l]) => <button key={id} type="button" role="tab" aria-selected={tab === id} data-testid={`uis-tab-${id}`} onClick={() => setTab(id)}>{l}</button>)}
+            {TABS.map(([id, l]) => <button key={id} type="button" role="tab" aria-selected={tab === id} data-testid={`uis-tab-${id}`} onClick={() => {setPanel(id);select(id);}}>{l}</button>)}
           </div>
           <div className="uis-pane" role="tabpanel">
             {tab === 'content' ? (
@@ -210,6 +247,13 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
             ) : null}
             {tab === 'style' ? (
               <>
+                <div className="uis-field"><span className="uis-label">Page background</span>
+                  <div className="uis-row">
+                    <input type="color" className="uis-color" aria-label="Page background" value={d.style.background||preset.bg} onChange={e=>setStyle({background:e.target.value})}/>
+                    <span className="cs-mono">{d.style.background||preset.bg}</span>
+                    <button className="uis-mini" type="button" disabled={!d.style.background} onClick={()=>setStyle({background:undefined})}>Reset</button>
+                  </div>
+                </div>
                 <div className="uis-field"><span className="uis-label">Accent colour</span>
                   <div className="uis-row">
                     <input type="color" className="uis-color" aria-label="Pick an accent colour" value={accent} onChange={(e) => setStyle({ accent: e.target.value })} />
@@ -217,10 +261,20 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
                     <button type="button" className="uis-mini" onClick={() => setStyle({ accent: '' })}>Clear accent</button>
                   </div>
                 </div>
+                {d.style.background&&pagePalette(d.style).accent!==accent&&<p className="uis-hint">The accent has low contrast. This background uses {pagePalette(d.style).light?'black':'white'} for legibility.</p>}
                 <Seg label="Layout" value={d.style.layout} options={LAYOUTS} onChange={(v) => setStyle({ layout: v })} testid="uis-layout" />
                 <Seg label="Surface" value={d.style.surface} options={SURFACES} onChange={(v) => setStyle({ surface: v })} testid="uis-surface" />
                 <Seg label="Typography" value={d.style.font} options={FONTS} onChange={(v) => setStyle({ font: v })} testid="uis-font" />
-                <Seg label="Live DAG backdrop" value={d.style.backdrop} options={BACKDROPS} onChange={(v) => setStyle({ backdrop: v })} testid="uis-backdrop" />
+                {!d.style.background&&<Seg label="Live DAG backdrop" value={d.style.backdrop} options={BACKDROPS} onChange={(v) => setStyle({ backdrop: v })} testid="uis-backdrop" />}
+                <Seg label="Heading alignment" value={d.style.align||''} options={[[ '', 'Auto' ],['start','Left'],['center','Center'],['end','Right']]} onChange={align=>setStyle({align})} testid="uis-align"/>
+                <Seg label="Entrance" value={d.style.motion||''} options={[['','None'],['fade','Fade'],['rise','Rise']]} onChange={motion=>setStyle({motion})} testid="uis-motion"/>
+                {[
+                  ['titleSize','Heading',22,96,48], ['phoneSize','Mobile heading',20,56,30],
+                  ['gap','Section gap',8,64,22], ['inset','Panel padding',8,48,22], ['corners','Panel radius',0,32,18],
+                ].map(([key,title,min,max,base])=><div key={key} className="uis-dimension">
+                  <label>{title}<input type="range" min={min} max={max} value={d.style[key]??base} onChange={e=>setStyle({[key]:Number(e.target.value)})}/></label>
+                  <button type="button" title={'Reset '+title} aria-label={'Reset '+title} disabled={d.style[key]==null} onClick={()=>setStyle({[key]:undefined})}>{d.style[key]!=null?d.style[key]+' px':'Auto'}</button>
+                </div>)}
                 <Seg label="Buttons" value={d.style.buttons} options={BUTTONS} onChange={(v) => setStyle({ buttons: v })} testid="uis-buttons" />
               </>
             ) : null}
@@ -267,12 +321,12 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
               <>
                 <p className="uis-hint">Turn sections on or off, reorder them and write their text. Visitors read them top to bottom.</p>
                 {d.sections.map((s, i) => (
-                  <div key={i} className="uis-card" data-testid={`uis-section-${s.type}`}>
+                  <div key={i} className="uis-card" data-layer-index={i} data-selected={selected===i} data-testid={`uis-section-${s.type}`}>
                     <div className="uis-card-head">
                       <label className="uis-check"><input type="checkbox" checked={s.on} data-testid={`uis-section-on-${i}`} onChange={(e) => setSec(i, { on: e.target.checked })} /> <strong>{(SECTION_TYPES.find(([id]) => id === s.type) || [])[1]}</strong></label>
                       <span className="uis-card-tools">
-                        <button type="button" className="uis-mini" aria-label="Move section up" onClick={() => moveSec(i, -1)}>Up</button>
-                        <button type="button" className="uis-mini" aria-label="Move section down" onClick={() => moveSec(i, 1)}>Down</button>
+                        <button type="button" className="uis-mini" aria-label="Move section up" disabled={!i} onClick={() => moveSec(i, -1)}>Up</button>
+                        <button type="button" className="uis-mini" aria-label="Move section down" disabled={i===d.sections.length-1} onClick={() => moveSec(i, 1)}>Down</button>
                         {s.type !== 'actions' ? <button type="button" className="uis-mini" onClick={() => setD({ sections: d.sections.filter((_, k) => k !== i) })}>Remove</button> : null}
                       </span>
                     </div>
@@ -328,14 +382,14 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
         </div>
         <div className="uis-preview-col">
           <div className="uis-bar">
-            <span className="uis-label">{logic?.stage || 'Live preview'}</span>
+            <span className="uis-label">{logic ? 'Preview · '+logic.stage : 'Live preview'}</span>
             <div className="uis-seg" role="group" aria-label="Preview width">
               {VIEWPORTS.map(([id, l]) => <button key={id} type="button" data-testid={`uis-viewport-${id}`} aria-pressed={viewport === id} onClick={() => setViewport(id)}>{l}</button>)}
             </div>
             {!logic && <button type="button" className="uis-mini" data-testid="uis-expand" aria-pressed={expanded} onClick={() => setExpanded((x) => !x)}>{expanded ? 'Show controls' : 'Full preview'}</button>}
           </div>
           <div className="uis-stage" data-viewport={viewport} data-testid="uis-stage">
-            <div className="uis-frame">{preview}</div>
+            <div className="uis-frame" onClick={selectCanvas}>{preview}</div>
           </div>
         </div>
       </div>
@@ -353,7 +407,7 @@ function LinkAdder({ onAdd, disabled }) {
   const [url, setUrl] = useState('');
   const [err, setErr] = useState('');
   const add = () => {
-    let u = '';
+    let u;
     try { const x = new URL(url.trim()); u = x.protocol === 'https:' ? x.toString() : ''; } catch { u = ''; }
     if (!label.trim() || !u) { setErr('Give a label and an https address.'); return; }
     onAdd({ label: cleanText(label, 40).trim(), url: u }); setLabel(''); setUrl(''); setErr('');

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, PanelsTopLeft, ChevronRight, CodeXml, FilePlus2, FileText, GitFork, ListChecks, Search } from 'lucide-react';
+import { ArrowRight, ChevronRight, CodeXml, FilePlus2, FileText, FileUp, Clock3, LockKeyhole, Users, Search } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useWallet } from '../../components/WalletContext';
 import { listProjects } from '../../lib/platform/api.js';
@@ -68,16 +68,11 @@ export function walletRows(projects = [], address = '') {
   return out;
 }
 
-const modes = [
-  ['/sandbox', CodeXml, 'Code', 'Write SilverScript, Argent or raw script.'],
-  ['/design?view=logic', GitFork, 'Logic', 'Explore conditions and spending paths.'],
-  ['/design?view=design', PanelsTopLeft, 'Design', 'Style a page for each application state.'],
-  ['/design?view=test', ListChecks, 'Test', 'Rehearse a spend with sample participants.'],
-];
-const templates = [['vault', 'Family vault'], ['savings', 'Time-locked savings'], ['escrow', 'Conditional escrow']];
+const templates = [['vault', 'Family vault', Users], ['savings', 'Time-locked savings', Clock3], ['escrow', 'Conditional escrow', LockKeyhole]];
 
 export default function IdePicker() {
   const navigate = useNavigate();
+  const [showRecent, expand] = useState(false);
   const [raw, setRaw] = useState('');
   const [filter, setFilter] = useState('');
   const [err, setErr] = useState('');
@@ -86,12 +81,14 @@ export default function IdePicker() {
   const me = String(wallet?.address || '').trim();
   const network = wallet?.appNetwork;
   const [applicationError, warn] = useState('');
-  const [latest] = useState(() => {
-    try {
-      const id = sessionStorage.getItem('covex.latest.application.' + network);
-      return /^[a-f0-9]{32}$/.test(id || '') ? id : '';
-    } catch { return ''; }
-  });
+  const [recent, setRecent] = useState([]);
+  useEffect(() => {
+    let live = true;
+    import('../../lib/studioBundle.js').then(({ recentApplications }) => {
+      if (live) setRecent(recentApplications(network));
+    }).catch(() => { if (live) warn('Saved applications could not be opened. Reload to try again.'); });
+    return () => { live = false; };
+  },[network]);
   async function importApplication(e) {
     const file = e.target.files[0];
     e.target.value = '';
@@ -99,7 +96,12 @@ export default function IdePicker() {
     try {
       const { importBundle, exportBundle, saveApplication, newLocalId, maxBundle } = await import('../../lib/studioBundle.js');
       if (file.size > maxBundle) throw new Error('Select an application up to 800 KB.');
-      const { project, pages } = importBundle(await file.text(),network);
+      const text = await file.text();
+      let parsed;
+      try { parsed = JSON.parse(text); } catch { throw new Error('Choose a Covex project or application JSON file.'); }
+      const { project, pages } = parsed?.format === 'covex.application.v1'
+        ? importBundle(text,network)
+        : await import('../../lib/studioBundle.js').then(m => m.openProjectFile(text, network));
       const id = newLocalId();
       saveApplication(network,id,exportBundle(project,pages));
       navigate('/design?view=design&project=' + id);
@@ -136,44 +138,31 @@ export default function IdePicker() {
   };
 
   return (
-    <section className="studio-start" aria-labelledby="ide-picker-title" data-testid="ide-picker">
-      <header className="start-title">
-        <div>
-          <h1 id="ide-picker-title">Covenant studio</h1>
-          <p>Write the rules, design the interface and test a spend.</p>
-        </div>
+    <section className="studio-start" data-recent={showRecent} aria-labelledby="ide-picker-title" data-testid="ide-picker">
+      <div className="start-title">
+        <h2 id="ide-picker-title" className="sr-only">Projects</h2>
         <div className="start-actions">
-          <label>Open application<input type="file" accept=".json,application/json" onChange={importApplication}/></label>
-          <Link className="start-primary" to="/design?start=custom"><FilePlus2 size={18} aria-hidden />Blank project</Link>
+          <Link className="start-primary" to="/design?start=custom&view=logic"><FilePlus2 size={16}/>New project</Link>
+          <label><FileUp size={16}/>Import project<input aria-label="Open a local file" type="file" accept=".json,application/json" onChange={importApplication}/></label>
+          <Link to="/sandbox"><CodeXml size={16}/>SilverScript &amp; Argent</Link>
         </div>
         {applicationError && <p role="alert">{applicationError}</p>}
-      </header>
-      <div className="start-grid">
-        <div className="start-create">
-          <h2>Workspace</h2>
-          <nav className="start-options" aria-label="Choose an editor">
-            {modes.map(([path, Icon, title, caption]) => (
-              <Link to={path} key={path}>
-                <Icon size={20} aria-hidden />
-                <span><strong>{title}</strong><small>{caption}</small></span>
-                <ChevronRight size={17} aria-hidden />
-              </Link>
-            ))}
-          </nav>
-        </div>
+      </div>
+      <nav className="start-templates" aria-label="Starter projects">
+        <h2>Examples</h2>
+        {templates.map(([id, name, Icon]) => <Link key={id} to={'/design?view=logic&start=' + id}><Icon size={16} />{name}<ChevronRight size={14}/></Link>)}
+      </nav>
+      <button type="button" className="start-more" aria-expanded={showRecent} onClick={()=>expand(!showRecent)}>Recent projects {showRecent?'−':'+'}</button>
         <section className="start-projects" aria-labelledby="project-list-title">
-          <div className="start-line">
-            <h2 id="project-list-title">Your workspaces</h2>
-            <Link to="/studio/my-covenants">My covenants <ArrowRight size={15} aria-hidden /></Link>
-          </div>
+          <h2 id="project-list-title">Recent projects</h2>
+          {recent.map(({id, name}) => <Link key={id} className="start-link" to={'/design?view=design&project=' + id}><FileText size={16}/>{name}</Link>)}
           {rows.length > 0 && (
             <label className="start-search"><Search size={17} aria-hidden /><input type="search" value={filter} onChange={e => setFilter(e.target.value)} aria-label="Find a workspace" placeholder="Search by name, status or ID" /></label>
           )}
-          {latest && <Link className="start-link" to={'/design?view=design&project=' + latest}>Resume the last design in this tab <ArrowRight size={15}/></Link>}
           <div role="status">
             {status === 'loading' && <p>Checking saved workspaces…</p>}
             {status === 'error' && <p>Some workspaces could not load. <button onClick={() => retry(n => n + 1)}>Retry</button></p>}
-            {status === 'done' && !rows.length && <p>Drafts saved in this browser appear here. {me ? 'This wallet has no published covenants yet.' : 'Connect a wallet to see its published covenants.'}</p>}
+            {status === 'done' && !rows.length && !recent.length && <p>Projects you save in this tab will appear here.</p>}
             {!!rows.length && !matches.length && <p>No matching workspaces. <button onClick={() => setFilter('')}>Clear search</button></p>}
           </div>
           {matches.length > 0 && <ul aria-label="Your covenants and drafts">
@@ -197,11 +186,7 @@ export default function IdePicker() {
           </form></details>
           <Link className="start-link" to={buildClaimPath()}>Claim a covenant built elsewhere <ArrowRight size={15} aria-hidden /></Link>
         </section>
-        <nav className="start-templates" aria-label="Starter projects">
-          <h2>Start with an example</h2>
-          {templates.map(([id, name]) => <Link key={id} to={'/design?start=' + id}>{name}<ArrowRight size={15} aria-hidden /></Link>)}
-        </nav>
-      </div>
+          <Link className="start-link" to="/studio/my-covenants">My covenants <ArrowRight size={15}/></Link>
     </section>
   );
 }

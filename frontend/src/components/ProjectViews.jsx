@@ -15,7 +15,7 @@ function restore(key, p) {
   return initialPages(p);
 }
 
-export default function ProjectViews({ project, network, workspace, mode, view, testing, onLoad, onCode, onLogic, onTest, onTryPath }) {
+export default function ProjectViews({ saveRequest, project, network, workspace, mode, view, testing, onLoad, onCode, onLogic, onTest, onTryPath }) {
   const [query, setQuery] = useSearchParams();
   const [id] = useState(() => query.get('project') || newLocalId());
   const key = applicationKey(network, id);
@@ -32,7 +32,7 @@ export default function ProjectViews({ project, network, workspace, mode, view, 
   const model = useMemo(() => designModel(project, view), [project, view]);
   const active = design ? 'Design' : testing ? 'Test' : mode === 'Advanced' ? 'Code' : 'Logic';
   useEffect(() => {
-    if (workspace || (!design && !query.has('project'))) return;
+    if (workspace || (!saveRequest && !design && !query.has('project'))) return;
     try {
       saveApplication(network, id, exportBundle(project, pages));
       if (!query.has('project')) {
@@ -44,7 +44,7 @@ export default function ProjectViews({ project, network, workspace, mode, view, 
     } catch {
       queueMicrotask(() => { if (latest.current.project === project && latest.current.pages === pages) setFailedSave(true); });
     }
-  }, [pages, project, network, id, design, workspace, query, setQuery]);
+  }, [saveRequest, pages, project, network, id, design, workspace, query, setQuery]);
 
   function select(name, i) {
     setMessage('');
@@ -102,6 +102,7 @@ export default function ProjectViews({ project, network, workspace, mode, view, 
     </WorkspaceBar>
     <input hidden ref={file} type="file" accept=".json,application/json" aria-label="Open application file" onChange={open}/>
     {message && <div className="cv-project-problem" role="status">{message}</div>}
+    {failedSave&&!design&&<p role="alert">This design could not be saved in the tab. Export to keep your changes.</p>}
     {design && <div className="cv-page-editor">
       <div className="cv-state">
         <label htmlFor="cv-state">Preview state</label>
@@ -112,7 +113,7 @@ export default function ProjectViews({ project, network, workspace, mode, view, 
           if (!window.confirm('Remove this state’s custom design and return to the default?')) return;
           const next = { ...pages }; delete next[stage]; setPages(next); setVersion(v => v + 1);
         }}>Use default</button>}
-        <small>{stage === 'base' ? 'Other states inherit this design until edited.' : 'Edits apply only to this preview state.'} Preview only.</small>
+        <small>{stage === 'base' ? 'Inherited by unedited states.' : 'Only this state changes.'}</small>
       </div>
       {workspace && <p>Script copy. Export the application before leaving to keep this design.</p>}
       {failedSave && <p role="alert">This version could not be saved in the tab. Check the rules and export before closing.</p>}

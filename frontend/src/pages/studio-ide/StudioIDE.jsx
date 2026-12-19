@@ -76,6 +76,7 @@ import './ideFinish.css';
 import './ideLook.css';
 import './idePhoneFix.css';
 import './ideWorkspace.css';
+import './studioDesk.css';
 
 const IdeEditor = lazy(() => import('./IdeEditor.jsx'));
 const IdeInspect = lazy(() => import('./IdeInspect.jsx'));
@@ -106,7 +107,7 @@ const ACTIVITIES = [
   { id: 'assets', label: 'Assets' },
   { id: 'pages', label: 'Pages' },
   { id: 'canvas', label: 'Canvas' },
-  { id: 'design', label: 'Design' },
+  { id: 'design', label: 'Themes' },
   { id: 'style', label: 'Style' },
   { id: 'parts', label: 'Parts' },
   { id: 'covenant', label: 'Covenant' },
@@ -301,10 +302,36 @@ function Workspace({ cid, remix, reviewRules }) {
   const [scene, setScene] = useState('');
   useEffect(() => { if (!files['index.html']?.text) setScene(''); }, [files]);
   const [activity, setActivity] = useState('files');
-  const [sideOpen, setSideOpen] = useState(true);
-  const [bottomOpen, setBottomOpen] = useState(true);
+  const [sideOpen, setSideOpen] = useState(() => layoutWidth() >= 1120);
+  const [bottomOpen, setBottomOpen] = useState(false);
+  const [layout, setLayout] = useState('split');
+  const [moreTools, setMoreTools] = useState(false);
+  const [wrap, setWrap] = useState(() => {
+    try { return localStorage.getItem('covex:studio-wrap') !== 'off'; } catch { return true; }
+  });
+  const canvasOpen = !phone && activity === 'canvas' && sideOpen;
+  const mode = canvasOpen ? 'canvas' : layout;
+  const chooseLayout = (next) => {
+    if (next === 'canvas') {
+      setActivity('canvas'); setSideOpen(true);
+      if (phone) setMTab('side');
+    } else {
+      if (activity === 'canvas') setActivity('files');
+      setLayout(next);
+      if (phone) setMTab(next === 'preview' ? 'preview' : 'code');
+    }
+  };
+  const toggleWrap = () => {
+    setWrap(!wrap);
+    try { localStorage.setItem('covex:studio-wrap', wrap ? 'off' : 'on'); } catch { /* Session only. */ }
+  };
+  useEffect(() => {
+    // CodeMirror remeasures wrapped lines and the selection after a layout change.
+    const frame = requestAnimationFrame(() => editorApi.current?.view?.requestMeasure());
+    return () => cancelAnimationFrame(frame);
+  }, [wrap, mode, phone]);
   const [bottomTab, setBottomTab] = useState('console');
-  const [sideW, setSideW] = useState(300);
+  const [sideW, setSideW] = useState(248);
   const [previewW, setPreviewW] = useState(() => Math.round(layoutWidth() * 0.4));
   useEffect(() => {
     if (!phone) setPreviewW(width => width < 300 ? Math.max(300, Math.round(layoutWidth() * 0.4)) : width);
@@ -321,7 +348,7 @@ function Workspace({ cid, remix, reviewRules }) {
   const routeRef = useRef({});
   const previewPageRef = useRef(HOME);
   previewPageRef.current = previewPage;
-  const openPreview = (pg, params = {}) => { setScene(''); routeRef.current = params; setPreviewQuery(frameQuery(params)); setPreviewPage(pg); };
+  const openPreview = (pg, params = {}) => { if (!phone && (mode === 'code' || canvasOpen)) chooseLayout('split'); setScene(''); routeRef.current = params; setPreviewQuery(frameQuery(params)); setPreviewPage(pg); };
   const [sim, setSimState] = useState({ daa: '', wallet: undefined });
   const simRef = useRef(sim);
   simRef.current = sim;
@@ -345,6 +372,7 @@ function Workspace({ cid, remix, reviewRules }) {
   const [coverVideo, setCoverVideo] = useState(null);
   const [publish, setPublish] = useState({ busy: false, progress: '', err: '', done: null });
   const [guide, setGuide] = useState(() => { try { return localStorage.getItem('covex:studio-guide') === 'done' ? -1 : 0; } catch { return 0; } });
+  useEffect(() => { if (guide >= 0) setSideOpen(true); }, [guide]);
   const [mTab, setMTab] = useState(() => (guide >= 0 ? 'side' : 'code'));
   const [newFile, setNewFile] = useState(null);
   const tsTimers = useRef({});
@@ -589,10 +617,10 @@ function Workspace({ cid, remix, reviewRules }) {
 
   const flush = useCallback(async () => {
     const s = sessionRef.current;
-    writeDraft(cid, { files: Object.fromEntries(Object.entries(filesRef.current).filter(([, f]) => f.text !== undefined).map(([p, f]) => [p, f.text])), meta });
+    const localSaved = writeDraft(cid, { files: Object.fromEntries(Object.entries(filesRef.current).filter(([, f]) => f.text !== undefined).map(([p, f]) => [p, f.text])), meta });
     if (savingRef.current) { againRef.current = true; return; }
     const todo = [...dirtyRef.current];
-    if (!s || !todo.length || !view) { if (!s) setSaveState('local'); return; }
+    if (!s || !todo.length || !view) { if (!s) setSaveState(localSaved ? 'local' : 'error'); return; }
     savingRef.current = true;
     setSaveState('saving');
     let ok = true;
@@ -654,6 +682,7 @@ function Workspace({ cid, remix, reviewRules }) {
   };
 
   const openTab = (p) => {
+    if (!phone && (canvasOpen || mode === 'preview')) chooseLayout('split');
     if (p === SIL && silText === null) setSilText(readSil());
     setTabs((t) => (t.includes(p) ? t : [...t, p]));
     setActive(p);
@@ -1234,6 +1263,7 @@ function Workspace({ cid, remix, reviewRules }) {
   }, [fundAsk]);
 
   const go = (a) => {
+    if (!phone && (a === 'inspect' || a === 'style') && layout === 'code') setLayout('split');
     if (phone) { setActivity(a); setMTab('side'); return; }
     if (activity === a && sideOpen) setSideOpen(false); else { setActivity(a); setSideOpen(true); }
   };
@@ -1262,7 +1292,7 @@ function Workspace({ cid, remix, reviewRules }) {
       else if (e.altKey && !mod && e.code === 'KeyR') { e.preventDefault(); setLandscape((v) => !v); }
       else if (e.altKey && !mod && e.code === 'KeyZ') { e.preventDefault(); setZoom((z) => (z === 'fit' ? '0.5' : z === '0.5' ? '1' : 'fit')); }
       else if (e.altKey && !mod && /^Digit[0-9]$/.test(e.code)) { const a = ACTIVITIES.find((x) => x.key === e.code.slice(5)); if (a) { e.preventDefault(); go(a.id); } }
-      else if (mod && e.shiftKey && e.key === 'Enter') { e.preventDefault(); setBottomTab('checks'); setBottomOpen(true); if (phone) setMTab('console'); }
+      else if (mod && e.shiftKey && e.key === 'Enter') { e.preventDefault(); showPanel('checks'); }
       else if (!mod && !e.altKey && !e.shiftKey && !(e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"], .cm-editor, .ide-term'))) {
         const k = e.key.toUpperCase();
         if (goArm.current && Date.now() - goArm.current < 1200) { goArm.current = 0; const a = ACTIVITIES.find((x) => x.go === k); if (a) { e.preventDefault(); go(a.id); } }
@@ -1368,7 +1398,7 @@ function Workspace({ cid, remix, reviewRules }) {
                 <div className="ide-side-foot">
                   <p className="ide-side-foot-row"><span>{fileList.length} {fileList.length === 1 ? 'file' : 'files'}, {bytesText(used)}</span><span>of {bytesText(LIMITS.total)}</span></p>
                   <div className="ide-meter" role="meter" aria-label="Page size" aria-valuemin={0} aria-valuemax={LIMITS.total} aria-valuenow={used}><span style={{ width: `${Math.max(1, Math.min(100, (used / LIMITS.total) * 100))}%` }} /></div>
-                  <p className="ide-side-foot-help">Add images, video, sound, fonts, 3D models, WebAssembly and data files with the upload button above. Large photos are saved as WebP.</p>
+                  <p className="ide-side-foot-help">Upload media, fonts or a project ZIP. Large photos convert to WebP.</p>
                   <button type="button" className="ide-btn ide-btn-sm ide-btn-quiet ide-blank-btn" data-testid="ide-start-blank" onClick={startBlank}>Start blank</button>
                 </div>
               );
@@ -1585,6 +1615,16 @@ function Workspace({ cid, remix, reviewRules }) {
     </aside>
   );
 
+  const historyControls = (
+    <div className="desk-history" role="group" aria-label="Edit">
+      <button type="button" className="ide-hbtn is-icon" aria-label="Undo" title={`Undo (${MOD}+Z)`} onClick={() => editorApi.current?.undo()}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></svg></button>
+      <button type="button" className="ide-hbtn is-icon" aria-label="Redo" title={`Redo (${MOD}+Shift+Z)`} onClick={() => editorApi.current?.redo()}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5" /><path d="M20 9H10a6 6 0 0 0 0 12h3" /></svg></button>
+    </div>
+  );
+  const wrapControl = (
+    <button className="ide-ed-act desk-wrap" type="button" onClick={toggleWrap} aria-pressed={wrap}
+      aria-label="Wrap long lines" title="Wrap long lines without changing the file">Wrap</button>
+  );
   const editor = (
     <section className={`ide-editor${guideAt === 'editor' ? ' ide-glow' : ''}`} aria-label="Editor">
       <div className="ide-tabs" role="tablist" aria-label="Open files" ref={(el) => { const a = el?.querySelector('.ide-tab.is-active'); if (a && (a.offsetLeft < el.scrollLeft || a.offsetLeft + a.offsetWidth > el.scrollLeft + el.clientWidth)) { const pad = parseFloat(getComputedStyle(el).paddingLeft) || 0; if (el.scrollWidth - el.clientWidth <= pad && a.offsetLeft + a.offsetWidth <= el.scrollWidth) el.scrollLeft = 0; else el.scrollLeft = Math.max(0, a.offsetLeft + a.offsetWidth - el.clientWidth); } }}>
@@ -1603,10 +1643,13 @@ function Workspace({ cid, remix, reviewRules }) {
       </div>
       {active === SIL ? (
         <div className="ide-ed-bar ide-sil-bar">
+          {historyControls}
+
           <span className="ide-ed-path"><span className="is-leaf">{SIL}</span></span>
           <span className="ide-grow" />
           {silOut.text ? <span className={'ide-ed-chip ' + (silOut.ok === false ? 'is-warn' : 'is-ok')} role="status">{silOut.ok === false ? 'Does not compile' : silOut.busy ? 'Compiling' : 'Compiles'}</span> : null}
           <span className="ide-ed-meta">SilverScript</span>
+          {wrapControl}
           <button type="button" className="ide-ed-act" disabled={silOut.busy || !silText} onClick={compileSil}>Compile</button>
           {remix ? <button className="ide-ed-act" type="button" disabled={publish.busy} onClick={reviewAgain}>Review rules</button> : null}
           <Link className="ide-ed-act" to={'/sandbox?s=' + encodeURIComponent(encodeBuildShare(silText || ''))}>Open in Build</Link>
@@ -1617,11 +1660,13 @@ function Workspace({ cid, remix, reviewRules }) {
       {active && isTsSource(active) && !tsErr[active] ? <p className="ide-sil-out">Builds to {outOf(active)} in your browser on every change. Load that file in your page.</p> : null}
       {!editorLive && active && files[active] && !files[active].bytes ? (
         <div className="ide-ed-bar">
+          {historyControls}
           <span className="ide-ed-path">{active.split('/').map((seg, i, a) => <span key={i} className={i === a.length - 1 ? 'is-leaf' : ''}>{seg}</span>)}</span>
           <span className="ide-grow" />
-          {problems.filter((x) => x.file === active).length ? <button type="button" className="ide-ed-chip is-warn" onClick={() => { setBottomTab('problems'); setBottomOpen(true); }}>{problems.filter((x) => x.file === active).length} to look at</button> : <span className="ide-ed-chip is-ok">Parses cleanly</span>}
+          {problems.filter((x) => x.file === active).length ? <button type="button" className="ide-ed-chip is-warn" onClick={() => showPanel('problems')}>{problems.filter((x) => x.file === active).length} to look at</button> : null}
           <span className="ide-ed-meta">{langOf(active)}</span>
           <span className="ide-ed-meta">{(files[active].text || '').split('\n').length.toLocaleString('en-US')} lines</span>
+          {wrapControl}
           <button type="button" className="ide-ed-act" title="Format this file (Shift+Alt+F)" onClick={formatNow}>Format</button>
         </div>
       ) : null}
@@ -1728,7 +1773,7 @@ function Workspace({ cid, remix, reviewRules }) {
               <iframe className="ide-frame" title="How your page looks, scripts off" srcDoc={lookDoc} sandbox="" referrerPolicy="no-referrer" style={{ width: dev.w, height: frameH, transform: `scale(${scale})` }} />
             </div>
             <div className="ide-look-bar" data-testid="ide-look-bar">
-              <p className="ide-look-text"><strong>Look only.</strong> Your HTML and CSS, scripts off. Sign in to run it with live chain data. One signed message, no transaction.</p>
+              <p className="ide-look-text"><strong>Static preview.</strong> Scripts are off. Sign one message to run with live data. No transaction.</p>
               <button type="button" className="ide-btn ide-btn-mint ide-btn-sm" disabled={sessionBusy} onClick={signIn}>{sessionBusy ? 'Waiting' : me ? 'Sign in to run it' : 'Connect wallet'}</button>
             </div>
           </div>
@@ -1812,7 +1857,7 @@ function Workspace({ cid, remix, reviewRules }) {
         <button type="button" role="tab" aria-selected={bottomTab === 'checks'} className={`ide-btab${bottomTab === 'checks' ? ' is-on' : ''}`} onClick={() => setBottomTab('checks')}>Checks{checks.length ? <span className={`ide-badge${checkFix ? ' is-err' : ''}`}>{checks.length}</span> : null}</button>
         <span className="ide-grow" />
         {bottomTab === 'console' ? <button type="button" className="ide-btn ide-btn-sm ide-btn-quiet" onClick={() => setLogs([])}>Clear</button> : null}
-        <button type="button" className="ide-icon-btn" aria-label="Hide panel" title={`Hide (${MOD}+J)`} onClick={() => setBottomOpen(false)}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+        <button type="button" className="ide-icon-btn" aria-label="Hide panel" title={`Hide (${MOD}+J)`} onClick={() => phone ? setMTab('code') : setBottomOpen(false)}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
       </div>
       {bottomTab === 'terminal' ? <IdeTerminal ctx={termCtx} lines={termLines} setLines={setTermLines} /> : null}
       {bottomTab === 'checks' ? <IdeChecks files={files} results={checks} limits={checkLimits} onJump={jumpTo} /> : null}
@@ -1834,11 +1879,17 @@ function Workspace({ cid, remix, reviewRules }) {
     </section>
   );
 
-  const openTool = a => { setActivity(a); setSideOpen(true); if (phone) setMTab('side'); };
+  const openTool = a => {
+    if (!phone && (a === 'inspect' || a === 'style') && layout === 'code') setLayout('split');
+    setActivity(a); setSideOpen(true); if (phone) setMTab('side'); };
   const toggleTools = () => phone ? setMTab(t => t === 'side' ? 'code' : 'side') : setSideOpen(v => !v);
-  const toggleConsole = () => phone ? setMTab(t => t === 'console' ? 'code' : 'console') : setBottomOpen(v => !v);
+  const toggleConsole = () => {
+    if (phone) setMTab(t => t === 'console' ? 'code' : 'console');
+    else if (canvasOpen) { chooseLayout('split'); setBottomOpen(true); }
+    else setBottomOpen(v => !v);
+  };
   const pick = (area, tool) => { openTool(area); setTimeout(() => pickTool(area, tool), 30); };
-  const showPanel = (t) => { setBottomTab(t); setBottomOpen(true); if (phone) setMTab('console'); };
+  const showPanel = (t) => { if (canvasOpen) chooseLayout('split'); setBottomTab(t); setBottomOpen(true); if (phone) setMTab('console'); };
   const paletteItems = [
     ...ACTIVITIES.map((a) => ({ id: `go-${a.id}`, group: 'Tools', label: `Open ${a.label}`, keys: [a.key ? `Alt ${a.key}` : '', `G ${a.go}`].filter(Boolean).join(' or '), run: () => openTool(a.id) })),
     ...[['direction', 'Direction', 'a full look from your mood'], ['color', 'Color', 'palettes and ramps'], ['type', 'Type', 'font pairing and fluid sizes'], ['layout', 'Layout', 'grids, stages and building blocks'], ['blocks', 'Blocks', 'buttons, cards, seats, boards'], ['motion', 'Motion', 'timelines and easing'], ['scene', 'Scene', 'live backgrounds'], ['sound', 'Sound', 'interface sounds'], ['check', 'Check', 'contrast, reading and speed']].map(([k, l, d]) => ({ id: `design-${k}`, group: 'Design', label: `Design: ${l}, ${d}`, run: () => pick('design', k) })),
@@ -1857,7 +1908,7 @@ function Workspace({ cid, remix, reviewRules }) {
       id: 'screen-' + id, group: 'Preview', label: 'Preview screen: ' + label, run: () => chooseScreen(id),
     })) : []),
     { id: 'reload', group: 'Preview', label: 'Reload preview', keys: `${MOD} Enter`, run: reload },
-    ...DEVICES.map((d) => ({ id: `dev-${d.id}`, group: 'Preview', label: d.id === 'compare' ? 'Preview every screen side by side' : `Preview on ${d.label}`, run: () => { pickDevice(d.id); if (phone) setMTab('preview'); } })),
+    ...DEVICES.map((d) => ({ id: `dev-${d.id}`, group: 'Preview', label: d.id === 'compare' ? 'Preview every screen side by side' : `Preview on ${d.label}`, run: () => { pickDevice(d.id); if (phone || canvasOpen || layout === 'code') chooseLayout('preview'); } })),
     ...[['fit', 'Fit the preview to the panel'], ['0.5', 'Preview at half size'], ['1', 'Preview at full size']].map(([z, l]) => ({ id: `zoom-${z}`, group: 'Preview', label: l, keys: 'Alt Z', run: () => setZoom(z) })),
     { id: 'turn', group: 'Preview', label: landscape ? 'Turn the preview upright' : 'Turn the preview sideways', keys: 'Alt R', run: () => setLandscape((v) => !v) },
     { id: 'new', group: 'Files', label: 'New file', run: () => { openTool('files'); setNewFile(''); } },
@@ -1872,8 +1923,13 @@ function Workspace({ cid, remix, reviewRules }) {
     { id: 'font-', group: 'Editor', label: 'Smaller code', run: () => setFontSize((f) => Math.max(11, f - 1)) },
     { id: 'reset-view', group: 'View', label: 'Reset layout and code size', run: () => {
       setFontSize(13.5); setSideW(300); setPreviewW(Math.round(layoutWidth() * 0.4)); setBottomH(190);
-      setZoom('fit'); setLandscape(false); setSideOpen(true); setActivity('files'); setMTab('code');
+      setZoom('fit'); setLandscape(false); setSideOpen(true); setLayout('split'); setActivity('files'); setMTab('code');
     } },
+    { id: 'wrap', group: 'View', label: wrap ? 'Stop wrapping long lines' : 'Wrap long lines', run: toggleWrap },
+    ...(!phone ? ['code', 'split', 'preview'].map(key => ({
+      id: 'layout-' + key, group: 'View', label: { code: 'Focus on code', split: 'Split code and preview', preview: 'Focus on preview' }[key],
+      run: () => chooseLayout(key),
+    })) : []),
     { id: 'side', group: 'View', label: 'Show or hide the side panel', keys: `${MOD} B`, run: toggleTools },
     { id: 'panel', group: 'View', label: 'Show or hide the console', keys: `${MOD} J`, run: toggleConsole },
     { id: 'console', group: 'View', label: 'Show the console', run: () => showPanel('console') },
@@ -1888,9 +1944,12 @@ function Workspace({ cid, remix, reviewRules }) {
     ...fileList.filter((p) => !files[p]?.bytes).map((p) => ({ id: `file-${p}`, group: 'Open a file', label: p, run: () => openTab(p) })),
   ];
 
+  const primaryTools = ['files', 'search', 'assets', 'pages', 'design', 'style', 'covenant', 'sim', 'versions'];
+  const visibleTools = ACTIVITIES.filter(({ id }) =>
+    id !== 'publish' && id !== 'canvas' && (primaryTools.includes(id) || moreTools || activity === id || guideAt === id));
   const originText = meta.event_id ? 'Live on Covex' : isDraft ? 'Draft' : entry?.claimed ? 'Claimed' : entry && !entry.published ? 'Funded' : '';
   return createPortal(
-    <div className="ide-root" data-testid="studio-ide" data-phone={phone ? '1' : '0'} style={{ '--ide-side-w': `${sideW / 16}rem`, '--ide-preview-w': `${previewW / 16}rem`, '--ide-bottom-h': `${bottomH / 16}rem` }}>
+    <div className="ide-root studio-desk" data-layout={mode} data-wrap={wrap ? 'on' : 'off'} data-testid="studio-ide" data-phone={phone ? '1' : '0'} style={{ '--ide-side-w': `${sideW / 16}rem`, '--ide-preview-w': `${previewW / 16}rem`, '--ide-bottom-h': `${bottomH / 16}rem` }}>
       <header className="ide-top">
         <Link to="/" className="ide-logo" aria-label="Covex home"><CovexLogo size={phone ? 22 : 26} /></Link>
         <div className="ide-crumb">
@@ -1900,14 +1959,18 @@ function Workspace({ cid, remix, reviewRules }) {
           {originText ? <span className="ide-origin" data-testid="ide-origin" title={isDraft ? 'Designed before funding. The first coin is funded when you deploy.' : entry?.claimed ? 'Made elsewhere and claimed in Build with your key.' : 'Compiled and funded in Build.'}>{originText}</span> : null}
           <span className="ide-save-slot"><span className={`ide-save is-${saveState}`} role="status">{saveLabel}</span></span>
         </div>
+        {!phone ? (
+          <div className="desk-modes" role="group" aria-label="Workspace layout">
+            {[['code','Code'], ['split','Split'], ['preview','Preview'], ['canvas','Design']].map(([key,label]) =>
+              <button type="button" key={key} aria-pressed={mode === key}
+                title={key === 'canvas' ? 'Open the design canvas' : label + ' view'}
+                onClick={() => chooseLayout(key)}>{label}</button>)}
+          </div>
+        ) : null}
         <span className="ide-grow" />
         {!phone ? (
           <>
-            <div className="ide-hgroup" role="group" aria-label="Edit">
-              <button type="button" className="ide-hbtn is-icon" aria-label="Undo" title={`Undo (${MOD}+Z)`} onClick={() => editorApi.current?.undo()}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></svg></button>
-              <button type="button" className="ide-hbtn is-icon" aria-label="Redo" title={`Redo (${MOD}+Shift+Z)`} onClick={() => editorApi.current?.redo()}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5" /><path d="M20 9H10a6 6 0 0 0 0 12h3" /></svg></button>
-            </div>
-            <button type="button" className="ide-hcmd" onClick={() => setPalette(true)} aria-label="Commands" title={`Commands (${MOD}+K)`}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></svg><span className="ide-hcmd-t">Search commands</span><kbd>{MOD} K</kbd></button>
+            <button type="button" className="ide-hcmd" onClick={() => setPalette(true)} aria-label="Commands" title={`Commands (${MOD}+K)`}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></svg><span className="ide-hcmd-t">Commands</span><kbd>{MOD} K</kbd></button>
             <div className="ide-hgroup is-more" role="group" aria-label="Project">
               <button type="button" className="ide-hbtn is-icon" aria-label="Keyboard shortcuts" title={`Keyboard shortcuts (${MOD}+/)`} onClick={() => setKeysOpen(true)}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5" /><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M8 14h8" /></svg></button>
               <button type="button" className="ide-hbtn is-icon" aria-label="Export the project as .zip" title={`Export as .zip (${MOD}+Shift+E)`} onClick={exportZip}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4v11" /><path d="m7.5 10.5 4.5 4.5 4.5-4.5" /><path d="M5 20h14" /></svg></button>
@@ -1917,9 +1980,16 @@ function Workspace({ cid, remix, reviewRules }) {
         {/* Not an account login: one signed Covex Wallet message keeps this workspace and its versions on Covex for that wallet. */}
         {!session && !phone ? <button type="button" className="ide-hbtn is-text" disabled={sessionBusy} onClick={signIn} aria-label="Save to Covex with Covex Wallet" title="Keep this workspace and its versions on Covex for your wallet. One signed message in Covex Wallet, no transaction. Until then it is saved in this browser."><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5" /><path d="M12 12v8" /><path d="m9 15 3-3 3 3" /></svg><span>{sessionBusy ? 'Waiting' : 'Save to Covex'}</span></button> : null}
         <div className="ide-wallet"><WalletButton /></div>
-        <button type="button" className="ide-hbtn is-primary" aria-label="Deploy to Covex" onClick={() => go('publish')}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V5" /><path d="m7 10 5-5 5 5" /><path d="M5 19h14" /></svg><span>{phone ? 'Deploy' : <>Deploy<span className="ide-wide-only"> to Covex</span></>}</span></button>
+        <button type="button" className="ide-hbtn is-primary" aria-label="Deploy to Covex" onClick={() => go('publish')}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V5" /><path d="m7 10 5-5 5 5" /><path d="M5 19h14" /></svg><span>Deploy</span></button>
       </header>
       <IdeNotice />
+      {saveState === 'error' ? (
+        <div className="desk-save-warning" role="alert">
+          <span>Changes are not saved. Keep this tab open or export a copy.</span>
+          <button type="button" onClick={flushAll}>Retry save</button>
+          <button type="button" onClick={exportZip}>Export ZIP</button>
+        </div>
+      ) : null}
 
       {phone ? (
         <div className="ide-mobile">
@@ -1945,21 +2015,28 @@ function Workspace({ cid, remix, reviewRules }) {
       ) : (
         <div className="ide-main">
           <nav className="ide-activity" aria-label="Tools">
-            {ACTIVITIES.map((a) => (
+            {visibleTools.map((a) => (
               <button key={a.id} type="button" className={`ide-act${activity === a.id && sideOpen ? ' is-on' : ''}${guideAt === a.id ? ' ide-glow' : ''}`} aria-label={a.label} aria-pressed={activity === a.id && sideOpen} title={`${a.label} (${a.key ? `Alt+${a.key}, ` : ''}G then ${a.go})`} onClick={() => go(a.id)}>
                 <Icon id={a.id} />
                 <span className="ide-act-label">{a.label === 'Transactions' ? 'Tx' : a.label}</span>
               </button>
             ))}
+            <button type="button" className="ide-act desk-more" aria-label={moreTools ? 'Fewer tools' : 'More tools'}
+              aria-expanded={moreTools} onClick={() => setMoreTools(v => !v)}>
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <circle cx="4" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="16" cy="10" r="1.5"/>
+              </svg>
+              <span className="ide-act-label">{moreTools ? 'Less' : 'More'}</span>
+            </button>
           </nav>
           {sideOpen && activity !== 'canvas' ? (<>{sidePanel}<Splitter axis="x" value={sideW} min={220} max={560} onChange={setSideW} label="Resize side panel" /></>) : null}
           <div className="ide-center">
             <div className={'ide-work' + (activity === 'canvas' && sideOpen ? ' is-canvas' : '')}>
               {activity === 'canvas' && sideOpen ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeCanvas key={cid} files={files} onWrite={writeQuiet} onSaveAsset={putAsset} creator={me} setToast={setToast} phone={false} openAssets={() => go('assets')} openFile={(p) => { if (files[p]) { openTab(p); if (phone) setMTab('code'); } }} /></Suspense> : (<>
               {editor}
-              <Splitter axis="x" value={-previewW} min={-Math.round(layoutWidth() * 0.7)} max={-300} onChange={(v) => setPreviewW(-v)} label="Resize preview" />
+              {layout === 'split' ? <Splitter axis="x" value={-previewW} min={-Math.round(layoutWidth() * 0.7)} max={-300} onChange={(v) => setPreviewW(-v)} label="Resize preview" /> : null}
               </>)}
-              <div className="ide-work-preview" style={{ display: activity === 'canvas' && sideOpen ? 'none' : 'contents' }}>{preview}</div>
+              <div className="ide-work-preview" style={{ display: canvasOpen || layout === 'code' ? 'none' : 'contents' }}>{preview}</div>
             </div>
             {bottomOpen && !(activity === 'canvas' && sideOpen) ? (<><Splitter axis="y" value={-bottomH} min={-520} max={-90} onChange={(v) => setBottomH(-v)} label="Resize console" />{bottom}</>) : null}
           </div>
@@ -1968,14 +2045,19 @@ function Workspace({ cid, remix, reviewRules }) {
 
       {!phone ? (
         <footer className="ide-status">
+          {!bottomOpen && !canvasOpen ? (
+            <div className="desk-dock" role="group" aria-label="Open panel">
+              <button type="button" onClick={() => showPanel('console')}>Console</button>
+              <button type="button" onClick={() => showPanel('terminal')}>Terminal</button>
+            </div>
+          ) : null}
           <span className="ide-st is-strong" title={'Contract ' + name}>{meta.name || plainName(name) || 'Covenant'}{facts ? `, ${facts.size.toLocaleString('en-US')} byte script` : ''}</span>
-          <span className="ide-st">{active ? `${langOf(active)}, line ${cursor.line}, column ${cursor.col}` : 'No file open'}</span>
+          <span className="ide-st desk-cursor">{canvasOpen ? 'Design canvas' : active ? `${langOf(active)}, line ${cursor.line}, column ${cursor.col}` : 'No file open'}</span>
           <span className="ide-grow" />
-          <button type="button" className={`ide-st ide-st-btn${errors ? ' is-err' : problems.length ? ' is-warn' : ''}`} onClick={() => { setBottomTab('problems'); setBottomOpen(true); }}>{problems.length ? `${problems.length} ${problems.length === 1 ? 'problem' : 'problems'}` : 'No problems'}</button>
-          <button type="button" className={`ide-st ide-st-btn${checkFix ? ' is-err' : checks.length ? ' is-warn' : ''}`} onClick={() => { setBottomTab('checks'); setBottomOpen(true); }}>{checks.length ? `Checks: ${checkFix} to fix, ${checks.length - checkFix} to look at` : 'Checks pass'}</button>
+          <button type="button" className={`ide-st ide-st-btn${errors ? ' is-err' : problems.length ? ' is-warn' : ''}`} onClick={() => showPanel('problems')}>{problems.length ? `${problems.length} ${problems.length === 1 ? 'problem' : 'problems'}` : 'No problems'}</button>
+          <button type="button" className={`ide-st ide-st-btn${checkFix ? ' is-err' : checks.length ? ' is-warn' : ''}`} onClick={() => showPanel('checks')}>{checks.length ? `Checks: ${checkFix} to fix, ${checks.length - checkFix} to look at` : 'Checks pass'}</button>
           <span className="ide-st is-wide" title="Page size and the limit">{bytesText(Object.values(files).reduce((n, f) => n + (f.bytes ? f.bytes.length : (f.text || '').length), 0))} of {bytesText(LIMITS.total)}</span>
           <button type="button" className="ide-st ide-st-btn is-wide" onClick={toggleFmtSave}>{fmtSave ? 'Format on save' : 'Format on save off'}</button>
-          {!bottomOpen ? <button type="button" className="ide-st ide-st-btn" onClick={() => setBottomOpen(true)}>Console</button> : null}
           <span className="ide-st" title="Kaspa DAA score of the newest block">{tip ? `DAA ${Number(tip.daa).toLocaleString('en-US')}` : 'DAA reading'}</span>
           <span className="ide-st is-mint">{kasText(tvl)} locked</span>
           <span className="ide-st">{me && covexWallet ? 'Covex Wallet' : me ? 'Not Covex Wallet' : 'No wallet'}</span>

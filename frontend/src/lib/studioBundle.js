@@ -6,7 +6,7 @@ import { siteConfigOf, defaultDesign } from './siteDesign.js';
 export const stages = {
   base: 'Default design', waiting: 'Waiting for participants', unfunded: 'Before funding',
   active: 'Active', action: 'Awaiting action', approval: 'Awaiting signature', pending: 'Awaiting confirmation',
-  external: 'Awaiting a condition', completed: 'Completed', expired: 'Expired', cancelled: 'Cancelled', refund: 'Refund available',
+  external: 'Awaiting a condition', completed: 'Completed', resolved: 'Resolved', refunded: 'Refunded', expired: 'Expired', cancelled: 'Cancelled', refund: 'Refund available',
 };
 const format = 'covex.application.v1';
 export const maxBundle = 800000;
@@ -81,3 +81,31 @@ export function saveApplication(network, id, bundle, storage = sessionStorage) {
   storage.setItem('covex.latest.application.' + network,id);
 }
 export const newLocalId = () => bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
+
+export function openProjectFile(text, network) {
+  const project = importProject(text, network);
+  return {project, pages:initialPages(project)};
+}
+
+// Only show validated, network-matching local files. A missing or damaged file
+// must not prevent the user opening an unrelated project.
+export function recentApplications(network, storage) {
+  const out = [];
+  try {
+    storage ||= sessionStorage;
+    const prefix = 'covex.application.' + network + '.';
+    const ids = new Set([storage.getItem('covex.latest.application.' + network)]);
+    for (let i=storage.length-1;i>=0;i--) {
+      const key = storage.key(i);
+      if (key?.startsWith(prefix)) ids.add(key.slice(prefix.length));
+    }
+    for (const id of ids) {
+      if (!id) continue;
+      try {
+        const {project} = localApplication(network,id,storage);
+        out.push({id, name:project.name || 'Untitled project'});
+      } catch { /* Leave unverified data untouched. */ }
+    }
+  } catch { /* Session storage may be unavailable in private browsing. */ }
+  return out;
+}

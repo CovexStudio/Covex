@@ -2,7 +2,7 @@
 // UI Studio. Build's live preview and /studio/s/<id> both draw through it, so what is designed is
 // what is published. It only reads the strict spec from lib/siteDesign.js: plain text, fixed
 // choices and checked colours. No HTML or script from the spec ever reaches the page.
-import { arrangeActions, designVars, normalizeDesign, presetOf } from '../lib/siteDesign.js';
+import { arrangeActions, designVars, normalizeDesign, pagePalette } from '../lib/siteDesign.js';
 import './covenantSite.css';
 import '../pages/claimCovenant.css';
 import './claimedCraft.css';
@@ -37,11 +37,11 @@ function Section({ s, ctx }) {
   const title = s.title ? <h2 className="ds-h2" data-title-plain="1">{s.title}</h2> : null;
   if (s.type === 'notice') {
     if (!s.body && !s.title) return null;
-    return <div className={`ds-notice ds-notice-${s.tone || 'info'}`} role="note" data-testid="ds-notice">{s.title ? <strong>{s.title}</strong> : null}{s.body ? <span>{s.body}</span> : null}</div>;
+    return <div className={`ds-notice ds-notice-${s.tone || 'info'}`} role="note" data-design-layer={ctx.preview?ctx.design.sections.indexOf(s):undefined} data-testid="ds-notice">{s.title ? <strong>{s.title}</strong> : null}{s.body ? <span>{s.body}</span> : null}</div>;
   }
   if (s.type === 'stats') {
     return (
-      <section className="ds-panel ds-stats" aria-label={s.title || 'Balance'} data-testid="ds-stats">
+      <section className="ds-panel ds-stats" aria-label={s.title || 'Balance'} data-design-layer={ctx.preview?ctx.design.sections.indexOf(s):undefined} data-testid="ds-stats">
         {title}
         {ctx.chips?.length ? <div className="ds-chips">{ctx.chips.map((c) => <div key={c.label} className="ds-chip"><span className="ds-chip-k">{c.label}</span><strong className="ds-chip-v">{c.value}</strong></div>)}</div> : null}
         {ctx.statsNode || null}
@@ -51,7 +51,7 @@ function Section({ s, ctx }) {
   if (s.type === 'actions') {
     const list = arrangeActions(ctx.actions, ctx.design);
     return (
-      <section className="ds-panel ds-actions" aria-label={s.title || 'Actions'} data-testid="ds-actions">
+      <section className="ds-panel ds-actions" aria-label={s.title || 'Actions'} data-design-layer={ctx.preview?ctx.design.sections.indexOf(s):undefined} data-testid="ds-actions">
         {title}
         {list.length ? <div className="ds-acts">{list.map(({ a, d }, i) => <DsAction key={a.name} a={a} d={d} open={ctx.openFirst && i === 0 && !!d?.primary} renderActionBody={ctx.renderActionBody} />)}</div> : <p className="ds-muted">{ctx.emptyActions || 'No actions are shown on this page.'}</p>}
       </section>
@@ -60,7 +60,7 @@ function Section({ s, ctx }) {
   if (s.type === 'steps') {
     if (!s.items?.length) return null;
     return (
-      <section className="ds-panel" aria-label={s.title || 'Steps'} data-testid="ds-steps">
+      <section className="ds-panel" aria-label={s.title || 'Steps'} data-design-layer={ctx.preview?ctx.design.sections.indexOf(s):undefined} data-testid="ds-steps">
         {title}
         <div className="ds-steps">{s.items.map((it, i) => <div key={`${i}-${it.title}`} className="ds-step"><span className="ds-step-n" aria-hidden="true">{i + 1}</span><div><p className="ds-step-t">{it.title}</p>{it.body ? <p className="ds-muted">{it.body}</p> : null}</div></div>)}</div>
       </section>
@@ -69,7 +69,7 @@ function Section({ s, ctx }) {
   if (s.type === 'faq') {
     if (!s.items?.length) return null;
     return (
-      <section className="ds-panel" aria-label={s.title || 'Questions'} data-testid="ds-faq">
+      <section className="ds-panel" aria-label={s.title || 'Questions'} data-design-layer={ctx.preview?ctx.design.sections.indexOf(s):undefined} data-testid="ds-faq">
         {title}
         <div className="ds-faq">{s.items.map((it, i) => <details key={`${i}-${it.title}`} className="ds-q"><summary>{it.title || 'Question'}</summary>{paras(it.body).map((p) => <p key={p} className="ds-muted">{p}</p>)}</details>)}</div>
       </section>
@@ -77,11 +77,11 @@ function Section({ s, ctx }) {
   }
   if (s.type === 'info') {
     if (!s.body) return null;
-    return <section className="ds-panel" aria-label={s.title || 'Info'} data-testid="ds-info">{title}{paras(s.body).map((p) => <p key={p} className="ds-prose">{p}</p>)}</section>;
+    return <section className="ds-panel" aria-label={s.title || 'Info'} data-design-layer={ctx.preview?ctx.design.sections.indexOf(s):undefined} data-testid="ds-info">{title}{paras(s.body).map((p) => <p key={p} className="ds-prose">{p}</p>)}</section>;
   }
   if (s.type === 'source') {
     if (!ctx.detailsNode) return null;
-    return <div className="ds-source" data-testid="ds-source">{ctx.detailsNode}</div>;
+    return <div className="ds-source" data-design-layer={ctx.preview?ctx.design.sections.indexOf(s):undefined} data-testid="ds-source">{ctx.detailsNode}</div>;
   }
   return null;
 }
@@ -91,20 +91,26 @@ const SIDE = new Set(['faq', 'info', 'source']);
 export default function DesignedSite({ site = {}, design: rawDesign, kicker = '', chips = [], statsNode = null, actions = [], renderActionBody = null, detailsNode = null, preview = false, viewport = 'desktop', top = null, below = null, emptyActions = '', openFirst = true }) {
   const design = normalizeDesign(rawDesign);
   const st = design.style;
-  const preset = presetOf(st.preset);
+  const preset = pagePalette(st);
   const vars = designVars(design);
-  const veilAlpha = preset.light ? Math.max(0.9, Number(vars['--ds-veil'])) : Number(vars['--ds-veil']);
+  const veilAlpha = st.background ? 1 : preset.light ? Math.max(0.9, Number(vars['--ds-veil'])) : Number(vars['--ds-veil']);
   const style = { ...vars, '--ds-veil-bg': hexToRgba(preset.bg, veilAlpha), '--ds-veil-top': hexToRgba(preset.bg, Math.min(1, veilAlpha + 0.18)) };
+  for (const key of ['titleSize','phoneSize','gap','corners','inset']) {
+    if (st[key]!=null) style['--studio-'+key] = st[key]+'px';
+  }
   const on = design.sections.filter((s) => s.on);
   const notices = on.filter((s) => s.type === 'notice');
   const rest = on.filter((s) => s.type !== 'notice');
   const split = st.layout === 'split';
   const main = split ? rest.filter((s) => !SIDE.has(s.type)) : rest;
   const side = split ? rest.filter((s) => SIDE.has(s.type)) : [];
-  const ctx = { chips, statsNode, actions, renderActionBody, detailsNode, design, emptyActions, openFirst };
+  const ctx = { preview, chips, statsNode, actions, renderActionBody, detailsNode, design, emptyActions, openFirst };
   const name = site.name || 'Covenant';
   return (
     <div
+      data-align={st.align} data-motion={st.motion}
+      data-spacing={st.gap!=null||st.corners!=null||st.inset!=null?'custom':undefined}
+      data-heading={st.titleSize!=null||st.phoneSize!=null?'custom':undefined}
       className={`ds-site cs-site cx-site${preview ? ' ds-preview' : ''}`}
       data-testid={preview ? 'ds-preview-site' : 'ds-live-site'}
       data-layout={st.layout}

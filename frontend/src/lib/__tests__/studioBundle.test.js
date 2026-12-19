@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { siteConfigOf, saveStudioDesign } from '../siteDesign.js';
-import { example, compileProject, simulationKeys } from '../logicProject.js';
+import { pagePalette, siteConfigOf, saveStudioDesign } from '../siteDesign.js';
+import { exportProject, example, compileProject, simulationKeys } from '../logicProject.js';
 import { inspectWorkspace, readLogicWorkspace } from '../logicWorkspace.js';
-import { exportBundle, importBundle, initialPages, designModel } from '../studioBundle.js';
+import { applicationKey, openProjectFile, recentApplications, exportBundle, importBundle, initialPages, designModel } from '../studioBundle.js';
 import { checkedAmount, portfolioRows, matchPortfolio } from '../portfolio.js';
 
 const network = 'testnet-10';
@@ -61,5 +61,40 @@ describe('address summaries',()=>{
     expect(portfolioRows(base,'x',100)).toEqual(base);
     for(const invalid of [{...base,error:'offline'},{...base,address:'y'},{...base,offset:0},{...base,covenants:[null]}])
       expect(()=>portfolioRows(invalid,'x',100)).toThrow();
+  });
+});
+
+describe('Project browser and designer',()=>{
+  it('accepts an independent rules file with a new default design',()=>{
+    expect(openProjectFile(exportProject(p),network)).toEqual({project:p,pages:initialPages(p)});
+    expect(()=>openProjectFile(exportProject(p),'mainnet')).toThrow();
+  });
+  it('lists only intact drafts with matching networks and deduplicates the latest',()=>{
+    const id='a'.repeat(32);
+    const entries=new Map([[applicationKey(network,id),text],
+      [applicationKey(network,'b'.repeat(32)),'{}'],
+      [applicationKey('mainnet','c'.repeat(32)),text],
+      ['covex.latest.application.'+network,id]]);
+    const storage={getItem:k=>entries.get(k),key:i=>[...entries.keys()][i],length:entries.size};
+    expect(recentApplications(network,storage)).toEqual([{id,name:p.name}]);
+    expect(recentApplications(network,{ getItem(){throw Error();} })).toEqual([]);
+  });
+  it('keeps the custom page readable when accent and background coincide',()=>{
+    for(const [bg,ink] of [['#F0F0FA','#000000'],['#030708','#ffffff']]){
+      const chosen=pagePalette({background:bg,accent:bg});
+      expect(chosen.text).toBe(ink);
+      expect(chosen.accent).toBe(ink);
+    }
+  });
+  it('preserves bounded layout overrides on the intended states only',()=>{
+    const style={titleSize:60,phoneSize:29,gap:16,background:'#FAFBFC',inset:26,corners:0,motion:'rise',align:'end'};
+    const config=siteConfigOf({name:'Settled',design:{style}});
+    const file=exportBundle(p,{...pages,resolved:config,refunded:config});
+    const result=importBundle(file,network);
+    expect(result.pages.refunded.design.style).toMatchObject(style);
+    expect(result.pages.resolved.design.style).toMatchObject(style);
+    expect(result.pages.base.design.style).not.toHaveProperty('gap');
+    const invalid=siteConfigOf({design:{style:{gap:-1,phoneSize:1000,align:'unknown',motion:'flash'}}});
+    expect(invalid.design.style).toEqual(pages.base.design.style);
   });
 });

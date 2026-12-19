@@ -121,6 +121,8 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
   const [sel, setSel] = useState([]);
   const [tool, setTool] = useState('select');
   const [viewOpen, setViewOpen] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(true);
+  const [propertiesOpen, setPropertiesOpen] = useState(true);
   const [scaleLayers, setScaleLayers] = useState(false);
   const [multi, setMulti] = useState(false);
   const [pane, setPane] = useState('layers');
@@ -560,7 +562,7 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
             </div>
           </div>
         </div>
-        {!board.items.length ? <p className="cvs-hint" data-testid="cvs-empty">Choose text, a shape or media to add the first layer.</p> : null}
+        {!board.items.length ? <p className="cvs-hint" data-testid="cvs-empty">Draw here or add a layer from the library.</p> : null}
       </div>
     </div>
   );
@@ -600,6 +602,21 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
   const groupsShown = new Set();
   const layers = (
     <aside className="cvs-layers" aria-label="Layers">
+      <section className="desk-library" aria-label="Insert a layer">
+        <h3>Add to board</h3>
+        <div>
+          {TOOLS.slice(1).map(([kind, title]) => (
+            <button type="button" key={kind} onClick={() => placeAtCenter(kind)}>
+              {I[kind]}<span>{title.split(' (')[0]}</span>
+            </button>
+          ))}
+          {(boardKey === 'page' ? ['image','video'] : ['image']).map(kind => (
+            <button type="button" key={kind} onClick={() => setPickMedia(kind)}>
+              {I[kind]}<span>{kind === 'image' ? 'Image' : 'Video'}</span>
+            </button>
+          ))}
+        </div>
+      </section>
       <div className="cvs-panel-head">
         <p className="cvs-h4"><span className="cvs-h4-ic">{I.layers}</span>Layers{board.items.length ? <span className="cvs-count">{board.items.length}</span> : null}</p>
         <div className="cvs-head-acts">
@@ -635,7 +652,7 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
             );
           })}
         </ul>
-      ) : <p className="cvs-fine">Layers appear here as you place things. The top of the list draws in front. Drag a grip to restack, double click a name to rename, Shift click to pick a range.</p>}
+      ) : <p className="cvs-fine">Add a layer above or draw on the board. The top layer appears in front.</p>}
     </aside>
   );
 
@@ -753,6 +770,11 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
             Unlock {one ? 'layer' : 'locked layers'}
           </button>
         ) : null}
+        {one?.type === 'text' && !one.locked ? (
+          <label className="desk-layer-text"><span>Text</span>
+            <textarea className="cvs-text" rows={3} value={one.text} aria-label="Text" onChange={(e) => setItems(board.items.map((i) => (i.id === one.id ? { ...i, text: e.target.value } : i)), true)} onBlur={() => { if (draft) commit(draft); }} />
+          </label>
+        ) : null}
         {one && !one.locked ? (
           <div className="cvs-sec cvs-geometry">
             <div className="cvs-sec-head">
@@ -804,8 +826,8 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
         </div>
         {one?.type === 'text' ? (
           <div className="cvs-sec">
-            <p className="cvs-h5">Text</p>
-            <textarea className="cvs-text" rows={3} value={one.text} aria-label="Text" onChange={(e) => setItems(board.items.map((i) => (i.id === one.id ? { ...i, text: e.target.value } : i)), true)} onBlur={() => { if (draft) commit(draft); }} />
+            <p className="cvs-h5">Typography</p>
+
             <label className="cvs-sel"><span>Font</span><select value={fontVal} aria-label="Font" onChange={(e) => patchSel({ font: e.target.value })}>{fonts.map(([l, v]) => <option key={l} value={v}>{l}</option>)}{fonts.some((f) => f[1] === fontVal) ? null : <option value={fontVal}>Custom</option>}</select></label>
             <div className="cvs-grid2">
               <Num label="Size" value={one.size} min={4} onChange={(v) => patchSel({ size: Math.max(4, v) })} />
@@ -1041,6 +1063,8 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
   return (
     <div className={'cvs-root' + (phone ? ' is-phone' : '')} data-testid="ide-canvas" onKeyDown={onKey}>
       <div className="cvs-bar" role="toolbar" aria-label="Canvas tools">
+        {!phone ? <button type="button" className="desk-inspector" aria-pressed={libraryOpen}
+          onClick={() => setLibraryOpen(!libraryOpen)}>{I.layers}Library</button> : null}
         <Seg label="Board" value={boardKey} onChange={(key) => switchBoard(key)} options={[['page', 'Page'], ['cover', 'Cover']]} />
         <span className="cvs-sep" />
         <div className="cvs-tools">
@@ -1066,6 +1090,8 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
           {grid.on ? <button type="button" className={'cvs-tool' + (grid.snap ? ' is-soft' : '')} aria-pressed={grid.snap} aria-label="Snap to grid" title="Snap to grid" onClick={() => setGrid({ ...grid, snap: !grid.snap })}>{I.magnet}<span className="cvs-tool-sub">#</span></button> : null}
         </div>
         <Seg label="Zoom" value={zoom} onChange={setZoom} options={[['fit', 'Fit'], ['0.5', '50%'], ['1', '100%']]} />
+        {!phone ? <button type="button" className="desk-inspector" aria-pressed={propertiesOpen}
+          onClick={() => setPropertiesOpen(!propertiesOpen)}>Properties</button> : null}
         </div> : null}
       </div>
       {tool !== 'select' && !pickMedia ? (
@@ -1084,8 +1110,8 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
         </div>
       ) : null}
 
-      <div className="cvs-body">
-        {phone ? null : layers}
+      <div className="cvs-body" data-library={libraryOpen} data-properties={propertiesOpen}>
+        {phone || !libraryOpen ? null : layers}
         {stageView}
         {phone ? (
           <div className="cvs-pane-tabs" role="tablist" aria-label="Panel under the board">
@@ -1093,7 +1119,7 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
             <button type="button" role="tab" aria-selected={pane === 'props'} className={pane === 'props' ? 'is-on' : ''} onClick={() => setPane('props')}>{chosen.length ? 'Edit selection' : 'Board'}</button>
           </div>
         ) : null}
-        {phone ? (pane === 'props' ? props : layers) : props}
+        {phone ? (pane === 'props' ? props : layers) : propertiesOpen ? props : null}
       </div>
     </div>
   );

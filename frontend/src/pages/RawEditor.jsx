@@ -1,0 +1,219 @@
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Braces, Copy, Scissors } from 'lucide-react';
+import { isRawRedeemHex, highlightKaspaScript } from '../lib/opcodeScript.js';
+import { palette } from '../lib/logicProject.js';
+import './rawEditor.css';
+
+// Never insert an opcode that needs a payload. The separate instruction
+// editor accepts those exact bytes and verifies the prefix and length.
+const words=palette.filter(r=>r.usable && (r.byte===0 || r.byte>0x4e));
+const simplify=word=>word.toLowerCase().replace(/^op_?/,'');
+const cursor=text=>({start:text.selectionStart,end:text.selectionEnd});
+
+function suggest(text,{start,end},manual) {
+  if(start!==end || isRawRedeemHex(text)) return null;
+  const before=text.slice(0,start);
+  const line=before.slice(before.lastIndexOf('\n')+1);
+  // A quoted '#' or '//' is data. Skip strings and literals even when
+  // the user is still typing their closing delimiter.
+  const chunks=/"(?:[^"\\]|\\.)*(?:"|$)|'(?:[^'\\]|\\.)*(?:'|$)|<[^>]*(?:>|$)|#.*|\/\/.*|[A-Za-z_]\w*/g;
+  let part,token='';
+  while((part=chunks.exec(line))) {
+    if(chunks.lastIndex===line.length) token=part[0];
+  }
+  if(token && !/^[A-Za-z_]/.test(token)) return null;
+  if(!manual && token.length<2) return null;
+  const from=start-token.length;
+  if(from && !/[\s,]/.test(text[from-1])) return null;
+  const tail=text.slice(start).match(/^\w*/)[0];
+  if(!token&&tail) return null;
+  const prefix=simplify(token);
+  const options=words.filter(r=>simplify(r.name).startsWith(prefix));
+  if(!options.length || (!manual && options.some(r=>simplify(r.name)===prefix))) return null;
+  return {text,from,to:start+tail.length,at:start,options,index:0};
+}
+
+function paint(text,isHex) {
+  if(isHex) return <span data-tone="bytes">{text}</span>;
+  // Mask escaped quotes before lexing. Render only original text, keeping
+  // every character (including tabs and trailing spaces) at its offset.
+  const tokens=highlightKaspaScript(text.replace(/\\[\\'"]/g,'xx'));
+  if(tokens.length>2500) return text;
+  let start=0;
+  return tokens.map(({text:part,cls})=>{
+    const at=start;
+    start+=part.length;
+    return cls?<span key={at} data-tone={cls}>{text.slice(at,start)}</span>:text.slice(at,start);
+  });
+}
+
+export default function RawEditor({value,onChange}) {
+  const box=useRef(null),mirror=useRef(null),gutter=useRef(null),menu=useRef(null);
+  const id=useId();
+  const [caret,setCaret]=useState({start:0,end:0});
+  const [hint,setHint]=useState('');
+  const [suggestions,show]=useState(null);
+  const pending=useRef(null);
+  // Clipboard permission prompts can outlive a project edit. Never send a
+  // late cut through a stale project updater, even if the bytes still match.
+  const latest=useRef(onChange);
+  useLayoutEffect(()=>{latest.current=onChange;},[onChange]);
+  // A textarea exposes LF regardless of the imported file's line endings.
+  // Never rewrite the stored source just to display it.
+  const text=value.replace(/\r\n?/g,'\n');
+  const raw=isRawRedeemHex(text);
+  const picks=suggestions?.text===text && suggestions.at===caret.start && caret.start===caret.end?suggestions:null;
+  const selected=picks?.options[picks.index];
+  const layers=useMemo(()=>{
+    const lines=text.split('\n').length;
+    return {numbers:Array.from({length:lines},(_,i)=>i+1).join('\n'),chars:String(lines).length,
+      content:paint(text,raw)};
+  },[text,raw]);
+  const before=text.slice(0,caret.start);
+  const line=before.split('\n').length;
+  const column=before.length-before.lastIndexOf('\n');
+
+  function sync() {
+    const input=box.current;
+    mirror.current.style.transform='translate('+(-input.scrollLeft)+'px,'+(-input.scrollTop)+'px)';
+    gutter.current.style.transform='translateY('+(-input.scrollTop)+'px)';
+  }
+  useLayoutEffect(()=>{
+    const input=box.current;
+    const target=pending.current;
+    if(target && text===target.value) {
+      input.focus({preventScroll:true});
+      input.setSelectionRange(target.at,target.at);
+    }
+    pending.current=null;
+    const next=cursor(input);
+    setCaret(old=>old.start===next.start&&old.end===next.end?old:next);
+    sync();
+  },[text]);
+  useLayoutEffect(()=>{
+    const input=box.current;
+    function track() {
+      const next=cursor(input);
+      setCaret(old=>old.start===next.start&&old.end===next.end?old:next);
+    }
+    input.addEventListener('select',track);
+    input.addEventListener('selectionchange',track);
+    return ()=>{
+      input.removeEventListener('select',track);
+      input.removeEventListener('selectionchange',track);
+    };
+  },[]);
+  useLayoutEffect(()=>{
+    if(!picks) return;
+    const list=menu.current;
+    const choice=list.children[picks.index];
+    if(choice.offsetTop<list.scrollTop) list.scrollTop=choice.offsetTop;
+    else if(choice.offsetTop+choice.offsetHeight>list.scrollTop+list.clientHeight)
+      list.scrollTop=choice.offsetTop+choice.offsetHeight-list.clientHeight;
+  },[picks]);
+
+  function replace(start,end,word) {
+    const next=text.slice(0,start)+word+text.slice(end);
+    show(null);
+    const at=start+word.length;
+    if(next===text) {
+      box.current.focus();
+      box.current.setSelectionRange(at,at);
+      return;
+    }
+    pending.current={at,value:next};
+    onChange(next);
+  }
+  function accept(entry) {
+    const input=box.current;
+    if(!picks || input.value!==text || input.selectionStart!==picks.at || input.selectionEnd!==picks.at)return;
+    const suffix=picks.to===text.length?' ':'';
+    replace(picks.from,picks.to,entry.name+suffix);
+  }
+  function complete() {
+    const input=box.current;
+    input.focus({preventScroll:true});
+    setCaret(cursor(input));
+    const options=suggest(text,cursor(input),true);
+    setHint(options?'':'Place the cursor on an opcode or after a space in assembly.');
+    show(options);
+  }
+  function key(e) {
+    if(e.nativeEvent.isComposing)return;
+    if((e.ctrlKey||e.metaKey) && e.key===' '){
+      e.preventDefault();complete();return;
+    }
+    if(!picks)return;
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();show(null);return;}
+    if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+      e.preventDefault();
+      const n=picks.options.length;
+      show({...picks,index:(picks.index+(e.key==='ArrowDown'?1:-1)+n)%n});
+    }else if(e.key==='Enter'){e.preventDefault();accept(selected);}
+    else if(e.key==='Tab'||e.key==='ArrowLeft'||e.key==='ArrowRight')show(null);
+  }
+
+  async function copy(cut) {
+    const input=box.current;
+    const {start,end}=cursor(input);
+    if(cut && start===end)return;
+    const original=input.value;
+    try {
+      await navigator.clipboard.writeText(start===end?original:original.slice(start,end));
+      if(!input.isConnected)return;
+      if(cut) {
+        if(input.value!==original || input.selectionStart!==start || input.selectionEnd!==end || latest.current!==onChange) {
+          setHint('Copied. The project or selection changed, so the script was left intact.');return;
+        }
+        replace(start,end,'');
+      }
+      setHint(cut?'Selection cut.':start===end?'Script copied.':'Selection copied.');
+    }catch{setHint('Clipboard unavailable. Select the text and use the browser’s copy command.');}
+  }
+
+  return <section className="raw-editor" aria-label="Redeem script editor">
+    <div className="raw-tools" onMouseDown={e=>e.preventDefault()}>
+      <span>{raw?'Redeem hex':'Assembly'}</span>
+      <button type="button" disabled={raw} onClick={complete} title={raw?'Use the instruction editor to add hex bytes':'Suggest opcode (Ctrl + Space)'}>
+        <Braces size={15} aria-hidden="true"/>Suggest
+      </button>
+      <button type="button" disabled={!text} aria-label="Copy script or selection" onClick={()=>copy(false)}>
+        <Copy size={14} aria-hidden="true"/>Copy
+      </button>
+      <button type="button" disabled={caret.start===caret.end} aria-label="Cut selection" onClick={()=>copy(true)}>
+        <Scissors size={14} aria-hidden="true"/>Cut
+      </button>
+    </div>
+    <div className="raw-body" style={{'--gutter':Math.max(2,layers.chars)+'ch'}}>
+      <div className="raw-gutter" aria-hidden="true"><div ref={gutter}>{layers.numbers}</div></div>
+      <div className="raw-pad">
+        <div className="raw-back" aria-hidden="true"><div ref={mirror}>{layers.content}</div></div>
+        <textarea ref={box} value={value} rows={6} wrap="off" dir="ltr" spellCheck={false} autoCorrect="off" autoCapitalize="off" autoComplete="off"
+          placeholder="Op2 Op3 OpAdd Op5 OpEqual" aria-label="Redeem hex or assembly"
+          aria-autocomplete="list" aria-controls={picks?id:undefined} aria-describedby={id+'-help'}
+          aria-activedescendant={picks?id+'-'+picks.index:undefined}
+          onSelect={e=>setCaret(cursor(e.currentTarget))} onScroll={sync} onKeyDown={key}
+          onBlur={e=>{setCaret(cursor(e.currentTarget));show(null);}} onPointerDown={()=>show(null)}
+          onChange={e=>{
+            const input=e.currentTarget,position=cursor(input);
+            setHint('');setCaret(position);
+            show(e.nativeEvent.isComposing?null:suggest(input.value,position,false));
+            onChange(input.value);
+          }}/>
+      </div>
+    </div>
+    {picks&&<div ref={menu} className="raw-options" id={id} role="listbox" aria-label="Opcode suggestions">
+      {picks.options.map((r,i)=><div key={r.byte} id={id+'-'+i} role="option" aria-selected={i===picks.index}
+        onMouseDown={e=>e.preventDefault()} onClick={()=>accept(r)}>
+        <span>{r.name}</span><span>{r.stack}</span>
+      </div>)}
+    </div>}
+    <div className="raw-info">
+      <span>Ln {line}, Col {column}</span>
+      <span id={id+'-help'}>{picks?'↑ ↓ to choose · Enter to insert · Esc to close':
+        raw?'Use Instructions below to edit individual bytes.':'Ctrl + Space for opcodes'}</span>
+    </div>
+    {hint&&<small role="status">{hint}</small>}
+  </section>;
+}

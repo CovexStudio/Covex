@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import './workspaceBar.css';
 
@@ -8,6 +8,26 @@ https://github.com/CovexStudio/Covex/blob/main/docs/studio-projects.md`;
 
 export function WorkspaceBar({ active, select, children }) {
   const [message, setMessage] = useState('');
+  const menu = useRef(null);
+  useEffect(()=>{
+    const panel=menu.current;
+    function close(e){
+      if(!panel?.open)return;
+      if(e.type==='keydown'){
+        if(e.key!=='Escape')return;
+        panel.querySelector('summary')?.focus();
+      }else if(panel.contains(e.target))return;
+      panel.open=false;
+    }
+    document.addEventListener('keydown',close);
+    document.addEventListener('pointerdown',close);
+    document.addEventListener('focusin',close);
+    return ()=>{
+      document.removeEventListener('keydown',close);
+      document.removeEventListener('pointerdown',close);
+      document.removeEventListener('focusin',close);
+    };
+  },[]);
   async function copy() {
     try {
       await navigator.clipboard.writeText(specification);
@@ -18,7 +38,7 @@ export function WorkspaceBar({ active, select, children }) {
     <nav aria-label="Project views">
       {views.map(label => <button key={label} type="button" aria-pressed={active === label} onClick={() => select(label)}>{label}</button>)}
     </nav>
-    <details className="cv-file-menu" onToggle={e => { if (!e.currentTarget.open) setMessage(''); }}>
+    <details ref={menu} className="cv-file-menu" onToggle={e => { if (!e.currentTarget.open) setMessage(''); }}>
       <summary>Project</summary>
       <div className="cv-file-list">
         {children}
