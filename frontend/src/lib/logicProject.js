@@ -221,13 +221,20 @@ export function makeScenario(p,network,fixture,index,change='match',rawItems=[],
   const tx={version:0,lockTime:request.lock,inputs:[{transactionId:'00'.repeat(32),index:0,sequence:request.sequence,sigOpCount:request.sigops,
     utxo:{amount:'100000000',scriptPublicKey:'0000'+program.lock}}],outputs:[{value:request.value,scriptPublicKey:'0000'+request.output}]};
   const {digests}=previewSignPskt({txJsonString:JSON.stringify(tx),options:{signInputs:[{index:0,p2sh:true,sighashType:1}]}});
+  request.items=sampleWitness(program,path,fixture,digests[0].sighashHex,change,overrides.roles);
+  return request;
+}
+
+// Only ephemeral test identities can supply these synthetic witness items.
+// The caller hashes the complete transaction for this specific input first.
+export function sampleWitness(program,path,fixture,digest,change,allowed){
+  const items=[];
   const signature=id=>{
     guard(program.unbound.includes(id),'This participant uses a real public key. The simulator only signs for sample participants.');
-    return fixture.sign(id,digests[0].sighashHex);
+    return fixture.sign(id,digest);
   };
   // These choices affect only the synthetic witness. The same script,
   // participant keys and contract order are retained for every comparison.
-  const allowed=overrides.roles;
   guard(allowed===undefined || (Array.isArray(allowed)&&allowed.every(id=>program.unbound.includes(id))),
     'Choose temporary participants only.');
   const available=id=>!allowed || allowed.includes(id);
@@ -243,16 +250,16 @@ export function makeScenario(p,network,fixture,index,change='match',rawItems=[],
   for(const slot of path.stack){
     if(slot.type==='preimage'){
       guard(slot.hash===hash(demoData),'Simulation uses the sample commitment only. Keep real preimages offline.');
-      request.items.push(change==='secret'?'ff':hex(demoData));
+      items.push(change==='secret'?'ff':hex(demoData));
     }else if(slot.type==='threshold'){
       const chosen=slot.who.filter(available);
-      for(let i=0;i<slot.required;i++)request.items.push(sample(chosen[i]));
-    }else request.items.push(sample(available(slot.who)?slot.who:null));
+      for(let i=0;i<slot.required;i++)items.push(sample(chosen[i]));
+    }else items.push(sample(available(slot.who)?slot.who:null));
   }
   guard(!corrupt,'Choose a participant who can sign this path to test an incorrect signature.');
-  if(change==='missing')request.items.shift();
-  request.items.push(...path.controls);
-  return request;
+  if(change==='missing')items.shift();
+  items.push(...path.controls);
+  return items;
 }
 function canonical(x){
   if(x===null||typeof x!=='object')return JSON.stringify(x);

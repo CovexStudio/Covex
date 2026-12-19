@@ -797,26 +797,12 @@ impl Drop for CompileFiles {
 fn wait_for_silverc(
     child: &mut std::process::Child,
     limit: std::time::Duration,
+    request: &limits::RequestLease,
 ) -> Result<std::process::ExitStatus> {
-    let started = std::time::Instant::now();
-    loop {
-        let timeout = match child.try_wait() {
-            Ok(Some(status)) => return Ok(status),
-            Ok(None) if started.elapsed() < limit => {
-                let delay = if started.elapsed().as_millis() < 5 { 1 } else { 5 };
-                std::thread::sleep(std::time::Duration::from_millis(delay));
-                continue;
-            }
-            Ok(None) => true,
-            Err(_) => false,
-        };
-        let _ = child.kill();
-        let _ = child.wait();
-        if timeout {
-            bail!("COMPILE_FAILED_DIAG:Compilation timed out after {} seconds. Reduce nested loops or split the contract, then compile again.", limit.as_secs());
-        }
-        bail!("COMPILER_UNAVAILABLE");
-    }
+    request.wait(child, limit, &format!(
+        "Compilation timed out after {} seconds. Reduce nested loops or split the contract, then compile again.",
+        limit.as_secs()
+    ))
 }
 
 /// Both language paths share compilation, validation and cleanup. Only the
@@ -826,11 +812,14 @@ fn run_silverc(
     source: &str,
     args: Option<&serde_json::Value>,
     verbatim: bool,
+    request: &limits::RequestLease,
 ) -> Result<(serde_json::Value, Vec<u8>)> {
     use std::io::Read;
     use std::process::Stdio;
 
+    request.check()?;
     let _child_permit = limits::child_permit()?;
+    request.check()?;
     let files = CompileFiles::new()?;
     let src = files.0.join("contract.sil");
     let out = files.0.join("artifact.json");
@@ -846,11 +835,12 @@ fn run_silverc(
     // A file avoids blocking on a full pipe while enforcing the deadline.
     let log = std::fs::File::create(&log_file)?;
     cmd.stdin(Stdio::null()).stdout(log.try_clone()?).stderr(log);
+    request.check()?;
     let mut child = cmd.spawn().map_err(|e| {
         tracing::error!(silverc_path = %binary, "Could not start silverc: {e}");
         anyhow::anyhow!("COMPILER_UNAVAILABLE")
     })?;
-    let status = wait_for_silverc(&mut child, std::time::Duration::from_secs(15))?;
+    let status = wait_for_silverc(&mut child, std::time::Duration::from_secs(15), request)?;
     if !status.success() {
         tracing::info!("silverc rejected compilation (exit {:?})", status.code());
         let mut buf = Vec::new();
@@ -880,6 +870,7 @@ fn run_silverc(
         }
         bail!("COMPILE_FAILED_DIAG:{diagnostic}");
     }
+    request.check()?;
     let bytes = limits::read_artifact(&out)?;
     let abi: serde_json::Value = serde_json::from_slice(&bytes).context("Read silverc artifact")?;
     let bytecode = extract_bytecode(&abi)?;
@@ -891,9 +882,13 @@ fn run_silverc(
 
 /// Compile a CompileUnit through silverc.
 pub fn compile(unit: &CompileUnit) -> Result<CompiledOutput> {
+    compile_unit(unit, &limits::RequestLease::default())
+}
+
+fn compile_unit(unit: &CompileUnit, request: &limits::RequestLease) -> Result<CompiledOutput> {
     let sil_source = emit_silverscript(unit);
     let args = build_constructor_args(unit);
-    let (abi_json, bytecode) = run_silverc(&silverc_path(), &sil_source, Some(&args), false)?;
+    let (abi_json, bytecode) = run_silverc(&silverc_path(), &sil_source, Some(&args), false, request)?;
 
     // Build script_hex (pure bytecode hex)
     let script_hex: String = bytecode.iter().map(|b| format!("{:02x}", b)).collect();
@@ -1070,21 +1065,42 @@ pub fn compile_source_with(
     constructor_args: Option<&serde_json::Value>,
     latest: bool,
 ) -> Result<CompiledOutput> {
-    if latest && is_silverscript_source(source) {
-        if !silverc_latest_ready() {
-            tracing::error!("silverscript-latest requested but silverc-latest is missing or not the v1.0.2 build");
-            bail!("COMPILER_UNAVAILABLE");
+    compile_preview(source, constructor_args, latest, &limits::RequestLease::default())
+}
+
+pub(crate) fn compile_preview(
+    source: &str,
+    constructor_args: Option<&serde_json::Value>,
+    latest: bool,
+    request: &limits::RequestLease,
+) -> Result<CompiledOutput> {
+    request.check()?;
+    if !is_silverscript_source(source) {
+        if latest {
+            bail!("COMPILE_FAILED_DIAG:The latest compiler requires SilverScript. Select the pinned compiler for a Covex DSL preview.");
         }
-        compile_silverscript_with(source, constructor_args, Some(silverc_latest_path()))
-    } else {
-        compile_source(source, constructor_args)
+        return compile_unit(&parse_dsl(source)?, request);
     }
+    if latest && !silverc_latest_ready() {
+        tracing::error!("silverscript-latest requested but silverc-latest is missing or not the v1.0.2 build");
+        bail!("COMPILER_UNAVAILABLE");
+    }
+    compile_verbatim(source, constructor_args, latest.then(silverc_latest_path), request)
 }
 
 pub fn compile_silverscript_with(
     source: &str,
     constructor_args: Option<&serde_json::Value>,
     silverc_bin: Option<String>,
+) -> Result<CompiledOutput> {
+    compile_verbatim(source, constructor_args, silverc_bin, &limits::RequestLease::default())
+}
+
+fn compile_verbatim(
+    source: &str,
+    constructor_args: Option<&serde_json::Value>,
+    silverc_bin: Option<String>,
+    request: &limits::RequestLease,
 ) -> Result<CompiledOutput> {
     let arity = silverscript_constructor_arity(source);
     let supplied = constructor_args
@@ -1104,6 +1120,7 @@ pub fn compile_silverscript_with(
         source,
         constructor_args.filter(|_| supplied > 0),
         true,
+        request,
     )?;
     let script_hex: String = bytecode.iter().map(|b| format!("{:02x}", b)).collect();
 
@@ -1182,6 +1199,10 @@ pub fn compile_source(
 }
 
 // ── Tests ──────────────────────────────────────────────────────────────────
+
+#[cfg(test)]
+#[path = "compiler_capacity.rs"]
+mod capacity;
 
 #[cfg(test)]
 mod tests {
@@ -2373,7 +2394,7 @@ Covenant BlackjackCovenant {
     #[test]
     fn expired_compiler_is_stopped_and_reaped() {
         let mut child = std::process::Command::new("sleep").arg("5").spawn().unwrap();
-        let error = wait_for_silverc(&mut child, std::time::Duration::from_millis(15)).unwrap_err();
+        let error = wait_for_silverc(&mut child, std::time::Duration::from_millis(15), &limits::RequestLease::default()).unwrap_err();
         assert!(error.to_string().contains("timed out"));
         assert!(child.try_wait().unwrap().is_some());
     }

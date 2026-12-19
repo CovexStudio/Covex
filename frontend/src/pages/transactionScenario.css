@@ -1,0 +1,54 @@
+.logic-studio .ts-switch {display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--line);margin-top:8px}
+.logic-studio .ts-switch button {min-height:44px;background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--muted)}
+.logic-studio .ts-switch button[aria-pressed=true] {border-bottom-color:var(--accent);color:var(--ink)}
+.logic-studio .ts-lab {container-type:inline-size;min-width:0;font-size:14px;font-variant-numeric:tabular-nums;padding-block:16px}
+.ts-lab .ts-line,.ts-lab .ts-roles label,.ts-lab .ts-consent {display:flex;align-items:center;gap:8px}
+.ts-lab .ts-line {justify-content:space-between;flex-wrap:wrap}
+.logic-studio .ts-lab :is(h3,dl,fieldset,label) {min-width:0;margin:0}
+.logic-studio .ts-lab h3 {font-size:16px;font-weight:600;letter-spacing:-.02em}
+.logic-studio .ts-lab button {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;padding:7px 10px;font-size:14px}
+.ts-lab .ts-lead>div {flex:1 1 270px}
+.logic-studio .ts-lab .ts-lead h3 {font-size:20px}
+.ts-lab .ts-lead button {min-height:44px}
+.ts-lab .ts-balance {margin-top:16px;border-block:1px solid var(--line);padding-block:12px;gap:22px}
+.ts-lab .ts-balance label {flex:1 1 180px}
+.ts-lab :is(.ts-balance,.ts-report) dl {flex:3 1 420px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px}
+.logic-studio .ts-lab dl>div {min-width:0;display:block;padding:0}
+.ts-lab dt {font-size:13px}
+.ts-lab dd {margin:0;font-weight:550}
+.ts-lab .ts-columns {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px;margin-block:18px}
+.ts-lab .ts-row {border:0;border-bottom:1px solid var(--line);padding:12px 0}
+.ts-lab .ts-row legend {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.ts-lab .ts-row .ts-line {min-height:40px}
+.ts-lab .ts-row .ts-line strong {font-weight:550;color:var(--muted)}
+.ts-lab .ts-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:6px 0 10px}
+.logic-studio .ts-lab .ts-roles {justify-content:flex-start;gap:15px;row-gap:2px;margin-bottom:8px}
+.logic-studio .ts-lab :is(.ts-consent,.ts-roles label) {display:flex;min-height:44px;cursor:pointer}
+.ts-lab .ts-consent {padding-top:10px}
+.logic-studio .ts-lab [type=checkbox] {width:18px;height:18px;min-height:0;padding:0;accent-color:var(--accent);flex-shrink:0}
+.logic-studio .ts-lab :is(textarea,select,input:not([type=checkbox])) {background:var(--surface);font-size:14px;min-height:40px;border-radius:5px}
+.ts-lab .ts-report {padding-block:14px;border-bottom:1px solid var(--line)}
+.ts-lab .ts-report button {margin:14px 10px 0 0}
+.ts-lab [data-result=accepted] {color:var(--accent)}
+.logic-studio .ts-lab [data-result=rejected] {color:#f3bd82}
+.light .logic-studio .ts-lab [data-result=rejected] {color:#853802}
+.ts-lab [role=status]:not(:empty) {padding-top:10px}
+.ts-lab .ts-report code {overflow-wrap:anywhere;white-space:pre-wrap;max-height:160px;overflow:auto}
+@container(max-width:750px) {
+  .ts-lab .ts-columns {grid-template-columns:minmax(0,1fr)}
+  .logic-studio .ts-lab button,.logic-studio .ts-lab :is(textarea,select,input:not([type=checkbox])) {min-height:44px}
+  .logic-studio .ts-lab :is(textarea,select,input:not([type=checkbox])) {font-size:16px}
+  .ts-lab .ts-balance {gap:12px}
+  .logic-studio .ts-lab dl>div {display:flex;flex-wrap:wrap;justify-content:space-between}
+  .ts-lab :is(.ts-balance,.ts-report) dl {grid-template-columns:minmax(0,1fr)}
+  .ts-lab .ts-lead button {flex-grow:1}
+}
+@container(max-width:470px) {
+  .ts-lab .ts-fields {grid-template-columns:minmax(0,1fr)}
+}
+
+.ts-lab .ts-lead {scroll-margin-top:96px}
+.logic-studio .ts-lab .ts-return {display:none}
+@container(max-width:750px) {
+  .logic-studio .ts-lab .ts-return {display:flex;width:100%;margin-bottom:14px}
+}

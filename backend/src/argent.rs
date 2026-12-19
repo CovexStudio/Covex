@@ -12,7 +12,8 @@ use serde_json::{json, Value};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use crate::compiler::limits::RequestLease;
 
 pub const ARGENTC_PATH_ENV: &str = "ARGENTC_PATH";
 const DEFAULT_ARGENTC: &str = "/usr/local/bin/argentc";
@@ -145,26 +146,47 @@ fn clean_diag(raw: &str, dir: &Path) -> String {
     text
 }
 
-pub fn lower(source: &str, app: Option<&str>) -> Result<ArgentLowered> {
+// Own only an exclusively created invocation directory. Argent emits a
+// variable tree of generated actor files, so retain ownership through parsing.
+struct Workspace(PathBuf);
+
+impl Workspace {
+    fn new() -> Result<Self> {
+        let path = std::env::temp_dir().canonicalize()?.join(format!("covex_argent_{}", uuid::Uuid::new_v4()));
+        let mut builder = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        builder.create(&path).context("Create Argent workspace")?;
+        Ok(Self(path))
+    }
+}
+
+impl Drop for Workspace {
+    fn drop(&mut self) {
+        if std::fs::remove_dir_all(&self.0).is_err() {
+            tracing::warn!("Could not fully clean up an Argent workspace");
+        }
+    }
+}
+
+#[cfg(test)]
+fn lower(source: &str, app: Option<&str>) -> Result<ArgentLowered> {
+    lower_preview(source, app, &RequestLease::default())
+}
+
+pub(crate) fn lower_preview(source: &str, app: Option<&str>, lease: &RequestLease) -> Result<ArgentLowered> {
+    lease.check()?;
     check_source(source)?;
     if let Some(a) = app {
         if !a.is_empty() && !Regex::new(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$").unwrap().is_match(a) {
             bail!("COMPILE_FAILED_DIAG:the app name must be a plain identifier");
         }
     }
-    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "covex_argent_{}_{}",
-        std::process::id(),
-        SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).context("argent scratch dir")?;
-    let result = lower_in(&dir, source, app);
-    let _ = std::fs::remove_dir_all(&dir);
-    result
-}
-
-fn lower_in(dir: &Path, source: &str, app: Option<&str>) -> Result<ArgentLowered> {
+    let workspace = Workspace::new()?;
+    let dir = &workspace.0;
     let src = dir.join("app.ag");
     let out = dir.join("out");
     let log_out = dir.join("stdout.txt");
@@ -184,6 +206,7 @@ fn lower_in(dir: &Path, source: &str, app: Option<&str>) -> Result<ArgentLowered
         .stdin(Stdio::null())
         .stdout(Stdio::from(std::fs::File::create(&log_out)?))
         .stderr(Stdio::from(std::fs::File::create(&log_err)?));
+    lease.check()?;
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {
@@ -191,38 +214,40 @@ fn lower_in(dir: &Path, source: &str, app: Option<&str>) -> Result<ArgentLowered
             bail!("COMPILER_UNAVAILABLE");
         }
     };
-    let started = Instant::now();
-    let status = loop {
-        match child.try_wait()? {
-            Some(s) => break s,
-            None if started.elapsed() > RUN_LIMIT => {
-                let _ = child.kill();
-                let _ = child.wait();
-                bail!("COMPILE_FAILED_DIAG:the Argent compiler took longer than {} seconds and was stopped", RUN_LIMIT.as_secs());
-            }
-            None => std::thread::sleep(Duration::from_millis(25)),
-        }
-    };
+    let status = lease.wait(&mut child, RUN_LIMIT, &format!(
+        "The Argent compiler took longer than {} seconds and was stopped.", RUN_LIMIT.as_secs()
+    ))?;
     if !status.success() {
         let text = format!("{}\n{}", read_capped(&log_err), read_capped(&log_out));
         let diag = clean_diag(&text, dir);
-        tracing::info!("argent compile rejected: {diag}");
+        tracing::info!("Argent rejected compilation");
         bail!("COMPILE_FAILED_DIAG:{diag}");
     }
 
+    lease.check()?;
     let manifest: Value = serde_json::from_slice(
-        &std::fs::read(out.join("manifest.json")).context("argentc wrote no manifest")?,
+        &crate::compiler::limits::read_artifact(&out.join("manifest.json"))?,
     )
     .context("argent manifest")?;
     let app_name = manifest.get("app").and_then(Value::as_str).unwrap_or("").to_string();
     let mut actors = Vec::new();
-    for a in manifest.get("actors").and_then(Value::as_array).cloned().unwrap_or_default() {
+    let actor_name = Regex::new(r"^[A-Za-z_][A-Za-z0-9_]*$").unwrap();
+    let mut total_bytes = 0;
+    for a in manifest.get("actors").and_then(Value::as_array).into_iter().flatten() {
+        lease.check()?;
         let name = a.get("name").and_then(Value::as_str).unwrap_or("").to_string();
-        if name.is_empty() || !Regex::new(r"^[A-Za-z_][A-Za-z0-9_]*$").unwrap().is_match(&name) {
+        if name.is_empty() || !actor_name.is_match(&name) {
             continue;
         }
         let sil_path = out.join("sil").join(format!("{name}.sil"));
-        let Ok(sil) = std::fs::read_to_string(&sil_path) else { continue };
+        if !sil_path.is_file() {
+            continue;
+        }
+        let sil = String::from_utf8(crate::compiler::limits::read_artifact(&sil_path)?)?;
+        total_bytes += sil.len();
+        if total_bytes > crate::compiler::limits::ARTIFACT_LIMIT as usize {
+            bail!(crate::compiler::limits::RESOURCE_LIMIT);
+        }
         let entries = a
             .get("entries")
             .and_then(Value::as_array)
@@ -251,6 +276,23 @@ fn lower_in(dir: &Path, source: &str, app: Option<&str>) -> Result<ArgentLowered
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn private_invocations_clean_up_generated_trees() {
+        let first = Workspace::new().unwrap();
+        let other = Workspace::new().unwrap();
+        let dir = first.0.clone();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(dir.metadata().unwrap().permissions().mode() & 0o077, 0);
+        }
+        std::fs::create_dir(dir.join("out")).unwrap();
+        std::fs::write(dir.join("out/manifest.json"), "{}").unwrap();
+        drop(first);
+        assert!(!dir.exists());
+        assert!(other.0.exists());
+    }
 
     #[test]
     fn std_imports_only() {

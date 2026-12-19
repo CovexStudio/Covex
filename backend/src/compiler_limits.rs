@@ -8,10 +8,66 @@ use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::Duration;
 use tokio::sync::Semaphore;
 
-pub(super) const ARTIFACT_LIMIT: u64 = 8 * 1024 * 1024;
+pub(crate) const ARTIFACT_LIMIT: u64 = 8 * 1024 * 1024;
 const ADDRESS_SPACE: u64 = 256 * 1024 * 1024;
 pub(crate) const BUSY: &str = "The compiler is busy. Try again shortly.";
-pub(super) const RESOURCE_LIMIT: &str = "COMPILE_FAILED_DIAG:Compilation reached the resource limit. Reduce generated code or split the contract, then compile again.";
+pub(crate) const RESOURCE_LIMIT: &str = "COMPILE_FAILED_DIAG:Compilation reached the resource limit. Reduce generated code or split the contract, then compile again.";
+
+// The HTTP future owns the sole strong reference. A dropped future signals
+// its worker only. Non-editor calls use an untracked lease (Default).
+#[derive(Clone, Default)]
+pub(crate) struct RequestLease(Option<std::sync::Weak<()>>);
+
+impl RequestLease {
+    pub(crate) fn tracked() -> (std::sync::Arc<()>, Self) {
+        let owner = std::sync::Arc::new(());
+        let lease = Self(Some(std::sync::Arc::downgrade(&owner)));
+        (owner, lease)
+    }
+
+    pub(crate) fn check(&self) -> Result<()> {
+        if self
+            .0
+            .as_ref()
+            .is_some_and(|owner| owner.strong_count() == 0)
+        {
+            bail!("COMPILER_UNAVAILABLE: request cancelled");
+        }
+        Ok(())
+    }
+
+    // Both tools write diagnostics to files. Never hold a live worker
+    // permit after returning, even on cancellation or a failed try_wait.
+    pub(crate) fn wait(
+        &self,
+        child: &mut std::process::Child,
+        limit: Duration,
+        deadline_message: &str,
+    ) -> Result<std::process::ExitStatus> {
+        let started = std::time::Instant::now();
+        let failure = loop {
+            if let Err(e) = self.check() {
+                break e;
+            }
+            match child.try_wait() {
+                Ok(Some(status)) => return Ok(status),
+                Ok(None) if started.elapsed() < limit => {
+                    let delay = if started.elapsed().as_millis() < 5 {
+                        1
+                    } else {
+                        5
+                    };
+                    std::thread::sleep(Duration::from_millis(delay));
+                }
+                Ok(None) => break anyhow::anyhow!("COMPILE_FAILED_DIAG:{deadline_message}"),
+                Err(_) => break anyhow::anyhow!("COMPILER_UNAVAILABLE"),
+            }
+        };
+        let _ = child.kill();
+        let _ = child.wait();
+        Err(failure)
+    }
+}
 
 pub(crate) fn parallelism() -> usize {
     static CAP: OnceLock<usize> = OnceLock::new();
@@ -99,8 +155,8 @@ pub(super) fn command(binary: &str, workspace: &Path) -> Result<Command> {
     Ok(cmd)
 }
 
-pub(super) fn read_artifact(path: &Path) -> Result<Vec<u8>> {
-    let file = std::fs::File::open(path).context("silverc did not write an artifact")?;
+pub(crate) fn read_artifact(path: &Path) -> Result<Vec<u8>> {
+    let file = std::fs::File::open(path).context("compiler did not write an artifact")?;
     let mut bytes = Vec::new();
     file.take(ARTIFACT_LIMIT + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > ARTIFACT_LIMIT {

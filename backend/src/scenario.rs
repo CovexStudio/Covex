@@ -1,9 +1,7 @@
-//! A synthetic input for a local design. No database, wallet or RPC access.
-//! Only a script and a push-only stack for an invented outpoint can be replayed.
-use crate::{
-    covenant_builder as builder,
-    toccata_oracle::{engine_replay_signed_spend, Preflight},
-};
+//! Synthetic transactions for a local design. No database, wallet or RPC access.
+//! All outpoints are invented here. No caller-supplied previous transaction IDs.
+mod multi;
+use crate::covenant_builder as builder;
 use axum::{http::StatusCode, Json};
 use kaspa_consensus_core::{subnets::SubnetworkId, tx::*};
 use serde::Deserialize;
@@ -96,7 +94,18 @@ fn unavailable() -> (StatusCode, Json<Value>) {
         ),
     )
 }
-pub async fn simulate(Json(req): Json<Scenario>) -> (StatusCode, Json<Value>) {
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub enum Request {
+    Single(Scenario),
+    Transaction(multi::Batch),
+}
+
+pub async fn simulate(Json(request): Json<Request>) -> (StatusCode, Json<Value>) {
+    let req = match request {
+        Request::Transaction(batch) => return multi::simulate(batch).await,
+        Request::Single(req) => req,
+    };
     let tx = match prepare(req) {
         Ok(tx) => tx,
         Err(message) => {
@@ -106,23 +115,7 @@ pub async fn simulate(Json(req): Json<Scenario>) -> (StatusCode, Json<Value>) {
             )
         }
     };
-    let Ok(permit) = crate::take_compile_slot().await else {
-        return unavailable();
-    };
-    let result = tokio::task::spawn_blocking(move || {
-        let _hold = permit;
-        engine_replay_signed_spend(&tx, 0)
-    })
-    .await;
-    let verdict = match result {
-        Ok(Preflight::Accepted) => "accepted",
-        Ok(Preflight::Rejected(_)) => "rejected",
-        _ => return unavailable(),
-    };
-    (
-        StatusCode::OK,
-        Json(json!({"result":verdict,"context":"p2sh-v0-synthetic","broadcast":false})),
-    )
+    multi::single(tx).await
 }
 
 #[cfg(test)]
@@ -176,7 +169,7 @@ mod tests {
         for (code, expected) in [("51", "accepted"), ("00", "rejected")] {
             let mut r = example();
             r.redeem = code.into();
-            let (status, Json(reply)) = simulate(Json(r)).await;
+            let (status, Json(reply)) = simulate(Json(Request::Single(r))).await;
             assert_eq!(status, StatusCode::OK);
             assert_eq!(reply["result"], expected);
             assert_eq!(reply["broadcast"], false);

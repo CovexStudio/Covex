@@ -4,6 +4,7 @@ import { explanation, kasAmount } from '../lib/logicProject.js';
 import { CASE_LIMIT, pathCase, variants, boundaryCases, expectations, caseIssue, runCases, signerRoles } from '../lib/scenarioLab.js';
 import { quickChecks, scenarioFacts } from '../lib/logicChecks.js';
 import { compareOutcome, signerCases, sampleFlow } from '../lib/scenarioBench.js';
+import TransactionScenario from './TransactionScenario.jsx';
 import './scenarioBench.css';
 
 const sameInput = (a,b) => ['index','lock','sequence','value','variant'].every(key=>a[key]===b[key])
@@ -85,6 +86,7 @@ export default function ScenarioLab(props) {
 }
 
 function Bench({project,network,fixture,index,items,view,dedicated,pathRequest,onEdit}) {
+  const [full,expand]=useState(false);
   const [cases,setCases]=useState(()=>[pathCase(view,index)]);
   const [selected,select]=useState(0);
   const [results,setResults]=useState([]);
@@ -193,7 +195,13 @@ function Bench({project,network,fixture,index,items,view,dedicated,pathRequest,o
     list.current?.querySelectorAll('button')[i]?.focus();
   }
 
-  return <section className="sb-bench" aria-label="Custom scenarios">
+  const chooser=dedicated&&<div className="ts-switch" aria-label="Select a simulation">
+    <button type="button" aria-pressed={!full} onClick={()=>expand(false)}>Compare cases</button>
+    <button type="button" aria-pressed={full} onClick={()=>{stop(results);expand(true);}}>Transaction</button>
+  </div>;
+  if(dedicated&&full)return <>{chooser}<TransactionScenario key={index+'-'+pathRequest}
+    project={project} network={network} fixture={fixture} index={index} view={view} items={items}/></>;
+  return <>{chooser}<section className="sb-bench" aria-label="Custom scenarios">
     <div className="sb-heading sb-top">
       <div>
         <h2>{dedicated?"Test spending conditions":"Compare scenarios"}</h2>
@@ -302,5 +310,5 @@ function Bench({project,network,fixture,index,items,view,dedicated,pathRequest,o
       <p>Boundaries vary one value at a time. Signer sets test the smallest groups meeting all approvals and the largest groups still missing an approval.</p>
       <p>An unexpected result means the engine disagreed with the prediction. Select the row to review its inputs and script.</p>
     </details>
-  </section>;
+  </section></>;
 }

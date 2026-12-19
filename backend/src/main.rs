@@ -2742,6 +2742,12 @@ async fn compile_handler(
             Json(json!({"success": false, "error": "missing source"})),
         ));
     }
+    if source.len() > 64 * 1024 {
+        return Err((
+            axum::http::StatusCode::PAYLOAD_TOO_LARGE,
+            Json(json!({"error": "source too large (max 64KB)"})),
+        ));
+    }
     if let Some(reason) = zk_proof_gate::refusal_for_source(&source) {
         return Err((
             axum::http::StatusCode::BAD_REQUEST,
@@ -2764,12 +2770,6 @@ async fn compile_handler(
             })),
         ));
     }
-    if source.len() > 64 * 1024 {
-        return Err((
-            axum::http::StatusCode::PAYLOAD_TOO_LARGE,
-            Json(json!({"error": "source too large (max 64KB)"})),
-        ));
-    }
     let permit = match take_compile_slot().await {
         Ok(p) => p,
         Err(CompileSlotError::Unavailable) => {
@@ -2785,8 +2785,9 @@ async fn compile_handler(
             ))
         }
     };
-    // A disconnected request drops its future, but spawn_blocking runs to
-    // completion. Keep both permits attached to every active worker.
+    // The request owns its cancellation signal. Each blocking stage keeps
+    // its permits until the child has exited and private files are gone.
+    let (_owner, lease) = compiler::limits::RequestLease::tracked();
     let permit = std::sync::Arc::new(permit);
     let input_amount = req.input_amount;
     let ctor = req.constructor_args;
@@ -2813,11 +2814,12 @@ async fn compile_handler(
         let want_actor = req.actor.clone();
         let want_app = req.app.clone();
         let lowering_permit = permit.clone();
+        let lower_lease = lease.clone();
         let lowered = tokio::task::spawn_blocking(move || {
             let _permit = lowering_permit;
-            let low = argent::lower(&ag_source, want_app.as_deref())?;
+            let low = argent::lower_preview(&ag_source, want_app.as_deref(), &lower_lease)?;
             let picked = low.pick(want_actor.as_deref())?.clone();
-            Ok::<_, anyhow::Error>((low, picked))
+            Ok::<_, anyhow::Error>((low, picked, argent::argentc_sha256()))
         })
         .await;
         let lowered = match lowered {
@@ -2831,7 +2833,7 @@ async fn compile_handler(
             }
         };
         match lowered {
-            Ok((low, picked)) => {
+            Ok((low, picked, lowering_hash)) => {
                 if let Some(reason) = zk_proof_gate::refusal_for_source(&picked.silverscript) {
                     drop(permit);
                     return Err((
@@ -2840,7 +2842,7 @@ async fn compile_handler(
                     ));
                 }
                 let mut info = low.summary(&picked.name);
-                info["argentc_sha256"] = json!(argent::argentc_sha256());
+                info["argentc_sha256"] = json!(lowering_hash);
                 info["status"] = json!("experimental");
                 info["note"] = json!("Argent is a test environment and is not finalised. The generated SilverScript is compiled by the pinned silverc.");
                 let supplied = ctor.as_ref().and_then(|v| v.as_array().map(|a| a.len())).unwrap_or(0);
@@ -2869,21 +2871,31 @@ async fn compile_handler(
             }
         }
     }
-    let source_for_abi = source.clone();
-    let compiled = tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        compiler::compile_source_with(&source, ctor.as_ref(), use_latest)
+        let compiled = compiler::compile_preview(&source, ctor.as_ref(), use_latest, &lease)
+            .and_then(|output| {
+                lease.check()?;
+                Ok(output)
+            });
+        compile_preview_response(compiled, source, input_amount, use_latest, argent_info)
     })
-    .await;
-    let compiled = match compiled {
-        Ok(v) => v,
-        Err(_) => {
-            return Err((
-                axum::http::StatusCode::SERVICE_UNAVAILABLE,
-                Json(json!({"success": false, "error": "compiler unavailable"})),
-            ))
-        }
-    };
+    .await
+    .unwrap_or_else(|_| Err((
+        axum::http::StatusCode::SERVICE_UNAVAILABLE,
+        Json(json!({"success": false, "error": "compiler unavailable"})),
+    )))
+}
+
+// ABI assembly and tool hashing can be substantial for large projects.
+// Keep this work off async request threads and inside the worker budget.
+fn compile_preview_response(
+    compiled: anyhow::Result<compiler::CompiledOutput>,
+    source_for_abi: String,
+    input_amount: Option<u64>,
+    use_latest: bool,
+    mut argent_info: Option<serde_json::Value>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, Json<serde_json::Value>)> {
     match compiled {
         Ok(out) => {
             let contract = contract_abi::stable_contract_with(

@@ -250,10 +250,24 @@ if (testsAt < 0 || /^(?:pub\b|fn |impl |use |mod |const |struct |enum |#\[)/m.te
   compilerFile.slice(compilerFile.indexOf('{', testsAt) + 1),
 )) die(2, 'CANNOT VERIFY: expected compiler tests in a terminal module');
 const compiler = compilerFile.slice(0, testsAt);
-const compileBody = fnBody(compiler, 'compile', COMPILER_REL);
-const prefixVec = /vec!\[0x([0-9a-fA-F]{2}),\s*0x([0-9a-fA-F]{2})\]/.exec(compileBody);
-if (!prefixVec) die(2, `CANNOT VERIFY: the payload prefix bytes were not found in ${COMPILER_REL} fn compile`);
-const payloadPrefixHex = prefixVec[1] + prefixVec[2];
+// The synchronous and cancellable paths both delegate to compile_unit.
+// Scan the actual payload builder, never a lookalike literal in a fixture.
+const wrapper = fnBody(compiler, 'compile', COMPILER_REL).trim();
+const preview = fnBody(compiler, 'compile_preview', COMPILER_REL);
+if (!/^compile_unit\(\s*unit,\s*&limits::RequestLease::default\(\)\s*\)$/.test(wrapper)
+    || !/return\s+compile_unit\(&parse_dsl\(source\)\?,\s*request\);/.test(preview)) {
+  die(2, 'CANNOT VERIFY: compiler entry points no longer delegate to compile_unit');
+}
+function payloadPrefix(name) {
+  const body = fnBody(compiler,name,COMPILER_REL);
+  const match = /let\s+mut\s+payload\s*=\s*vec!\[0x([0-9a-fA-F]{2}),\s*0x([0-9a-fA-F]{2})\]/.exec(body);
+  if (!match) die(2, 'CANNOT VERIFY: missing payload prefix in '+name);
+  return match[1]+match[2];
+}
+const payloadPrefixHex = payloadPrefix('compile_unit');
+if (payloadPrefixHex !== payloadPrefix('compile_verbatim')) {
+  die(1, 'ATLAS RED: DSL and SilverScript payload prefixes disagree');
+}
 
 const TYPES_REL = 'backend/src/covenant_types.rs';
 const covTypes = read(TYPES_REL);
