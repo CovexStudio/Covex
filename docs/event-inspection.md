@@ -50,3 +50,11 @@ Use a published project ID from the URL. Fetch the record before requesting file
 - `GET /api/platform/projects/{id}/embed` exposes the [public card](event-embed.md) for a listed event.
 
 See the [verification and archive code](../frontend/src/lib/platform/publication.js), [independent draft importer](../frontend/src/lib/platform/remixDraft.js) and [publication handlers](../backend/src/platform.rs).
+
+## Check a historical output
+
+The **Verify** view identifies the transaction and its exact output index. A repeated script in another output is insufficient. For releases that put constructor values into the script, the inspector checks the published source bytes, rebuilds with the recorded values and pinned compiler, then compares the P2SH lock against the indexed funding output. A match for one instance does not validate any other configuration. A recorded value gives the amount of that output. Verify the current UTXO separately before preparing a spend.
+
+An archived event can lack its compiler, constructor values, registration source or previous output index. In that case the inspector leaves the corresponding check unresolved. The transaction view follows references only while it can identify the relevant previous output. It does not infer a branch, a fee or the continued existence of an output from a matching script alone.
+
+For a reproducible registry build, the optional `COVEX_CHESS_SOURCE_DIR` must point to a dedicated archive of the exact source files and constructors pinned by the registry. The standalone public checkout can inspect the available metadata without that archive. The build rejects substituted source, incomplete tables and failed compiler checks if an explicit archive was requested.

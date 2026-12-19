@@ -124,13 +124,15 @@ function findCalls(text, name) {
   return out;
 }
 
-const KAS = 100000000;
+const SOMPI_PER_KAS = 100000000n;
 
 export function kasOfSompi(v) {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return '';
-  const k = n / KAS;
-  return `${k.toLocaleString('en-US', { maximumFractionDigits: 8 })} KAS`;
+  if (typeof v === 'number' && !Number.isSafeInteger(v)) return '';
+  if (!['string', 'number', 'bigint'].includes(typeof v) || !/^-?\d{1,20}$/.test(String(v))) return '';
+  const n = BigInt(v);
+  const a = n < 0n ? -n : n;
+  const fraction = String(a % SOMPI_PER_KAS).padStart(8, '0').replace(/0+$/, '');
+  return (n < 0n ? '-' : '') + (a / SOMPI_PER_KAS).toLocaleString('en-US') + (fraction ? '.' + fraction : '') + ' KAS';
 }
 
 export function durationOfDaa(v) {

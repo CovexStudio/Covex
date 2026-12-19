@@ -6,9 +6,11 @@ import { readTx } from '../../lib/platform/api.js';
 import { publicFiles, publishedBytes, fingerprint, creatorProof, collectFiles, applicationArchive, remixIssue } from '../../lib/platform/publication.js';
 import { createRemixDraft } from '../../lib/platform/remixDraft.js';
 import { SOURCE_PAGE_SIZE, findInSource, sourceLocation } from '../../lib/platform/publishedSourceSearch.js';
+import { publishedSourceFile } from '../../lib/covenantSpec/publishedFile.js';
 import './publishedSource.css';
 
 const tabs=['Overview','Covenant source','Compiled script','Opcodes','Website / UI source','Visual logic','Transactions','Verification','Recovery'];
+const compactTabs=['Overview','Source','Script','Opcodes','Website','Logic','Activity','Verify','Recovery'];
 function save(name,data,type='text/plain;charset=utf-8'){
   const url=URL.createObjectURL(new Blob([data],{type}));
   const a=document.createElement('a');
@@ -108,11 +110,7 @@ function RemoteFile({project,file,source}){
     let active=true;
     async function read(){
       if(source){
-        if(!/^\/covenant-src\/v\/[a-f0-9]{64}\.sil$/i.test(source.source_url))throw new Error('No recorded file for this version.');
-        const res=await fetch(source.source_url,{signal:abort.signal,redirect:'error',credentials:'omit'});
-        if(!res.ok)throw new Error('Source unavailable. Try again.');
-        const text=await res.text();
-        if(fingerprint(text)!==source.source_sha256)throw new Error('Published source differs from the recorded hash.');
+        const text=await publishedSourceFile(source.source_url,source.source_sha256,abort.signal);
         return {text,name:source.file,hash:source.source_sha256};
       }
       const bytes=await publishedBytes(project,file.path,abort.signal);
@@ -128,8 +126,9 @@ function RemoteFile({project,file,source}){
   return <Snippet {...doc}/>;
 }
 function Timeline({steps}){
-  const [pick,set]=useState(0),[details,show]=useState(null);
-  const step=steps[pick]||steps[0];
+  const [pick,set]=useState(''),[details,show]=useState(null);
+  const keyOf=(s)=>s.txid+':'+s.index;
+  const step=steps.find(s=>keyOf(s)===pick)||steps[0];
   const id=step?.txid;
   useEffect(()=>{
     if(!isId(id))return;
@@ -140,18 +139,35 @@ function Timeline({steps}){
       .catch(()=>{if(alive)show({error:true});}).finally(()=>clearTimeout(timer));
     return ()=>{alive=false;clearTimeout(timer);c.abort();};
   },[id]);
-  if(!step)return <p>No historical transactions were supplied for this event.</p>;
+  if(!step)return <p>No confirmed event outputs are available here.</p>;
   return <div><p>Recorded outpoints only. Missing intermediate transactions cannot be reconstructed from this list.</p>
-    <div className="psrc-picker">{steps.map((s,i)=><button key={i} onClick={()=>set(i)} aria-pressed={pick===i}>{s.label} · {s.contract||i+1}</button>)}</div>
+    <div className="psrc-picker">{steps.map((s,i)=><button key={keyOf(s)} onClick={()=>set(keyOf(s))} aria-pressed={step===s}>{s.label} · {s.txid?.slice(0,8)||s.contract||i+1}:{s.index??'?'}</button>)}</div>
     {facts([['Transaction ID',id],['Output index',step.index],['Index status',details?.txid===id?(details.accepted?'Accepted by index':'Acceptance unverified'):details?.error||!isId(id)?'Unavailable':'Checking…']])}
+    {step.script && facts([
+      ['Output lock',step.script],['Amount',step.value!==null?step.value+' sompi':'Unknown'],
+      ['Recorded fee',step.fee!==null?step.fee+' sompi':'Unknown without input amounts'],
+      ['Previous event output',step.previous?step.previous.txid+':'+step.previous.index:'Not identified'],
+    ])}
     {details?.txid===id&&<>
       {details.inputs.map((v,i)=><div className="psrc-step" key={i}>Previous output {i+1}<code>{v.txid}:{v.index}</code></div>)}
       {details.outputs.map((v,i)=><div className="psrc-step" key={i}>Output {i} · {v.amount} sompi<code>{v.script}</code></div>)}
     </>}
-    <p>Branch, fee and historical screen are unknown without complete inputs and application history.</p>
+    <p>Determining the executed branch or the historical interface requires additional records.</p>
   </div>;
 }
 function checkRows(d,project,contract,legacy){
+  if (legacy) return [
+    ['Published source SHA-256',legacy.contract?.source_sha256],
+    ['Compiler identity',legacy.compiler],
+    ['Registry build',legacy.registryChecked?'Matched':'Not verified'],
+    ['Individual event rebuild',legacy.checkedSource?'Matched the funding output':'No individual match recorded'],
+    ['Program bytes',legacy.programMatched?'Matched':'Not verified'],
+    ['Indexed output lock',legacy.lockMatched?'Matched':'Not verified'],
+    ['Source and funded output',legacy.verified?'Matched for this instance':'Not verified'],
+    ['Creator signature','Not recorded here'],
+    ['External evidence','Check the event conditions'],
+    ['Spend simulation','Not run'],
+  ];
   const hash=contract?.recordSource?fingerprint(contract.recordSource):'';
   const ck=project&&contract?scriptChecks(project)[contract.name]:{};
   return [
@@ -235,8 +251,8 @@ export default function PublishedSource({project,d,legacy}){
   };
   return <section className="psrc" data-testid="public-source" aria-label="Published code and verification">
     <div className="psrc-actions">
-      <strong><FileCode2/> Inspect event</strong>
-      <button onClick={()=>select(5)}><ScanLine/>Covenant X-Ray</button>
+      <strong className="psrc-title"><FileCode2/> Inspect</strong>
+      <button onClick={()=>select(5)} aria-label="Covenant X-Ray"><ScanLine/><span><span className="psrc-wide">Covenant </span>X-Ray</span></button>
       {project&&<button className="psrc-accent" aria-expanded={remix} onClick={()=>open(!remix)}><GitFork/>Remix</button>}
     </div>
     {remix&&<div className="psrc-box">
@@ -252,7 +268,7 @@ export default function PublishedSource({project,d,legacy}){
       const to={ArrowLeft:(tab+tabs.length-1)%tabs.length,ArrowRight:(tab+1)%tabs.length,Home:0,End:tabs.length-1}[e.key];
       if(to!==undefined){e.preventDefault();select(to,true);}
     }}>
-      {tabs.map((name,i)=><button role="tab" aria-selected={tab===i} id={scope+'-tab'+i} aria-controls={scope+'-content'} tabIndex={tab===i?0:-1} key={i} onClick={()=>select(i)}>{name}</button>)}
+      {tabs.map((name,i)=><button role="tab" aria-label={name} title={name} aria-selected={tab===i} id={scope+'-tab'+i} aria-controls={scope+'-content'} tabIndex={tab===i?0:-1} key={i} onClick={()=>select(i)}>{compactTabs[i]}</button>)}
     </div>
     {busy&&<button onClick={()=>job.current?.abort()}>Cancel check</button>}
     {message&&<p role="status">{message}</p>}
@@ -297,11 +313,19 @@ export default function PublishedSource({project,d,legacy}){
           ['External attester',d?.attesters?.length?d.attesters.map(x=>x.label).join(', '):'None declared or unknown'],
           ['Refund and recovery timing','Check the spending branch and live coin state'],['Can an interface edit change a funded lock?','No. A successor requires a valid spend.']])}
       </>}
-      {tab===6&&<Timeline steps={steps}/>}
+      {tab===6&&<>
+        {steps.length>0&&<Timeline steps={steps}/>}
+        {legacy?.loading&&<p role="status">Reading the indexed output…</p>}
+        {legacy?.historyError&&<p>{legacy.historyError}</p>}
+        {legacy?.showMore&&!legacy.loading&&!legacy.historyError&&<button type="button" onClick={legacy.showMore}>Load earlier outputs</button>}
+        {!steps.length&&!legacy?.loading&&<p>No verified transaction history is available for this event.</p>}
+        {legacy?.historyError&&!legacy.loading&&<button type="button" onClick={legacy.retry}>Check transactions again</button>}
+      </>}
       {tab===7&&<>
         {facts([...checkRows(d,project,c,legacy),['Published interface',ev.why||(matched?'All file hashes matched':'File list matched. Check file contents separately.')]])}
         {!!ev.files.length&&<button disabled={busy} onClick={()=>filesFor('verify')}>Check all website files</button>}
-        <p>Record matching does not prove a real identity, contract safety or eligibility to spend. Compare the source with the compiler and the funded output below.</p>
+        {legacy?.retry&&!legacy.loading&&!legacy.verified&&<button type="button" onClick={legacy.retry}>Retry verification</button>}
+        <p>An output match establishes the lock at that transaction. Check the current unspent output, spending conditions and authorizations separately.</p>
       </>}
       {tab===8&&<><h4>Preserve the spending information</h4>
         <p>Save the original rules, locking bytes, constructor values and live outpoint. Keep keys, signatures and preimages private. Confirm required signers, deadlines and any external evidence before moving funds.</p>

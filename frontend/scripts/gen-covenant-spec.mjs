@@ -3,9 +3,10 @@
 // When an operator registry is present on the machine, this recompiles the sources named there
 // on the pinned silverc, checks them against that registry, and writes public/covenant-spec.
 // Programs for events already on the chain are not stored in this repository. A registry beside
-// the build supplies those sources. Never fails the build: on any error it keeps the previous
-// output and prints why. Holds no key, sends nothing.
+// the build supplies those sources. Registry-free builds keep previous output. Explicit
+// Chess packs are release inputs. Missing or unmatched programs stop that build.
 import fs from 'node:fs';
+import { chessKind } from './chess-spec.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
@@ -20,7 +21,8 @@ const EVREG = process.env.COVEX_EVENT_REGISTRY || '/srv/covex/event-templates/re
 const CHESSREG = process.env.COVEX_CHESS_REGISTRY || '/srv/covex/chess-tables/registry.json';
 const SILVERC = process.env.COVEX_SILVERC || '/usr/local/bin/silverc';
 const PIN = '1548bbdd442ae3bc0c554dcc224384c738ae0fa40fe679b09bd5ac443fa65a2f';
-const CHESS_SRC = path.join(HERE, 'covenant-sources', 'chess');
+const REQUIRE_CHESS = process.env.COVEX_CHESS_SOURCE_DIR !== undefined;
+const CHESS_SRC = process.env.COVEX_CHESS_SOURCE_DIR ?? path.join(HERE, 'covenant-sources', 'chess');
 const OUT = path.join(FE, 'public', 'covenant-spec');
 const SRC_OUT = path.join(FE, 'public', 'covenant-src', 'v');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'covex-spec-'));
@@ -78,16 +80,13 @@ function reconcileCtor(srcPath, ctor, got, want) {
 // visitors read the code only. The published copy is the pinned source with every
 // comment taken out, and every compile check below runs on that copy, so a pass proves the file a
 // visitor downloads compiles to the script Kaspa holds.
-const published = new Set();
-function version(origPath, want, role) {
-  const original = fs.readFileSync(origPath, 'utf8');
+const published = new Map();
+function version(origPath, want, role, original = fs.readFileSync(origPath, 'utf8')) {
   const text = stripSilComments(original);
   const sha = sha256(Buffer.from(text));
   const srcPath = path.join(TMP, `${sha}-${path.basename(origPath)}`);
   fs.writeFileSync(srcPath, text);
-  fs.mkdirSync(SRC_OUT, { recursive: true });
-  fs.writeFileSync(path.join(SRC_OUT, `${sha}.sil`), text);
-  published.add(`${sha}.sil`);
+  published.set(`${sha}.sil`, text);
   const v = { role, file: path.basename(origPath), source_url: `/covenant-src/v/${sha}.sil`, source_sha256: sha, bytes: Buffer.byteLength(text) };
   const checks = [];
   if (want.source_sha256) { const o = sha256(Buffer.from(original)); checks.push({ check: 'compiled from the source the registry pins', ok: want.source_sha256 === o, want: want.source_sha256, got: o }); }
@@ -207,40 +206,6 @@ function eventKind(k, base) {
   return { kind: k.kind, title: k.title, contract: k.contract, create_closed: !!k.create_closed, shared_template: k.shared_template !== false, fee: pickFee(k.fee), join_entry: k.join_entry, move_entries: k.move_entries, seat_rule: k.seat?.rule || '', pools: k.pools || null, versions, linked };
 }
 
-function chessKind(reg) {
-  const versions = [];
-  const routeCache = {};
-  for (const t of reg.tables || []) {
-    const b = (hex) => ({ kind: 'bytes', value: [...Buffer.from(hex, 'hex')] });
-    const z = (n) => b('00'.repeat(n));
-    const open = t.open;
-    const openCtor = [{ kind: 'int', value: t.clock_initial }, b(t.mux.template_hash), b(t.route_templates_hex), z(32), z(32), { kind: 'int', value: 50000000 }, { kind: 'int', value: 200 }, z(32), z(32), z(32)];
-    const v = version(path.join(CHESS_SRC, 'chess_open.sil'), { source_sha256: open.source_sha256, ctor: openCtor, template_hash: t.template_hash, suffix_hex: open.suffix_hex, prefix_hex: open.prefix_hex }, 'main');
-    v.template_hash = t.template_hash;
-    v.legacy = t.listed === false;
-    v.create_closed = t.listed === false;
-    v.table = { name: t.name, clock_initial: t.clock_initial, clock_mode: t.clock_mode, deposit_rule: t.deposit_rule, seat: t.seat, listed_note: t.listed_note };
-    v.fee = pickFee(t.fee);
-    const linked = [];
-    const ctorOf = (n) => JSON.parse(fs.readFileSync(path.join(CHESS_SRC, `${n}.ctor.json`), 'utf8'));
-    const mk = (m, fileIn, role) => {
-      let file = fileIn;
-      const key = `${file}:${m.template_hash}`;
-      // pick the source file whose sha256 the registry pins (chess_mux.sil, chess_mux_v7.sil, ...)
-      const stem = file.replace(/\.sil$/, '');
-      const alt = fs.readdirSync(CHESS_SRC).filter((f) => f.startsWith(stem) && f.endsWith('.sil')).find((f) => sha256(fs.readFileSync(path.join(CHESS_SRC, f))) === m.source_sha256);
-      if (alt) file = alt;
-      if (!routeCache[key]) routeCache[key] = version(path.join(CHESS_SRC, file), { source_sha256: m.source_sha256, ctor: ctorOf(stem), template_hash: m.template_hash, suffix_hex: m.suffix_hex, prefix_hex: m.prefix_hex }, role);
-      return { ...routeCache[key], role, template_hash: m.template_hash };
-    };
-    linked.push(mk(t.mux, 'chess_mux.sil', 'router (ChessMux)'));
-    for (const r of t.routes || []) linked.push(mk(r, `chess_${r.role}.sil`, `move worker: ${r.role}`));
-    v.linked = linked;
-    versions.push(v);
-  }
-  return { kind: 'chess', title: 'Kaspa Chess', contract: 'ChessOpen', shared_template: true, fee: pickFee(reg.tables?.[0]?.fee), versions, linked: [] };
-}
-
 /* *: the EventListing coin and the listing fee vault every published event uses, checked
  * byte for byte against a house listing in the registry. Third party events are verified by the
  * backend gate against their own coin and served at /api/events/listing/<id>/source. */
@@ -291,7 +256,11 @@ function listingV9Blocks(reg, base) {
 }
 
 function main() {
-  if (!fs.existsSync(SILVERC) || sha256(fs.readFileSync(SILVERC)) !== PIN) { log('silverc missing or not the pinned build, keeping previous output'); return; }
+  if (!fs.existsSync(SILVERC) || sha256(fs.readFileSync(SILVERC)) !== PIN) {
+    if (REQUIRE_CHESS) throw new Error('Configured Chess sources require the pinned silverc build.');
+    log('silverc missing or not the pinned build, keeping previous output');
+    return;
+  }
   const kinds = [];
   if (fs.existsSync(EVREG)) {
     const reg = JSON.parse(fs.readFileSync(EVREG, 'utf8'));
@@ -302,14 +271,17 @@ function main() {
     try { const lb = listingBlock(reg, base); if (lb) kinds.push(lb); } catch (e) { log('listing failed:', e.message); }
     try { kinds.push(...listingV9Blocks(reg, base)); } catch (e) { log('listing v9 failed:', e.message); }
   } else log('no event registry at', EVREG);
-  if (fs.existsSync(CHESSREG)) {
-    if (!fs.existsSync(path.join(CHESS_SRC, 'chess_open.sil'))) {
-      log('chess program sources are not in this repository');
-    } else {
-      try { kinds.push(chessKind(JSON.parse(fs.readFileSync(CHESSREG, 'utf8')))); } catch (e) { log('chess failed:', e.message); }
+  if (REQUIRE_CHESS || (fs.existsSync(CHESSREG) && fs.existsSync(CHESS_SRC))) {
+    try {
+      kinds.push(chessKind(JSON.parse(fs.readFileSync(CHESSREG, 'utf8')), CHESS_SRC, version, pickFee));
+    } catch (e) {
+      if (REQUIRE_CHESS) throw e;
+      log('chess failed:', e.message);
     }
-  }
+  } else if (fs.existsSync(CHESSREG)) log('Chess program sources were not supplied.');
   if (!kinds.length) { log('nothing extracted, keeping previous output'); return; }
+  fs.mkdirSync(SRC_OUT, { recursive: true });
+  for (const [file, text] of published) fs.writeFileSync(path.join(SRC_OUT, file), text);
   fs.mkdirSync(OUT, { recursive: true });
   const index = { schema: 'covex-covenant-spec-index/1', generated_at: new Date().toISOString(), silverc_sha256: PIN, kinds: {}, by_template: {} };
   for (const k of kinds) {
@@ -353,5 +325,8 @@ function prune() {
   for (const f of fs.readdirSync(SRC_OUT)) if (f.endsWith('.sil') && !named.has(f)) fs.rmSync(path.join(SRC_OUT, f));
 }
 
-try { main(); prune(); } catch (e) { log('error, keeping previous output:', e.message); }
+try { main(); prune(); } catch (e) {
+  log('generation failed:', e.message);
+  if (REQUIRE_CHESS) process.exitCode = 1;
+}
 try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { /* ignore */ }

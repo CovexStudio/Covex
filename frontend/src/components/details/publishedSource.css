@@ -1,7 +1,7 @@
 .psrc {
   --p-ink:#eff3f5;--p-muted:#aab8c6;--p-line:#2b363e;--p-bg:#0d1217;--p-accent:#61e0cb;
   color:var(--p-ink);background:var(--p-bg);border-radius:12px;border:1px solid var(--p-line);
-  padding:clamp(12px,2.1vw,22px);min-width:0;max-width:100%;margin-block:14px;
+  container-type:inline-size; padding:clamp(12px,2.1vw,22px);min-width:0;max-width:100%;margin-block:14px;
   overflow-wrap:anywhere;line-height:1.55;font:14px/1.55 system-ui,sans-serif;
 }
 .light .psrc{--p-bg:#fcfdfd;--p-line:#b8c5cc;--p-ink:#0c1a21;--p-muted:#435765;--p-accent:#03634c}
@@ -17,10 +17,22 @@
 .psrc svg{width:16px;height:16px;flex-shrink:0}
 .psrc .psrc-actions,.psrc-actions strong,.psrc-picker{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
 .psrc-actions strong{margin-right:auto;font-size:15px;overflow-wrap:anywhere}
-.psrc .psrc-tabs {display:flex;overflow-x:auto;gap:15px;margin:12px 0;padding-top:3px;scrollbar-width:thin}
-.psrc .psrc-tabs button {flex:none;white-space:nowrap;color:var(--p-muted);padding-inline:1px;border-radius:0;border:none;border-bottom:2px solid transparent}
-.psrc .psrc-tabs button[aria-selected=true]{border-bottom-color:var(--p-accent);color:var(--p-accent)}
+.psrc .psrc-tabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px 3px;margin:12px 0 18px;border-block:1px solid var(--p-line)}
+.psrc .psrc-tabs button {display:block;min-height:44px;background:transparent;color:var(--p-muted);padding:6px 0;border-radius:4px;border:0;word-break:normal;overflow-wrap:anywhere;letter-spacing:-.01em}
+.psrc .psrc-tabs button[aria-selected=true]{box-shadow:inset 0 -2px var(--p-accent);background:color-mix(in srgb,var(--p-accent) 9%,transparent);color:var(--p-accent)}
+.psrc .psrc-tabs button:hover{color:var(--p-accent)}
 .psrc .psrc-tabs button:focus-visible {outline-offset:-2px}
+@container (min-width:655px){
+  .psrc .psrc-tabs {grid-template-columns:repeat(6,1fr) 1.42fr 1.24fr 1.08fr}
+}
+@container (max-width:360px) {
+  .psrc-wide{display:none}
+  .psrc .psrc-tabs button{font-size:12.5px}
+}
+@container (max-width:218px){
+  .psrc .psrc-tabs {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .psrc .psrc-tabs button:last-child{grid-column:1/-1}
+}
 .psrc select {width:100%;display:block;margin:6px 0 15px}
 .psrc :is(.psrc-step,.psrc-box){margin-block:14px;padding-left:13px;border-left:2px solid var(--p-line)}
 .psrc .psrc-box{border-color:var(--p-accent)}
@@ -44,7 +56,7 @@ dialog.psrc .psrc-code{max-height:max(36dvh,calc(96dvh - 315px))}
 @media(max-width:600px){
   .psrc :is(button,a,select){min-height:44px}
   .psrc select{font-size:16px}
-  .psrc-actions strong{width:100%}
+  .psrc-actions strong:not(.psrc-title){width:100%}
   .psrc-facts>div{display:block}
   .psrc-line{grid-template-columns:4ch minmax(0,1fr);gap:6px}
   .psrc-line>span{font-size:11px}

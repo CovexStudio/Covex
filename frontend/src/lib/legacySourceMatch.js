@@ -18,7 +18,7 @@ export function ctorParamsOf(source) {
 }
 
 const bytesOf = (v) => {
-  if (Array.isArray(v)) return v.map(Number);
+  if (Array.isArray(v)) return v.every((n) => Number.isInteger(n) && n >= 0 && n <= 255) ? v : null;
   const s = String(v || '');
   if (/^([0-9a-f]{2})+$/i.test(s)) return s.match(/../g).map((x) => parseInt(x, 16));
   return null;
@@ -34,11 +34,13 @@ export function ctorArgsFor(params, values) {
     const v = vals[p.name];
     if (v === undefined || v === null) return null;
     if (p.type === 'int') {
-      if (!Number.isFinite(Number(v))) return null;
+      if (!(typeof v === 'number' || (typeof v === 'string' && /^-?(?:0|[1-9]\d*)$/.test(v)))) return null;
+      if (!Number.isSafeInteger(Number(v))) return null;
       out.push({ kind: 'int', value: Number(v), data: Number(v) });
     } else {
       const b = bytesOf(v);
-      if (!b) return null;
+      const width = /^byte\[(\d+)\]$/.exec(p.type);
+      if (!b || (width && Number(width[1]) !== b.length) || (p.type === 'pubkey' && b.length !== 32)) return null;
       out.push({ kind: 'bytes', value: b, data: b });
     }
   }
@@ -48,22 +50,24 @@ export function ctorArgsFor(params, values) {
 /**
  * The legacy version of `versions` whose source, compiled with this row's values, gives a lock
  * that the genesis transaction holds on chain. Null when none does or a read fails.
- * Deps: fetchText(url) -> source text, compile(source, args) -> p2sh script hex, genesisScripts() -> [hex].
+ * Deps: fetchText(url) -> source text, compile(source, args) -> p2sh script hex, genesisScripts() -> [hex] for exactly the requested output.
  */
-export async function matchLegacyVersion({ row, versions, fetchText, compile, genesisScripts }) {
-  const cands = (versions || []).filter((v) => v.legacy && v.source_url);
+export async function matchLegacyVersion({ row, versions, fetchText, compile, genesisScripts, includeCurrent = false, signal }) {
+  const cands = (versions || []).filter((v) => (v.legacy || (includeCurrent && v.per_instance)) && v.source_url);
   if (!row || !cands.length) return null;
   let scripts = null;
   for (const v of cands) {
+    if (signal?.aborted) return null;
+    if (!/^[a-f0-9]{64}$/i.test(v.source_sha256)) continue;
     try {
-      const text = await fetchText(v.source_url);
-      if (v.source_sha256 && hex(sha256(new TextEncoder().encode(text))) !== String(v.source_sha256).toLowerCase()) continue;
+      const text = await fetchText(v.source_url, v.source_sha256);
+      if (hex(sha256(new TextEncoder().encode(text))) !== String(v.source_sha256).toLowerCase()) continue;
       const args = ctorArgsFor(ctorParamsOf(text), row.ctor_values);
       if (!args) continue;
       const p2sh = String(await compile(text, args) || '').toLowerCase();
-      if (!p2sh) continue;
+      if (!/^aa20[a-f0-9]{64}87$/.test(p2sh)) continue;
       if (!scripts) scripts = (await genesisScripts() || []).map((s) => String(s).toLowerCase());
-      if (scripts.includes(p2sh)) return v;
+      if (scripts.length === 1 && scripts[0] === p2sh) return v;
     } catch { /* try the next version */ }
   }
   return null;

@@ -710,6 +710,7 @@ pub fn place(kind: &Kind, row: &InstanceRow, unspent: Option<bool>) -> Option<(&
             "covenant_id": row.cid,
             "template_hash": row.template_hash,
             "genesis_tx_id": row.gtx,
+            "genesis_outpoint_index": row.gidx,
             "current_coin": {
                 "tx_id": row.ltx.clone().unwrap_or_else(|| row.gtx.clone()),
                 "index": row.lidx.unwrap_or(row.gidx),

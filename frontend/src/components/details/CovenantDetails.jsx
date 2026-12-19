@@ -3,14 +3,18 @@
 // scripts/gen-covenant-spec.mjs from the SilverScript source, recompiled on the pinned silverc and
 // matched to the registry) and from the chain (the listing row, the public Kaspa API). No line of
 // it is typed by hand: the only free text is the author's comments inside the source.
-import { useEffect, useMemo, useState } from 'react';
-import { blake2b } from '@noble/hashes/blake2b';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  checkedListingSource, checkSource, listingFor, publishedSourceFile,
+} from '../../lib/covenantSpec/publishedFile.js';
+import { asSompi, checkedCompilation, matchContract, p2shOf } from '../../lib/covenantSpec/instanceProof.js';
+import { useInstanceEvidence } from './useInstanceEvidence.js';
+export { p2shOf };
 import { apiUrl } from '../../lib/apiBase';
 import { dropUnbackedOwnerClaim, durationOfDaa, extractSpec, humanName, kasOfSompi, noDash, summarize, visitorWords } from '../../lib/covenantSpec/extract.js';
 import { formatDaaDeadline, observeDaa, tickDaa } from '../../lib/daa.js';
 import { ChainId } from '../ChainId.jsx';
 import { keyHex } from '../../lib/keyHex.js';
-import { matchLegacyVersion } from '../../lib/legacySourceMatch.js';
 import CompiledCode, { SILVERC_PIN } from './CompiledCode.jsx';
 import { stripComments } from '../../lib/platform/stripComments.js';
 import './covenantDetails.css';
@@ -20,136 +24,45 @@ const EXPLORER_TX = 'https://explorer.kaspa.org/txs/';
 const EXPLORER_ADDR = 'https://explorer.kaspa.org/addresses/';
 const KASPA_API = 'https://api.kaspa.org';
 
-// Owner rule: never say "template" to visitors. Kaspa's own builtin names and some field names in
-// the sources contain it, so the panel shows that word as "code"; the hash check, copy and
-// download always use the exact source file.
+// Translate human-facing descriptions only. Source text and identifiers
+// in the inspector must stay byte-for-byte identical to the published file.
 const noTpl = (v) => (typeof v === 'string' ? v.replace(/TEMPLATE/g, 'CODE').replace(/Template/g, 'Code').replace(/template/g, 'code') : v);
 const noTplDeep = (v) => (Array.isArray(v) ? v.map(noTplDeep) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, /url|sha|hash|hex|file/i.test(k) ? x : noTplDeep(x)])) : noTpl(v));
 const hn = (k) => noTpl(humanName(k));
 
 const specCache = new Map();
 export function useCovenantSpec(kind) {
-  const [state, setState] = useState({ spec: specCache.get(kind) || null, error: '' });
+  const [state, setState] = useState({ kind, spec: specCache.get(kind) || null, error: '' });
+  const [attempt, retry] = useState(0);
   useEffect(() => {
     if (!kind) return undefined;
-    if (specCache.has(kind)) { setState({ spec: specCache.get(kind), error: '' }); return undefined; }
-    let dead = false;
-    fetch(`/covenant-spec/${encodeURIComponent(kind)}.json`, { cache: 'no-cache' })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('missing'))))
-      .then((j0) => { const j = noTplDeep(j0); specCache.set(kind, j); if (!dead) setState({ spec: j, error: '' }); })
-      .catch(() => { if (!dead) setState({ spec: null, error: 'The spec for this covenant is not generated yet. It is written from the source on the next Covex release.' }); });
-    return () => { dead = true; };
-  }, [kind]);
-  return state;
+    if (specCache.has(kind)) return undefined;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    let active = true;
+    fetch('/covenant-spec/' + encodeURIComponent(kind) + '.json', {
+      cache: 'no-cache', signal: controller.signal, credentials: 'omit', redirect: 'error',
+    }).then(async (r) => {
+      if (!r.ok) throw new Error('missing');
+      const data = await r.json();
+      if (data?.kind !== kind || data.schema !== 'covex-covenant-spec-kind/1'
+        || !Array.isArray(data.versions) || !data.versions.length) throw new Error('incomplete');
+      const spec = noTplDeep(data);
+      if (!active) return;
+      if (specCache.size >= 24) specCache.delete(specCache.keys().next().value);
+      specCache.set(kind, spec);
+      setState({ kind, spec, error: '' });
+    }).catch(() => {
+      if (active) setState({ kind, spec: null, error: 'Published source details are unavailable for this version.' });
+    }).finally(() => clearTimeout(timer));
+    return () => { active = false; clearTimeout(timer); controller.abort(); };
+  }, [kind, attempt]);
+  const current = specCache.has(kind) ? { spec: specCache.get(kind), error: '' } : state.kind === kind ? state : { spec: null, error: '' };
+  return { ...current, reload: () => { setState({ kind, spec: null, error: '' }); retry((n) => n + 1); } };
 }
 
-const hexToBytes = (h) => { const s = String(h || ''); const o = new Uint8Array(s.length / 2); for (let i = 0; i < o.length; i += 1) o[i] = parseInt(s.slice(i * 2, i * 2 + 2), 16); return o; };
-const bytesToHex = (b) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
-export function p2shOf(redeemHex) { return `aa20${bytesToHex(blake2b(hexToBytes(redeemHex), { dkLen: 32 }))}87`; }
 const short = (s, a = 10, b = 8) => { const t = String(s || ''); return t.length > a + b + 3 ? `${t.slice(0, a)}...${t.slice(-b)}` : t; };
 const isHex64 = (v) => /^[0-9a-f]{64}$/i.test(String(v || ''));
-
-/** Which compiled contract (main or linked) the coin's script is, by its code bytes. */
-function matchContract(versions, redeemHex) {
-  const r = String(redeemHex || '').toLowerCase();
-  if (!r) return null;
-  for (const v of versions) {
-    for (const c of [v, ...(v.linked || [])]) {
-      if (c.suffix_hex && c.prefix_hex !== undefined && r.startsWith(c.prefix_hex) && r.endsWith(c.suffix_hex) && (!c.state_len || r.length / 2 === c.prefix_hex.length / 2 + c.state_len + c.suffix_hex.length / 2)) return { version: v, contract: c, how: 'code' };
-    }
-  }
-  return null;
-}
-
-// a legacy (v8) coin compiles its values into its code, so it is proven by compiling the
-// legacy source with the event's own values and comparing with the lock the genesis holds on chain.
-const legacyChecks = new Map();
-function useLegacyMatch(row, versions, matched, silvercSha) {
-  const key = row && !matched && versions.some((v) => v.legacy) ? `${row.kind || ''}:${row.covenant_id || row.genesis_tx_id || ''}` : '';
-  const [st, setSt] = useState({ key: '', loading: false, version: null });
-  useEffect(() => {
-    if (!key) return undefined;
-    let dead = false;
-    if (!legacyChecks.has(key)) {
-      legacyChecks.set(key, matchLegacyVersion({
-        row,
-        versions,
-        fetchText: async (u) => { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error('source'); return r.text(); },
-        compile: async (source, args) => {
-          const r = await fetch(apiUrl('/compile'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source, constructor_args: args, language: 'silverscript' }) });
-          const j = await r.json().catch(() => ({}));
-          if (!r.ok || !j.success) throw new Error('compile');
-          if (silvercSha && j.compiler_sha256 && String(j.compiler_sha256).toLowerCase() !== String(silvercSha).toLowerCase()) throw new Error('compiler');
-          return j.p2sh_script_hex;
-        },
-        genesisScripts: async () => {
-          const r = await fetch(`${KASPA_API}/transactions/${encodeURIComponent(row.genesis_tx_id)}?inputs=false&outputs=true`, { headers: { accept: 'application/json' } });
-          if (!r.ok) throw new Error('genesis');
-          const t = await r.json();
-          return (t.outputs || []).map((o) => String(o.script_public_key || ''));
-        },
-      }).then((v) => { if (!v) legacyChecks.delete(key); return v; }));
-    }
-    setSt({ key, loading: true, version: null });
-    legacyChecks.get(key).then((v) => { if (!dead) setSt({ key, loading: false, version: v }); });
-    return () => { dead = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  return key && st.key === key ? st : { key, loading: !!key, version: null };
-}
-
-function useCoinCheck(row) {
-  const coin = row?.current_coin || {};
-  const redeem = row?.redeem_hex || coin.redeem_hex || '';
-  const [st, setSt] = useState({ loading: false, onchain: '', error: '' });
-  useEffect(() => {
-    if (!coin.tx_id) return undefined;
-    let dead = false;
-    setSt({ loading: true, onchain: '', error: '' });
-    fetch(`${KASPA_API}/transactions/${encodeURIComponent(coin.tx_id)}?inputs=false&outputs=true`, { headers: { accept: 'application/json' } })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('The Kaspa API has not returned this transaction yet.'))))
-      .then((t) => {
-        const out = (t.outputs || []).find((o) => Number(o.index ?? -1) === Number(coin.index || 0)) || (t.outputs || [])[Number(coin.index || 0)];
-        if (!dead) setSt({ loading: false, onchain: String(out?.script_public_key || ''), amount: Number(out?.amount || 0), error: '' });
-      })
-      .catch((e) => { if (!dead) setSt({ loading: false, onchain: '', error: String(e.message || e) }); });
-    return () => { dead = true; };
-  }, [coin.tx_id, coin.index]);
-  const computed = redeem ? p2shOf(redeem) : '';
-  return { ...st, computed, match: !!(computed && st.onchain && st.onchain.toLowerCase() === computed) };
-}
-
-function useHistory(row) {
-  const start = row?.current_coin?.tx_id;
-  const genesis = row?.genesis_tx_id;
-  const [st, setSt] = useState({ loading: false, hops: [], error: '' });
-  useEffect(() => {
-    if (!start) return undefined;
-    let dead = false;
-    (async () => {
-      const hops = [];
-      let tx = start;
-      setSt({ loading: true, hops, error: '' });
-      try {
-        for (let n = 0; n < 60 && tx; n += 1) {
-          const r = await fetch(`${KASPA_API}/transactions/${encodeURIComponent(tx)}?inputs=true&outputs=true&resolve_previous_outpoints=no`, { headers: { accept: 'application/json' } });
-          if (!r.ok) throw new Error('The Kaspa API did not return a transaction yet.');
-          const t = await r.json();
-          const outs = Array.isArray(t.outputs) ? t.outputs : [];
-          hops.push({ tx_id: tx, time: Number(t.block_time) || null, value: Number(outs[0]?.amount || 0), outputs: outs.length, inputs: (t.inputs || []).length, mass: t.mass, payouts: outs.slice(1).map((o) => ({ amount: Number(o.amount || 0), address: o.script_public_key_address || '' })) });
-          if (dead) return;
-          setSt({ loading: true, hops: hops.slice(), error: '' });
-          if (tx === genesis) break;
-          const prev = t.inputs?.[0]?.previous_outpoint_hash;
-          tx = prev && prev !== tx ? prev : null;
-        }
-        if (!dead) setSt({ loading: false, hops, error: '' });
-      } catch (e) { if (!dead) setSt({ loading: false, hops, error: String(e.message || e) }); }
-    })();
-    return () => { dead = true; };
-  }, [start, genesis]);
-  return st;
-}
 
 // ---- small pieces ---------------------------------------------------------------------------
 
@@ -162,11 +75,13 @@ function useDaaNow() {
   useEffect(() => {
     if (daaNowCache && Date.now() - daaNowCache.at < 60000) return undefined;
     let dead = false;
-    fetch(`${KASPA_API}/info/blockdag`).then((r) => (r.ok ? r.json() : null)).then((j) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 9000);
+    fetch(KASPA_API + '/info/blockdag', { signal: controller.signal, credentials: 'omit' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
       const v = Number(j?.virtualDaaScore);
       if (!dead && Number.isFinite(v) && v > 0) { daaNowCache = { daa: v, at: Date.now() }; observeDaa(v, daaNowCache.at); setD(daaNowCache); }
-    }).catch(() => {});
-    return () => { dead = true; };
+    }).catch(() => {}).finally(() => clearTimeout(timer));
+    return () => { dead = true; controller.abort(); clearTimeout(timer); };
   }, []);
   return d;
 }
@@ -181,34 +96,55 @@ export function daaUtc(v, now) {
 const isDeadlineName = (k) => /deadline|expir|_daa$|until|end_at|ends_at|close_at|timeout_at|lock_until/i.test(String(k));
 
 let listingsCache = null;
-function useEventListing(row, siteKind) {
-  const [hit, setHit] = useState(null);
-  useEffect(() => {
-    let dead = false;
-    const q = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('event') : null;
-    const vals = new Set(Object.values({ ...(row?.ctor_values || {}), ...(row?.state || {}) }).map((v) => String(v).toLowerCase()).filter((v) => /^[0-9a-f]{64}$/.test(v)));
-    for (const k of ['listing_id_hex', 'event_listing_id', 'event_vault_hash_hex', 'fee_vault_hash_hex', 'vault_hash_hex']) if (row?.[k]) vals.add(String(row[k]).toLowerCase());
-    if (!q && !vals.size) return undefined;
-    (listingsCache || (listingsCache = fetch(apiUrl('/events/listings')).then((r) => (r.ok ? r.json() : { listings: [] })).catch(() => ({ listings: [] }))))
+function fetchListings() {
+  if (!listingsCache || listingsCache.until < Date.now()) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    const promise = fetch(apiUrl('/events/listings'), { signal: controller.signal })
+      .then((r) => { if (!r.ok) throw new Error('Unavailable'); return r.json(); })
       .then((j) => {
-        const ls = j?.listings || [];
-        const l = (q && ls.find((x) => x.listing_id_hex === String(q).toLowerCase())) || ls.find((x) => vals.has(x.vault_hash_hex) || vals.has(x.listing_id_hex));
-        if (!dead && l && (!siteKind || !l.kind || l.kind === siteKind || String(l.kind).startsWith(`${siteKind}:`) || String(siteKind).startsWith('chess'))) setHit(l);
-      });
-    return () => { dead = true; };
-  }, [row, siteKind]);
-  return hit;
+        if (!Array.isArray(j?.listings)) throw new Error('Incomplete response');
+        return j.listings;
+      })
+      .catch(() => { if (listingsCache?.promise === promise) listingsCache = null; return []; })
+      .finally(() => clearTimeout(timer));
+    listingsCache = { promise, until: Date.now() + 15000 };
+  }
+  return listingsCache.promise;
+}
+function useEventListing(row, siteKind) {
+  const [list, setList] = useState([]);
+  const q = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('event') : null;
+  const linked = [row?.listing_id_hex, row?.event_listing_id, row?.event_vault_hash_hex,
+    row?.fee_vault_hash_hex, row?.vault_hash_hex, ...Object.values(row?.ctor_values || {}),
+    ...Object.values(row?.state || {})].some((v) => /^[0-9a-f]{64}$/i.test(String(v)));
+  useEffect(() => {
+    if (!q && !linked) return undefined;
+    let active = true;
+    fetchListings().then((items) => { if (active) setList(items); });
+    return () => { active = false; };
+  }, [q, linked, row?.genesis_tx_id, siteKind]);
+  return listingFor(row, siteKind, q, list);
 }
 
-function useListingSource(l) {
-  const [s, setS] = useState(null);
+function useListingSource(listing) {
+  const [state, set] = useState(null);
   useEffect(() => {
-    if (!l || l.house) { setS(null); return undefined; }
-    let dead = false;
-    fetch(apiUrl(`/events/listing/${l.listing_id_hex}/source`)).then((r) => r.json()).then((j) => { if (!dead) setS(j); }).catch(() => { if (!dead) setS({ verified: false, note: 'The event source could not be read.' }); });
-    return () => { dead = true; };
-  }, [l]);
-  return s;
+    if (!listing || listing.house) return undefined;
+    let active = true;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    const path = '/events/listing/' + listing.listing_id_hex + '/source';
+    fetch(apiUrl(path), { signal: controller.signal, redirect: 'error' })
+      .then((r) => { if (!r.ok) throw new Error('Unavailable'); return r.json(); })
+      .then((j) => checkedListingSource(listing, j))
+      .then((value) => { if (active) set({ listing, value }); })
+      .catch(() => {
+        if (active) set({ listing, value: { verified: false, note: 'The event source could not be matched to this listing.' } });
+      }).finally(() => clearTimeout(timer));
+    return () => { active = false; controller.abort(); clearTimeout(timer); };
+  }, [listing]);
+  return state?.listing === listing ? state?.value : null;
 }
 
 
@@ -324,37 +260,38 @@ function highlight(line) {
 }
 
 function SourceBlock({ c, focusLine }) {
-  const [text, setText] = useState('');
-  const [err, setErr] = useState('');
-  const [sha, setSha] = useState('');
+  const [file, setFile] = useState(null);
+  const [attempt, retry] = useState(0);
+  const { source_sha256: hash, source_url: path, inline } = c;
+  const current = file?.hash === hash && file?.path === path && file?.inline === inline && file?.attempt === attempt;
+  const text = current ? file.text : '';
+  const err = current ? file.error : '';
   useEffect(() => {
-    let dead = false;
-    setText(''); setErr(''); setSha('');
-    (c.inline != null ? Promise.resolve(c.inline) : fetch(c.source_url, { cache: 'force-cache' })
-      .then((r) => (r.ok ? r.text() : Promise.reject(new Error('missing')))))
-      .then(async (t) => {
-        if (dead) return;
-        setText(t);
-        if (globalThis.crypto?.subtle) {
-          const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
-          if (!dead) setSha(bytesToHex(new Uint8Array(d)));
-        }
-      })
-      .catch(() => { if (!dead) setErr('The source file could not be read.'); });
-    return () => { dead = true; };
-  }, [c.source_url, c.inline]);
+    let active = true;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    const read = async () => inline != null
+      ? checkSource(inline, hash)
+      : publishedSourceFile(path, hash, controller.signal);
+    read().then((value) => {
+      if (active) setFile({ hash, path, inline, attempt, text: value });
+    }).catch(() => {
+      if (active) setFile({ hash, path, inline, attempt, error: controller.signal.aborted
+        ? 'Source lookup timed out.' : 'The published file could not be verified against its SHA-256.' });
+    }).finally(() => clearTimeout(timer));
+    return () => { active = false; clearTimeout(timer); controller.abort(); };
+  }, [hash, path, inline, attempt]);
   useEffect(() => {
     if (!focusLine || !text) return;
     document.getElementById(`cd-l-${c.source_sha256.slice(0, 8)}-${focusLine}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [focusLine, text, c.source_sha256]);
-  // No comment shows on Details. The hash check above compares the file as read;
-  // the code shown, copied and downloaded is that file without its comments.
-  const shown = text ? stripComments(text) : '';
+  // Preserve the published file exactly. Only inline, unpublished annotations are stripped.
+  const shown = text ? (c.inline != null ? stripComments(text) : text) : '';
   const [dl, setDl] = useState('');
   useEffect(() => {
-    if (!shown) { setDl(''); return undefined; }
+    if (!shown) { setDl(null); return undefined; }
     const url = URL.createObjectURL(new Blob([shown], { type: 'text/plain;charset=utf-8' }));
-    setDl(url);
+    setDl({ url, shown });
     return () => URL.revokeObjectURL(url);
   }, [shown]);
   const lines = shown ? shown.replace(/\n$/, '').split('\n') : [];
@@ -363,14 +300,14 @@ function SourceBlock({ c, focusLine }) {
       <div className="cd-src-head">
         <span className="cd-mono">{c.file}</span>
         <span className="cd-dim cd-mono">{c.bytes?.toLocaleString('en-US')} bytes, sha256 {short(c.source_sha256, 12, 6)}</span>
-        {sha ? <Badge ok={sha === c.source_sha256}>{sha === c.source_sha256 ? 'file hash matches' : 'file hash differs'}</Badge> : null}
-        {c.source_url && dl ? <a className="cd-link" href={dl} download={c.file}>download .sil</a> : null}
-        <Copy text={shown} />
+        {text && <Badge ok>{shown === text ? 'File hash matches' : 'Source hash matches. Comments omitted in this copy.'}</Badge>}
+        {shown && dl?.shown === shown ? <a className="cd-link" href={dl.url} download={c.file}>download .sil</a> : null}
+        {shown && <Copy text={shown} />}
       </div>
-      {err ? <p className="cd-dim">{err}</p> : (
+      {err ? <p role="alert" className="cd-dim">{err} <button type="button" className="cd-btn" onClick={() => retry((n) => n + 1)}>Retry</button></p> : !text ? <p role="status">Checking published bytes…</p> : (
         <pre className="cd-code" tabIndex={0} aria-label={`${c.file} source`}>
           {lines.map((l, i) => (
-            <span key={i} id={`cd-l-${c.source_sha256.slice(0, 8)}-${i + 1}`} className={`cd-line${focusLine === i + 1 ? ' cd-line-on' : ''}`}><span className="cd-ln">{i + 1}</span>{highlight(noTpl(l))}{'\n'}</span>
+            <span key={i} id={`cd-l-${c.source_sha256.slice(0, 8)}-${i + 1}`} className={`cd-line${focusLine === i + 1 ? ' cd-line-on' : ''}`}><span className="cd-ln">{i + 1}</span>{highlight(l)}{'\n'}</span>
           ))}
         </pre>
       )}
@@ -426,28 +363,58 @@ function VerifyBox({ row, checkTarget }) {
   const [ctor, setCtor] = useState('');
   const [res, setRes] = useState(null);
   const [busy, setBusy] = useState(false);
-  const target = checkTarget || '';
+  const request = useRef(null);
+  useEffect(() => () => { request.current?.abort(); request.current = null; }, []);
+  const cancel = () => {
+    request.current?.abort();
+    request.current = null;
+    setBusy(false);
+    setRes(null);
+  };
   const run = async () => {
-    setBusy(true); setRes(null);
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    const timer = setTimeout(() => controller.abort(), 20000);
+    setBusy(true);
+    setRes(null);
     try {
-      let args = null;
-      if (ctor.trim()) args = JSON.parse(ctor);
-      const r = await fetch(apiUrl('/compile'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: src, constructor_args: args, language: 'silverscript' }) });
+      const args = ctor.trim() ? JSON.parse(ctor) : null;
+      if (args !== null && !Array.isArray(args)) throw new Error('Use an array of constructor arguments in declaration order.');
+      const r = await fetch(apiUrl('/compile'), {
+        method: 'POST', headers: { 'content-type': 'application/json' }, signal: controller.signal,
+        body: JSON.stringify({ source: src, constructor_args: args, language: 'silverscript' }),
+      });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.success) throw new Error(j.error || 'The source did not compile.');
-      const p2sh = String(j.p2sh_script_hex || '').toLowerCase();
-      setRes({ ok: !!target && p2sh === target.toLowerCase(), p2sh, contract: j.contract_name, bytes: j.bytecode_len, compiler: j.compiler_sha256 });
-    } catch (e) { setRes({ error: String(e.message || e) }); }
-    setBusy(false);
+      const verified = checkedCompilation(j, SILVERC_PIN);
+      if (!verified) throw new Error('Compiler identity or script commitment could not be verified.');
+      if (request.current === controller) setRes({ p2sh: verified.lock });
+    } catch (e) {
+      if (request.current === controller) setRes({ error: controller.signal.aborted
+        ? 'Compilation timed out. Your code is still here. Try again.'
+        : e instanceof SyntaxError ? 'Check the constructor JSON for missing quotes or commas.' : String(e.message || e) });
+    } finally {
+      clearTimeout(timer);
+      if (request.current === controller) { request.current = null; setBusy(false); }
+    }
   };
   return (
     <div className="cd-verify">
-      <p className="cd-dim">Paste SilverScript and its constructor arguments (silverc JSON). It is compiled on the pinned silverc and the lock it gives is compared with {row ? 'this coin\'s lock on chain' : 'the lock you name'}. Nothing is signed or sent.</p>
-      <textarea className="cd-ta" rows={6} value={src} onChange={(e) => setSrc(e.target.value)} placeholder="pragma silverscript ^0.1.0; ..." aria-label="SilverScript source" spellCheck={false} />
-      <textarea className="cd-ta" rows={3} value={ctor} onChange={(e) => setCtor(e.target.value)} placeholder='[{"kind":"int","value":1}, ...]' aria-label="Constructor arguments" spellCheck={false} />
-      <div className="cd-row"><button type="button" className="cd-btn" disabled={busy || !src.trim()} onClick={run}>{busy ? 'Compiling...' : 'Compile and compare'}</button><span className="cd-dim cd-mono">target {target ? short(target, 14, 6) : 'none'}</span></div>
-      {res?.error ? <p className="cd-bad">{res.error}</p> : null}
-      {res && !res.error ? <p className={res.ok ? 'cd-good' : 'cd-bad'}>{res.ok ? `Match: ${res.contract} compiles to exactly this lock.` : `No match: ${res.contract} compiles to ${short(res.p2sh, 14, 6)}.`}</p> : null}
+      <p className="cd-dim">Use public SilverScript and constructor arguments only. Covex sends them to the pinned compiler. {checkTarget ? 'Compare the result with this indexed output.' : row ? 'The indexed output is unavailable. You can still inspect the compiled lock.' : 'Inspect the compiled lock below.'}</p>
+      <textarea className="cd-ta" rows={6} value={src} onChange={(e) => { cancel(); setSrc(e.target.value); }} placeholder="pragma silverscript ^0.1.0; ..." aria-label="SilverScript source" spellCheck={false} />
+      <textarea className="cd-ta" rows={3} value={ctor} onChange={(e) => { cancel(); setCtor(e.target.value); }} placeholder='[{"kind":"int","value":1}, ...]' aria-label="Constructor arguments" spellCheck={false} />
+      <div className="cd-row">
+        <button type="button" className="cd-btn" disabled={busy || !src.trim()} onClick={run}>{busy ? 'Compiling…' : checkTarget ? 'Compile and compare' : 'Compile script'}</button>
+        {busy && <button type="button" className="cd-btn" onClick={cancel}>Cancel</button>}
+      </div>
+      <div role="status">
+        {res?.error ? <p className="cd-bad">{res.error}</p> : null}
+        {res && !res.error ? <p className={!checkTarget ? 'cd-dim' : res.p2sh === checkTarget.toLowerCase() ? 'cd-good' : 'cd-bad'}>
+          {!checkTarget ? 'Compiled lock' : res.p2sh === checkTarget.toLowerCase() ? 'This script matches the indexed lock.' : 'The compiled lock differs from the indexed output.'}
+          {' '}<code className="cd-break">{res.p2sh}</code>
+        </p> : null}
+      </div>
     </div>
   );
 }
@@ -495,24 +462,27 @@ function kindsOf(kind, game) {
   return [...new Set(k)];
 }
 
+const UNAVAILABLE_SPEC = Object.freeze({ versions: [], linked: [] });
+
 export default function CovenantDetails({ kind: siteKind, row, title, game }) {
   const kinds = row ? [siteKind] : kindsOf(siteKind, game);
   const [selKind, setSelKind] = useState('');
   const kind = row ? siteKind : (selKind || (kinds.length > 1 ? kinds[kinds.length - 1] : siteKind));
-  const { spec: kindSpec, error } = useCovenantSpec(kind);
+  const { spec: registry, error, reload } = useCovenantSpec(kind);
+  const kindSpec = registry || (error && row ? UNAVAILABLE_SPEC : null);
   const [pick, setPick] = useState(0);
   const [focus, setFocus] = useState({ c: null, line: 0 });
   const redeem = row?.redeem_hex || row?.current_coin?.redeem_hex || '';
   const versions = kindSpec?.versions || [];
-  const matched = useMemo(() => (row ? matchContract(versions, redeem) : null), [row, versions, redeem]);
-  const legacyHit = useLegacyMatch(row, versions, matched, kindSpec?.silverc_sha256);
+  const matched = useMemo(() => (row ? matchContract(versions, redeem, row.template_hash) : null), [row, versions, redeem]);
+  const coin = useInstanceEvidence(row, kindSpec, matched, KASPA_API, SILVERC_PIN);
+  const legacyHit = coin;
   const byHash = row?.template_hash ? versions.findIndex((v) => v.template_hash === row.template_hash) : -1;
   const vIdx = matched ? versions.indexOf(matched.version) : legacyHit.version ? versions.indexOf(legacyHit.version) : byHash >= 0 ? byHash : row?.legacy ? Math.max(0, versions.findIndex((v) => v.legacy)) : pick;
   const ver = versions[vIdx] || null;
   const contract = matched?.contract || ver;
   const spec = contract?.spec || null;
-  const coin = useCoinCheck(row);
-  const history = useHistory(row);
+  const history = coin;
   const daaNow = useDaaNow();
   const eventListing = useEventListing(row, siteKind);
   const deadlines = useMemo(() => {
@@ -531,35 +501,35 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
     return out;
   }, [row]);
   const onLine = (c) => (line) => { setFocus({ c: c.source_sha256, line }); document.getElementById('cd-source')?.setAttribute('open', ''); };
-  const valueSompi = Number(row?.current_coin?.value_sompi ?? coin.amount ?? 0);
-  const tvl = Number(row?.tvl_sompi ?? valueSompi);
+  const valueSompi = asSompi(row?.current_coin?.value_sompi ?? coin.amount);
+  const unspent = row?.current_coin?.unspent === true;
+  const tvl = asSompi(row?.tvl_sompi ?? (unspent ? valueSompi : null));
   const feeAccrued = row?.fee_accrued_sompi ?? row?.accrued_fee_sompi ?? null;
   const feeBps = row?.fee_bps ?? kindSpec?.fee?.default_bps;
 
-  if (error) return <div className="cd-wrap"><p className="cd-dim">{error}</p></div>;
+  if (error && !row) return <div className="cd-wrap"><p className="cd-dim" role="status">{error}</p><button type="button" className="cd-btn" onClick={reload}>Retry source lookup</button></div>;
   if (!kindSpec) return <div className="cd-wrap"><p className="cd-dim">Reading the covenant spec...</p></div>;
 
   const legacyVerified = !!legacyHit.version;
-  const instanceVerified = !!(row && (matched || legacyVerified) && coin.match && (contract?.verified || legacyVerified));
-  const templateVerified = !!ver?.verified && linked.every((l) => l.verified);
+  const instanceVerified = !!(row && kindSpec.silverc_sha256 === SILVERC_PIN && (matched || legacyVerified) && coin.match && (contract?.verified || legacyVerified));
+  const templateVerified = kindSpec.silverc_sha256 === SILVERC_PIN && !!ver?.verified && linked.every((l) => l.verified);
   // no written explanation, only the code, the chain facts and what the creator wrote.
   const creatorText = String(eventListing?.description || eventListing?.summary || '').trim();
   const codeHex = redeem || ver?.pin_redeem_hex || (contract?.suffix_hex != null && contract?.prefix_hex != null ? `${contract.prefix_hex}${'00'.repeat(Number(contract.state_len || 0))}${contract.suffix_hex}` : '');
   const codeNote = redeem ? '' : ver?.pin_redeem_hex ? 'Built with the values the registry pins. Each event compiles its own values into the code.' : Number(contract?.state_len || 0) ? `The ${contract.state_len} state bytes are shown as zeros. Each coin carries its own state there.` : '';
-  const sourceTarget = coin.onchain || (redeem ? p2shOf(redeem) : '');
+  const sourceTarget = row ? coin.onchain || '' : (redeem ? p2shOf(redeem) : '');
 
   return (
     <div className="cd-wrap" data-covenant-details={kind}>
       <div className="cd-term">
-        <div className="cd-bar" aria-hidden="true"><span /><span /><span /><em>{row ? `covex details ${kind}/${short(row.covenant_id || row.genesis_tx_id, 8, 6)}` : `covex details ${kind}`}</em></div>
         <div className="cd-head">
           <h3 className="cd-title">{title || kindSpec.title} <span className="cd-dim cd-mono">{contract?.contract || kindSpec.contract}</span></h3>
+          {error && <div role="status">{error} <button type="button" className="cd-btn" onClick={reload}>Retry source lookup</button></div>}
           <div className="cd-badges">
-            {row ? <Badge ok={instanceVerified}>{instanceVerified ? 'Verified source' : coin.loading || legacyHit.loading ? 'Checking the chain' : 'Source not matched yet'}</Badge> : <Badge ok={templateVerified}>{templateVerified ? 'Verified source' : 'Source not verified'}</Badge>}
-            {ver?.legacy ? <Badge tone="legacy">Legacy version</Badge> : null}
-            {ver?.create_closed ? <Badge tone="legacy">Closed to new instances</Badge> : null}
-            {eventListing && !eventListing.house ? <Badge ok={!!eventListing.source_verified}>{eventListing.source_verified ? 'Event source verified' : 'Event source not verified'}</Badge> : null}
-            <Badge tone="key">Enforced on Kaspa</Badge>
+            {row ? <Badge ok={instanceVerified}>{instanceVerified ? 'Source matches output' : coin.loading ? 'Checking the chain' : 'Source not matched yet'}</Badge> : <Badge ok={templateVerified}>{templateVerified ? 'Verified source' : 'Source not verified'}</Badge>}
+            {ver?.legacy ? <Badge tone="legacy">{ver?.create_closed ? 'Legacy · new instances closed' : 'Legacy version'}</Badge> : null}
+            {ver?.create_closed && !ver?.legacy ? <Badge tone="legacy">Closed to new instances</Badge> : null}
+            {eventListing && !eventListing.house ? <Badge>{eventListing.source_verified ? 'Listing source recorded' : 'Event source not verified'}</Badge> : null}
           </div>
           {!row && kinds.length > 1 ? (
             <div className="cd-vers" role="group" aria-label="Contract">
@@ -574,13 +544,16 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
         </div>
         <div className="cd-summary">
           {creatorText ? <><p className="cd-label">From the creator</p><p className="cd-creator">{creatorText}</p></> : null}
-          {row ? <p className="cd-instance-line">This one holds <strong>{kasOfSompi(valueSompi)}</strong>{feeBps != null ? <> with a fixed fee of <strong>{Number(feeBps) / 100}%</strong></> : null}.{owner ? <> Fee owner key <ChainId value={owner} kind="pubkey" />.</> : null}</p> : null}
+          {row ? <p className="cd-instance-line">{unspent ? 'Unspent output' : 'Recorded output'} <strong>{valueSompi === null ? 'Amount unavailable' : kasOfSompi(valueSompi)}</strong>{feeBps != null ? <> with a fixed fee of <strong>{Number(feeBps) / 100}%</strong></> : null}.{owner ? <> Fee owner key <ChainId value={owner} kind="pubkey" />.</> : null}</p> : null}
         </div>
       </div>
 
       <PublishedSource key={kind+':'+vIdx+':'+(row?.covenant_id||'')} legacy={{
         contract,redeem,compiler:kindSpec.silverc_sha256,verified:instanceVerified,
-        steps:history.hops.slice().reverse().map((h,i)=>({txid:h.tx_id,label:i?'Transition':'Earliest recorded',contract:contract?.contract}))
+        lockMatched:coin.match, checkedSource:legacyVerified, registryChecked:contract?.verified === true,
+        programMatched:!!matched || legacyVerified, historyError:history.historyError||history.gap,
+        showMore:history.showMore,loading:history.loading, retry:history.retry,
+        steps:history.hops.slice().reverse().map((h,i)=>({txid:h.tx_id,index:h.index,fee:h.fee,value:h.value,script:h.script,previous:h.previous,label:h.isOrigin?'Created':i?'Transition':'Earliest recorded',contract:contract?.contract}))
       }}/>
       <EventListingSection listing={eventListing} keyValues={keyValues} />
 
@@ -588,32 +561,42 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
         <Section id="chain" title="Chain state">
           <KV rows={[
             ['covenant id', <span className="cd-mono cd-break" key="c">{row.covenant_id || 'not bound'}{row.covenant_id ? <Copy text={row.covenant_id} /> : null}</span>],
-            ['current coin', <span key="t" className="cd-id-line"> <ChainId value={row.current_coin?.tx_id} kind="txid" />:{row.current_coin?.index ?? 0}</span>, row.current_coin?.unspent === false ? 'spent' : 'unspent on the node'],
+            ['current coin', <span key="t" className="cd-id-line"> <ChainId value={row.current_coin?.tx_id} kind="txid" />:{row.current_coin?.index ?? '?'}</span>, row.current_coin?.unspent === false ? 'spent' : unspent ? 'reported unspent by the node' : 'spend status unavailable'],
             row.current_coin?.address ? ['address', <ChainId key="a" value={row.current_coin.address} kind="address" />] : null,
-            ['amount in the coin', kasOfSompi(valueSompi)],
-            ['value locked (TVL)', kasOfSompi(tvl), row?.tvl_sompi != null ? 'read from the chain' : 'the unspent coin of this covenant'],
+            ['recorded amount', valueSompi === null ? 'Unavailable' : kasOfSompi(valueSompi)],
+            tvl !== null ? ['value locked', kasOfSompi(tvl), row?.tvl_sompi != null ? 'reported by the event' : 'reported unspent'] : null,
             feeAccrued != null ? ['fee kept in the covenant', kasOfSompi(feeAccrued)] : null,
             feeBps != null ? ['fixed fee', `${Number(feeBps) / 100}% (${feeBps} basis points)`] : null,
-            owner ? ['fee owner public key', <ChainId key="o" value={owner} kind="pubkey" />, 'only this key can take the fee out'] : null,
+            owner ? ['fee owner public key', <ChainId key="o" value={owner} kind="pubkey" />, 'configured fee recipient'] : null,
             ['genesis', <ChainId key="g" value={row.genesis_tx_id} kind="txid" />],
             ['code id', (row.template_hash || ver?.template_hash || ver?.pin_template_hash) ? <ChainId key="th" value={row.template_hash || ver?.template_hash || ver?.pin_template_hash} kind="script" /> : <span key="th">one compile per instance</span>, matched ? `matched: ${matched.contract.role === 'main' ? matched.contract.contract : matched.contract.role}` : legacyVerified ? 'matched: compiled from this source' : ''],
           ]} />
           <div className="cd-proof">
             <p className="cd-label">Proof chain</p>
             <ol>
-              <li className={contract?.verified || legacyVerified ? 'cd-good' : 'cd-bad'}>{!contract?.verified && legacyVerified ? `The published source file (sha256 ${String(contract?.source_sha256 || '').slice(0, 8)}) is the one this event compiles from, on silverc ${String(kindSpec.silverc_sha256 || '').slice(0, 8)}.` : `Source recompiled on silverc ${String(kindSpec.silverc_sha256 || '').slice(0, 8)} gives the registry code id ${contract?.verified ? 'exactly' : 'NOT'}.`}</li>
-              <li className={matched || legacyVerified ? 'cd-good' : ver?.per_instance ? 'cd-dim' : 'cd-bad'}>{matched ? `This coin's script is that compiled code with ${matched.contract.state_len} bytes of state.` : legacyVerified ? 'This source, compiled with this event\'s own values on the pinned silverc, gives exactly the lock that Kaspa holds from its first transaction.' : legacyHit.loading ? 'Compiling the source with this event\'s values...' : ver?.per_instance ? 'This kind compiles its values into the code, so its script is checked by the compile box below.' : 'This coin\'s script did not match a verified build.'}</li>
-              <li className={coin.match ? 'cd-good' : coin.loading ? 'cd-dim' : 'cd-bad'}>{coin.loading ? 'Reading the lock on chain...' : coin.match ? `On chain the coin is locked to blake2b(script) = ${short(coin.computed.slice(4, -2), 10, 6)}.` : coin.error || 'The lock on chain does not equal blake2b of this script.'}</li>
+              <li className={contract?.verified ? 'cd-good' : 'cd-dim'}>
+                {contract?.verified ? 'The published build matches its registry record.' : 'The registry reference build is unverified. Check the individual event separately.'}
+              </li>
+              <li className={matched || legacyVerified ? 'cd-good' : 'cd-dim'}>
+                {matched ? 'The program bytes match the registered build. State size is ' + matched.contract.state_len + ' bytes.'
+                  : legacyVerified ? 'The published source and exact event arguments reproduce the original funding output. The current program matches outside its declared state.'
+                    : coin.loading ? 'Checking the source with the event arguments…' : 'The source and program have not been matched for this output.'}
+              </li>
+              <li className={coin.match ? 'cd-good' : 'cd-dim'}>
+                {coin.match ? 'The recorded script matches the accepted output lock ' + short(coin.computed.slice(4, -2), 10, 6) + '.'
+                  : coin.loading ? 'Checking the recorded output…' : coin.error || coin.historyError || 'The recorded lock could not be matched to the script.'}
+              </li>
             </ol>
+            {!instanceVerified && !coin.loading ? <button className="cd-btn" type="button" onClick={coin.retry}>Retry verification</button> : null}
           </div>
-          {Object.keys(row.state || {}).length ? <><p className="cd-label">State fields on chain</p><KV rows={stateRows(row, spec, phases, daaNow)} /></> : null}
+          {Object.keys(row.state || {}).length ? <><p className="cd-label">Recorded state fields</p><KV rows={stateRows(row, spec, phases, daaNow)} /></> : null}
           {row.ctor_values && Object.keys(row.ctor_values).length ? <><p className="cd-label">Constructor values</p><KV rows={Object.entries(row.ctor_values).map(([k, v]) => (isDeadlineName(k) && Number(v) > 1e6 ? [hn(k), <span key={k}>{daaUtc(v, daaNow)}</span>, ''] : [hn(k), <span className="cd-mono cd-break" key={k}>{isHex64(v) ? short(v, 12, 8) : String(typeof v === 'object' ? JSON.stringify(v) : v)}</span>, '']))} /></> : null}
         </Section>
       ) : null}
 
       {codeHex ? (
         <Section id="compiled" title="Compiled code">
-          <CompiledCode hex={codeHex} name={contract?.contract || kindSpec.contract || kind} compiler={kindSpec.silverc_sha256 || SILVERC_PIN} hash={row?.template_hash || ver?.template_hash || ver?.pin_template_hash || ''} note={codeNote} entryNames={Object.keys(contract?.abi || {})} />
+          <CompiledCode hex={codeHex} name={contract?.contract || kindSpec.contract || kind} compiler={kindSpec.silverc_sha256 || 'Unknown'} hash={row?.template_hash || ver?.template_hash || ver?.pin_template_hash || ''} note={codeNote} entryNames={Object.keys(contract?.abi || {})} />
         </Section>
       ) : null}
 
@@ -653,7 +636,7 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
         <Section id="linked" title="Linked covenants" count={linked.length} open={false}>
           {linked.map((l, i) => (
             <LazyDetails key={`${l.role}-${i}`} summary={<>{l.role}: <span className="cd-mono">{l.contract || l.spec?.contract}</span> <Badge ok={l.verified}>{l.verified ? 'verified' : 'unverified'}</Badge></>}>
-              {codeOf(l) ? <CompiledCode hex={codeOf(l)} name={l.contract || l.role} compiler={kindSpec.silverc_sha256 || SILVERC_PIN} hash={l.template_hash || l.compiled_template_hash || ''} /> : null}
+              {codeOf(l) ? <CompiledCode hex={codeOf(l)} name={l.contract || l.role} compiler={kindSpec.silverc_sha256 || 'Unknown'} hash={l.template_hash || l.compiled_template_hash || ''} /> : null}
               <SourceBlock c={l} focusLine={focus.c === l.source_sha256 ? focus.line : 0} />
             </LazyDetails>
           ))}
@@ -675,14 +658,16 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
                 <li key={h.tx_id}>
                   <span className="cd-mono cd-dim">{history.hops.length - n}</span>
                   <ChainId value={h.tx_id} kind="txid" />
-                  <span>{h.tx_id === row.genesis_tx_id ? 'created' : n === 0 ? 'current coin' : 'step'}, {kasOfSompi(h.value)} kept, {h.inputs} in, {h.outputs} out{h.payouts.length ? `, paid out ${h.payouts.map((p) => kasOfSompi(p.amount)).join(', ')}` : ''}</span>
+                  <span>{h.isOrigin ? 'Created' : n === 0 ? 'Current output' : 'Previous output'} #{h.index} · {h.value !== null ? kasOfSompi(h.value) : 'Amount unavailable'} · {h.inputs} in, {h.outputs} out</span>
                   <span className="cd-dim">{h.time ? new Date(h.time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''}</span>
                 </li>
               ))}
             </ol>
           ) : null}
           {history.loading ? <p className="cd-dim">Reading the chain...</p> : null}
-          {history.error ? <p className="cd-dim">{history.error}</p> : null}
+          {history.historyError || history.gap ? <p className="cd-dim">{history.historyError || history.gap}</p> : null}
+          {history.showMore && !history.loading && !history.historyError ? <button className="cd-btn" type="button" onClick={history.showMore}>Load earlier outputs</button> : null}
+          {history.capped ? <p>Showing the latest 60 linked outputs.</p> : null}
         </Section>
       ) : game ? (
         <Section id="listing" title="Instances on chain">
@@ -691,9 +676,8 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
       ) : null}
 
       <Section id="verify" title="Verify a source yourself" open={false}>
-        <VerifyBox row={row} checkTarget={sourceTarget} />
+        <VerifyBox key={row?.covenant_id || kind} row={row} checkTarget={sourceTarget} />
       </Section>
-      <p className="cd-foot cd-dim">Read from the published SilverScript source and from Kaspa.</p>
     </div>
   );
 }
