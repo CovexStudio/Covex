@@ -40,6 +40,17 @@ describe('published files',()=>{
     expect(creatorProof(p)).not.toBe(true);
     expect(remixIssue(p)).toContain('source');
   });
+  it('identifies the exact failed file and stops checking at the first missing response', async()=>{
+    const p=fixture(), ui=p.record.ui;
+    const paths=['a/missing.js','index.html','z.txt'];
+    for(const path of paths)ui.files[path]=ui.files['index.html'];
+    ui.digest=p.ui.digest=fingerprint('index.html\n'+paths.map(path=>path+' '+bytes.length+' '+fingerprint(page)+'\n').join(''));
+    const checks=[];
+    const job=collectFiles(p,new AbortController().signal,(...args)=>checks.push(args),async url=>
+      url.endsWith('/index.html')?new Response(bytes):new Response(null,{status:404}));
+    await expect(job).rejects.toThrow('unavailable');
+    expect(checks).toEqual([[1,3,'index.html'],[2,3,'a/missing.js']]);
+  });
   it('refuses changed file sets, incomplete reads, unsigned lookalikes and unavailable revisions',async()=>{
     for(const value of [bytes.slice(1),new Uint8Array(bytes.length),new Uint8Array(bytes.length+1)]){
       await expect(publishedBytes(fixture(),'index.html',null,async()=>new Response(value))).rejects.toThrow();

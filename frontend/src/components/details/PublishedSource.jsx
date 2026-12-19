@@ -1,10 +1,11 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Copy, Download, Maximize, GitFork, ScanLine, ArrowUpRight, FileCode2 } from 'lucide-react';
+import { Copy, Download, Maximize, GitFork, ScanLine, ArrowUpRight, FileCode2, ChevronUp, ChevronDown } from 'lucide-react';
 import { listOpcodes, listingText } from '../../lib/opcodeListing.js';
 import { tokenizeLine, scriptChecks, utcText } from '../../lib/platform/eventDetails.js';
 import { readTx } from '../../lib/platform/api.js';
 import { publicFiles, publishedBytes, fingerprint, creatorProof, collectFiles, applicationArchive, remixIssue } from '../../lib/platform/publication.js';
 import { createRemixDraft } from '../../lib/platform/remixDraft.js';
+import { SOURCE_PAGE_SIZE, findInSource, sourceLocation } from '../../lib/platform/publishedSourceSearch.js';
 import './publishedSource.css';
 
 const tabs=['Overview','Covenant source','Compiled script','Opcodes','Website / UI source','Visual logic','Transactions','Verification','Recovery'];
@@ -27,10 +28,46 @@ function Snippet({name,text,hash,original,plain=false}){
   const lines=useMemo(()=>text.split('\n'),[text]);
   const actual=useMemo(()=>fingerprint(text),[text]);
   const [expanded,expand]=useState(false);
-  const start=page*120;
-  const rows=lines.slice(start,start+120).map((line,i)=>
-    <div key={start+i} className="psrc-line"><span aria-hidden="true">{start+i+1}</span><code>{plain||line.length>2048?line:
-        tokenizeLine(line).map(({c,t},j)=><span className={c?'ed-hl-'+c:/^(const|let|export|import|var|return|function|class|async|await)$/.test(t)?'ed-hl-kw':''} key={j}>{t}</span>)}</code></div>);
+  const [query,setQuery]=useState(''), [number,setNumber]=useState('');
+  const [target,focusLine]=useState(null), [status,announce]=useState('');
+  const code=useRef(null);
+  const start=page*SOURCE_PAGE_SIZE;
+  function navigate(hit,message){
+    announce(message);
+    focusLine(hit);
+    if(hit)move(hit.page);
+  }
+  function search(reverse){
+    const hit=findInSource(lines,query,target,reverse);
+    navigate(hit,hit?'Match on line '+hit.line+', column '+(hit.offset+1):'No exact match in this file. Check capitalization.');
+  }
+  function jump(){
+    const hit=sourceLocation(number,lines.length);
+    navigate(hit,hit?'Line '+hit.line:'Enter a whole line number from 1 to '+lines.length+'.');
+  }
+  function turn(next){
+    move(next);
+    navigate(null,'');
+    code.current.scrollTop=0;
+  }
+  useEffect(()=>{
+    // Scroll only the code pane, leaving the search controls and page in place.
+    const box=code.current;
+    const el=box?.querySelector('mark')||box?.querySelector('[aria-current="location"]');
+    if(!el)return;
+    const rect=el.getBoundingClientRect();
+    box.scrollTop+=rect.top-box.getBoundingClientRect().top-Math.max(0,(box.clientHeight-rect.height)/2);
+  },[target,expanded]);
+  const rows=useMemo(()=>lines.slice(start,start+SOURCE_PAGE_SIZE).map((line,i)=>{
+    const active=start+i+1===target?.line;
+    const end=active&&target.query?target.offset+target.query.length:0;
+    return <div key={start+i} className="psrc-line" aria-current={active?'location':undefined}>
+      <span aria-hidden="true">{start+i+1}</span>
+      <code>{end?<>{line.slice(0,target.offset)}<mark>{line.slice(target.offset,end)}</mark>{line.slice(end)}</>:
+        plain||line.length>2048?line:
+        tokenizeLine(line).map(({c,t},j)=><span className={c?'ed-hl-'+c:/^(const|let|export|import|var|return|function|class|async|await)$/.test(t)?'ed-hl-kw':''} key={j}>{t}</span>)}</code>
+    </div>;
+  }),[lines,start,target,plain]);
   const body=<>
     <div className="psrc-actions">
       <strong>{name}</strong>
@@ -39,10 +76,26 @@ function Snippet({name,text,hash,original,plain=false}){
       {expanded?<button onClick={()=>dlg.current.close()}>Close</button>:<button aria-label="Fullscreen" onClick={()=>{expand(true);dlg.current.showModal();}}><Maximize/></button>}
     </div>
     {msg&&<p role="status">{msg}</p>}
-    <div className="psrc-code" aria-label={name+' contents'} tabIndex={0} dir="ltr">{rows}</div>
-    {lines.length>120&&<div className="psrc-actions"><button disabled={!page} onClick={()=>move(page-1)}>Previous</button>
-      {start+1} to {Math.min(start+120,lines.length)} of {lines.length}
-      <button disabled={start+120>=lines.length} onClick={()=>move(page+1)}>Next</button></div>}
+    <div className="psrc-find" role="search" aria-label={'Search '+name}>
+      <div>
+        <input type="search" value={query} placeholder="Find in file" aria-label="Find in file, case sensitive"
+          autoCapitalize="none" autoComplete="off" spellCheck={false}
+          onChange={e=>{setQuery(e.target.value);navigate(null,'');}}
+          onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();if(query)search(e.shiftKey);}}}/>
+        <button type="button" disabled={!query} aria-label="Previous match" title="Previous match (Shift + Enter)" onClick={()=>search(true)}><ChevronUp/></button>
+        <button type="button" disabled={!query} aria-label="Next match" title="Next match (Enter)" onClick={()=>search(false)}><ChevronDown/></button>
+      </div>
+      {lines.length>1&&<div>
+        <input value={number} placeholder="Line" aria-label="Go to line" inputMode="numeric" autoComplete="off"
+          onChange={e=>setNumber(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();jump();}}}/>
+        <button type="button" onClick={jump}>Go</button>
+      </div>}
+    </div>
+    <div role="status" className="psrc-find-status">{status}</div>
+    <div className="psrc-code" ref={code} aria-label={name+' contents'} tabIndex={0} dir="ltr">{rows}</div>
+    {lines.length>SOURCE_PAGE_SIZE&&<div className="psrc-actions"><button disabled={!page} onClick={()=>turn(page-1)}>Previous</button>
+      {start+1} to {Math.min(start+SOURCE_PAGE_SIZE,lines.length)} of {lines.length}
+      <button disabled={start+SOURCE_PAGE_SIZE>=lines.length} onClick={()=>turn(page+1)}>Next</button></div>}
     <div className="psrc-hash">SHA-256 · {hash?check(actual===hash):'Local digest'}<code>{actual}</code></div></>;
   return <div>{expanded?null:body}<dialog className="psrc" ref={dlg} onClose={()=>expand(false)} aria-label={'Expanded '+name}>{expanded&&body}</dialog></div>;
 }
@@ -145,9 +198,14 @@ export default function PublishedSource({project,d,legacy}){
     if(job.current || (mode==='remix'&&problem))return;
     const controller=new AbortController();job.current=controller;
     const timer=setTimeout(()=>controller.abort(),60000);
-    wait(true);note('');
+    wait(true);note('');confirmFiles(false);
+    let checking='';
     try{
-      const all=await collectFiles(project,controller.signal,(i,n)=>note('Checking file '+i+' of '+n));
+      const all=await collectFiles(project,controller.signal,(i,n,path)=>{
+        checking=path;
+        note('Checking file '+i+' of '+n+' · '+checking);
+      });
+      checking='';
       if(controller.signal.aborted||job.current!==controller)throw new Error('Cancelled.');
       confirmFiles(true);
       if(mode==='verify'){note('All '+ev.files.length+' published files match their recorded hashes.');return;}
@@ -159,7 +217,7 @@ export default function PublishedSource({project,d,legacy}){
       const id=createRemixDraft({contract:first.name,source:first.source,args:first.ctor_args||[],files:all,entry:rec.ui.entry,name:d.name,originId:project.id});
       window.location.assign('/studio/w/'+id);
     }catch(e){
-      if(job.current===controller)note(controller.signal.aborted?'Stopped. Recheck the connection and try again.':e.message);
+      if(job.current===controller)note((checking?checking+' · ':'')+(controller.signal.aborted?'Stopped. Recheck the connection and try again.':e.message));
     }finally{
       clearTimeout(timer);
       if(job.current===controller){job.current=null;wait(false);}

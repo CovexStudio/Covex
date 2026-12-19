@@ -66,7 +66,7 @@ export async function collectFiles(project,signal,progress,request=fetch){
   const output=Object.create(null);
   for(const [i,f] of files.entries()){
     if(signal.aborted)throw new Error('Cancelled.');
-    progress(i+1,files.length);
+    progress(i+1,files.length,f.path);
     output[f.path]=await publishedBytes(project,f.path,signal,request);
   }
   return output;

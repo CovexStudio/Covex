@@ -40,7 +40,7 @@
 .psrc .psrc-hash{color:var(--p-muted);font-size:13px;margin:8px 0}
 dialog.psrc{position:fixed;inset:0;width:98vw;height:96dvh;margin:auto;max-height:96dvh}
 dialog.psrc::backdrop{background:#000c}
-dialog.psrc .psrc-code{max-height:calc(96dvh - 225px)}
+dialog.psrc .psrc-code{max-height:max(36dvh,calc(96dvh - 315px))}
 @media(max-width:600px){
   .psrc :is(button,a,select){min-height:44px}
   .psrc select{font-size:16px}
@@ -49,4 +49,20 @@ dialog.psrc .psrc-code{max-height:calc(96dvh - 225px)}
   .psrc-line{grid-template-columns:4ch minmax(0,1fr);gap:6px}
   .psrc-line>span{font-size:11px}
   .psrc .psrc-actions button{padding-inline:8px}
+}
+.psrc .psrc-find,.psrc .psrc-find>div{display:flex;align-items:center;gap:6px}
+.psrc .psrc-find{margin-top:12px;flex-wrap:wrap;gap:8px 14px}
+.psrc .psrc-find>div:first-child{flex:1 1 16rem}
+.psrc .psrc-find>div:nth-child(2){flex:0 1 9rem}
+.psrc .psrc-find input{flex:1;width:0;min-width:0;height:44px;background:var(--p-bg);color:var(--p-ink);font:inherit;border:1px solid var(--p-line);border-radius:7px;padding:0 10px}
+.psrc .psrc-find input::placeholder{color:var(--p-muted)}
+.psrc .psrc-find button{min-width:44px;min-height:44px;flex-shrink:0}
+.psrc .psrc-find button:disabled{cursor:default}
+.psrc .psrc-find-status:not(:empty){font-size:13px;color:var(--p-muted);padding-top:6px}
+.psrc .psrc-line[aria-current]{background:#15302d}
+.psrc .psrc-line[aria-current]>span{color:#7ce6ce}
+.psrc .psrc-line mark{background:#ffdf85;color:#101619}
+@media(max-width:600px){
+  .psrc .psrc-find input{font-size:16px}
+  .psrc .psrc-find>div:nth-child(2){flex-grow:1}
 }
