@@ -15,8 +15,9 @@ const browser = await chromium.launch();
 try {
   for (const [name, path, width, height, selector] of [
     ['build', '/sandbox', 390, 844, '[data-testid="build-editor-input"]'],
-    ['studio', '/studio', 390, 844, '.ls-graph .ls-block'],
-    ['visual', '/studio?pick=1', 1270, 820, '.ls-graph .ls-block'],
+    ['studio', '/studio', 390, 844, '.path-source .cm-editor'],
+    ['paths', '/studio?pick=1', 1270, 820, '.path-source .cm-editor'],
+    ['visual', '/studio?pick=1&view=logic', 1270, 820, '.ls-graph .ls-block'],
     ['designer', '/design?view=design&start=vault', 1270, 820, '.uis-frame .ds-hero'],
     ['cases', '/design?view=test&start=vault', 1270, 820, '.sb-bench']
   ]) {

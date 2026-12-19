@@ -8,7 +8,7 @@ A project can begin with code, an existing application file or a set of spending
 
 | View | What you can check |
 | --- | --- |
-| Code | Build accepts SilverScript and Argent. Logic Studio’s Advanced view accepts raw script or assembly and displays generated instructions. Editing raw bytes creates a separate representation. |
+| Code | Edit spending paths in `paths.json` or switch to raw script and assembly. Build accepts SilverScript and Argent. Editing raw bytes creates a separate representation. |
 | Logic | Inspect spending alternatives and conditions. For opaque code, inspect instruction order and data pushes. A listed check may be skipped on a particular path. |
 | Design | Edit content, sections, layout and action labels. Use each preview state to try a variant. Your default design applies until that state is customized. |
 | Test | Select a spending path, choose sample participants and compare expected and actual execution results. No wallet approval or submission is involved. |
@@ -19,9 +19,19 @@ A state preview is a design choice. It does not assert that a real event has rea
 
 ## Read and change a rule
 
-Open [Studio projects](https://covex.studio/studio?pick=1). The example uses temporary keys. Select **Multiple signatures** to see the actual range of bytes emitted for the threshold condition. Select **Edit condition** to change the quorum. On a phone, choose a path before tapping a condition. Choose **Rules** to add a constraint. **New project** starts an empty spending path.
+A fresh [Studio](https://covex.studio/studio?pick=1) opens in Code. Existing file projects can reopen in their own workspace. On a phone, use **Projects** beside the project name to open the project list.
 
-Open **Code** to try separate raw bytes or assembly. Type an instruction prefix or press **Ctrl+Space**. Inline suggestions leave out pushes that require an explicit payload. Use the instruction library for those. For SilverScript or Argent, choose the [source terminal](https://covex.studio/sandbox). Compilation and execution have separate checks.
+![Code editor showing the family vault paths, four participant identifiers and a test payment preview](../assets/guide/paths.jpg)
+
+The `paths.json` tab edits the public `paths` array inside the project. It uses the same rule definitions as Logic. Each object in the outer array is an alternative. Every rule inside one path must hold. The letters below the editor identify participant slots. The example uses temporary keys.
+
+Try changing the family vault’s `"required":2` to `"required":3`. **Apply rules** compiles the change, records it in the tab and refreshes the review. Put the cursor in the edited condition and choose **View in Logic**. Compare two signers with all three in **Test**. Use **Undo** to restore the previous threshold.
+
+Unapplied text stays in memory. Simulation, export and financial actions stay unavailable while edits are pending. Correct a diagnostic or discard edits before continuing. Amounts in sompi and delay values are decimal strings. The threshold is an integer. A standalone array is only one part of a project. Export the application for portability.
+
+Open **Logic**. Select **Multiple signatures** to see the actual range of bytes emitted for the threshold condition. Select **Edit condition** to change the quorum. On a phone, choose a path before tapping a condition. Choose **Rules** to add a constraint. **New project** starts an empty spending path.
+
+Open **Code → Raw script** to try separate raw bytes or assembly. Find and Replace matches literal text, including comments. Click a compiler location when available to jump to the token. Type an instruction prefix or press **Ctrl+Space**. Inline suggestions leave out pushes that require an explicit payload. Use the instruction library for those. For SilverScript or Argent, choose the [source terminal](https://covex.studio/sandbox). Compilation and execution have separate checks.
 
 ## Design for a state
 
