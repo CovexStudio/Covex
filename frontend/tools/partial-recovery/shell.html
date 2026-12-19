@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-__CODE__'; style-src 'sha256-__CSS__'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Covex · Offline Co-sign review</title>
+<style>__STYLE__</style>
+</head><body>
+<main>
+<header>Covex <span>Offline Co-sign review</span></header>
+<h1>Rebuild a shared spend</h1>
+<p>Verify the tool and disconnect first. Use a Co-sign v1 file and independently checked Kaspa mainnet coin records. Keep private keys, recovery phrases and secret arguments out of every file.</p>
+<noscript>Enable JavaScript locally to review the files.</noscript>
+<section id="load" hidden>
+  <div class="columns">
+    <label>Co-sign file<input id="spend" type="file" accept=".json,application/json"></label>
+    <label>Independent coin records<input id="evidence" type="file" accept=".json,application/json"></label>
+  </div>
+  <details><summary>Which records do I need?</summary>
+    <p>Confirm the spend ID with the participants using a separate channel. Get each previous output from your own node or a trusted record. Include fee coins. Use decimal sompi strings, lowercase hex, the raw locking script without its version, and a covenant ID or null.</p>
+    <code>{"network":"mainnet","spendId":"…","coins":[{"txid":"…","index":0,"amountSompi":"…","version":0,"scriptHex":"…","isCoinbase":false,"covenantId":null}]}</code>
+  </details>
+  <div class="row"><button id="check" class="primary">Review spend</button><button id="reset">Clear all</button></div>
+</section>
+<p id="status" role="status"></p>
+<section id="review" hidden>
+  <h2 tabindex="-1" id="heading">Spend details</h2>
+  <p>Compare every output, public key and signature requirement against the original agreement. Matching records cannot establish that coins remain unspent or that a contract will execute.</p>
+  <div id="summary"></div>
+  <h2>Inputs &amp; participants</h2><div id="inputs"></div>
+  <h2>Recipients</h2><div id="outputs"></div>
+  <h2 id="progress"></h2>
+  <p>Each signature uses Schnorr SIGHASH_ALL. Anyone who obtains a complete set may be able to submit this spend. Protect exported files.</p>
+  <label class="consent"><input type="checkbox" id="confirm">I checked the spend ID, coins, rules, participants, recipients and fee independently.</label>
+  <div id="pending">
+    <label>Participant public key<select id="participant"></select></label>
+    <button id="request">Save signing request</button>
+    <p>Review and approve separately with a compatible signer. This tool cannot sign for you.</p>
+    <label>Returned Co-sign file or signature reply<input type="file" id="reply" accept=".json,application/json"></label>
+    <button id="merge">Check and merge</button>
+  </div>
+  <p id="feedback" role="status"></p>
+  <div class="row"><button id="partial">Save Co-sign file</button><button id="final" class="primary">Save for node check</button></div>
+  <p>The check-only export contains the signed transaction. Verify it privately with an independent node before deciding whether to submit. Nothing is sent here.</p>
+</section>
+</main>
+<script>__SCRIPT__</script>
+</body></html>

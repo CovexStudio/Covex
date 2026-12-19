@@ -1,11 +1,13 @@
-// Run from frontend after the site build. Keep the historical cold kit independent.
+// Reproduce a detached build only. A deployment packages the new tool in
+// a verified ZIP and never replaces an existing hosted page.
 import {build} from 'vite';
 import {createHash} from 'node:crypto';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 const here=import.meta.dirname;
 const sha=(s,encoding='base64')=>createHash('sha256').update(s).digest(encoding);
-const out=resolve(process.argv[2]||'dist/tools');
+const out=resolve(process.argv[2]||'dist/recovery-candidate');
+if (out === resolve('dist/tools') || out === resolve('public/tools')) throw Error('Choose a separate output directory.');
 const result=await build({configFile:false,envFile:false,publicDir:false,logLevel:'error',build:{
   lib:{entry:resolve(here,'offline.js'),name:'ProjectRecovery',formats:['iife']},
   rolldownOptions:{treeshake:{moduleSideEffects:false}},write:false,minify:true,target:'es2022',sourcemap:false

@@ -1,0 +1,90 @@
+# Recover a Co-sign spend offline
+
+Use this utility when you have a Covex **Co-sign v1 JSON file**, independently confirmed previous outputs and access to the original participants. It can check and combine their signatures across several contracts and a separate fee payer. The original coin locks and signature requirements still apply.
+
+The tool cannot restore a lost key, discover UTXOs, execute arbitrary contracts, contact a wallet or broadcast. It accepts public data and signatures only. Do not select files containing private keys, recovery phrases, session secrets or private contract arguments. A finished signed transaction can move funds in someone else's hands. Protect each file, including partial copies.
+
+[Download and verify the dated ZIP](https://github.com/CovexStudio/covex-recovery/blob/main/docs/offline-kit.md) and select `partial-recovery.html`. A Co-sign request and a public Logic Studio project are different files.
+
+## Build and verify
+
+Start in `frontend/` with a trusted source revision, Node 22 and the dependencies installed from the matching lockfile. The independent build requires no running application or node. It writes one file in a directory you choose and refuses to replace an existing file.
+
+```sh
+umask 077
+output=$(mktemp -d)
+node tools/partial-recovery/build.mjs "$output"
+sha256sum "$output/partial-recovery.html"
+```
+
+Compare the printed SHA-256 with a build from a separately verified copy of the same revision and dependencies. Verify the transferred file again on your offline device. A hash from the same untrusted download cannot establish provenance. Keep the HTML and your digest together on protected storage. These commands produce a separate local tool. They leave the published cold kit, project tool and historical checksums unchanged.
+
+Open the HTML directly in a disconnected browser. Embedded or hosted copies keep file selection disabled. The page has a hash-based content policy and keeps the working set in memory. **Clear all** resets the page, including any unfinished file read. Save the updated Co-sign copy before closing. Clearing the page does not erase browser download history, saved files or operating-system copies.
+
+## Obtain independent records
+
+1. Confirm the full spend ID with the participants using a separate trusted channel. The ID commits to the unsigned Co-sign document. It differs from the eventual transaction ID.
+2. Consult your own synchronized node or independently verified records. Check every outpoint, asset amount, lock and covenant binding. Include the fee coins. Verify that the coins are still unspent and eligible under the rules and timelocks. Do not copy the sender's assertions into a second file as evidence.
+3. Save a JSON document with one entry per input, replacing all placeholders. Use lowercase hex. Amounts are positive decimal **strings in sompi**. The script omits the two-byte version. For a bound input replace `null` with its 64-character covenant ID.
+
+```json
+{
+  "network": "mainnet",
+  "spendId": "<64 hex characters>",
+  "coins": [
+    {
+      "txid": "<64 hex characters>",
+      "index": 0,
+      "amountSompi": "<decimal digits>",
+      "scriptHex": "<raw locking script>",
+      "version": 0,
+      "isCoinbase": false,
+      "covenantId": null
+    }
+  ]
+}
+```
+
+## Check and exchange files
+
+1. Load both files. Choose **Review spend**. Compare every recipient, amount, fee, outpoint, lock, input sequence, budget, covenant, public key and signature requirement against the original agreement. Input and output numbers start at zero. Open **Lock and unsigned witness** to inspect the redeem script. Confirm only after independent review.
+2. For each missing participant, **Save signing request** creates a JSON envelope with `id`, `txJsonString` and `options.signInputs`. The transaction contains all inputs and outputs. The requested indices cover only that participant's outstanding slots. Use a compatible independent signer that reviews the whole transaction, validates the requested inputs, and requires explicit approval. The envelope is a Covex signing request, not a standardized PSKT file.
+3. Either exchange compatible Co-sign v1 copies or return an external reply in the following format. An explicit signer key is required. Each raw Schnorr signature is 64 bytes **without** the hash type suffix. A nonmatching ID, unknown signer, invalid signature, duplicate response or conflicting copy leaves the current spend unchanged.
+
+```json
+{
+  "id": "<same spend ID>",
+  "signatures": [
+    {
+      "index": 0,
+      "pubkeyHex": "<64 hex characters>",
+      "signatureHex": "<128 hex characters>",
+      "scheme": "schnorr",
+      "sighashType": 1
+    }
+  ]
+}
+```
+
+4. Choose **Check and merge**. Recheck the updated signature counts and confirm again before saving. **Save Co-sign file** preserves the original unsigned content and verified signatures in the same format as the application. Reopen that copy with the independent records to resume.
+5. When every requirement is met, **Save for node check** creates a signed request with `check_only: true` in the application's covenant check format. Check this flag and the exact transaction independently before using any external software. A flag cannot constrain a recipient that takes the embedded transaction. A trusted local node must still check live coins, signatures, contract execution, timing, mass and relay policy. Decide separately whether to submit.
+
+## What this path checks
+
+- The v1 canonical unsigned content, spend ID, threshold counts, empty signature pushes, key identities and each supplied Schnorr SIGHASH_ALL signature. The reader validates the previous P2SH lock against the pushed redeem script and checks that every named signing key appears as a constant. These structural checks cannot prove a rule or establish the actual threshold enforced by the script.
+- Native mainnet v1, no payload, version 0 standard addresses, unbound P2PK fee coins, and continuing covenant bindings. Exact integer input and output sums. The tool rejects estimates over 100,000 compute or transient mass or 500,000 storage mass. It applies the application's buffered call fee floor and rejects fees above 5 million sompi or 10% of input value. These conservative limits can exclude valid spends.
+- Up to 48 P2SH contract inputs, 60 inputs total, 49 outputs and 200 slots. Witnesses up to 1,650 bytes may contain signature slots and small public selectors up to four bytes before the redeem script. Every contract input must have a signer. The limit per file is 512 KiB, including a maximum of 192 KiB for the unsigned content.
+- Session signing, new covenant IDs, ECDSA, other hash types, preimage workflows, arbitrary witness arguments, unsigned project archives and entire application backups require different procedures. Never edit a file to force acceptance. Obtain the correct original export or use the appropriate versioned recovery tool.
+
+## Offline regression tests
+
+From `frontend/`, with local browsers and the Toccata binaries installed, run the following. Set `COVEX_TOCCATA_EXEC` and `COVEX_TOCCATA_REPLAY2` to the trusted local executables if they are outside the default debug build directory. Check for skipped native tests.
+
+```sh
+npm test -- --maxWorkers=4 partialRecovery src/lib/platform/__tests__/partialSpend.test.js src/lib/logicProject.test.js src/lib/logicSpend.test.js
+ENGINES="chromium firefox webkit" node scripts/check-partial-recovery.mjs
+```
+
+The local VM test executes both compiled Treasury 2-of-3 witnesses and a separate fee input against synthetic previous outputs. It checks all three again after a one-sompi mutation and expects rejection. The browser test exercises independent coin mismatch, external requests and replies, a second partial file, interrupted reads, recovery from a saved copy, check-only export and eight viewport sizes. These checks cover isolated fixtures and browser engines, without a relay submission or physical device test.
+
+See [the offline adapter](../frontend/src/lib/partialRecovery.js), [Co-sign serialization](../frontend/src/lib/platform/partialSpend.js), [the local build](../frontend/tools/partial-recovery/build.mjs) and [the browser check](../frontend/scripts/check-partial-recovery.mjs).

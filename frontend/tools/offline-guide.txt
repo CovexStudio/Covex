@@ -1,0 +1,32 @@
+Covex | Offline recovery tools
+Release 2026-12-19
+
+First verify the ZIP against a trusted copy of the release reference from
+CovexStudio/covex-recovery. A checksum inside the ZIP cannot authenticate it.
+After extracting, check the three files against SHA256SUMS. Keep the original
+project, agreement and independent records of the coins separately.
+
+Open the appropriate HTML as a local file in a top-level browser tab. Use
+an offline device you trust. Neither tool needs an extension, a connection,
+a wallet backup, a recovery phrase or a private key.
+
+project-recovery.html
+For supported public Logic Studio v1 project files. Use the actual public keys,
+branch, destination, previous transaction, index, script and amount. Verify
+the output independently. A compatible branch may also need a preimage, a
+specific time, or additional signatures. Keep any preimage private until you
+intend to use it. A transaction that reveals it may make it public forever.
+
+partial-recovery.html
+For supported mainnet Co-sign v1 requests with independently obtained previous
+output records. Check every input, amount, fee and output. Exchange public
+requests and external signatures privately with the intended participants.
+The tool accepts supported Schnorr SIGHASH_ALL slots. It cannot infer missing
+branches or unlock a script using the wrong participant.
+
+Both tools check and prepare data locally. Neither tool can find coins, sign
+with a private key, check the current chain, bypass a condition or broadcast.
+A check-only request must still be validated. Check current coins, fees and
+script conditions with a compatible trusted node before any submission.
+If the details disagree or a required condition is unknown, stop. Do not send
+your files, private information or signing material to a support channel.

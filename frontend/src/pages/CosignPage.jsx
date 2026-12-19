@@ -1,3 +1,4 @@
+import RecoveryDownload from '../components/RecoveryDownload.jsx';
 import { exactTiming } from '../lib/platform/txSign.js';
 // CosignPage.jsx (wallet stream, G2). /cosign#<share code>: a spend that needs more than one
 // person's signature. Anyone with the link reads what the spend does in plain words, adds their
@@ -205,6 +206,7 @@ export default function CosignPage() {
           <p className="mt-4 text-[16px] leading-[1.7] text-[#c9ced6]">
             Each person adds their own signature in Covex Wallet and passes the link or file on. The spend cannot be changed after the first signature, and Covex never holds a key.
           </p>
+          <RecoveryDownload partial />
         </header>
 
         {!r && waiting && waiting.length ? (

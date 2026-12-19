@@ -1,3 +1,4 @@
+import RecoveryDownload from '../components/RecoveryDownload.jsx';
 import {useEffect,useRef,useState} from 'react';
 import {Link} from 'react-router-dom';
 import {useWallet} from '../components/WalletContext.jsx';
@@ -116,7 +117,7 @@ function Actions({project,network,branch,wallet,download,agreement}){
     <p>Kaspa {network} · Plain P2SH output</p>
     <code>{context.address}</code>
     {!canSign&&<p><Link to="/connect">Connect Covex Wallet</Link> with a matching network for wallet approval. You can also prepare an unsigned spend.</p>}
-    <a href="/tools/project-recovery.html" download>Save offline recovery tool</a>
+    <RecoveryDownload />
     {!plan?<fieldset disabled={!!busy}>
       <legend>Fund the project</legend>
       {agreement&&!agreement.ready?<p>Review and collect approvals for this proposal before funding.</p>:why?<p>{why}</p>:<>

@@ -9,8 +9,20 @@ import {enforcedCsp,reportOnlyCsp,variantForPath} from '../../deploy/security-he
 
 const dir=process.env.COVEX_PROJECT_TOOL||'dist/tools';
 const filename=resolve(dir,'project-recovery.html');
+// ZIP contents are never served inline. Check hosted instructions and the
+// legacy CSP against the historical web page, then run the selected kit offline.
+const hostedPath=resolve('public/tools/project-recovery.html');
+assert.equal(createHash('sha256').update(await fs.readFile(hostedPath)).digest('hex'),
+  'f8bfec5513195e011c1138e96f1eb3b8be388ed79aa032896cf30129d4344bf8');
 const digest=createHash('sha256').update(await fs.readFile(filename)).digest('hex');
-assert.equal((await fs.readFile(resolve(dir,'project-recovery.sha256'),'utf8')).trim(),digest+'  project-recovery.html');
+const archived=await fs.readFile(resolve('tools/checksums/20261219.sha256'),'utf8');
+if (digest === 'f8bfec5513195e011c1138e96f1eb3b8be388ed79aa032896cf30129d4344bf8') {
+  assert.equal((await fs.readFile(resolve(dir,'project-recovery.sha256'),'utf8')).trim(),digest+'  project-recovery.html');
+  assert.deepEqual(await fs.readFile(filename),await fs.readFile(hostedPath));
+} else {
+  assert.ok(archived.split('\n').includes(digest+'  project-recovery.html'));
+}
+console.log('Offline recovery digest',digest);
 const report=process.env.COVEX_REPORTS;
 if(report)await fs.mkdir(report,{recursive:true});
 const server=await createServer({configFile:false,server:{middlewareMode:true,hmr:false},optimizeDeps:{noDiscovery:true}});
@@ -32,7 +44,7 @@ try{
       const variant=variantForPath(new URL(url).pathname);
       assert.equal(variant,'tools');
       await hosted.route('**/*',route=>route.request().url()===url
-        ?route.fulfill({path:filename,contentType:'text/html',headers:{
+        ?route.fulfill({path:hostedPath,contentType:'text/html',headers:{
           'Content-Security-Policy':enforcedCsp(variant),
           'Content-Security-Policy-Report-Only':reportOnlyCsp(variant),
         }}):route.abort());

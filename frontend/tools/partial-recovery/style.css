@@ -1,0 +1,35 @@
+:root { color-scheme: dark; font: 16px/1.5 system-ui,sans-serif; color: #f1f5f5; background: #101213; --accent: #73e5ce; --line: #33393b }
+* { box-sizing:border-box; min-width:0 }
+[hidden] { display:none !important }
+body { margin:0 }
+main { width:min(48rem,91%); margin:auto; padding: 1.5rem 0 5rem; overflow-wrap:anywhere }
+header,article,section { padding:1.15rem 0; border-bottom:1px solid var(--line) }
+header { display:flex; flex-wrap:wrap; gap:.3rem 1rem; align-items:center; justify-content:space-between; font-weight:650 }
+header span,summary,[role=status] { color:var(--accent) }
+header span { font-size:.875rem; font-weight:500 }
+h1,h2 { line-height:1.18; letter-spacing:-.03em; margin:1.8rem 0 .75rem }
+h1 { font-size:clamp(1.75rem,5vw,2.4rem) }
+h2 { font-size:1.35rem }
+p,code { color:#bfc9cb; margin:.6rem 0 }
+code { display:block; font-size:.91rem; line-height:1.6 }
+.columns { display:grid; grid:auto / repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap:1rem }
+.row { display:flex; flex-wrap:wrap; gap:.6rem }
+label { display:block; font-weight:500; margin:1rem 0 .45rem }
+.columns label { margin:0 }
+summary,input,button,select { cursor:pointer; font:inherit; min-height:46px; max-width:100% }
+summary { display:list-item; padding:.7rem 0 }
+details { margin:.25rem 0 .75rem }
+button,select,input[type=file],.consent { border-radius:.6rem; padding:.65rem .85rem; background:#1b2022; border:1px solid #444d4f; color:inherit }
+select,input[type=file] { display:block; width:100%; margin-top:.5rem }
+button { font-weight:600 }
+button.primary { color:#09261e; background:var(--accent); border-color:transparent }
+button:disabled { opacity:.52; cursor:not-allowed }
+button:hover:enabled { border-color:white }
+:focus-visible { outline:3px solid var(--accent); outline-offset:3px }
+.consent { display:flex; align-items:flex-start; gap:.8rem; cursor:pointer }
+input[type=checkbox] { width:1.35rem; height:1.35rem; flex:none; margin:2px 0; min-height:0; accent-color:var(--accent) }
+#summary { padding:1rem 0 }
+[role=status].error { color:#ffb1a3 }
+[role=status]:empty { margin:0 }
+#feedback { margin:1rem 0 }
+@media(max-width:34rem) { button { width:100% } }
