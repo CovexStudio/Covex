@@ -74,8 +74,5 @@ export default function PathSource({project,network,pub,selected,branch,dirty,se
     </div>
     {result.error&&<p role="alert">{result.offset!=null?<button onClick={()=>selectOffset(result.offset)}>{result.error}</button>:result.error}</p>}
     {dirty&&<p role="status">Apply or discard edits before continuing. Unapplied source stays in this editor only.</p>}
-    <div className="path-actors" aria-label="Participant references">
-      {project.actors.map(x=><span key={x.id}><kbd>{x.id}</kbd>{x.name||'Unnamed'}</span>)}
-    </div>
   </section>;
 }

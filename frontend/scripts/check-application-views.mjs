@@ -12,9 +12,14 @@ for (const engine of (process.env.BROWSERS||'chromium').split(' ')) {
  for(const width of (process.env.WIDTHS||'320 390 1440').split(' ').map(Number)){
   const context=await browser.newContext({viewport:{width,height:width<600?850:950},hasTouch:width<600,serviceWorkers:'block',reducedMotion:'reduce'});
   const errors=[];
+  // Hold just the editor chunk through first paint on a phone. A tiny loading
+  // label used to put the review controls where the editor would appear.
+  let releaseEditor;
+  const editorGate=[320,390,430].includes(width)?new Promise(resolve=>{ releaseEditor=resolve; }):null;
   let interrupt=false;
   await context.route('**/*',async r=>{
     const url=new URL(r.request().url()), path=url.pathname;
+    if(editorGate&&/^\/assets\/PathSource-[^/]+\.js$/.test(path))await editorGate;
     if(path.startsWith('/api/'))return r.fulfill({json:{}});
     if(url.hostname!=='localhost')return r.abort();
     if(interrupt && /^\/assets\/index-.*\.js$/.test(path))return r.abort();
@@ -40,12 +45,26 @@ for (const engine of (process.env.BROWSERS||'chromium').split(' ')) {
    assert.ok(fit.diff<=1);assert.deepEqual(fit.cropped,[]);
   };
   const nav = x=>page.getByRole('navigation',{name:'Project views'}).getByRole('button',{name:x,exact:true}).click();
-  await page.goto(base+'/studio?pick=1');
+  await page.goto(base+'/studio?pick=1',{waitUntil:'domcontentloaded'});
+  const reviewTop=()=>page.locator('.ls-work > aside').evaluate(el=>el.getBoundingClientRect().top);
+  let before;
+  if(editorGate){
+    try{
+      await page.getByText('Opening paths.json…',{exact:true}).waitFor();
+      await page.evaluate(()=>document.fonts.ready);
+      before=await reviewTop();
+    }finally{ releaseEditor(); }
+  }
   await page.getByLabel('Code of paths.json').waitFor();
   assert.equal(await page.locator('.ide-studio').evaluate(el=>getComputedStyle(el).borderLeftWidth),'0px');
   const buffer=page.locator('.path-buffer');
   assert(await buffer.evaluate(el=>{const frame=el.getBoundingClientRect(),editor=el.querySelector('.cm-editor').getBoundingClientRect();return editor.top>=frame.top&&editor.bottom<=frame.bottom+1&&editor.top<innerHeight;}));
   await snapshot('studio');
+  if(editorGate){
+    const shift=Math.abs(await reviewTop()-before);
+    console.log(engine,width,'review moved',shift,'px while loading paths.json');
+    assert(shift<=12,'Opening Code must keep the review panel in place');
+  }
   if(width===390||width===1440){
     const paths=page.getByLabel('Code of paths.json');
     await paths.focus();

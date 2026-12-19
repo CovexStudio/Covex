@@ -478,13 +478,24 @@ function Project({network,source,explorer}){
           if(window.innerWidth>=1100)toggleReview(!showReview);
           else {toggleReview(true);requestAnimationFrame(()=>focusPanel(review));}
         }}>Review path</button></div>}
-    </>:pathsTab?<Suspense fallback={<p role="status">Opening paths.json…</p>}>
+    </>:pathsTab?<>
+      <Suspense fallback={
+        <div className="path-source" aria-busy="true">
+          <div className="path-toolbar" role="status">Opening paths.json…</div>
+          <div className="path-buffer" aria-hidden="true"/>
+          <div className="path-footer" aria-hidden="true"/>
+        </div>
+      }>
         <PathSource key={JSON.stringify(p.paths)} project={p} network={network} pub={fixture.pub} selected={position} branch={index} dirty={dirty}
           setDirty={value=>{if(value)stop();setDirty(value);}}
           notice={notify}
           apply={paths=>{update({paths});jumpTo(Math.min(index,paths.length-1));refreshSaved(n=>n+1);}}
           toLogic={(i,j)=>{jumpTo(i,j);showLogic();}}/>
-      </Suspense>:<>
+      </Suspense>
+      <div className="path-actors" aria-label="Participant references">
+        {p.actors.map(x=><span key={x.id}><kbd>{x.id}</kbd>{x.name||'Unnamed'}</span>)}
+      </div>
+    </>:<>
         <h2>Raw script or assembly</h2>
         <p>Only enter public script data. Your visual paths remain separate.</p>
         <RawEditor error={advanced ? view.error : ''} value={p.raw} onChange={raw=>update({raw})}/>
