@@ -9,6 +9,8 @@
 import { hexToBytes, bytesToHex, p2shSpkHex, p2pkSpkHex } from './codec.js';
 import { estimateSpendFee, genesisCovenantId, FUNDING_INPUT_COMPUTE_BUDGET } from '../gamePlay.js';
 import { sighashOf } from '../../wallet/core/sighash.js';
+import { pendingChain } from '../../wallet/core/pendingChain.js';
+import { requireFundingOutput } from '../p2shSignInputs.js';
 
 const HEX = /^(?:[0-9a-f]{2})*$/;
 const HEX32 = /^[0-9a-f]{64}$/;
@@ -48,12 +50,16 @@ export function cleanPlan(raw, walletXonly, { sessionKeys = new Set(), cosign = 
   const outs = Array.isArray(raw.outputs) ? raw.outputs : [];
   if (ins.length > MAX_INPUTS) throw new Error(`A plan may spend at most ${MAX_INPUTS} covenant coins.`);
   if (!outs.length || outs.length > MAX_OUTPUTS) throw new Error(`A plan needs 1 to ${MAX_OUTPUTS} outputs.`);
+  const spent = new Set();
   const inputs = ins.map((inp, i) => {
     const op = inp?.previous_outpoint || {};
     const txid = low(op.transaction_id);
     if (!HEX32.test(txid)) throw new Error(`Input ${i + 1} needs the coin's transaction id.`);
     const index = Number(op.index ?? 0);
     if (!Number.isInteger(index) || index < 0 || index > 0xffff) throw new Error(`Input ${i + 1} output index is not valid.`);
+    const point = `${txid}:${index}`;
+    if (spent.has(point)) throw new Error(`Input ${i + 1} repeats a covenant coin. Each coin can only be spent once.`);
+    spent.add(point);
     const budget = Number(inp.compute_budget);
     if (!Number.isInteger(budget) || budget < 0 || budget > 0xffff) throw new Error(`Input ${i + 1} needs a compute budget from 0 to 65535.`);
     const cid = inp.covenant_id ? low(inp.covenant_id) : null;
@@ -89,6 +95,9 @@ export function cleanPlan(raw, walletXonly, { sessionKeys = new Set(), cosign = 
         ...(cosign && s?.optional === true ? { optional: true } : {}),
       };
     });
+    if (new Set(slots.map(slot => slot.witness_offset)).size !== slots.length) {
+      throw new Error(`Input ${i + 1} assigns the same signature slot more than once.`);
+    }
     // Wallet stream G2: an M of N rule. `min_signatures` says how many of this coin's slots must
     // be signed; the slots marked optional may stay empty once that many are in.
     let minSigned = null;
@@ -222,6 +231,9 @@ export function walletRequest(plan, funding, walletXonly, { project = '', note =
   for (const c of funding.coins) {
     inputs.push({ transactionId: c.txid, index: c.index, sequence: '0', sigOpCount: 0, computeBudget: FUNDING_INPUT_COMPUTE_BUDGET, signatureScript: '', utxo: { address: c.address || null, amount: c.amount.toString(), scriptPublicKey: `0000${p2pkSpkHex(me)}`, blockDaaScore: String(c.daa ?? '0'), isCoinbase: false, covenantId: null } });
   }
+  // The planner may have read the wallet coins before a competing spend.
+  // Check all outpoints together, including covenant and session-only ones.
+  pendingChain.assertAvailable(inputs);
   // Genesis ids, one per authorizing input: hash of that outpoint and the outputs it authorizes.
   const groups = new Map();
   plan.outputs.forEach((o, n) => {
@@ -262,7 +274,10 @@ export function walletRequest(plan, funding, walletXonly, { project = '', note =
     signInputs.push({ index: i, sighashType: t, ...(sc !== 'schnorr' ? { scheme: sc } : {}), p2sh: true });
   });
   const fundingType = sighashOf(plan.funding_sighash);
-  funding.coins.forEach((_, k) => signInputs.push({ index: first + k, sighashType: fundingType }));
+  funding.coins.forEach((_, k) => {
+    requireFundingOutput(first + k, fundingType, outputs.length);
+    signInputs.push({ index: first + k, sighashType: fundingType });
+  });
   const sessionOnly = !signInputs.length && plan.inputs.some((inp) => inp.sig_slots.some((x) => x.by === 'session'));
   const othersOnly = !signInputs.length && plan.inputs.some((inp) => inp.sig_slots.some((x) => x.by === 'other'));
   if (!signInputs.length && !sessionOnly && !othersOnly) throw new Error('This plan has nothing for your wallet to sign. Send it as it is.');

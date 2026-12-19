@@ -31,9 +31,13 @@ export function verifyPlanSignatures({ txJsonString, signInputs, address, answer
   const verify = signatures => {
     const seen = new Set();
     for (const s of signatures) {
-      const index = Number(s.index);
+      const index = typeof s?.index === 'string' && /^(?:0|[1-9]\d*)$/.test(s.index) ? Number(s.index) : s?.index;
       const d = expected.get(index);
       if (!d || seen.has(index)) throw new Error('Unexpected or duplicate signature. Review the inputs again.');
+      if ((s.sighashType !== undefined && s.sighashType !== d.sighashType) ||
+          (s.scheme !== undefined && s.scheme !== d.scheme)) {
+        throw new Error('The wallet returned a different signature type. Review the inputs again.');
+      }
       const sig = String(s.signatureHex ?? s.signature_hex ?? s.signature ?? '').toLowerCase();
       const pub = String(s.pubkeyHex || expectedKey).toLowerCase();
       let valid = false;
@@ -57,7 +61,11 @@ export function verifyPlanSignatures({ txJsonString, signInputs, address, answer
   const original = transaction(txJsonString);
   const signed = transaction(answer?.signedJson ?? answer);
   if (!Array.isArray(signed?.inputs)) throw new Error('Wallet did not return a readable signed transaction.');
-  const unsigned = tx => ({ ...tx, inputs: tx.inputs.map(({ partialSigs, ...input }) => input) });
+  const unsigned = tx => ({ ...tx, inputs: tx.inputs.map(input => {
+    const originalInput = { ...input };
+    delete originalInput.partialSigs;
+    return originalInput;
+  }) });
   if (comparable(unsigned(signed)) !== comparable(unsigned(original))) {
     throw new Error('Wallet returned a different transaction. Nothing was submitted.');
   }

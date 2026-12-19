@@ -15,6 +15,7 @@ import { bytesToHex, hexToBytes, p2pkSpkHex } from './codec.js';
 import { parseSafeJsonTx } from '../../wallet/ext/signPskt.js';
 import { calcTxSighashHex, calcTxSighashEcdsaHex, ALLOWED_SIGHASH_TYPES } from '../redeemer/spendSighash.js';
 import { NATIVE_SUBNETWORK } from './txSign.js';
+import { requireFundingOutput } from '../p2shSignInputs.js';
 
 export const PARTIAL_VERSION = 1;
 export const MAX_UNSIGNED = 192 * 1024;
@@ -128,7 +129,7 @@ function checkUnsigned(u) {
       if (low(parsed.inputs[s.input].prevSpkHex) !== p2pkSpkHex(s.signer)) throw new Error(`Funding coin ${s.input + 1} is not a coin of the key that signs it.`);
       if (covered.has(`f${s.input}`)) throw new Error('A funding coin is signed twice.');
       covered.add(`f${s.input}`);
-      if ((s.sighash & 0x07) === 0x02) throw new Error('A plain wallet coin is never signed without its outputs.');
+      requireFundingOutput(s.input, s.sighash, parsed.outputs.length);
     }
   });
   for (let i = pi; i < n; i += 1) if (!covered.has(`f${i}`)) throw new Error(`Funding coin ${i + 1} has no signer.`);

@@ -60,6 +60,7 @@ export async function submitCovenantSpend(body, options = {}) {
   if (check) pendingChain.assertAvailable(snapshot.transaction.inputs);
   const send = async () => {
     options.signal?.throwIfAborted();
+    const deadline = Date.now() + (options.timeoutMs ?? 20000);
     let reply;
     try {
       reply = await requestJson('/covenant/broadcast', {
@@ -72,21 +73,33 @@ export async function submitCovenantSpend(body, options = {}) {
     const { ok, status, body: result } = reply;
     const verdict = String(result?.error || result?.reason || 'The server did not accept the covenant.');
     const reason = verdict.slice(0, 500);
+    const ids = [result?.transactionId, result?.transaction_id, result?.tx_id].filter(x => x != null);
+    const aliases = [result?.txid, result?.submitted_tx_id].filter(x => x != null);
+    const allIds = [...ids, ...aliases];
+    const ambiguous = result?.outcomeUnknown === true || result?.outcome_unknown === true;
     if (check) {
-      if (!ok || result?.checked !== true || result?.may_submit !== true || result?.submitted === true ||
-          result?.accepted === true || result?.error) throw new Error(reason);
+      // A suspended browser can receive the response before the timeout
+      // callback runs. A check is never permission to send a stale spend.
+      options.signal?.throwIfAborted();
+      if (Date.now() >= deadline) throw new Error('The covenant check expired. Review the current inputs again.');
+      pendingChain.assertAvailable(snapshot.transaction.inputs);
+      if (ambiguous || allIds.length || result?.submitted === true || result?.accepted === true) throw uncertain(id);
+      if (!ok || result?.checked !== true || result?.may_submit !== true ||
+          (result.submitted !== undefined && result.submitted !== false) ||
+          (result.accepted !== undefined && result.accepted !== false) || result.error || result.reason) throw new Error(reason);
       return result;
     }
-    if (ok && result?.accepted === true && result.submitted === true && !result.error) {
-      const ids = [result.transactionId, result.transaction_id, result.tx_id].filter(x => x != null);
-      const aliases = [result.txid, result.submitted_tx_id].filter(x => x != null);
-      if (ids.length && [...ids, ...aliases].every(v => typeof v === 'string' && v.toLowerCase() === id)) {
-        return { ...result, txid: id };
-      }
+    if (ambiguous) throw uncertain(id);
+    if (ok && result?.accepted === true && result.submitted === true && !result.error && !result.reason &&
+        result.checked !== false && result.may_submit !== false &&
+        ids.length && allIds.every(v => typeof v === 'string' && v.toLowerCase() === id)) {
+      return { ...result, txid: id };
     }
-    if (previouslySeen(verdict, id)) throw uncertain(id);
+    // A reply carrying an ID cannot be treated as a definitive refusal.
+    // Keep every input reserved, even when a different ID is echoed.
+    if (allIds.length || previouslySeen(verdict, id)) throw uncertain(id);
     if ((result?.submitted === false && result.accepted === false) ||
-        (status === 400 && result?.submitted === true && result.accepted === false)) {
+        (status === 400 && result?.submitted === true && result.accepted === false && (result.error || result.reason))) {
       const err = new Error(reason);
       if (isCollidedSpend(reason)) err.code = 'coin_moved';
       throw err;

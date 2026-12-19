@@ -4,6 +4,8 @@
 // redeem script in place of the lock). Covex marks exactly the inputs whose lock really is that
 // script hash lock, and nothing else: a plain key coin (funding, change, split) stays unmarked.
 
+import { sighashWords } from '../wallet/core/sighash.js';
+
 const P2SH_LOCK = /^aa20[0-9a-f]{64}87$/;
 
 /**
@@ -29,21 +31,36 @@ export function markP2shInputs(tx, signInputs) {
   if (typeof body === 'string') {
     try { body = JSON.parse(body); } catch { body = null; }
   }
-  const inputs = Array.isArray(body?.inputs) ? body.inputs : [];
+  // Read the same wire envelope as previewSignPskt.
+  const transaction = body?.transaction || body?.tx || body;
+  const inputs = Array.isArray(transaction?.inputs) ? transaction.inputs : [];
   return (Array.isArray(signInputs) ? signInputs : []).map((entry) => {
     const input = inputs[Number(entry?.index)];
     return input && isP2shSpk(input.utxo?.scriptPublicKey) ? { ...entry, p2sh: true } : { ...entry };
   });
 }
 
-/**
- * What a page hands WalletContext.signTransactionInputs: a plain input index as before (signed
- * SIGHASH_ALL), or, for an input marked p2sh, { index, sighashType: 1, p2sh: true } so Covex Wallet
- * checks the lock. WalletContext passes the flag to Covex Wallet only. The signature type stays
- * what the index form always meant, so nothing but the lock check changes.
- */
+// Keep the short numeric form for ordinary Schnorr/ALL fee inputs. A
+// covenant can require a different scheme or sighash, including on its
+// funding inputs. The wallet must review exactly the requested commitment.
 export function walletSignEntries(signInputs) {
-  return (Array.isArray(signInputs) ? signInputs : []).map((entry) => (
-    entry && entry.p2sh === true ? { index: Number(entry.index), sighashType: 1, p2sh: true } : entry.index
-  ));
+  return (Array.isArray(signInputs) ? signInputs : []).map(entry => {
+    if (typeof entry === 'number') return entry;
+    const { index, scheme = 'schnorr', sighashType = 1 } = entry || {};
+    const p2sh = entry?.p2sh === true || entry?.covenant === true;
+    if (!p2sh && scheme === 'schnorr' && sighashType === 1) return index;
+    return {
+      index, sighashType,
+      ...(scheme !== 'schnorr' ? { scheme } : {}),
+      ...(p2sh ? { p2sh: true } : {}),
+    };
+  });
+}
+
+// Wallet policy, not a consensus restriction. SINGLE has no output to
+// commit to when the funding coin is beyond the final output position.
+export function requireFundingOutput(inputIndex, sighashType, outputCount) {
+  if (sighashWords(sighashType, { inputIndex, outputCount }).risky) {
+    throw new Error(`Funding coin ${inputIndex + 1} would be signed without its outputs. Use ALL or pair SINGLE with an output at position ${inputIndex + 1}.`);
+  }
 }

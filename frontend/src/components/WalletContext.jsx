@@ -1,10 +1,11 @@
 import { connectOnce } from '../lib/walletConnectAttempt.js';
-import { boundedApproval, boundedPayment, mobileCovexBridge, paymentSompi, requestPlanSignature, withWalletApproval } from '../lib/signingRequest.js';
+import { boundedApproval, boundedPayment, mobileCovexBridge, paymentSompi, planInputGuard, requestPlanSignature, reviewedSigner, withWalletApproval } from '../lib/signingRequest.js';
 /* eslint-disable react-refresh/only-export-components -- this module intentionally co-exports its component(s) with related constants/hooks/helpers (e.g. a Provider plus its useX hook). That only affects dev Fast Refresh granularity, never the production build or tests; splitting these into separate files is not warranted here. */
 import { createContext, useContext, useCallback, useMemo, useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { toast } from './ToastContext';
 import {
   connectProviderForUser,
+  peekProviderAccounts,
   selectProviderNetwork,
   subscribeAccountsChanged,
   subscribeNetworkChanged,
@@ -897,8 +898,6 @@ function WalletBridge({ children }) {
 
   const [activeWalletId, setActiveWalletId] = useState(null);
   const [activeAddress, setActiveAddress] = useState(null);
-  const activeAddressRef = useRef(null);
-  activeAddressRef.current = activeAddress;
   const balanceKickRef = useRef(() => {});
   const [activeBalance, setActiveBalance] = useState(null);
   const [balanceLoading, setBalanceLoading] = useState(false);
@@ -950,7 +949,10 @@ function WalletBridge({ children }) {
   // ── Track the current app-level network for dev mode derivation ──
   const [appNetwork, setAppNetwork] = useState(() => getCurrentNetwork());
   useEffect(() => onNetworkChange(next => {
-    if (next !== appNetwork) connectionRef.current?.abort();
+    if (next !== appNetwork) {
+      connectionRef.current?.abort();
+      approvalRef.current?.abort(new Error('Wallet network changed. Reconnect on the correct network.'));
+    }
     setAppNetwork(next);
   }), [appNetwork]);
 
@@ -1060,7 +1062,7 @@ function WalletBridge({ children }) {
   // address after the wallet locked, disconnected, or was replaced in another tab.
   const installProviderSubscriptions = useCallback((provider) => {
     // An event queued by an old subscription can arrive even after unsubscribe.
-    const subscription = { networkChanged: false, accountChanged: false };
+    const subscription = { provider, networkChanged: false, accountChanged: false };
     subscriptionRef.current = subscription;
     if (accountsUnsubRef.current) accountsUnsubRef.current();
     accountsUnsubRef.current = subscribeAccountsChanged(provider, (accounts) => {
@@ -1082,9 +1084,11 @@ function WalletBridge({ children }) {
         // The wallet repeats the same account after a reconnect or an unlock. Clearing the
         // balance then left the header blank until the next 15 second poll, because the
         // address did not change and so the poll effect did not run again.
-        const same = activeAddressRef.current === next;
-        if (connectedSessionRef.current.address !== next) subscription.accountChanged = true;
-        if (!same) setActiveBalance(null);
+        const same = connectedSessionRef.current.address === next;
+        if (!same) {
+          subscription.accountChanged = true;
+          setActiveBalance(null);
+        }
         rememberSession(connectedSessionRef.current.walletId, next);
         setActiveAddress(next); // balance poll effect refreshes immediately on address change
         if (same) balanceKickRef.current();
@@ -1096,7 +1100,8 @@ function WalletBridge({ children }) {
       if (subscriptionRef.current !== subscription) return;
       subscription.networkChanged = true;
       const value = nextNet && typeof nextNet === 'object' ? (nextNet.network || nextNet.networkId || null) : nextNet;
-      if (canonicalNetworkId(value) !== canonicalNetworkId(appNetwork)) {
+      subscription.wrongNetwork = canonicalNetworkId(value) !== canonicalNetworkId(appNetwork);
+      if (subscription.wrongNetwork) {
         approvalRef.current?.abort(new Error('Wallet network changed. Reconnect on the correct network.'));
       }
       setActiveWalletNetwork(value || null);
@@ -1186,6 +1191,9 @@ function WalletBridge({ children }) {
   // rejects. Every failure also sets the shared `error` state, so callers may branch on the
   // result or just let the drawer/modal render the message - no try/catch required anywhere.
   const connectWallet = useCallback((walletId) => connectOnce(connectionRef, async ({ signal, acknowledge }) => {
+    if (approvalRef.current) {
+      return { success: false, busy: true, cancelled: true, error: 'Complete or cancel the current wallet review first.' };
+    }
     const hostedTarget = ALL_WALLETS.find((w) => w.id === walletId);
     let hostedOpenAttempted = false;
     let hostedOpened = !hostedTarget?.hosted;
@@ -1580,7 +1588,7 @@ function WalletBridge({ children }) {
   // any mismatch we throw a clear error BEFORE the wallet is asked to sign. If the wallet does not
   // expose getNetwork at all we cannot verify, so (matching the prior best-effort posture) we let the
   // signer's own validation be the guard rather than blocking a sign we cannot prove is wrong.
-  const assertWalletOnAppNetwork = useCallback(async (provider, family) => {
+  const assertWalletOnAppNetwork = useCallback(async (provider, family, signal) => {
     const expected =
       family === 'kasware' ? COVEX_TO_KASWARE_NETWORK[appNetwork]
       : family === 'kastle' ? COVEX_TO_KASTLE_NETWORK[appNetwork]
@@ -1615,15 +1623,36 @@ function WalletBridge({ children }) {
         `Switch your wallet to ${appLabel} before signing so funds are not sent to the wrong network.`
       );
     }
+    // A resumed extension can silently lose its grant, or change accounts
+    // while the page is frozen. A silent read must never request permission.
+    // The hosted wallet performs its own account check on the consent card.
+    if (provider.isCovex && !provider.isCovexHosted && typeof provider.getAccounts === 'function') {
+      signal?.throwIfAborted();
+      const account = await peekProviderAccounts(provider, { signal });
+      if (!account || account !== connectedSessionRef.current.address) {
+        throw new Error('Wallet account changed or locked. Reconnect and review again.');
+      }
+    }
   }, [appNetwork]);
 
-  const pay = useCallback((provider, submit) => boundedPayment(approvalRef, () => {
-    if (!provider?.isCovex && !provider?.isCovexHosted) return;
-    if (provider !== getActiveProvider() || !connectedSessionRef.current.address) {
-      throw new Error('Reconnect the selected wallet before paying.');
+  // A browser provider can be replaced without an accountsChanged event.
+  // Never send the review to a different object, even under the same name.
+  const requireSession = useCallback(provider => {
+    const { address, walletId } = connectedSessionRef.current;
+    const subscription = subscriptionRef.current;
+    if (!address || !walletId || (activeAddress && address !== activeAddress) ||
+        (activeWalletId && activeWalletId !== walletId)) {
+      throw new Error('Wallet account changed. Reconnect and review the transaction again.');
     }
-    return assertWalletOnAppNetwork(provider, 'kasware');
-  }, submit), [assertWalletOnAppNetwork, getActiveProvider]);
+    if (connectionRef.current || subscription?.provider !== provider || getActiveProvider() !== provider) {
+      throw Object.assign(new Error('Wallet connection changed. Reconnect and review again.'), { name: 'AbortError' });
+    }
+    if (subscription.wrongNetwork) throw new Error('Wallet network changed. Reconnect on the correct network.');
+  }, [getActiveProvider, activeWalletId, activeAddress]);
+
+  const pay = useCallback((provider, submit) => boundedPayment(approvalRef, signal => {
+    if (provider?.isCovex || provider?.isCovexHosted) return assertWalletOnAppNetwork(provider, 'kasware', signal);
+  }, submit, 180000, provider ? () => requireSession(provider) : undefined), [assertWalletOnAppNetwork, requireSession]);
 
   const sendPayment = useCallback(async (recipient, amountKas, meta = {}) => {
     if (devMode && activeAddress) {
@@ -1740,22 +1769,20 @@ function WalletBridge({ children }) {
     };
   }, [activeAddress, activeWalletId, devMode, kf, buildUri, networkMismatch, connectFast, getActiveProvider, refreshAnyBalance, pay]);
 
-  const approve = useCallback((provider, task, signal) => {
-    const { address, walletId } = connectedSessionRef.current;
-    if (!address || !walletId || (activeAddress && address !== activeAddress) ||
-        (activeWalletId && activeWalletId !== walletId)) {
-      throw new Error('Wallet account changed. Reconnect and review the transaction again.');
-    }
+  const approve = useCallback((provider, task, signal, checkInputs) => {
     const cancel = () => {
       if (provider.isCovexHosted) getHostedWalletConnection()?.cancelSigning?.();
     };
-    return withWalletApproval(approvalRef, async current => {
-      const result = await task(current, address);
-      current.throwIfAborted();
-      if (provider !== getActiveProvider()) throw new Error('Wallet connection changed. Reconnect and review again.');
-      return result;
-    }, { signal, cancel });
-  }, [getActiveProvider, activeWalletId, activeAddress]);
+    return withWalletApproval(approvalRef, (current, requireCurrent) =>
+      task(current, connectedSessionRef.current.address, requireCurrent),
+    {
+      signal, cancel,
+      validate: () => {
+        requireSession(provider);
+        checkInputs?.();
+      },
+    });
+  }, [requireSession]);
 
   const signMessage = useCallback(async (message, options = null, signal) => {
     // Wallet stream G10: options { hash, scheme, encoding } sign a message a covenant checks on
@@ -1765,17 +1792,23 @@ function WalletBridge({ children }) {
       return await devSignMessage(message);
     }
     const provider = getActiveProvider();
-    if (!provider || !activeAddress) throw new Error('No wallet connected');
-    return approve(provider, () => {
+    if (!provider || !connectedSessionRef.current.address) throw new Error('No wallet connected');
+    const review = special ? { ...options } : null;
+    return approve(provider, async (current, _address, requireCurrent) => {
+      if (provider.isCovex || provider.isCovexHosted) {
+        await boundedApproval(() => assertWalletOnAppNetwork(provider, 'kasware', current),
+          12000, 'Wallet network check timed out. Reconnect and retry.', current);
+        requireCurrent();
+      }
       if (special) {
         if (!provider.isCovex || typeof provider.signMessage !== 'function') throw new Error('This kind of message signature needs Covex Wallet.');
-        return provider.signMessage(message, options);
+        return provider.signMessage(message, review);
       }
       if (typeof provider.signMessage === 'function') return provider.signMessage(message);
       if (typeof provider.request === 'function') return provider.request({ method: 'signMessage', params: { message } });
       throw new Error('signMessage not available on this wallet');
     }, signal);
-  }, [activeAddress, devMode, devSignMessage, getActiveProvider, approve]);
+  }, [activeAddress, devMode, devSignMessage, getActiveProvider, approve, assertWalletOnAppNetwork]);
 
   // Claim proofs and other covenant ownership proofs: Covex Wallet only.
   const signClaimMessage = useCallback(async (message, options = null, signal) => {
@@ -1797,13 +1830,13 @@ function WalletBridge({ children }) {
    */
   const prepareWalletWindow = useCallback(() => {
     if (devMode) return true;
-    const w = ALL_WALLETS.find((x) => x.id === activeWalletId);
+    const w = ALL_WALLETS.find((x) => x.id === (connectedSessionRef.current.walletId || activeWalletId));
     if (!w || !w.hosted) return true;
     return prepareHostedWallet(w);
   }, [activeWalletId, devMode]);
 
   const signalWalletBusy = useCallback(() => {
-    if (devMode || activeWalletId !== 'CovexWeb') return;
+    if (devMode || (connectedSessionRef.current.walletId || activeWalletId) !== 'CovexWeb') return;
     const connection = getHostedWalletConnection();
     if (connection && typeof connection.signalBusy === 'function') connection.signalBusy();
   }, [devMode, activeWalletId]);
@@ -1819,7 +1852,7 @@ function WalletBridge({ children }) {
   // here opens it.
   const hostedWalletNeedsClick = useCallback(() => {
     if (devMode) return false;
-    const w = ALL_WALLETS.find((x) => x.id === activeWalletId);
+    const w = ALL_WALLETS.find((x) => x.id === (connectedSessionRef.current.walletId || activeWalletId));
     if (!w || !w.hosted) return false;
     const connection = getHostedWalletConnection();
     if (connection && typeof connection.isOpen === 'function' && connection.isOpen()) return false;
@@ -1832,10 +1865,8 @@ function WalletBridge({ children }) {
   // signs covenants via the in-browser @noble schnorr / verifyAndSignSpend route (EnforcedDeploy
   // keeps that as its own strategy), so canSignCovenant is specifically about a connected wallet
   // provider. Returns { ok, family, reason }.
-  const covenantSignCapability = useCallback(() => {
+  const covenantSignCapability = useCallback((walletId = activeWalletId, sessionAddress = activeAddress) => {
     if (devMode) return { ok: false, family: null, reason: 'A generated/imported dev wallet signs covenants with its in-browser key, not a popup.' };
-    const walletId = connectedSessionRef.current.walletId || activeWalletId;
-    const sessionAddress = connectedSessionRef.current.address || activeAddress;
     if (!walletId || !sessionAddress) return { ok: false, family: null, reason: 'No wallet connected.' };
     // Covenant steps are Covex Wallet only. Other wallets may pay a placement or a
     // tier, never sign a covenant deploy, spend or call.
@@ -1850,6 +1881,12 @@ function WalletBridge({ children }) {
     return { ok: true, family, reason: null };
   }, [devMode, activeWalletId, activeAddress, appNetwork, walletMeta]);
 
+  // Render the state React committed. An action in the same click as a
+  // successful connect must instead see the session just established.
+  const liveSignCapability = useCallback(() => covenantSignCapability(
+    connectedSessionRef.current.walletId || activeWalletId,
+    connectedSessionRef.current.address || activeAddress,
+  ), [activeAddress, activeWalletId, covenantSignCapability]);
   const canSignCovenant = covenantSignCapability().ok;
 
   // Best-effort: ask the wallet to switch to the app's network before signing. KasWare exposes
@@ -1883,7 +1920,7 @@ function WalletBridge({ children }) {
     const deadline = Date.now() + timeoutMs;
     const walletNetworkId = await boundedApproval(() => ensureWalletNetwork(provider, family, signal, deadline),
       timeoutMs, 'Wallet network selection timed out. Reconnect and retry.', signal);
-    await boundedApproval(() => assertWalletOnAppNetwork(provider, family),
+    await boundedApproval(() => assertWalletOnAppNetwork(provider, family, signal),
       12000, 'Wallet network check timed out. Reconnect and retry.', signal);
     const signer = await boundedApproval(() => import('../lib/redeemer/walletSigner.js'),
       18000, 'Could not load the transaction signer. Check your connection.', signal);
@@ -1900,25 +1937,27 @@ function WalletBridge({ children }) {
   // @param {object} plan - the spend_plan from prepare-spend
   // @param {object} opts - { intendedDest, signerXonly }  (networkId derived from appNetwork)
   const signCovenantSpend = useCallback(async (plan, opts = {}) => {
-    const cap = covenantSignCapability();
+    const cap = liveSignCapability();
     if (!cap.ok) throw new Error(cap.reason || 'This wallet cannot sign covenants.');
     const provider = getActiveProvider();
     if (!provider) throw new Error('Wallet provider unavailable. Reconnect your wallet.');
-    return approve(provider, async signal => {
+    return approve(provider, async (signal, _address, requireCurrent) => {
       const { walletNetworkId, signer } = await prepareSigner(provider, cap.family, signal);
+      requireCurrent();
+      const reviewed = reviewedSigner(provider, requireCurrent);
       const signOpts = { ...opts, networkId: normalizeNetworkId(appNetwork), signerXonly: opts.signerXonly };
       if (cap.family === 'kastle') {
-        return signer.signWithKastle(provider, plan, { ...signOpts, walletNetworkId: walletNetworkId || COVEX_TO_KASTLE_NETWORK[appNetwork] });
+        return signer.signWithKastle(reviewed, plan, { ...signOpts, walletNetworkId: walletNetworkId || COVEX_TO_KASTLE_NETWORK[appNetwork] });
       }
-      return signer.signWithKasware(provider, plan, signOpts);
+      return signer.signWithKasware(reviewed, plan, signOpts);
     }, opts.signal);
-  }, [covenantSignCapability, appNetwork, getActiveProvider, approve, prepareSigner]);
+  }, [liveSignCapability, appNetwork, getActiveProvider, approve, prepareSigner]);
 
   // Sign only the named inputs of a transaction the page built in full. The covenant
   // input is omitted from signInputs, so the wallet signs the buyer's coins and leaves
   // the continuation witness untouched. The page checks each signature before broadcast.
   const signTransactionInputs = useCallback(async (txJsonString, inputIndexes, extraOptions = null, signal) => {
-    const cap = covenantSignCapability();
+    const cap = liveSignCapability();
     if (!cap.ok) throw new Error(cap.reason || 'Connect a wallet that can sign this payment.');
     const provider = getActiveProvider();
     if (!provider || typeof provider.signPskt !== 'function') {
@@ -1930,27 +1969,30 @@ function WalletBridge({ children }) {
     // Wallet stream G10: an entry is an input index (SIGHASH_ALL, Schnorr) or
     // { index, sighashType, scheme } for the other Kaspa signature types and ECDSA. Those need
     // Covex Wallet, which says in its review what each type leaves open.
-    const signInputs = inputIndexes.map((entry) => {
+    const signInputs = inputIndexes.map((input) => {
+      const entry = input?.covenant === true ? { ...input, p2sh: true } : input;
       if (entry && typeof entry === 'object') {
-        const t = Number(entry.sighashType ?? 1);
-        const scheme = entry.scheme === 'ecdsa' ? 'ecdsa' : 'schnorr';
+        const { sighashType: t = 1, scheme = 'schnorr' } = entry;
+        if (!Number.isSafeInteger(t) || (scheme !== 'schnorr' && scheme !== 'ecdsa')) {
+          throw new Error('Invalid signature type. Use a numeric Kaspa sighash and Schnorr or ECDSA.');
+        }
         if ((t !== 1 || scheme !== 'schnorr') && !provider.isCovex) throw new Error('This signature type needs Covex Wallet.');
         // Audit W-05: a script hash (covenant) coin is marked so Covex Wallet checks its lock.
         // Other wallets do not know the flag, so it goes to Covex Wallet only.
         const p2sh = entry.p2sh === true && provider.isCovex === true;
-        return { index: Number(entry.index), sighashType: t, ...(scheme !== 'schnorr' ? { scheme } : {}), ...(p2sh ? { p2sh: true } : {}) };
+        return { index: entry.index, sighashType: t, ...(scheme !== 'schnorr' ? { scheme } : {}), ...(p2sh ? { p2sh: true } : {}) };
       }
       return { index: entry, sighashType: 1 };
     });
-    return approve(provider, async (current, address) => {
+    return approve(provider, async (current, address, requireCurrent) => {
       const answer = await requestPlanSignature(provider, txJsonString, signInputs, extraOptions,
-        () => assertWalletOnAppNetwork(provider, cap.family), current);
+        () => assertWalletOnAppNetwork(provider, cap.family, current), current, requireCurrent);
       const { verifyPlanSignatures } = await import('../lib/verifyPlanSignatures.js');
       current.throwIfAborted();
       verifyPlanSignatures({ txJsonString, signInputs, address, answer });
       return answer;
-    }, signal);
-  }, [covenantSignCapability, assertWalletOnAppNetwork, getActiveProvider, approve]);
+    }, signal, planInputGuard(txJsonString, signInputs));
+  }, [liveSignCapability, assertWalletOnAppNetwork, getActiveProvider, approve]);
 
   // Sign a covenant DEPLOY (funding tx) with the connected wallet. prepare-deploy now returns a
   // wallet-signable funding tx (prep.deploy_plan), so this rebuilds it, hands it to the wallet, and
@@ -1965,19 +2007,21 @@ function WalletBridge({ children }) {
   // address the user connected. Before they were threaded, none of those three checks ran on any
   // real wallet deploy, which made the popup path weaker than the in-browser key path.
   const signCovenantDeploy = useCallback(async (prep, opts = {}) => {
-    const cap = covenantSignCapability();
+    const cap = liveSignCapability();
     if (!cap.ok) throw new Error(cap.reason || 'This wallet cannot sign covenants.');
     const provider = getActiveProvider();
     if (!provider) throw new Error('Wallet provider unavailable. Reconnect your wallet.');
-    return approve(provider, async signal => {
+    return approve(provider, async (signal, _address, requireCurrent) => {
       const { walletNetworkId, signer } = await prepareSigner(provider, cap.family, signal);
-      return signer.signDeployWithWallet(provider, prep, {
+      requireCurrent();
+      const reviewed = reviewedSigner(provider, requireCurrent);
+      return signer.signDeployWithWallet(reviewed, prep, {
         ...opts,
         networkId: normalizeNetworkId(appNetwork),
         walletNetworkId: walletNetworkId || COVEX_TO_KASTLE_NETWORK[appNetwork],
       });
     }, opts.signal);
-  }, [covenantSignCapability, appNetwork, getActiveProvider, approve, prepareSigner]);
+  }, [liveSignCapability, appNetwork, getActiveProvider, approve, prepareSigner]);
 
   // Honest reason string for the UI when canSignCovenant is false (null when it is true).
   const covenantSignReason = canSignCovenant ? null : covenantSignCapability().reason;

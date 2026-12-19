@@ -253,7 +253,8 @@ export function normalizeNetworkId(net) {
   const raw = typeof net === 'object' ? (net.network || net.networkId || net.id || '') : net;
   const s = String(raw).toLowerCase().trim();
   if (!s) return null;
-  if (s.includes('main')) return 'mainnet';
+  // A substring such as "main" in an unknown network must never authorize a spend.
+  if (/^(?:kaspa[-_ ]?)?main(?:net)?(?:[-_ ]1)?$/.test(s)) return 'mainnet';
   const numbered = s.match(/(?:testnet[-_ ]?|tn)(\d+)/);
   if (numbered) return `testnet-${numbered[1]}`;
   if (s.includes('test')) return 'testnet';

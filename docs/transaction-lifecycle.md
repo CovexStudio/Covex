@@ -14,11 +14,19 @@ The version 1 estimator in `lib/gamePlay.js` uses exact integer sompi, rejects u
 
 The legacy Lucky Kaspian and ten-ticket planners use the version 0 fee estimator. They match the locked value and redeem script to the current board, deduplicate funding outpoints, exclude other wallet scripts, check input and output totals against the fee and reject excessive storage mass. Tiny change cannot be priced as a single-output transaction and then added as a second output.
 
+## Mixed covenant and fee inputs
+
+A creator spend may use several covenant coins and separate wallet coins to pay the fee. Each previous outpoint may appear once. Two witness slots may use the same signer, but cannot occupy the same location in one input. The wallet request checks all outpoints together, including the ones another participant or a session key controls.
+
+While a wallet review is open, the app checks that same input list again on storage and resume events, before handoff and before returning a result. For example, if another tab reserves the covenant coin while this tab is reviewing a fee input, the review becomes stale. Changing the fee or only selecting the wallet input cannot bypass that reservation. This check can discard a reply. It cannot revoke a signature already issued by an external provider.
+
+The transaction composer, co-sign reader and wallet all refuse a plain funding input whose signature would cover no outputs. `SINGLE` and `SINGLE|ANYONECANPAY` require an output at the same index as that input. Use `ALL` to cover the full output list. This wallet policy is separate from Kaspa consensus. Script-controlled inputs retain their own signature conditions.
+
 ## Submission, observations and recovery
 
-- A check-only response must carry an affirmative engine check and permission to submit. HTTP 200 alone proves neither.
+- A check-only response must carry an affirmative engine check and permission to submit. A transaction ID, contradictory submission flags, expiry or a new reservation prevents that check from advancing the spend. HTTP 200 alone proves neither engine acceptance nor submission.
 - A covenant send must report both submission and acceptance, with a returned transaction ID matching the local consensus ID. The wallet relay also checks the ID of the submitted snapshot. Node acceptance is pending until independently observed.
-- An explicit refusal releases the reservation. A collision invalidates the remembered parent and descendants. A lost or ambiguous response stops fallback and retains the outpoint reservation. Check the reported ID against wallet history or the explorer before a new action. Reservation expiry does not establish failure.
+- An explicit refusal releases the reservation. A contradictory receipt, an uncertain result or a refusal that also names a transaction ID keeps the inputs reserved after a send. A collision invalidates the remembered parent and descendants. A lost or ambiguous response stops fallback and retains the outpoint reservation. Check the reported ID against wallet history or the explorer before a new action. Reservation expiry does not establish failure.
 - The mainnet journal in `wallet/core/pendingChain.js` reserves inputs before the POST. It keeps up to 64 recent entries and uses Web Locks for the reservation when available. It stores only transaction IDs, spent outpoints and expiry times in browser storage. Reservations last 90 seconds after acceptance or five minutes for an unknown result. Storage failures reduce protection to the current page. Different origins and devices do not share this journal.
 - An accepted output is a short-lived, in-memory hint matched to the exact script. The direct P2SH path can spend such outputs and wallet change while the index catches up. Confirmed rows replace matching hints. A reload must obtain spendable outputs afresh. No witness, approval or signing material is restored from the reservation journal.
 
@@ -30,4 +38,6 @@ A routing move and the piece check cost separate transactions. After the worker 
 
 ## Regression checks
 
-From `frontend`, run `npx --no-install vitest run gamePlay chess phase1Signing storageMass luckyKaspian gb3v5 ticket10 raffle pendingChain broadcast submitCovenantSpend transactionLifecycle`. The mobile bridge test signs two sequential P2SH transitions with an isolated key and a simulated relay. Other fixtures cover refusal, expiry, cancellation, duplicate prevention, conflicting transaction IDs, stale input filtering, chess hints and cursor pagination. These tests send no funds and make no claim of live transaction acceptance.
+From `frontend`, run `npx --no-install vitest run mixedSpendRecovery feeOutputCoverage gamePlay chess phase1Signing storageMass luckyKaspian gb3v5 ticket10 raffle pendingChain broadcast submitCovenantSpend transactionLifecycle`. The mobile bridge test signs two sequential P2SH transitions with an isolated key and a simulated relay. Other fixtures cover refusal, expiry, cancellation, duplicate prevention, conflicting transaction IDs, stale input filtering, chess hints and cursor pagination. These tests send no funds and make no claim of live transaction acceptance.
+
+To exercise the two-tab review with browser storage and lifecycle events, use the [app lifecycle check](wallet-resume.md#reproduce-the-checks). The second tab simulates a lost reply. The test verifies that the first tab stops waiting and a changed-fee retry cannot open another prompt for the reserved input.

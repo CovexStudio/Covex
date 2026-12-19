@@ -8,6 +8,16 @@ Continuing sends the request to the connected provider for independent user appr
 
 `WalletContext` uses one active approval per mounted wallet context. Disconnects, account changes, network changes and cancellation invalidate pending work. A late reply cannot complete a cancelled operation. Each new attempt requires a user action.
 
+## Selecting signatures
+
+The short input form `[0, 1]` means Schnorr with `SIGHASH_ALL` on both inputs. Use an explicit entry for a different commitment, such as `{ index: 0, scheme: 'ecdsa', sighashType: 132, p2sh: true }`. This example means SINGLE with ANYONECANPAY on a script-hash input. It applies only if the covenant expects that signature and a corresponding output exists.
+
+`walletSignEntries` preserves the chosen scheme and sighash on both covenant and fee inputs. This matters even for refusals. A plain key input requesting NONE is refused. SINGLE on a plain key input requires the corresponding output. Both checks also apply with ANYONECANPAY. The app snapshots the input choices and review text before network lookup. Returned signatures must cover exactly the selected inputs and any supplied type metadata must agree with the request.
+
+Standard ECDSA locks use a 33-byte compressed public key followed by `OpCheckSigECDSA` (`0xab`). The wallet derives the recipient from that script and rejects a 33-byte key followed by the Schnorr opcode. The [capability matrix](kaspa-capability-matrix.md) links to the reference implementation.
+
+The [interrupted review guide](wallet-resume.md) describes reload, provider changes and late replies. If an interruption occurs after a wallet payment request has been handed off, check your wallet history before attempting it again.
+
 ## Spend lifecycle
 
 | Step | Exit condition and recovery |
@@ -36,7 +46,7 @@ Acceptance by the relay and acceptance on chain have separate indicators. An ind
 From `frontend`, with dependencies and Playwright engines installed, run
 
 ```sh
-npm test -- src/lib/verifyPlanSignatures.test.js src/lib/phase1Signing.test.js src/lib/platform/__tests__/
+npm test -- src/lib/walletApprovalLifecycle.test.js src/lib/verifyPlanSignatures.test.js src/lib/phase1Signing.test.js src/lib/platform/__tests__/
 node scripts/check-spend-recovery.mjs chromium firefox webkit
 ```
 
