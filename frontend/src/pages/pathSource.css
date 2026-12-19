@@ -1,0 +1,66 @@
+/* Paths and raw bytes share the same Code view and review panel. */
+.logic-studio[data-code=true][data-explorer=true][data-files=true] .ls-work {
+  grid-template-columns:clamp(218px,18vw,276px) minmax(0,1fr) clamp(274px,24vw,368px);
+}
+.logic-studio .path-source {min-width:0}
+.path-source .path-buffer {
+  border-block:1px solid var(--line);margin-block:8px;
+  resize:vertical;overflow:auto;background:#0a0d10;
+  height:clamp(360px,calc(100dvh - 420px),760px);min-height:180px;
+}
+.path-buffer .ide-cm {position:relative;height:100%;min-width:0}
+.path-buffer .cm-editor .cm-content{padding-block:14px}
+.path-buffer .cm-editor.cm-focused {outline:none}
+.path-buffer:focus-within {border-color:var(--accent)}
+.path-buffer .cm-scroller {overscroll-behavior:contain}
+.path-buffer .cm-editor .cm-tooltip {border:1px solid #35404b;background:#141a20;color:#eff4f8;max-width:min(86vw,380px)}
+.path-buffer .cm-tooltip-autocomplete li[aria-selected] {color:#ebfffc;background:#145248}
+.path-buffer .cm-completionDetail {display:inline-block;color:#b8c2ce}
+.path-buffer .cm-ide-err {text-decoration:underline wavy #ef7e78}
+.path-buffer .cm-searchMatch {background:#735519;outline:1px solid #c29937}
+.path-buffer .cm-searchMatch-selected {background:#195345}
+.path-buffer .cm-editor .cm-selectionBackground {background-color:#224849!important}
+.path-buffer .cm-editor .cm-gutters {border:none;background:none;color:#8694a4}
+.path-buffer .cm-editor .cm-lineNumbers .cm-gutterElement {padding-right:10px}
+.path-buffer .cm-editor .cm-line {padding-inline:10px}
+.path-buffer .cm-panels {background:#171f26;color:#e5e9f2}
+.logic-studio .path-buffer .cm-search {display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:8px 26px 8px 8px}
+.logic-studio .path-buffer .cm-search :is(input,button,label) {min-height:28px;font-size:12px;margin:0;padding:4px;border:0;background:#28323a;color:white}
+.logic-studio .path-buffer .cm-search .cm-textfield {width:9rem;max-width:100%}
+.logic-studio .path-buffer .cm-search label {display:flex;align-items:center;gap:5px}
+.logic-studio .path-buffer .cm-search [type=checkbox] {min-height:auto;width:auto}
+.logic-studio .path-toolbar,.path-footer,.path-picker,.path-actors {display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+.logic-studio[data-code] .path-toolbar button,.logic-studio[data-code] .path-picker button {
+  display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:6px 9px;
+  background:transparent;border:0;border-radius:6px;font-size:13px;font-weight:500;
+}
+.logic-studio .path-toolbar button:nth-child(3){margin-inline-end:auto}
+.logic-studio .path-toolbar .ls-primary:not(:disabled) {background:var(--accent);color:var(--field)}
+.logic-studio .path-toolbar button:disabled{opacity:.6}
+.path-picker {margin-bottom:14px}
+.logic-studio .path-picker button[aria-pressed=true],.logic-studio .path-toolbar button:not(:disabled):hover{
+ background:color-mix(in srgb,var(--accent) 10%,transparent);color:var(--accent)
+}
+.path-footer,.path-actors {gap:12px;color:var(--muted);font-size:13px;line-height:1.55}
+.path-footer span:last-child{margin-inline-start:auto}
+.path-actors {margin-block:15px 4px;gap:8px 18px}
+.path-actors kbd {font-family:monospace;color:var(--accent);padding:3px 6px;background:var(--surface);margin-inline-end:7px;border-radius:4px}
+.logic-studio [inert] {opacity:.55}
+@media(min-width:1100px){
+ .logic-studio[data-code][data-explorer=true][data-files=true][data-review=false] .ls-work{grid-template-columns:clamp(218px,18vw,276px) minmax(0,1fr)}
+}
+@media(max-width:1099px){
+ .logic-studio[data-code=true][data-explorer=true][data-files=true] .ls-work{grid-template-columns:220px minmax(0,1fr)}
+}
+@media(max-width:740px){
+ .logic-studio[data-code=true][data-explorer=true][data-files=true] .ls-work{grid-template-columns:minmax(0,1fr)}
+ .logic-studio[data-code] .ls-work .ls-center {padding:8px 5px}
+ .logic-studio[data-code] .path-toolbar button,.logic-studio[data-code] .path-picker button {min-height:40px;padding-inline:8px}
+ .path-source .path-buffer {height:clamp(290px,50dvh,520px)}
+ .logic-studio[data-code] .path-buffer .cm-editor .cm-content{white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;flex-shrink:1;min-width:0}
+ .logic-studio[data-code] .path-buffer .cm-editor .cm-line{white-space:pre-wrap;overflow-wrap:anywhere}
+ .path-footer,.path-actors {font-size:12px;gap:6px 12px;padding-inline:7px}
+ .logic-studio[data-code] .path-buffer .cm-editor .cm-scroller {font-size:13px}
+ .logic-studio[data-code] .path-buffer .cm-editor .cm-foldGutter {display:none}
+ .logic-studio[data-code] .path-buffer .cm-editor .cm-line {padding-inline:4px}
+}

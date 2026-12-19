@@ -15,7 +15,7 @@ function restore(key, p) {
   return initialPages(p);
 }
 
-export default function ProjectViews({ saveRequest, project, network, workspace, mode, view, testing, onLoad, onCode, onLogic, onTest, onTryPath }) {
+export default function ProjectViews({ inert, saveRequest, project, network, workspace, mode, view, testing, onLoad, onCode, onLogic, onTest, onTryPath }) {
   const [query, setQuery] = useSearchParams();
   const [id] = useState(() => query.get('project') || newLocalId());
   const key = applicationKey(network, id);
@@ -95,7 +95,7 @@ export default function ProjectViews({ saveRequest, project, network, workspace,
     at.current.querySelector('details').open = false;
   }
   const override = Object.hasOwn(pages, stage);
-  return <div className="cv-project-views" ref={at}>
+  return <div className="cv-project-views" inert={inert} ref={at}>
     <WorkspaceBar active={active} select={select}>
       {!workspace && <button type="button" onClick={() => file.current.click()}>Open application</button>}
       <button type="button" onClick={download}>Export application</button>

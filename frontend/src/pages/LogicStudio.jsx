@@ -1,6 +1,6 @@
 import ProjectActions from './ProjectActions.jsx';
 import { Agreement } from './Agreement.jsx';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext.jsx';
 import { blocks, samples, rule, example, explanation, compileProject, simulationKeys,
@@ -17,6 +17,8 @@ import { quickChecks } from '../lib/logicChecks.js';
 import { runCases } from '../lib/scenarioLab.js';
 import './logicStudio.css';
 import './studioDesk.css';
+import './pathSource.css';
+const PathSource=lazy(()=>import('./PathSource.jsx'));
 
 function download(text,name) {
   const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));
@@ -126,8 +128,10 @@ function Project({network,source,explorer}){
   const [choice,choose]=useState(0);
   const [pathRequest,requestPath]=useState(0);
   const testing=query.get('view')==='test';
-  const [mode,show]=useState(()=>p.raw.trim()||query.get('view')==='code'?'Advanced':
+  const [mode,show]=useState(()=>p.raw.trim()||query.get('view')==='code'||(explorer&&!query.has('view')&&!query.has('mode'))?'Advanced':
     query.get('view')==='logic'||explorer||query.get('start')?'Visual':Object.hasOwn(modes,query.get('mode'))?query.get('mode'):'Guided');
+  const [dirty,setDirty]=useState(false);
+  const [rawTab,chooseRaw]=useState(()=>query.get('mode')==='Advanced');
   const [past,setPast]=useState([]),[future,setFuture]=useState([]);
   const [feedback,notify]=useState(source.notice||'');
   const [busy,wait]=useState(false),[results,report]=useState([]);
@@ -153,8 +157,8 @@ function Project({network,source,explorer}){
     next.set('view',name);
     setQuery(next,{replace:true,preventScrollReset:true});
   }
-  function showCode(){show('Advanced');openView('code');}
-  function showLogic(){show(advanced?'Advanced':'Visual');openView('logic');}
+  function showCode(){chooseRaw(false);show('Advanced');openView('code');}
+  function showLogic(){if(explorer&&window.innerWidth>740)toggleFiles(true);show(advanced?'Advanced':'Visual');openView('logic');}
   function showTest(){openView('test');}
   function stop(){
     current.current?.abort();current.current=null;wait(false);
@@ -189,9 +193,12 @@ function Project({network,source,explorer}){
   const board=useRef(null), rail=useRef(null), review=useRef(null), lab=useRef(null), inspector=useRef(null);
   const grip=useGrab();
   const visual=mode==='Visual';
+  const code=mode==='Advanced'&&!graph&&!testing&&query.get('view')!=='design';
+  const pathsTab=code&&!advanced&&!rawTab;
+  const showExplorer=!!explorer&&!testing&&!graph&&query.get('view')!=='design';
   const [rulePanel,setLibrary]=useState(false);
   const [mobileRules,setMobileRules]=useState(false);
-  const [showFiles,toggleFiles]=useState(true);
+  const [showFiles,toggleFiles]=useState(()=>!code||!explorer||typeof window==='undefined'||window.innerWidth>740);
   const [showReview,toggleReview]=useState(true);
   const [hasSaved,refreshSaved]=useState(0);
   const [more,setMore]=useState(false);
@@ -252,6 +259,7 @@ function Project({network,source,explorer}){
     rules.splice(j,0,...rules.splice(i,1));changePath({rules});select(j);
   }
   function load(next){
+    chooseRaw(false);setDirty(false);
     setClip(null);edit(next);choose(0);select(0);setItems([]);show(next.raw.trim()?'Advanced':'Guided');
   }
   function notice(fn){try{fn();}catch(e){notify(e.message);}}
@@ -260,7 +268,7 @@ function Project({network,source,explorer}){
       if(!window.confirm('Return to your rules? Save or export the raw project first. Undo restores the raw script and witness types in this tab.'))return;
       update({raw:'',witness:[]});
     }
-    show(m);toggleFiles(true);setLibrary(false);setMobileRules(false);
+    chooseRaw(m==='Advanced');show(m);toggleFiles(true);setLibrary(false);setMobileRules(false);
     if(query.has('view')) openView(m==='Advanced'?'code':'logic');
   };
   async function simulate(){
@@ -330,15 +338,17 @@ function Project({network,source,explorer}){
       <label>Public address or key<input autoComplete="off" placeholder="Sample key" value={a.publicKey} onChange={e=>update({actors:p.actors.map(x=>x===a?{...x,publicKey:e.target.value.trim()}:x)})}/></label>
     </div>)}
   </details>;
-  return <div className={'logic-studio'+(wide?' ls-wide':'')} data-explorer={explorer?'true':undefined} data-files={showFiles} data-review={showReview} data-mode={mode} data-view={testing?'test':graph?'logic':'edit'} data-testid="logic-studio" onKeyDown={e=>{
-    if(e.key==='Escape')setWide(false);
+  return <div className={'logic-studio'+(wide?' ls-wide':'')} data-code={code||undefined} data-explorer={explorer?'true':undefined} data-files={showFiles} data-review={showReview} data-mode={mode} data-view={testing?'test':graph?'logic':'edit'} data-testid="logic-studio" onKeyDown={e=>{
+    if(e.key==='Escape'&&!e.defaultPrevented)setWide(false);
+    if(dirty&&e.key.toLowerCase()==='s'&&(e.ctrlKey||e.metaKey)){e.preventDefault();notify('Apply your rules before saving the project.');return;}
+    if(e.defaultPrevented||dirty)return;
     if(!(e.ctrlKey||e.metaKey))return;
     if(e.key.toLowerCase()==='s'){e.preventDefault();notice(snapshot);}
-    if(['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return;
+    if(e.target.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return;
     if(e.key.toLowerCase()==='z'){e.preventDefault();history(!e.shiftKey);}
   }}>
-    <header className="ls-heading">
-      <div className="ls-title">{explorer && !testing && !graph && mode!=='Advanced' && query.get('view')!=='design'
+    <header inert={dirty} className="ls-heading">
+      <div className="ls-title">{showExplorer
           ? <Tool short icon={LayoutPanelLeft} label="Projects" aria-pressed={showFiles} onClick={()=>{toggleFiles(!showFiles);setLibrary(false);setMobileRules(false);}}/>
           : <><Link to="/studio?pick=1" aria-label="Studio projects"><LayoutPanelLeft size={17}/>Studio</Link><ChevronRight size={16}/></>}
         <h1>Logic Studio</h1>
@@ -362,20 +372,24 @@ function Project({network,source,explorer}){
         <Tool short icon={wide?X:Scan} label={wide?'Exit focus mode':'Focus mode'} onClick={()=>setWide(!wide)}/>
       </div>
     </header>
-    <ProjectViews saveRequest={hasSaved} project={p} workspace={workspace} network={network} view={view} onLoad={load}
+    <ProjectViews inert={dirty} saveRequest={hasSaved} project={p} workspace={workspace} network={network} view={view} onLoad={load}
       testing={testing} mode={graph?'Visual':mode} onCode={showCode} onLogic={showLogic} onTest={showTest}
       onTryPath={i=>{if(Number.isInteger(i)&&i>=0&&i<p.paths.length){jumpTo(i);requestPath(t=>t+1);}showTest();}}/>
-    {historyOpen&&<div className="ls-versions">
+    {!dirty&&historyOpen&&<div className="ls-versions">
       <div className="ls-kicker">Versions saved in this tab</div>
       {snapshots.map((s,i)=><button key={i} onClick={()=>notice(()=>{load(importProject(s.source,network));showHistory(false);})}>{s.name||'Untitled project'} <small>{new Date(s.at).toLocaleString()}</small></button>)}
       {!snapshots.length&&<p>Save a draft to keep up to eight versions in this tab.</p>}
     </div>}
-    {!testing&&!graph&&<div className="ls-modetools">
-      <nav className="ls-modes" aria-label="Editing mode">
+    {!testing&&!graph&&<div inert={dirty} className="ls-modetools">
+      {code?<nav className="ls-modes" aria-label="Code files">
+        {!advanced&&<button aria-pressed={pathsTab} onClick={()=>chooseRaw(false)}><Braces size={16}/>paths.json</button>}
+        <button aria-pressed={!pathsTab} onClick={()=>chooseRaw(true)}>Raw script</button>
+        {advanced&&<button onClick={()=>changeMode('Visual')}>Return to rules</button>}
+      </nav>:<nav className="ls-modes" aria-label="Editing mode">
         {Object.entries(modes).map(([x,Icon])=><button key={x} aria-pressed={mode===x} onClick={()=>changeMode(x)}><Icon aria-hidden="true" size={16}/>{x}</button>)}
-      </nav>
+      </nav>}
       <div className="ls-tools ls-links">
-        {(!explorer||rulePanel||!visual||!showFiles)&&<a href="/sandbox" target="_blank" rel="noopener">SilverScript &amp; Argent <ArrowUpRight size={14}/></a>}
+        {(!showExplorer||(!code&&rulePanel)||!showFiles)&&<a href="/sandbox" target="_blank" rel="noopener">SilverScript &amp; Argent <ArrowUpRight size={14}/></a>}
         <button aria-pressed={showReview} onClick={()=>{
           if(window.innerWidth>=1100)toggleReview(!showReview);
           else {toggleReview(true);requestAnimationFrame(()=>focusPanel(review));}
@@ -384,7 +398,7 @@ function Project({network,source,explorer}){
       </div>
     </div>}
     {feedback&&<div className="ls-feedback" role="status">{feedback}<Tool label="Dismiss" icon={X} short onClick={()=>notify('')}/></div>}
-    {workspace&&<div className="ls-tools ls-origin">
+    {!dirty&&workspace&&<div className="ls-tools ls-origin">
       <small>Separate script copy · {workspace.slice(0,8)}</small>
       <button disabled={p.raw===source.original.raw} onClick={()=>{load(source.original);notify('Original bytes restored. Undo returns to your edit.');}}>Restore compiled bytes</button>
     </div>}
@@ -393,12 +407,12 @@ function Project({network,source,explorer}){
       <button onClick={advanced?showCode:showLogic}>{advanced?'Edit code':'Edit rules'}</button>
     </div>}
     {!testing&&(graph?<LogicInspector key={p.raw} project={p} view={view} onCode={showCode} onTest={showTest}/>:<div className="ls-work">
-    {mode!=='Advanced'&&<div className="ls-left" data-open={mobileRules} ref={rail} tabIndex={-1}>
-      {explorer && <div className="ls-rail-tabs">
+    {(mode!=='Advanced'||showExplorer)&&<div inert={dirty} className="ls-left" data-open={mobileRules} ref={rail} tabIndex={-1}>
+      {explorer && !code && <div className="ls-rail-tabs">
         <button aria-pressed={!rulePanel} onClick={()=>setLibrary(false)}>Projects</button>
         <button aria-pressed={rulePanel} onClick={()=>setLibrary(true)}>Rules</button>
       </div>}
-      {explorer && !rulePanel ? <div key={hasSaved}>{explorer}</div> : <>
+      {explorer && (code||!rulePanel) ? <div key={hasSaved}>{explorer}</div> : <>
       {visual?libraryPanel:<><h2>Start with a design</h2>{buttons}</>}
       <details className="ls-swap"><summary>{visual?'Starting points':'Rule library'}</summary>{visual?buttons:libraryPanel}</details>
       <small>{visual?'Add rules to the selected path. Drag a rule onto a path or tap to add.':'Changing designs replaces your draft. Undo returns to it.'}</small></>}
@@ -464,10 +478,16 @@ function Project({network,source,explorer}){
           if(window.innerWidth>=1100)toggleReview(!showReview);
           else {toggleReview(true);requestAnimationFrame(()=>focusPanel(review));}
         }}>Review path</button></div>}
-    </>:<>
+    </>:pathsTab?<Suspense fallback={<p role="status">Opening paths.json…</p>}>
+        <PathSource key={JSON.stringify(p.paths)} project={p} network={network} pub={fixture.pub} selected={position} branch={index} dirty={dirty}
+          setDirty={value=>{if(value)stop();setDirty(value);}}
+          notice={notify}
+          apply={paths=>{update({paths});jumpTo(Math.min(index,paths.length-1));refreshSaved(n=>n+1);}}
+          toLogic={(i,j)=>{jumpTo(i,j);showLogic();}}/>
+      </Suspense>:<>
         <h2>Raw script or assembly</h2>
         <p>Only enter public script data. Your visual paths remain separate.</p>
-        <RawEditor value={p.raw} onChange={raw=>update({raw})}/>
+        <RawEditor error={advanced ? view.error : ''} value={p.raw} onChange={raw=>update({raw})}/>
         {advanced&&<><h2>Witness order</h2>
         <p>First entry is pushed first. Values are temporary public test bytes. Never paste a live signature or secret.</p>
         {p.witness.map((type,i)=><div className="ls-person" key={i}><label>Item {i+1}
@@ -480,6 +500,8 @@ function Project({network,source,explorer}){
       </>}
     </article>
     <aside ref={review} tabIndex={-1} aria-label="Project review">
+      {dirty?<p>Apply your changes to refresh the script and tests.</p>:<>
+      {pathsTab&&<div className="path-picker" aria-label="Review a path">{p.paths.map((x,i)=><button key={i} aria-pressed={index===i} onClick={()=>jumpTo(i)}>{x.label||'Path '+(i+1)}</button>)}</div>}
       {visual&&mapping&&focusRule&&<section className="ls-selection" aria-label="Condition code">
         <div className="ls-kicker">Selected condition</div>
         <h2><Mark type={focusRule.type}/>{blocks[focusRule.type]}</h2>
@@ -515,7 +537,7 @@ function Project({network,source,explorer}){
         <small>Test witnesses go to the server’s Kaspa engine in a simulated version 0 P2SH spend. No broadcast. Only use sample values.</small>
         <details open={mode!=='Guided'}>
           <summary>Script and P2SH lock · {view.redeem.length/2} bytes</summary>
-          {visual&&mapping&&<div className="ls-mapping">
+          {(visual||pathsTab)&&mapping&&<div className="ls-mapping">
             <small>Byte offset · select to edit the condition</small>
             {mapping[index].map(({start,hex},n)=><button key={n} aria-pressed={n===position} onClick={()=>pickPath(index,n)}>
               <span>{start.toString(16).padStart(4,'0')} · {blocks[path.rules[n].type]}</span><code>{hex}</code>
@@ -533,8 +555,9 @@ function Project({network,source,explorer}){
       {!view.error&&!advanced&&view.unbound.length===0&&<ProjectActions project={p} network={network} branch={index} download={download}
         agreement={room&&{amount:room.proposal.amount,ready:room.project===p&&room.proofs.length===room.proposal.participants.length,digest:room.proposal.digest}}/> }
       <div className="ls-tools"><Link to="/opcodes">Opcode reference</Link><Link to="/recover">Recovery</Link><Link to="/activity">My activity</Link></div>
+    </>}
     </aside>
     </div>)}
-    {!view.error&&<div className="ls-test-dock" ref={lab} tabIndex={-1}><ScenarioLab pathRequest={pathRequest} dedicated={testing} onEdit={i=>{if(advanced)showCode();else{jumpTo(i);showLogic();}}} project={p} network={network} fixture={fixture} index={index} items={items} view={view}/></div>}
+    {!view.error&&<div hidden={dirty} inert={dirty} className="ls-test-dock" ref={lab} tabIndex={-1}><ScenarioLab pathRequest={pathRequest} dedicated={testing} onEdit={i=>{if(advanced)showCode();else{jumpTo(i);showLogic();}}} project={p} network={network} fixture={fixture} index={index} items={items} view={view}/></div>}
   </div>;
 }

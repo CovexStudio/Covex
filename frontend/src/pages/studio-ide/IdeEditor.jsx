@@ -134,7 +134,7 @@ export default function IdeEditor({ path, value, onChange, completions, states, 
           EditorState.tabSize.of(2),
           errorMarks(path, (list) => onProblemsRef.current?.(path, list)),
           fontComp.current.of(EditorView.theme({ '&': { fontSize: `${(fontSize || 13.5) / 16}rem` } })),
-          autocompletion({ override: String(path).match(/\.(m?js|html)$/) ? [source] : undefined, icons: false }),
+          autocompletion({ override: String(path).match(/\.(m?js|html)$/) || (path === 'paths.json' && completions?.length) ? [source] : undefined, icons: false }),
           keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, ...searchKeymap, indentWithTab]),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) onChangeRef.current?.(u.state.doc.toString());
