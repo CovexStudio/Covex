@@ -1,0 +1,45 @@
+{
+  "project": {
+    "schema": 1,
+    "network": "mainnet",
+    "name": "Sample 06 · Signed message or fallback",
+    "actors": [
+      {
+        "id": "a",
+        "name": "Alice",
+        "publicKey": ""
+      },
+      {
+        "id": "b",
+        "name": "Bob",
+        "publicKey": ""
+      },
+      {
+        "id": "c",
+        "name": "Casey",
+        "publicKey": ""
+      },
+      {
+        "id": "d",
+        "name": "Dana",
+        "publicKey": ""
+      }
+    ],
+    "paths": [
+      {
+        "label": "Spend",
+        "rules": []
+      }
+    ],
+    "raw": "63205fb52f98a7209e8f069c178f797055eb4d4b63b24005419694f86b809a6aef7020b33736f4c782445fa9963f63546ca07127d127c766b10c19216a61a2944ef221d76775040027b929b05168",
+    "witness": [
+      "signature",
+      "selector"
+    ]
+  },
+  "artifact": {
+    "format": "raw",
+    "bytes": "63205fb52f98a7209e8f069c178f797055eb4d4b63b24005419694f86b809a6aef7020b33736f4c782445fa9963f63546ca07127d127c766b10c19216a61a2944ef221d76775040027b929b05168"
+  },
+  "checksum": "80aeebf5aa528d33c1debdde4c17eb9b55b468a55b1e04c198b6d39b1c70e476"
+}

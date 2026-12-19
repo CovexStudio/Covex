@@ -1,0 +1,64 @@
+{
+  "project": {
+    "schema": 1,
+    "network": "mainnet",
+    "name": "Family vault",
+    "actors": [
+      {
+        "id": "a",
+        "name": "Alice",
+        "publicKey": ""
+      },
+      {
+        "id": "b",
+        "name": "Bob",
+        "publicKey": ""
+      },
+      {
+        "id": "c",
+        "name": "Casey",
+        "publicKey": ""
+      },
+      {
+        "id": "d",
+        "name": "Dana",
+        "publicKey": ""
+      }
+    ],
+    "paths": [
+      {
+        "label": "Approve",
+        "rules": [
+          {
+            "type": "quorum",
+            "who": [
+              "a",
+              "b",
+              "c"
+            ],
+            "required": 2
+          }
+        ]
+      },
+      {
+        "label": "Recover",
+        "rules": [
+          {
+            "type": "time",
+            "value": "700000000"
+          },
+          {
+            "type": "approve",
+            "who": "d"
+          }
+        ]
+      }
+    ],
+    "raw": "",
+    "witness": []
+  },
+  "artifact": {
+    "format": "draft"
+  },
+  "checksum": "6f10f61ec6a55adc71fde5cc7f0470dba6c6e92a2d1d012a5fb54110ebc838c7"
+}

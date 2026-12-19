@@ -10,6 +10,8 @@
 
 [Wallet review recovery](wallet-resume.md) · [Pending outputs](pending-outputs.md) · [Project funding and spending](logic-studio.md#funding-and-spending-with-public-keys)
 
+[Nine exercises without funds](studio-examples/README.md) · [Edit path source](path-editor.md) · [Design several states](design-editor.md) · [Test a transaction](scenario-transactions.md) · [Co-sign offline](partial-recovery.md)
+
 [Start with the product](../README.md) · [Logic Studio](logic-studio.md) · [Kaspa capability matrix](kaspa-capability-matrix.md) · [Capacity measurements](capacity.md)
 
 <picture>

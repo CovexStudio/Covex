@@ -1,0 +1,54 @@
+{
+  "project": {
+    "schema": 1,
+    "network": "mainnet",
+    "name": "Restricted payment",
+    "actors": [
+      {
+        "id": "a",
+        "name": "Alice",
+        "publicKey": ""
+      },
+      {
+        "id": "b",
+        "name": "Bob",
+        "publicKey": ""
+      },
+      {
+        "id": "c",
+        "name": "Casey",
+        "publicKey": ""
+      },
+      {
+        "id": "d",
+        "name": "Dana",
+        "publicKey": ""
+      }
+    ],
+    "paths": [
+      {
+        "label": "Pay",
+        "rules": [
+          {
+            "type": "pay",
+            "who": "b"
+          },
+          {
+            "type": "amount",
+            "value": "99000000"
+          },
+          {
+            "type": "approve",
+            "who": "a"
+          }
+        ]
+      }
+    ],
+    "raw": "",
+    "witness": []
+  },
+  "artifact": {
+    "format": "draft"
+  },
+  "checksum": "ed05ffb469b5a855775214285dc6957e045bd73dd0c865dec2e151c683113af9"
+}

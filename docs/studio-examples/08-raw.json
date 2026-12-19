@@ -1,0 +1,45 @@
+{
+  "project": {
+    "schema": 1,
+    "network": "mainnet",
+    "name": "Sample 08 · Exact sum",
+    "actors": [
+      {
+        "id": "a",
+        "name": "Alice",
+        "publicKey": ""
+      },
+      {
+        "id": "b",
+        "name": "Bob",
+        "publicKey": ""
+      },
+      {
+        "id": "c",
+        "name": "Casey",
+        "publicKey": ""
+      },
+      {
+        "id": "d",
+        "name": "Dana",
+        "publicKey": ""
+      }
+    ],
+    "paths": [
+      {
+        "label": "Spend",
+        "rules": []
+      }
+    ],
+    "raw": "93012a9c",
+    "witness": [
+      "integer",
+      "integer"
+    ]
+  },
+  "artifact": {
+    "format": "raw",
+    "bytes": "93012a9c"
+  },
+  "checksum": "bcbc579686d73a6cbd551309e6465d03e163af2f4ac275a214bbf869e9f8ca74"
+}

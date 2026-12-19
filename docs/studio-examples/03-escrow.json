@@ -1,0 +1,63 @@
+{
+  "project": {
+    "schema": 1,
+    "network": "mainnet",
+    "name": "Conditional escrow",
+    "actors": [
+      {
+        "id": "a",
+        "name": "Alice",
+        "publicKey": ""
+      },
+      {
+        "id": "b",
+        "name": "Bob",
+        "publicKey": ""
+      },
+      {
+        "id": "c",
+        "name": "Casey",
+        "publicKey": ""
+      },
+      {
+        "id": "d",
+        "name": "Dana",
+        "publicKey": ""
+      }
+    ],
+    "paths": [
+      {
+        "label": "Claim",
+        "rules": [
+          {
+            "type": "secret",
+            "value": "3d33b0e01b376757ade4a9a61882636c493e1ff2bba18271bcb5e4cb700ae2c0"
+          },
+          {
+            "type": "approve",
+            "who": "a"
+          }
+        ]
+      },
+      {
+        "label": "Recover",
+        "rules": [
+          {
+            "type": "time",
+            "value": "700000000"
+          },
+          {
+            "type": "approve",
+            "who": "d"
+          }
+        ]
+      }
+    ],
+    "raw": "",
+    "witness": []
+  },
+  "artifact": {
+    "format": "draft"
+  },
+  "checksum": "4491a22137b9d45bbe7782f01a60d3ce8c9f954c9124a4e1f60ef87b6cd40749"
+}

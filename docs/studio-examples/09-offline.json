@@ -1,0 +1,44 @@
+{
+  "project": {
+    "schema": 1,
+    "network": "mainnet",
+    "name": "Sample 09 · Offline byte check",
+    "actors": [
+      {
+        "id": "a",
+        "name": "Alice",
+        "publicKey": ""
+      },
+      {
+        "id": "b",
+        "name": "Bob",
+        "publicKey": ""
+      },
+      {
+        "id": "c",
+        "name": "Casey",
+        "publicKey": ""
+      },
+      {
+        "id": "d",
+        "name": "Dana",
+        "publicKey": ""
+      }
+    ],
+    "paths": [
+      {
+        "label": "Spend",
+        "rules": []
+      }
+    ],
+    "raw": "a820c47a10dc272b1221f0380a2ae0f7d7fa830b3e378f2f5309bbf13f61ad21191387",
+    "witness": [
+      "preimage"
+    ]
+  },
+  "artifact": {
+    "format": "raw",
+    "bytes": "a820c47a10dc272b1221f0380a2ae0f7d7fa830b3e378f2f5309bbf13f61ad21191387"
+  },
+  "checksum": "d0ef76d59f773e570d6a70443fe7c05209f7075ba87c0222a68b3d7c69e4465c"
+}

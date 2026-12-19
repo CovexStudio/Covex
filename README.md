@@ -49,6 +49,19 @@ Open [Build](https://covex.studio/build) and choose **Fixed owner**. Covex inser
 
 [Run the Build browser checks](docs/HANDBOOK.md#browser-checks) · [Inspect a published event and make an independent copy](docs/event-inspection.md)
 
+### Exercise the rules without funding
+
+[Import a sample project](docs/studio-examples/README.md) and open Test. Compare two spending attempts on either side of a lock, or remove one participant from a threshold. The [transaction lab](docs/scenario-transactions.md) lets you follow an output into a second simulated spend. An accepted fixture tells you what happened with those inputs, witnesses and rules. Actual funding and relay require separate checks.
+
+| Work in Studio | What you can inspect |
+| --- | --- |
+| [Code](docs/path-editor.md) | Review edited spending paths before applying them. Keep a separate export of unfinished rules. |
+| [Logic](docs/logic-studio.md) | Inspect branch conditions, typed witnesses and the generated script. |
+| [Design](docs/design-editor.md) | Set a preview width and edit an application state without changing the funded script. |
+| [Test](docs/scenario-transactions.md) | Compare execution, fee and mass evidence for supplied examples. |
+
+[Save offline project and Co-sign tools](https://github.com/CovexStudio/covex-recovery/blob/main/docs/offline-kit.md) · [Review the Co-sign exchange format](docs/partial-recovery.md) · [Reproduce the write and restart test](docs/capacity-writes.md)
+
 ## What the node checks
 
 <picture>

@@ -1,0 +1,50 @@
+{
+  "project": {
+    "schema": 1,
+    "network": "mainnet",
+    "name": "Time-locked savings",
+    "actors": [
+      {
+        "id": "a",
+        "name": "Alice",
+        "publicKey": ""
+      },
+      {
+        "id": "b",
+        "name": "Bob",
+        "publicKey": ""
+      },
+      {
+        "id": "c",
+        "name": "Casey",
+        "publicKey": ""
+      },
+      {
+        "id": "d",
+        "name": "Dana",
+        "publicKey": ""
+      }
+    ],
+    "paths": [
+      {
+        "label": "Withdraw",
+        "rules": [
+          {
+            "type": "time",
+            "value": "700000000"
+          },
+          {
+            "type": "approve",
+            "who": "a"
+          }
+        ]
+      }
+    ],
+    "raw": "",
+    "witness": []
+  },
+  "artifact": {
+    "format": "draft"
+  },
+  "checksum": "93dc9a8065bdd8401b33d606c23cd063a88197c1919d7aceb6e46b30dd3c1f3a"
+}

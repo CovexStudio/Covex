@@ -1,0 +1,42 @@
+{
+  "project": {
+    "schema": 1,
+    "network": "mainnet",
+    "name": "Sample 05b · Second state only",
+    "actors": [
+      {
+        "id": "a",
+        "name": "Alice",
+        "publicKey": ""
+      },
+      {
+        "id": "b",
+        "name": "Bob",
+        "publicKey": ""
+      },
+      {
+        "id": "c",
+        "name": "Casey",
+        "publicKey": ""
+      },
+      {
+        "id": "d",
+        "name": "Dana",
+        "publicKey": ""
+      }
+    ],
+    "paths": [
+      {
+        "label": "Spend",
+        "rules": []
+      }
+    ],
+    "raw": "00be04c09ee6059db4519d00c204805cd7059c",
+    "witness": []
+  },
+  "artifact": {
+    "format": "raw",
+    "bytes": "00be04c09ee6059db4519d00c204805cd7059c"
+  },
+  "checksum": "dad74688b70550aca13d9c7809cb623fbf6a58afc06b9ba33ede8ba7171ae47d"
+}

@@ -15,7 +15,10 @@ const repos=['Covex','Covex-Wallet','covex-recovery'];
 const documents = repos.flatMap(repo=>['README.md','CONTRIBUTING.md','docs/index.md'].map(f=>repo+'/'+f));
 documents.push('Covex/docs/studio-projects.md','Covex/docs/guide-artwork.md','Covex/docs/logic-studio.md','Covex/docs/pending-outputs.md',
   'Covex/docs/event-inspection.md','Covex/docs/event-embed.md',
-  'Covex/docs/wallet-resume.md','covex-recovery/docs/project-recovery.md');
+  'Covex/docs/wallet-resume.md','covex-recovery/docs/project-recovery.md',
+  'Covex-Wallet/docs/signing.md','Covex/docs/partial-recovery.md','Covex/docs/scenario-transactions.md',
+  'Covex/docs/path-editor.md','Covex/docs/design-editor.md','Covex/docs/capacity-writes.md',
+  'Covex/docs/studio-examples/README.md','covex-recovery/docs/offline-kit.md');
 const out=process.env.COVEX_DOCS_DIR;
 if(out) mkdirSync(out,{ recursive:true });
 const read = path => readFileSync(resolve(workspace,path));
@@ -34,6 +37,7 @@ const local='https://guide.test/';
 await context.route('**/*',route=>{
   const url=route.request().url();
   const path=url.slice(local.length);
+  if(url===local+'Covex/docs/capacity/writes.svg')return route.fulfill({ path:resolve(workspace,path) });
   if (url.startsWith(local) && /^(Covex|Covex-Wallet|covex-recovery)\/assets\/guide\/[a-z-]+\.(jpg|svg)$/.test(path)) {
     return route.fulfill({ path:resolve(workspace,path) });
   }
@@ -43,6 +47,12 @@ await context.route('**/*',route=>{
 function verify(base,ref) {
   const url=new URL(ref, local+base);
   if(url.hostname==='github.com' && url.pathname.startsWith('/CovexStudio/')) {
+    const pinned=url.pathname.match(/^\/CovexStudio\/(Covex|Covex-Wallet|covex-recovery)\/(?:blob|tree)\/([a-f0-9]{40})\/([A-Za-z0-9_.\/-]+)$/);
+    if(pinned) {
+      execFileSync('git',['cat-file','-e',pinned[2]+':'+pinned[3]],{cwd:resolve(workspace,pinned[1])});
+      checked++;
+      return;
+    }
     url.hostname='guide.test';
     url.pathname=url.pathname.slice('/CovexStudio'.length).replace(/\/(blob|tree)\/main\//, '/');
   }
@@ -76,7 +86,7 @@ const styles = `
 try {
   for(const [index,doc] of documents.entries()) {
     const repo=doc.split('/')[0];
-    const main=doc.endsWith('/README.md');
+    const main=doc===repo+'/README.md';
     await page.setContent(`<!doctype html><base href="${local}${doc}"><style>${styles}</style><article>${html[index]}</article>`);
     const refs=await page.locator('a,img,source').evaluateAll(elements=>elements.map(el=>el.getAttribute('href')||el.getAttribute('src')||el.getAttribute('srcset')));
     for(const ref of refs) verify(doc,ref);
@@ -140,6 +150,16 @@ try {
     const digest=createHash('sha256').update(read('covex-recovery/'+file)).digest('hex');
     assert(read('covex-recovery/SHA256SUMS').toString().split(/\r?\n/).includes(digest+'  '+file));
   }
-  console.log(documents.length+' documents, '+checked+' local references, 9 viewport widths, 18 SVGs, 3 social previews and 2 recovery hashes');
+  const root='covex-recovery/releases/20261219/';
+  const checks=read(root+'SHA256SUMS').toString();
+  assert.equal(checks,read('Covex/frontend/tools/checksums/20261219.sha256').toString());
+  const zip='covex-recovery-20261219.zip';
+  const releaseHash=createHash('sha256').update(read(root+zip)).digest('hex');
+  assert.equal(checks.split('\n')[0],releaseHash+'  '+zip);
+  assert(read('covex-recovery/docs/offline-kit.md').toString().includes(releaseHash));
+  const historical='project-recovery.html';
+  assert.equal(read('covex-recovery/project-recovery.sha256').toString().trim(),
+    createHash('sha256').update(read('Covex/frontend/public/tools/'+historical)).digest('hex')+'  '+historical);
+  console.log(documents.length+' documents, '+checked+' local references, 9 viewport widths, 18 SVGs, 3 social previews and 4 recovery hashes');
   assert.deepEqual(issues,[]);
 } finally { await browser.close(); }

@@ -1,0 +1,54 @@
+{
+  "project": {
+    "schema": 1,
+    "network": "mainnet",
+    "name": "Sample 05 · Commit to the next state",
+    "actors": [
+      {
+        "id": "a",
+        "name": "Alice",
+        "publicKey": ""
+      },
+      {
+        "id": "b",
+        "name": "Bob",
+        "publicKey": ""
+      },
+      {
+        "id": "c",
+        "name": "Casey",
+        "publicKey": ""
+      },
+      {
+        "id": "d",
+        "name": "Dana",
+        "publicKey": ""
+      }
+    ],
+    "paths": [
+      {
+        "label": "Continue",
+        "rules": [
+          {
+            "type": "next",
+            "value": "aa203ac1b8b19731dffaf59515917877d98ab09708ccb687bdf313bcb90bc1d8038587"
+          },
+          {
+            "type": "amount",
+            "value": "99000000"
+          },
+          {
+            "type": "approve",
+            "who": "a"
+          }
+        ]
+      }
+    ],
+    "raw": "",
+    "witness": []
+  },
+  "artifact": {
+    "format": "draft"
+  },
+  "checksum": "9e30dc753a9f7792cffe32e2873ee4ce9a72ebe6101a4918c5f2d5ee049cd17a"
+}

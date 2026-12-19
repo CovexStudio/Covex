@@ -1,0 +1,75 @@
+{
+  "project": {
+    "schema": 1,
+    "network": "mainnet",
+    "name": "Sample 07 · Two-person release after a delay",
+    "actors": [
+      {
+        "id": "a",
+        "name": "Alice",
+        "publicKey": ""
+      },
+      {
+        "id": "b",
+        "name": "Bob",
+        "publicKey": ""
+      },
+      {
+        "id": "c",
+        "name": "Casey",
+        "publicKey": ""
+      },
+      {
+        "id": "d",
+        "name": "Dana",
+        "publicKey": ""
+      }
+    ],
+    "paths": [
+      {
+        "label": "Release",
+        "rules": [
+          {
+            "type": "delay",
+            "value": "36000"
+          },
+          {
+            "type": "pay",
+            "who": "b"
+          },
+          {
+            "type": "amount",
+            "value": "99000000"
+          },
+          {
+            "type": "quorum",
+            "who": [
+              "a",
+              "c"
+            ],
+            "required": 2
+          }
+        ]
+      },
+      {
+        "label": "Recover",
+        "rules": [
+          {
+            "type": "time",
+            "value": "700000000"
+          },
+          {
+            "type": "approve",
+            "who": "d"
+          }
+        ]
+      }
+    ],
+    "raw": "",
+    "witness": []
+  },
+  "artifact": {
+    "format": "draft"
+  },
+  "checksum": "c50984fd244e16f33c13577be2ad815e2f84460f3f1acd4685129fc9aa65cd4b"
+}
