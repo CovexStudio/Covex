@@ -76,7 +76,11 @@ impl EventProjection {
             "deadline_daa": self.deadline_daa,
             "deadline_kind": self.deadline_kind,
             "buy_actions_enabled": self.buy_actions_enabled,
-            "label": lifecycle_label(self.event_lifecycle),
+            "label": if self.event_lifecycle == "settled" && self.settlement_state != "settled_on_chain" {
+                "Settlement recorded, confirmation unavailable"
+            } else {
+                lifecycle_label(self.event_lifecycle)
+            },
         })
     }
 }
@@ -171,6 +175,8 @@ pub fn lifecycle_from_market_state(
             .zip(current_daa)
             .is_some_and(|(deadline, current)| current >= deadline);
     match state {
+        // Preserve the record of a past transaction. The public projection
+        // separately checks the observation and the finalized outbox receipt.
         "settled" => "settled",
         _ if attestor_status == "quarantined" => "attestation_quarantined",
         _ if attestor_status == "invalid" => "attestation_invalid",
@@ -193,13 +199,12 @@ pub fn lifecycle_from_market_state(
     }
 }
 
-fn settlement_state(lifecycle: &str, settle_tx_id: Option<&str>) -> &'static str {
-    if settle_tx_id
-        .map(|value| !value.trim().is_empty())
-        .unwrap_or(false)
-    {
-        return "settled_on_chain";
-    }
+// A receipt is supplied by the caller only for a matching, finalized outbox
+// row. The market state alone is a historical record, not chain evidence.
+fn settlement_state(lifecycle: &str, receipt: Option<&str>) -> &'static str {
+    let confirmed = receipt.is_some_and(|id| {
+        id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit()) && id.bytes().any(|b| b != b'0')
+    });
     match lifecycle {
         "attestation_quarantined" | "attestation_invalid" | "dummy_deadline" => {
             "settlement_forbidden"
@@ -207,7 +212,8 @@ fn settlement_state(lifecycle: &str, settle_tx_id: Option<&str>) -> &'static str
         "resolved" | "resolved_recovery_only" | "refund_path_retained" => "awaiting_settlement",
         "open" | "admission_paused" | "attestor_unavailable" | "recovery_only" => "not_due",
         "awaiting_resolution" | "resolution_overdue" => "awaiting_result",
-        "settled" => "settled_on_chain",
+        "settled" if confirmed => "settled_on_chain",
+        "settled" => "unverified",
         "unavailable" | "recovery_status_unverified" => "unverified",
         _ => "not_settleable",
     }
@@ -263,6 +269,7 @@ pub struct MarketSnapshot<'a> {
     pub ticket_chain_verified: bool,
     pub deadline_daa: Option<i64>,
     pub observed_daa: Option<u64>,
+    /// Only the ID bound to a finalized confirmation record, never a submission ID.
     pub settle_tx_id: Option<&'a str>,
     pub remaining_locked: bool,
     pub attestor_waiting: bool,
@@ -275,13 +282,17 @@ pub fn project_market(snapshot: MarketSnapshot<'_>) -> EventProjection {
     } else {
         classify_deadline(snapshot.deadline_daa, snapshot.observed_daa)
     };
-    let lifecycle = if snapshot.dummy_deadline {
+    let lifecycle = if snapshot.attestor_status == "quarantined" {
+        "attestation_quarantined"
+    } else if snapshot.attestor_status == "invalid" {
+        "attestation_invalid"
+    } else if snapshot.dummy_deadline {
         if snapshot.remaining_locked {
             "resolved_recovery_only"
         } else {
             "dummy_deadline"
         }
-    } else if !snapshot.ticket_chain_verified && snapshot.state != "settled" {
+    } else if !snapshot.ticket_chain_verified {
         "recovery_status_unverified"
     } else {
         lifecycle_from_market_state(
@@ -302,12 +313,12 @@ pub fn project_market(snapshot: MarketSnapshot<'_>) -> EventProjection {
         deadline_kind,
         snapshot.remaining_locked,
     );
-    let funding_state = if snapshot.remaining_locked {
-        "funded"
-    } else if snapshot.ticket_chain_verified {
-        "empty"
-    } else {
+    let funding_state = if !snapshot.ticket_chain_verified {
         "unverified"
+    } else if snapshot.remaining_locked {
+        "funded"
+    } else {
+        "empty"
     };
     let recovery_available = matches!(
         lifecycle,
@@ -316,7 +327,10 @@ pub fn project_market(snapshot: MarketSnapshot<'_>) -> EventProjection {
             | "recovery_only"
             | "attestation_quarantined"
             | "resolution_overdue"
-    ) && snapshot.has_locked_tickets;
+    ) && snapshot.ticket_chain_verified
+        && snapshot.has_locked_tickets
+        && snapshot.remaining_locked;
+    let settlement = settlement_state(lifecycle, snapshot.settle_tx_id);
     let reason = match lifecycle {
         "open" if !buy => {
             "Ticket admission is closed because funding is disabled or the deadline is not a valid future DAA."
@@ -327,13 +341,26 @@ pub fn project_market(snapshot: MarketSnapshot<'_>) -> EventProjection {
                 .to_string()
         }
         "attestation_quarantined" => {
-            "A signed result was published before the request deadline. Settlement is forbidden."
+            "The result is quarantined. Settlement is disabled until the original evidence is verified."
                 .to_string()
         }
         "unavailable" | "recovery_status_unverified" => {
-            "Canonical lifecycle could not be verified. Value-moving actions are disabled.".to_string()
+            "Ticket status could not be verified. Refresh before taking any action.".to_string()
         }
-        other => format!("Server-computed lifecycle is {other}."),
+        "attestation_invalid" => "The provider did not return valid evidence for this event. Settlement is disabled.".into(),
+        "settled" if settlement != "settled_on_chain" => "A historical settlement was recorded. Check its transaction independently before relying on it.".into(),
+        "settled" if snapshot.remaining_locked => "Settlement was confirmed. Check the remaining locked tickets separately.".into(),
+        "settled" => "The settlement transaction was confirmed.".into(),
+        "resolved" => "The event has a result. There are no remaining locked tickets.".into(),
+        "resolution_overdue" => "The deadline has passed and a usable result is still missing.".into(),
+        "resolved_recovery_only" => "The event has a result. Check the recovery terms for each remaining ticket.".into(),
+        "refund_path_retained" => "Check each locked ticket for its refund conditions and delay.".into(),
+        "closed_without_result" | "closed_unresolved" => "This event closed without a usable result.".into(),
+        "attestor_unavailable" => "The result provider is unavailable. New tickets are paused.".into(),
+        "recovery_only" | "admission_paused" => "New tickets are closed. Existing tickets remain available for review.".into(),
+        "awaiting_resolution" => "Waiting for a result that meets the event conditions.".into(),
+        "open" => "The admission window is open.".into(),
+        _ => "Review the event conditions before continuing.".into(),
     };
     EventProjection {
         event_id: snapshot.event_id.to_string(),
@@ -347,7 +374,7 @@ pub fn project_market(snapshot: MarketSnapshot<'_>) -> EventProjection {
             "unverified"
         },
         recovery_available,
-        settlement_state: settlement_state(lifecycle, snapshot.settle_tx_id),
+        settlement_state: settlement,
         publication_eligibility: eligibility,
         publication_section: section,
         lifecycle_reason: reason,
@@ -662,5 +689,60 @@ mod tests {
         assert_eq!(projection.event_lifecycle, "settled");
         assert_eq!(projection.publication_section, "recovery_or_settlement");
         assert!(!projection.buy_actions_enabled);
+    }
+    #[test]
+    fn settlement_receipt_needs_the_completed_workflow_and_verified_ticket_status() {
+        let tx = "0123456789abcdef".repeat(4);
+        for id in [
+            None,
+            Some("aa"),
+            Some(&"0".repeat(64)),
+            Some(&"g".repeat(64)),
+        ] {
+            let item = project_market(MarketSnapshot {
+                settle_tx_id: id,
+                ..market("settled", "pending", false)
+            });
+            assert_eq!(item.settlement_state, "unverified");
+            assert_eq!(item.publication_section, "history");
+            assert_ne!(item.to_json()["label"], "Settled on-chain");
+        }
+        let conflict = project_market(MarketSnapshot {
+            settle_tx_id: Some(&tx),
+            ..market("expired", "quarantined", false)
+        });
+        assert_eq!(conflict.settlement_state, "settlement_forbidden");
+        assert!(!conflict
+            .lifecycle_reason
+            .contains("before the request deadline"));
+        for attestor in ["invalid", "quarantined"] {
+            let contradictory = project_market(MarketSnapshot {
+                settle_tx_id: Some(&tx),
+                ..market("settled", attestor, false)
+            });
+            assert_eq!(contradictory.settlement_state, "settlement_forbidden");
+            assert_ne!(contradictory.publication_section, "history");
+        }
+        let stale = project_market(MarketSnapshot {
+            settle_tx_id: Some(&tx),
+            ticket_chain_verified: false,
+            ..market("settled", "pending", true)
+        });
+        assert_ne!(stale.settlement_state, "settled_on_chain");
+        assert!(!stale.recovery_available);
+    }
+
+    #[test]
+    fn stale_ticket_flags_are_never_evidence_of_funding_or_refund_eligibility() {
+        for dummy_deadline in [false, true] {
+            let projection = project_market(MarketSnapshot {
+                dummy_deadline,
+                ticket_chain_verified: false,
+                ..market("expired", "usable", true)
+            });
+            assert_eq!(projection.funding_state, "unverified");
+            assert!(!projection.recovery_available);
+            assert!(!projection.buy_actions_enabled);
+        }
     }
 }

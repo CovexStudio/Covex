@@ -1,3 +1,4 @@
+import { evidenceMismatch, hasSettlementReceipt, rosterIsClosed, UNVERIFIED_SETTLEMENT } from './marketEvidence.js';
 import { apiUrl } from './apiBase.js';
 import { blake2b } from '@noble/hashes/blake2b';
 
@@ -10,7 +11,8 @@ const hex = (bytes) => Array.from(bytes, (byte) => byte.toString(16).padStart(2,
 
 /** Missing or contradictory capability data always disables value-moving market actions. */
 export function marketCapabilities(payload) {
-  const recoveryOnly = payload?.recovery_only !== false;
+  const recoveryOnly = payload?.recovery_only !== false || rosterIsClosed(payload)
+    || rosterIsClosed(payload?.event) || !!evidenceMismatch(payload);
   return {
     fundingEnabled: !recoveryOnly && payload?.new_market_funding_enabled === true,
     settlementEnabled: !recoveryOnly && payload?.settlement_broadcast_enabled === true,
@@ -142,6 +144,8 @@ const MARKET_LIFECYCLE_LABELS = Object.freeze({
 });
 
 export function marketLifecycle(market) {
+  const conflict = evidenceMismatch(market);
+  if (conflict) return conflict;
   const supplied = String(market?.lifecycle || '').trim();
   // Recompute an alleged open state from the value-moving gates below. A stale or contradictory
   // API response must never make a disabled mainnet action look available.
@@ -186,7 +190,9 @@ export function marketLifecycle(market) {
 }
 
 export function marketLifecycleLabel(market) {
-  return MARKET_LIFECYCLE_LABELS[marketLifecycle(market)] || MARKET_LIFECYCLE_LABELS.unavailable;
+  const lifecycle = marketLifecycle(market);
+  if (lifecycle === 'settled' && !hasSettlementReceipt(market)) return UNVERIFIED_SETTLEMENT;
+  return MARKET_LIFECYCLE_LABELS[lifecycle] || MARKET_LIFECYCLE_LABELS.unavailable;
 }
 
 export function marketIsOpenForCatalogue(market) {
@@ -203,10 +209,15 @@ export function marketIsListedEvent(market) {
 
 /** A refund control is shown only after a fresh mainnet outpoint check and exact wallet match. */
 export function canOfferMarketRefund(market, bid, address, xonly) {
-  if (market?.ticket_chain_status_verified !== true) return false;
+  if (market?.ticket_chain_status_verified !== true || market?.event?.ticket_chain_status === 'unverified'
+    || market?.has_locked_tickets === false || market?.ticket_chain_status_error) return false;
+  if (bid?.chain_spent !== undefined && bid.chain_spent !== false) return false;
+  if (bid?.workflow_state !== undefined && bid.workflow_state !== 'locked') return false;
+  if (bid?.market_id && bid.market_id !== market?.id) return false;
   if (!['frozen', 'funded', 'expired'].includes(String(market?.state || ''))) return false;
   if (bid?.state !== 'locked' || !address || !xonly || !bid?.xonly_hex) return false;
-  return String(bid.xonly_hex).toLowerCase() === String(xonly).toLowerCase();
+  const key = String(xonly).toLowerCase();
+  return XONLY.test(key) && String(bid.xonly_hex).toLowerCase() === key;
 }
 
 /**

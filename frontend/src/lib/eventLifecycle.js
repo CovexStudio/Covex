@@ -1,3 +1,5 @@
+import { evidenceMismatch, hasSettlementReceipt, rosterIsClosed, UNVERIFIED_SETTLEMENT } from './marketEvidence.js';
+
 const BARE_TX = (value) => String(value || '').split(':')[0].toLowerCase();
 
 const LABELS = Object.freeze({
@@ -52,18 +54,28 @@ export function readEventProjection(payload) {
   if (!lifecycle || !section) {
     return unavailableEvent(event.event_id || payload?.id || '', 'Canonical lifecycle is incomplete.');
   }
-  const buy = event.buy_actions_enabled === true
+  const conflict = evidenceMismatch(payload);
+  const closed = rosterIsClosed(payload) || rosterIsClosed(event);
+  const verified = event.ticket_chain_status === 'verified' && payload?.ticket_chain_status_verified !== false;
+  const receipt = lifecycle === 'settled' && hasSettlementReceipt(payload);
+  const settlement = receipt ? 'settled_on_chain'
+    : lifecycle === 'settled' || event.settlement_state === 'settled_on_chain' ? 'unverified'
+      : String(event.settlement_state || 'unverified');
+  const label = conflict && conflict !== lifecycle ? LABELS[conflict]
+    : lifecycle === 'settled' && !receipt ? UNVERIFIED_SETTLEMENT
+      : LABELS[lifecycle] || LABELS.unavailable;
+  const buy = !closed && !conflict && event.buy_actions_enabled === true
     && lifecycle === 'open'
     && section === 'active';
   return {
     event_id: String(event.event_id || payload?.event_id || payload?.id || ''),
     market_id: event.market_id || payload?.id || null,
-    funding_state: String(event.funding_state || 'unverified'),
+    funding_state: verified ? String(event.funding_state || 'unverified') : 'unverified',
     event_lifecycle: lifecycle,
     attestor_status: String(event.attestor_status || payload?.attestor_status || 'unavailable'),
-    ticket_chain_status: String(event.ticket_chain_status || 'unverified'),
-    recovery_available: event.recovery_available === true,
-    settlement_state: String(event.settlement_state || 'unverified'),
+    ticket_chain_status: verified ? 'verified' : 'unverified',
+    recovery_available: verified && event.recovery_available === true,
+    settlement_state: settlement,
     publication_eligibility: String(event.publication_eligibility || 'unavailable'),
     publication_section: section,
     lifecycle_reason: String(event.lifecycle_reason || ''),
@@ -71,7 +83,7 @@ export function readEventProjection(payload) {
     deadline_daa: event.deadline_daa ?? payload?.resolution_deadline_daa ?? null,
     deadline_kind: String(event.deadline_kind || 'unverified'),
     buy_actions_enabled: buy,
-    label: LABELS[lifecycle] || LABELS.unavailable,
+    label,
   };
 }
 

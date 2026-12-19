@@ -623,35 +623,48 @@ fn parse_attestation_state(v: &Value) -> AttestationState {
 
 fn attestor_daa(v: &Value, field: &str) -> Option<i64> {
     fn parse(value: &Value) -> Option<i64> {
-        value
-            .as_i64()
-            .filter(|daa| *daa > 1)
-            .or_else(|| value.as_u64().and_then(|daa| i64::try_from(daa).ok()))
-            .or_else(|| {
-                value
-                    .as_f64()
-                    .filter(|daa| *daa > 1.0 && daa.fract() == 0.0)
-                    .and_then(|daa| i64::try_from(daa as u64).ok())
-            })
-            .or_else(|| {
-                value
-                    .as_str()
-                    .and_then(|raw| raw.trim().parse::<i64>().ok())
-            })
-            .filter(|daa| *daa > 1)
+        // Scores have to be exact. Reject JSON floats even when they round to
+        // an integer and disallow signed, exponent and fractional text forms.
+        let score = if let Some(raw) = value.as_str() {
+            let digits = raw.trim();
+            if !digits.bytes().all(|c| c.is_ascii_digit()) {
+                return None;
+            }
+            digits.parse::<i64>().ok()?
+        } else {
+            value.as_i64()?
+        };
+        (score > 1).then_some(score)
     }
 
-    v.get(field)
-        .and_then(parse)
-        .or_else(|| v.pointer(&format!("/incident/{field}")).and_then(parse))
-        .or_else(|| v.pointer(&format!("/request/{field}")).and_then(parse))
-        .or_else(|| v.pointer(&format!("/lifecycle/{field}")).and_then(parse))
+    let mut score = None;
+    for container in [Some(v), v.get("incident"), v.get("request"), v.get("lifecycle")].into_iter().flatten() {
+        let Some(value) = container.get(field) else { continue };
+        let next = parse(value)?;
+        if score.is_some_and(|old| old != next) {
+            return None;
+        }
+        score = Some(next);
+    }
+    score
 }
 
 fn parse_attestation_report(v: &Value, trusted_deadline_daa: Option<i64>) -> AttestationReport {
-    let deadline_daa = attestor_daa(v, "deadline_daa");
-    let observed_tip_daa = attestor_daa(v, "observed_tip_daa");
     let mut state = parse_attestation_state(v);
+    // Invalid reports can contain an incident timeline for diagnostics. Keep
+    // these observations out of all admission and settlement decisions. The
+    // invalid SQL branch never persists either score as trusted metadata.
+    let diagnostic = |field| {
+        attestor_daa(v, field).or_else(|| {
+            if matches!(state, AttestationState::Invalid(_)) {
+                attestor_daa(v.get("incident")?, field)
+            } else {
+                None
+            }
+        })
+    };
+    let deadline_daa = diagnostic("deadline_daa");
+    let observed_tip_daa = diagnostic("observed_tip_daa");
     if matches!(state, AttestationState::Usable { .. }) {
         state = match (trusted_deadline_daa, deadline_daa, observed_tip_daa) {
             (None, _, _) => AttestationState::Quarantined(
@@ -1000,6 +1013,9 @@ fn market_event_projection(
     // The funding flag stays true. Ticket buying on the projection does not.
     // Lifecycle and publication section stay so an existing event remains listed.
     if roster_funding_closed() {
+        if event.buy_actions_enabled {
+            event.lifecycle_reason = "This market is listed for reference. New tickets are closed.".into();
+        }
         event.buy_actions_enabled = false;
     }
     event
@@ -1423,119 +1439,10 @@ async fn create_handler(Extension(db): Extension<Db>, Json(body): Json<CreateBod
     Json(created)
 }
 
+mod ticket_checks;
+
 async fn reconcile_market_ticket_spends(db: &Db, market_id: Option<&str>) -> Result<(), String> {
-    let rows = if let Some(market_id) = market_id {
-        sqlx::query(
-            "SELECT id, deploy_tx_id, p2sh, deploy_outpoint_index
-             FROM app.market_bids WHERE market_id=$1 AND state='locked'",
-        )
-        .bind(market_id)
-        .fetch_all(db)
-        .await
-    } else {
-        sqlx::query(
-            "SELECT id, deploy_tx_id, p2sh, deploy_outpoint_index
-             FROM app.market_bids WHERE state='locked'",
-        )
-        .fetch_all(db)
-        .await
-    }
-    .map_err(|error| format!("could not read locked ticket outpoints: {error}"))?;
-    if rows.is_empty() {
-        return Ok(());
-    }
-
-    // A successful wRPC connection is not sufficient evidence that a missing outpoint is
-    // actually spent. A reachable node may still be syncing, or the crawler snapshot may be
-    // stale/frozen. In either case stamping `chain_spent_checked_at=now()` would turn stale
-    // node data into a fresh, verified refund signal. Keep the previous timestamp untouched
-    // unless the same live health snapshot exposed by /status says mainnet is connected,
-    // unstalled, and the indexer is exactly at the node tip.
-    require_market_chain_truth_ready(&crate::node_status::snapshot())?;
-
-    let client = client_for_network("mainnet").await?;
-    let mut errors = Vec::new();
-    for row in rows {
-        let bid_id = row.get::<String, _>(0);
-        let Some(deploy_tx_id) = row.get::<Option<String>, _>(1) else {
-            errors.push(format!(
-                "locked ticket {bid_id} has no deploy transaction id"
-            ));
-            continue;
-        };
-        let Some(p2sh) = row.get::<Option<String>, _>(2) else {
-            errors.push(format!("locked ticket {bid_id} has no covenant address"));
-            continue;
-        };
-        let Some(outpoint_index) = row
-            .get::<Option<i64>, _>(3)
-            .and_then(|value| u32::try_from(value).ok())
-        else {
-            errors.push(format!(
-                "locked ticket {bid_id} has no valid deploy outpoint index"
-            ));
-            continue;
-        };
-        let address = match Address::try_from(p2sh.as_str()) {
-            Ok(address) => address,
-            Err(error) => {
-                errors.push(format!(
-                    "locked ticket {bid_id} has an invalid address: {error}"
-                ));
-                continue;
-            }
-        };
-        let utxos = match client.get_utxos_by_addresses(vec![address]).await {
-            Ok(utxos) => utxos,
-            Err(error) => {
-                errors.push(format!("could not verify locked ticket {bid_id}: {error}"));
-                continue;
-            }
-        };
-        let remains_unspent = utxos.iter().any(|utxo| {
-            utxo.outpoint
-                .transaction_id
-                .to_string()
-                .eq_ignore_ascii_case(&deploy_tx_id)
-                && utxo.outpoint.index == outpoint_index
-        });
-        let updated = match sqlx::query(
-            "UPDATE app.market_bids
-             SET chain_spent=$2, chain_spent_checked_at=now()
-             WHERE id=$1 AND state='locked' AND deploy_tx_id=$3 AND p2sh=$4
-               AND deploy_outpoint_index=$5",
-        )
-        .bind(&bid_id)
-        .bind(!remains_unspent)
-        .bind(&deploy_tx_id)
-        .bind(&p2sh)
-        .bind(i64::from(outpoint_index))
-        .execute(db)
-        .await
-        {
-            Ok(updated) => updated,
-            Err(error) => {
-                errors.push(format!(
-                    "could not store locked ticket {bid_id} chain status: {error}"
-                ));
-                continue;
-            }
-        };
-        if updated.rows_affected() != 1 {
-            errors.push(format!(
-                "locked ticket {bid_id} changed during chain reconciliation"
-            ));
-        }
-    }
-    if errors.is_empty() {
-        Ok(())
-    } else {
-        Err(format!(
-            "{} locked ticket status check(s) failed: {}",
-            errors.len(),
-            errors.join("; ")
-        ))
-    }
+    ticket_checks::refresh(db, market_id).await
 }
 
 fn require_market_chain_truth_ready(snapshot: &serde_json::Value) -> Result<(), String> {
@@ -1580,7 +1487,7 @@ async fn list_handler(Extension(db): Extension<Db>) -> Json<Value> {
                      WHERE lifecycle_bid.market_id=app.markets.id
                       AND lifecycle_bid.state='locked'
                       AND lifecycle_bid.chain_spent=false
-                      AND lifecycle_bid.chain_spent_checked_at >= now() - interval '2 minutes'
+                      AND lifecycle_bid.chain_spent_checked_at BETWEEN now() - interval '2 minutes' AND now()
                  ) AS has_locked_tickets
                 ,NOT EXISTS (
                     SELECT 1 FROM app.market_bids lifecycle_unknown
@@ -1589,9 +1496,16 @@ async fn list_handler(Extension(db): Extension<Db>) -> Json<Value> {
                       AND (
                         lifecycle_unknown.chain_spent_checked_at IS NULL
                         OR lifecycle_unknown.chain_spent_checked_at < now() - interval '2 minutes'
+                        OR lifecycle_unknown.chain_spent_checked_at > now()
                       )
                 ) AS ticket_chain_status_verified,
-                attestor_waiting_for_deadline
+                attestor_waiting_for_deadline,
+                EXISTS (
+                    SELECT 1 FROM app.market_settlement_outbox receipt
+                    WHERE receipt.market_id=app.markets.id
+                      AND receipt.tx_id=app.markets.settle_tx_id
+                      AND receipt.status='finalized'
+                ) AS confirmed_settlement
          FROM app.markets
          WHERE request_claimed=true
             OR (request_claimed=false AND EXISTS (
@@ -1633,7 +1547,7 @@ async fn list_handler(Extension(db): Extension<Db>) -> Json<Value> {
                 ticket_chain_status_verified,
                 resolution_deadline_daa,
                 effective_daa,
-                settle_tx_id.as_deref(),
+                settle_tx_id.as_deref().filter(|_| r.get::<bool, _>(22)),
                 attestor_waiting,
             );
             let lifecycle = event.event_lifecycle;
@@ -1723,26 +1637,37 @@ async fn get_handler(Extension(db): Extension<Db>, Path(id): Path<String>) -> Js
 
 async fn load_market(db: &Db, id: &str) -> Result<Value, String> {
     let ticket_chain_status_error = reconcile_market_ticket_spends(db, Some(id)).await.err();
-    let row = sqlx::query("SELECT id, request_id, hash_a, hash_b, question, outcomes, fee_bps, tx_fee_sompi, fee_xonly, csv_daa, state, participants, settle_tx_id, revealed_secret, winning_side, attestor_status, attestor_last_error, attestor_checked_at::text, creator_address, request_claimed, admission_open, outcome_resolved_at::text, resolution_deadline_daa, attestor_observed_tip_daa, attestor_waiting_for_deadline FROM app.markets WHERE id=$1")
+    let row = sqlx::query("SELECT id, request_id, hash_a, hash_b, question, outcomes, fee_bps, tx_fee_sompi, fee_xonly, csv_daa, state, participants, settle_tx_id, revealed_secret, winning_side, attestor_status, attestor_last_error, attestor_checked_at::text, creator_address, request_claimed, admission_open, outcome_resolved_at::text, resolution_deadline_daa, attestor_observed_tip_daa, attestor_waiting_for_deadline,
+                EXISTS (
+                    SELECT 1 FROM app.market_settlement_outbox receipt
+                    WHERE receipt.market_id=app.markets.id
+                      AND receipt.tx_id=app.markets.settle_tx_id
+                      AND receipt.status='finalized'
+                ) AS confirmed_settlement
+         FROM app.markets WHERE id=$1")
         .bind(id)
         .fetch_optional(db)
         .await
         .map_err(|e| format!("lookup: {e}"))?;
     let row = row.ok_or_else(|| "no market with this id".to_string())?;
-    let bids = sqlx::query("SELECT id, side, xonly_hex, stake_sompi, deploy_tx_id, p2sh, deploy_outpoint_index, state, chain_spent, chain_spent_checked_at::text FROM app.market_bids WHERE market_id=$1 ORDER BY created_at, id")
+    let bids = sqlx::query("SELECT id, side, xonly_hex, stake_sompi, deploy_tx_id, p2sh, deploy_outpoint_index, state, chain_spent, chain_spent_checked_at::text,
+            COALESCE(chain_spent_checked_at BETWEEN now() - interval '2 minutes' AND now(), false)
+            FROM app.market_bids WHERE market_id=$1 ORDER BY created_at, id")
         .bind(id)
         .fetch_all(db)
         .await
         .map_err(|e| format!("bids: {e}"))?;
+    let ticket_chain_verified = ticket_chain_status_error.is_none()
+        && bids.iter().all(|b| b.get::<String, _>(7) != "locked" || b.get::<bool, _>(10));
     let bid_json: Vec<Value> = bids
         .into_iter()
         .map(|b| {
             let workflow_state = b.get::<String, _>(7);
             let chain_spent = b.get::<bool, _>(8);
-            let state = if workflow_state == "locked" && chain_spent {
-                "spent".to_string()
-            } else {
-                workflow_state.clone()
+            let state = match (workflow_state.as_str(), ticket_chain_verified, chain_spent) {
+                ("locked", false, _) => "unverified",
+                ("locked", true, true) => "spent",
+                (other, _, _) => other,
             };
             json!({
             "id": b.get::<String,_>(0),
@@ -1754,7 +1679,7 @@ async fn load_market(db: &Db, id: &str) -> Result<Value, String> {
             "deploy_outpoint_index": b.get::<Option<i64>,_>(6),
             "state": state,
             "workflow_state": workflow_state,
-            "chain_spent": chain_spent,
+            "chain_spent": (workflow_state == "locked" && ticket_chain_verified).then_some(chain_spent),
             "chain_spent_checked_at": b.get::<Option<String>,_>(9),
                 })
         })
@@ -1771,7 +1696,6 @@ async fn load_market(db: &Db, id: &str) -> Result<Value, String> {
     let market_id = row.get::<String, _>(0);
     let settle_tx_id = row.get::<Option<String>, _>(12);
     let admission_open = row.get::<bool, _>(20);
-    let ticket_chain_verified = ticket_chain_status_error.is_none() || state == "settled";
     let attestor_waiting = row.get::<bool, _>(24);
     let event = market_event_projection(
         &market_id,
@@ -1782,7 +1706,7 @@ async fn load_market(db: &Db, id: &str) -> Result<Value, String> {
         ticket_chain_verified,
         resolution_deadline_daa,
         effective_daa,
-        settle_tx_id.as_deref(),
+        settle_tx_id.as_deref().filter(|_| row.get::<bool, _>(25)),
         attestor_waiting,
     );
     let lifecycle = event.event_lifecycle;
@@ -1818,10 +1742,9 @@ async fn load_market(db: &Db, id: &str) -> Result<Value, String> {
         "current_daa": current_daa,
         "resolution_observed_daa": effective_daa,
         "has_locked_tickets": has_locked_tickets,
-        "ticket_chain_status_verified": ticket_chain_status_error.is_none(),
-        "ticket_chain_status_error": ticket_chain_status_error
-            .as_ref()
-            .map(|_| "Ticket outpoint status could not be refreshed from the mainnet node."),
+        "ticket_chain_status_verified": ticket_chain_verified,
+        "ticket_chain_status_error": (!ticket_chain_verified)
+            .then_some("Ticket outpoints could not be verified. Refresh after the node catches up."),
         "lifecycle": lifecycle,
         "event": event.to_json(),
         "new_market_funding_enabled": new_market_funding_enabled(),
@@ -2981,7 +2904,8 @@ async fn attestor_monitor_handler(Extension(db): Extension<Db>) -> Json<Value> {
         "invalid": 0,
         "unavailable": 0,
         "overdue": 0,
-        "settled": 0
+        "settled": 0,
+        "settlement_unverified": 0
     });
     let mut alerts = Vec::new();
     let rows = markets
@@ -3011,7 +2935,11 @@ async fn attestor_monitor_handler(Extension(db): Extension<Db>) -> Json<Value> {
         let key = if lifecycle == "resolution_overdue" {
             "overdue"
         } else if lifecycle == "settled" {
-            "settled"
+            if market.pointer("/event/settlement_state").and_then(Value::as_str) == Some("settled_on_chain") {
+                "settled"
+            } else {
+                "settlement_unverified"
+            }
         } else {
             attestor
         };
@@ -4461,7 +4389,11 @@ fn settlement_not_ready(error: &str) -> bool {
         || text.contains("stays recovery-only")
 }
 
-pub fn spawn_relayer(db: Db) {
+pub fn spawn_relayer(db: Db, indexed_node: Arc<KaspaRpcClient>) {
+    if ticket_checks::INDEXED_NODE.set(indexed_node).is_err() {
+        warn!("The market relayer is already running");
+        return;
+    }
     tokio::spawn(async move {
         // Markets whose attestor result is invalid or quarantined and that have no settlement outbox:
         // ingestion keeps running every pass (a valid attestation still recovers the market), but the
@@ -4471,7 +4403,12 @@ pub fn spawn_relayer(db: Db) {
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(20)).await;
             if let Err(error) = reconcile_market_ticket_spends(&db, None).await {
-                warn!(error = %error, "parimutuel ticket outpoint reconciliation failed");
+                let reason = error.split(", behind_daa=").next().unwrap_or(&error);
+                if throttle.should_log("ticket_outpoints", reason, std::time::Instant::now()) {
+                    warn!(error = %error, "parimutuel ticket outpoint reconciliation failed");
+                }
+            } else if throttle.last.remove("ticket_outpoints").is_some() {
+                info!("parimutuel ticket outpoint reconciliation resumed");
             }
             // Repair rows that learned an outcome on an older backend but stayed open.
             if let Err(error) = sqlx::query(
@@ -4855,6 +4792,26 @@ mod tests {
         );
         assert_eq!(report.deadline_daa, Some(543333862));
         assert_eq!(report.observed_tip_daa, Some(543067417));
+        assert!(matches!(report.state, AttestationState::Invalid(_)));
+    }
+
+    #[test]
+    fn diagnostic_fallback_never_creates_a_trusted_score() {
+        let mut v = json!({
+            "ok": false, "paid": true, "deadline_daa": null, "observed_tip_daa": "invalid",
+            "incident": { "deadline_daa": "100", "observed_tip_daa": 101 }
+        });
+        let pending = parse_attestation_report(&v, Some(100));
+        assert!(matches!(pending.state, AttestationState::Pending));
+        assert_eq!((pending.deadline_daa, pending.observed_tip_daa), (None, None));
+        v["ok"] = json!(true);
+        v["resolved"] = json!(true);
+        v["settlement_usable"] = json!(true);
+        v["attestation"] = json!({"outcome": 0});
+        v["revealed_secret"] = json!("abcd");
+        let bad = parse_attestation_report(&v, Some(100));
+        assert!(matches!(bad.state, AttestationState::Quarantined(_)));
+        assert_eq!((bad.deadline_daa, bad.observed_tip_daa), (None, None));
     }
 
     #[test]
@@ -4891,6 +4848,29 @@ mod tests {
             })),
             AttestationState::Invalid(_)
         ));
+    }
+
+
+    #[test]
+    fn attestation_requires_agreeing_exact_scores_across_locations() {
+        let mut v = json!({
+            "ok": true, "resolved": true, "settlement_usable": true,
+            "deadline_daa": 100, "observed_tip_daa": "101",
+            "attestation": { "outcome": 0 }, "revealed_secret": "abcd",
+            "request": {"deadline_daa": "100"}
+        });
+        assert!(matches!(parse_attestation_report(&v, Some(100)).state, AttestationState::Usable { .. }));
+        for bad in [json!(101), json!("100.00"), json!(100.0), json!(false), json!("+100")] {
+            v["request"]["deadline_daa"] = bad;
+            assert!(matches!(parse_attestation_report(&v, Some(100)).state, AttestationState::Quarantined(_)));
+        }
+        v["request"]["deadline_daa"] = json!(100);
+        v["observed_tip_daa"] = json!(9007199254740992.0);
+        assert!(matches!(parse_attestation_report(&v, Some(100)).state, AttestationState::Quarantined(_)));
+        v["observed_tip_daa"] = json!("9223372036854775807");
+        assert_eq!(attestor_daa(&v, "observed_tip_daa"), Some(i64::MAX));
+        v["observed_tip_daa"] = json!("9223372036854775808");
+        assert_eq!(attestor_daa(&v, "observed_tip_daa"), None);
     }
 
     #[test]
@@ -5384,7 +5364,7 @@ mod tests {
         assert!(build_settlement_plan(&market, 0, &hex::encode(secret)).is_err());
     }
 
-    async fn test_pool(
+    pub(super) async fn test_pool(
         pool_opts: sqlx::postgres::PgPoolOptions,
         conn_opts: sqlx::postgres::PgConnectOptions,
     ) -> Db {
@@ -5402,7 +5382,7 @@ mod tests {
         pool
     }
 
-    async fn insert_test_market(db: &Db, id: &str, request_id: &str, state: &str) {
+    pub(super) async fn insert_test_market(db: &Db, id: &str, request_id: &str, state: &str) {
         sqlx::query(
             "INSERT INTO app.markets
              (id, request_id, hash_a, hash_b, fee_xonly, state)

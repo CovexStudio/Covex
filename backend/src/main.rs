@@ -629,7 +629,7 @@ async fn main() {
     // directions, and is idempotent so a second pass in the same second does nothing.
     // It signs nothing and moves no funds: every statement it runs updates a sort weight.
     let _placement_reconciler = placement::spawn(db.clone());
-    parimutuel::spawn_relayer(db.clone());
+    parimutuel::spawn_relayer(db.clone(), client.clone());
 
     // --- Background: Archiver ---
     // Covenants with no indexed activity for 30 days are archived (is_active = 0,
