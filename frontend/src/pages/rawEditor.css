@@ -77,3 +77,33 @@
   .logic-studio .raw-editor .raw-back {display:none}
   .logic-studio .raw-editor .raw-pad textarea {color:CanvasText;-webkit-text-fill-color:CanvasText}
 }
+.raw-editor .raw-back mark {
+  color:inherit;background:rgb(255 184 74 / 28%);outline:1px solid #e8ab57;
+  padding:0;font:inherit;letter-spacing:inherit;
+}
+.logic-studio .raw-editor .raw-jump {
+  color:var(--raw-num);padding:4px 0;border:0;background:transparent;
+  min-height:32px;text-decoration:underline;text-underline-offset:3px;
+}
+.raw-editor .raw-search {border-bottom:1px solid var(--line);padding:10px 12px}
+.raw-editor .raw-search>div {display:flex;align-items:center;gap:6px;max-width:640px}
+.raw-editor .raw-search>div+div {margin-top:6px}
+.logic-studio .raw-editor .raw-search input {
+  flex:1 1 0;width:auto;min-width:0;margin:0;padding:6px 9px;
+  min-height:36px;border-radius:4px;font:14px/1.4 ui-monospace,monospace;
+}
+.logic-studio .raw-editor .raw-search button {
+  display:flex;align-items:center;justify-content:center;min-height:36px;
+  min-width:36px;border-radius:5px;font-size:13px;padding:5px 8px;
+}
+.raw-editor .raw-search span {color:var(--muted);font-size:13px;white-space:nowrap;min-width:48px;text-align:center}
+@container(max-width:480px) {
+  .logic-studio .raw-editor .raw-search>div {flex-wrap:wrap}
+  .logic-studio .raw-editor .raw-search input {flex-basis:100%;font-size:16px;min-height:44px}
+  .logic-studio .raw-editor .raw-search button {min-width:44px;min-height:44px}
+  .raw-editor .raw-search span {text-align:left;flex:1}
+  .logic-studio .raw-editor .raw-tools button {padding-inline:6px;gap:4px}
+}
+@container(max-width:300px) {
+  .logic-studio .raw-editor .raw-tools svg {display:none}
+}

@@ -3,9 +3,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe,it,expect,vi } from 'vitest';
 import RawEditor from './RawEditor.jsx';
 
-function markup(value) {
+function markup(value,error) {
   const change=vi.fn();
-  const body=renderToStaticMarkup(createElement(RawEditor,{value,onChange:change}));
+  const body=renderToStaticMarkup(createElement(RawEditor,{value,onChange:change,error}));
   expect(change).not.toHaveBeenCalled();
   return body;
 }
@@ -17,6 +17,8 @@ describe('Raw public script editor',()=>{
     expect(body).toContain('aria-label="Redeem hex or assembly"');
     expect(body).toContain('aria-autocomplete="list"');
     expect(body).toContain('Cut selection');
+    expect(body).toContain('Find and replace');
+    expect(body).toContain('Control+f Meta+f');
     expect(body).not.toContain('role="listbox"');
   });
   it('preserves offsets, tabs, whitespace and empty final lines while highlighting assembly',()=>{
@@ -41,6 +43,14 @@ describe('Raw public script editor',()=>{
     expect(body).not.toContain('<img');
     expect(body).toContain('data-tone="sv-comment">// &lt;img src=example&gt;');
     expect(body).toContain('data-tone="sv-string">&quot;x\\&quot;#y&quot;');
+  });
+  it('exposes an exact jump target only for diagnostics with a valid source location',()=>{
+    const source='Op1\n  OpBroken';
+    const body=markup(source,'Line 2, column 3. Unknown opcode.');
+    expect(body).toContain('Error at line 2, column 3');
+    expect(body).toContain('<mark>OpBroken</mark>');
+    expect(body).toContain(source+'</textarea>');
+    expect(markup(source,'No location')).not.toContain('raw-jump');
   });
   it('bounds decorative DOM nodes for large scripts',()=>{
     const text='Op1\n'.repeat(10000);

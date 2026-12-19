@@ -1,7 +1,8 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Braces, Copy, Scissors } from 'lucide-react';
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Braces, Copy, Scissors, Search, ArrowDown, ArrowUp, X } from 'lucide-react';
 import { isRawRedeemHex, highlightKaspaScript } from '../lib/opcodeScript.js';
 import { palette } from '../lib/logicProject.js';
+import { findText, replaceText, scriptDiagnostic } from '../lib/rawSearch.js';
 import './rawEditor.css';
 
 // Never insert an opcode that needs a payload. The separate instruction
@@ -33,21 +34,29 @@ function suggest(text,{start,end},manual) {
   return {text,from,to:start+tail.length,at:start,options,index:0};
 }
 
-function paint(text,isHex) {
-  if(isHex) return <span data-tone="bytes">{text}</span>;
+function paint(text,isHex,match,extent) {
+  // Mark only the active occurrence. No extra elements for thousands of
+  // identical matches and no changes to native input or clipboard offsets.
+  function part(start,end) {
+    if(match==null || start>=match+extent || end<=match)return text.slice(start,end);
+    const a=Math.max(start,match),b=Math.min(end,match+extent);
+    return <>{text.slice(start,a)}<mark>{text.slice(a,b)}</mark>{text.slice(b,end)}</>;
+  }
+  if(isHex) return <span data-tone="bytes">{part(0,text.length)}</span>;
   // Mask escaped quotes before lexing. Render only original text, keeping
   // every character (including tabs and trailing spaces) at its offset.
   const tokens=highlightKaspaScript(text.replace(/\\[\\'"]/g,'xx'));
-  if(tokens.length>2500) return text;
+  if(tokens.length>2500) return part(0,text.length);
   let start=0;
-  return tokens.map(({text:part,cls})=>{
+  return tokens.map(({text:token,cls})=>{
     const at=start;
-    start+=part.length;
-    return cls?<span key={at} data-tone={cls}>{text.slice(at,start)}</span>:text.slice(at,start);
+    start+=token.length;
+    if(!cls && (match==null || at>=match+extent || start<=match))return text.slice(at,start);
+    return <span key={at} data-tone={cls}>{part(at,start)}</span>;
   });
 }
 
-export default function RawEditor({value,onChange}) {
+export default function RawEditor({value,onChange,error}) {
   const box=useRef(null),mirror=useRef(null),gutter=useRef(null),menu=useRef(null);
   const id=useId();
   const [caret,setCaret]=useState({start:0,end:0});
@@ -62,22 +71,33 @@ export default function RawEditor({value,onChange}) {
   // Never rewrite the stored source just to display it.
   const text=value.replace(/\r\n?/g,'\n');
   const raw=isRawRedeemHex(text);
+  const search=useRef(null);
+  const [finding,open]=useState(false);
+  const [query,ask]=useState('');
+  const [substitute,fill]=useState('');
+  const [index,move]=useState(0);
+  const [message,tell]=useState('');
+  const matches=useMemo(()=>finding?findText(text,query):[],[finding,text,query]);
+  const active=index<matches.length?index:0;
+  const diagnostic=useMemo(()=>scriptDiagnostic(text,error),[text,error]);
+  const match=finding?matches[active]:diagnostic?.at;
+  const extent=finding?query.length:diagnostic?.length;
   const picks=suggestions?.text===text && suggestions.at===caret.start && caret.start===caret.end?suggestions:null;
   const selected=picks?.options[picks.index];
   const layers=useMemo(()=>{
     const lines=text.split('\n').length;
     return {numbers:Array.from({length:lines},(_,i)=>i+1).join('\n'),chars:String(lines).length,
-      content:paint(text,raw)};
-  },[text,raw]);
-  const before=text.slice(0,caret.start);
+      content:paint(text,raw,match,extent)};
+  },[text,raw,match,extent]);
+  const before=text.slice(0,finding && match!=null?match:caret.start);
   const line=before.split('\n').length;
   const column=before.length-before.lastIndexOf('\n');
 
-  function sync() {
+  const sync=useCallback(()=>{
     const input=box.current;
     mirror.current.style.transform='translate('+(-input.scrollLeft)+'px,'+(-input.scrollTop)+'px)';
     gutter.current.style.transform='translateY('+(-input.scrollTop)+'px)';
-  }
+  },[]);
   useLayoutEffect(()=>{
     const input=box.current;
     const target=pending.current;
@@ -89,7 +109,7 @@ export default function RawEditor({value,onChange}) {
     const next=cursor(input);
     setCaret(old=>old.start===next.start&&old.end===next.end?old:next);
     sync();
-  },[text]);
+  },[text,sync]);
   useLayoutEffect(()=>{
     const input=box.current;
     function track() {
@@ -111,6 +131,71 @@ export default function RawEditor({value,onChange}) {
     else if(choice.offsetTop+choice.offsetHeight>list.scrollTop+list.clientHeight)
       list.scrollTop=choice.offsetTop+choice.offsetHeight-list.clientHeight;
   },[picks]);
+
+  const reveal=useCallback(()=>{
+    const mark=mirror.current.querySelector('mark');
+    if(!mark)return;
+    const input=box.current;
+    const hit=mark.getBoundingClientRect(),area=input.getBoundingClientRect();
+    if(hit.left<area.left+8 || hit.right>area.left+input.clientWidth-8)
+      input.scrollLeft+=hit.left-area.left-16;
+    if(hit.top<area.top+8 || hit.bottom>area.top+input.clientHeight-8)
+      input.scrollTop+=hit.top-area.top-input.clientHeight/3;
+    sync();
+  },[sync]);
+  useLayoutEffect(()=>{
+    if(finding && match!=null)reveal();
+  },[finding,match,extent,text,reveal]);
+  useLayoutEffect(()=>{
+    if(finding)search.current.select();
+  },[finding]);
+
+  function beginFind() {
+    if(finding){search.current?.select();return;}
+    const input=box.current;
+    const selection=input.value.slice(input.selectionStart,input.selectionEnd);
+    if(selection && !selection.includes('\n')) {
+      ask(selection);
+      move(Math.max(0,findText(text,selection).indexOf(input.selectionStart)));
+    }
+    show(null);setHint('');tell('');open(true);
+  }
+  function focusMatch() {
+    const input=box.current;
+    input.focus({preventScroll:true});
+    if(match!=null){
+      input.setSelectionRange(match,match+extent);
+      reveal();
+    }
+    open(false);
+  }
+  function step(direction) {
+    tell('');
+    if(matches.length)move((active+direction+matches.length)%matches.length);
+  }
+  function apply(all) {
+    if(query===substitute||!matches.length)return;
+    try {
+      const updated=replaceText(value,query,substitute,all?'all':active);
+      const after=matches[active]+substitute.length;
+      const next=findText(updated.replace(/\r\n?/g,'\n'),query).findIndex(at=>at>=after);
+      move(all||next===-1?0:next);
+      tell(all?'Replaced '+matches.length+'.':'Replaced one match.');
+      onChange(updated);
+    } catch (e) { tell(e.message); }
+  }
+  function findKeys(e) {
+    if(e.nativeEvent.isComposing)return;
+    if((e.ctrlKey||e.metaKey) && !e.shiftKey && e.key.toLowerCase()==='f'){
+      e.preventDefault();e.stopPropagation();beginFind();
+    }else if(finding && e.key==='Escape'){
+      e.preventDefault();e.stopPropagation();focusMatch();
+    }else if(finding && e.key==='Enter' && e.target.tagName==='INPUT'){
+      e.preventDefault();
+      if(e.target===search.current)step(e.shiftKey?-1:1);
+      else apply(false);
+    }
+  }
 
   function replace(start,end,word) {
     const next=text.slice(0,start)+word+text.slice(end);
@@ -172,9 +257,11 @@ export default function RawEditor({value,onChange}) {
     }catch{setHint('Clipboard unavailable. Select the text and use the browser’s copy command.');}
   }
 
-  return <section className="raw-editor" aria-label="Redeem script editor">
+  return <section className="raw-editor" aria-label="Redeem script editor" onKeyDown={findKeys}>
     <div className="raw-tools" onMouseDown={e=>e.preventDefault()}>
       <span>{raw?'Redeem hex':'Assembly'}</span>
+      <button type="button" aria-label="Find and replace" aria-expanded={finding} aria-keyshortcuts="Control+f Meta+f"
+        title="Find and replace (Ctrl + F)" onClick={finding?focusMatch:beginFind}><Search size={14} aria-hidden="true"/>Find</button>
       <button type="button" disabled={raw} onClick={complete} title={raw?'Use the instruction editor to add hex bytes':'Suggest opcode (Ctrl + Space)'}>
         <Braces size={15} aria-hidden="true"/>Suggest
       </button>
@@ -185,6 +272,23 @@ export default function RawEditor({value,onChange}) {
         <Scissors size={14} aria-hidden="true"/>Cut
       </button>
     </div>
+    {finding&&<div className="raw-search" role="search" aria-label="Search script">
+      <div>
+        <input ref={search} aria-label="Find text" placeholder="Find text" autoCapitalize="off" autoCorrect="off" value={query} autoComplete="off" spellCheck={false}
+          onChange={e=>{ask(e.target.value);move(0);tell('');}}/>
+        <span role="status">{query?(matches.length?active+1+' of '+matches.length:'No matches'):''}</span>
+        <button type="button" disabled={!matches.length} onClick={()=>step(-1)} aria-label="Previous match" title="Previous match (Shift + Enter)"><ArrowUp size={15}/></button>
+        <button type="button" disabled={!matches.length} onClick={()=>step(1)} aria-label="Next match" title="Next match (Enter)"><ArrowDown size={15}/></button>
+        <button type="button" onClick={focusMatch} aria-label="Close search" title="Close search (Esc)"><X size={15}/></button>
+      </div>
+      <div>
+        <input aria-label="Replace with" placeholder="Replace with" autoCapitalize="off" autoCorrect="off" value={substitute} autoComplete="off" spellCheck={false}
+          onChange={e=>{fill(e.target.value);tell('');}}/>
+        <button type="button" disabled={!matches.length||query===substitute} onClick={()=>apply(false)}>Replace</button>
+        <button type="button" disabled={!matches.length||query===substitute} onClick={()=>apply(true)}>Replace all</button>
+      </div>
+      <small role="status">{message||'Exact text, including comments and data. Enter finds the next match. Esc returns to the script.'}</small>
+    </div>}
     <div className="raw-body" style={{'--gutter':Math.max(2,layers.chars)+'ch'}}>
       <div className="raw-gutter" aria-hidden="true"><div ref={gutter}>{layers.numbers}</div></div>
       <div className="raw-pad">
@@ -193,7 +297,7 @@ export default function RawEditor({value,onChange}) {
           placeholder="Op2 Op3 OpAdd Op5 OpEqual" aria-label="Redeem hex or assembly"
           aria-autocomplete="list" aria-controls={picks?id:undefined} aria-describedby={id+'-help'}
           aria-activedescendant={picks?id+'-'+picks.index:undefined}
-          onSelect={e=>setCaret(cursor(e.currentTarget))} onScroll={sync} onKeyDown={key}
+          onFocus={()=>open(false)} onSelect={e=>setCaret(cursor(e.currentTarget))} onScroll={sync} onKeyDown={key}
           onBlur={e=>{setCaret(cursor(e.currentTarget));show(null);}} onPointerDown={()=>show(null)}
           onChange={e=>{
             const input=e.currentTarget,position=cursor(input);
@@ -211,7 +315,10 @@ export default function RawEditor({value,onChange}) {
     </div>}
     <div className="raw-info">
       <span>Ln {line}, Col {column}</span>
-      <span id={id+'-help'}>{picks?'↑ ↓ to choose · Enter to insert · Esc to close':
+      {!finding&&diagnostic&&<button type="button" className="raw-jump" onClick={focusMatch}>
+        Error at line {diagnostic.line}, column {diagnostic.column}
+      </button>}
+      <span id={id+'-help'}>{finding?'':picks?'↑ ↓ to choose · Enter to insert · Esc to close':
         raw?'Use Instructions below to edit individual bytes.':'Ctrl + Space for opcodes'}</span>
     </div>
     {hint&&<small role="status">{hint}</small>}
