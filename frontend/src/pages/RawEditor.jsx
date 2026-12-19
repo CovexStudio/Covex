@@ -1,6 +1,7 @@
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Braces, Copy, Scissors, Search, ArrowDown, ArrowUp, X } from 'lucide-react';
 import { isRawRedeemHex, highlightKaspaScript } from '../lib/opcodeScript.js';
+import { normalizeScriptHex } from '../lib/kaspaScript.js';
 import { palette } from '../lib/logicProject.js';
 import { findText, replaceText, scriptDiagnostic } from '../lib/rawSearch.js';
 import './rawEditor.css';
@@ -71,6 +72,7 @@ export default function RawEditor({value,onChange,error}) {
   // Never rewrite the stored source just to display it.
   const text=value.replace(/\r\n?/g,'\n');
   const raw=isRawRedeemHex(text);
+  const bytes=raw?normalizeScriptHex(text).length/2:0;
   const search=useRef(null);
   const [finding,open]=useState(false);
   const [query,ask]=useState('');
@@ -262,7 +264,9 @@ export default function RawEditor({value,onChange,error}) {
       <span>{raw?'Redeem hex':'Assembly'}</span>
       <button type="button" aria-label="Find and replace" aria-expanded={finding} aria-keyshortcuts="Control+f Meta+f"
         title="Find and replace (Ctrl + F)" onClick={finding?focusMatch:beginFind}><Search size={14} aria-hidden="true"/>Find</button>
-      <button type="button" disabled={raw} onClick={complete} title={raw?'Use the instruction editor to add hex bytes':'Suggest opcode (Ctrl + Space)'}>
+      <button type="button" disabled={raw} onClick={picks ? ()=>show(null) : complete}
+        aria-expanded={!!picks} aria-controls={picks?id:undefined} aria-keyshortcuts="Control+Space Meta+Space"
+        title={raw?'Use the instruction editor to add hex bytes':'Suggest opcode (Ctrl + Space)'}>
         <Braces size={15} aria-hidden="true"/>Suggest
       </button>
       <button type="button" disabled={!text} aria-label="Copy script or selection" onClick={()=>copy(false)}>
@@ -318,8 +322,10 @@ export default function RawEditor({value,onChange,error}) {
       {!finding&&diagnostic&&<button type="button" className="raw-jump" onClick={focusMatch}>
         Error at line {diagnostic.line}, column {diagnostic.column}
       </button>}
-      <span id={id+'-help'}>{finding?'':picks?'↑ ↓ to choose · Enter to insert · Esc to close':
-        raw?'Use Instructions below to edit individual bytes.':'Ctrl + Space for opcodes'}</span>
+      <span id={id+'-help'} className="sr-only">{finding?'':picks?'Arrow keys to choose, Enter to insert, Escape to close.':
+        raw?'Use Instructions below to edit individual bytes.':'Ctrl or Cmd + Space for opcodes'}</span>
+      {picks?<span>{picks.index+1} of {picks.options.length}</span>:null}
+      {!finding&&!picks&&raw?<span>{bytes} {bytes===1?'byte':'bytes'}</span>:null}
     </div>
     {hint&&<small role="status">{hint}</small>}
   </section>;

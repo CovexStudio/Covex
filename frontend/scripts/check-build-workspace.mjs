@@ -140,6 +140,11 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
           });
         };
       });
+      const sourceHeight = () => page.locator('#build-editor .silver-scroll').evaluate(async el => {
+        await Promise.allSettled(el.getAnimations().map(anim => anim.finished));
+        return el.getBoundingClientRect().height;
+      });
+      const initialHeight = await sourceHeight();
       await owner.fill('33'.repeat(32));
       await compile.click();
       await page.waitForFunction(() => typeof window.releaseOldCompile === 'function');
@@ -153,6 +158,7 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         return aborted;
       });
+      assert.ok(Math.abs(initialHeight - await sourceHeight()) <= 1, 'Opening the review enlarged the source editor');
       assert.equal(oldAborted, true, 'An edited constructor must abort the earlier compile');
       assert.equal(await page.evaluate(() =>
         JSON.parse(sessionStorage.getItem('covex:build:last-compile:v1'))?.result?.script_hex), '51');
@@ -205,6 +211,15 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       await page.locator('[data-script-opcode]').first().waitFor({state:'attached'});
       assert.equal(await page.locator('[data-opcode-count-header]').first().textContent(), '1 byte, 1 opcode, 0 pushes');
       assert.match(await page.getByTestId('build-compile-review').innerText(), /1 byte,/);
+      const spacing = await page.evaluate(() => {
+        const rect = s => document.querySelector(s).getBoundingClientRect();
+        const editor = rect('.silver-shell'), library = rect('.opcode-catalog');
+        const result = rect('.silver-result'), stage = rect('.silver-stage');
+        return [library.top - (innerWidth < 760 ? editor.bottom : rect('.editor-notes').bottom),
+          result.top - stage.bottom, Math.abs(result.width - stage.width)];
+      });
+      assert.ok(spacing[0]>=0 && spacing[0]<=16 && spacing[1]>=0 && spacing[1]<=16 && spacing[2]<1,
+        'Assembly pushed the opcode library away from its editor at '+width+' '+spacing);
       const opcodeSearch = page.locator('.opcode-catalog input');
       await opcodeSearch.fill('OP_DUP');
       const favorite = page.getByRole('button',{name:'Favorite OpDup', exact:true});
@@ -221,6 +236,15 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       await page.locator('.desk-opcode-views').getByText('Recent').click();
       assert.equal(await dup.count(),1);
       assert.match(await input.inputValue(), /OpDup/);
+      await input.press('Control+z');
+      assert.equal(await input.inputValue(), 'OP_1', 'Appending an instruction must be undoable');
+      for (const source of ['contract Vault() {}', '514c01']) {
+        await input.fill(source);
+        await dup.click();
+        assert.equal(await input.inputValue(), source, 'Refuse edits to SilverScript and partial pushes');
+        assert.equal(await page.locator('.silver-result').count(), 0);
+        await page.locator('.silver-shell .rule-warning[role=alert]').waitFor();
+      }
       await page.getByTestId('build-clear').click();
       await page.getByRole('tab',{name:'Source',exact:true}).click();
       assert.equal(await input.inputValue(),edited);

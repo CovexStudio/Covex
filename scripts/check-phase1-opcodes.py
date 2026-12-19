@@ -49,7 +49,9 @@ def probes(i, gate):
     if 1 <= i <= 78:
         width = 0 if i < 76 else 1 << (i - 76)
         packed = op + (('01' + '00' * (width - 1) + 'ab') if width else 'ab' * i)
-        return 'push', packed + '7551', packed[:-2]
+        n = 1 if width else i
+        size = f'{80+n:02x}' if n <= 16 else f'01{n:02x}'
+        return 'push', packed + '82' + size + '9d7551', packed[:-2]
     if i <= 0x60:
         return 'literal', op + '7551', op + '7500'
     if i in COVENANT:
@@ -59,10 +61,31 @@ def probes(i, gate):
             0xd3: '00cf 00d3 009c', 0xd5: '00d500cf87', 0xd6: '00d6009c',
         }
         return 'covenant', tests[i].replace(' ', ''), op
-    if i in (0x61, 0x74, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7, 0xb9, 0xc4):
-        # No required operands. Force a false final stack as the negative case.
-        prefix = op if i == 0x61 else op + '75'
-        return 'execute', prefix + '51', prefix + '00'
+    if 0xb2 <= i <= 0xc9:
+        # Assert values, not just operand consumption. The native template
+        # and v2.1 test share the same UTXO, output, DAA and outpoint.
+        if i in (0xb2, 0xb3, 0xb4, 0xb5, 0xb7, 0xb9, 0xc4):
+            one = i in (0xb3, 0xb4)
+            return 'execute', op + ('519c' if one else '009c'), op + ('009c' if one else '519c')
+        if i == 0xb6:
+            return 'execute', op + '14' + '00' * 20 + '87', op + '14' + '01' * 20 + '87'
+        if i == 0xb8:
+            return 'execute', '0000b80087', '0051b8'
+        expected = {
+            0xba: '20' + '07' * 32 + '87', 0xbb: '009c', 0xbd: '08' + '00' * 8 + '87',
+            0xbe: '0400e1f5059c', 0xbf: '00c387', 0xc0: '519c', 0xc1: '0087',
+            0xc2: '04804a5d059c', 0xc3: '00bf87', 0xc5: '01259c', 0xc7: '01259c',
+            0xc9: '559c',  # 4-byte redeem preceded by its direct PUSH4
+        }
+        if i == 0xbc:
+            return 'execute', '000051bc5687', '000051bc5787'
+        if i in (0xc6, 0xc8):
+            return 'execute', '000053' + op + '030000aa87', '005251' + op
+        return 'execute', '00' + op + expected[i], '4f' + op
+    if i == 0x74:
+        return 'execute', '5174519d5187', '5174529d5187'
+    if i == 0x61:
+        return 'execute', '51615187', '51615287'
     if i in (0xa9, 0xae, 0xaf):
         # VM accepts a zero-of-zero shape. Real multisig signatures have separate tests.
         return 'execute', '0000' + op + ('51' if i == 0xaf else ''), '5100' + op
@@ -70,6 +93,18 @@ def probes(i, gate):
         return 'execute', '0000' + op + '91', '0000' + op
     if i in (0xb0, 0xb1):
         return 'execute', '00' + op + '51', '51' + op + '51'
+    if i in (0xa7, 0xa8, 0xaa, 0xd9, 0xda):
+        # Empty-message digests. Cross-check all five with the independent
+        # browser library in opcodeCapabilities.test.js.
+        operands, digest = {
+            0xa7: ('0051', hashlib.blake2b(b'', key=bytes([1]), digest_size=32).hexdigest()),
+            0xa8: ('00', hashlib.sha256(b'').hexdigest()),
+            0xaa: ('00', hashlib.blake2b(b'', digest_size=32).hexdigest()),
+            0xd9: ('00', 'af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262'),
+            0xda: ('0020' + '00' * 32, 'a7f91ced0533c12cd59706f2dc38c2a8c39c007ae89ab6492698778c8684c483'),
+        }[i]
+        code = operands + op + '20'
+        return 'execute', code + digest + '87', code + '00' * 32 + '87'
     if i in (0x96, 0x97):
         return 'execute', '5352' + op + '519c', '5300' + op
     shaped = {
@@ -88,13 +123,8 @@ def probes(i, gate):
         0x9a: '51529a', 0x9b: '00519b', 0x9c: '51519c', 0x9d: '51519d51',
         0x9e: '51529e', 0x9f: '51529f', 0xa0: '5251a0', 0xa1: '5151a1', 0xa2: '5151a2',
         0xa3: '5152a35187', 0xa4: '5152a45287', 0xa5: '515152a5',
-        0xa7: '0000a77551', 0xa8: '00a87551', 0xaa: '00aa7551',
-        0xb8: '0000b80087', 0xbc: '000000bc0087', 0xc6: '000000c60087',
-        0xc8: '000000c80087', 0xcd: '5152cd02010087', 0xce: '020100ce5187',
-        0xd9: '00d97551', 0xda: '0020' + '00' * 32 + 'da7551',
+        0xcd: '5152cd02010087', 0xce: '020100ce5187',
     }
-    if i in (0xba, 0xbb, 0xbd, 0xbe, 0xbf, 0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc7, 0xc9):
-        return 'execute', '00' + op + '7551', '4f' + op
     return 'execute', shaped[i], op
 
 
@@ -132,34 +162,43 @@ def matrix(path):
         if row['byte'] != i or row['name'] != name:
             raise SystemExit(f"0x{i:02x} mismatch between {row['name']} and {name}")
         tag = state(row)
+        support = row['support']
+        if tag != support['gate']:
+            raise SystemExit(f'Activation mismatch for {name}')
         allowed = tag not in ('Disabled', 'Illegal', 'Unassigned')
         if allowed != row['admitted'] or row.get('activation') is False:
             raise SystemExit(f'Check admission of {name}')
         row['mode'], row['accept'], row['reject'] = probes(i, tag)
         row['gate'] = tag
         row['source'] = f'https://github.com/kaspanet/rusty-kaspa/blob/v{version}/crypto/txscript/src/opcodes/mod.rs#L{line}'
-        row['compiler'] = ('Build ' + row['rules'][0] if row['rules'] else
-                           {'emits': 'Studio', 'same-logic': 'Equivalent', 'stack': 'Stack'}.get(row.get('studio'),
+        fixtures = support['fixtures']
+        row['compiler'] = ('Build ' + fixtures['build'][0] if fixtures['build'] else
+                           'Studio ' + fixtures['studio'][0] if fixtures['studio'] else
+                           'Lowered ' + fixtures['argent'][0] if fixtures['argent'] else
+                           {'same-logic': 'Equivalent', 'stack': 'Stack'}.get(row.get('studio'),
                             'Raw' if allowed else 'Refused'))
         row['builder'] = 'refused' if not allowed else 'conditional only' if tag == 'Trap' else 'witness required'
-        row['wallet'] = ('no' if not allowed else 'external proof' if i == 0xa6 else
-                         'external message' if i in (0xd7, 0xd8) else
-                         'approved input signature' if i in (0xa9, 0xab, 0xac, 0xad, 0xae, 0xaf) else 'script bytes')
-        row['relay'] = 'transaction dependent' if allowed else 'outside editor policy'
+        row['wallet'] = support['wallet']
+        row['relay'] = support['relay']
     return rows
 
 
 def render(rows):
-    yield 'Hex | Instruction | Mainnet | Stack | Meaning | Compiler | Example'
-    yield '---|---|---|---|---|---|---'
+    yield 'Hex | Instruction | Gate · context | Main / alt | Stack | Meaning | SilverScript | Argent | Visual | Example'
+    yield '---|---|---|---|---|---|---|---|---|---'
     for row in rows:
         sample = row['accept']
         if row['mode'] == 'push' and row['byte'] > 5 and row['byte'] <= 75:
-            sample = row['hex'] + ' (ab × ' + str(row['byte']) + ') 7551'
+            sample = row['hex'] + ' (ab × ' + str(row['byte']) + ') ' + sample[2 + 2 * row['byte']:]
         mode = row['mode'] if row['mode'] in ('skip', 'data', 'covenant') else ''
         stack = row['stack'].replace('|', r'\|')
-        yield (f"{row['hex']} | [{row['name']}]({row['source']}) | {row['gate']} | "
-               f"`{stack}` | {row['text']} | {row['compiler']} | {mode} `{sample}`")
+        support = row['support']
+        main = support['mainItems']
+        depth = '—' if main is None else f"{main} / {support['altItems']}"
+        argent = ', '.join(support['fixtures']['argent']) or '—'
+        visual = ', '.join(support['fixtures']['visual']) or '—'
+        yield (f"{row['hex']} | [{row['name']}]({row['source']}) | {row['gate']} · {support['mode']} | "
+               f"{depth} | `{stack}` | {row['text']} | {row['compiler']} | {argent} | {visual} | {mode} `{sample}`")
 
 
 if __name__ == '__main__':
@@ -169,7 +208,7 @@ if __name__ == '__main__':
     fmt = args.add_mutually_exclusive_group()
     fmt.add_argument('--json', action='store_true', help='Emit all fields, including precise test inputs')
     fmt.add_argument('--check', action='store_true', help='Check the committed v2.1 matrix for drift')
-    fmt.add_argument('--write', action='store_true', help='Refresh the generated table in the v2.1 matrix')
+    fmt.add_argument('--write', action='store_true', help='Refresh the generated v2.1 matrix table and explorer vectors')
     config = args.parse_args()
     table = matrix(config.source)
     if config.engine:
@@ -187,9 +226,15 @@ if __name__ == '__main__':
         if not mark:
             raise SystemExit('Missing opcode table marker')
         updated = intro + mark + '\n\n' + '\n'.join(render(table)) + '\n'
+        target = ROOT / 'frontend/src/lib/opcodeProbeIndex.js'
+        vectors = '// Generated by scripts/check-phase1-opcodes.py for Rusty Kaspa v2.1.0. Mode, pass, fail.\nexport default [\n'
+        for record in table:
+            vectors += '  ' + json.dumps([record[key] for key in ('mode', 'accept', 'reject')]) + ',\n'
+        vectors += '];\n'
         if config.write:
             doc.write_text(updated)
-        elif before != updated:
+            target.write_text(vectors)
+        elif before != updated or target.read_text() != vectors:
             raise SystemExit('Capability matrix differs from the checked Atlas and UI. Review before running --write.')
         print('Matched 256 engine instructions, Atlas rows, UI references and WASM P2SH locks')
     else:

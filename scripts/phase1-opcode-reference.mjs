@@ -5,6 +5,7 @@ import { strict as assert } from 'node:assert';
 import { blake2b } from '../frontend/node_modules/@noble/hashes/blake2b.js';
 import * as wasm from '../frontend/node_modules/@onekeyfe/kaspa-wasm/kaspa.js';
 import { opcodeReference, opcodeCategory, FAILS_WHEN_RUN } from '../frontend/src/lib/opcodeReference.js';
+import { opcodeCapabilities } from '../frontend/src/lib/opcodeCapabilities.js';
 import { OPCODE_SAME_LOGIC } from '../frontend/src/lib/opcodeSameLogic.js';
 
 const read = p => readFileSync(new URL('../' + p, import.meta.url));
@@ -20,6 +21,12 @@ const rows = atlas.opcodes.table.map(row => {
   const family = opcodeCategory(row.byte, row.class);
   const rules = Object.keys(palette.rules).filter(k => palette.rules[k].opcodes.includes(name));
   const alternative = OPCODE_SAME_LOGIC[name];
+  const support = opcodeCapabilities({byte:row.byte,name,klass:row.class,stack});
+  if (!row.engine_executable) {
+    for(const ids of Object.values(support.fixtures)) assert.equal(ids.length,0,name);
+  } else if (row.byte>0x60) {
+    assert.deepEqual([...support.fixtures.build].sort(), [...rules].sort(), name);
+  }
   const wasmName = wasm.Opcodes[row.byte];
   assert.ok(wasmName);
   const script = Uint8Array.of(row.byte);
@@ -31,7 +38,7 @@ const rows = atlas.opcodes.table.map(row => {
   lock.free();
   builder.free();
   return {
-    byte: row.byte, hex: row.hex, name, family, stack, text, wasmName, rules,
+    byte: row.byte, hex: row.hex, name, family, stack, text, wasmName, rules, support,
     fails: FAILS_WHEN_RUN.has(name), admitted: row.engine_executable,
     activation: row.covenant_era_overlay?.mainnet_live,
     studio: alternative?.kind, equivalents: alternative?.uses,

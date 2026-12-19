@@ -64,7 +64,13 @@ describe('opcode cookbook', () => {
     expect(SRC).toContain('Every opcode Kaspa <span className="text-kaspa-green light:text-teal-700">names</span>.');
     expect(SRC).toContain('Does not run');
     expect(SRC).toContain('data-testid="cookbook-opcodes"');
-    expect(SRC).toContain('Production silverc v1.0.0 does not emit that byte');
+    // A missing emission in the checked corpus cannot prove the compiler
+    // will never emit that byte. Show evidence per instruction instead.
+    expect(SRC).not.toContain('Production silverc v1.0.0 does not emit that byte');
+    expect(SRC).toContain('No direct example in the checked sources');
+    expect(SRC).toContain('This example uses other instructions.');
+    expect(SRC).toContain('<OpcodeEvidence row={row} />');
+    expect(SRC).toContain('<OpcodeProbes row={row} />');
   });
 
   it('lists every opcode Kaspa names', () => {

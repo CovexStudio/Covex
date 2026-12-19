@@ -58,7 +58,8 @@ import { scriptExecutesZkPrecompile, zkSuccessRefusal } from '../lib/zkProofGate
 import { kaspaScriptArtifact } from '../lib/kaspaScript.js';
 import { acceptScriptDeploy } from '../lib/scriptDeploy.js';
 import ScriptDeployRecord from './ScriptDeployRecord.jsx';
-import { highlightKaspaScript, resolveKaspaScript, writeOpcode } from '../lib/opcodeScript.js';
+import { opcodeSuffix } from '../lib/opcodeChoices.js';
+import { highlightKaspaScript, resolveKaspaScript } from '../lib/opcodeScript.js';
 import OpcodeCatalog from './OpcodeCatalog';
 import { witnessReport } from '../lib/scriptWitness.js';
 import { useWallet } from './WalletContext';
@@ -325,18 +326,28 @@ export default function SilverTerminal({
       return saved;
     } catch { return null; }
   });
-  const [state, setState] = useState({ loading: false, result: initial?.result ?? null, error: null });
+  const [compiled, setState] = useState({ loading: false, result: initial?.result ?? null, error: null });
   // The source that Clear removed, so one click brings it back.
   const [clearedSource, setClearedSource] = useState('');
   const [showAbi, setShowAbi] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [execMode, setExecMode] = useState('singlesig');
   const [witnessValues, setWitnessValues] = useState({});
-  const [execRunning, setExecRunning] = useState(false);
-  const [execReport, setExecReport] = useState(null);
+  const [running, setRunning] = useState(null);
+  const [runReport, setRunReport] = useState(null);
   const [scriptSatisfier, setScriptSatisfier] = useState('');
   const [entryNames, setEntryNames] = useState('');
   const [args, setArgs] = useState(initial?.args ?? {});
+  // The token changes even on undo. A late cancellation must never clear
+  // a result from a new compile that happens to use the same source.
+  const input = useMemo(() => ({ code, args, lane, draftIssue, exampleKey }),
+    [code, args, lane, draftIssue, exampleKey]);
+  const state = compiled.loading && compiled.input !== input
+    ? { loading: false, result: null, error: null } : compiled;
+  const execRunning = running === input;
+  const execReport = runReport?.input === input ? runReport.value : null;
+  const setExecRunning = value => setRunning(value ? input : null);
+  const setExecReport = value => setRunReport(value ? { input, value } : null);
   const [argErrors, setArgErrors] = useState({});
   // An example loads its constructor values. A wallet that connects afterwards fills the key slots.
   useEffect(() => {
@@ -364,7 +375,7 @@ export default function SilverTerminal({
     previousLane.current = lane;
     setState({ loading: false, result: null, error: null });
     setCompiledFor(null);
-    setExecReport(null);
+    setRunReport(null);
     setScriptSatisfier('');
     setEntryNames('');
   }, [lane]);
@@ -378,7 +389,7 @@ export default function SilverTerminal({
     if (lane !== 'script' || !code.trim()) return;
     const accepted = acceptKaspaScript(code);
     setCompiledFor(code);
-    setExecReport(null);
+    setRunReport(null);
     setArgErrors({});
     if (!accepted.ok) {
       setState({ loading: false, result: null, error: accepted.error });
@@ -425,11 +436,18 @@ export default function SilverTerminal({
     setArgErrors((prev) => (prev[name] ? { ...prev, [name]: undefined } : prev));
   };
 
+  const [appendError, setAppendError] = useState('');
+  useLayoutEffect(() => setAppendError(''), [code, lane]);
   const insertOpcode = (row) => {
-    const trimmed = String(code || '').trim();
-    const silverBuffer = /pragma\s+silverscript\b|^\s*contract\s+\w+/m.test(trimmed);
-    const next = writeOpcode(code, row, silverBuffer ? 'silver' : 'script');
-    onCodeChange(next);
+    const { suffix, error: refusal } = opcodeSuffix(code, row);
+    if (refusal) {
+      setAppendError(refusal);
+      return false;
+    }
+    const next = code + suffix;
+    const ta = taRef.current;
+    ta?.focus({ preventScroll: true });
+    if (!ta || !insertAsUserEdit(ta, code.length, code.length, suffix)) onCodeChange(next);
     const accepted = acceptKaspaScript(next);
     setCompiledFor(next);
     setExecReport(null);
@@ -535,12 +553,7 @@ export default function SilverTerminal({
     revision.current++;
     for (const controller of activeCompiler.current) controller.abort();
   };
-  useLayoutEffect(() => {
-    setState(prev => prev.loading ? { loading: false, result: null, error: null } : prev);
-    setExecRunning(false);
-    setExecReport(null);
-    return supersede;
-  }, [code, args, lane, draftIssue, exampleKey]);
+  useLayoutEffect(() => supersede, [input]);
   const compilerFetch = async (url, init) => {
     const controller = new AbortController();
     activeCompiler.current.add(controller);
@@ -622,7 +635,7 @@ export default function SilverTerminal({
       setState({ loading: false, result: null, error: 'Check the parameters below the editor.' });
       return;
     }
-    setState({ loading: true, result: null, error: null });
+    setState({ loading: true, result: null, error: null, input });
     setExecReport(null);
     setArgErrors({});
     // Stamped ONCE here, not per branch: postCompile builds its body from this same
@@ -1058,14 +1071,15 @@ export default function SilverTerminal({
           mark: '',
           text: stale
             ? 'Source or values changed. Compile again to update the result.'
-            : `Compiled. ${liveBytes}, ${liveEntries} ${liveEntries === 1 ? 'spend path' : 'spend paths'}${verified ? ', engine checked' : ''}.`,
+            : lane === 'script'
+              ? `Assembled locally. ${liveBytes}.`
+              : `Compiled. ${liveBytes}, ${liveEntries} ${liveEntries === 1 ? 'spend path' : 'spend paths'}${verified ? ', engine checked' : ''}.`,
           closed: '',
         }
         : null;
-  const showMeter = lane === 'script' && (lineCount > 0 || !!scriptWitness || !!(scriptAssembly && !scriptAssembly.ok) || lane === 'script');
   const notes = (
     <aside className="editor-notes" data-editor-notes="1">
-      <p id="compile-reason" className="text-[12px] leading-5 text-[#c5d0dc] light:text-slate-700" data-compile-compiler={lane === 'script' ? 'script' : isContinuationSource(code) ? 'continuation' : 'silverc'}>
+      <p id="compile-reason" hidden={lane === 'script'} className="text-[12px] leading-5 text-[#c5d0dc] light:text-slate-700" data-compile-compiler={lane === 'script' ? 'script' : isContinuationSource(code) ? 'continuation' : 'silverc'}>
         {lane === 'script'
           ? 'Write opcode names, pushes, or redeem hex.'
           : code.trim() && !argsReady
@@ -1115,7 +1129,7 @@ export default function SilverTerminal({
           name, such as <span className="font-mono">pubkey owner</span>.
         </p>
       )}
-      {showMeter ? (
+      {lane === 'script' ? (
         <div className="silver-meter" data-editor-meter="1">
           {lineCount > 0 ? (
             <span><strong>{lineCount}</strong> {lineCount === 1 ? 'line' : 'lines'}</span>
@@ -1128,9 +1142,7 @@ export default function SilverTerminal({
               ? scriptWitness.sentence
               : (scriptAssembly && !scriptAssembly.ok
                 ? scriptAssembly.error
-                : (lane === 'script'
-                  ? 'Write opcode names, pushes, or redeem hex.'
-                  : 'SilverScript compiles with the button below.'))}
+                : 'Write opcode names, pushes, or redeem hex.')}
           </span>
         </div>
       ) : null}
@@ -1165,7 +1177,7 @@ export default function SilverTerminal({
   );
 
   return (
-    <div id="build-editor" className={`min-w-0 scroll-mt-36 ${loweredMode ? 'is-lowered' : ''}${!String(code || '').trim() ? ' is-empty' : ''}`}>
+    <div id="build-editor" style={{ '--source-lines': Math.min(40, lineCount) }} className={`min-w-0 scroll-mt-36 ${loweredMode ? 'is-lowered' : ''}${!String(code || '').trim() ? ' is-empty' : ''}`}>
       {/* Lane choice and the example sit beside the shell. The shell itself is
           the buffer, clear, and compile. */}
       <div className={`silver-stage ${lane === 'script' ? 'is-opcodes' : 'is-wide'}`}>
@@ -1295,6 +1307,7 @@ export default function SilverTerminal({
           </div>
         )}
 
+        {appendError && <p role="alert" className="rule-warning">{appendError}</p>}
         {/* Error, inside the same instrument so it sits on the compile it came from. */}
         {error && (() => {
           const fe = formatCompileError(diagnostic || error);
@@ -1322,9 +1335,15 @@ export default function SilverTerminal({
           );
         })()}
 
+      </div>
+      <div className="silver-rail">
+        {lane === 'script' || params.length > 0 || unparsed || (code.trim() && !argsReady) || isContinuationSource(code) ? notes : <p id="compile-reason" className="sr-only" data-compile-compiler="silverc" />}
+        {lane === 'script' ? <OpcodeCatalog onPick={insertOpcode} /> : null}
+      </div>
+      </div>
       {/* Output */}
         {result && !stale && (
-        <div className="border-t border-white/[0.08] light:border-slate-200 bg-[#0c1018] light:bg-white p-4 space-y-3">
+        <div className="silver-result border-t border-white/[0.08] light:border-slate-200 bg-[#0c1018] light:bg-white p-4 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             {verified ? <ShieldCheck size={15} className="text-kaspa-green light:text-teal-700" aria-hidden="true" /> : null}
             <span className="text-sm font-bold text-white light:text-slate-900">{result.contract_name || 'Covenant'}</span>
@@ -1607,12 +1626,6 @@ export default function SilverTerminal({
           </div>
         </div>
         )}
-      </div>
-      <div className="silver-rail">
-        {lane === 'script' || params.length > 0 || unparsed || (code.trim() && !argsReady) || isContinuationSource(code) ? notes : <p id="compile-reason" className="sr-only" data-compile-compiler="silverc" />}
-        {lane === 'script' ? <OpcodeCatalog onPick={insertOpcode} /> : null}
-      </div>
-      </div>
     </div>
   );
 }

@@ -33,7 +33,7 @@ export default function OpcodeCatalog({ onPick }) {
           <div className="desk-opcode" key={row.hex}>
             <button type="button" data-script-opcode={row.name} title={`Append ${row.name} (0x${row.hex})`}
               onClick={() => {
-                onPick?.(row);
+                if (onPick?.(row) === false) return;
                 save({ recent: [row.hex, ...choices.recent] });
               }}>
               <span>{row.name}</span><span className="desk-byte">0x{row.hex}</span>

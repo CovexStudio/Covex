@@ -10,7 +10,10 @@ import { STACK_NOTE, sameLogicFor } from '../lib/opcodeSameLogic.js';
 import SilverCode from '../components/learn/SilverCode.jsx';
 import { copyToClipboard } from '../lib/copy.js';
 import { ArrowRight, Check, ChevronDown, Link2, Search, X } from '../lib/icons.js';
+import probes from '../lib/opcodeProbeIndex.js';
+import { opcodeCapabilities } from '../lib/opcodeCapabilities.js';
 import '../styles/learn.css';
+import './opcodeEvidence.css';
 
 // The Opcodes reference. Every row comes from the pinned covenant atlas (one row per
 // byte, 256 in all). A name with a Build rule opens that rule; its example is the exact
@@ -174,6 +177,7 @@ function cookbookOpcodeRows() {
       stack: ref.stack,
       text: ref.text,
     };
+    next.support = opcodeCapabilities(next);
     next.same = next.button || !next.executes ? null : sameLogicFor(name);
     next.status = statusOf(next);
     rows.push(next);
@@ -198,10 +202,11 @@ function markedName(name, query) {
 
 function rowMatches(row, needle) {
   if (!needle) return true;
+  if (/^0x[0-9a-f]{2}$/.test(needle)) return row.hex === needle;
   const n = needle.replace(/^0x/, '');
   if (row.hex.slice(2) === n || row.hex === needle) return true;
   const hay = `${row.name} ${row.aliases.join(' ')} ${row.text} ${row.kip || ''}`.toLowerCase();
-  return hay.includes(needle);
+  return hay.includes(needle) || row.support.mode.includes(needle) || row.support.gate.toLowerCase().includes(needle);
 }
 
 const exampleCache = new Map();
@@ -210,6 +215,46 @@ function exampleFor(row) {
   const id = row.button.fn.id;
   if (!exampleCache.has(id)) exampleCache.set(id, applyBuildFunction('', id).trim());
   return exampleCache.get(id);
+}
+
+function OpcodeEvidence({ row }) {
+  const support = row.support;
+  const { build, studio, argent, visual } = support.fixtures;
+  const available = [...build, ...studio];
+  const example = available[0];
+  const silver = example ? [build.length ? 'Build' : 'Studio', example, available.length>1 ? 'and '+(available.length-1)+' more' : ''].join(' ') :
+    argent.length ? 'Emitted in a lowered Argent example' : 'No direct example in the checked sources';
+  const lines = [
+    ['Engine',support.gate+' · '+support.mode],
+    ['Stack',support.mainItems===null ? 'No successful execution' :
+      'Minimum '+support.mainItems+' main · '+support.altItems+' alternate'],
+    ['Conditions',support.constraints],
+    ['SilverScript',silver],
+    ['Argent',argent.length?argent.join(', ')+' · pre-lowered source':'No example in the three checked lowerings'],
+    ['Visual logic',visual.length?visual.join(', '):'No example in the six checked projects'],
+    ['Raw script',support.raw],['Simulation',support.simulation],['Wallet',support.wallet],
+    ['Relay',support.relay],['Recovery',support.recovery],
+  ];
+  return <dl className="lx-evidence" aria-label={'Capabilities of '+row.name}>
+    {lines.filter(([,description])=>description).map(([label,description])=>
+      <div key={label}><dt>{label}</dt><dd>{description}</dd></div>)}
+  </dl>;
+}
+
+function OpcodeProbes({ row }) {
+  const [mode,accept,reject]=probes[row.byte];
+  const note=mode==='skip'?'The passing branch skips this instruction. It cannot demonstrate successful execution.':
+    mode==='data'?'The passing script pushes this byte as data. The failing script places it in an untaken branch.':
+    mode==='covenant'?'The v1 fixture has one bound input and one authorized successor with the same covenant ID.':
+    row.support.mode==='input signature'?'This shape uses empty signatures or zero keys. Signed fixtures run separately.':
+    mode==='push'?'The passing script checks the payload size. The failing script truncates the payload.':
+    'The v0 fixture spends one 1 KAS input into the same P2SH lock with 0.9 KAS. Sequence and lock time are zero.';
+  return <details className="lx-probes">
+    <summary>Native test scripts</summary>
+    <p>{note} Isolated tests only. Never fund these scripts.</p>
+    <div>Accepted<code>{accept}</code></div>
+    <div>Rejected<code>{reject}</code></div>
+  </details>;
 }
 
 function OpcodeCard({ row, query, open, onToggle }) {
@@ -262,6 +307,8 @@ function OpcodeCard({ row, query, open, onToggle }) {
               <p className="lx-op-tags"><span className={`lx-pill lx-pill-${row.status.id}`}>{row.status.label}</span></p>
             </>
           ) : null}
+          <OpcodeEvidence row={row} />
+          <OpcodeProbes row={row} />
           {example ? (
             <>
               <p className="lx-op-note">
@@ -274,16 +321,12 @@ function OpcodeCard({ row, query, open, onToggle }) {
               <p className="lx-op-note">
                 {row.same.kind === 'emits'
                   ? `silverc emits this byte. ${row.same.note} ${row.same.offBuild ? 'Build has no rule for it, because a coin Build locks carries no covenant id. Write it in Studio.' : 'Build rules keep no state, so write it in Studio.'}`
-                  : `silverc does not emit this byte. ${row.same.note}`}
+                  : `This example uses other instructions. ${row.same.note}`}
               </p>
               <SilverCode source={row.same.source} label={`${row.name}, SilverScript that compiles`} />
             </>
           ) : row.same?.kind === 'stack' && !compact ? (
             <p className="lx-op-note">{row.same.note ? `${row.same.note} ${STACK_NOTE}` : STACK_NOTE}</p>
-          ) : row.executes && !compact ? (
-            <p className="lx-op-note">
-              The pinned engine runs this byte when a script already contains it. Production silverc v1.0.0 does not emit that byte, so there is no Build rule and no SilverScript example for it.
-            </p>
           ) : null}
           <div className="lx-op-actions">
             {row.button ? (
@@ -321,6 +364,7 @@ const PAGE_LINKS = [
 function CompilingOpcodeDirectory({ rows }) {
   const [query, setQuery] = useState('');
   const [activeClass, setActiveClass] = useState('all');
+  const [fixture, setFixture] = useState('');
   const [buildsOnly, setBuildsOnly] = useState(false);
   const [openName, setOpenName] = useState(null);
   const [expanded, setExpanded] = useState(() => new Set());
@@ -340,11 +384,12 @@ function CompilingOpcodeDirectory({ rows }) {
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return rows.filter((row) => {
+      if (fixture && !row.support.fixtures[fixture]?.length) return false;
       if (buildsOnly && !row.button) return false;
       if (activeClass !== 'all' && row.category !== activeClass) return false;
       return rowMatches(row, needle);
     });
-  }, [rows, query, activeClass, buildsOnly]);
+  }, [rows, query, activeClass, buildsOnly, fixture]);
   const groups = OPCODE_CATEGORIES.map((cat) => ({
     ...cat,
     rows: filtered.filter((row) => row.category === cat.id),
@@ -366,13 +411,14 @@ function CompilingOpcodeDirectory({ rows }) {
 
   useEffect(() => {
     function fromHash() {
-      const hash = decodeURIComponent(window.location.hash || '');
+      let hash;
+      try { hash = decodeURIComponent(window.location.hash || ''); } catch { return; }
       if (!hash.startsWith('#op-')) return;
       const name = hash.slice(4);
       if (!rows.some((row) => row.name === name)) return;
       setQuery('');
       setActiveClass('all');
-      setBuildsOnly(false);
+      setBuildsOnly(false); setFixture('');
       setOpenName(name);
       requestAnimationFrame(() => {
         document.getElementById(`op-${name}`)?.scrollIntoView({ block: 'center' });
@@ -383,7 +429,7 @@ function CompilingOpcodeDirectory({ rows }) {
     return () => window.removeEventListener('hashchange', fromHash);
   }, [rows]);
 
-  const narrowed = Boolean(query.trim()) || activeClass !== 'all' || buildsOnly;
+  const narrowed = Boolean(query.trim()) || activeClass !== 'all' || buildsOnly || fixture;
   function visibleRows(group) {
     const limit = GROUP_LIMIT[group.id];
     if (!limit || narrowed || expanded.has(group.id)) return group.rows;
@@ -394,7 +440,7 @@ function CompilingOpcodeDirectory({ rows }) {
   const list = groups.length === 0 ? (
     <div className="lx-empty">
       <p>No opcode matches that.</p>
-      <button type="button" className="lx-btn lx-btn-ghost" onClick={() => { setQuery(''); setActiveClass('all'); setBuildsOnly(false); }}>
+      <button type="button" className="lx-btn lx-btn-ghost" onClick={() => { setQuery(''); setActiveClass('all'); setBuildsOnly(false); setFixture(''); }}>
         Clear the search
       </button>
     </div>
@@ -458,6 +504,16 @@ function CompilingOpcodeDirectory({ rows }) {
               <kbd className="lx-kbd">/</kbd>
             )}
           </label>
+          <label className="lx-evidence-filter">
+            Emitted in
+            <select value={fixture} onChange={event=>setFixture(event.target.value)}>
+              <option value="">All bytes</option>
+              <option value="build">Build examples</option>
+              <option value="studio">Studio examples</option>
+              <option value="argent">Argent lowerings</option>
+              <option value="visual">Visual projects</option>
+            </select>
+          </label>
           <p className="lx-rail-count" aria-live="polite">{filtered.length} of {rows.length} shown</p>
           <div className="lx-filters" role="group" aria-label="Opcode groups">
             {filters.map((f) => (
@@ -485,7 +541,8 @@ function CompilingOpcodeDirectory({ rows }) {
         <div className="lx-section-head">
           <h2 className="lx-h2">The opcode index</h2>
           <p className="lx-section-lede">
-            Every byte from 0x00 to 0xff, with its stack effect and what it does. Open a card for more. Build rule opens the rule that writes that byte. Runs on Kaspa is a byte the pinned engine runs when a script already contains it. Production silverc v1.0.0 does not emit that byte, so that name is not a Build rule. Compiles in Studio is a byte silverc emits outside the Build rules; the card shows the source. Same logic compiles is a byte silverc never emits; the card shows a source that checks the same thing with other bytes. Disabled, always illegal and invalid bytes stay on this list. Kaspa does not execute them.
+            Open any byte to check its stack, execution context and limits. Filter by examples that contain the instruction.
+            Pushed data does not count. Compiler output alone cannot establish that a path runs or that a wallet can spend it.
           </p>
           <div className="lx-legend">
             <span className="lx-pill lx-pill-build">Build rule {compilingCount}</span>

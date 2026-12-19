@@ -1,0 +1,53 @@
+.lx-directory .lx-evidence-filter {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-width:0;
+  color:var(--lx-ink-2);
+  font-size:13px;
+}
+.lx-directory .lx-evidence-filter select {
+  flex:1;
+  width:0;
+  min-width:0;
+  min-height:44px;
+  background:#101a20;
+  color:var(--lx-ink);
+  border-radius:8px;
+  border:1px solid var(--lx-line-2);
+  padding:0 6px;
+  font:inherit;
+}
+.lx-evidence-filter select:focus-visible {outline:2px solid var(--lx-mint);outline-offset:2px}
+.lx-op-more:has(.lx-evidence) {grid-template-columns:minmax(0,1fr)}
+.lx-directory .lx-evidence {
+  display:grid;
+  min-width:0;
+  font-size:13px;
+  line-height:1.55;
+}
+.lx-evidence > div {
+  display:grid;
+  grid-template-columns: minmax(84px,16%) minmax(0,1fr);
+  gap:10px;
+  padding:7px 0;
+  border-top:1px solid var(--lx-line-2);
+}
+.lx-directory .lx-evidence dt {color:var(--lx-ink-2);font-weight:500}
+.lx-directory .lx-evidence dd {color:var(--lx-ink);overflow-wrap:anywhere;margin:0}
+.lx-op-open .lx-op-name {white-space:normal;overflow-wrap:anywhere}
+.light .lx-directory .lx-evidence-filter select {background:white;color:#0c1c23}
+@media (max-width:640px) {
+  .lx-directory .lx-evidence-filter select {font-size:16px}
+}
+.lx-directory .lx-op-open .lx-code-copy {flex-shrink:0;white-space:nowrap;min-height:44px}
+@media (max-width:480px) {
+  .lx-directory .lx-op-open .lx-code-body,
+  .lx-directory .lx-op-open .lx-code-body code {white-space:pre-wrap;overflow-wrap:anywhere}
+  .lx-directory .lx-evidence > div {gap:5px;grid-template-columns: minmax(0,1fr)}
+  .lx-directory .lx-evidence dt {font-size:12px;font-weight:600;letter-spacing:.01em}
+}
+.lx-directory .lx-probes {font-size:13px;line-height:1.55;border-top:1px solid var(--lx-line-2)}
+.lx-directory .lx-probes summary {padding-block:12px;min-height:44px;color:var(--lx-mint);cursor:pointer}
+.lx-directory .lx-probes div {margin:10px 0}
+.lx-directory .lx-probes code {display:block;overflow-wrap:anywhere;white-space:normal;color:var(--lx-ink-2);user-select:all}

@@ -31,6 +31,15 @@ impl SeqCommitAccessor for SelectedBlock {
 }
 
 fn executed(redeem: &[u8], bound: bool) -> bool {
+    with_witness(redeem, bound, false, |_| Vec::new())
+}
+
+fn with_witness(
+    redeem: &[u8],
+    bound: bool,
+    mutate_output: bool,
+    witness: impl FnOnce(&PopulatedTransaction) -> Vec<u8>,
+) -> bool {
     let lock = pay_to_script_hash_script(redeem);
     let id = bound.then_some(Hash::from_bytes([0x12; 32]));
     let parent = UtxoEntry::new(100_000_000, lock.clone(), 1, false, id);
@@ -50,7 +59,7 @@ fn executed(redeem: &[u8], bound: bool) -> bool {
         },
         id.map(|id| CovenantBinding::new(0, id)),
     );
-    let tx = Transaction::new(
+    let mut tx = Transaction::new(
         u16::from(bound),
         vec![input],
         vec![successor],
@@ -59,6 +68,13 @@ fn executed(redeem: &[u8], bound: bool) -> bool {
         0,
         vec![],
     );
+    let items = witness(&PopulatedTransaction::new(&tx, vec![parent.clone()]));
+    tx.inputs[0].signature_script =
+        pay_to_script_hash_signature_script(redeem.to_vec(), items).unwrap();
+    if mutate_output {
+        tx.outputs[0].value += 1;
+    }
+    tx.finalize();
     let populated = PopulatedTransaction::new(&tx, vec![parent]);
     let covenants = CovenantsContext::from_tx(&populated).unwrap();
     let cache = Cache::new(16);
@@ -148,5 +164,57 @@ fn signed_stack_messages() {
         assert!(executed(&code, false));
         code[66] ^= 1;
         assert!(!executed(&code, false));
+    }
+}
+
+#[test]
+fn signed_input_witnesses() {
+    use kaspa_consensus_core::hashing::{
+        sighash::{calc_ecdsa_signature_hash, calc_schnorr_signature_hash},
+        sighash_type::SIG_HASH_ALL,
+    };
+    use secp256k1::{Keypair, Message, Secp256k1};
+    let secp = Secp256k1::new();
+    let (secret, pk) = secp.generate_keypair(&mut rand::thread_rng());
+    let keys = Keypair::from_secret_key(&secp, &secret);
+    for op in [0xa9, 0xab, 0xac, 0xad, 0xae, 0xaf] {
+        let multi = matches!(op, 0xa9 | 0xae | 0xaf);
+        let ecdsa = matches!(op, 0xa9 | 0xab);
+        let pubkey = if ecdsa {
+            pk.serialize().to_vec()
+        } else {
+            keys.x_only_public_key().0.serialize().to_vec()
+        };
+        let mut code = vec![];
+        if multi {
+            code.push(0x51);
+        }
+        code.push(pubkey.len() as u8);
+        code.extend(pubkey);
+        if multi {
+            code.push(0x51);
+        }
+        code.push(op);
+        if matches!(op, 0xad | 0xaf) {
+            code.push(0x51);
+        }
+        for changed in [false, true] {
+            let passed = with_witness(&code, false, changed, |tx| {
+                let reused = SigHashReusedValuesUnsync::new();
+                let mut out = vec![65];
+                if ecdsa {
+                    let hash = calc_ecdsa_signature_hash(tx, 0, SIG_HASH_ALL, &reused);
+                    let msg = Message::from_digest(hash.as_bytes());
+                    out.extend(secp.sign_ecdsa(&msg, &secret).serialize_compact());
+                } else {
+                    let hash = calc_schnorr_signature_hash(tx, 0, SIG_HASH_ALL, &reused);
+                    let msg = Message::from_digest(hash.as_bytes());
+                    out.extend_from_slice(keys.sign_schnorr(msg).as_ref());
+                }
+                out.push(SIG_HASH_ALL.to_u8());
+                out
+            });
+            assert_eq!(passed, !changed, "0x{op:02x} changed={changed}");
+        }
     }
 }

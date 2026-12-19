@@ -268,8 +268,39 @@
   border-color: #274240 !important;
   background: #192b2d !important;
 }
-#build-desk .build-workspace[data-library=on]:has(.silver-rail input) {
-  --term-h: clamp(16rem, 34dvh, 30rem);
+/* Keep short examples at the same height before and after the review opens.
+   The compiler report sits outside the editor / instructions grid. */
+#build-desk .build-workspace .build-silver-slot #build-editor:not(.is-lowered) {
+  --term-h: clamp(12rem, calc(var(--source-lines, 8) * 1.75rem + 2.5rem), min(58dvh, 44rem));
+}
+#build-desk #build-editor :is(.silver-scroll, .silver-editor-floor) {
+  transition: none !important;
+}
+#build-desk #build-editor .silver-result {
+  margin-top: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--desk-rule);
+  border-radius: 12px;
+}
+@media (min-width: 760px) {
+  #build-desk .build-workspace[data-build-stage] .build-silver-slot #build-editor:not(.is-lowered) .silver-stage.is-opcodes {
+    grid-template-columns: minmax(0, 1fr) clamp(17rem, 39%, 24rem);
+    --term-h: clamp(19rem, 40dvh, 30rem);
+  }
+  #build-desk #build-editor .silver-stage.is-opcodes .editor-notes { flex: none; }
+  #build-desk #build-editor .silver-rail .opcode-catalog {
+    flex: 1 1 0;
+    min-height: 16rem;
+    max-height: none;
+  }
+}
+@media (min-width: 1280px) {
+  /* The sticky review used to span six grid rows even when the editor
+     and test section were the only rows. Avoid gaps from empty tracks. */
+  #build-desk .build-workspace[data-compiled="1"][data-build-stage="script"] > .build-pane { grid-row-end: span 2; }
+  #build-desk .build-workspace[data-compiled="1"][data-build-stage="script"]:has(> #add-a-rule:not([hidden])) > .build-pane { grid-row-end: span 3; }
+  #build-desk .build-workspace[data-compiled="1"][data-build-stage="script"]:has(> .build-rule-board) > .build-pane { grid-row-end: span 4; }
 }
 #build-desk .build-workspace .build-silver-slot #build-editor .silver-title .silver-lane-tabs {
   flex-wrap: nowrap !important;
