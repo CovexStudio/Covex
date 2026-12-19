@@ -242,7 +242,14 @@ for (let byte = 0; byte <= 0xff; byte++) {
 // ---- scan 2: payload grammar (compiler.rs, covenant_types.rs, decompiler.rs) ----------------
 
 const COMPILER_REL = 'backend/src/compiler.rs';
-const compiler = read(COMPILER_REL);
+// The terminal test module contains entire SilverScript fixtures. Their
+// constructors and entrypoints are not part of the production compiler ABI.
+const compilerFile = read(COMPILER_REL);
+const testsAt = compilerFile.search(/^#\[cfg\(test\)\]\s+mod tests\s*\{/m);
+if (testsAt < 0 || /^(?:pub\b|fn |impl |use |mod |const |struct |enum |#\[)/m.test(
+  compilerFile.slice(compilerFile.indexOf('{', testsAt) + 1),
+)) die(2, 'CANNOT VERIFY: expected compiler tests in a terminal module');
+const compiler = compilerFile.slice(0, testsAt);
 const compileBody = fnBody(compiler, 'compile', COMPILER_REL);
 const prefixVec = /vec!\[0x([0-9a-fA-F]{2}),\s*0x([0-9a-fA-F]{2})\]/.exec(compileBody);
 if (!prefixVec) die(2, `CANNOT VERIFY: the payload prefix bytes were not found in ${COMPILER_REL} fn compile`);
@@ -289,7 +296,14 @@ const entryKeyword = (() => {
 })();
 
 const entrypoints = new Map();
-for (const m of compiler.matchAll(
+// Rust format! also binds the entry keyword to a named argument in
+// emit_generic. Resolve that binding from the actual emitter.
+const genericBody = fnBody(compiler, 'emit_generic', COMPILER_REL);
+const alias = /\b(\w+)\s*=\s*ENTRY_KEYWORD\s*,/.exec(genericBody);
+const emitters = alias
+  ? compiler.replace(genericBody, genericBody.replaceAll(`{${alias[1]}}`, entryKeyword))
+  : compiler;
+for (const m of emitters.matchAll(
   new RegExp(`(?:\\{ENTRY_KEYWORD\\}|\\b${entryKeyword})\\s+(\\w+)\\(([^)]*)\\)`, 'g'),
 )) {
   const sig = `${m[1]}(${m[2].trim()})`;
