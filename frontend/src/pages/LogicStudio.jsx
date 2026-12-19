@@ -13,6 +13,7 @@ import ScriptBench from './ScriptBench.jsx';
 import ProjectViews from '../components/ProjectViews.jsx';
 import LogicInspector from './LogicInspector.jsx';
 import { logicStore, openLogicSession } from '../lib/logicSession.js';
+import { openPathRecovery } from '../lib/pathRecovery.js';
 import { quickChecks } from '../lib/logicChecks.js';
 import { runCases } from '../lib/scenarioLab.js';
 import './logicStudio.css';
@@ -130,7 +131,8 @@ function Project({network,source,explorer}){
   const testing=query.get('view')==='test';
   const [mode,show]=useState(()=>p.raw.trim()||query.get('view')==='code'||(explorer&&!query.has('view')&&!query.has('mode'))?'Advanced':
     query.get('view')==='logic'||explorer||query.get('start')?'Visual':Object.hasOwn(modes,query.get('mode'))?query.get('mode'):'Guided');
-  const [dirty,setDirty]=useState(false);
+  const [buffer,setBuffer]=useState(null);
+  const initialProject=useRef(p);
   const [rawTab,chooseRaw]=useState(()=>query.get('mode')==='Advanced');
   const [past,setPast]=useState([]),[future,setFuture]=useState([]);
   const [feedback,notify]=useState(source.notice||'');
@@ -195,6 +197,17 @@ function Project({network,source,explorer}){
   const visual=mode==='Visual';
   const code=mode==='Advanced'&&!graph&&!testing&&query.get('view')!=='design';
   const pathsTab=code&&!advanced&&!rawTab;
+  // Gate review synchronously, including while the CodeMirror chunk is loading.
+  const pathScope=workspace||query.get('project')||query.get('start')||'';
+  // Re-read the tab copy on each transition between editing and review.
+  const { recovery, editingPaths }=useMemo(()=>({
+    recovery:!advanced&&openPathRecovery(p,pathScope), editingPaths:pathsTab,
+  }),[advanced,p,pathScope,pathsTab]);
+  const dirty=editingPaths&&(buffer?.recovery===recovery?buffer.changed:!!recovery.paths);
+  function setDirty(changed){
+    if(changed&&!dirty){stop();report([]);}
+    setBuffer({recovery,changed});
+  }
   const showExplorer=!!explorer&&!testing&&!graph&&query.get('view')!=='design';
   const [rulePanel,setLibrary]=useState(false);
   const [mobileRules,setMobileRules]=useState(false);
@@ -259,7 +272,7 @@ function Project({network,source,explorer}){
     rules.splice(j,0,...rules.splice(i,1));changePath({rules});select(j);
   }
   function load(next){
-    chooseRaw(false);setDirty(false);
+    chooseRaw(false);setBuffer(null);
     setClip(null);edit(next);choose(0);select(0);setItems([]);show(next.raw.trim()?'Advanced':'Guided');
   }
   function notice(fn){try{fn();}catch(e){notify(e.message);}}
@@ -372,7 +385,7 @@ function Project({network,source,explorer}){
         <Tool short icon={wide?X:Scan} label={wide?'Exit focus mode':'Focus mode'} onClick={()=>setWide(!wide)}/>
       </div>
     </header>
-    <ProjectViews inert={dirty} saveRequest={hasSaved} project={p} workspace={workspace} network={network} view={view} onLoad={load}
+    <ProjectViews inert={dirty} pendingCode={!pathsTab&&!!recovery?.paths} saveRequest={hasSaved} project={p} workspace={workspace} network={network} view={view} onLoad={load}
       testing={testing} mode={graph?'Visual':mode} onCode={showCode} onLogic={showLogic} onTest={showTest}
       onTryPath={i=>{if(Number.isInteger(i)&&i>=0&&i<p.paths.length){jumpTo(i);requestPath(t=>t+1);}showTest();}}/>
     {!dirty&&historyOpen&&<div className="ls-versions">
@@ -486,9 +499,9 @@ function Project({network,source,explorer}){
           <div className="path-footer" aria-hidden="true"/>
         </div>
       }>
-        <PathSource key={JSON.stringify(p.paths)} project={p} network={network} pub={fixture.pub} selected={position} branch={index} dirty={dirty}
-          setDirty={value=>{if(value)stop();setDirty(value);}}
-          notice={notify}
+        <PathSource key={recovery.key} project={p} network={network} pub={fixture.pub} selected={position} branch={index} dirty={dirty}
+          baseSaved={!!query.get('project')||(p===initialProject.current&&query.get('start')!=='successor')}
+          recovery={recovery} setDirty={setDirty} notice={notify} download={download}
           apply={paths=>{update({paths});jumpTo(Math.min(index,paths.length-1));refreshSaved(n=>n+1);}}
           toLogic={(i,j)=>{jumpTo(i,j);showLogic();}}/>
       </Suspense>
@@ -569,6 +582,6 @@ function Project({network,source,explorer}){
     </>}
     </aside>
     </div>)}
-    {!view.error&&<div hidden={dirty} inert={dirty} className="ls-test-dock" ref={lab} tabIndex={-1}><ScenarioLab pathRequest={pathRequest} dedicated={testing} onEdit={i=>{if(advanced)showCode();else{jumpTo(i);showLogic();}}} project={p} network={network} fixture={fixture} index={index} items={items} view={view}/></div>}
+    {!dirty&&!view.error&&<div className="ls-test-dock" ref={lab} tabIndex={-1}><ScenarioLab pathRequest={pathRequest} dedicated={testing} onEdit={i=>{if(advanced)showCode();else{jumpTo(i);showLogic();}}} project={p} network={network} fixture={fixture} index={index} items={items} view={view}/></div>}
   </div>;
 }

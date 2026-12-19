@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState, useEffect, useLayoutEffect, lazy, Suspense } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { designModel, stages, initialPages, importBundle, exportBundle, maxBundle, newLocalId, applicationKey, saveApplication } from '../lib/studioBundle.js';
+import { pathBindings, availableStyles } from '../lib/designEditing.js';
+import { bindPathRecovery } from '../lib/pathRecovery.js';
 import { WorkspaceBar } from './WorkspaceBar.jsx';
 const UiStudio = lazy(() => import('./UiStudio.jsx'));
 
@@ -15,7 +17,7 @@ function restore(key, p) {
   return initialPages(p);
 }
 
-export default function ProjectViews({ inert, saveRequest, project, network, workspace, mode, view, testing, onLoad, onCode, onLogic, onTest, onTryPath }) {
+export default function ProjectViews({ inert, pendingCode, saveRequest, project, network, workspace, mode, view, testing, onLoad, onCode, onLogic, onTest, onTryPath }) {
   const [query, setQuery] = useSearchParams();
   const [id] = useState(() => query.get('project') || newLocalId());
   const key = applicationKey(network, id);
@@ -29,6 +31,8 @@ export default function ProjectViews({ inert, saveRequest, project, network, wor
   const at = useRef(null);
   const latest = useRef({});
   useLayoutEffect(() => { latest.current = { project, pages }; }, [project, pages]);
+  const styles=useMemo(()=>design?availableStyles(pages,stages,stage):[],[design,pages,stage]);
+  const bindings=useMemo(()=>pathBindings(project,view),[project,view]);
   const model = useMemo(() => designModel(project, view), [project, view]);
   const active = design ? 'Design' : testing ? 'Test' : mode === 'Advanced' ? 'Code' : 'Logic';
   useEffect(() => {
@@ -37,6 +41,10 @@ export default function ProjectViews({ inert, saveRequest, project, network, wor
       saveApplication(network, id, exportBundle(project, pages));
       if (!query.has('project')) {
         const next = new URLSearchParams(query);
+        if(!bindPathRecovery(project,query.get('start')||'',id))
+          queueMicrotask(() => {
+            if (latest.current.project === project) setMessage('Code edits could not move to this project. Reopen the original draft in this tab.');
+          });
         next.set('project', id);
         setQuery(next, {replace:true,preventScrollReset:true});
       }
@@ -100,6 +108,10 @@ export default function ProjectViews({ inert, saveRequest, project, network, wor
       {!workspace && <button type="button" onClick={() => file.current.click()}>Open application</button>}
       <button type="button" onClick={download}>Export application</button>
     </WorkspaceBar>
+    {pendingCode&&<div className="ls-feedback" role="status">
+      These views use the applied rules. Your Code edits are separate.
+      <button onClick={()=>select('Code')}>Resume edits</button>
+    </div>}
     <input hidden ref={file} type="file" accept=".json,application/json" aria-label="Open application file" onChange={open}/>
     {message && <div className="cv-project-problem" role="status">{message}</div>}
     {failedSave&&!design&&<p role="alert">This design could not be saved in the tab. Export to keep your changes.</p>}
@@ -118,7 +130,7 @@ export default function ProjectViews({ inert, saveRequest, project, network, wor
       {workspace && <p>Script copy. Export the application before leaving to keep this design.</p>}
       {failedSave && <p role="alert">This version could not be saved in the tab. Check the rules and export before closing.</p>}
       <Suspense fallback={<p role="status">Opening designer…</p>}>
-        <UiStudio key={stage + ':' + version} logic={{ model, config: pages[stage] || pages.base, stage: stages[stage],
+        <UiStudio key={stage + ':' + version} logic={{ model, bindings, styles, config: pages[stage] || pages.base, stage: stages[stage],
           update: config => { setPages(prev => ({ ...prev, [stage]: config }));  },
           tryPath: i => select('Test', i) }} onBack={() => select('Logic')} onNext={() => select('Test')}/>
       </Suspense>

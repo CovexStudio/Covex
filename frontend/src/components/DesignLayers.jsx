@@ -40,7 +40,12 @@ export function DesignLayers({sections, add, move, toggle, select, current}) {
         dragged.current=null;
         if(from!==null&&from!==i)move(from,i-from);
       }}>
-      <button type="button" aria-pressed={current===i} onClick={()=>select(i)}><GripVertical/><span>{s.title || title(s.type)}</span></button>
+      <button type="button" aria-pressed={current===i} onClick={()=>select(i)}
+        title="Move with Alt + Up or Down" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+        onKeyDown={e=>{
+          if(!e.altKey||!['ArrowUp','ArrowDown'].includes(e.key))return;
+          e.preventDefault();move(i,e.key==='ArrowUp'?-1:1,true);
+        }}><GripVertical/><span>{s.title || title(s.type)}</span></button>
       <button type="button" aria-label={(s.on?'Hide ':'Show ')+title(s.type)+' layer '+(i+1)} onClick={()=>toggle(i,{on:!s.on})}>{s.on?<Eye/>:<EyeOff/>}</button>
     </div>)}
     <strong>Insert</strong>

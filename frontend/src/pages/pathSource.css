@@ -76,3 +76,13 @@
  .logic-studio .path-source .path-footer {min-height:calc(3.1em + 6px);align-content:start}
  .path-footer span:last-child:not(:only-child) {flex-basis:100%}
 }
+.path-decisions,.path-checkpoint,.path-checkpoint>div {display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.path-checkpoint {justify-content:space-between;margin-top:8px;padding:4px 8px;color:var(--muted);font-size:13px;background:var(--surface);line-height:1.55}
+.path-checkpoint>span{flex:1 1 200px}
+.logic-studio[data-code] .path-checkpoint button {display:inline-flex;align-items:center;gap:6px;min-height:var(--path-tool-height);color:var(--accent);font-size:13px;border:0;background:transparent;padding-inline:6px}
+.logic-studio[data-code] .path-checkpoint button:hover{text-decoration:underline}
+@media(max-width:740px){
+ .logic-studio[data-code] .path-toolbar button{min-width:40px;justify-content:center}
+ .logic-studio[data-code] .path-decisions{flex:1 0 auto;justify-content:flex-end}
+ .logic-studio[data-code] .path-buffer .cm-editor .cm-content{padding-left:0}
+}

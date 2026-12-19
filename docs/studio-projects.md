@@ -27,7 +27,7 @@ The `paths.json` tab edits the public `paths` array inside the project. It uses 
 
 Try changing the family vault’s `"required":2` to `"required":3`. **Apply rules** compiles the change, records it in the tab and refreshes the review. Put the cursor in the edited condition and choose **View in Logic**. Compare two signers with all three in **Test**. Use **Undo** to restore the previous threshold.
 
-Unapplied text stays in memory. Simulation, export and financial actions stay unavailable while edits are pending. Correct a diagnostic or discard edits before continuing. Amounts in sompi and delay values are decimal strings. The threshold is an integer. A standalone array is only one part of a project. Export the application for portability.
+Studio [keeps eligible public rules for review](path-editor.md) in this tab. Choose **Pause edits** to inspect the applied version in another view, then **Resume edits** to continue. Incomplete text stays in memory. While editing, review, simulation and financial actions are unavailable. **Export paths** downloads only the edited rules. Amounts in sompi and delay values are decimal strings. The threshold is an integer. A standalone array is only one part of a project. Export the application for portability.
 
 Open **Logic**. Select **Multiple signatures** to see the actual range of bytes emitted for the threshold condition. Select **Edit condition** to change the quorum. On a phone, choose a path before tapping a condition. Choose **Rules** to add a constraint. **New project** starts an empty spending path.
 
@@ -39,7 +39,7 @@ Open **Code → Raw script** to try separate raw bytes or assembly. Find and Rep
 
 This isolated preview shows an example of a state override. Choose a layer to edit its properties or click the heading directly in the canvas. Drag a layer or use **Up** and **Down** in Sections. Notices render above the body. Split layouts group side sections separately. The divider accepts the left and right arrow keys on wide displays.
 
-**Style** controls the background, accent, type, heading alignment, spacing, panel corners and entrance motion. Reset a solid background to return to the backdrop controls. A custom background with a low-contrast accent uses black or white ink. Test narrow widths with the mobile preview. Visitors who request reduced motion skip the heading animation.
+**Style** controls the background, accent, type, heading alignment, spacing, panel corners and entrance motion. Reset a solid background to return to the backdrop controls. A custom background with a low-contrast accent uses black or white ink. Use [custom widths, layer controls and reusable styles](design-editor.md) to check layouts and action bindings. Visitors who request reduced motion skip the heading animation.
 
 **Resolved**, **Refunded** and **Refund available** are separate visual states. Editing a preview cannot resolve an event or refund funds. Existing file workspaces have a separate sandbox for custom interface code. Use **Split** to edit files next to their preview, or **Design** to work on the canvas. Save the ZIP separately from declarative page settings.
 

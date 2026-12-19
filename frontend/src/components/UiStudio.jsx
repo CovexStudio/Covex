@@ -13,12 +13,13 @@ import {
 } from '../lib/siteDesign.js';
 import './uiStudio.css';
 import './designDesk.css';
+import DesignPreview from './DesignPreview.jsx';
+import { duplicateSection, canMoveAction, insertable } from '../lib/designEditing.js';
 import { DesignLayers, Divider } from './DesignLayers.jsx';
 import { PanelLeft, PanelRight, Redo2, Undo2, Maximize, Minimize } from 'lucide-react';
 
 const TABS = [['content', 'Content'], ['style', 'Style'], ['actions', 'Actions'], ['sections', 'Sections'], ['json', 'JSON']];
-const VIEWPORTS = [['desktop', 'Desktop'], ['tablet', 'Tablet'], ['mobile', 'Mobile']];
-const ADDABLE = ['steps', 'faq', 'info', 'notice'];
+const ADDABLE = insertable;
 
 function Field({ label, children, hint }) {
   return <label className="uis-field"><span className="uis-label">{label}</span>{children}{hint ? <span className="uis-hint">{hint}</span> : null}</label>;
@@ -87,11 +88,13 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
     if (!stack.length) return;
     (back ? setUndo : setRedo)(stack.slice(0, -1));
     (back ? setRedo : setUndo)(list => [...list, config]);
+    if(Number.isInteger(selected)&&selected>=stack.at(-1).design.sections.length)select('sections');
     write(stack.at(-1));
     if (tab === 'json') setJsonText(JSON.stringify(stack.at(-1), null, 2));
   }
   const [tab, setTab] = useState('content');
-  const [viewport, setViewport] = useState('desktop');
+  const [styleSource,chooseStyle]=useState('');
+  const [viewport, setViewport] = useState('fit');
   const [layers, showLayers] = useState(()=>typeof window!=='object'||window.innerWidth>=1100);
   const [properties, showProperties] = useState(true);
   const [width, resize] = useState(338);
@@ -127,10 +130,13 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
     const a = d.actions[name] || {};
     setAct(name, { fields: { ...(a.fields || {}), [field]: { ...((a.fields || {})[field] || {}), ...patch } } });
   };
+  const editableActions=arrangeActions(actions.map(a=>({...a,hidden:false})),{
+    actions:Object.fromEntries(Object.entries(d.actions).map(([k,v])=>[k,{...v,hidden:false}]))
+  });
   const moveAct = (name, dir) => {
-    const order = arrangeActions(actions.map((a) => ({ ...a, hidden: false })), { actions: Object.fromEntries(Object.entries(d.actions).map(([k, v]) => [k, { ...v, hidden: false, primary: false }])) }).map((x) => x.a.name);
-    const i = order.indexOf(name); const j = i + dir;
-    if (i < 0 || j < 0 || j >= order.length) return;
+    const order=editableActions.map(({a})=>a.name);
+    const i=order.indexOf(name), j=i+dir;
+    if(!canMoveAction(editableActions,i,dir))return;
     [order[i], order[j]] = [order[j], order[i]];
     const next = { ...d.actions };
     order.forEach((n, k) => { next[n] = { ...(next[n] || {}), order: k }; });
@@ -158,11 +164,21 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
     const el = e.target.closest('[data-design-layer]');
     if(el) inspect(+el.dataset.designLayer);
   }
-  const moveSec = (i, dir) => {
+  const moveSec = (i, dir, keyboard=false) => {
     const j = i + dir; if (j < 0 || j >= d.sections.length) return;
-    const next = [...d.sections]; next.splice(j,0,next.splice(i,1)[0]); setD({ sections: next });inspect(j);
+    const next = [...d.sections]; next.splice(j,0,next.splice(i,1)[0]); setD({ sections: next });
+    if(!keyboard)inspect(j);
+    else{
+      select(j);setPanel('sections');
+      requestAnimationFrame(()=>root.current?.querySelectorAll('.uis-layer button:first-child')[j]?.focus());
+    }
   };
+  function duplicate(i){
+    const sections=duplicateSection(d.sections,i);
+    if(sections!==d.sections){setD({sections});inspect(i+1);}
+  }
   const addSec = (type) => {
+    if(d.sections.length>=12)return;
     const base = { type, on: true, title: (SECTION_TYPES.find(([id]) => id === type) || [])[1] || '' };
     if (type === 'steps' || type === 'faq') base.items = [{ title: '', body: '' }];
     else base.body = '';
@@ -170,6 +186,7 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
   };
   const preset = presetOf(d.style.preset);
   const accent = d.style.accent || preset.accent;
+  const sourceStyle=logic?.styles?.find(x=>x.id===styleSource)||logic?.styles?.[0];
   const readouts = view.model.readouts.map((r) => ({ ...r, label: (config.readout_labels || {})[r.name] || readoutFace(r.name, r.type, r.value).label || r.label }));
   const bytes = view.facts ? Math.floor(view.facts.redeemHex.length / 2) : 0;
 
@@ -221,8 +238,14 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
         {layers&&!expanded&&<DesignLayers sections={d.sections} add={addSec} move={moveSec} toggle={setSec} select={inspect} current={selected}/>}
         {properties&&!expanded&&<Divider width={width} resize={resize}/>}
         <div className="uis-controls" data-testid="ui-studio-controls">
-          <div className="uis-tabs" role="tablist" aria-label="Design sections">
-            {TABS.map(([id, l]) => <button key={id} type="button" role="tab" aria-selected={tab === id} data-testid={`uis-tab-${id}`} onClick={() => {setPanel(id);select(id);}}>{l}</button>)}
+          <div className="uis-tabs" role="tablist" aria-label="Design sections" onKeyDown={e=>{
+            const i=TABS.findIndex(([id])=>id===tab);
+            const next={Home:0,End:TABS.length-1,ArrowRight:(i+1)%TABS.length,ArrowLeft:(i+TABS.length-1)%TABS.length}[e.key];
+            if(next===undefined)return;
+            e.preventDefault();
+            const button=e.currentTarget.children[next];button.focus();button.click();
+          }}>
+            {TABS.map(([id, l]) => <button key={id} type="button" role="tab" tabIndex={tab===id?0:-1} aria-selected={tab === id} data-testid={`uis-tab-${id}`} onClick={() => {setPanel(id);select(id);}}>{l}</button>)}
           </div>
           <div className="uis-pane" role="tabpanel">
             {tab === 'content' ? (
@@ -247,6 +270,16 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
             ) : null}
             {tab === 'style' ? (
               <>
+                {sourceStyle&&<div className="uis-field">
+                  <label className="uis-label" htmlFor="uis-source-style">Reuse style from</label>
+                  <div className="uis-style-copy">
+                    <select id="uis-source-style" className="uis-in" value={sourceStyle.id} onChange={e=>chooseStyle(e.target.value)}>
+                      {logic.styles.map(({id,label})=><option key={id} value={id}>{label}</option>)}
+                    </select>
+                    <button className="uis-mini" type="button" onClick={()=>setD({style:{...sourceStyle.style}})}>Copy style</button>
+                  </div>
+                  <p className="uis-hint">Keeps this page’s content, sections and actions.</p>
+                </div>}
                 <div className="uis-field"><span className="uis-label">Page background</span>
                   <div className="uis-row">
                     <input type="color" className="uis-color" aria-label="Page background" value={d.style.background||preset.bg} onChange={e=>setStyle({background:e.target.value})}/>
@@ -281,17 +314,23 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
             {tab === 'actions' ? (
               <>
                 <p className="uis-hint">Each action is a spend path in your code. Rename it, explain it, mark one as the main action, hide or reorder the rest.</p>
-                {actions.length ? arrangeActions(actions.map((a) => ({ ...a, hidden: false })), { actions: Object.fromEntries(Object.entries(d.actions).map(([k, v]) => [k, { ...v, hidden: false }])) }).map(({ a }) => {
+                {editableActions.some(x=>x.d?.primary)&&<p className="uis-hint">The main action is pinned first. Clear Main action to move it.</p>}
+                {actions.length ? editableActions.map(({ a },position) => {
                   const o = d.actions[a.name] || {};
                   return (
                     <div key={a.name} className="uis-card" data-testid={`uis-action-${a.name}`}>
                       <div className="uis-card-head">
                         <strong>{o.label || a.label}</strong>
                         <span className="uis-card-tools">
-                          <button type="button" className="uis-mini" aria-label={`Move ${a.label} up`} onClick={() => moveAct(a.name, -1)}>Up</button>
-                          <button type="button" className="uis-mini" aria-label={`Move ${a.label} down`} onClick={() => moveAct(a.name, 1)}>Down</button>
+                          <button type="button" className="uis-mini" aria-label={`Move ${a.label} up`} disabled={!canMoveAction(editableActions,position,-1)} onClick={() => moveAct(a.name, -1)}>Up</button>
+                          <button type="button" className="uis-mini" aria-label={`Move ${a.label} down`} disabled={!canMoveAction(editableActions,position,1)} onClick={() => moveAct(a.name, 1)}>Down</button>
                         </span>
                       </div>
+                      {logic?.bindings?.[a.index]&&<div className="uis-binding" data-testid={'path-binding-'+a.index}>
+                        <span>Path {a.index+1} · {a.label}</span>
+                        <dl>{logic.bindings[a.index].map(([label,value],n)=><div key={n}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+                        <button type="button" className="uis-mini" onClick={()=>logic.tryPath(a.index)}>Test path {a.index+1}</button>
+                      </div>}
                       <Field label="Button and heading"><input className="uis-in" data-testid={`uis-action-label-${a.name}`} maxLength={80} value={o.label || ''} placeholder={a.label} onChange={(e) => setAct(a.name, { label: T(e.target.value, 80) })} /></Field>
                       <Field label="What it does, in plain words"><textarea className="uis-in" rows={2} maxLength={400} data-testid={`uis-action-desc-${a.name}`} value={o.description || ''} onChange={(e) => setAct(a.name, { description: T(e.target.value, 400) })} /></Field>
                       <Field label="Open button text"><input className="uis-in" maxLength={40} value={o.button || ''} placeholder="Open" onChange={(e) => setAct(a.name, { button: T(e.target.value, 40) })} /></Field>
@@ -314,25 +353,32 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
                       })}
                     </div>
                   );
-                }) : <p className="uis-hint">This covenant has no spend paths.</p>}
+                }) : <p className="uis-hint">{logic?'No typed path mapping is available. Review the script in Code.':'No compiled actions are available.'}</p>}
               </>
             ) : null}
             {tab === 'sections' ? (
               <>
-                <p className="uis-hint">Turn sections on or off, reorder them and write their text. Visitors read them top to bottom.</p>
-                {d.sections.map((s, i) => (
+                {Number.isInteger(selected)&&d.sections[selected]?
+                  <div className="uis-layer-nav"><button type="button" className="uis-mini" onClick={()=>select('sections')}>All sections</button>
+                    <span>Layer {selected+1} of {d.sections.length}</span></div>:
+                  <p className="uis-hint">Select a layer to edit it. Notices stay above the main content.</p>}
+                {d.sections.map((s, i) => Number.isInteger(selected)&&d.sections[selected]&&selected!==i?null:(
                   <div key={i} className="uis-card" data-layer-index={i} data-selected={selected===i} data-testid={`uis-section-${s.type}`}>
                     <div className="uis-card-head">
                       <label className="uis-check"><input type="checkbox" checked={s.on} data-testid={`uis-section-on-${i}`} onChange={(e) => setSec(i, { on: e.target.checked })} /> <strong>{(SECTION_TYPES.find(([id]) => id === s.type) || [])[1]}</strong></label>
                       <span className="uis-card-tools">
                         <button type="button" className="uis-mini" aria-label="Move section up" disabled={!i} onClick={() => moveSec(i, -1)}>Up</button>
                         <button type="button" className="uis-mini" aria-label="Move section down" disabled={i===d.sections.length-1} onClick={() => moveSec(i, 1)}>Down</button>
-                        {s.type !== 'actions' ? <button type="button" className="uis-mini" onClick={() => setD({ sections: d.sections.filter((_, k) => k !== i) })}>Remove</button> : null}
+                        {ADDABLE.includes(s.type)&&<button type="button" className="uis-mini" disabled={d.sections.length>=12} onClick={()=>duplicate(i)}>Duplicate</button>}
+                        {s.type !== 'actions' ? <button type="button" className="uis-mini" onClick={() => {select('sections');setD({ sections: d.sections.filter((_, k) => k !== i) });}}>Remove</button> : null}
                       </span>
                     </div>
                     {s.on ? (
                       <>
                         {s.type !== 'source' ? <Field label="Heading"><input className="uis-in" maxLength={80} value={s.title} onChange={(e) => setSec(i, { title: T(e.target.value, 80) })} /></Field> : null}
+                        {s.type==='info'&&!s.body?.trim()&&<p className="uis-hint">Add text to show this section in the preview.</p>}
+                        {logic&&s.type==='stats'&&<p className="uis-hint">Shows the selected preview state. A live balance needs a verified output.</p>}
+                        {logic&&s.type==='actions'&&<button type="button" className="uis-mini" onClick={()=>inspect('actions')}>Inspect action bindings</button>}
                         {s.type === 'stats' && readouts.length ? readouts.map((r) => (
                           <Field key={r.name} label={`Label for ${fieldLabel(r.name)}`}><input className="uis-in" maxLength={120} value={(config.readout_labels || {})[r.name] || ''} placeholder={r.label} onChange={(e) => set({ readout_labels: { ...(config.readout_labels || {}), [r.name]: T(e.target.value, 120) } })} /></Field>
                         )) : null}
@@ -352,7 +398,7 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
                             {(s.items || []).length < 10 ? <button type="button" className="uis-mini" onClick={() => setSec(i, { items: [...(s.items || []), { title: '', body: '' }] })}>{s.type === 'faq' ? 'Add a question' : 'Add a step'}</button> : null}
                           </>
                         ) : null}
-                        {s.type === 'source' ? <p className="uis-hint">Shows the address, covenant id, the proof that the source recompiles to the script, and a source download.</p> : null}
+                        {s.type === 'source' ? <p className="uis-hint">{logic?'Shows draft rules and available script size. No published source or funding proof is available here.':'Shows covenant details available to this page.'}</p> : null}
                       </>
                     ) : null}
                   </div>
@@ -380,18 +426,10 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
             ) : null}
           </div>
         </div>
-        <div className="uis-preview-col">
-          <div className="uis-bar">
-            <span className="uis-label">{logic ? 'Preview · '+logic.stage : 'Live preview'}</span>
-            <div className="uis-seg" role="group" aria-label="Preview width">
-              {VIEWPORTS.map(([id, l]) => <button key={id} type="button" data-testid={`uis-viewport-${id}`} aria-pressed={viewport === id} onClick={() => setViewport(id)}>{l}</button>)}
-            </div>
-            {!logic && <button type="button" className="uis-mini" data-testid="uis-expand" aria-pressed={expanded} onClick={() => setExpanded((x) => !x)}>{expanded ? 'Show controls' : 'Full preview'}</button>}
-          </div>
-          <div className="uis-stage" data-viewport={viewport} data-testid="uis-stage">
-            <div className="uis-frame" onClick={selectCanvas}>{preview}</div>
-          </div>
-        </div>
+        <DesignPreview viewport={viewport} setViewport={setViewport} stage={logic?.stage}
+          expanded={expanded} expand={()=>setExpanded(x=>!x)} selectCanvas={selectCanvas}>
+          {preview}
+        </DesignPreview>
       </div>
       {!logic && <div className="uis-foot">
         <button type="button" className="uis-btn uis-btn-ghost" onClick={onBack}>Back to code</button>
