@@ -17,9 +17,31 @@ For a first project, choose **Family vault** in the [Studio launcher](https://co
 
 A state preview is a design choice. It does not assert that a real event has reached that state. Preview labels cannot change the path reviewed by a wallet. A changed path or participant gets a separate presentation binding. The file editor and freeform canvas remain available for existing Studio workspaces. Public page publication still uses its own review and signatures.
 
+## Read and change a rule
+
+Open [Studio projects](https://covex.studio/studio?pick=1). The example uses temporary keys. Select **Multiple signatures** to see the actual range of bytes emitted for the threshold condition. Select **Edit condition** to change the quorum. On a phone, choose a path before tapping a condition. Choose **Rules** to add a constraint. **New project** starts an empty spending path.
+
+Open **Code** to try separate raw bytes or assembly. Type an instruction prefix or press **Ctrl+Space**. Inline suggestions leave out pushes that require an explicit payload. Use the instruction library for those. For SilverScript or Argent, choose the [source terminal](https://covex.studio/sandbox). Compilation and execution have separate checks.
+
+## Design for a state
+
+![A family vault application with an Active design, two actions and a purple accent](../assets/guide/designer.jpg)
+
+This isolated preview shows an example of a state override. Choose a layer to edit its properties or click the heading directly in the canvas. Drag a layer or use **Up** and **Down** in Sections. Notices render above the body. Split layouts group side sections separately. The divider accepts the left and right arrow keys on wide displays.
+
+**Style** controls the background, accent, type, heading alignment, spacing, panel corners and entrance motion. Reset a solid background to return to the backdrop controls. A custom background with a low-contrast accent uses black or white ink. Test narrow widths with the mobile preview. Visitors who request reduced motion skip the heading animation.
+
+**Resolved**, **Refunded** and **Refund available** are separate visual states. Editing a preview cannot resolve an event or refund funds. Existing file workspaces have a separate sandbox for custom interface code. Use **Split** to edit files next to their preview, or **Design** to work on the canvas. Save the ZIP separately from declarative page settings.
+
+## Compare scenarios
+
+![Generated signer cases for the family vault before execution](../assets/guide/cases.jpg)
+
+Choose **Add signer sets** to compare sufficient and insufficient groups. **Expected** is the prediction. **Observed** changes only when the engine returns a result. Rerun a single edited case or run the set. The example uses a synthetic input. Its output, fee difference and remaining locked amount describe that scenario alone. A rejected spend leaves the input in place. The test does not fetch oracle responses or model later transactions.
+
 ## Move a project
 
-Use **Project → Export application** to download a public JSON file. Use **Open application** on the launcher to open a separate local copy. Within a project, opening another file asks for confirmation. Save an export before leaving a shared or temporary browser. Storage in a tab can disappear. A local project URL alone does not transfer your file.
+Use **Project → Export application** to download a public JSON file. Use **Import project** on the opening screen to load either a rules file or a complete application as a new local copy. On a phone, open **Recent projects** to find saved tab designs. Within a project, opening another file asks for confirmation. Save an export before leaving a shared or temporary browser. Storage in a tab can disappear. A local project URL alone does not transfer your file.
 
 The existing rules-only export works with the independent [recovery tool](https://github.com/CovexStudio/covex-recovery). Extract the complete `covenant` object from an application or export the rules separately. Test the recovery file before locking funds. A draft can have unbound participants. It cannot identify a funded output. Keep the redeem script, outpoint and any additional conditions separately.
 
@@ -47,6 +69,8 @@ The [interchange code](../frontend/src/lib/studioBundle.js) accepts at most 800,
 | `covenant` | [Logic project v1](../frontend/src/lib/logicProject.js) with its public project, derived artifact and inner checksum. The importer validates it against the active network and recomputes the artifact. |
 | `pages` | A mandatory `base` and optional state keys from [stages](../frontend/src/lib/studioBundle.js). Each stores a [site configuration v1](../frontend/src/lib/siteDesign.js). Unknown or noncanonical settings in a package fail validation. |
 | `sha256` | Lowercase SHA-256 over compact UTF-8 JSON of the other three fields. Recursively sort object keys using JavaScript string ordering, preserve arrays and use JSON.stringify. |
+
+The optional style overrides use integers in pixels. The accepted ranges are 22 to 96 for `titleSize`, 20 to 56 for `phoneSize`, 8 to 64 for `gap`, 8 to 48 for `inset` and 0 to 32 for `corners`. The `background` is a six-digit hex color including its leading hash. Use `start`, `center` or `end` for `align` and `fade` or `rise` for `motion`. Omit an override to inherit its default. Older readers can reject files containing new settings. Keep the original export.
 
 A checksum detects changes to the supplied data. Verify authorship separately. Application files contain declarative layouts. Keep HTML, CSS, JS and image assets from a file-based workspace in its own ZIP. User-entered witness values, wallet sessions, signing approvals and live UTXOs are outside this format. Never put secrets in public text, links or script literals.
 

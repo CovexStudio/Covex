@@ -8,15 +8,17 @@ import assert from 'node:assert/strict';
 
 const require = createRequire(new URL('../../frontend/package.json', import.meta.url));
 const { chromium } = require('playwright');
-const root = fileURLToPath(new URL('../../frontend/dist', import.meta.url));
+const root = process.env.FRONTEND_DIST || fileURLToPath(new URL('../../frontend/dist', import.meta.url));
 const types = {'.html':'text/html', '.js':'text/javascript', '.css':'text/css',
   '.svg':'image/svg+xml', '.png':'image/png', '.woff2':'font/woff2', '.webp':'image/webp'};
 const browser = await chromium.launch();
 try {
   for (const [name, path, width, height, selector] of [
     ['build', '/sandbox', 390, 844, '[data-testid="build-editor-input"]'],
-    ['studio', '/studio', 390, 844, 'text=Covenant studio'],
-    ['visual', '/design?start=vault&mode=Visual', 1270, 820, '[data-testid="logic-studio"]']
+    ['studio', '/studio', 390, 844, '.ls-graph .ls-block'],
+    ['visual', '/studio?pick=1', 1270, 820, '.ls-graph .ls-block'],
+    ['designer', '/design?view=design&start=vault', 1270, 820, '.uis-frame .ds-hero'],
+    ['cases', '/design?view=test&start=vault', 1270, 820, '.sb-bench']
   ]) {
     const page = await browser.newPage({viewport:{width,height}, serviceWorkers:'block', reducedMotion:'reduce'});
     await page.routeWebSocket('**/*', ws => ws.close());
@@ -32,7 +34,15 @@ try {
     });
     await page.goto('https://covex.studio'+path);
     await page.locator(selector).first().waitFor({timeout:8000});
+    if (name==='designer') {
+      await page.locator('#cv-state').selectOption('active');
+      await page.getByTestId('uis-name').fill('Active payments');
+      await page.getByTestId('uis-tab-style').click();
+      await page.getByTestId('uis-accent').fill('#cd8dfa');
+    }
+    if (name==='cases') await page.getByRole('button',{name:'Add signer sets'}).click();
     await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(300);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     let bytes;
     for (const quality of [92, 88, 82, 77, 72, 67, 63]) {

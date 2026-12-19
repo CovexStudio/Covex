@@ -14,7 +14,7 @@ node scripts/docs/illustrate.mjs
 
 ## Refresh screenshots
 
-After building the frontend, run `node scripts/docs/studio-gallery.mjs` to capture Build, the Studio launcher and the Visual vault in a clean Chromium profile. The script serves the local build, blocks outbound requests and uses the built-in demonstration. Run it last if refreshing the full gallery.
+After building the frontend, run `node scripts/docs/studio-gallery.mjs` to capture Build, the Studio workbench, a design override and sample signer cases in a clean Chromium profile. The script serves the local build, blocks outbound requests and uses the built-in demonstration. Run it last if refreshing the full gallery.
 
 Use clean browser profiles, isolated test accounts and empty forms. Inspect every source capture for credentials, real accounts, signed requests, personal data and stale product information. Never capture wallet recovery words. Keep the uncompressed originals outside the repositories.
 
