@@ -3,7 +3,7 @@ import {chromium,firefox,webkit} from 'playwright';
 import fs from 'node:fs/promises';
 import {resolve,sep,extname} from 'node:path';
 import assert from 'node:assert/strict';
-const root=resolve('dist');
+const root=resolve(process.env.FRONTEND_DIST || 'dist');
 const report=process.env.COVEX_REPORTS;
 if(report) await fs.mkdir(report,{recursive:true});
 const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.wasm':'application/wasm','.woff2':'font/woff2','.svg':'image/svg+xml','.png':'image/png'};
@@ -24,6 +24,24 @@ for(const engine of (process.env.ENGINES||'chromium firefox webkit').split(' '))
       if(!file.startsWith(root+sep)||!types[extname(file)]||!(await fs.stat(file).catch(()=>null))?.isFile())return r.fulfill({status:404});
       return r.fulfill({path:file,contentType:types[extname(file)]});
     });
+    // Check an untouched first visit before clicking the DAG or dismissing
+    // a notice. A settled screenshot misses the initial double header offset.
+    if(engine==='chromium'){
+      await page.addInitScript(()=>{
+        window.firstPaintShifts=0;
+        new PerformanceObserver(entries=>{
+          for(const row of entries.getEntries())if(!row.hadRecentInput)window.firstPaintShifts+=row.value;
+        }).observe({type:'layout-shift',buffered:true});
+      });
+      await page.setViewportSize({width:1440,height:950});
+      await page.goto('https://covex.studio/',{waitUntil:'domcontentloaded'});
+      await page.locator('[data-community-hook]').first().waitFor();
+      await page.evaluate(()=>document.fonts.ready);
+      await page.waitForTimeout(500);
+      const shift=await page.evaluate(()=>window.firstPaintShifts);
+      console.log('Fresh desktop home layout shift',shift);
+      assert(shift<0.1,'The welcome notice and first screen must settle before paint');
+    }
     for(const [width,height] of [[390,844],[320,568],[568,320],[768,1024],[1440,930]]) {
       await page.setViewportSize({width,height});
       await page.goto('https://covex.studio/',{waitUntil:'domcontentloaded'});

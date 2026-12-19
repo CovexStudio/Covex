@@ -970,7 +970,8 @@ export default function Explorer({ exploreOnly = false } = {}) {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(fit);
     };
-    schedule();
+    // Measure the first screen before paint. Coalesce subsequent resizes.
+    fit();
     window.addEventListener('resize', schedule);
     if (window.visualViewport) window.visualViewport.addEventListener('resize', schedule);
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null;

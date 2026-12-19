@@ -2617,6 +2617,9 @@ nav.site-header:has(#mobile-nav-drawer)::before {
 .welcome-notice {
   margin-top: calc(64px + env(safe-area-inset-top, 0px));
 }
+/* The notice is already in the DOM before React synchronizes the root
+   attribute. Reserve the header once from the first style calculation. */
+.welcome-notice ~ .pt-site-header,
 html[data-welcome-notice-open="1"] .pt-site-header { padding-top: 0; }
 .top-site-header { top: 64px; }
 
