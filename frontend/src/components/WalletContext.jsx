@@ -1,9 +1,11 @@
+import { connectOnce } from '../lib/walletConnectAttempt.js';
 import { boundedApproval, boundedPayment, mobileCovexBridge, paymentSompi, requestPlanSignature, withWalletApproval } from '../lib/signingRequest.js';
 /* eslint-disable react-refresh/only-export-components -- this module intentionally co-exports its component(s) with related constants/hooks/helpers (e.g. a Provider plus its useX hook). That only affects dev Fast Refresh granularity, never the production build or tests; splitting these into separate files is not warranted here. */
 import { createContext, useContext, useCallback, useMemo, useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { toast } from './ToastContext';
 import {
   connectProviderForUser,
+  selectProviderNetwork,
   subscribeAccountsChanged,
   subscribeNetworkChanged,
   revokeWithin,
@@ -919,7 +921,14 @@ function WalletBridge({ children }) {
   // still see the previous address. Keep the live session here so sign paths can use it.
   const connectedSessionRef = useRef({ walletId: null, address: null });
   const approvalRef = useRef(null);
-  useEffect(() => () => approvalRef.current?.abort(new Error('Wallet closed.')), []);
+  const connectionRef = useRef(null);
+  const subscriptionRef = useRef(null);
+  useEffect(() => () => {
+    connectionRef.current?.abort();
+    connectionRef.current = null;
+    subscriptionRef.current = null;
+    approvalRef.current?.abort(new Error('Wallet closed.'));
+  }, []);
   function rememberSession(walletId, address) {
     const old = connectedSessionRef.current;
     if (walletId !== old.walletId || address !== old.address) {
@@ -940,7 +949,10 @@ function WalletBridge({ children }) {
 
   // ── Track the current app-level network for dev mode derivation ──
   const [appNetwork, setAppNetwork] = useState(() => getCurrentNetwork());
-  useEffect(() => onNetworkChange(setAppNetwork), []);
+  useEffect(() => onNetworkChange(next => {
+    if (next !== appNetwork) connectionRef.current?.abort();
+    setAppNetwork(next);
+  }), [appNetwork]);
 
   // Raw in-browser keys used to be written to localStorage. Delete that legacy record on every
   // load and network transition. New keys live only in this React tree's memory.
@@ -1047,10 +1059,15 @@ function WalletBridge({ children }) {
   // it opens no window), so skipping these listeners left a reloaded Covex tab showing an old
   // address after the wallet locked, disconnected, or was replaced in another tab.
   const installProviderSubscriptions = useCallback((provider) => {
+    // An event queued by an old subscription can arrive even after unsubscribe.
+    const subscription = { networkChanged: false, accountChanged: false };
+    subscriptionRef.current = subscription;
     if (accountsUnsubRef.current) accountsUnsubRef.current();
     accountsUnsubRef.current = subscribeAccountsChanged(provider, (accounts) => {
+      if (subscriptionRef.current !== subscription) return;
       const list = Array.isArray(accounts) ? accounts : accounts ? [accounts] : [];
       if (list.length === 0) {
+        subscription.accountChanged = true;
         if (provider?.isCovex === true || provider?.isCovexHosted === true) {
           setActiveBalance(null);
           rememberSession(connectedSessionRef.current.walletId, null);
@@ -1066,6 +1083,7 @@ function WalletBridge({ children }) {
         // balance then left the header blank until the next 15 second poll, because the
         // address did not change and so the poll effect did not run again.
         const same = activeAddressRef.current === next;
+        if (connectedSessionRef.current.address !== next) subscription.accountChanged = true;
         if (!same) setActiveBalance(null);
         rememberSession(connectedSessionRef.current.walletId, next);
         setActiveAddress(next); // balance poll effect refreshes immediately on address change
@@ -1075,6 +1093,8 @@ function WalletBridge({ children }) {
 
     if (networkUnsubRef.current) networkUnsubRef.current();
     networkUnsubRef.current = subscribeNetworkChanged(provider, (nextNet) => {
+      if (subscriptionRef.current !== subscription) return;
+      subscription.networkChanged = true;
       const value = nextNet && typeof nextNet === 'object' ? (nextNet.network || nextNet.networkId || null) : nextNet;
       if (canonicalNetworkId(value) !== canonicalNetworkId(appNetwork)) {
         approvalRef.current?.abort(new Error('Wallet network changed. Reconnect on the correct network.'));
@@ -1082,6 +1102,7 @@ function WalletBridge({ children }) {
       setActiveWalletNetwork(value || null);
       setNetworkMismatch(classifyNetworkMismatch(value, appNetwork));
     });
+    return subscription;
   }, [appNetwork]);
 
   // Drive a provider through every account-request shape so the extension popup auto-opens and
@@ -1089,11 +1110,17 @@ function WalletBridge({ children }) {
   // ({ success, address } | { success: false, cancelled, error }) and NEVER throws: a decline,
   // a hung wallet (provider-specific bounded timeout), or an empty account list all
   // become a readable result the caller surfaces (no silent dead-end, no crashed caller).
-  const connectViaProvider = useCallback(async (walletId, walletName, provider) => {
-    const result = await connectProviderForUser(provider, walletName);
+  const connectViaProvider = useCallback(async (walletId, walletName, provider, signal) => {
+    const result = await connectProviderForUser(provider, walletName, { signal });
+    const stale = { success: false, cancelled: true, stale: true, error: 'Wallet session changed.' };
+    if (signal.aborted) return stale;
     if (!result.success) return { ...result, provider, walletId };
+    const replaced = () => (walletId === 'Covex' || walletId === 'CovexWeb') && provider !== getProvider(walletId);
+    const changed = { success: false, error: 'Wallet connection changed. Select your wallet again.' };
+    if (replaced()) return changed;
 
     setDevMode(null);
+    if (connectedSessionRef.current.address !== result.address) setActiveBalance(null);
     rememberSession(walletId, result.address);
     setActiveWalletId(walletId);
     setActiveAddress(result.address);
@@ -1109,6 +1136,10 @@ function WalletBridge({ children }) {
       touchWalletSession();
     } catch { /* private mode: the session simply does not survive a reload */ }
 
+    // Subscribe immediately. A lock or account switch can happen while an
+    // extension is still answering its network query.
+    const subscription = installProviderSubscriptions(provider);
+
     // Read the wallet's own network. An UNREADABLE network stays tolerated (not every provider
     // exposes one), but a readable network that differs from the app network is surfaced as a
     // visible mismatch warning (and blocks sendPayment) instead of being silently swallowed.
@@ -1116,17 +1147,18 @@ function WalletBridge({ children }) {
     try {
       net = provider.isCovexHosted ? provider.network : await boundedApproval(() =>
         typeof provider.getNetwork === 'function' ? provider.getNetwork() : provider.request?.({ method: 'getNetwork' }),
-      8000, 'Wallet network check timed out.');
+      8000, 'Wallet network check timed out.', signal);
     } catch { /* provider network unreadable; mismatch check stays quiet */ }
-    if (connectedSessionRef.current.address !== result.address || connectedSessionRef.current.walletId !== walletId) {
-      return { success: false, cancelled: true, stale: true, error: 'Wallet session changed.' };
+    if (signal.aborted || subscriptionRef.current !== subscription || subscription.accountChanged ||
+        connectedSessionRef.current.address !== result.address || connectedSessionRef.current.walletId !== walletId) {
+      return stale;
     }
-    setActiveWalletNetwork(net || null);
-    setNetworkMismatch(classifyNetworkMismatch(net, appNetwork));
-
-    // Follow account and network changes made inside the wallet. Covex intentionally emits []
-    // while locked, which clears the public account view without revoking the durable grant.
-    installProviderSubscriptions(provider);
+    if (replaced()) return changed;
+    // A provider event supersedes an earlier network read.
+    if (!subscription.networkChanged) {
+      setActiveWalletNetwork(net || null);
+      setNetworkMismatch(classifyNetworkMismatch(net, appNetwork));
+    }
 
     // The address effect refreshes balances. Never open a second hosted tab
     // or hold a successful connection open for an optional balance read.
@@ -1153,7 +1185,7 @@ function WalletBridge({ children }) {
   // CONTRACT: resolves { success, address? | error?, cancelled?, paymentsOnly? } and NEVER
   // rejects. Every failure also sets the shared `error` state, so callers may branch on the
   // result or just let the drawer/modal render the message - no try/catch required anywhere.
-  const connectWallet = useCallback(async (walletId) => {
+  const connectWallet = useCallback((walletId) => connectOnce(connectionRef, async ({ signal, acknowledge }) => {
     const hostedTarget = ALL_WALLETS.find((w) => w.id === walletId);
     let hostedOpenAttempted = false;
     let hostedOpened = !hostedTarget?.hosted;
@@ -1161,14 +1193,16 @@ function WalletBridge({ children }) {
     // first transactional act, so the one-time acknowledgment is required here. The hosted
     // wallet is opened by the accepting click itself on first use, preserving browser activation
     // instead of sending a phone user to an empty wallet tab before consent appears behind it.
-    if (!(await requireAcceptance({
+    const accepted = await acknowledge(async live => await requireAcceptance({
       onAcceptGesture: () => {
-        if (!hostedTarget?.hosted) return true;
+        if (!live() || !hostedTarget?.hosted) return true;
         hostedOpenAttempted = true;
         hostedOpened = prepareHostedWallet(hostedTarget, { purpose: 'connect' });
         return hostedOpened;
       },
-    }))) {
+    }));
+    if (signal.aborted) return { success: false, cancelled: true, stale: true };
+    if (!accepted) {
       if (hostedOpenAttempted && !hostedOpened) {
         const blocked = 'Your browser blocked the Covex Wallet window. Allow pop-ups for covex.studio, then click Connect again.';
         setError(blocked);
@@ -1206,19 +1240,22 @@ function WalletBridge({ children }) {
     // (a) This wallet's own provider present -> one-click connect.
     const provider = resolveProvider(wallet);
     if (provider) {
-      setConnecting(true);
-      try {
-        const result = await connectViaProvider(walletId, wallet.name, provider);
-        if (!result.success && !result.stale) {
-          if (!result.cancelled) setError(result.error);
-          rememberSession(null, null);
-          setActiveWalletId(null);
-          setActiveAddress(null);
-        }
-        return result;
-      } finally {
-        setConnecting(false);
+      const result = await connectViaProvider(walletId, wallet.name, provider, signal);
+      if (!signal.aborted && !result.success && !result.stale) {
+        if (!result.cancelled) setError(result.error);
+        subscriptionRef.current = null;
+        accountsUnsubRef.current?.();
+        networkUnsubRef.current?.();
+        accountsUnsubRef.current = networkUnsubRef.current = null;
+        rememberSession(null, null);
+        clearWalletSession();
+        setActiveWalletId(null);
+        setActiveAddress(null);
+        setActiveBalance(null);
+        setActiveWalletNetwork(null);
+        setNetworkMismatch(null);
       }
+      return result;
     }
 
     // (b) Payments-only wallet (Kaspium): there is nothing to connect, by design. Surface the
@@ -1252,7 +1289,7 @@ function WalletBridge({ children }) {
     setError(msg);
     window.open(wallet.url, '_blank');
     return { success: false, error: msg };
-  }, [resolveProvider, connectViaProvider]);
+  }, { pending: setConnecting, report: setError }), [resolveProvider, connectViaProvider]);
 
   // Auto-restore runs once on mount. Keep it pointed at the latest connect routine without
   // making network-driven callback changes re-run the mount-only restoration effect.
@@ -1266,14 +1303,15 @@ function WalletBridge({ children }) {
   // error, but a caller that awaited this had no way to tell them from success, so a UI that
   // closes itself on "done" would report a connection that did not happen. The boolean is what
   // lets a caller close only on the true case (InBrowserKeyPanel, GenerateWalletSection).
-  const connectDevMode = useCallback(async (devState) => {
+  const connectDevMode = useCallback((devState) => connectOnce(connectionRef, async ({ signal, acknowledge }) => {
     // Same action-triggered legal gate as connectWallet: the in-browser raw-key
     // wallet is a custody decision. Callers that ignore the returned promise
     // still get fail-closed behavior (nothing connects on decline).
-    if (!(await requireAcceptance())) {
+    if (!(await acknowledge(async () => await requireAcceptance()))) {
       setError('Using the in-browser wallet needs the one-time acknowledgment of how Covex works.');
       return false;
     }
+    if (signal.aborted) return false;
     const isMain = appNetwork === 'mainnet' || appNetwork === 'mainnet-1';
     // Hardcoded dev wallets (which carry neither their own phrase nor hex) stay blocked on
     // mainnet. A wallet the user GENERATED or imported here carries its own phrase/hexKey and
@@ -1283,6 +1321,10 @@ function WalletBridge({ children }) {
       setError('Hardcoded dev wallets are disabled on Kaspa. Use Covex Wallet.');
       return false;
     }
+    subscriptionRef.current = null;
+    accountsUnsubRef.current?.();
+    networkUnsubRef.current?.();
+    accountsUnsubRef.current = networkUnsubRef.current = null;
     setDevMode(devState);
     rememberSession('__dev_mode__', devState.address);
     setActiveWalletId('__dev_mode__');
@@ -1295,7 +1337,7 @@ function WalletBridge({ children }) {
       if (localStorage.getItem('covex_connected_wallet') === '__dev_mode__') clearWalletSession();
     } catch { /* private mode */ }
     return true;
-  }, [appNetwork]);
+  }, { pending: setConnecting, report: setError }).then(result => result === true), [appNetwork]);
 
   const connectFast = useCallback(async () => {
     const detected = walletsForDevice().filter((w) => w.detect && w.detect() && !w.paymentsOnly);
@@ -1314,16 +1356,16 @@ function WalletBridge({ children }) {
   }, [connectWallet]);
 
   const disconnectWallet = useCallback(async () => {
+    connectionRef.current?.abort();
+    subscriptionRef.current = null;
     const activeProvider = getActiveProvider();
     const needsCovexRevokeAck = !devMode
       && (activeWalletId === 'Covex' || activeWalletId === 'CovexWeb');
     if (devMode) {
       setDevMode(null);
-      if (typeof localStorage !== 'undefined') {
-        localStorage.removeItem(getLegacyDevStorageKey(appNetwork));
-        clearWalletSession();
-      }
+      try { localStorage.removeItem(getLegacyDevStorageKey(appNetwork)); } catch { /* private mode */ }
     }
+    clearWalletSession();
     // 2026-11-23 v4: disconnect always completes here, at once.
     // On a phone the hosted wallet opens in another tab and its revoke reply often never
     // comes back, which left the menu on "Disconnecting..." forever. This site now forgets
@@ -1415,8 +1457,8 @@ function WalletBridge({ children }) {
     // The remembered choice EXPIRES (owner directive: stay connected for a long
     // stretch, and let the user end it themselves). A stored id with no clock
     // reconnected forever on a shared or borrowed machine; a short one made people
-    // re-approve a popup all day. Twelve hours, refreshed on use, is the middle:
-    // a working day stays connected, and a machine left alone overnight does not.
+    // re-approve a popup all day. The remembered choice uses the shared
+    // WALLET_SESSION_MAX_AGE_MS limit and is refreshed during active use.
     // Only the REMEMBERED CHOICE expires. Nothing here can move funds: the wallet
     // extension holds its own lock and every spend still needs its approval, so
     // this is about not silently re-attaching, not about custody.
@@ -1453,7 +1495,9 @@ function WalletBridge({ children }) {
         connectWalletRef.current(saved).catch(() => {});
       }
     }
-  }, [installProviderSubscriptions]);
+    // A network change disconnects the session and requires an explicit new choice.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (activeWalletId === '__dev_mode__') {
@@ -1461,10 +1505,12 @@ function WalletBridge({ children }) {
         localStorage.removeItem(getLegacyDevStorageKey(appNetwork));
         if (localStorage.getItem('covex_connected_wallet') === '__dev_mode__') clearWalletSession();
       } catch { /* private mode */ }
-    } else if (activeWalletId && typeof localStorage !== 'undefined') {
-      localStorage.setItem('covex_connected_wallet', activeWalletId);
-      touchWalletSession();
-    } else if (!activeWalletId && typeof localStorage !== 'undefined') {
+    } else if (activeWalletId) {
+      try {
+        localStorage.setItem('covex_connected_wallet', activeWalletId);
+        touchWalletSession();
+      } catch { /* private mode: keep the connection in this tab only */ }
+    } else if (!connectionRef.current && !connectedSessionRef.current.walletId) {
       clearWalletSession();
     }
   }, [activeWalletId, appNetwork]);
@@ -1810,14 +1856,12 @@ function WalletBridge({ children }) {
   // switchNetwork(kaspa_*); Kastle switches via its own UI (no programmatic switch here). Never
   // throws on a wallet without switchNetwork; the subsequent getNetwork mismatch (if any) is the
   // real guard. Returns the wallet network string we targeted (or null).
-  const ensureWalletNetwork = useCallback(async (provider, family) => {
+  const ensureWalletNetwork = useCallback(async (provider, family, signal, deadline) => {
     try {
       if (family === 'kasware') {
         const target = COVEX_TO_KASWARE_NETWORK[appNetwork];
         if (target && typeof provider.switchNetwork === 'function') {
-          let current = null;
-          try { current = typeof provider.getNetwork === 'function' ? await provider.getNetwork() : null; } catch { /* best-effort; failure is non-fatal here */ }
-          if (current !== target) await provider.switchNetwork(target);
+          await selectProviderNetwork(provider, target, signal, deadline);
         }
         return target || null;
       }
@@ -1835,8 +1879,10 @@ function WalletBridge({ children }) {
   // The legacy deploy and spend adapters also await lazy modules and network
   // reads. A suspended page must never open a new prompt after that wait expires.
   const prepareSigner = useCallback(async (provider, family, signal) => {
-    const walletNetworkId = await boundedApproval(() => ensureWalletNetwork(provider, family),
-      12000, 'Wallet network selection timed out. Reconnect and retry.', signal);
+    const timeoutMs = 12000;
+    const deadline = Date.now() + timeoutMs;
+    const walletNetworkId = await boundedApproval(() => ensureWalletNetwork(provider, family, signal, deadline),
+      timeoutMs, 'Wallet network selection timed out. Reconnect and retry.', signal);
     await boundedApproval(() => assertWalletOnAppNetwork(provider, family),
       12000, 'Wallet network check timed out. Reconnect and retry.', signal);
     const signer = await boundedApproval(() => import('../lib/redeemer/walletSigner.js'),

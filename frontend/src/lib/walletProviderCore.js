@@ -3,6 +3,7 @@
 // mocked providers (see src/lib/__tests__/walletProviderCore.test.js). WalletContext stays the
 // only stateful orchestrator; everything here is a plain function of its inputs.
 
+import { boundedApproval } from './signingRequest.js';
 import { adaptKaspire } from './walletAdapters.js';
 import { createHostedWalletConnection, HOSTED_CONNECT_TIMEOUT_MS } from '../wallet/hosted/hostedProvider.js';
 import { WALLET_ORIGIN, WALLET_CONNECT_URL } from './walletOrigin.js';
@@ -50,36 +51,38 @@ export function isUserCancelError(err) {
   return /reject|denied|declin|cancel/i.test(msg);
 }
 
-// Drive a provider through every known account-request shape so the extension popup
-// auto-opens and returns the connected address in ONE click. Throws a readable Error on
-// decline / missing method / empty account list so the caller can surface the reason
-// (it never silently dead-ends). Returns the first account's address string.
-export async function peekProviderAccounts(provider, { timeoutMs = 2500 } = {}) {
+// Keep discovery and an explicit account approval on separate budgets.
+const DISCOVERY_MS = 2500;
+
+export async function peekProviderAccounts(provider, { timeoutMs = DISCOVERY_MS, signal, onDecline } = {}) {
   if (!provider) return null;
   try {
     let accounts;
     if (typeof provider.getAccounts === 'function') {
-      accounts = await withTimeout(provider.getAccounts(), timeoutMs, 'peek');
+      accounts = await boundedApproval(() => provider.getAccounts(), timeoutMs, 'peek', signal);
     } else if (typeof provider.getAccount === 'function') {
-      const acct = await withTimeout(provider.getAccount(), timeoutMs, 'peek');
+      const acct = await boundedApproval(() => provider.getAccount(), timeoutMs, 'peek', signal);
       accounts = acct ? [acct.address || acct] : [];
     } else {
       return null;
     }
-    if (!accounts || accounts.length === 0) return null;
-    const a = accounts[0] && (accounts[0].address || accounts[0]);
-    return typeof a === 'string' && a ? a : null;
-  } catch {
+    const a = Array.isArray(accounts) && (accounts[0]?.address || accounts[0]);
+    return typeof a === 'string' && a.trim() ? a : null;
+  } catch (error) {
+    // Lack of permission is normal on first use. A provider explicitly
+    // reporting a user refusal must not cause another prompt.
+    if ((error?.code ?? error?.error?.code) === 4001) onDecline?.();
     return null;
   }
 }
 
-export async function requestProviderAccounts(provider) {
+export async function requestProviderAccounts(provider, signal) {
   let accounts;
   if (typeof provider.requestAccounts === 'function') {
     accounts = await provider.requestAccounts();
   } else if (typeof provider.connect === 'function') {
     await provider.connect();
+    signal?.throwIfAborted();
     if (typeof provider.getAccounts === 'function') accounts = await provider.getAccounts();
     else if (typeof provider.getAccount === 'function') {
       const acct = await provider.getAccount();
@@ -97,27 +100,30 @@ export async function requestProviderAccounts(provider) {
     throw new Error('This wallet does not expose a connect method.');
   }
 
-  if (!accounts || accounts.length === 0) {
+  const address = Array.isArray(accounts) && (accounts[0]?.address || accounts[0]);
+  if (typeof address !== 'string' || !address.trim()) {
     throw new Error('No account returned. Unlock the wallet and approve the connection.');
   }
-  return accounts[0].address || accounts[0];
+  return address;
 }
 
 // ONE connect-result contract. NEVER rejects: a user decline, a hung popup (timeout), or a
 // broken provider all resolve to { success: false, cancelled, error } with copy a UI can show
 // verbatim. Success resolves { success: true, address }. This replaces the old set-error-AND-
 // rethrow behavior that could crash callers without a try/catch.
-export async function attemptProviderConnect(provider, walletName, { timeoutMs = EXTENSION_CONNECT_TIMEOUT_MS } = {}) {
+export async function attemptProviderConnect(provider, walletName, { timeoutMs = EXTENSION_CONNECT_TIMEOUT_MS, signal } = {}) {
   const name = walletName || 'Wallet';
   try {
     const seconds = Math.max(1, Math.round(timeoutMs / 1000));
-    const address = await withTimeout(
-      requestProviderAccounts(provider),
+    const address = await boundedApproval(
+      () => requestProviderAccounts(provider, signal),
       timeoutMs,
-      `${name} did not respond within ${seconds}s. Close any pending wallet popups, unlock the wallet, and try again.`
+      `${name} did not respond within ${seconds}s. Close any pending wallet popups, unlock the wallet, and try again.`,
+      signal,
     );
     return { success: true, address };
   } catch (err) {
+    if (signal?.aborted) return connectionCancelled();
     const cancelled = isUserCancelError(err);
     const msg = err && err.message ? err.message : 'Connection failed';
     return {
@@ -128,15 +134,31 @@ export async function attemptProviderConnect(provider, walletName, { timeoutMs =
   }
 }
 
-// An explicit hosted Connect already opened its iframe from the user's action. Do not run the
-// silent getAccounts probe first: if the visitor closes the iframe while that probe is pending,
-// its timeout would otherwise resume this function and reopen the wallet against their choice.
-// Extension wallets keep the silent fast path for an already-authorized account.
-export async function connectProviderForUser(provider, walletName) {
-  const already = provider?.isCovexHosted ? null : await peekProviderAccounts(provider);
-  return already
-    ? { success: true, address: already, silent: true }
-    : attemptProviderConnect(provider, walletName, { timeoutMs: connectTimeoutForProvider(provider) });
+function connectionCancelled() {
+  return { success: false, stale: true, cancelled: true, error: 'Wallet connection cancelled.' };
+}
+
+// The hosted window already opened from the consent gesture. A silent
+// probe here could re-open it after the user deliberately closed it.
+export async function connectProviderForUser(provider, walletName, { signal } = {}) {
+  const timeoutMs = connectTimeoutForProvider(provider);
+  if (!provider?.isCovexHosted) {
+    // A suspended or abandoned silent read must never trigger a late popup.
+    // Leave room for an ordinary 2.5s probe timeout on a responsive tab.
+    const deadline = Date.now() + timeoutMs;
+    let declined = false;
+    const already = await peekProviderAccounts(provider, { signal, onDecline: () => { declined = true; } });
+    if (signal?.aborted) return connectionCancelled();
+    if (declined) return { success: false, cancelled: true, error: 'Connection declined. Tap again to retry.' };
+    if (Date.now() >= deadline) {
+      return { success: false, error: 'Wallet discovery expired. Return to this tab and connect again.' };
+    }
+    if (already) return { success: true, address: already, silent: true };
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      return { success: false, error: 'Return to this tab and connect again to open the wallet.' };
+    }
+  }
+  return attemptProviderConnect(provider, walletName, { timeoutMs, signal });
 }
 
 // Account-switch events. VERIFIED event names:
@@ -237,6 +259,22 @@ export function normalizeNetworkId(net) {
   if (s.includes('test')) return 'testnet';
   if (s.includes('devnet')) return 'devnet';
   return null;
+}
+
+// An expired outer race cannot stop a suspended async function resuming.
+// Check again immediately before opening a network-switch prompt. This
+// selection is advisory. Signing still requires its own live network check.
+export async function selectProviderNetwork(provider, target, signal, deadline) {
+  let current = null;
+  try {
+    current = await provider.getNetwork?.();
+  } catch (error) {
+    if (isUserCancelError(error)) return;
+  }
+  if (signal?.aborted || Date.now() >= deadline) return;
+  const expected = normalizeNetworkId(target);
+  if (current === target || (expected && normalizeNetworkId(current) === expected)) return;
+  await provider.switchNetwork(target);
 }
 
 // Compare the wallet's self-reported network to the app's active network. Returns null when
