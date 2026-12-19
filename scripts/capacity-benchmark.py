@@ -112,6 +112,17 @@ def run_private():
                     time.sleep(.15)
             else:
                 raise RuntimeError('API did not start')
+            if os.environ.get('LAB_COMPILER') == '1':
+                # The only client address is loopback, from the isolated namespace.
+                suite = dict(os.environ, COVEX_API=f'http://{BIND}:{PORT}',
+                             COVEX_LIVE_COMPILE='1', RUN_LIVE_COMPILE='1',
+                             COVEX_SILVERC=os.environ['SILVERC_PATH'])
+                sp.run([suite['LAB_NODE'], 'node_modules/vitest/vitest.mjs', 'run',
+                        'src/lib/__tests__/compilerGates.test.js',
+                        'src/lib/__tests__/opcodeButtons.live.test.js',
+                        'src/lib/kcc20Status.test.js', '--maxWorkers=1', '--bail=1', '--sequence.shuffle=false', '--no-cache'],
+                       cwd=ROOT/'frontend', env=suite, check=True, timeout=360)
+                return
             if os.environ.get('LAB_STUDIO') == '1':
                 sp.run([os.environ['LAB_NODE'], 'scripts/check-logic-studio.mjs'],
                        cwd=ROOT/'frontend', check=True, timeout=160)
@@ -143,7 +154,10 @@ def main():
     parser.add_argument('--studio', action='store_true', help='run browser scenarios against isolated API instead of generating traffic')
     parser.add_argument('--activity', action='store_true', help='run fixed-rate traffic and a funded Explorer index rehearsal')
     parser.add_argument('--without-index', action='store_true', help='measure --activity with the stock migrations only')
+    parser.add_argument('--compiler', action='store_true', help='exercise HTTP compiler tests against an isolated API')
     args = parser.parse_args()
+    if args.compiler and any([args.studio,args.save,args.smoke,args.explorer,args.activity,args.without_index]):
+        parser.error('Use --compiler alone')
     if args.without_index and not args.activity:
         parser.error('Use --without-index with --activity')
     if args.activity and (args.studio or args.explorer or args.smoke):
@@ -164,6 +178,13 @@ def main():
                    LAB_ORIGINAL_NETNS=os.readlink('/proc/self/ns/net'),
                    LAB_SMOKE=str(int(args.smoke)), LAB_NO_INDEX=str(int(args.without_index)),
                    LAB_ACTIVITY=str(int(args.activity)), LAB_EXPLORER=str(int(args.explorer or args.activity)))
+        if args.compiler:
+            node = shutil.which('node')
+            silverc = Path(os.environ.get('SILVERC_PATH') or shutil.which('silverc') or '')
+            expected = '1548bbdd442ae3bc0c554dcc224384c738ae0fa40fe679b09bd5ac443fa65a2f'
+            if not node or not silverc.is_file() or hashlib.sha256(silverc.read_bytes()).hexdigest()!=expected:
+                parser.error('Configure Node and SILVERC_PATH pointing at the pinned silverc binary')
+            env.update(LAB_COMPILER='1', LAB_NODE=node, SILVERC_PATH=str(silverc.resolve()))
         if args.studio:
             node = shutil.which('node')
             engine = os.environ.get('COVEX_TOCCATA_EXEC') or shutil.which('toccata-exec')

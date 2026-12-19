@@ -245,10 +245,7 @@ fn parse_outcomes(source: &str, game_type: &str) -> Result<Vec<OutcomeBranch>> {
     }
 
     if outcomes.is_empty() {
-        bail!(
-            "No outcome branches found in DSL source for game type '{}'",
-            game_type
-        );
+        bail!("COMPILE_FAILED_DIAG:No Outcome branch was found. This is not SilverScript or a complete Covex DSL program. For SilverScript, start with a contract declaration or a pragma. For Covex DSL, add an Outcome branch with a payout.");
     }
 
     Ok(outcomes)
@@ -876,6 +873,11 @@ fn run_silverc(
         if diagnostic.is_empty() {
             bail!("COMPILE_FAILED_DIAG:SilverScript compilation failed. Check entry types and constructor arguments.");
         }
+        if diagnostic.contains("undefined identifier: this")
+            && Regex::new(r"\bthis\.age\b").unwrap().is_match(source)
+        {
+            bail!("COMPILE_FAILED_DIAG:{diagnostic}\nFor a relative delay in DAA units, review this.ageDaa. Check the sequence and time units before compiling again.");
+        }
         bail!("COMPILE_FAILED_DIAG:{diagnostic}");
     }
     let bytes = limits::read_artifact(&out)?;
@@ -950,13 +952,21 @@ pub fn compile(unit: &CompileUnit) -> Result<CompiledOutput> {
 /// failure this function exists to prevent: the caller would be handed a green
 /// result for bytecode compiled from a source they never wrote.
 pub fn is_silverscript_source(source: &str) -> bool {
-    let pragma = Regex::new(r"(?m)^\s*pragma\s+silverscript\b").unwrap();
-    if pragma.is_match(source) {
-        return true;
-    }
-    let contract_decl = Regex::new(r"(?m)^\s*contract\s+\w+\s*\(").unwrap();
-    let entrypoint = Regex::new(r"(?m)^\s*(?:entry|function)\s+\w+\s*\(").unwrap();
-    contract_decl.is_match(source) && entrypoint.is_match(source)
+    // A declaration is sufficient. Its first entry may be inline, absent
+    // while editing, or a helper. Only silverc can decide if it is valid.
+    // Use this view for classification only. The compiler receives the
+    // original text, keeping byte offsets, strings and diagnostics intact.
+    let visible = declaration_text(source);
+    Regex::new(r"(?m)^\s*(?:pragma\s+silverscript\b|contract\s+\w+\s*\()")
+        .unwrap()
+        .is_match(&visible)
+}
+
+fn declaration_text(source: &str) -> std::borrow::Cow<'_, str> {
+    static COMMENTS: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    COMMENTS
+        .get_or_init(|| Regex::new(r"(?s)/\*.*?\*/|//[^\n]*|;;[^\n]*").unwrap())
+        .replace_all(source, " ")
 }
 
 /// How many constructor parameters the contract declares.
@@ -966,9 +976,10 @@ pub fn is_silverscript_source(source: &str) -> bool {
 /// number. Counting here lets the caller be told which contract needs how many,
 /// before the compiler is spawned.
 fn silverscript_constructor_arity(source: &str) -> usize {
+    let visible = declaration_text(source);
     let decl = match Regex::new(r"(?ms)^\s*contract\s+\w+\s*\((.*?)\)\s*\{")
         .ok()
-        .and_then(|re| re.captures(source))
+        .and_then(|re| re.captures(&visible))
         .and_then(|c| c.get(1).map(|m| m.as_str().to_string()))
     {
         Some(d) => d,
@@ -2148,6 +2159,29 @@ Covenant BlackjackCovenant {
         let no_pragma =
             fixture("@CONTRACT@ NoPragma(int a) {\n    @ENTRY@ main() {\n        require(a == 7);\n    }\n}\n");
         assert!(is_silverscript_source(&no_pragma));
+    }
+
+    #[test]
+    fn inline_source_and_constants_never_fall_back_to_dsl() {
+        let compact = fixture("@CONTRACT@ Short() { int constant LIMIT = 7; @ENTRY@ pay(int n) { require(n <= LIMIT); } }");
+        assert!(is_silverscript_source(&compact));
+        assert!(is_silverscript_source(&fixture(
+            "@CONTRACT@ Broken() { // Outcome::Won => { VerifyPayout(a, b, c) }"
+        )));
+        let commented = fixture("/* @CONTRACT@ Ignored(int bad) {} */ @CONTRACT@ Actual(int x, /* y, z */ int t) { @ENTRY@ pay() {} }");
+        assert!(is_silverscript_source(&commented));
+        assert_eq!(silverscript_constructor_arity(&commented), 2);
+        let dsl = fixture(";; @CONTRACT@ Fake() { @ENTRY@ fake() {} }\n") + DSL_SOURCE;
+        assert!(!is_silverscript_source(&dsl));
+        assert!(parse_dsl(&dsl).is_ok());
+    }
+
+    #[test]
+    fn unclassified_source_has_an_actionable_public_diagnostic() {
+        let err = compile_source("Broken(", None).err().unwrap().to_string();
+        assert!(err.starts_with("COMPILE_FAILED_DIAG:No Outcome branch was found"));
+        assert!(err.contains("not SilverScript"));
+        assert!(!err.contains("Broken("));
     }
 
     #[test]

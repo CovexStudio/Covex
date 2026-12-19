@@ -40,3 +40,15 @@ python3 scripts/check-phase1-opcodes.py "$RUSTY_KASPA_210/crypto/txscript/src/op
 ```
 
 See [the matrix](kaspa-capability-matrix.md) for native reference checks. An isolated wallet test uses a mock relay and test keys. It cannot certify mainnet acceptance, physical mobile handoff, installed PWA recovery or extension-store distribution. Public verification should only read health, metadata, assets, public contracts, provider data and node information.
+
+## Check the compiler over HTTP without production access
+
+Run this from the repository root as an ordinary Linux user. Install the frontend dependencies with Node 22 and `npm ci` in `frontend/`. The harness uses Python 3 with psutil, PostgreSQL 16 with pg_stat_statements, pg_config, iproute2 and unprivileged user and network namespaces. It checks for 5,000 MiB of available RAM and 6 GiB free under /tmp.
+
+```bash
+(cd backend && cargo build --locked --release --bin covex-backend)
+export SILVERC_PATH="$(command -v silverc)"
+python3 scripts/capacity-benchmark.py --compiler
+```
+
+The runner requires the Linux silverc binary with SHA-256 `1548bbdd442ae3bc0c554dcc224384c738ae0fa40fe679b09bd5ac443fa65a2f`. It starts a temporary database and an isolated API. It runs the compiler, opcode button and KCC-20 status suites against that API. Check the test summary for failures and skips. The fixtures compare compact and multiline programs, including their script bytes and P2SH locks. They also check diagnostics and known refusals. Success here establishes compilation behavior only. Execution, relay and wallet approval require separate checks.

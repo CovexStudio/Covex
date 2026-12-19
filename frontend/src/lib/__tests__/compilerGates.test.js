@@ -5,6 +5,7 @@ import { buildConstructorArgs, constructorArgsReady } from '../silverContract.js
 // The C1-C6 sources. Live calls stay off unless COVEX_LIVE_COMPILE=1, so a
 // normal unit run does not hit the public compiler.
 
+const API = process.env.COVEX_API || 'https://covex.studio/api';
 const LIVE = process.env.COVEX_LIVE_COMPILE === '1';
 const OWNER = 'a6d6092ddefaa01458cbd3017333c740197db0a5de534d03bda4f0758550d628';
 const IMAGE = 'ab'.repeat(32);
@@ -69,7 +70,7 @@ const pause = () => new Promise((resolve) => setTimeout(resolve, 450));
 
 async function compile(source, extra) {
   await pause();
-  const response = await fetch('https://covex.studio/api/compile', {
+  const response = await fetch(`${API}/compile`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -116,7 +117,7 @@ describe('compiler gate sources', () => {
   describe.skipIf(!LIVE)('live compiler', () => {
     it('covers the one-line sources, the pretty sources, and the refusal sources', async () => {
       const deadline = await compile(DEADLINE_ONE);
-      expect(deadline.data.success).toBe(true);
+      expect(deadline.data.success, 'HTTP '+deadline.status+' · '+(deadline.data.compiler_message||deadline.data.error||'deadline')).toBe(true);
       expect(deadline.data.language).toBe('silverscript');
       expect(deadline.data.bytecode_len).toBe(29);
       expect(deadline.data.compiler_message || '').toBe('');
@@ -143,6 +144,12 @@ describe('compiler gate sources', () => {
       const prettyConst = await compile(CONST_PRETTY);
       expect(prettyConst.data.success).toBe(true);
       expect(prettyConst.data.bytecode_len).toBe(26);
+
+      for (const [compact, formatted] of [[deadline, prettyDeadline], [vesting, prettyVesting], [named, prettyConst]]) {
+        expect(compact.data.script_hex).toMatch(/^[a-f0-9]+$/);
+        expect(compact.data.script_hex).toBe(formatted.data.script_hex);
+        expect(compact.data.p2sh_script_hex).toBe(formatted.data.p2sh_script_hex);
+      }
 
       const blake = await compile(BLAKE_BAD);
       expect(blake.data.success).toBe(false);
