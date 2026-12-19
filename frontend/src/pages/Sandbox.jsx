@@ -1049,7 +1049,7 @@ export default function Sandbox() {
           </div>
         </details>
 
-        <div className={`min-w-0 ${buildStage === 'fund' ? 'lg:col-start-1 lg:row-start-2' : ''} ${buildStage === 'script' || buildStage === 'rules' ? '' : 'max-lg:block'}`}>
+        <div className={`build-output-stack min-w-0 ${buildStage === 'fund' ? 'lg:col-start-1 lg:row-start-2' : ''} ${buildStage === 'script' || buildStage === 'rules' ? '' : 'max-lg:block'}`}>
           <div id="build-lock-result" className="scroll-mt-36">
             <details className="build-fold mt-5" data-testid="compile-detail-fold">
               <summary className="build-fold-summary">
@@ -1074,6 +1074,9 @@ export default function Sandbox() {
           <BuildLockPanel source={code} compiled={compiled} />
               </div>
             </details>
+          </div>
+          <div className="build-bench-slot" data-slot="cs30-bench" hidden={buildStage === 'design'}>
+            <BuildTestBench key={compiled.result?.script_hex || "no-script"} source={code} compiled={compiled.result?.success && !compiled.stale ? compiled.result : null} />
           </div>
         </div>
 
@@ -1244,12 +1247,6 @@ export default function Sandbox() {
           </div>
         </section>
         ) : null}
-      </div>
-
-      {/* run any entry of this covenant on the engine before deploying.
-          Full width under the workspace so the forms have room. */}
-      <div className="build-bench-slot" data-slot="cs30-bench" hidden={buildStage === 'design'}>
-        <BuildTestBench key={compiled.result?.script_hex || "no-script"} source={code} compiled={compiled.result?.success && !compiled.stale ? compiled.result : null} />
       </div>
 
       {/* a covenant made elsewhere joins Build here, one quiet line under the

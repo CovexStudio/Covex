@@ -31,9 +31,13 @@
 .logic-studio > .cv-project-views:has(.cv-page-editor) ~ * {display:none}
 .cv-build-views{position:relative;z-index:11}
 .cv-build-views .logic-studio{padding-inline:0}
-#build-desk:is([data-work-view='logic'],[data-work-view='test']) > :is(.build-workspace,.build-claim-slot,.build-feedback,.build-continue),
-#build-desk[data-work-view='logic'] > .build-bench-slot {display:none}
-#build-desk[data-work-view='test'] > .build-bench-slot{display:block}
+#build-desk:is([data-work-view='logic'],[data-work-view='test']) > :is(.build-claim-slot,.build-feedback,.build-continue),
+#build-desk[data-work-view='logic'] > .build-workspace,
+#build-desk[data-work-view='test'] .build-workspace > :not(.build-output-stack),
+#build-desk[data-work-view='test'] #build-lock-result{display:none}
+#build-desk[data-work-view='test'] > .build-workspace{display:block}
+#build-desk .build-output-stack{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:12px}
+#build-desk .build-output-stack :is(.build-bench-slot,.build-fold.mt-5){margin:0;max-width:none}
 .cv-page-editor .uis-real-path{line-height:1.55;display:grid;gap:12px}
 .cv-page-editor .uis-real-path .uis-btn{justify-self:start}
 .uis .uis-mini:disabled{opacity:.52;cursor:default}
@@ -41,32 +45,15 @@
 .uis .uis-grid>*{min-width:0}
 .uis .uis-head-go,.uis .uis-bar{max-width:100%;flex-wrap:wrap}
 .cv-page-editor .uis .uis-in{font-size:16px}
-@media (max-width:640px){
- .cv-page-editor .uis .uis-stage{padding:3px}
- .cv-page-editor .uis-head{gap:8px}
- .cv-page-editor .uis-head-go{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
- .cv-page-editor .uis-head-go>*{min-height:44px;padding-inline:5px}
- .cv-page-editor .uis .uis-bar{gap:8px}
- .cv-page-editor .uis .uis-pane{max-height:42dvh}
- .cv-page-editor .uis .uis-controls{position:relative}
- .cv-page-editor .uis .uis-seg>button{padding-inline:6px;min-height:40px}
-}
-
 .logic-studio .cv-views .cv-file-menu{margin:0 0 0 auto;border:0}
 .cv-views .cv-file-menu summary{color:inherit;min-height:44px}
 .cv-page-editor .cv-state select{width:auto;margin:0}
-.cv-page-editor .uis .uis-head{margin:0 0 14px;padding:0;border:0}
-.cv-page-editor .uis .uis-head-go{gap:6px}
-.cv-page-editor .uis .uis-head-go button{font-size:13px;white-space:normal}
-.cv-page-editor .uis .uis-tabs button[aria-selected=true]{color:#06110d}
 .cv-page-editor .uis .uis-color{width:44px;height:44px;padding:2px}
 .cv-page-editor .uis .uis-seg>button{flex:auto}
-@media(min-width:900px){.cv-page-editor .uis-head-go{margin-left:auto}}
 @media(max-width:600px){
  .cv-page-editor .cv-state{gap:4px 10px}
  .cv-page-editor .cv-state small{flex:1 1 100%;font-size:12px}
- .cv-page-editor .uis .uis-head-go button{padding-inline:3px}
- .cv-page-editor .uis .uis-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
- .cv-page-editor .uis .uis-tabs button{padding-inline:3px}
- .cv-page-editor .uis .uis-frame{height:min(68dvh,580px)}
+ .cv-page-editor .uis .uis-seg>button{padding-inline:6px;min-height:40px}
+ .cv-page-editor .uis .uis-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding-inline:3px}
+ .cv-page-editor .uis .uis-tabs button{font-size:12px;padding-inline:0;min-height:44px}
 }

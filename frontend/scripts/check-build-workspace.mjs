@@ -73,6 +73,21 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       assert.equal(await page.locator('[data-compiled="1"]').count(), 0);
       assert.equal(await page.locator('#add-a-rule').count(), 1);
       await checkLayout('initial');
+      const checkStack=async()=>{
+        const offset=await page.evaluate(()=>{
+          const box=id=>document.querySelector('[data-testid="'+id+'"]').getBoundingClientRect();
+          const c=box('compile-detail-fold'),t=box('test-bench-fold');
+          return [t.top-c.bottom,t.left-c.left,t.right-c.right];
+        });
+        assert.ok(offset[0]>=8&&offset[0]<=16&&offset.slice(1).every(d=>Math.abs(d)<1),
+          name+' '+width+' review and test spacing '+offset);
+      };
+      await checkStack();
+      const drawer=page.locator('#add-a-rule');
+      const wasOpen=await drawer.evaluate(node=>node.open);
+      await drawer.evaluate(node=>{node.open=!node.open;});
+      await checkStack();
+      await drawer.evaluate((node,value)=>{node.open=value;},wasOpen);
       const top = await page.locator('.silver-title [role=tab]').evaluateAll(tabs => tabs.map(t => t.getBoundingClientRect().top));
       assert.ok(Math.abs(top[0]-top[1]) < 2, 'Editor tabs must stay aligned at '+width);
       await capture('empty-'+width);
