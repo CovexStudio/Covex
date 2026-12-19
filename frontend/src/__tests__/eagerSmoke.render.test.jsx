@@ -280,6 +280,17 @@ const COVERAGE = [
     },
   },
   {
+    file: 'components/SpendApproval.jsx',
+    mode: 'ssr',
+    note: 'an unknown spend can be checked without requesting another signature',
+    load: () => import('../components/SpendApproval.jsx'),
+    element: (m) => wrapAll(e(m.SpendFeedback, {flow:{txid:'23'.repeat(32),error:'Unknown submission',retry:'sign'},retry:()=>{}})),
+    check: (html) => {
+      expect(html).toContain('Check confirmation');
+      expect(html).not.toContain('Retry Sign');
+    },
+  },
+  {
     file: 'components/GamePlay.jsx',
     mode: 'import',
     why: 'tic tac toe play panel and create signing; rendered inside the game sheet only',

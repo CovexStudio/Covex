@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useWallet } from '../../components/WalletContext';
 import { useTemplates } from '../../components/ExploreCovenantGames.jsx';
-import { CreatorFeePanel, useGameRunner } from '../../components/GamePlay.jsx';
+import { CreatorFeePanel, GameRunMessage, useGameRunner } from '../../components/GamePlay.jsx';
 import { schnorrXonlyHexFromAddress } from '../../lib/multiparty/kaspaAddress.js';
 import { estimateSpendFee, fetchWalletCoins, postJson, spendBroadcastBody, spendRequest } from '../../lib/gamePlay.js';
 import { randomHex32 } from '../../lib/commitReveal.js';
@@ -52,7 +52,7 @@ function Status({ runner }) {
   if (runner.stage === 'idle') return null;
   return (
     <div className={`rf-run rf-run-${runner.stage}`} role={runner.stage === 'error' ? 'alert' : 'status'} aria-live="polite">
-      <p>{runner.message}</p>
+      <GameRunMessage runner={runner} />
       {runner.cancel ? <button type="button" className="rf-btn rf-btn-wide" onClick={runner.cancel}>Cancel</button> : null}
       {runner.retry ? <button type="button" className="rf-btn rf-btn-gold rf-btn-wide" onClick={runner.retry}>Retry Sign</button> : null}
       {runner.ready ? <button type="button" className="rf-btn rf-btn-gold rf-btn-wide" onClick={runner.send}>Send</button> : null}

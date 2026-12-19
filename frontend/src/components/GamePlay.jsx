@@ -18,6 +18,7 @@ import DrawReveal, { useDrawReveal } from './startBoards/DrawReveal.jsx';
 import { drawResult } from '../lib/startBoard.js';
 import { kasText, shortId } from '../lib/covenantGames.js';
 import { ChainId } from './ChainId.jsx';
+import { SpendFeedback } from './SpendApproval.jsx';
 import { eventStepBody, availableSteps, stepNeedsFeeCoin, loadReceipts, saveReceipt, dropReceipt, stepNeedsReceipt, readReceipt, priceOwed, poolOwed } from '../lib/eventSteps.js';
 import { apiUrl } from '../lib/apiBase';
 import { keyHex } from '../lib/keyHex.js';
@@ -44,7 +45,18 @@ export function useGameRunner({ autoSend = false } = {}) {
   const [message, setMessage] = useState('');
   const [pending, setPending] = useState(null);
   const [retry, setRetry] = useState(null);
+  const [uncertainTx, setUncertainTx] = useState(null);
   const current = useRef(null);
+  const showError = useCallback((error, owner) => {
+    setStage('error');
+    if (error?.outcomeUnknown && /^[a-f0-9]{64}$/i.test(error.txid)) {
+      setRetry(null);
+      setUncertainTx({ txid: error.txid, owner });
+      setMessage('This transaction may already have been sent. Check confirmation before taking another action.');
+      return;
+    }
+    setMessage(String(error?.message || error));
+  }, []);
 
   const stop = useCallback((reason) => {
     const active = current.current;
@@ -104,12 +116,12 @@ export function useGameRunner({ autoSend = false } = {}) {
       }
     } catch (e) {
       if (current.current !== p) return;
-      setStage('error');
-      setMessage(String(e?.message || e));
+      showError(e, p.identity);
     } finally { if (current.current === p) current.current = null; }
-  }, [stop]);
+  }, [stop, showError]);
   const run = useCallback(async (label, build) => {
     if ((current.current && !current.current.sent) || current.current?.sending) return;
+    setUncertainTx(null);
     if (wallet.networkMismatch || (wallet.appNetwork && wallet.appNetwork !== 'mainnet')) {
       setStage('error');
       setMessage('Switch your wallet and Covex to Kaspa mainnet first.');
@@ -146,23 +158,32 @@ export function useGameRunner({ autoSend = false } = {}) {
       if (current.current !== p) return;
       current.current = null;
       clearTimeout(p.timer);
-      setStage('error');
-      setMessage(String(e?.message || e));
+      showError(e, p.identity);
       if (p.signing && !e?.outcomeUnknown && identity === currentIdentity.current) setRetry({ label, build });
     }
-  }, [autoSend, sendNow, identity, stop, wallet.appNetwork, wallet.networkMismatch]);
+  }, [autoSend, sendNow, identity, stop, showError, wallet.appNetwork, wallet.networkMismatch]);
   const send = useCallback(() => sendNow(pending), [pending, sendNow]);
   const say = useCallback((st, msg) => { setStage(st); setMessage(msg); }, []);
   const cancellable = ['building', 'signing', 'checking', 'ready'].includes(stage);
-  return { stage, message, busy: cancellable || stage === 'sending' || stage === 'waiting', ready: stage === 'ready', run, send, say,
+  return { stage, message, uncertainId: uncertainTx?.owner === identity ? uncertainTx.txid : '',
+    busy: cancellable || stage === 'sending' || stage === 'waiting', ready: stage === 'ready', run, send, say,
     cancel: cancellable ? cancel : null, retry: retry ? () => run(retry.label, retry.build) : null };
+}
+
+// The status check is read-only. It never grants permission to sign, resend,
+// register a game or advance the board. Those still need their own evidence.
+export function GameRunMessage({ runner }) {
+  return <>
+    <p>{runner.message}</p>
+    {runner.uncertainId && <SpendFeedback flow={{ txid: runner.uncertainId }} />}
+  </>;
 }
 
 function RunnerStatus({ runner }) {
   if (runner.stage === 'idle') return null;
   return (
     <div className={`cg-run cg-run-${runner.stage}`} role={runner.stage === 'error' ? 'alert' : 'status'} aria-live="polite">
-      <p>{runner.message}</p>
+      <GameRunMessage runner={runner} />
       {runner.cancel ? <button type="button" className="cg-btn cg-btn-ghost" onClick={runner.cancel}>Cancel</button> : null}
       {runner.retry ? <button type="button" className="cg-btn cg-btn-solid" onClick={runner.retry}>Retry Sign</button> : null}
       {runner.ready ? <button type="button" className="cg-btn cg-btn-solid cg-btn-wide" onClick={runner.send}>Send</button> : null}

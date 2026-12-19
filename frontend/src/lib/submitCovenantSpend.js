@@ -30,6 +30,18 @@ export async function requestJson(path, options = {}, { signal, fetchImpl = glob
   }
 }
 
+// A node can reject *this attempt* because a previous attempt is already
+// known. Rusty Kaspa mining/errors/src/mempool.rs distinguishes this from
+// another transaction spending an input. An error string is never proof of
+// success. Keep the timed reservation and let the user check the local ID.
+function previouslySeen(reason, id) {
+  const text = reason.toLowerCase();
+  return text.includes(`transaction ${id} is already in the mempool`) ||
+    text.includes(`transaction ${id} was already accepted by the consensus`) ||
+    text.includes(`orphan transaction ${id} is already in the orphan pool`) ||
+    text.includes(`already spent by transaction ${id} in the mempool`);
+}
+
 function uncertain(txid) {
   const err = new Error(`The network did not confirm the submission. Check transaction ${txid} before retrying. It may already have been sent.`);
   err.txid = txid;
@@ -58,7 +70,8 @@ export async function submitCovenantSpend(body, options = {}) {
       throw uncertain(id);
     }
     const { ok, status, body: result } = reply;
-    const reason = String(result?.error || result?.reason || 'The server did not accept the covenant.').slice(0, 500);
+    const verdict = String(result?.error || result?.reason || 'The server did not accept the covenant.');
+    const reason = verdict.slice(0, 500);
     if (check) {
       if (!ok || result?.checked !== true || result?.may_submit !== true || result?.submitted === true ||
           result?.accepted === true || result?.error) throw new Error(reason);
@@ -66,10 +79,14 @@ export async function submitCovenantSpend(body, options = {}) {
     }
     if (ok && result?.accepted === true && result.submitted === true && !result.error) {
       const ids = [result.transactionId, result.transaction_id, result.tx_id].filter(x => x != null);
-      if (ids.length && ids.every(v => String(v).toLowerCase() === id)) return { ...result, txid: id };
+      const aliases = [result.txid, result.submitted_tx_id].filter(x => x != null);
+      if (ids.length && [...ids, ...aliases].every(v => typeof v === 'string' && v.toLowerCase() === id)) {
+        return { ...result, txid: id };
+      }
     }
+    if (previouslySeen(verdict, id)) throw uncertain(id);
     if ((result?.submitted === false && result.accepted === false) ||
-        (status === 400 && result?.accepted === false)) {
+        (status === 400 && result?.submitted === true && result.accepted === false)) {
       const err = new Error(reason);
       if (isCollidedSpend(reason)) err.code = 'coin_moved';
       throw err;

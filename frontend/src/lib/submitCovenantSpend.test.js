@@ -42,6 +42,9 @@ describe('Covenant replay and node acceptance', () => {
       result({ transaction_id: transactionIdFor(spend(4)), tx_id: '00'.repeat(32), submitted: true, accepted: true }),
       vi.fn(async () => { throw new Error('offline'); }),
       result(null),
+      result({ transaction_id: transactionIdFor(spend(7)), txid: '00'.repeat(32), submitted: true, accepted: true }),
+      vi.fn(async () => ({ status: 400, ok: false, json: async () => ({ accepted: false }) })),
+      result({ txid: transactionIdFor(spend(9)), submitted: true, accepted: true }),
       vi.fn(async () => ({ status: 200, ok: true, json: () => new Promise(() => {}) })),
     ];
     for (const [i, fetchImpl] of variants.entries()) {
@@ -53,13 +56,47 @@ describe('Covenant replay and node acceptance', () => {
     }
   });
 
+  it.each([
+    [20, 'transaction ID is already in the mempool'],
+    [21, 'transaction ID was already accepted by the consensus'],
+    [22, 'orphan transaction ID is already in the orphan pool'],
+    [23, 'output abc is already spent by transaction ID in the mempool'],
+  ])('retains the input reservation on a node duplicate response (%i)', async (index, reason) => {
+    const body = spend(index);
+    const txid = transactionIdFor(body);
+    const fetchImpl = vi.fn(async () => ({
+      status: 400, ok: false,
+      json: async () => ({ submitted: true, accepted: false, error: 'Rejected transaction: ' + reason.replace('ID', txid) }),
+    }));
+    const expected = { txid, outcomeUnknown: true };
+    const route = '/covenant/broadcast';
+    await expect(postJson(route, body, fetchImpl)).rejects.toMatchObject(expected);
+    // No repeated POST, even if the second transaction spends the same
+    // outpoint with another fee and therefore has a different ID.
+    const altered = spend(index);
+    altered.transaction.outputs[0].amount = '49999999';
+    await expect(postJson(route, altered, fetchImpl)).rejects.toMatchObject(expected);
+    await expect(postJson(route, { ...altered, check_only: true }, fetchImpl)).rejects.toMatchObject(expected);
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a genuine refusal and a different transaction spending this coin distinct from a duplicate', async () => {
+    const body = spend(14);
+    const refusal = error => async () => ({ status: 400, ok: false,
+      json: async () => ({ submitted: true, accepted: false, error }) });
+    await expect(submitCovenantSpend(body, { fetchImpl: refusal('fee too low') })).rejects.toThrow('fee too low');
+    const different = '01'.repeat(32);
+    await expect(submitCovenantSpend(body, { fetchImpl: refusal(`output abc already spent by transaction ${different} in the mempool`) }))
+      .rejects.toMatchObject({ code: 'coin_moved' });
+  });
+
   it('rejects malformed, aborted and mismatched requests before transmission', async () => {
     const fetchImpl = vi.fn();
     const ctrl = new AbortController();
     ctrl.abort();
-    await expect(submitCovenantSpend(spend(9), {fetchImpl, signal: ctrl.signal})).rejects.toThrow();
-    await expect(submitCovenantSpend({ ...spend(9), network:'testnet' }, {fetchImpl})).rejects.toThrow('mainnet');
-    await expect(submitCovenantSpend({ ...spend(9), check_only:'true' }, {fetchImpl})).rejects.toThrow('mode');
+    await expect(submitCovenantSpend(spend(29), {fetchImpl, signal: ctrl.signal})).rejects.toThrow();
+    await expect(submitCovenantSpend({ ...spend(29), network:'testnet' }, {fetchImpl})).rejects.toThrow('mainnet');
+    await expect(submitCovenantSpend({ ...spend(29), check_only:'true' }, {fetchImpl})).rejects.toThrow('mode');
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

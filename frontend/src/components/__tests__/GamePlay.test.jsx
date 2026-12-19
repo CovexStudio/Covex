@@ -6,7 +6,7 @@ const PK1 = 'dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659';
 const PK0 = 'f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9';
 vi.mock('../WalletContext', () => ({ useWallet: () => ({ address: 'kaspa:qtest', signTransactionInputs: async () => ({}) }) }));
 vi.mock('../../lib/multiparty/kaspaAddress.js', () => ({ schnorrXonlyHexFromAddress: () => 'dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659' }));
-import { TicPlayPanel, CreateSign } from '../GamePlay.jsx';
+import { TicPlayPanel, CreateSign, GameRunMessage } from '../GamePlay.jsx';
 
 const row = (state) => ({ covenant_id: 'ab'.repeat(32), redeem_hex: '00', current_coin: { tx_id: 'cd'.repeat(32), index: 0, value_sompi: 200000000 }, state: { amount: 100, fee_bps: 200, join_deadline: 5000, play_deadline: 9000, turn: 1, moves: 0, winner: 0, c0: 0, c1: 0, c2: 0, c3: 0, c4: 0, c5: 0, c6: 0, c7: 0, c8: 0, x_pk: PK0, o_pk: '00'.repeat(32), ...state } });
 
@@ -37,5 +37,20 @@ describe('play a tic tac toe coin with the wallet', () => {
     const html = renderToStaticMarkup(<CreateSign kind="tic_match" gameTitle="Tic tac toe" body={{ state: {} }} stakeSompi={100000000} />);
     expect(html).toContain('Sign with your wallet');
     expect(html).not.toContain('your coin can always come back');
+  });
+});
+
+describe('game submission feedback', () => {
+  it('shows a copyable ID and check-only confirmation action for an uncertain send', () => {
+    const id = '45'.repeat(32);
+    const html = renderToStaticMarkup(<GameRunMessage runner={{ message: 'Check the transaction.', uncertainId: id }} />);
+    expect(html).toContain(`title="${id}"`);
+    expect(html).toContain('Check confirmation');
+    expect(html).not.toMatch(/Retry Sign|>Send<|confirmed on chain|already accepted/i);
+  });
+  it('does not present a lookup for an ordinary failed review', () => {
+    const html = renderToStaticMarkup(<GameRunMessage runner={{ message: 'Review declined.' }} />);
+    expect(html).toContain('Review declined.');
+    expect(html).not.toContain('Check confirmation');
   });
 });

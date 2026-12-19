@@ -27,7 +27,7 @@ import {
   gameOf, targetsFrom, positionNote, clocksNow, clockText, RESULT_TEXT, drawOffer, coinBody, routeBody, coinDaaOf,
   nextMoveLog, moveRows, boardCodes, pieceKey, squareName, PROMO_CODE, loadChess,
 } from '../lib/chessTable.js';
-import { CommitSecretBackup, useGameRunner } from './GamePlay.jsx';
+import { CommitSecretBackup, GameRunMessage, useGameRunner } from './GamePlay.jsx';
 import DrawReveal, { useDrawReveal } from './startBoards/DrawReveal.jsx';
 import StartBoard, { StartFlow } from './startBoards/StartBoard.jsx';
 import { START_BOARD_HEX, drawResult } from '../lib/startBoard.js';
@@ -338,7 +338,7 @@ function RunnerBox({ runner }) {
   if (runner.stage === 'idle') return null;
   return (
     <div className={`cg-run cg-run-${runner.stage} chg-run`} role={runner.stage === 'error' ? 'alert' : 'status'} aria-live="polite">
-      <p>{runner.message}</p>
+      <GameRunMessage runner={runner} />
       {runner.cancel ? <button type="button" className="cg-btn cg-btn-ghost" onClick={runner.cancel}>Cancel</button> : null}
       {runner.retry ? <button type="button" className="cg-btn cg-btn-solid" onClick={runner.retry}>Retry Sign</button> : null}
       {runner.ready ? <button type="button" className="cg-btn cg-btn-solid cg-btn-wide" onClick={runner.send} data-action="send">Send</button> : null}
