@@ -14,6 +14,10 @@ Choose **Import** to open a local file in a new draft. You can also start a sour
 
 Build retains three separate editor buffers in the current tab. **File → Download active file** saves the current source text. **Export** packages only that buffer, any preserved legacy page data and any public witness types. Export each language you want to keep. A recent project link needs the original tab and selected network. Closing the tab or clearing its storage can remove your draft.
 
+The file name and size appear above the editor on desktop. Before compilation the SilverScript meter counts UTF-8 source bytes. Once a current compiled script is available it counts script bytes. In raw mode it measures assembled bytes. The gutter and the line and column indicator track the moving end of a selection. Long lines scroll horizontally within the editor.
+
+Choose **Opcodes** to toggle the reference or open it on a phone. Use **All**, **Favorites** and **Recent** to narrow the results. Select a name to inspect an instruction. In **Raw script**, use the plus control to append a supported fragment. The information button explains which bytes are available only for inspection. Use the arrow keys on the desktop divider to resize the reference.
+
 ## Try a script without funds
 
 1. Download the [arithmetic example](../frontend/public/examples/arithmetic.source.json). It declares the main network but does not require a wallet. For a different network, import the assembly below in a plain `.asm` file.
