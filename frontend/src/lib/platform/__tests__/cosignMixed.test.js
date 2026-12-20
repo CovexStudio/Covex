@@ -2,20 +2,24 @@
 // Every identity and outpoint is synthetic. No network or provider access.
 import { expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { schnorr, secp256k1 } from '@noble/curves/secp256k1';
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex } from '@noble/hashes/utils';
-import { contractOf, planInput, p2pkLock } from '../covenantKit.js';
+import { contractOf, planInput, p2pkLock, push, scriptNum } from '../covenantKit.js';
+import { prepareCosignPlan } from '../advancedSpend.js';
+import { transactionIdFor } from '../../../wallet/core/broadcast.js';
 import { cosignHandlers, openPartial } from '../cosign.js';
 import { canonical, partialId, readPartial } from '../partialSpend.js';
 import { p2shSpkHex, hexToBytes } from '../codec.js';
 import { signingRequestFile, importSignatureReply, signatureReplyFile } from '../cosignExchange.js';
 import { signMine } from '../cosign.js';
-import { cosignBody, inspectCosign } from '../cosignReview.js';
+import { cosignBody, inspectCosign, verifyCosignCoins } from '../cosignReview.js';
 import { signPsktWithKey } from '../../../wallet/ext/signPskt.js';
 import { addressFromScriptHex } from '../../../wallet/core/txReview.js';
 import { localCoins, planRows, nodeRow } from './cosignNode.fixture.js';
+import { samplePartial } from '../../partialRecovery.fixture.js';
+import { reviewPartial } from '../../partialRecovery.js';
 import fixtures from './cosign.fixtures.json';
 
 const identity = role => sha256(new TextEncoder().encode('covex test key:' + role));
@@ -23,7 +27,7 @@ const pub = role => bytesToHex(schnorr.getPublicKey(identity(role)));
 const compressed = role => bytesToHex(secp256k1.getPublicKey(identity(role), true));
 const address = role => addressFromScriptHex(p2pkLock(pub(role)));
 
-function mixed() {
+function mixed(inputs) {
   function contract(name, index, entry, signers) {
     const fx = fixtures[name];
     const c = contractOf(fx, name);
@@ -34,7 +38,7 @@ function mixed() {
     return input;
   }
   const plan = {
-    inputs:[
+    inputs:inputs || [
       contract('Escrow', 0, 'release', { sb:{ signer:pub('buyer') }, ss:{ signer:pub('seller') } }),
       contract('EcdsaLock', 1, 'spend', { se:{ signer:compressed('dave'), scheme:'ecdsa' }, so:{ signer:pub('erin') } }),
     ],
@@ -48,7 +52,7 @@ function mixed() {
     ask:async summary => { approvals.push({ role, fee:summary.networkFee, story:summary.story }); return true; },
     getWallet:() => ({
       async signTransactionInputs(txJsonString, signInputs) {
-        const approval = approvals.at(-1);
+        const approval = approvals.findLast(a => a.role === role);
         expect(approval.role).toBe(role);
         approval.inputs = signInputs;
         return signPsktWithKey({ txJsonString, options:{ signInputs }, privateKey:identity(role) }).signedJson;
@@ -58,7 +62,7 @@ function mixed() {
     fetchCoins:async () => funding,
     fetchImpl:localCoins(rows),
   });
-  return { handlers, plan, approvals };
+  return { handlers, plan, approvals, rows };
 }
 
 async function assemble() {
@@ -86,7 +90,7 @@ it('tops up a positive but insufficient contract surplus with two wallet coins a
   expect(finalShape.fee).toBe(2800000n);
 });
 
-// Only the unbound synthetic fixture above. Backend replay_blob_v2 byte order.
+// Synthetic non-coinbase fixtures. Backend replay_blob_v2 byte order.
 const replay = process.env.COVEX_TOCCATA_REPLAY2 || '../backend/toccata-engine/target/debug/toccata-replay2';
 function runInput(tx, prev, index) {
   const num = (value, size) => {
@@ -104,11 +108,13 @@ function runInput(tx, prev, index) {
         hex(i.previousOutpoint.transactionId), num(i.previousOutpoint.index, 4), num(i.sequence, 8),
         num(i.sigOpCount, 1), num(1, 1), num(i.computeBudget, 2), ...data(i.signatureScript),
         num(coin.amount, 8), num(0, 2), ...data(coin.scriptPublicKey.slice(4)),
-        num(coin.blockDaaScore, 8), num(0, 1), num(0, 1),
+        num(coin.blockDaaScore, 8), num(0, 1), num(coin.covenantId ? 1 : 0, 1),
+        ...(coin.covenantId ? [hex(coin.covenantId)] : []),
       ];
     }),
     num(tx.outputs.length, 2),
-    ...tx.outputs.flatMap(o => [num(o.amount, 8), num(0, 2), ...data(o.scriptPublicKey.scriptPublicKey), num(0, 1)]),
+    ...tx.outputs.flatMap(o => [num(o.amount, 8), num(0, 2), ...data(o.scriptPublicKey.scriptPublicKey),
+      num(o.covenant ? 1 : 0, 1), ...(o.covenant ? [num(o.covenant.authorizingInput, 2), hex(o.covenant.covenantId)] : [])]),
     num(index, 2),
   ]);
   const result = spawnSync(replay, ['replay2', wire.toString('hex')], { timeout:5000, stdio:'pipe' });
@@ -188,6 +194,10 @@ async function exchange() {
 
 it('exchanges different schemes for one account without signing another fee payer’s coin', async () => {
   await exchange();
+  const { read, role } = multiOwner();
+  const signed = importSignatureReply(read, pub(role), JSON.stringify(walletFile(read, role)));
+  expect(signed.stillNeeded).toBe(1);
+  expect(signed.slots.map(s => s.signed)).toEqual([true,true,true,false]);
 });
 it('keeps alternate hash modes in the reviewed wallet flow and refuses detached conversion', async () => {
   const { read, rows, role } = multiOwner(129);
@@ -211,4 +221,313 @@ it.skipIf(!existsSync(replay))('executes both custom witnesses and both independ
   for (const index of [0,1,2,3]) expect(runInput(tx, prev, index)).toBe(true);
   tx.outputs[1].amount = String(BigInt(tx.outputs[1].amount) - 1n);
   for (const index of [0,1,2,3]) expect(runInput(tx, prev, index)).toBe(false);
+});
+
+// Swap the two arguments so the public branch flag is consumed before
+// CHECKSIG. The public key on the selected branch must match the signer.
+function customInputs() {
+  const redeem = '7c63' + p2pkLock(pub('seller')) + '67' + p2pkLock(pub('erin')) + '68';
+  return ['seller','erin'].map((role, index) => ({
+    previous_outpoint:{ transaction_id:'11'.repeat(32), index },
+    value_sompi:'1000000000', compute_budget:60, daa_score:'10', redeem_hex:redeem,
+    unlocking_args:[index ? '' : '01', { signer:pub(role), param:'approval' }],
+  }));
+}
+
+async function independentCopies() {
+  const { handlers, plan, approvals, rows } = mixed(customInputs());
+  const maker = handlers('buyer');
+  const first = await maker['tx.partial']({ plan });
+  expect(first.still_needed).toBe(2);
+  expect(approvals[0].inputs.map(i => i.index)).toEqual([2,3]);
+  // Both participants work from the same initial copy, without seeing the
+  // other's response. Resume from a file and a link in separate sessions.
+  const [a,b] = await Promise.all([
+    handlers('seller')['tx.cosign']({ partial:JSON.stringify(first.partial) }),
+    handlers('erin')['tx.cosign']({ partial:first.link }),
+  ]);
+  expect([a.still_needed, b.still_needed]).toEqual([1,1]);
+  const resumed = handlers('buyer');
+  const joined = await resumed['tx.status']({ partial:b.code, other:a.partial });
+  const again = await resumed['tx.status']({ partial:joined.partial, other:a.code });
+  expect(again.signed).toBe(4);
+  expect(again.complete).toBe(true);
+  expect(again.id).toBe(first.id);
+  expect(again.partial).toEqual(joined.partial);
+  expect(approvals).toHaveLength(3);
+  const { body } = await resumed['tx.complete']({ partial:again.code, check_only:true });
+  expect(body.check_only).toBe(true);
+  const read = await openPartial(again.partial);
+  expect(read.slots.map(s => s.offset)).toEqual([3,2,null,null]);
+  expect(inspectCosign(read, body.transaction).fee).toBe(2800000n);
+  const evidence = {
+    network:'mainnet', spendId:again.id,
+    coins:rows.map(({ outpoint, utxoEntry:c }) => ({
+      txid:outpoint.transactionId, index:outpoint.index, amountSompi:c.amount,
+      version:c.scriptPublicKey.version, scriptHex:c.scriptPublicKey.scriptPublicKey,
+      isCoinbase:c.isCoinbase, covenantId:c.covenantId ?? null,
+    })),
+  };
+  const offline = reviewPartial(JSON.stringify(first.partial), JSON.stringify(evidence));
+  const recovered = offline.merge(JSON.stringify(a.partial)).merge(JSON.stringify(b.partial));
+  expect(recovered.checkBody()).toEqual(body);
+  return { tx:body.transaction, prev:read.u.tx.inputs };
+}
+
+it('assembles two custom branches and resumes independent approvals without duplicate signatures', async () => {
+  await independentCopies();
+});
+
+it.skipIf(!existsSync(replay))('executes the ordered arguments and refuses a changed branch in the local VM', async () => {
+  const { tx, prev } = await independentCopies();
+  for (const index of [0,1,2,3]) expect(runInput(tx, prev, index)).toBe(true);
+  tx.inputs[0].signatureScript = '00' + tx.inputs[0].signatureScript.slice(4);
+  tx.inputs[1].signatureScript = '0101' + tx.inputs[1].signatureScript.slice(2);
+  for (const index of [0,1]) expect(runInput(tx, prev, index)).toBe(false);
+});
+
+it.skipIf(!existsSync(replay))('resumes different quorums per treasury, compares the offline body and executes every input', () => {
+  const { spendText, evidenceText, signatureFile, key } = samplePartial();
+  const read = readPartial(spendText);
+  const file = JSON.parse(spendText);
+  for (const [role, index] of [['bob',0], ['carol',1]]) {
+    const signature = JSON.parse(signatureFile(role)).signatures.find(s => s.index === index);
+    const slot = read.slots.find(s => s.input === index && s.signer === key(role));
+    file.sigs[slot.n] = signature.signatureHex;
+  }
+  const resumed = readPartial(file);
+  const both = importSignatureReply(resumed, key('alice'), signatureFile('alice'));
+  expect(both.counts.map(c => c.have)).toEqual([2,2]);
+  expect(both.stillNeeded).toBe(1);
+  const last = importSignatureReply(both, key('payer'), signatureFile('payer'));
+  const portable = JSON.stringify({ ...file, sigs:last.sigs });
+  const online = cosignBody(readPartial(portable), { checkOnly:true });
+  expect(online).toEqual(reviewPartial(portable, evidenceText).checkBody());
+  const tx = online.transaction;
+  const prev = read.u.tx.inputs;
+  for (const index of [0,1,2]) expect(runInput(tx, prev, index)).toBe(true);
+  const alice = read.slots.find(s => s.input === 1 && s.signer === key('alice'));
+  const offset = alice.offset * 2;
+  const src = tx.inputs[1].signatureScript;
+  tx.inputs[1].signatureScript = src.slice(0,offset) + '00'.repeat(64) + src.slice(offset + 128);
+  expect(runInput(tx, prev, 1)).toBe(false);
+  expect(runInput(tx, prev, 0)).toBe(true);
+});
+
+it.each([
+  ['ambiguous script', { signature_script_hex:'00' }, /either/],
+  ['ambiguous slots', { sig_slots:[] }, /either/],
+  ['manual offset', { unlocking_args:[{ signer:pub('seller'), witness_offset:2 }] }, /explicit/],
+  ['missing signer', { unlocking_args:[{}] }, /explicit/],
+  ['invalid key', { unlocking_args:[{ signer:'11' }] }, /32 byte/],
+  ['odd argument', { unlocking_args:['1'] }, /even-length/],
+  ['blank redeem', { redeem_hex:'' }, /redeem script/],
+  ['incorrect lock', { redeem_hex:'51' }, /match input/],
+])('rejects %s before the wallet signs', async (_label, patch, message) => {
+  const { handlers, plan, approvals } = mixed(customInputs());
+  Object.assign(plan.inputs[0], patch);
+  await expect(handlers('buyer')['tx.partial']({ plan })).rejects.toThrow(message);
+  expect(approvals.every(a => !a.inputs)).toBe(true);
+});
+
+// A timed split to two precise successors, then a second distinct timed spend
+// by independent owners. The second fixture uses a locally computed parent
+// ID. No confirmation, indexing, DAA progression or relay is inferred.
+function splitPlan() {
+  const id = 'ab'.repeat(32);
+  const owners = ['seller','erin'];
+  const outputs = owners.map((role, index) => {
+    const redeem = '016eb0' + p2pkLock(pub(role));
+    return {
+      value_sompi:index ? '49000000':'48000000',
+      script_public_key_hex:p2shSpkHex(hexToBytes(redeem)), redeem_hex:redeem,
+      covenant:{ authorizing_input:0, covenant_id:id },
+    };
+  });
+  // Lock 100, two authorized outputs, same covenant IDs, exact output
+  // scripts and amounts. Replaying a mutation needs no signature here.
+  const restrictions = outputs.map((o, n) => {
+    const idx = n ? '51':'00';
+    return '00cf' + idx + 'd588' + idx + 'c3' + bytesToHex(push(hexToBytes('0000' + o.script_public_key_hex))) +
+      '88' + idx + 'c2' + bytesToHex(push(scriptNum(o.value_sompi))) + '9d';
+  }).join('');
+  const redeem = '0164b000cb529d' + restrictions + '51';
+  const input = {
+    previous_outpoint:{ transaction_id:'bb'.repeat(32), index:3 },
+    value_sompi:'100000000', compute_budget:60, daa_score:'10', sequence:'17',
+    redeem_hex:redeem, covenant_id:id, unlocking_args:[],
+  };
+  return { inputs:[input], outputs, fee_inputs:[], lock_time:'100', payload_hex:'abcd' };
+}
+
+function successorPlan() {
+  const first = splitPlan();
+  const prepared = prepareCosignPlan({ plan:first });
+  const txid = transactionIdFor(prepared.body);
+  const inputs = first.outputs.map((out, index) => ({
+    previous_outpoint:{ transaction_id:txid, index }, value_sompi:out.value_sompi,
+    script_public_key_hex:out.script_public_key_hex, redeem_hex:out.redeem_hex,
+    covenant_id:out.covenant.covenant_id, daa_score:'0', sequence:'18', compute_budget:60,
+    unlocking_args:[{ signer:pub(index ? 'erin':'seller') }],
+  }));
+  const fee_inputs = ['payer','buyer'].map((role,index) => ({
+    previous_outpoint:{ transaction_id:'cc'.repeat(32), index },
+    signer:pub(role), value_sompi:'1500000', compute_budget:11, daa_score:'5', sequence:String(index + 1),
+  }));
+  const outputs = first.outputs.map((out,index) => ({
+    ...out, covenant:{ ...out.covenant, authorizing_input:index },
+  }));
+  return { inputs, fee_inputs, outputs, lock_time:'110' };
+}
+
+function walletFile(read, role) {
+  const request = signingRequestFile(read, pub(role));
+  const { signedJson } = signPsktWithKey({ ...request, privateKey:identity(role) });
+  return { id:read.id, signedJson };
+}
+
+it.skipIf(!existsSync(replay))('executes a timed keyless split and rejects early, underpaid, reordered and unbound successors', () => {
+  const prepared = prepareCosignPlan({ plan:splitPlan() });
+  expect(prepared).toMatchObject({ kind:'keyless', partial:null, request:null, body:{ check_only:true } });
+  const tx = prepared.body.transaction;
+  const prev = prepared.read.u.tx.inputs;
+  expect(tx.inputs[0].sequence).toBe(17);
+  expect(tx.payload).toBe('abcd');
+  expect(runInput(tx, prev, 0)).toBe(true);
+  for (const change of [
+    t => { t.lockTime--; },
+    t => { t.outputs[0].amount = '47999999'; },
+    t => { t.outputs[1].amount = '48999999'; },
+    t => { t.outputs.reverse(); },
+    t => { delete t.outputs[1].covenant; },
+  ]) {
+    const wrong = structuredClone(tx);
+    change(wrong);
+    expect(runInput(wrong, prev, 0)).toBe(false);
+  }
+});
+
+it.skipIf(!existsSync(replay))('executes both parent outputs and two independent fee payers after four separate signing sessions', () => {
+  const plan = successorPlan();
+  const initial = prepareCosignPlan({ plan });
+  expect(initial.summary.networkFee).toBe(3000000n);
+  expect(initial.request).toBeNull();
+  expect(initial.read.u.tx.inputs.map(i => i.sequence)).toEqual(['18','18','1','2']);
+  const order = ['seller','buyer','erin','payer'];
+  const replies = order.map(role => walletFile(initial.read,role));
+  let saved = initial.partial;
+  for (const [n, role] of order.entries()) {
+    const reopened = prepareCosignPlan({ plan:JSON.parse(JSON.stringify(saved)), xonly:pub(role), address:address(role) });
+    expect(reopened.body).toBeNull();
+    expect(reopened.request.options.signInputs.map(i => i.index)).toEqual([[0],[3],[1],[2]][n]);
+    const next = importSignatureReply(reopened.read, pub(role), JSON.stringify(replies[n]));
+    saved = { ...saved, sigs:next.sigs };
+  }
+  const done = prepareCosignPlan({ plan:saved });
+  expect(done.body.check_only).toBe(true);
+  expect(done.body.source_addresses).toEqual(['','',address('payer'),address('buyer')]);
+  const tx = done.body.transaction;
+  const prev = done.read.u.tx.inputs;
+  for (const i of [0,1,2,3]) expect(runInput(tx, prev, i)).toBe(true);
+  tx.outputs[0].amount = '47999999';
+  for (const i of [0,1,2,3]) expect(runInput(tx, prev, i)).toBe(false);
+});
+
+it.each([
+  ['missing budget', t => { delete t.inputs[0].computeBudget; }],
+  ['changed sequence', t => { t.inputs[2].sequence = '19'; }],
+  ['changed input binding', t => { t.inputs[0].utxo.covenantId = null; }],
+  ['changed output binding', t => { t.outputs[0].covenant.authorizingInput = 1; }],
+  ['extra signer', t => { t.inputs[2].partialSigs = t.inputs[0].partialSigs; }],
+  ['missing signature', t => { delete t.inputs[0].partialSigs; }],
+  ['bad signature', t => { t.inputs[0].partialSigs[pub('seller')] = '11'.repeat(64); }],
+])('refuses a signedJson response with %s', (_label, change) => {
+  const { read } = prepareCosignPlan({ plan:successorPlan() });
+  const f = walletFile(read,'seller');
+  const wire = JSON.parse(f.signedJson);
+  change(wire);
+  f.signedJson = JSON.stringify(wire);
+  expect(() => importSignatureReply(read, pub('seller'), JSON.stringify(f))).toThrow();
+  expect(read.sigs).toEqual({});
+});
+
+it.each([
+  ['wrong lock', p => { p.inputs[0].redeem_hex = '51'; }, /supplied lock/],
+  ['wrong owner', p => { p.fee_inputs[0].script_public_key_hex = p2pkLock(pub('buyer')); }, /signer/],
+  ['duplicate fee input', p => { p.fee_inputs[0] = p.fee_inputs[1]; }, /twice|Duplicate/],
+  ['incorrect fee', p => { p.fee_inputs[0].value_sompi = '18000000'; }, /unallocated/],
+  ['unsafe sequence', p => { p.inputs[0].sequence = '18446744073709551615'; }, /exact JSON/],
+  ['unsafe fee sequence', p => { p.fee_inputs[0].sequence = '18446744073709551615'; }, /exact JSON/],
+  ['incorrect continuity', p => { p.outputs[0].covenant.covenant_id = '22'.repeat(32); }, /binding/],
+  ['duplicate amount field', p => { p.outputs[0].amount = 48000000; }, /unsupported fields/],
+  ['foreign script version', p => { p.inputs[0].version = 1; }, /unsupported fields/],
+  ['ambiguous genesis', p => { p.outputs[0].covenant.genesis = true; }, /unsupported fields/],
+])('refuses %s before producing a request', (_label, change, reason) => {
+  const plan = successorPlan();
+  change(plan);
+  expect(() => prepareCosignPlan({ plan })).toThrow(reason);
+});
+
+it('preserves the external ID for every account and rechecks parent identity against indexed records', async () => {
+  const plan = successorPlan();
+  const { read } = prepareCosignPlan({ plan });
+  for (const role of ['seller','erin','buyer','payer']) {
+    expect(prepareCosignPlan({ plan, xonly:pub(role), address:address(role) }).read.id).toBe(read.id);
+  }
+  const rows = read.u.tx.inputs.map(i => nodeRow(i.transactionId,i.index,i.utxo.scriptPublicKey.slice(4),i.utxo.amount,i.utxo.covenantId));
+  await verifyCosignCoins(read, { fetchImpl:localCoins(rows) });
+  rows[1].outpoint.transactionId = 'ff'.repeat(32);
+  await expect(verifyCosignCoins(read, { fetchImpl:localCoins(rows) })).rejects.toThrow(/unspent coin/);
+});
+
+it('keeps auto-selected change separate from an explicit fee list', () => {
+  const plan = successorPlan();
+  const opts = { plan, xonly:pub('payer'), address:address('payer'),
+    coins:[{ txid:'dd'.repeat(32), index:0, amount:100000000n, daa:'9', address:address('payer') }] };
+  expect(prepareCosignPlan(opts).shape.outputs).toHaveLength(2);
+  delete plan.fee_inputs;
+  const prepared = prepareCosignPlan(opts);
+  expect(prepared.shape.outputs).toHaveLength(3);
+  expect(prepared.shape.outputs[2].address).toBe(address('payer'));
+  expect(prepared.shape.inputs[2].txid).toBe('dd'.repeat(32));
+  expect(prepared.request.options.signInputs).toEqual([{ index:2, sighashType:1 }]);
+  expect(prepareCosignPlan({ plan:prepared.partial }).partial).toEqual(prepared.partial);
+  expect(() => prepareCosignPlan({ ...opts, address:address('seller') })).toThrow(/do not match/);
+});
+
+it('preserves the reviewed fee for an externally filled witness and rejects a fee below relay mass', () => {
+  const plan = splitPlan();
+  delete plan.fee_inputs;
+  const { signatureScript } = prepareCosignPlan({ plan }).read.u.tx.inputs[0];
+  const input = plan.inputs[0];
+  delete input.unlocking_args;
+  input.signature_script_hex = signatureScript;
+  plan.outputs[1].value_sompi = '50000000';
+  const prepared = prepareCosignPlan({ plan });
+  expect(prepared.shape.fee).toBe(2000000n);
+  expect(prepared.body.transaction.inputs[0].signatureScript).toBe(signatureScript);
+  plan.outputs[1].value_sompi = '51999999';
+  expect(() => prepareCosignPlan({ plan })).toThrow(/fee is too low/);
+});
+
+it('keeps native PSKT conversion disabled while the pinned SDK drops budgets and bindings', async () => {
+  const sdk = await import('@onekeyfe/kaspa-wasm/kaspa.js');
+  sdk.initSync({ module:readFileSync('node_modules/@onekeyfe/kaspa-wasm/kaspa_bg.wasm.bin') });
+  const { read } = prepareCosignPlan({ plan:successorPlan() });
+  const original = read.u.tx;
+  expect(original.inputs[0].computeBudget).toBe(60);
+  expect(original.inputs[0].utxo.covenantId).toBe('ab'.repeat(32));
+  expect(original.outputs[1].covenant.authorizingInput).toBe(1);
+  let signed = read;
+  for (const role of ['seller','erin','buyer','payer']) {
+    signed = importSignatureReply(signed, pub(role), JSON.stringify(walletFile(read, role)));
+  }
+  const id = transactionIdFor(cosignBody(signed, { checkOnly:true }));
+  const tx = sdk.Transaction.deserializeFromSafeJSON(JSON.stringify({ id, ...original }));
+  try {
+    const roundtrip = JSON.parse(tx.serializeToSafeJSON());
+    expect(roundtrip.inputs[0].computeBudget).toBeUndefined();
+    expect(roundtrip.inputs[0].utxo.covenantId).toBeUndefined();
+    expect(roundtrip.outputs[1].covenant).toBeUndefined();
+  } finally { tx.free(); }
 });

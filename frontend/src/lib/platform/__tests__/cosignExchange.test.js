@@ -62,6 +62,37 @@ describe('detached Co-sign files', () => {
     expect(() => importSignatureReply(readPartial(file), alice, JSON.stringify({ ...reply(), id:file.id }))).toThrow(/invalid signature/);
   });
 
+  it('resumes a participant across inputs with either a fresh-only or cumulative reply', () => {
+    const file = reply();
+    const saved = addSignatures(open(), file.signatures.slice(0,1));
+    const outstanding = signingRequestFile(saved, alice);
+    expect(outstanding.options.signInputs.map(i => i.index)).toEqual([1]);
+    const fresh = { id:file.id, signatures:file.signatures.slice(1) };
+    const signed = importSignatureReply(saved, alice, JSON.stringify(fresh));
+    const cumulative = signatureReplyFile(signed, alice);
+    expect(cumulative.signatures).toEqual(file.signatures);
+    const resumed = importSignatureReply(saved, alice, JSON.stringify(cumulative));
+    expect(resumed.sigs).toEqual(signed.sigs);
+    expect(Object.keys(resumed.sigs)).toHaveLength(2);
+    expect(resumed.stillNeeded).toBe(3);
+    expect(() => importSignatureReply(resumed, alice, JSON.stringify(cumulative))).toThrow(/No outstanding/);
+  });
+
+  it.each([
+    ['replacement', f => { f.signatures[0].signatureHex = '11'.repeat(64); }],
+    ['duplicate', f => f.signatures.push(f.signatures[0])],
+    ['missing input', f => f.signatures.pop()],
+    ['other account', f => { f.signatures[0].pubkeyHex = key('bob'); }],
+    ['different hash type', f => { f.signatures[0].sighashType = 129; }],
+  ])('refuses a cumulative %s without changing the saved copy', (_label, change) => {
+    const file = reply();
+    const saved = addSignatures(open(), file.signatures.slice(0,1));
+    const before = { ...saved.sigs };
+    change(file);
+    expect(() => importSignatureReply(saved, alice, JSON.stringify(file))).toThrow();
+    expect(saved.sigs).toEqual(before);
+  });
+
   it('never promotes a delegated slot to an ordinary wallet request', async () => {
     const file = JSON.parse(spendText);
     const u = JSON.parse(file.unsigned);

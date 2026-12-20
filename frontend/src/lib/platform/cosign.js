@@ -4,9 +4,10 @@
 // asks Covex Wallet to sign only this person's slots, and hands back a share link and a file.
 // No key is ever passed on: only the unsigned transaction and the signatures collected so far.
 import { cleanPlan, chooseFunding, feeFor, walletRequest } from './txSign.js';
+import { withCosignWitnesses } from './cosignWitness.js';
 import {
   buildPartial, readPartial, addSignatures, encodeShare, decodeShare,
-  shareLink, fileName, toPortable, mergePartials,
+  shareLink, fileName, toPortable, mergePartials, canonical,
 } from './partialSpend.js';
 import { inspectCosign, cosignBody, remainingSlots, remainingRequest, signatureCount, signingCoverage, verifyCosignCoins } from './cosignReview.js';
 import { boundedApproval } from '../signingRequest.js';
@@ -85,7 +86,7 @@ export async function statusOf(r, { origin } = {}) {
     file_name: fileName(r),
     partial: toPortable(r),
     complete: r.complete,
-    signed: Object.keys(r.sigs).length,
+    signed: r.slots.filter(slot => slot.signed).length,
     needed: required,
     still_needed: r.stillNeeded,
     waiting_on: [...new Set(remainingSlots(r).map(s => s.signer))],
@@ -113,14 +114,20 @@ async function syncSlot(r, host, fetchImpl) {
  */
 export async function signMine(r, { wallet, xonly, ask, project = null, sessionSign = null, fetchImpl, signal, current = () => {} }) {
   const shape = inspectCosign(r);
+  if (r.dropped?.length) throw new Error('A signature did not verify. Reopen a clean copy before signing.');
   const story = storyOf(r, { project, xonly });
   const providerRequest = remainingRequest(r, xonly);
   const reviewLines = [...signingCoverage(providerRequest, r.u.tx.outputs.length), ...story.lines];
   const sessionNeeded = !!sessionSign && remainingSlots(r).some(s => s.by === 'session');
   if (!providerRequest && !sessionNeeded) return { r, signedNow:0, story };
+  // An asynchronous response must never attach to a spend edited or merged
+  // while a wallet, session or coin check was outstanding.
+  const reviewState = () => canonical([r.id, r.unsigned, r.u, r.slots, r.sigs, r.missing, r.counts]);
+  const reviewed = reviewState();
   const stillActive = () => {
     signal?.throwIfAborted();
     current();
+    if (reviewState() !== reviewed) throw new Error('The spend changed during review. Reopen the latest copy.');
     pendingChain.assertAvailable(r.u.tx.inputs);
   };
   const progress = read => {
@@ -209,7 +216,7 @@ export function cosignHandlers({ me, ask, getWallet, getProject, sessionKeys = a
   return {
     'tx.partial': once(async ({ plan: raw, note, host }, current, { address, xonly, signal }) => {
       const keys = await sessionKeys();
-      const plan = cleanPlan(raw, xonly, { sessionKeys: keys, cosign: true });
+      const plan = cleanPlan(withCosignWitnesses(raw), xonly, { sessionKeys: keys, cosign: true });
       const totalIn = plan.inputs.reduce((s, i) => s + BigInt(i.value_sompi), 0n);
       const totalOut = plan.outputs.reduce((s, o) => s + BigInt(o.value_sompi), 0n);
       const coins = plan.genesis || totalOut + feeFor(plan, 0) > totalIn ? await fetchCoins(address, xonly) : [];

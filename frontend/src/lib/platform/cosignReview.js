@@ -105,6 +105,8 @@ export function signingCoverage(request, outputCount) {
 export function inspectCosign(r, final = null) {
   const { tx, plan_inputs:contracts } = r.u;
   requireRule(canonical(r.u) === r.unsigned, 'The spend changed during review. Reopen the original copy.');
+  requireRule(Object.keys(r.sigs || {}).every(k => String(Number(k)) === k && r.slots[Number(k)]),
+    'A signature does not identify a unique slot. Ask for the original copy.');
   requireRule(fields(tx, ['version','inputs','outputs','subnetworkId','gas','lockTime','payload']) &&
     tx.version === 1 && tx.gas === '0' && tx.subnetworkId === NATIVE_SUBNETWORK &&
     typeof tx.payload === 'string' && /^(?:[0-9a-f]{2}){0,8192}$/.test(tx.payload),
@@ -133,6 +135,9 @@ export function inspectCosign(r, final = null) {
     const slots = r.slots.filter(s => s.input === i);
     if (i < contracts) {
       checkWitness(input, slots, what);
+      const delegated = new Set(slots.filter(s => s.by === 'session').map(s => keyX(s.signer)));
+      requireRule(!slots.some(s => s.by === 'key' && delegated.has(keyX(s.signer))),
+        `${what} assigns the same key to the wallet and a session. Use separate signers.`);
       if (r.counts.some(q => q.input === i)) {
         requireRule(new Set(slots.map(s => keyX(s.signer))).size === slots.length, `${what} counts a participant twice in its threshold.`);
       }
@@ -175,7 +180,8 @@ export function inspectCosign(r, final = null) {
 
 export function cosignBody(r, options) {
   const read = readPartial(toPortable(r));
-  requireRule(!read.dropped.length, 'A signature no longer verifies. Reopen the original copy.');
+  requireRule(!r.dropped?.length && !read.dropped.length, 'A signature no longer verifies. Reopen the original copy.');
+  requireRule(canonical(r.u) === read.unsigned, 'The spend changed during review. Reopen the original copy.');
   const body = finalBody(read, options);
   const { inputs } = inspectCosign(read, body.transaction);
   // A note or source-address hint from an imported file is not proof of ownership.

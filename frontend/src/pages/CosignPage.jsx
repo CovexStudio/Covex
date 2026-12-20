@@ -1,3 +1,4 @@
+import { receiveSpend, spendScope } from '../lib/spendTransfer.js';
 import RecoveryDownload from '../components/RecoveryDownload.jsx';
 import { kas } from '../lib/platform/txSign.js';
 // CosignPage.jsx (wallet stream, G2). /cosign#<share code>: a spend that needs more than one
@@ -88,12 +89,13 @@ function FileExchange({ read, busy, connected, onExport, onImport }) {
       {canReply && <button type="button" className="cs-btn cs-btn-ghost" disabled={busy} onClick={() => onExport('reply', account)}>Save signature reply</button>}
     </div>
     <input ref={inputRef} aria-label="Signature reply file" type="file" accept="application/json,.json" hidden onChange={event => onImport(event, account)} />
-    <p className="mt-3 text-xs">Saving a request checks the coins online. Importing verifies the reply locally. Keep a copy of the full Co-sign file to resume.</p>
+    <p className="mt-3 text-xs">Saving a request checks the coins online. Import a compact reply or an exact signedJson reply with its spend ID. Covex verifies the signatures locally. Keep a copy of the full Co-sign file to resume.</p>
   </details>;
 }
 
 export default function CosignPage() {
   const wallet = useWallet();
+  const [initialScope] = useState(()=>spendScope(wallet));
   const [r, setR] = useState(null);
   const [status, setStatus] = useState(null);
   const [error, setError] = useState('');
@@ -146,11 +148,17 @@ export default function CosignPage() {
     window.scrollTo(0, 0);
     document.title = 'Co-sign a spend | Covex';
     const code = window.location.hash.slice(1);
-    if (!code) return;
+    const token = window.history.state?.usr?.spendTransfer;
+    if (!token && !code) return;
     const controller = new AbortController();
-    Promise.resolve().then(() => { if (!controller.signal.aborted) load(code, null, controller.signal); });
+    Promise.resolve().then(() => {
+      if (controller.signal.aborted) return;
+      const source = token ? receiveSpend(token, initialScope) : code;
+      if (!source) setError('This transfer expired or the account changed. Reopen the original file.');
+      else load(source, null, controller.signal);
+    });
     return () => controller.abort();
-  }, [load]); // Initial link only. Adding a local signature must not reload the original link.
+  }, [load, initialScope]); // Initial link only. Adding a local signature must not reload the original link.
 
   useEffect(() => {
     if (!xonly || r) return undefined;

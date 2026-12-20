@@ -20,9 +20,54 @@ Open the full Co-sign file on **Co-sign**. Under **Exchange signing files**, sel
 3. On the original spend, select that participant and choose **Import signature reply**. A reply is a JSON object with `id` and `signatures` as in the [offline exchange](partial-recovery.md#check-and-exchange-files). Import verifies the complete selection locally. A mismatch rejects the entire reply. Import never uploads it, calls a wallet or submits a transaction.
 4. Save the updated Co-sign copy with **Download file**. An imported reply stays on this device even if the original came from a shared link. Check the assembled transaction and review submission separately.
 
+To resume, open the last saved full copy. If a participant already signed one of several inputs, the new request covers only the remaining inputs. The online importer accepts a reply covering those inputs alone or including identical earlier signatures for the same participant. A replacement signature, repeated index, missing requested input or changed spend ID rejects the whole reply. A reply with no new work cannot be imported again. If a different participant already satisfied a threshold, recheck which inputs still need approval.
+
 Separate files require one public-key slot per selected participant per input with `SIGHASH_ALL`. An account can cover multiple inputs in one review, including a Schnorr contract, an ECDSA contract and a Schnorr wallet coin. The online reader accepts compact 64-byte signatures in lowercase hex without a hash-type suffix. Name the exact `pubkeyHex`, `index`, `signatureHex`, `scheme` and numeric `sighashType`. Schnorr uses an x-only key. ECDSA uses a 33-byte compressed key and a low-S signature. The independent offline reader supports its narrower Schnorr subset. Keep using full Co-sign copies for delegated sessions, overlapping slots, partial selections or other signature hash types.
 
 A spend ID identifies the unsigned document. A transaction signature authenticates its Kaspa digest. Compare the ID separately and verify any descriptions with the participants. **A Covex signing request uses the Covex Wallet `signPskt` interface.** Standard PSKT file conversion is unavailable. The pinned `@onekeyfe/kaspa-wasm` 1.0.2 transaction round trip omits v1 compute budgets and covenant bindings. Reconstructing those fields from guesses would change the spend.
+
+### PSKT and file compatibility
+
+| Format | Read or prepare | Exchange and completion |
+|---|---|---|
+| Co-sign v1 JSON | Open in Spend or Co-sign. The unsigned document contains ordered inputs, previous outputs, signer slots, outputs and timing. | Save the full copy between sessions. Combine copies for the same spend. Completion requires each mandatory signature and each input's quorum. |
+| Covex Wallet signing request | Save `{id, txJsonString, options}` for the selected participant after checking the original coins. | An independent compatible signer must review the original transaction and requested indexes. This request alone cannot restore the signer slots. |
+| Detached compact reply | Import `{id, signatures}` against the full file and selected account. | Checks every requested signature. Earlier identical approvals can accompany the remaining signatures. |
+| Wallet transaction reply | Import `{id, signedJson}`, where `signedJson` is the wallet's original transaction JSON string with per-input `partialSigs` maps. | Only the outstanding selected inputs may add signatures. All other fields must match, including input order, previous outputs, budgets, witnesses, bindings, payload and timing. Changes reject the file. |
+| [Offline reader](partial-recovery.md) | Open the full file with independently checked coin records. | Supports Schnorr ALL, original public-key slots, small selectors and eligible continuation bindings within its limits. It can assemble a check-only body. It has no wallet or network access. |
+| Standard PSKT roles, binary files and arbitrary provider responses | Unsupported by this v1 interchange. | The [SDK round-trip test](../frontend/src/lib/platform/__tests__/cosignMixed.test.js) verifies the loss of compute budgets, input covenant IDs and output bindings in the pinned transaction adapter. Keep the original file. |
+
+Detached replies are limited to 64 KiB. Supply exactly one reply form. For a compatible wallet response, preserve the spend ID from the independently checked request. Never take a claimed spend ID as evidence of signature coverage.
+
+### Ordered transactions and state
+
+The [Spend adapter](../frontend/src/lib/platform/advancedSpend.js) preserves P2SH inputs first, then the supplied `fee_inputs` in order. Interleaving plain coins among P2SH inputs is outside the v1 partial format. Include every output, including any change, when preparing an external plan. Each explicit fee input carries its own public Schnorr owner. An explicit list takes precedence over automatic fee selection. The transaction review shows the difference between all inputs and outputs as the fee. Check it before approving. Use numeric sequence and lock values from zero through 9,007,199,254,740,991. Larger values cannot pass through this submission adapter exactly.
+
+Each continuing output names its authorizing input and existing covenant ID. Check the successor script and value separately. For a second transaction, obtain the parent's actual transaction ID, output index, lock, amount and binding. A locally computed transaction ID cannot establish that the node accepted or indexed it. A missing or changed coin stops the online workflow. Signing a child requires its own review.
+
+A plan with only complete P2SH witnesses and no signing slots uses the keyless review path. The adapter returns a check-only transaction. This shape cannot become a Co-sign file. The node still needs to check the coins and execute the transaction. Submission requires an independent decision. A supplied witness may itself authorize spending. Treat exported files as sensitive and restrict sharing.
+
+## Custom P2SH inputs from an event
+
+The [site SDK](../frontend/public/site-sdk/v1.js) passes a plan to `Covex.tx.partial(plan, note)`. For each custom input, supply the original `redeem_hex`, outpoint, value, compute budget, timing and applicable covenant ID. Use one of these two witness forms on that input.
+
+- Provide the complete `signature_script_hex` and its `sig_slots` with byte offsets as before.
+- Provide `unlocking_args` in push order. A hex string pushes public bytes. An empty string pushes an empty value. An object names a signature slot with an explicit public `signer` and optional `param`, `scheme`, `sighash` and `optional` fields. The [assembler](../frontend/src/lib/platform/cosignWitness.js) calculates each offset and appends the redeem script once. Supplying both forms fails before wallet approval.
+
+For example, the [isolated two-branch test](../frontend/src/lib/platform/__tests__/cosignMixed.test.js) uses a redeem script that swaps the two arguments, consumes the flag and checks a different public key on each branch. The following constructs just the arguments for that script. Other scripts may require a different order or encoding.
+
+```js
+function branchArguments(release, sellerPublicKey, refundPublicKey) {
+  return [
+    release ? '01' : '',
+    { signer: release ? sellerPublicKey : refundPublicKey, param: 'approval' },
+  ]
+}
+```
+
+The argument form accepts up to 1,000 entries per input and 65,535 bytes per data push. File, transaction, VM and relay limits still apply. The arguments become visible in the shared file and eventually on-chain if spent. Never include a private key, wallet secret or confidential data. Covex cannot infer the selected branch's meaning from an arbitrary redeem script. Verify it independently before signing. Keep the full Co-sign file and the original agreement. The offline tool accepts a narrower set of witnesses and cannot recover every custom branch.
+
+Participants can work from copies of the same initial spend. Use **Join another copy** or `Covex.tx.status(partial, other)` to combine signed copies. Save the resulting `partial` after each merge. Use `Covex.tx.complete(partial, true)` to assemble a check-only body after coin verification. Assembly alone does not run the script or establish node acceptance.
 
 ## How inputs are checked
 
@@ -30,7 +75,7 @@ The [Co-sign bridge](../frontend/src/lib/platform/cosign.js) accepts the existin
 
 - Each contract witness must push its arguments and finish with the redeem script matching the previous P2SH lock. Signature slots must be distinct complete 65-byte pushes. A key-controlled fee input must have a matching standard Schnorr lock and cover at least one output.
 - Required signers within a threshold count toward that threshold. An optional participant whose input already has quorum receives no request for that input. Each approval can cover multiple requested inputs. Each input must use one scheme and hash type per signing account.
-- The verifier checks the original input digest, public key, scheme and hash type. It refuses unexpected signatures or a changed transaction. The app preserves the original unsigned content and rechecks every signature during final assembly.
+- The verifier checks the original input digest, public key, scheme and hash type. It refuses unexpected signatures or a changed transaction. A key cannot serve as both a wallet and a delegated signer on the same input. A change to the reviewed copy during approval requires reopening it. The app preserves the original unsigned content and rechecks every signature during final assembly.
 - Successors use the referenced authorizing input. New covenant IDs are recomputed from its outpoint and the indexed outputs in the group. The node must still enforce the covenant rules.
 - If contract inputs fall short of the outputs **plus fees**, the planner considers wallet coins even when the contract covers the outputs alone. Amounts use integer sompi. The mass calculation includes the full witness sizes, payload, compute budgets and bound outputs. The app checks storage mass separately and repeats the checks with the final witnesses.
 - The online review allows up to 48 contract inputs, 12 fee inputs and 49 outputs including change, subject to the partial file and mass limits. Wallet-funded spends refuse unallocated value of 0.05 KAS or more above the fee estimate. A fixed contract-only fee can exceed that margin up to 0.1 KAS under the current review policy. These are local protections. Relay policy can still refuse a transaction.
@@ -41,10 +86,24 @@ The [Co-sign bridge](../frontend/src/lib/platform/cosign.js) accepts the existin
 From `frontend/` with the locked dependencies and three Playwright browsers installed, run the following. Set `COVEX_TOCCATA_REPLAY2` to the trusted local replay executable if it is outside the default debug build directory. Check for skipped VM tests.
 
 ```sh
-npm test -- --maxWorkers=2 cosignExchange cosignReview cosignMixed cosignHandlers pendingSlot partialSpend spendStory
+npm test -- --maxWorkers=2 cosignExchange cosignReview cosignMixed cosignHandlers pendingSlot partialSpend partialRecovery spendStory sessionOnlyPlan mixedSpendRecovery projectBatch
 node scripts/check-spend-recovery.mjs chromium firefox webkit
 ```
 
 The [mixed fixture](../frontend/src/lib/platform/__tests__/cosignMixed.test.js) combines two compiled contract branches, Schnorr and ECDSA participants, two fee coins and two recipients. The local VM executes all four inputs and rejects a one-sompi change. The [browser fixture](../frontend/scripts/check-spend-recovery.mjs) covers a missing fee coin, changed route, cancellation, retry, rejection and a single simulated submission. The fixtures use isolated identities and mock the network.
 
+The same local replay checks two independently approved branches with two fee inputs. Changing either selector fails. The offline reader combines the two returned copies and produces the same check-only transaction as the event. A separate spend combines different two-of-three quorums across two treasury coins and one fee payer. Both readers also agree on that transaction. Removing one required approval from the second treasury fails its replay while the first still passes.
+
 The [exchange test](../frontend/src/lib/platform/__tests__/cosignExchange.test.js) recreates the established offline request and combines independent replies. The [four-input example](../frontend/src/lib/platform/__tests__/cosignMixed.test.js) also shows how to verify distinct contract signatures and separate fee payers against the same transaction. The browser test downloads a request and reply, reloads under a different simulated account, rejects a mismatched ID and imports the verified reply locally.
+
+## Conformance evidence
+
+The following checks use isolated identities, synthetic previous outputs and the local replay executable. Replay covers script execution in the supplied context. It cannot establish network activation, UTXO availability, relay policy, acceptance or confirmation.
+
+| Case | What succeeded | What failed as expected |
+|---|---|---|
+| [Time and two constrained successors](../frontend/src/lib/platform/__tests__/cosignMixed.test.js) | A bound witness-only input with sequence 17 spends at lock 100 into two specified scripts carrying 48,000,000 and 49,000,000 sompi. | Lock 99, reducing either amount by one sompi, reversing the outputs or removing a binding fails local replay. |
+| [Sequential transaction](../frontend/src/lib/platform/__tests__/cosignMixed.test.js) | Both outputs of that synthetic parent are referenced by the computed parent ID. Two contract owners and two independent fee payers sign separate copies. All four inputs execute at lock 110. | A one-sompi mutation breaks all four approvals. A changed parent outpoint fails the mocked coin read. |
+| [Custom arguments and recovery](../frontend/src/lib/platform/__tests__/cosignMixed.test.js) | Two script branches and two fee inputs produce an identical online and offline check-only body. A separate pair of treasury inputs uses different two-of-three quorums. | Swapping either branch flag fails. Removing an approval on the second treasury breaks that input while the first still executes. |
+| [Session recovery and mixed replies](../frontend/src/lib/platform/__tests__/cosignExchange.test.js) | A saved partial resumes with only outstanding signatures or identical previous signatures plus all outstanding ones. A wallet transaction reply supports Schnorr and ECDSA on separate inputs. | An altered earlier signature, wrong key, missing approval, wrong scheme or repeated index fails import. |
+| [Review integrity](../frontend/src/lib/platform/__tests__/cosignReview.test.js) | Verified inputs, fee, mass and participant coverage remain tied to the reviewed transaction. | Stale records, invalid fees, mismatched locks, edited destinations, wallet rejection and concurrent changes stop their respective checks. |

@@ -84,6 +84,10 @@ describe('mixed Co-sign review', () => {
       u.slots.filter(s => s.input === 0).forEach(s => s.offset++);
     }, /separate 65-byte push/],
     ['a duplicate participant', u => { u.slots[1].signer = u.slots[0].signer; }, /twice/],
+    ['a wallet key assigned to a session too', u => {
+      u.slots[1].signer = u.slots[0].signer;
+      u.slots[1].by = 'session';
+    }, /wallet and a session/],
     ['an invented successor', u => { u.tx.outputs[0].covenant = { authorizingInput:1, covenantId:'77'.repeat(32) }; }, /continues/],
     ['a repeated outpoint', u => { u.tx.inputs[1].index = 0; }, /twice/],
     ['a second amount field', u => { u.tx.outputs[0].amount = '123'; }, /conflicting/],
@@ -154,6 +158,36 @@ describe('mixed Co-sign review', () => {
     ready(true);
     await expect(job).rejects.toThrow(/changed/);
     expect(wallet.signTransactionInputs).not.toHaveBeenCalled();
+  });
+  it('does not attach a wallet response after an edit or a concurrent signature import', async () => {
+    for (const change of [
+      r => { r.u.tx.outputs[0].value = '296999999'; },
+      r => { r.sigs = addSignatures(r, signed('bob')).sigs; },
+    ]) {
+      const read = open();
+      const wallet = { signTransactionInputs:vi.fn(async () => {
+        change(read);
+        return { signatures:signed('alice') };
+      }) };
+      await expect(signMine(read, { wallet, xonly:key('alice'), ask:async () => true, fetchImpl:localCoins(rows()) }))
+        .rejects.toThrow(/changed during review/);
+      expect(wallet.signTransactionInputs).toHaveBeenCalledTimes(1);
+      expect(read.sigs[0]).toBeUndefined();
+    }
+  });
+  it('refuses aliased slots and dropped signatures even if enough others completed the quorum', async () => {
+    const r = addSignatures(open(), ['alice','bob','payer'].flatMap(signed));
+    const file = { covex_partial:1, unsigned:r.unsigned, id:r.id, sigs:{ ...r.sigs, '00':r.sigs[0] } };
+    expect(() => cosignBody(readPartial(file))).toThrow(/unique slot/);
+    file.sigs = { ...r.sigs, 2:'11'.repeat(64) };
+    const dropped = readPartial(file);
+    expect(dropped.complete).toBe(true);
+    expect(() => cosignBody(dropped)).toThrow(/no longer verifies/);
+    const ask = vi.fn();
+    await expect(signMine(dropped, { ask, xonly:key('alice') })).rejects.toThrow(/did not verify/);
+    expect(ask).not.toHaveBeenCalled();
+    r.u.tx.outputs[0].value = '296999999';
+    expect(() => cosignBody(r)).toThrow(/changed during review/);
   });
   it('checks that a delegated response belongs to the reviewed transaction', async () => {
     const r = altered(u => { u.slots[0].by = 'session'; });
