@@ -642,6 +642,10 @@ pub(crate) fn rpc_transaction_from_rest(t: &RestTransaction) -> Result<RpcTransa
 /// natively on the DAG, so nothing here indexes).
 #[derive(Deserialize, Debug)]
 pub struct BroadcastRequest {
+    // Older integration examples put a preflight flag on this submission-only
+    // route. Never ignore an explicit request to withhold a broadcast.
+    #[serde(default, alias = "checkOnly")]
+    pub check_only: bool,
     #[serde(default)]
     pub tx_hex: Option<String>,
     #[serde(default)]
@@ -832,6 +836,9 @@ pub(crate) async fn relay_broadcast(
     node: &dyn ChainNode,
     req: &BroadcastRequest,
 ) -> (StatusCode, Value) {
+    if req.check_only {
+        return refuse("Check-only requests cannot use /broadcast. No transaction submitted. Use /covenant/broadcast for supported covenant checks.");
+    }
     if let Err(e) = require_mainnet(&req.network) {
         return e;
     }
@@ -960,7 +967,7 @@ pub struct CovenantBroadcastRequest {
     pub transaction: RestTransaction,
     #[serde(default = "default_network")]
     pub network: String,
-    #[serde(default)]
+    #[serde(default, alias = "checkOnly")]
     pub check_only: Option<bool>,
     /// Optional per-input source addresses. Used only as a lookup hint when
     /// a P2SH address cannot be derived from the signature script. The script,
@@ -1652,6 +1659,30 @@ mod tests {
     }
 
     // ── the mainnet-only refusals happen BEFORE the node is asked (boot-refusal style) ──
+
+    #[tokio::test]
+    async fn preflight_requests_cannot_reach_the_submission_relay() {
+        for key in ["check_only", "checkOnly"] {
+            let node = FakeNode::healthy();
+            let mut body = rest_body();
+            body[key] = json!(true);
+            let (s, b) = relay_broadcast(&node, &request(body.clone())).await;
+            assert_eq!(s, StatusCode::BAD_REQUEST);
+            assert!(b["error"].as_str().unwrap().contains("No transaction submitted"));
+            assert_eq!(node.calls(), 0);
+            let dry: CovenantBroadcastRequest = serde_json::from_value(body.clone()).unwrap();
+            assert_eq!(dry.check_only, Some(true));
+            body[key] = json!("true");
+            assert!(serde_json::from_value::<BroadcastRequest>(body.clone()).is_err());
+            body[key] = json!(null);
+            assert!(serde_json::from_value::<BroadcastRequest>(body).is_err());
+        }
+        let mut conflict = rest_body();
+        conflict["check_only"] = json!(true);
+        conflict["checkOnly"] = json!(false);
+        assert!(serde_json::from_value::<BroadcastRequest>(conflict.clone()).is_err());
+        assert!(serde_json::from_value::<CovenantBroadcastRequest>(conflict).is_err());
+    }
 
     #[tokio::test]
     async fn non_mainnet_network_is_refused_before_the_node_is_touched() {
