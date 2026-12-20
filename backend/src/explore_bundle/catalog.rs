@@ -450,15 +450,17 @@ mod tests {
         let kp = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &[19u8; 32]).unwrap();
         let pk = kp.x_only_public_key().0.serialize();
         let address = Address::new(Prefix::Mainnet, Version::PubKey, &pk).to_string();
-        let body = platform::write_message("project", &id, &"11".repeat(32), "fixture");
+        let record = json!({"name":format!("Fixture {n}"),"summary":"Two-player league","kind":{"title":"Blitz"},
+            "contracts":[{"source":"private-to-this-fixture"}]});
+        let digest = platform::sha256_hex(&serde_json::to_vec(&record).unwrap());
+        let body = platform::write_message("project", &id, &digest, "fixture");
         let mut h = kaspa_hashes::PersonalMessageSigningHash::new();
         h.write(body.as_bytes());
         let sig = secp256k1::SECP256K1.sign_schnorr_no_aux_rand(
             &secp256k1::Message::from_digest(h.finalize().as_bytes()),
             &kp,
         );
-        json!({"id":id,"record":{"name":format!("Fixture {n}"),"summary":"Two-player league","kind":{"title":"Blitz"},
-            "contracts":[{"source":"private-to-this-fixture"}]},
+        json!({"id":id,"record":record,"digest":digest,
             "ui":{"review":"passed","version":1},"created_at":1000+n/5,
             "owner_address":address,"owner_xonly":hex::encode(pk),"signed_message":body,"signature":hex::encode(sig.as_ref())})
     }

@@ -1271,7 +1271,6 @@ pub async fn publish(chain: &dyn PlatformChain, b: PublishBody) -> Response {
     let previous = b.project_id.as_ref().and_then(|_| projects.get(&target));
     let claims = load_claims();
     let mut state_roots: Vec<Value> = vec![];
-    let mut retained = false;
     for r in rec["roots"].as_array().cloned().unwrap_or_default() {
         let c = &compiled[r["contract"].as_str().unwrap_or("")];
         let (txid, idx, cid) = (r["txid"].as_str().unwrap_or(""), r["index"].as_u64().unwrap_or(0) as u32, r["covenant_id"].as_str().unwrap_or(""));
@@ -1287,7 +1286,6 @@ pub async fn publish(chain: &dyn PlatformChain, b: PublishBody) -> Response {
             return bad(StatusCode::FORBIDDEN, "root_claim", e);
         }
         if previous.is_some_and(|p| retained_root(p, &owner, &r, c)) {
-            retained = true;
             continue;
         }
         match verify_root(chain, c, &r).await {
@@ -1303,7 +1301,11 @@ pub async fn publish(chain: &dyn PlatformChain, b: PublishBody) -> Response {
         Some(p) => {
             let p = hex_clean(p);
             let Some(prev) = map.get(&p) else { return bad(StatusCode::NOT_FOUND, "no_project", "No project with this id.") };
-            if retained && previous.is_none_or(|old| old["revision"] != prev["revision"] || old["digest"] != prev["digest"]) {
+            // The owner and revision must still match after the asynchronous chain reads,
+            // even on updates which supply a new set of funding outputs.
+            if previous.is_none_or(|old| old["revision"] != prev["revision"] || old["digest"] != prev["digest"])
+                || !studio_publish_record(prev)
+            {
                 return bad(StatusCode::CONFLICT, "stale_project", "This event changed during review. Reload its current version.");
             }
             if prev["owner_xonly"].as_str() != Some(owner.as_str()) {
@@ -1488,7 +1490,8 @@ pub fn listed_base(p: &Value) -> bool {
 
 /// Covex lists only events published through Studio's one signed publish. A Studio
 /// publish record carries the owner's signature over the "purpose: project" message for this id
-/// (or "new" for a first publish). Verified once per stored signature and cached.
+/// (or "new" for a first publish). Only the signature calculation is cached.
+/// Check the stored record and owner on every read, including cache hits.
 pub fn studio_publish_record(p: &Value) -> bool {
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
@@ -1512,13 +1515,30 @@ pub fn studio_publish_record(p: &Value) -> bool {
     if !is_hex64(digest) {
         return false;
     }
-    let key = format!("{id}:{sig}");
+    if p["digest"].as_str() != Some(digest) || !p["record"].is_object() {
+        return false;
+    }
+    let Ok(bytes) = serde_json::to_vec(&p["record"]) else { return false };
+    if sha256_hex(&bytes) != digest {
+        return false;
+    }
+    let Some(owner) = xonly_of_address(owner_addr) else { return false };
+    if p["owner_xonly"].as_str() != Some(owner.as_str()) {
+        return false;
+    }
+    if target == "new" {
+        let root = &p["record"]["roots"][0];
+        let (Some(txid), Some(index)) = (root["txid"].as_str(), root["index"].as_u64()) else { return false };
+        if !is_hex64(txid) || project_id(&owner, txid, index) != id {
+            return false;
+        }
+    }
+    let key = sha256_hex(&serde_json::to_vec(&(owner_addr, msg, sig)).expect("strings serialize"));
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     if let Some(v) = cache.lock().ok().and_then(|c| c.get(&key).copied()) {
         return v;
     }
-    let ok = matches!(crate::kaspa_msg::verify_message(owner_addr, msg, sig), Ok(true))
-        && xonly_of_address(owner_addr).as_deref() == p["owner_xonly"].as_str();
+    let ok = matches!(crate::kaspa_msg::verify_message(owner_addr, msg, sig), Ok(true));
     if let Ok(mut c) = cache.lock() {
         c.insert(key, ok);
     }
@@ -3824,8 +3844,7 @@ mod tests {
     #[tokio::test]
     async fn embed_only_exposes_public_summary_for_listed_events() {
         let id = "11".repeat(32);
-        let mut p = t273_signed_project([4u8;32], &id, &"22".repeat(32), false);
-        p["record"] = serde_json::json!({"name":"Example","contracts":[{"name":"Sample","source":"omitted"}]});
+        let mut p = signed_fixture([4u8;32], &id, serde_json::json!({"name":"Example","contracts":[{"name":"Sample","source":"omitted"}]}), false);
         p["ui"] = serde_json::json!({"review":"passed","version":1});
         let r = super::card_headers(super::embed_response(&p));
         assert_eq!(r.status(),200);
@@ -4417,13 +4436,15 @@ mod tests {
 
     #[test]
     fn flagged_live_version_keeps_the_project_off_explore() {
-        let mut p = t273_signed_project([3u8; 32], &"ab".repeat(32), &"12".repeat(32), false);
+        let mut p = t273_signed_project([3u8; 32], &"ab".repeat(32), false);
         p["ui"]["review"] = json!("flagged");
         assert!(live_flagged(&p));
         assert!(!listed_now(&p));
         p["ui"] = json!({ "review": "passed", "version": 2 });
         assert!(listed_now(&p));
-        p["record"]["listed"] = json!(false);
+        let mut old = p["record"].clone();
+        old["listed"] = json!(false);
+        p = signed_fixture([3u8; 32], &"ab".repeat(32), old, false);
         assert!(listed_now(&p), "an old record flag cannot take a deployed event out of the one list");
         let pending = json!({ "record": { "listed": true }, "ui": { "review": "pending", "version": null } });
         assert!(!listed_now(&pending), "an event whose UI has not arrived is not listed");
@@ -4504,8 +4525,8 @@ mod tests {
     fn claim_moves_to_the_claimers_project_only() {
         let pid = "a1".repeat(32);
         let other_id = "b2".repeat(32);
-        let mut first = t273_signed_project([3u8; 32], &pid, &"01".repeat(32), false);
-        let mut second = t273_signed_project([4u8; 32], &other_id, &"02".repeat(32), false);
+        let mut first = t273_signed_project([3u8; 32], &pid, false);
+        let mut second = t273_signed_project([4u8; 32], &other_id, false);
         first["compiled"] = json!({ "A": { "script_hash": "aa".repeat(32) } });
         second["compiled"] = json!({ "A": { "script_hash": "bb".repeat(32) } });
         let addr = first["owner_address"].clone();
@@ -5036,13 +5057,46 @@ mod tests {
         (addr, hex::encode(sig.as_ref()))
     }
 
-    fn t273_signed_project(sk: [u8; 32], pid: &str, digest: &str, hidden: bool) -> Value {
+    fn signed_fixture(sk: [u8; 32], pid: &str, record: Value, hidden: bool) -> Value {
         let n = uuid::Uuid::new_v4().to_string();
-        let (addr, sig) = cc54_sign(sk, &write_message("project", pid, digest, &n));
+        let digest = sha256_hex(&serde_json::to_vec(&record).unwrap());
+        let message = write_message("project", pid, &digest, &n);
+        let (addr, sig) = cc54_sign(sk, &message);
         let owner = xonly_of_address(&addr).unwrap();
         json!({ "id": pid, "owner_xonly": owner, "owner_address": addr, "digest": digest,
-            "signature": sig, "signed_message": write_message("project", pid, digest, &n),
-            "record": { "listed": true, "name": "Test event" }, "ui": { "review": "passed", "version": 1 }, "hidden": hidden })
+            "signature": sig, "signed_message": message,
+            "record": record, "ui": { "review": "passed", "version": 1 }, "hidden": hidden })
+    }
+
+    fn t273_signed_project(sk: [u8; 32], pid: &str, hidden: bool) -> Value {
+        signed_fixture(sk, pid, json!({ "listed": true, "name": "Test event" }), hidden)
+    }
+
+    #[test]
+    fn published_record_checks_content_owner_and_initial_outpoint_on_every_read() {
+        let txid = "ca".repeat(32);
+        let mut p = signed_fixture([3; 32], "new", json!({
+            "name":"Test event", "roots":[{"txid":txid,"index":3}]
+        }), false);
+        let owner = p["owner_xonly"].as_str().unwrap().to_owned();
+        p["id"] = json!(project_id(&owner, &txid, 3));
+        assert!(studio_publish_record(&p));
+        assert!(studio_publish_record(&p));
+        for (field, value) in [
+            ("id", json!(project_id(&owner, &txid, 4))),
+            ("owner_address", json!("")),
+            ("owner_xonly", json!("bb".repeat(32))),
+            ("digest", json!("cc".repeat(32))),
+            ("signed_message", json!(format!("{}x", p["signed_message"].as_str().unwrap()))),
+        ] {
+            let mut changed = p.clone();
+            changed[field] = value;
+            assert!(!studio_publish_record(&changed), "{field}");
+        }
+        let mut changed = p.clone();
+        changed["record"]["name"] = json!("Another event");
+        assert!(!studio_publish_record(&changed));
+        assert!(studio_publish_record(&p));
     }
 
     #[tokio::test]
@@ -5050,8 +5104,8 @@ mod tests {
         let d = std::env::temp_dir().join(format!("platform-test-{}", uuid::Uuid::new_v4()));
         std::env::set_var("COVEX_PLATFORM_DIR", &d);
         let pid = "a5".repeat(32);
-        let digest = "d4".repeat(32);
-        let p = t273_signed_project([9u8; 32], &pid, &digest, true);
+        let p = t273_signed_project([9u8; 32], &pid, true);
+        let digest = p["digest"].as_str().unwrap().to_owned();
         let mut m = BTreeMap::new();
         m.insert(pid.clone(), p);
         save("projects", &m, &json!({})).unwrap();
@@ -5069,8 +5123,8 @@ mod tests {
     #[test]
     fn t273_only_studio_publish_records_are_listed() {
         let pid = "b6".repeat(32);
-        let digest = "e5".repeat(32);
-        let good = t273_signed_project([3u8; 32], &pid, &digest, false);
+        let good = t273_signed_project([3u8; 32], &pid, false);
+        let digest = good["digest"].as_str().unwrap().to_owned();
         assert!(studio_publish_record(&good));
         // No signature at all.
         let mut none = good.clone();
@@ -5166,8 +5220,8 @@ mod tests {
     fn t371_setup(pid: &str, sk: [u8; 32], extra: Vec<Value>) -> (std::path::PathBuf, String, String, String) {
         let d = std::env::temp_dir().join(format!("platform-test-{}", uuid::Uuid::new_v4()));
         std::env::set_var("COVEX_PLATFORM_DIR", &d);
-        let digest = "f1".repeat(32);
-        let p = t273_signed_project(sk, pid, &digest, false);
+        let p = t273_signed_project(sk, pid, false);
+        let digest = p["digest"].as_str().unwrap().to_owned();
         let owner_addr = p["owner_address"].as_str().unwrap().to_string();
         let mut m = BTreeMap::new();
         m.insert(pid.to_string(), p);
