@@ -81,6 +81,10 @@ export function useCreatorEvents() {
       const controller = new AbortController();
       activeRead = controller;
       const request = {signal: controller.signal};
+      // WebKit can reject a pending fetch before pagehide during a second
+      // navigation. Cancel only this read, without prompting or blocking exit.
+      const cancelRead = () => controller.abort();
+      window.addEventListener('beforeunload', cancelRead, {once:true, signal:controller.signal});
       try {
         // the server lists only Studio publishes. an old hidden flag never hides one.
         // Explore batch: one answer with the list, the removed pages and every event's coin read; if it
@@ -152,6 +156,7 @@ export function useCreatorEvents() {
           rows:prev.rows.map(row=>({...row,coinsUnread:true,snapshot:snapshotStatus(row.project.id,null,true)})),
         }));
       } finally {
+        window.removeEventListener('beforeunload', cancelRead);
         if (activeRead === controller) { activeRead = null; loading = false; }
       }
     };

@@ -105,6 +105,40 @@ try {
           await page.waitForFunction(()=>+document.querySelector('[data-eaten-count]')?.dataset.eatenCount>0);
         }
         await save('top');
+        if (!live && width === 390) {
+          // Simulate the gap between a rejected navigation fetch and pagehide.
+          // A real outage still needs the old-server fallback on a live page.
+          await page.evaluate(() => {
+            const read = window.fetch;
+            window.probe = {starts:0, fallback:0};
+            window.fetch = (url, opts) => {
+              const path = new URL(url.url || url, location.href).pathname;
+              if (path === '/api/explore/bundle') {
+                window.probe.starts++;
+                if (window.probe.starts === 1) {
+                  window.probe.signal = opts.signal;
+                  return new Promise((_,reject) => { window.probe.fail = () => reject(new TypeError('interrupted')); });
+                }
+                return Promise.reject(new TypeError('bundle unavailable'));
+              }
+              if (path === '/api/platform/projects') window.probe.fallback++;
+              return read(url, opts);
+            };
+            window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}));
+          });
+          await page.waitForFunction(()=>window.probe.fail);
+          await page.evaluate(()=>{
+            window.dispatchEvent(new Event('beforeunload'));
+            window.probe.fail();
+          });
+          await page.waitForTimeout(250);
+          assert.deepEqual(await page.evaluate(()=>[window.probe.signal.aborted,window.probe.fallback]),[true,0]);
+          await page.evaluate(()=>{
+            window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}));
+            window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}));
+          });
+          await page.waitForFunction(()=>window.probe.fallback===1);
+        }
         assert.deepEqual(errors,[]);
         console.log(engine,width,live?'read-only live':'isolated','passed');
         await page.close();
