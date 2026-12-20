@@ -64,7 +64,7 @@ export function checkNoStandalone(root = ROOT) {
   for (const re of STUDIO_DENY) if (re.test(studio)) problems.push(`StudioPublish.jsx says ${re}`);
   const studioCode = studio.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
   for (const re of STUDIO_FIELD_DENY) if (re.test(studioCode)) problems.push(`StudioPublish.jsx offers a field matching ${re}`);
-  if (!/Deploy to Covex/.test(studio)) problems.push('StudioPublish.jsx must offer Deploy to Covex');
+  if (!/onClick=\{deploy\}[^\n]*Publish update/.test(studio) || /fundRootCoin|planRoot/.test(studio)) problems.push('StudioPublish.jsx must only publish updates to funded events');
   if (/Claim an existing covenant|ClaimCovenant|start === 'claim'/.test(studio)) problems.push('StudioPublish.jsx must not offer its own claim option; claiming lives in Build');
   const wb = read('src/lib/platform/workbench.js');
   if (!/listed: true,/.test(wb)) problems.push('workbench.buildRecord must always list a deployed event');

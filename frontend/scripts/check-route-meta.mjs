@@ -57,7 +57,10 @@ try {
     if (config.index) locs.push(origin + p);
   }
   assert.ok(files.get(join(dir, 'design/index.html')).includes('Guided, Visual and Advanced'));
-  assert.equal(routeMetadata('/build').canonical, '/sandbox');
+  assert.equal(routeMetadata('/build').canonical, '/build');
+  assert.equal(routeMetadata('/sandbox?claim=fixture#claim').canonical, '/build');
+  assert.equal(routeMetadata('/sandbox').index, false);
+  assert(!files.get(join(dir, 'build/index.html')).includes('build-redirect'));
   assert.equal(routeMetadata('/design/?return=fixture#fragment').canonical, '/design');
   for (const path of ['/studio/manage', '/studio/publish', '/studio/my-covenants', '/recover', '/cosign',
     '/studio/p/unlisted-fixture', '/address/private', '/studio/w/draft', '/embed/covenant/xyz', '/unknown']) {

@@ -1,20 +1,50 @@
-// Run from Covex/frontend. Compare only tracked wallet runtime inputs.
-// Wallet-only test adapters do not import the private site harness.
+// Run from Covex/frontend. Compare tracked runtime files, including the shared
+// reader and transaction helpers the public wallet tree needs to build alone.
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
-const site = resolve('..');
-const wallet = resolve(process.argv[2] || '../../Covex-Wallet');
-function files(cwd) {
-  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
-  assert.equal(git('branch', '--show-current'), 'main');
-  return git('ls-files', '-z', 'wallet', 'frontend/src/wallet').split('\0')
-    .filter(p => p && !p.includes('/__tests__/') && !p.endsWith('.md'));
+import { verifyWalletBuilds } from './verify-wallet-builds.mjs';
+
+const args = process.argv.slice(2);
+const usage = 'node scripts/check-wallet-parity.mjs [path-to-Covex-Wallet] [--build]';
+if (args.includes('--help')) {
+  console.log(usage + '\n--build also compares all hosted and extension artifacts in temporary directories.');
+  process.exit(0);
 }
-const paths = files(site);
-assert.deepEqual(files(wallet), paths);
+const positions = args.filter(arg => arg !== '--build');
+assert(positions.length <= 1 && !positions[0]?.startsWith('-'), usage);
+const site = resolve('..');
+const wallet = resolve(positions[0] || '../../Covex-Wallet');
+assert.notEqual(realpathSync(site), realpathSync(wallet), 'Use two independent checkouts.');
+const shared = [
+  'apiBase', 'edgeReadPace', 'exactUint', 'kasSigner', 'kaspaPublicApi',
+  'multiparty/kaspaAddress', 'redeemer/coinStatus', 'redeemer/covenantRedeemer',
+  'redeemer/pendingOutputs', 'redeemer/spendFeeBound', 'redeemer/spendSighash',
+  'scriptWitness', 'walletReturn',
+].map(module => `frontend/src/lib/${module}.js`);
+
+function files(cwd) {
+  const git = (...argv) => execFileSync('git', argv, { cwd, encoding:'utf8' }).trimEnd();
+  assert.equal(git('branch', '--show-current'), 'main');
+  const modes = new Map();
+  for (const entry of git('ls-files', '--stage', '-z', '--', 'wallet', 'frontend/src/wallet', ...shared).split('\0')) {
+    if (!entry || entry.includes('/__tests__/') || entry.endsWith('.md')) continue;
+    const match = /^(100644|100755) [0-9a-f]+ 0\t(.+)$/.exec(entry);
+    assert(match, 'Expected a tracked, unconflicted regular wallet file.');
+    modes.set(match[2], match[1]);
+  }
+  for (const path of shared) assert(modes.has(path), `Missing tracked wallet dependency: ${path}`);
+  return modes;
+}
+const tracked = files(site);
+assert.deepEqual(files(wallet), tracked);
+const paths = [...tracked.keys()];
 for (const path of paths) {
-  assert.ok(readFileSync(resolve(site, path)).equals(readFileSync(resolve(wallet, path))), path);
+  const a = resolve(site, path);
+  const b = resolve(wallet, path);
+  assert(lstatSync(a).isFile() && lstatSync(b).isFile(), `Expected regular files: ${path}`);
+  assert.ok(readFileSync(a).equals(readFileSync(b)), path);
 }
 console.log('Matched ' + paths.length + ' wallet runtime files on main.');
+if (args.includes('--build')) verifyWalletBuilds({ site, wallet, paths });

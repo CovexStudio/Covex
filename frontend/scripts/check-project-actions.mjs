@@ -25,6 +25,7 @@ const hook = registerHooks({resolve(id, context, next) {
   }
 }});
 const {signPsktWithKey} = await import('../src/wallet/ext/signPskt.js');
+const {plannedTrace,plannedContext} = await import('../src/lib/plannedReplay.js');
 const {example} = await import('../src/lib/logicProject.js');
 const {buildProjectFunding} = await import('../src/lib/logicFunding.js');
 const {buildProjectSpend, assembleSpend} = await import('../src/lib/logicSpend.js');
@@ -46,7 +47,7 @@ const coin = (address, transactionId, index, amount, scriptPublicKey) => ({
 async function exercise(browser, engine, phone) {
   const size = phone ? 390 : 1440;
   const context = await browser.newContext({
-    serviceWorkers:'block', reducedMotion:'reduce', viewport:{width:size,height:phone ? 844 : 960},
+    reducedMotion:'reduce', viewport:{width:size,height:phone ? 844 : 960},
     ...(phone ? {hasTouch:true, isMobile:engine!=='firefox', userAgent:devices['iPhone 13'].userAgent} : {}),
   });
   const errors = [];
@@ -78,7 +79,7 @@ async function exercise(browser, engine, phone) {
   };
   try {
     context.setDefaultTimeout(7500);
-    context.on('page', p => p.on('pageerror', () => errors.push('Browser exception')));
+    context.on('page', p => p.on('pageerror', e => errors.push(e.name+' '+e.message.slice(0,120))));
     await context.routeWebSocket('**/*', socket => socket.close());
     await context.route('**/*', async route => {
       const req = route.request(), url = new URL(req.url()), path = decodeURIComponent(url.pathname);
@@ -92,9 +93,14 @@ async function exercise(browser, engine, phone) {
           const scenario = req.postDataJSON();
           assert.equal(scenario.lock, '700000000');
           assert(!scenario.redeem.includes(xonly),'Rehearsal must use a temporary key');
-          const positive = scenarios++ % 2 === 0;
-          assert.equal(scenario.items.length, positive ? 1 : 0);
-          return reply({context:'p2sh-v0-synthetic',broadcast:false,result:positive?'accepted':'rejected'});
+          scenarios++;
+          assert.equal(scenario.amount,'123456789');
+          assert.equal(scenario.context,plannedContext);
+          assert.equal(scenario.value,plan.exits[0].value);
+          assert.equal(scenario.budget,plan.exits[0].budget);
+          assert.equal(scenario.witness.slice(0,2),'41');
+          return reply({context:plannedContext,broadcast:false,result:'accepted',missing:'rejected',
+            trace:plannedTrace(scenario),missing_trace:plannedTrace(scenario,true)});
         }
         if (req.method()==='GET' && path==='/api/address/'+address+'/utxos') {
           walletLookups++;
@@ -128,6 +134,11 @@ async function exercise(browser, engine, phone) {
           return reply({},404);
         }
         if (path.startsWith('/api/')) return reply({});
+        // Offline fixtures must never install the application service worker,
+        // which would serve subsequent navigations outside request routing.
+        if (path === '/sw.js') return route.abort('blockedbyclient');
+        if (path === '/dag/') return route.fulfill({contentType:'text/html',body:'<!doctype html><title>Offline graph</title>'});
+        if (path.startsWith('/dag-api/')) return reply({});
         const file = resolve(root,'.'+(req.isNavigationRequest()?'/index.html':path));
         if (!file.startsWith(root+sep) || !types[extname(file)] || !(await stat(file).catch(()=>null))?.isFile())
           return route.fulfill({status:404});
@@ -138,7 +149,9 @@ async function exercise(browser, engine, phone) {
       }
     });
     const page = await context.newPage();
-    await page.exposeFunction('requestFixtureApproval', request => {
+    await page.exposeBinding('requestFixtureApproval', ({frame}, request) => {
+      assert.equal(frame,page.mainFrame());
+      assert.equal(new URL(frame.url()).origin, origin);
       requests++;
       assert.ok(!approval && isDeepStrictEqual(JSON.parse(request.txJsonString),expected.tx),
         'The extension must receive the reviewed synthetic transaction');
@@ -148,6 +161,10 @@ async function exercise(browser, engine, phone) {
     });
     // Real extension message shape and a remembered, synthetic public address.
     await page.addInitScript({content:`(() => {
+      if (window !== window.top || location.origin !== 'https://covex.studio') return;
+      // Playwright's global serviceWorkers:block also accesses navigator inside
+      // opaque previews. Disable registration only on the synthetic app origin.
+      if ('serviceWorker' in navigator) navigator.serviceWorker.register = async () => ({});
       const PAGE_MESSAGES = ${JSON.stringify(PAGE_MESSAGES)}, PROVIDER_EVENTS = ${JSON.stringify(PROVIDER_EVENTS)};
       localStorage.setItem(${JSON.stringify(TERMS_ACCEPTED_KEY)},'1');
       localStorage.setItem('covex_connected_wallet','Covex');
@@ -209,8 +226,22 @@ async function exercise(browser, engine, phone) {
       await snap(count===1?'send-funding':'send-spend',button('Send transaction'));
       permitSend = true;
       await click('Send transaction');
-      await wait(status,/Confirmation pending/);
-      assert((await status.innerText()).includes(id));
+      if(count===1){
+        await page.waitForURL(origin+'/studio/w/'+id);
+        await page.getByTestId('ide-canvas').waitFor();
+        const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('covex:my-covenants')||'[]'));
+        const item=saved.find(item=>item.txid===id);
+        assert.equal(item?.submission,'accepted');
+        assert.equal(item.index,0);
+        assert.equal(item.covenant_id,'');
+        assert.equal(item.artifact.script_hex,plan.redeemHex);
+        assert.equal(item.artifact.logic_project,exported);
+        assert.equal(item.sompi,'123456789');
+        assert.equal(item.owner,address);
+      }else{
+        await wait(status,/Confirmation pending/);
+        assert((await status.innerText()).includes(id));
+      }
       assert.equal(sends,count);
       assert.equal(await button('Send transaction').count(),0);
       assert.equal(await button('Review in Covex Wallet').count(),0);
@@ -229,11 +260,11 @@ async function exercise(browser, engine, phone) {
     await actions.getByRole('checkbox').check();
     await click(prepare);
     await wait(actions.getByRole('heading', {name:/Lock funds/}),/mainnet/);
-    assert.equal(scenarios,2);
+    assert.equal(scenarios,1);
     assert.equal(walletLookups,1);
     assert.equal(requests,0);
     const amounts = await actions.locator('dd').allTextContents();
-    assert.deepEqual(amounts, ['2 KAS',amount+' KAS',kasText(plan.changeSompi)+' KAS',kasText(plan.feeSompi)+' KAS']);
+    assert.deepEqual(amounts, ['2 KAS',amount+' KAS','16,205',kasText(plan.amountSompi+plan.feeSompi)+' KAS',kasText(plan.changeSompi)+' KAS',kasText(plan.feeSompi)+' KAS']);
     await snap('fund');
     await review();
     await approve('reject');
@@ -250,10 +281,11 @@ async function exercise(browser, engine, phone) {
     await review();
     await approve();
     await send(1);
-    await snap('funded',status);
+    if (report) await page.screenshot({path:resolve(report,engine+'-'+size+'-project-funded.png')});
     // Restore the downloaded project in a fresh document and locate its output.
     const restoreAndSelect = async () => {
-      await page.reload({waitUntil:'domcontentloaded'});
+      await page.goto(origin+'/design',{waitUntil:'domcontentloaded'});
+      await studio.waitFor();
       await studio.getByLabel('Import project').setInputFiles({name:'saved.json',mimeType:'application/json',buffer:Buffer.from(exported)});
       await activate(studio.getByText('Fund or spend this project',{exact:true}));
       await actions.getByLabel('Receive at Kaspa address').fill(recipient);

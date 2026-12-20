@@ -5,9 +5,9 @@ import { existsSync, statSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { chromium, firefox, webkit } from 'playwright';
 
-const dist = resolve('dist');
+const dist = resolve(process.env.FRONTEND_DIST || 'dist');
 const origin = 'http://127.0.0.1:51363';
-const widths = [320, 360, 375, 390, 393, 412, 430, 768, 1024, 1280, 1440, 1920];
+const widths = [320, 360, 375, 390, 393, 412, 430, 768, 1024, 1280, 1440, 1920, 2560];
 const engines = { chromium, firefox, webkit };
 const requested = process.argv.slice(2);
 assert(existsSync(resolve(dist, 'index.html')), 'Run npm run build first.');
@@ -71,52 +71,43 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       assert.equal(await page.locator('#build-desk .build-progress-track,[data-testid=build-step-fund]').count(), 0);
       assert.equal(await page.getByTestId('build-review-continue').count(), 0);
       assert.equal(await page.locator('[data-compiled="1"]').count(), 0);
-      assert.equal(await page.locator('#add-a-rule').count(), 1);
+      assert.equal(await page.locator('#add-a-rule,[data-first-rule],[data-testid=uis-name]').count(),0);
       await checkLayout('initial');
-      const checkStack=async()=>{
-        const offset=await page.evaluate(()=>{
-          const box=id=>document.querySelector('[data-testid="'+id+'"]').getBoundingClientRect();
-          const c=box('compile-detail-fold'),t=box('test-bench-fold');
-          return [t.top-c.bottom,t.left-c.left,t.right-c.right];
-        });
-        assert.ok(offset[0]>=8&&offset[0]<=16&&offset.slice(1).every(d=>Math.abs(d)<1),
-          name+' '+width+' review and test spacing '+offset);
-      };
-      await checkStack();
-      const drawer=page.locator('#add-a-rule');
-      const wasOpen=await drawer.evaluate(node=>node.open);
-      await drawer.evaluate(node=>{node.open=!node.open;});
-      await checkStack();
-      await drawer.evaluate((node,value)=>{node.open=value;},wasOpen);
-      const top = await page.locator('.silver-title [role=tab]').evaluateAll(tabs => tabs.map(t => t.getBoundingClientRect().top));
-      assert.ok(Math.abs(top[0]-top[1]) < 2, 'Editor tabs must stay aligned at '+width);
+      const top = await page.locator('.bd-bar [role=group] button').evaluateAll(tabs => tabs.map(t => t.getBoundingClientRect().top));
+      assert.equal(new Set(top).size,1,'Language controls must align');
       await capture('empty-'+width);
-      await page.getByRole('tab', {name:'Opcodes', exact:true}).click();
-      await page.locator('.opcode-catalog').waitFor();
-      const bounds = await page.evaluate(() => {
-        const rect = selector => document.querySelector(selector).getBoundingClientRect();
-        return {
-          tab: rect('.silver-title [role=tab]').top,
-          input: rect('[data-testid=build-editor-input]').top,
-          editor: rect('.silver-shell').bottom,
-          library: rect('.opcode-catalog').top,
-          hint: document.body.innerText.includes('Tab indents'),
-        };
-      });
-      assert.equal(bounds.hint, false, 'Shortcut instructions must stay out of the editor');
-      if (width < 760) {
-        assert.ok(bounds.library >= bounds.editor - 1, 'Keep the library below the mobile editor at '+width);
-        assert.ok(Math.abs(bounds.tab - top[0]) < 3, 'Switching lanes moved the tab at '+width);
-        assert.ok(bounds.input < page.viewportSize().height - 72, 'Opcode input out of view at '+width);
+      const mobile = width < 900;
+      if (mobile) await page.getByRole('button',{name:'Opcodes',exact:true}).click();
+      const catalog = page.locator('.opcode-catalog');
+      await catalog.waitFor();
+      assert.equal(await catalog.locator('[data-opcode-entry]').count(),256);
+      if (mobile) {
+        assert(await page.getByRole('dialog',{name:'Kaspa opcodes'}).isVisible());
+        await page.keyboard.press('Escape');
+        await catalog.waitFor({state:'hidden'});
+      } else {
+        const grip=page.getByRole('separator',{name:'Resize opcode reference'});
+        const before=Number(await grip.getAttribute('aria-valuenow'));
+        await grip.press('ArrowLeft');
+        assert.equal(Number(await grip.getAttribute('aria-valuenow')),before+16);
       }
-      await capture('opcode-entry-'+width);
-      await page.getByRole('tab', {name:'Source', exact:true}).click();
       assert.equal(await input.inputValue(), '');
     }
+    const button=name=>page.getByRole('button',{name,exact:true});
     for (const width of [390, 1440]) {
       await page.setViewportSize({width,height:width < 700 ? 844 : 950});
-      await page.goto(origin+'/sandbox');
-      await page.locator('[data-first-rule="owner"]').click();
+      await page.goto(origin+'/sandbox?step=fund#fixture');
+      await input.waitFor();
+      assert.equal(page.url(),origin+'/build?step=fund#fixture');
+      await page.reload();
+      await input.waitFor();
+      assert.equal(page.url(),origin+'/build?step=fund#fixture');
+      await page.getByRole('link',{name:'Studio',exact:true}).filter({visible:true}).first().click();
+      await page.waitForURL(origin+'/studio');
+      await page.goBack();
+      await input.waitFor();
+      assert.equal(page.url(),origin+'/build?step=fund#fixture');
+      await input.fill('pragma silverscript ^0.1.0;\ncontract Owned(pubkey owner) { entry take(sig s) { require(checkSig(s, owner)); } }');
       assert.match(await input.inputValue(), /pubkey owner/);
       assert.equal(await compile.isDisabled(), true);
       await checkLayout('owner');
@@ -150,8 +141,8 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       await page.waitForFunction(() => typeof window.releaseOldCompile === 'function');
       await owner.fill('11'.repeat(32));
       await compile.click();
-      await page.locator('[data-testid=build-progress][data-active=fund]').waitFor();
-      await page.waitForFunction(() => sessionStorage.getItem('covex:build:last-compile:v1'));
+      await page.locator('.bd-footer button:enabled').filter({hasText:'Review & Fund'}).waitFor();
+      await page.waitForFunction(() => sessionStorage.getItem('covex.build.compile.v1'));
       const oldAborted = await page.evaluate(async () => {
         const aborted = window.releaseOldCompile();
         delete window.releaseOldCompile;
@@ -161,26 +152,27 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       assert.ok(Math.abs(initialHeight - await sourceHeight()) <= 1, 'Opening the review enlarged the source editor');
       assert.equal(oldAborted, true, 'An edited constructor must abort the earlier compile');
       assert.equal(await page.evaluate(() =>
-        JSON.parse(sessionStorage.getItem('covex:build:last-compile:v1'))?.result?.script_hex), '51');
+        JSON.parse(sessionStorage.getItem('covex.build.compile.v1'))?.redeemHex), '51');
       assert.equal(await page.getByTestId('compile-error').count(), 0);
-      assert.equal(await page.locator('[data-testid=build-progress][data-active=fund]').count(), 1);
-      const nav = view => page.getByRole('navigation',{name:'Project views'}).getByRole('button',{name:view,exact:true}).click();
+      assert.equal(await page.locator('.bd-footer button:enabled').filter({hasText:'Review & Fund'}).count(), 1);
+      const nav = view => page.getByRole('navigation',{name:'Build workspace'}).getByRole('button',{name:view,exact:true}).click();
       await nav('Logic');
       await page.getByRole('region',{name:'Script logic'}).waitFor();
-      await nav('Design');
-      await page.getByTestId('uis-name').waitFor();
-      await nav('Test');
+      assert.equal(await button('Design').count(),0);
+      await nav('Simulate');
       await page.locator('[data-testid=test-bench-fold][open]').waitFor();
       await nav('Code');
       assert.equal(await owner.inputValue(),'11'.repeat(32));
       await owner.fill('22'.repeat(32));
-      await page.locator('[data-testid=build-progress][data-active=compile]').waitFor();
+      await page.locator('.bd-footer button:disabled').filter({hasText:'Review & Fund'}).waitFor();
       await page.waitForFunction(() => !sessionStorage.getItem('covex:build:last-compile:v1'));
       assert.equal(await page.getByTestId('build-review-continue').count(), 0);
       assert.equal(await page.locator('[data-verification],[data-compiled="1"]').count(), 0);
       testCompile = false;
       const custom = 'pragma silverscript ^0.1.0;\ncontract MyRule() {\n    entry spend(int limit) { require(limit > 5); }\n}';
+      await page.goto(origin+'/build?rule=age');
       await input.fill(custom);
+      await page.locator('.bd-tools > summary').click();
       assert.equal(await page.locator('[data-added-rule]').count(),0);
       const search = page.getByPlaceholder('Find a rule');
       if (!await search.isVisible()) await page.locator('#add-a-rule > summary').click();
@@ -204,22 +196,17 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       await page.locator('.rule-required button').filter({ hasText: 'Add to the script' }).click();
       const edited = await input.inputValue();
       assert.ok(edited.includes('MyRule') && edited.includes('12'.repeat(32)));
-      await page.getByRole('tab',{name:'Opcodes',exact:true}).click();
+      await button('Raw script').click();
       assert.equal(await input.inputValue(),'');
       await input.fill('OP_1');
       await compile.click();
-      await page.locator('[data-script-opcode]').first().waitFor({state:'attached'});
-      assert.equal(await page.locator('[data-opcode-count-header]').first().textContent(), '1 byte, 1 opcode, 0 pushes');
+      await nav('Output');
       assert.match(await page.getByTestId('build-compile-review').innerText(), /1 byte,/);
-      const spacing = await page.evaluate(() => {
-        const rect = s => document.querySelector(s).getBoundingClientRect();
-        const editor = rect('.silver-shell'), library = rect('.opcode-catalog');
-        const result = rect('.silver-result'), stage = rect('.silver-stage');
-        return [library.top - (innerWidth < 760 ? editor.bottom : rect('.editor-notes').bottom),
-          result.top - stage.bottom, Math.abs(result.width - stage.width)];
-      });
-      assert.ok(spacing[0]>=0 && spacing[0]<=16 && spacing[1]>=0 && spacing[1]<=16 && spacing[2]<1,
-        'Assembly pushed the opcode library away from its editor at '+width+' '+spacing);
+      await nav('Code');
+      const openLibrary = async () => {
+        if(width<900 && !await page.locator('.bd-drawer').isVisible())await button('Opcodes').click();
+      };
+      await openLibrary();
       const opcodeSearch = page.locator('.opcode-catalog input');
       await opcodeSearch.fill('OP_DUP');
       const favorite = page.getByRole('button',{name:'Favorite OpDup', exact:true});
@@ -233,24 +220,29 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       await checkLayout('opcode');
       await capture('opcodes-'+width);
       await dup.click();
+      await openLibrary();
       await page.locator('.desk-opcode-views').getByText('Recent').click();
       assert.equal(await dup.count(),1);
       assert.match(await input.inputValue(), /OpDup/);
+      if(width<900) await page.keyboard.press('Escape');
       await input.press('Control+z');
       assert.equal(await input.inputValue(), 'OP_1', 'Appending an instruction must be undoable');
       for (const source of ['contract Vault() {}', '514c01']) {
         await input.fill(source);
+        await openLibrary();
+        await opcodeSearch.fill('0x76');
         await dup.click();
+        if(width<900)await page.keyboard.press('Escape');
         assert.equal(await input.inputValue(), source, 'Refuse edits to SilverScript and partial pushes');
         assert.equal(await page.locator('.silver-result').count(), 0);
         await page.locator('.silver-shell .rule-warning[role=alert]').waitFor();
       }
       await page.getByTestId('build-clear').click();
-      await page.getByRole('tab',{name:'Source',exact:true}).click();
+      await button('SilverScript').click();
       assert.equal(await input.inputValue(),edited);
-      await page.locator('[data-compiler=argent]').click();
+      await button('Argent').click();
       await page.getByTestId('argent-editor').fill('app Draft {}');
-      await page.locator('[data-compiler=silverscript]').click();
+      await button('SilverScript').click();
       assert.equal(await input.inputValue(),edited);
       await compile.click();
       await page.getByTestId('compile-error').waitFor();
@@ -258,6 +250,8 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       await page.getByTestId('build-clear').click();
       await page.getByTestId('build-undo-clear').click();
       assert.equal(await input.inputValue(), edited);
+      await page.goto(origin+'/build');
+      await input.fill(edited);
       await page.reload();
       await input.waitFor();
       assert.equal(await input.inputValue(),edited);

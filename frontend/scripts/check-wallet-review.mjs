@@ -132,12 +132,21 @@ for (const name of process.argv.length > 2 ? process.argv.slice(2) : ['chromium'
           box.right <= innerWidth+1 && box.bottom <= innerHeight+1 && el.contains(hit);
       }), 'Control is clipped or obscured');
     }
-    for (const [width,height] of [[320,568],[390,844],[844,390],[1440,900]]) {
+    for (const [width,height] of [[320,568],[360,720],[375,667],[390,844],[393,852],[412,915],[430,932],[568,320],[844,390],[768,1024],[1024,768],[1280,720],[1440,900],[1920,1080]]) {
       await page.setViewportSize({width,height});
       await open(custom);
       await page.evaluate(() => document.fonts.ready);
       assert(await page.locator('.approval-sheet').evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'Sheet overflows');
       await shot(width+'-summary');
+      await fits(submit);
+      await fits(decline);
+      assert(await page.locator('.req-actions button').evaluateAll(nodes=>nodes.every(el=>el.getBoundingClientRect().height >= 44)));
+      if (width===320 || width===568 || width===844) {
+        assert(await page.locator('.approval-amount p').first().evaluate(el => {
+          const amount = el.getBoundingClientRect();
+          return amount.top > 0 && amount.bottom < document.querySelector('.req-actions').getBoundingClientRect().top;
+        }), 'Initial amount hidden by approval actions at ' +width);
+      }
       await ack.check();
       await fits(ack);
       await fits(submit);

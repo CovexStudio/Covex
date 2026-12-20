@@ -33,10 +33,20 @@ const fixture = `
   import { createRoot } from 'react-dom/client';
   import { WalletProvider, useWallet, touchWalletSession } from './src/components/WalletContext.jsx';
   import { encodeKaspaAddress } from './src/lib/multiparty/kaspaAddress.js';
+  import { createHostedWalletConnection } from './src/wallet/hosted/hostedProvider.js';
   import { pendingChain } from './src/wallet/core/pendingChain.js';
   import { markAccepted } from './src/lib/legalGate.js';
   markAccepted();
   window.actions = [];
+  window.withdrawals = 0;
+  window.embeddedRefusal = async () => {
+    const { provider } = createHostedWalletConnection({
+      walletOrigin:'${wallet}', walletUrl:'${wallet}/', useIframe:true,
+    });
+    try { await provider.signMessage('isolated consent marker'); }
+    catch (error) { return /embedded frame/i.test(error.message); }
+    return false;
+  };
   window.events = new Map();
   if (location.pathname.startsWith('/chess')) {
     Object.defineProperty(navigator,'standalone',{ value:true });
@@ -68,7 +78,10 @@ const fixture = `
       requestAccounts: async () => [synthetic],
       getBalance: async () => ({ available:0 }),
       getNetwork: async () => 'mainnet',
-      signMessage: () => new Promise(resolve => actions.push(resolve)),
+      signMessage: () => Object.assign(new Promise(resolve => actions.push(resolve)), {
+        // The test can deliver a stale reply even after withdrawal.
+        cancelCovexReview() { window.withdrawals++; },
+      }),
       signPskt: request => { window.review = request.options; throw new Error('Review declined'); },
       disconnect: async () => ({ revoked:true }),
     };
@@ -194,6 +207,12 @@ async function injected(context) {
     actions.shift()('stale');
     actions.shift()('retry reviewed');
     results.push(await retry);
+    const intent = new AbortController();
+    const cancelled = rejects(session.signClaimMessage('isolated consent marker', null, intent.signal));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    intent.abort(new Error('Withdrawn by user'));
+    actions.shift()('stale');
+    results.push(await cancelled, withdrawals);
     const tx = JSON.stringify({
       version:1,
       inputs:[{
@@ -213,12 +232,46 @@ async function injected(context) {
   });
   const expected = [
     /request is open/, true, 'reviewed', /Switch your wallet/, /account changed or locked/, /connection changed/, /connection changed/,
-    /Page changed/, 0, /account changed/, /network changed/, /expired/, 'retry reviewed', /Invalid signature type/,
+    /Page changed/, 0, /account changed/, /network changed/, /expired/, 'retry reviewed', /Withdrawn by user/, 4, /Invalid signature type/,
     /Review declined/, [{ index:0, scheme:'ecdsa', sighashType:132, p2sh:true }], 0,
     /incomplete/, /Unexpected/, /different signature type/, /invalid signature/,
   ];
   assert.equal(checks.length, expected.length);
   expected.forEach((value, i) => value instanceof RegExp ? assert.match(checks[i], value) : assert.deepEqual(checks[i], value));
+  // The older read loses even with the same account. A rapid account or
+  // network round trip must refresh once and invalidate the pre-switch read.
+  for (const [mode, amount] of [['refresh',101], ['account',202], ['network',303]]) {
+    await page.evaluate(async ({ mode, amount }) => {
+      covex.getBalance = () => new Promise(resolve => { window.completeBalance = resolve; });
+      const old = session.refreshBalance();
+      if (!window.completeBalance) throw new Error('Balance read did not start');
+      covex.getBalance = async () => ({ available:amount });
+      if (mode === 'refresh') await session.refreshBalance();
+      else if (mode === 'account') {
+        events.get('accountsChanged')(['other']);
+        events.get('accountsChanged')([synthetic]);
+      } else {
+        events.get('networkChanged')('testnet-10');
+        events.get('networkChanged')('mainnet');
+      }
+      window.releaseBalance = async () => {
+        completeBalance({ available:999 });
+        delete window.completeBalance;
+        await old;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return [session.balance, session.balanceLoading];
+      };
+    }, { mode, amount });
+    await page.waitForFunction(value => session.balance === value && !session.balanceLoading, amount);
+    assert.deepEqual(await page.evaluate(() => releaseBalance()), [amount, false], mode);
+  }
+  await page.evaluate(() => events.get('networkChanged')('testnet-10'));
+  await page.waitForFunction(() => session.networkMismatch && session.balance === null);
+  await page.evaluate(() => session.refreshBalance());
+  assert.equal(await page.evaluate(() => session.balance), null);
+  await page.evaluate(() => events.get('networkChanged')('mainnet'));
+  await page.waitForFunction(() => !session.networkMismatch && session.balance === 303);
+
   // A second tab takes the covenant input while this tab waits on the
   // fee input. The first tab must stop before any reply, even for an
   // injected wallet that cannot dismiss its own outstanding prompt.
@@ -244,6 +297,33 @@ async function injected(context) {
     return await tryMixed() && window.prompts === 1;
   }), true);
   await second.close();
+  // Both direct and note payments from Covex Wallet require a usable receipt.
+  assert.deepEqual(await page.evaluate(async () => {
+    let count = 0;
+    covex.sendKaspaWithNote = async () => { count++; return { status:'unknown' }; };
+    const result = await session.sendPayment('isolated fixture only', '0.01', { note:'test' });
+    return [result.success, result.outcomeUnknown, result.method, count];
+  }), [false, true, 'extension', 1]);
+  // After handing a payment to the wallet, disconnect cannot prove that
+  // broadcast failed. Never fall through to a second submission.
+  await page.evaluate(() => {
+    window.payments = 0;
+    window.paymentWithdrawals = 0;
+    covex.sendKaspa = () => {
+      window.payments++;
+      return Object.assign(new Promise(resolve => { window.completePayment = resolve; }), {
+        cancelCovexReview() { window.paymentWithdrawals++; },
+      });
+    };
+    window.payment = session.sendPayment('isolated fixture only', '0.01');
+  });
+  await page.waitForFunction(() => window.payments === 1);
+  assert.deepEqual(await page.evaluate(async () => {
+    await session.disconnect();
+    const result = await payment;
+    completePayment('late fixture');
+    return [result.success, result.outcomeUnknown, result.method, payments, paymentWithdrawals];
+  }), [false, true, 'extension', 1, 1]);
   await page.close();
 }
 
@@ -265,6 +345,8 @@ async function hosted(context) {
     assert.deepEqual(await page.evaluate(() => receipts), expected);
   };
   await ready();
+  assert.equal(await page.evaluate(() => embeddedRefusal()), true);
+  assert.equal(context.pages().length, 1);
   await page.evaluate(() => { window.realOpen = window.open; window.open = () => null; });
   await start();
   assert.equal(await page.evaluate(() => window.blocked && !window.intent), true);
@@ -308,6 +390,6 @@ for (const name of process.argv.length > 2 ? process.argv.slice(2) : ['chromium'
     await injected(context);
     await hosted(context);
     assert.deepEqual(errors, []);
-    console.log(name, 'passed injected lifecycle, cross-tab mixed reservation, hosted reload, approval, rejection and cancellation');
+    console.log(name, 'passed injected withdrawal, switch, expiry, retry, stale balance, mixed reservation, missing receipt, disconnect during payment, frame refusal and hosted reload, approval, rejection and cancellation');
   } finally { await browser.close(); }
 }

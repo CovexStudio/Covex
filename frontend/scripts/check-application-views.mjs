@@ -1,5 +1,6 @@
 import { chromium, firefox, webkit } from 'playwright';
 import fs from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import {resolve,extname} from 'node:path';
 import assert from 'node:assert/strict';
 
@@ -10,7 +11,7 @@ for (const engine of (process.env.BROWSERS||'chromium').split(' ')) {
  const browser=await ({chromium,firefox,webkit}[engine]).launch({executablePath:engine==='webkit'?process.env.WEBKIT_EXECUTABLE_PATH:undefined});
  try {
  for(const width of (process.env.WIDTHS||'320 390 1440').split(' ').map(Number)){
-  const context=await browser.newContext({viewport:{width,height:width<600?850:950},hasTouch:width<600,serviceWorkers:'block',reducedMotion:'reduce'});
+  const context=await browser.newContext({viewport:{width,height:width<600?850:950},hasTouch:width<600,reducedMotion:'reduce'});
   const errors=[];
   // Hold just the editor chunk through first paint on a phone. A tiny loading
   // label used to put the review controls where the editor would appear.
@@ -21,7 +22,12 @@ for (const engine of (process.env.BROWSERS||'chromium').split(' ')) {
     const url=new URL(r.request().url()), path=url.pathname;
     if(editorGate&&/^\/assets\/PathSource-[^/]+\.js$/.test(path))await editorGate;
     if(path.startsWith('/api/'))return r.fulfill({json:{}});
-    if(url.hostname!=='localhost')return r.abort();
+    if(url.origin!==base)return r.abort();
+    // Block the offline worker at its route. Playwright's global worker block
+    // touches navigator.serviceWorker in opaque previews and throws there.
+    if(path==='/sw.js')return r.abort('blockedbyclient');
+    if(path==='/dag/')return r.fulfill({contentType:'text/html',body:'<!doctype html><title>Offline graph</title>'});
+    if(path.startsWith('/dag-api/'))return r.fulfill({json:{}});
     if(interrupt && /^\/assets\/index-.*\.js$/.test(path))return r.abort();
     const file=resolve(dir,'.'+(extname(path)?path:'/index.html'));
     if(!file.startsWith(dir+'/'))return r.abort();
@@ -45,21 +51,32 @@ for (const engine of (process.env.BROWSERS||'chromium').split(' ')) {
    assert.ok(fit.diff<=1);assert.deepEqual(fit.cropped,[]);
   };
   const nav = x=>page.getByRole('navigation',{name:'Project views'}).getByRole('button',{name:x,exact:true}).click();
+  await page.goto(base+'/build',{waitUntil:'domcontentloaded'});
+  await page.getByTestId('build-editor-input').waitFor();
+  await page.getByRole('group',{name:'Source languages'}).waitFor();
+  assert.equal(await page.locator('.start-templates, .uis-head, [data-testid="ide-canvas"]').count(),0);
+  await snapshot('build');
   await page.goto(base+'/studio?pick=1',{waitUntil:'domcontentloaded'});
+  await page.getByTestId('ide-picker').waitFor();
+  assert.equal(await page.getByTestId('ide-canvas').count(),0);
+  assert.equal(await page.locator('.ide-studio').evaluate(el=>getComputedStyle(el).borderLeftWidth),'0px');
+  await snapshot('studio');
+  await page.goto(base+'/design?view=code',{waitUntil:'domcontentloaded'});
   const reviewTop=()=>page.locator('.ls-work > aside').evaluate(el=>el.getBoundingClientRect().top);
   let before;
   if(editorGate){
     try{
       await page.getByText('Opening paths.json…',{exact:true}).waitFor();
-      await page.evaluate(()=>document.fonts.ready);
+      // WebKit waits for all resources, including the deliberately held
+      // editor, before resolving document.fonts.ready. Wait two paints here.
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
       before=await reviewTop();
     }finally{ releaseEditor(); }
   }
   await page.getByLabel('Code of paths.json').waitFor();
-  assert.equal(await page.locator('.ide-studio').evaluate(el=>getComputedStyle(el).borderLeftWidth),'0px');
   const buffer=page.locator('.path-buffer');
   assert(await buffer.evaluate(el=>{const frame=el.getBoundingClientRect(),editor=el.querySelector('.cm-editor').getBoundingClientRect();return editor.top>=frame.top&&editor.bottom<=frame.bottom+1&&editor.top<innerHeight;}));
-  await snapshot('studio');
+  await snapshot('paths');
   if(editorGate){
     const shift=Math.abs(await reviewTop()-before);
     console.log(engine,width,'review moved',shift,'px while loading paths.json');
@@ -88,15 +105,8 @@ for (const engine of (process.env.BROWSERS||'chromium').split(' ')) {
     await page.getByLabel('Redeem hex or assembly',{exact:true}).waitFor();
     await page.getByText('paths.json',{exact:true}).click();
   }
-  const projects=page.getByRole('button',{name:'Projects',exact:true}).first();
-  if(await projects.getAttribute('aria-pressed')==='false')await projects.click();
-  await page.locator('.start-actions').waitFor();
-  await nav('Logic');
-  await page.locator('.ls-graph .ls-block button').first().waitFor();
-  const example=page.locator('.start-templates').getByText('Family vault',{exact:true});
-  await example.click();
-  await page.waitForURL('**/design?view=logic&start=vault');
-
+  await page.goto(base+'/design?view=logic&start=vault');
+  assert.equal(await page.getByRole('button',{name:'Design',exact:true}).count(),0);
   await page.getByTestId('logic-studio').waitFor();
   await snapshot('logic');
   const condition=page.locator('.ls-graph button[data-rule=time]');
@@ -105,83 +115,98 @@ for (const engine of (process.env.BROWSERS||'chromium').split(' ')) {
   const compiled=page.locator('.ls-selection code');
   assert.match(await compiled.textContent(),/^[a-f0-9]+$/);
   assert.match(await page.locator('.ls-selection').innerText(),/DAA/);
-  await nav('Design');
-  const field=page.getByTestId('uis-name');
-  await field.fill('Family fund');
-  await page.locator('#cv-state').selectOption('active');
-  assert.equal(await field.inputValue(),'Family fund');
-  await field.fill('Active payments');
-  await page.getByRole('button',{name:'Undo design'}).click();
-  assert.equal(await field.inputValue(),'Family fund');
-  await page.getByRole('button',{name:'Redo design'}).click();
-  await page.getByTestId('uis-tab-style').click();
-  await page.getByTestId('uis-accent').fill('#cd8dfa');
-  await page.evaluate(()=>window.scrollTo(0,0));
-  await snapshot('design');
-  if(width===1440||width===320){
-    const layers=page.getByRole('group',{name:'Page layers'});
-    if(!await layers.isVisible())await page.getByRole('button',{name:'Layers',exact:true}).click();
-    await layers.getByRole('button',{name:'Info',exact:true}).last().click();
-    const card=page.locator('.uis-card[data-selected=true]');
-    await card.locator('input.uis-in').first().fill('Terms of the vault');
-    await card.locator('textarea').first().fill('Active state only.');
-    await page.getByTestId('ds-info').getByText('Active state only.').click();
-    assert.equal(await card.locator('input.uis-in').first().inputValue(),'Terms of the vault');
-    await page.getByTestId('uis-tab-style').click();
-    await page.getByLabel('Page background',{exact:true}).fill('#eff0f3');
-    await page.getByLabel('Section gap',{exact:true}).press('ArrowRight');
-    if(width===1440){
-      const size=page.getByRole('separator',{name:'Properties width'});
-      await size.press('ArrowLeft');
-      assert.equal(await size.getAttribute('aria-valuenow'),'354');
-    }
-    await page.getByTestId('uis-viewport-mobile').click();
-    await page.getByRole('button',{name:'Preview',exact:true}).click();
-    assert(!await field.isVisible());
-    await page.getByRole('button',{name:'Edit design',exact:true}).click();
-    await page.locator('.ds-hero .ds-title').click();
-    await field.waitFor();
-    await page.locator('.uis-head').scrollIntoViewIfNeeded();
-    await snapshot('custom');
-    await page.locator('#cv-state').selectOption('base');
-    assert.equal(await page.getByTestId('ds-info').count(),0);
-    await page.locator('#cv-state').selectOption('active');
-  }
-  await page.getByTestId('uis-tab-content').click();
   await nav('Code');
   await page.locator('.logic-studio[data-mode=Advanced]').waitFor();
   await snapshot('code');
   await nav('Logic');await nav('Test');
   await page.getByText('Test spending conditions',{exact:true}).first().waitFor();
   await snapshot('test');
-  await nav('Design');
-  assert.equal(await field.inputValue(),'Active payments');
-  await page.locator('.cv-file-menu summary').click();
-  const [download]=await Promise.all([page.waitForEvent('download'),page.getByText('Export application',{exact:true}).click()]);
-  const json=await fs.readFile(await download.path(),'utf8');
-  const file=JSON.parse(json);
-  assert.equal(file.pages.active.name,'Active payments');
-  if(width===1440||width===320){
-    assert.equal(file.pages.active.design.style.background,'#EFF0F3');
-    assert.equal(file.pages.active.design.style.gap,23);
-    assert.equal(file.pages.base.design.style.gap,undefined);
-  }
-  await page.reload();
-  await field.waitFor();
-  assert.equal(await field.inputValue(),'Family fund');
-  await page.locator('#cv-state').selectOption('active');
-  assert.equal(await field.inputValue(),'Active payments');
-  await page.goto(base+'/studio?pick=1');
-  if(await projects.getAttribute('aria-pressed')==='false')await projects.click();
-  const upload=file=>page.locator('.start-actions input').setInputFiles({name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(file)});
+  const saveBundle=async()=>{
+    await page.locator('.cv-file-menu summary').click();
+    const [download]=await Promise.all([page.waitForEvent('download'),page.getByText('Export application',{exact:true}).click()]);
+    return JSON.parse(await fs.readFile(await download.path(),'utf8'));
+  };
+  // Exercise an authentic legacy bundle with independent base and active designs.
+  // Importing, saving or exporting it must not activate an unfunded designer.
+  const legacy=await saveBundle();
+  legacy.pages.base.name='Family fund';
+  legacy.pages.active=structuredClone(legacy.pages.base);
+  legacy.pages.active.name='Active payments';
+  Object.assign(legacy.pages.active.design.style,{accent:'#CD8DFA',background:'#EFF0F3',gap:23});
+  Object.assign(legacy.pages.active.design.sections.find(s=>s.type==='info'),
+    {on:true,title:'Terms of the vault',body:'Active state only.'});
+  delete legacy.sha256;
+  const canonical=JSON.stringify(legacy,(_,v)=>v && typeof v==='object' && !Array.isArray(v)
+    ? Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])) : v);
+  legacy.sha256=createHash('sha256').update(canonical).digest('hex');
+  const json=JSON.stringify(legacy);
+  const upload=file=>page.getByLabel('Open application file',{exact:true}).setInputFiles({
+    name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(file)
+  });
   await upload(json.replace('Active payments','Invalid'));
-  await page.locator('.start-title [role=alert]').waitFor();
+  await page.locator('.cv-project-problem').getByText(/digest or fields changed/).waitFor();
+  page.once('dialog',dialog=>dialog.accept());
   await upload(json);
-  await field.waitFor();
-  assert.equal(await field.inputValue(),'Family fund');
-  await page.locator('.ds-act summary').last().click();
-  await page.getByRole('button',{name:'Test this path'}).last().click();
-  await page.getByText('Test spending conditions',{exact:true}).first().waitFor();
+  await page.getByText(/Any saved layout is preserved for export/).waitFor();
+  assert.deepEqual(await saveBundle(),legacy);
+  const save=page.getByRole('button',{name:'Save draft',exact:true});
+  if(!await save.isVisible())await page.locator('.ls-more').click();
+  await save.click();
+  await page.waitForURL(/project=[a-f0-9]{32}/);
+  const saved=new URL(page.url()).searchParams.get('project');
+  await page.reload();
+  await page.getByTestId('logic-studio').waitFor();
+  assert.deepEqual(await saveBundle(),legacy);
+  await page.goto(base+'/studio?pick=1');
+  await page.locator('.saved-drafts summary').click();
+  await page.locator(`.saved-drafts a[href$="${saved}"]`).click();
+  await page.getByTestId('logic-studio').waitFor();
+  assert.equal(await page.getByTestId('ide-canvas').count(),0);
+  assert.deepEqual(await saveBundle(),legacy);
+  await page.evaluate(()=>localStorage.setItem('covex:my-covenants',JSON.stringify([{
+    txid:'a'.repeat(64),index:0,network:'mainnet',submission:'accepted',project_name:'Community treasury',contract:'Treasury',
+    source:'contract Treasury() {entry function release(){require(true);}}',
+    artifact:{contract_name:'Treasury',script_hex:'51',abi:{},entries:[{name:'release'}]}
+  }])));
+  await page.goto(base+'/studio/w/'+'a'.repeat(64),{waitUntil:'domcontentloaded'});
+  await page.getByTestId('ide-canvas').waitFor();
+  await snapshot('design');
+  const button = name => page.getByRole('button',{name,exact:true}).first();
+  if(width<900) await page.locator('.cvs-view').click();
+  await button('Full screen').click();
+  await button('Exit full screen').click();
+  if(width>=900){
+    const sep=page.getByRole('separator',{name:'Resize library'});
+    await sep.press('ArrowRight');
+    assert.equal(await sep.getAttribute('aria-valuenow'),'230');
+    await button('Library').click();
+    await button('Library').click();
+  }
+  await page.locator('.desk-library button').first().click();
+  const text='Terms of the vault';
+  const inserted=page.getByTestId('cvs-board').getByText(text);
+  await page.locator('.desk-layer-text textarea').fill(text);
+  await inserted.waitFor();
+  await button('Undo').click();
+  assert.equal(await inserted.count(),0);
+  await button('Redo').click();
+  await inserted.waitFor();
+  await page.reload({waitUntil:'domcontentloaded'});
+  await inserted.waitFor();
+  await snapshot('custom');
+  await button('Preview').click();
+  await page.locator('#ide-scene').selectOption('pending');
+  await button('Edit screen').click();
+  await page.locator('.ide-screen-form input').fill('Waiting on indexing');
+  await button('Save screen').click();
+  await page.frameLocator('iframe[title="Pending confirmation design preview"]').getByText('Waiting on indexing').waitFor();
+  await snapshot('preview');
+  await button('Publish event').click();
+  const publish=page.locator('.ide-side .ide-btn-lg');
+  await publish.waitFor();
+  assert.ok(await publish.isDisabled());
+  assert.ok(await page.locator('.ide-top .is-primary').evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
+  await snapshot('publish');
   assert.deepEqual(errors,[]);
   if(width===390 && engine==='chromium' && process.env.CHECK_RETRY){
     interrupt=true;await page.goto(base+'/sandbox');

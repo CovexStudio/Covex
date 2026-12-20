@@ -13,8 +13,8 @@ const siteUrl = 'https://covex.studio';
 const walletUrl = 'https://wallet.covex.studio';
 const out = resolve(process.env.COVEX_REPORTS || '../../.phase1/browser-' + (live ? 'public' : 'local'));
 await fs.mkdir(out, { recursive: true, mode: 0o700 });
-const sizes = (process.env.WIDTHS || '320 360 375 390 393 412 430 768 1024 1280 1440 1920').split(' ').map(Number);
-const pages = (process.env.PATHS || '/ /wallet /explore /sandbox /studio /studio/manage /cosign /opcodes /pricing /about /developers /recover').split(' ');
+const sizes = (process.env.WIDTHS || '320 360 375 390 393 412 430 768 1024 1280 1440 1920 2560').split(' ').map(Number);
+const pages = (process.env.PATHS || '/ /wallet /explore /build /sandbox /design /studio /studio/manage /cosign /opcodes /pricing /about /developers /recover').split(' ');
 const engines = (process.env.ENGINES || 'chromium firefox webkit').split(' ');
 const report = [];
 const types = {'.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.svg':'image/svg+xml', '.png':'image/png', '.jpg':'image/jpeg', '.json':'application/json', '.webp':'image/webp', '.wasm':'application/wasm', '.woff2':'font/woff2'};
@@ -48,22 +48,22 @@ for (const name of engines) {
       try {
         const response = await page.goto(path==='/wallet'?walletUrl:siteUrl+path,{waitUntil:'domcontentloaded',timeout:45000});
         assert.equal(response.status(),200);
-        const selector = ({'/wallet':'#create-form', '/':'h1.covex-hook-title','/studio':'[data-testid=studio-ide]', '/explore':'#explorer-search','/sandbox':'[data-testid=build-editor-input]'})[path];
+        const selector = ({'/wallet':'#create-form', '/':'h1.covex-hook-title','/studio':'[data-testid=studio-ide]', '/explore':'.ev-directory input[type=search]','/build':'[data-testid=build-editor-input]','/sandbox':'[data-testid=build-editor-input]'})[path];
         if(selector) await page.locator(selector).first().waitFor({state:'visible', timeout:18000});
         else await page.waitForFunction(()=>document.querySelector('main h1,main h2,main input,main button,main a,section h1,section h2,.studio-workspace,h1,[data-studio-canvas]') || document.body.innerText.trim().length>650,null,{timeout:10000});
-        if(live && path==='/explore') await page.locator('[data-live-count]').waitFor({timeout:30000});
+        if(live && path==='/explore') await page.locator('.ev-directory [data-listed-count]').waitFor({timeout:30000});
         await page.evaluate(()=>document.fonts.ready);
         await page.waitForTimeout(live ? 1250 : 250);
         for(const [width,height] of [...sizes.map(w=>[w,w<600?844:960]),[844,390],[667,320]]) {
           await page.setViewportSize({width,height});
           await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true)))));
-          if (path === '/sandbox') {
-            const fit=await page.locator('.build-head-tools').evaluate(el=>{
+          if (path === '/sandbox' || path === '/build') {
+            const fit=await page.locator('.bd-bar [role=group]').evaluate(el=>{
               const parent=el.getBoundingClientRect();
               const items=[...el.querySelectorAll('button,a')].filter(n=>n.getClientRects().length);
-              const views=[...document.querySelectorAll('.cv-build-views nav button')];
-              return items.map(n=>n.textContent.trim()).join('|')==='SilverScript|Argent|API'
-                && views.map(n=>n.textContent.trim()).join('|')==='Code|Logic|Design|Test'
+              const views=[...document.querySelectorAll('.bd-footer button')];
+              return items.map(n=>n.textContent.trim()).join('|')==='SilverScript|Argent|Raw script'
+                && views.map(n=>n.textContent.trim()).join('|')==='Code|Output|Logic|Simulate|Review & Fund'
                 && views.every(n=>n.clientWidth>0 && n.scrollWidth<=n.clientWidth+1 &&
                   n.getBoundingClientRect().right<=innerWidth+1 && n.getBoundingClientRect().left>=0)
                 && items.every(n=>{
@@ -75,6 +75,7 @@ for (const name of engines) {
                   label.left>=box.left+3 && label.right<=box.right-3;
               });
             });
+            assert.equal(new URL(page.url()).pathname.replace(/\/$/,''),'/build');
             assert(fit,'Build control or text outside its bounds at '+width+'px');
           }
           const info=await page.evaluate(()=>({
