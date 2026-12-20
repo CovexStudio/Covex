@@ -25,7 +25,7 @@
 .argent-compile:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .argent-scroll { display: flex; min-width: 0; height: var(--term-h, clamp(26rem, 62dvh, 46rem)); }
-.argent-gutter { flex: 0 0 auto; margin: 0; width: 4.25ch; box-sizing: content-box; padding: 18px 12px 18px 14px; overflow: hidden; text-align: right; user-select: none; font-family: var(--cs-mono, 'JetBrains Mono', ui-monospace, monospace); font-size: 15px; line-height: 1.75; color: rgba(170, 180, 192, 0.6); background: rgba(255, 255, 255, 0.02); border-right: 1px solid rgba(255, 255, 255, 0.06); }
+.argent-gutter { flex: 0 0 auto; margin: 0; width: 4.25ch; box-sizing: content-box; padding: 18px 12px 18px 14px; overflow: hidden; text-align: right; user-select: none; font-family: var(--cs-mono, 'JetBrains Mono', ui-monospace, monospace); font-size: 15px; line-height: 1.75; color: rgba(170, 180, 192, 0.6); background: transparent; }
 .argent-editor { flex: 1 1 auto; min-width: 0; width: 100%; box-sizing: border-box; margin: 0; padding: 18px 20px; border: 0; border-radius: 0; resize: none; background: transparent; color: var(--sc-text, #eaf6f4); font-family: var(--cs-mono, 'JetBrains Mono', ui-monospace, monospace); font-size: 15px; line-height: 1.75; tab-size: 4; white-space: pre; overflow: auto; caret-color: #f5b84a; }
 .argent-editor::placeholder { color: rgba(170, 180, 192, 0.45); }
 .argent-editor:focus { outline: none; }

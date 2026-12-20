@@ -3,7 +3,7 @@
 @layer terminal {
   .silver-scroll:has(> .terminal-source) {
     --paper: #0a1014;
-    --margin: #0c1318;
+    --margin: var(--paper);
     --current: #102127;
     --active-number: #78dbcd;
     --error: #321f26;
@@ -112,7 +112,7 @@
     text-align: right !important;
     padding-inline: 0 !important;
     min-width: calc(2ch + 2 * var(--number-pad)) !important;
-    border-right: 1px solid #202a31 !important;
+    border: none !important;
   }
   .terminal-numbers {
     display: block;

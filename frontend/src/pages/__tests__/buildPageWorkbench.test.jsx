@@ -364,8 +364,9 @@ describe('the outcome-provider caveat is still on the page in full', () => {
   it('keeps the complete enforcement caveat with the provider switch', () => {
     expect(pageHtml).toContain('Add Oracle');
     for (const sentence of [
-      'Records outcome provider keys',
-      'travel in compiled metadata',
+      'Provider public keys',
+      'The DSL parser reads the resolution mode and first key line',
+      'These source comments add no signature checks to the compiled script',
       'do not choose or alter the',
       'exact RedeemKind and redeem script',
       'configured provider signature',

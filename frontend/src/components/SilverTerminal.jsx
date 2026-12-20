@@ -407,7 +407,24 @@ export default function SilverTerminal({
   // The one scroll box, held so a compiler diagnostic can move it. Nothing reads
   // this during render; see jumpToLine.
   const scrollRef = useRef(null);
+  const edits = useSourceEdits(taRef,code,onCodeChange,lane);
   useImperativeHandle(navigationRef, () => ({
+    updateSource(next) {
+      const field = taRef.current;
+      const before = code.replace(/\r\n?/g, '\n');
+      if (!field || field.value !== before || loweredMode || lane !== 'silver') return false;
+      const after = next.replace(/\r\n?/g, '\n');
+      if (before === after) { field.focus({preventScroll:true}); return true; }
+      // Replace only the changed range, preserving the selection in the body
+      // and the browser's native undo stack, including after closing a dialog.
+      let from = 0, end = before.length, to = after.length;
+      while (from < end && before[from] === after[from]) from++;
+      while (end > from && to > from && before[end-1] === after[to-1]) { end--; to--; }
+      const map = i => i < from ? i : i >= end ? i + to - end : to;
+      const start = map(field.selectionStart);
+      edits.edit(from,end,after.slice(from,to),start-from,map(field.selectionEnd)-start);
+      return true;
+    },
     selected() {
       const field=taRef.current;
       if (!field || field.selectionStart===field.selectionEnd) return null;
@@ -437,7 +454,7 @@ export default function SilverTerminal({
       }
       return true;
     },
-  }), []);
+  }));
   // WCAG 2.1.2. Tab indents because this is a code surface; Escape disarms it for exactly
   // one Tab so focus can leave. A ref and not state: nothing renders from it, and a
   // keystroke must not force a render.
@@ -509,7 +526,6 @@ export default function SilverTerminal({
     requestAnimationFrame(() => ta.setSelectionRange(from + open.length, to + open.length));
   };
 
-  const edits = useSourceEdits(taRef,code,onCodeChange,lane);
   const onKeyDown = (e) => {
     if (edits.key(e)) return;
     // The shortcut every code surface has. Without it the only way to compile is

@@ -7,7 +7,7 @@ import { chromium, firefox, webkit } from 'playwright';
 
 const dist = resolve(process.env.FRONTEND_DIST || 'dist');
 const origin = 'http://127.0.0.1:51363';
-const widths = [320, 360, 375, 390, 393, 412, 430, 768, 1024, 1280, 1440, 1920, 2560];
+const widths = [320, 360, 375, 390, 393, 402, 412, 430, 440, 768, 820, 1024, 1280, 1366, 1440, 1536, 1920, 2560];
 const engines = { chromium, firefox, webkit };
 const requested = process.argv.slice(2);
 assert(existsSync(resolve(dist, 'index.html')), 'Run npm run build first.');
@@ -18,6 +18,18 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
   try {
     const page = await browser.newPage({ serviceWorkers: 'block', reducedMotion: 'reduce' });
     page.setDefaultTimeout(10000);
+    await page.addInitScript(() => {
+      const firstEditorFrame = () => {
+        const editor = document.querySelector('.ide-root');
+        if (editor && editor.getClientRects().length && getComputedStyle(editor).visibility === 'visible') {
+          window.initialEditorTop = editor.offsetTop;
+          window.initialEditorClass = document.documentElement.className;
+          window.initialBodyClass = document.body.className;
+        }
+        else requestAnimationFrame(firstEditorFrame);
+      };
+      if (location.pathname === '/build') requestAnimationFrame(firstEditorFrame);
+    });
     const errors = [];
     let posts = 0;
     let testCompile = false;
@@ -29,6 +41,9 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
         if (pathname.endsWith('/compile') && route.request().method() === 'POST') {
           posts++;
           // Synthetic reply for UI invalidation only. Never used to sign or spend.
+          if (testCompile === 'preview') return route.fulfill({ json: {
+            success:true, language:'covex-dsl', contract_name:'MyCovenant', script_hex:'51', p2sh_script_hex:null,
+          } });
           if (testCompile) return route.fulfill({ json: {
             success:true, language:'silverscript', contract:'Owned', script_hex:'51',
           } });
@@ -46,6 +61,16 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
     const capture = async (label) => {
       if (process.env.BUILD_CAPTURES) await page.screenshot({path:resolve(process.env.BUILD_CAPTURES, name+'-'+label+'.png')});
     };
+    async function hit(target) {
+      await target.scrollIntoViewIfNeeded();
+      const obstruction=await target.evaluate(async el=>{
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        const r=el.getBoundingClientRect();
+        const above=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+        return el.contains(above) ? '' : above ? above.tagName+' '+above.className : 'offscreen';
+      });
+      assert.equal(obstruction,'',name+' '+target+' at '+page.viewportSize().width+' is obscured by '+obstruction);
+    }
     async function checkLayout(stage) {
       const failures = await page.evaluate(() => {
         const bad = [];
@@ -66,6 +91,14 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       await page.goto(origin+'/build');
       await input.waitFor();
       await page.evaluate(() => document.fonts.ready);
+      await page.waitForFunction(() => Number.isFinite(window.initialEditorTop));
+      const frame = await page.evaluate(() => ({
+        first:window.initialEditorTop, settled:document.querySelector('.ide-root').offsetTop,
+        firstRoot:window.initialEditorClass, firstBody:window.initialBodyClass,
+        root:document.documentElement.className, body:document.body.className,
+      }));
+      assert(frame.first > 0 && frame.first === frame.settled,
+        name + ' reserves navigation space on the first visible frame at ' + width + ' ' + JSON.stringify(frame));
       assert.equal(await input.inputValue(), '');
       assert.equal(await compile.isDisabled(), true);
       assert.equal(await page.locator('#build-desk .build-progress-track,[data-testid=build-step-fund]').count(), 0);
@@ -89,6 +122,8 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       assert(await page.locator('nav.site-header').isVisible());
       assert.equal(await page.locator('nav.site-header a[href="/studio"]').count(),0);
       await checkLayout('initial');
+      const margin=page.locator('.terminal-source:visible .cx-source-lines');
+      assert.equal(await margin.evaluate(el=>getComputedStyle(el).borderRightWidth),'0px');
       const top = await page.locator('.bd-bar [role=group] button').evaluateAll(tabs => tabs.map(t => t.getBoundingClientRect().top));
       assert.equal(new Set(top).size,1,'Language controls must align');
       await capture('empty-'+width);
@@ -97,6 +132,8 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       const catalog = page.locator('.opcode-catalog');
       await catalog.waitFor();
       assert.equal(await catalog.locator('[data-opcode-entry]').count(),256);
+      assert.equal(await page.locator('.opcode-oracle').count(),1);
+      await hit(catalog.locator('.opcode-oracle > summary'));
       if (mobile) {
         assert(await page.getByRole('dialog',{name:'Kaspa opcodes'}).isVisible());
         await page.keyboard.press('Escape');
@@ -110,6 +147,93 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       assert.equal(await input.inputValue(), '');
     }
     const button=name=>page.getByRole('button',{name,exact:true});
+    // Synthetic source only. The oracle helper must leave opcode counts alone,
+    // modify only the requested metadata and create a single native undo step.
+    for (const [width,height] of [[320,568],[568,320],[844,390],[1440,950]]) {
+      await page.setViewportSize({width,height});
+      await page.goto(origin+'/build');
+      const draft='Covenant MyCovenant {\n \n  fee: 0\n  Outcome::Released => { VerifyPayout(treasury, recipient, locked) }\n}';
+      await input.fill(draft);
+      await input.evaluate(el=>el.setSelectionRange(el.value.indexOf('recipient'),el.value.indexOf('recipient')+9));
+      if(width<900) await button('Opcodes').click();
+      const oracle=page.locator('.opcode-oracle');
+      await oracle.locator(':scope > summary').click();
+      const keys=oracle.locator('textarea');
+      const apply=button('Apply to source');
+      await keys.fill('invalid');
+      assert(await apply.isDisabled());
+      const providers=['11'.repeat(32),'22'.repeat(32)];
+      await keys.fill(providers.join(', '));
+      await oracle.locator('input').fill('2');
+      assert.equal(await input.inputValue(), draft);
+      await hit(apply);
+      if (width<900) {
+        const drawer = page.getByRole('dialog',{name:'Kaspa opcodes'});
+        assert(await drawer.evaluate(el=>el.scrollHeight<=el.clientHeight+1),'Only the opcode list should scroll');
+        await hit(drawer.getByRole('button',{name:'Close',exact:true}));
+      }
+      await capture('oracle-'+width);
+      await apply.click();
+      const expected=draft.replace('{\n','{\n  ;; ── Resolution: Oracle (metadata only)\n  ;; Key: '+providers.join(',')+'\n  ;; Threshold: 2\n');
+      assert.equal(await input.inputValue(),expected);
+      await page.waitForFunction(()=> {
+        const el=document.querySelector('[data-testid=build-editor-input]');
+        return el===document.activeElement && el.value.slice(el.selectionStart,el.selectionEnd)==='recipient';
+      });
+      await input.press('Control+z');
+      assert.equal(await input.inputValue(),draft);
+      await hit(compile);
+      testCompile='preview';
+      await compile.click();
+      await button('Output').click();
+      await page.getByText('Covex DSL preview only. These bytes', {exact:false}).waitFor();
+      assert(await button('Review & Fund').isDisabled());
+      assert.equal(await page.locator('#build-lock-result [aria-label="Preview bytecode"]').innerText(),'51');
+      assert.equal(await page.getByTestId('covenant-site-rail').count(),0);
+      assert.equal(await page.getByTestId('build-custom-fund').count(),0);
+      assert.equal(await page.evaluate(()=>sessionStorage.getItem('covex.build.compile.v1')),null);
+      testCompile=false;
+      await page.locator('.bd-footer').getByRole('button',{name:'Code',exact:true}).click();
+      await hit(button('Full screen'));
+      await button('Full screen').click();
+      await hit(compile);
+      await hit(button('Exit full screen'));
+      await input.focus();
+      await input.press('Control+End');
+      // A focused editor can restore its selection after a mobile keyboard
+      // changes viewport height. Check both sticky line number and source.
+      if(width===320) {
+        const longDraft=Array.from({length:140},(_,i)=>'// '+(i+1)+' '.repeat(96)+'end').join('\n');
+        await input.fill(longDraft);
+        await page.setViewportSize({width,height:340});
+        await input.evaluate(el=>el.setSelectionRange(el.value.length,el.value.length));
+        await page.waitForFunction(()=>document.querySelector('.terminal-source:has([data-testid=build-editor-input]) .terminal-numbers').dataset.line==='140');
+        assert(await input.evaluate(field=>{
+          const scroller=field.closest('.silver-scroll');
+          scroller.scrollLeft=34;
+          scroller.scrollTop=scroller.scrollHeight;
+          const root=field.closest('.terminal-source');
+          const y=element=>element.getBoundingClientRect().top+parseFloat(getComputedStyle(element,'::before').top);
+          return scroller.scrollTop>0 && scroller.scrollLeft>0 &&
+            Math.abs(y(root.querySelector('.terminal-numbers'))-y(root.querySelector('.terminal-page pre')))<1;
+        }), 'Line marker and gutter should remain aligned while scrolled');
+        await hit(compile);
+        await page.setViewportSize({width,height});
+        await input.fill(draft);
+      }
+      await checkLayout('focus-short');
+      await capture('short-'+width);
+      await page.keyboard.press('Escape');
+      await button('Full screen').waitFor();
+      await page.locator('.bd-tools > summary').click();
+      await button('DAA calculator').click();
+      await page.locator('#daa-current').fill('12345');
+      await checkLayout('calculator');
+      await capture('daa-'+width);
+      await button('DAA calculator').click();
+      assert.equal(await page.locator('#daa-current').count(),0);
+      await page.getByTestId('build-clear').click();
+    }
     for (const width of [390, 1440]) {
       await page.setViewportSize({width,height:width < 700 ? 844 : 950});
       await page.goto(origin+'/sandbox?step=fund#fixture');

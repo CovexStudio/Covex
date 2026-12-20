@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react';
-import { MoreHorizontal } from '../lib/routeIcons.js';
 import { completions, declarations, disassembly, inspectSource, partner, reindent } from '../lib/sourceTools.js';
 import { lineRange } from '../lib/silverContract.js';
 import './sourceEditTools.css';
@@ -171,7 +170,7 @@ export function useSourceEdits(field, value, change, language) {
   const expanded=Boolean(panel && (current || !['suggest','info'].includes(panel)));
   const trigger=<button type="button" className="silver-clear silver-act source-tool-toggle"
     aria-label="Editor tools" title="Editor tools" aria-expanded={expanded}
-    onClick={()=>expanded?close():show('tools')}><MoreHorizontal size={17} aria-hidden="true"/></button>;
+    onClick={()=>expanded?close():show('tools')}>Edit</button>;
   const bar=expanded && <div className="source-edit-tools" role="group" aria-label="Source tools"
     onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();close();}}}>
     {panel==='search' ? <>

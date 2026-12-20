@@ -84,6 +84,7 @@ describe('/claim is a form, not a hero', () => {
     expect(html).not.toContain('fourteen locks');
     expect(html).not.toContain('Pay one named key stays closed on mainnet until output binding is enabled.');
     expect(html).not.toContain('Refreshing lock stays closed on mainnet until this lock is prepared and output binding is enabled.');
+    expect(html).not.toContain('Refreshing lock stays closed on mainnet because Covex cannot prepare this lock.');
     expect(html).toContain('One signature from the key that can spend this output opens it.');
     expect(html).toContain('data-claim-wallet="missing"');
     expect(html).toContain('Connect Covex Wallet from the header. It signs in this browser.');

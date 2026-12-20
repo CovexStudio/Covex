@@ -108,20 +108,20 @@ const TOOL_ALIASES = Object.freeze({
 
 /** Kinds whose spend tools exist in the kit but stay closed on live Covex. */
 const CLOSED_KINDS = Object.freeze({
-  keep: 'Refreshing lock stays closed until output binding is on.',
-  whitelist: 'Pay list stays closed until output binding is on.',
-  winner_bound: 'Pay-one-key stays closed until output binding is on.',
-  escrow_bound: 'Two-key escrow stays closed until output binding is on.',
+  keep: 'Refreshing lock stays closed in this terminal.',
+  whitelist: 'Pay list stays closed in this terminal.',
+  winner_bound: 'Pay-one-key stays closed in this terminal.',
+  escrow_bound: 'Two-key escrow stays closed in this terminal.',
   conditional_pool: 'Conditional pool claim stays closed on this page.',
 });
 
 const CLOSED_TYPED = Object.freeze([
   { match: /^(join|public join)$/, reply: 'Public Join stays closed on this page.' },
   { match: /^(ticket|tickets|raffle|draw)$/, reply: 'Ticket payment and the draw stay closed.' },
-  { match: /^(pay one key|pay-one-key|winner bound)$/, reply: 'Pay-one-key stays closed until output binding is on.' },
-  { match: /^(escrow|two key escrow|two-key escrow)$/, reply: 'Two-key escrow stays closed until output binding is on.' },
-  { match: /^(whitelist|pay list|paylist)$/, reply: 'Pay list stays closed until output binding is on.' },
-  { match: /^(keep|refresh|refresh lock|refreshing lock)$/, reply: 'Refreshing lock stays closed until output binding is on.' },
+  { match: /^(pay one key|pay-one-key|winner bound)$/, reply: 'Pay-one-key stays closed in this terminal.' },
+  { match: /^(escrow|two key escrow|two-key escrow)$/, reply: 'Two-key escrow stays closed in this terminal.' },
+  { match: /^(whitelist|pay list|paylist)$/, reply: 'Pay list stays closed in this terminal.' },
+  { match: /^(keep|refresh|refresh lock|refreshing lock)$/, reply: 'Refreshing lock stays closed in this terminal.' },
   { match: /^(zk|prove|zksettle|proof)$/, reply: 'ZK settlement is parked. This page does not verify a proof.' },
   { match: /^(deploy|fund|lock kas|new lock)$/, reply: 'New lock stays closed. This page does not lock more KAS into this covenant.' },
 ]);

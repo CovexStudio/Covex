@@ -98,7 +98,7 @@ function Snippet({name,text,hash,original,plain=false}){
     {lines.length>SOURCE_PAGE_SIZE&&<div className="psrc-actions"><button disabled={!page} onClick={()=>turn(page-1)}>Previous</button>
       {start+1} to {Math.min(start+SOURCE_PAGE_SIZE,lines.length)} of {lines.length}
       <button disabled={start+SOURCE_PAGE_SIZE>=lines.length} onClick={()=>turn(page+1)}>Next</button></div>}
-    <div className="psrc-hash">SHA-256 · {hash?check(actual===hash):'Local digest'}<code>{actual}</code></div></>;
+    <div className="psrc-hash">SHA-256 {hash?check(actual===hash):'Local digest'}<code>{actual}</code></div></>;
   return <div>{expanded?null:body}<dialog className="psrc" ref={dlg} onClose={()=>expand(false)} aria-label={'Expanded '+name}>{expanded&&body}</dialog></div>;
 }
 
@@ -125,7 +125,7 @@ function RemoteFile({project,file,source}){
       .finally(()=>clearTimeout(timer));
     return ()=>{active=false;clearTimeout(timer);abort.abort();};
   },[project,file,source,key]);
-  if(!doc)return <p role="status">Checking published bytes…</p>;
+  if(!doc)return <p role="status">Checking published bytes</p>;
   if(doc.error)return <div role="alert">{doc.error}<button onClick={()=>again(x=>x+1)}>Retry</button></div>;
   return <Snippet {...doc}/>;
 }
@@ -193,7 +193,7 @@ export default function PublishedSource({project,d,legacy}){
     try{
       const all=await collectFiles(project,controller.signal,(i,n,path)=>{
         checking=path;
-        note('Checking file '+i+' of '+n+' · '+checking);
+        note('Checking file '+i+' of '+n+', '+checking);
       });
       checking='';
       if(controller.signal.aborted||job.current!==controller)throw new Error('Cancelled.');
@@ -207,7 +207,7 @@ export default function PublishedSource({project,d,legacy}){
       const id=createRemixDraft({contract:first.name,source:first.source,args:first.ctor_args||[],files:all,entry:rec.ui.entry,name:d.name,originId:project.id});
       window.location.assign('/build?draft='+encodeURIComponent(id));
     }catch(e){
-      if(job.current===controller)note((checking?checking+' · ':'')+(controller.signal.aborted?'Stopped. Recheck the connection and try again.':e.message));
+      if(job.current===controller)note((checking?checking+', ':'')+(controller.signal.aborted?'Stopped. Recheck the connection and try again.':e.message));
     }finally{
       clearTimeout(timer);
       if(job.current===controller){job.current=null;wait(false);}
@@ -259,16 +259,16 @@ export default function PublishedSource({project,d,legacy}){
         {project&&<small>Remix opens a copy of eligible projects in Build. The ZIP preserves public code and assets. It does not include signing material or hosted services.</small>}
         {project&&<EventProtection key={project.id+':'+project.revision} project={project} evidence={ev} save={save}/>}
         {revisions.length>0&&<details><summary>Publication history</summary>
-          {revisions.map((r,i)=><div key={i} className="psrc-step">{utcText(r.at)} · {r.kind} {r.version??r.rev}<code>{r.digest}</code></div>)}
+          {revisions.map((r,i)=><div key={i} className="psrc-step">{utcText(r.at)}<br/>{r.kind} {r.version??r.rev}<code>{r.digest}</code></div>)}
         </details>}
       </>}
       {tab===1&&(source?<Snippet key={shortName} name={c.file} text={source} hash={c.sourceSha256}/>:
         legacy?.contract?.source_url?<RemoteFile source={legacy.contract}/>:<p>The original covenant source is unavailable.</p>)}
       {(tab===2||tab===3)&&<div key={shortName}>{renderScript()}</div>}
       {tab===4&&(ev.why?<p>{ev.why}</p>:<>
-        <label>Published interface · version {d.ui.version}
+        <label>Published interface version {d.ui.version}
           <select aria-label="Website file" value={filename.path} onChange={e=>setFile(e.target.value)}>
-            {ev.files.map(f=><option key={f.path} value={f.path}>{f.path} · {f.size} B</option>)}
+            {ev.files.map(f=><option key={f.path} value={f.path}>{f.path} ({f.size} B)</option>)}
           </select>
         </label>
         {filename.text?<RemoteFile key={filename.path} project={project} file={filename}/>:
@@ -290,7 +290,7 @@ export default function PublishedSource({project,d,legacy}){
       </>}
       {tab===6&&<>
         {steps.length>0&&<EventReplay steps={steps} indexed={!!legacy} revisions={revisions}/>}
-        {legacy?.loading&&<p role="status">Reading the indexed output…</p>}
+        {legacy?.loading&&<p role="status">Reading the indexed output</p>}
         {legacy?.historyError&&<p>{legacy.historyError}</p>}
         {legacy?.showMore&&!legacy.loading&&!legacy.historyError&&<button type="button" onClick={legacy.showMore}>Load earlier outputs</button>}
         {!steps.length&&!legacy?.loading&&<p>No transaction outputs are available for this event.</p>}

@@ -15,32 +15,16 @@
 // declaration written here would compile to plain oracle resolution and the source
 // would claim something the compiler does not read.
 //
-// HOW MANY OF EACH A COVENANT CAN CARRY (verified against this platform, not
-// assumed):
-// RESOLVERS: MANY. shared/covenant-config models resolution.oracle with a
-//   'multi' provider, a providers[] list and an integer threshold, and the
-//   deploy path takes pubkeys_hex[] plus `required`, which is a real k-of-n
-//   quorum the script engine enforces. A covenant may therefore name several
-//   resolvers and require a threshold of them to agree.
-//
-// Several resolvers are written as ONE ';; Key:' line with comma-separated keys
-// rather than several ';; Key:' lines, because the backend regex captures only
-// the FIRST match: separate lines would silently drop every key after the first,
-// while one line carries the whole set into the compiled metadata intact.
-//
-// HONESTY: these directives set the DECLARED resolution mode carried in the
-// compiled metadata payload. The compiled bytecode contains no resolver check;
-// on-chain enforcement of a resolver condition comes from the covenant kind
-// chosen at deploy time. UI copy that says otherwise is overclaiming; see the
-// Build page's own note.
+// Keep several public keys on one line. The parser sees only the first
+// matching key line as a string. A threshold is an editor comment only.
+// Neither field creates an on-chain spending condition.
 
 // The literal prefix the backend regex requires. U+2500 box-drawing characters,
 // NOT em dashes (the repo's punctuation gate bans those; these are allowed).
 export const RESOLUTION_PREFIX = ';; ── Resolution:';
 
-const RESOLUTION_LINE = /^\s*;; ── Resolution:.*$/gm;
-const KEY_LINE = /^\s*;; Key:.*$/gm;
-const THRESHOLD_LINE = /^\s*;; Threshold:.*$/gm;
+const DIRECTIVE_LINE = /^[ \t]*;; (?:── Resolution|Key|Threshold):[^\r\n]*(?:\r?\n|$)/gm;
+const BLOCK = /^[ \t]*Covenant\s+\w+\s*\{/m;
 
 // A minimal covenant that compiles: parse_outcomes refuses a source with zero
 // Outcome branches, and VerifyPayout takes (source, recipient, amount) as three
@@ -52,7 +36,9 @@ export const MINIMAL_COVENANT = `Covenant MyCovenant {
 
 /** True when the source already carries a Covenant block to inject into. */
 export function hasCovenantBlock(source) {
-  return /Covenant\s+\w+\s*\{/.test(source || '');
+  const match = BLOCK.exec(source || '');
+  if (!match || /Covenant\s+\w+\s*\{/.test(source.slice(match.index+match[0].length))) return false;
+  return source.slice(0,match.index).split('\n').every(line => !line.trim() || line.trimStart().startsWith(';;'));
 }
 
 /**
@@ -83,8 +69,7 @@ export function declaredKeys(source) {
 }
 
 /**
- * The declared quorum (";; Threshold: k"). Null when the covenant names no
- * threshold, which means every named resolver is expected to sign.
+ * The declared quorum (";; Threshold: k"). Null when omitted.
  */
 export function declaredThreshold(source) {
   const m = /;; Threshold:\s*(\d+)/.exec(source || '');
@@ -128,13 +113,7 @@ export function setZkKey(source, vk) {
 
 /** Remove every managed directive line (resolution, key, threshold). */
 export function stripResolution(source) {
-  return (source || '')
-    .replace(RESOLUTION_LINE, ' ')
-    .replace(KEY_LINE, ' ')
-    .replace(THRESHOLD_LINE, ' ')
-    .split('\n')
-    .filter((l) => l !== ' ')
-    .join('\n');
+  return (source || '').replace(DIRECTIVE_LINE, '');
 }
 
 /**
@@ -158,6 +137,7 @@ export function stripResolution(source) {
  * and then reach for the switch directly below it.
  */
 export function setResolution(source, mode, key = '') {
+  if (source?.trim() && !hasCovenantBlock(source)) return source;
   let src = stripResolution(source);
   if (mode == null) return src;
   if (!hasCovenantBlock(src)) {
@@ -171,7 +151,7 @@ export function setResolution(source, mode, key = '') {
   const keys = (opts.keys || []).map((x) => String(x || '').trim()).filter(Boolean);
   const lines = [];
   const many = keys.length > 1;
-  lines.push(`  ${RESOLUTION_PREFIX} Covex Oracle (deployer-bound resolver${many ? 's' : ''})`);
+  lines.push(`  ${RESOLUTION_PREFIX} Oracle (metadata only)`);
   if (keys.length) lines.push(`  ;; Key: ${keys.join(',')}`);
   // A threshold only means something with several resolvers, and is clamped
   // into 1..n so the source can never declare a quorum that cannot be met.
@@ -179,5 +159,11 @@ export function setResolution(source, mode, key = '') {
     const q = Math.min(Math.max(1, Number(opts.threshold) || keys.length), keys.length);
     lines.push(`  ;; Threshold: ${q}`);
   }
-  return src.replace(/(Covenant\s+\w+\s*\{)/, `$1\n${lines.join('\n')}`);
+  const nl = src.includes('\r\n') ? '\r\n' : '\n';
+  return src.replace(BLOCK, (opening, at) => {
+    const rest = src.slice(at + opening.length);
+    const indent = /^[ \t]*/.exec(opening)[0];
+    const declaration = lines.map(line => indent + line).join(nl);
+    return opening + nl + declaration + (/^\r?\n/.test(rest) ? '' : nl);
+  });
 }

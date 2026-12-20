@@ -3,7 +3,7 @@ import { buildClaimPath } from '../../lib/claim/publishHandoff.js';
 
 export default function IdeNeedSource({ tool, coin, cid, busy, err }) {
   const target = coin?.address || cid || '';
-  if (busy) return <div className="ide-pad"><p className="ide-fine" role="status">Reading the covenant...</p></div>;
+  if (busy) return <div className="ide-pad"><p className="ide-fine" role="status">Reading the covenant</p></div>;
   return (
     <div className="ide-pad ide-need" data-testid="ide-need-source">
       <p className="ide-need-kicker">{tool}</p>

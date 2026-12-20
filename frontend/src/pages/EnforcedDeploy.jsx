@@ -1348,7 +1348,7 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
               ? "The connected key signs this dead-man's switch in the browser."
               : "Owner or heir funds from Build. This older form does not fund it."}{' '}
             Secret or refund, both keys, several keys, and a time-decaying lock fund from Build. A conditional outcome stays closed. Time decay spends on Claim after it is funded. Resolver locks stay closed on the live API.
-            Conditional-outcome covenants deploy when you bind a resolver&apos;s published YES/NO hashes: anyone can fund the lock, the resolver reveals one secret after the event, and that side&apos;s key claims. A silent resolver refunds after the relative delay. Proportional N-winner splits are still built as a settlement transaction the winning key signs; KIP-10 output binding is not on yet, so label that settlement honestly.
+            A conditional outcome uses the resolver&apos;s YES and NO hashes. Revealing one secret lets the matching key claim. A refund requires the relative delay to pass. For proportional splits, the winning key signs a settlement transaction. This script does not enforce the individual payouts.
           </p>
         </div>
       )}

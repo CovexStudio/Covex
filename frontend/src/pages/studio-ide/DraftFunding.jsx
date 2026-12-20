@@ -63,6 +63,6 @@ function ReviewDraft({ id }) {
       <button className="ide-btn" type="button" onClick={() => setReview(null)}>Review rules again</button>
       <BuildCustomFund draftId={id} source={review.source} compiled={{result:review.result, stale:false}}
         resumeOnly={interrupted} onFunded={(txid, entry) => { if (txid === entry?.txid) transferPage(id, entry); }} />
-    </> : <button className="ide-btn ide-btn-mint" type="button" disabled={busy} onClick={compile}>{busy ? 'Compiling…' : interrupted ? 'Recover funding status' : 'Compile for review'}</button>}
+    </> : <button className="ide-btn ide-btn-mint" type="button" disabled={busy} onClick={compile}>{busy ? 'Compiling' : interrupted ? 'Recover funding status' : 'Compile for review'}</button>}
   </main>;
 }

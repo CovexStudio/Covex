@@ -115,7 +115,7 @@ function navigate(event) {
 }
 
 /** Only catalog byte IDs are saved. A favorite never inserts an instruction. */
-export default function OpcodeCatalog({ onPick }) {
+export default function OpcodeCatalog({ onPick, oracle }) {
   const [query, setQuery] = useState('');
   const [view, setView] = useState('All');
   const [detail, setDetail] = useState('');
@@ -214,6 +214,7 @@ export default function OpcodeCatalog({ onPick }) {
           <p>Of {library.length} bytes, {EXECUTABLE_OPCODES.length} can be appended in Raw script. Five always fail when reached. The other {library.length - EXECUTABLE_OPCODES.length} are for inspection only.</p>
           <p>Use ↑ and ↓ to browse, → to expand and ← to collapse. Select a name to inspect its stack and examples.</p>
         </div>
+        {view === 'All' && (!q || q === 'oracle') && oracle}
         {view === 'All' ? Object.entries(families).map(([family, [title, Icon]]) => {
           const members = rows.filter(row => row.family === family);
           if (!members.length) return null;

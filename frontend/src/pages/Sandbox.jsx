@@ -2,7 +2,7 @@ import { rememberCompile, refreshAssociated } from '../lib/studioAssociation.js'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './buildPolish.css';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowLeft, KeyRound, Terminal, Activity, PanelRight, Wallet, Wrench, Users, Coins, Clock, GitBranch, Hash, Layers, Code2, BookOpen, ChevronRight, ChevronDown, Plus, Search, X } from '../lib/routeIcons.js';
+import { ArrowLeft, KeyRound, Terminal, Activity, PanelRight, Wallet, Users, Coins, Clock, GitBranch, Hash, Layers, Code2, BookOpen, ChevronRight, ChevronDown, Plus, Search } from '../lib/routeIcons.js';
 import { SourceTitle } from '../components/TerminalBar.jsx';
 import SourceFiles from '../components/SourceFiles.jsx';
 import OpcodeCatalog from '../components/OpcodeCatalog.jsx';
@@ -49,60 +49,56 @@ import { decodeBuildShare } from '../lib/buildStory.js';
 import { EXECUTABLE_OPCODES, OPCODE_FAMILIES, opcodeFamily, writeOpcode } from '../lib/opcodeScript.js';
 import { opcodeCoverage } from '../lib/opcodeCoverage.js';
 
-// The device records and their lobby load only when that fold opens.
-
-// The Build page (owner directive 2026-08-13): ONE clean SilverScript workspace.
-// You write the covenant, Covex compiles it via the real /api/compile pipeline,
-// and one add-on section (Add Oracle) rewrites the source in the editor
-// the moment they are toggled. No assistant, no templates, no catalog, no
-// guided phases, no tour: examples return later, one by one, as reference
-// material.
-//
-// HONESTY (do not soften): the add-on section sets the DECLARED resolution mode
-// carried in compiled metadata (backend/src/compiler.rs parses the resolution and
-// key directives). The directives do not select a RedeemKind. The exact kind deployed
-// on-chain may bind a configured signature, committed outcome hashes, or neither.
-
-// One add-on section: a labelled switch plus an optional key field. The section
-// owns no source state; it reports intent upward and renders what the source
-// declares, so hand-edits to the directives stay in charge.
-function AddOnSection({ title, active, onToggle, keyLabel, keyValue, onKeyChange, keyPlaceholder, disabled = false, children }) {
-  const hasKeyField = typeof onKeyChange === 'function' && keyLabel;
+// The DSL parser recognises the mode and first key line only. Keep these notes
+// separate from the opcode inventory and commit them as one regular source edit.
+function OraclePanel({ source, language, apply }) {
+  const mode = declaredResolution(source);
+  const supported = language === 'silverscript' && (!source.trim() || hasCovenantBlock(source)) && mode !== 'custom';
+  const [active, enable] = useState(true);
+  const [list, setList] = useState(() => declaredKeys(source).join(', '));
+  const [threshold, setThreshold] = useState(() => String(declaredThreshold(source) || 1));
+  const keys = list.trim() ? list.split(',').map(k => k.trim().toLowerCase()) : [];
+  const invalidKeys = keys.some(k => !/^[a-f0-9]{64}$/.test(k)) || keys.length !== new Set(keys).size;
+  const invalidCount = keys.length > 1 && (!/^[1-9]\d*$/.test(threshold) || Number(threshold) > keys.length);
+  const invalid = active && (invalidKeys || invalidCount);
   return (
-    <section
-      className={`rounded-2xl border p-4 sm:p-5 transition-colors ${active ? 'border-[#49eacb]/40 bg-[#49eacb]/[0.05] light:border-emerald-600 light:bg-emerald-50' : 'border-white/15 bg-[#0c0e14] light:border-slate-200 light:bg-white'}`}
-    >
-      <div className="flex items-center justify-between gap-3 mb-3">
-        <h2 className="text-[16px] font-bold tracking-tight text-[#49eacb] light:text-emerald-800">{title}</h2>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={active}
-          onClick={onToggle}
-          disabled={disabled}
-          className={`covex-switch${active ? ' is-on' : ''} relative inline-flex h-6 w-11 shrink-0 before:absolute before:-inset-x-0 before:-inset-y-[10px] before:content-[''] items-center rounded-full border transition-colors outline-none focus-visible:ring-2 focus-visible:ring-kaspa-green/60 disabled:cursor-not-allowed disabled:opacity-50 light:disabled:opacity-60`}
-        >
-          <span className="sr-only">{disabled ? `${title} is unavailable for this source` : active ? `Remove ${title}` : `Enable ${title}`}</span>
-          <span aria-hidden="true" className={`covex-switch-thumb inline-block h-[18px] w-[18px] rounded-full shadow transform transition-transform ${active ? 'translate-x-[22px]' : 'translate-x-[3px]'}`} />
-        </button>
+    <details className="opcode-oracle">
+      <summary><KeyRound size={16} aria-hidden="true"/>Add Oracle<ChevronRight size={14} aria-hidden="true"/></summary>
+      <div>
+        <p>Covex DSL preview only. These source comments add no signature checks to the compiled script.</p>
+        {!supported ? <p>{mode === 'custom' ? 'Edit the custom resolution directly in your source.'
+          : 'Use a single Covex DSL Covenant block in the SilverScript tab. For other languages, write an explicit signature check.'}</p> : <>
+          {!source.trim() && <p>Applying starts a minimal DSL draft with a sample payout.</p>}
+          {mode && <label>Keep declaration
+            <button type="button" role="switch" aria-label="Keep oracle declaration" aria-checked={active}
+              onClick={() => enable(!active)} className={`covex-switch${active ? ' is-on' : ''} relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border`}>
+              <span aria-hidden="true" className={`covex-switch-thumb h-[18px] w-[18px] rounded-full ${active ? 'translate-x-[22px]' : 'translate-x-[3px]'}`}/>
+            </button>
+          </label>}
+          {active && <>
+            <label>Provider public keys (optional)
+              <textarea rows={2} placeholder="64 hex digits per key, comma-separated" autoComplete="off" autoCapitalize="none" spellCheck={false}
+                aria-invalid={invalidKeys} value={list} onChange={e => setList(e.target.value)}/>
+            </label>
+            {invalidKeys && <p role="alert">Use distinct public keys of 64 hex digits each.</p>}
+            {keys.length > 1 && <label>Threshold (comment only)
+              <input type="number" min="1" max={keys.length} value={threshold} aria-invalid={invalidCount} onChange={e => setThreshold(e.target.value)}/>
+            </label>}
+            {invalidCount && <p role="alert">Use a whole number from 1 to {keys.length}.</p>}
+          </>}
+          <button type="button" disabled={invalid} onClick={e => {
+            const next = setResolution(source, active ? 'oracle' : null, { keys, threshold });
+            e.currentTarget.closest('details').open = false;
+            apply(next);
+          }}>{active ? 'Apply to source' : 'Remove declaration'}</button>
+        </>}
+        <details>
+          <summary>What the compiler reads</summary>
+          <p>The DSL parser reads the resolution mode and first key line. The threshold is an off-chain metadata declaration. These comments do not choose or alter the deployed script.</p>
+          <p>On-chain enforcement comes only from the exact RedeemKind and redeem script you deploy. A script may check a configured provider signature, committed outcome hashes, or neither. Inspect the emitted script before funding.</p>
+        </details>
       </div>
-      <div className="text-[13px] text-[#f7f8fa] light:text-slate-700 leading-relaxed">{children}</div>
-      {active && hasKeyField && (
-        <div className="mt-3">
-          <label className="block text-[10px] uppercase tracking-wider text-[#f7f8fa] light:text-slate-600 mb-1">{keyLabel}</label>
-          <input
-            type="text"
-            value={keyValue}
-            onChange={(e) => onKeyChange(e.target.value)}
-            aria-label={keyLabel}
-            placeholder={keyPlaceholder}
-            spellCheck={false}
-            autoComplete="off"
-            className="w-full h-9 px-3 rounded-lg border border-white/10 light:border-slate-200 bg-black/30 light:bg-white font-mono text-[12px] text-white light:text-slate-900 placeholder:text-[#f7f8fa]/60 light:placeholder:text-slate-500 outline-none focus-visible:ring-2 focus-visible:ring-kaspa-green/50"
-          />
-        </div>
-      )}
-    </section>
+    </details>
   );
 }
 
@@ -767,7 +763,7 @@ export default function Sandbox({sourceProject=null}) {
     setCompiled(next);
     if (next?.result?.success && !next.stale && next.compiledFor === codeRef.current) {
       setBuildStage((stage) => (stage === 'rules' ? 'script' : stage));
-      saveBuildCompile({ result: next.result, source: codeRef.current });
+      if (next.result.language !== 'covex-dsl') saveBuildCompile({ result: next.result, source: codeRef.current });
     }
   }, []);
   // A claimed covenant (BuildClaim) arrives the way a compiled one does: its source and constructor
@@ -797,73 +793,6 @@ export default function Sandbox({sourceProject=null}) {
     requestAnimationFrame(() => {
       daaRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     });
-  };
-  // Add Oracle writes Covex DSL comment directives, which only have somewhere to go
-  // inside a `Covenant <Name> {` block. setResolution REFUSES to write into anything
-  // else, so the switch must say so rather than look live and do nothing. This is the
-  // SAME predicate that function branches on, imported rather than retyped, so the
-  // control and the writer cannot drift apart.
-  const noCovenantBlock = code.trim().length > 0 && !hasCovenantBlock(code);
-  const mode = declaredResolution(code); // 'oracle' | 'custom' | null
-  const oracleOn = mode === 'oracle' || mode === 'custom';
-
-  // Key fields keep their text while toggled off, so switching a section off
-  // and on again does not lose a pasted key. The source only carries a key
-  // line while its section is on.
-  // MANY PROVIDERS. The source metadata can carry a provider list and threshold.
-  // Whether a deployed script binds any key, hash, or threshold is decided later by
-  // its selected RedeemKind, so this panel describes the values as metadata only.
-  const [resolvers, setResolvers] = useState(() => {
-    const found = declaredKeys(code);
-    return found.length ? found : [''];
-  });
-  const [threshold, setThreshold] = useState(() => declaredThreshold(code) || 1);
-
-  // The quorum can never exceed the number of resolvers actually named.
-  const namedResolvers = resolvers.map((r) => r.trim()).filter(Boolean);
-  const effectiveThreshold = Math.min(Math.max(1, threshold), Math.max(1, namedResolvers.length));
-
-  const writeOracle = (list, q) => setResolution(code, 'oracle', {
-    keys: list.map((r) => r.trim()).filter(Boolean),
-    threshold: q,
-  });
-
-  const toggleOracle = () => {
-    if (oracleOn) { editSource(setResolution(code, null)); return; }
-    // Re-seed from the CURRENT source at the moment the panel turns on. The state
-    // lists were seeded once, from the initial (empty) buffer, so a hand-written
-    // ';; Key:' / ';; Threshold:' directive was never picked up and the first
-    // toggle (or the first "Add another resolver") clobbered it. The source stays
-    // the source of truth; the kept-in-state values are only the fallback when
-    // the source declares nothing.
-    const foundKeys = declaredKeys(code);
-    const nextResolvers = foundKeys.length ? foundKeys : resolvers;
-    const named = nextResolvers.map((r) => r.trim()).filter(Boolean);
-    const nextThreshold = Math.min(
-      Math.max(1, declaredThreshold(code) || threshold),
-      Math.max(1, named.length),
-    );
-    setResolvers(nextResolvers);
-    setThreshold(nextThreshold);
-    editSource(writeOracle(nextResolvers, nextThreshold));
-  };
-  const changeResolver = (i, v) => {
-    const next = resolvers.map((r, idx) => (idx === i ? v : r));
-    setResolvers(next);
-    if (oracleOn) editSource(writeOracle(next, effectiveThreshold));
-  };
-  const addResolver = () => {
-    const next = [...resolvers, ''];
-    setResolvers(next);
-    if (oracleOn) editSource(writeOracle(next, effectiveThreshold));
-  };
-  const removeResolver = (i) => {
-    const next = resolvers.filter((_, idx) => idx !== i);
-    const list = next.length ? next : [''];
-    setResolvers(list);
-    const q = Math.min(threshold, Math.max(1, list.map((r) => r.trim()).filter(Boolean).length));
-    setThreshold(q);
-    if (oracleOn) editSource(writeOracle(list, q));
   };
   const zkComment = sourceHasProofCheck(code);
   const clearZkComment = () => {
@@ -914,23 +843,23 @@ export default function Sandbox({sourceProject=null}) {
       });
     });
   };
-  const changeThreshold = (v) => {
-    const q = Math.min(Math.max(1, Number(v) || 1), Math.max(1, namedResolvers.length));
-    setThreshold(q);
-    if (oracleOn) editSource(writeOracle(resolvers, q));
-  };
+  const previewOnly = compiled.result?.language === 'covex-dsl';
   const ready = Boolean(showResult && compiled.compiledFor===code && compiled.result.script_hex);
   useEffect(()=>{
     const initiated=compiled.initiatedBy;
-    if (ready && !networkMismatch && initiated?.address===address && initiated?.appNetwork===appNetwork)
+    if (ready && !previewOnly && !networkMismatch && initiated?.address===address && initiated?.appNetwork===appNetwork)
       rememberCompile(address,appNetwork,sourceProject?.id,compiled.result,activeFile,activeFile==='argent'?agSource:code);
-  },[ready,compiled.result,compiled.initiatedBy,address,appNetwork,networkMismatch,sourceProject,activeFile,agSource,code]);
-  const activeStage = ready ? buildStage : 'script';
+  },[ready,previewOnly,compiled.result,compiled.initiatedBy,address,appNetwork,networkMismatch,sourceProject,activeFile,agSource,code]);
+  const activeStage = ready ? (previewOnly && buildStage === 'fund' ? 'output' : buildStage) : 'script';
   const editing = activeStage==='script';
   useEditorViewport(work, editing, wide, activeFile);
   const project={id:sourceProject?.id,name:sourceName,active:activeFile,pages,states,witness,
     buffers:{silverscript:silverCode,argent:agSource,script:rawCode}};
-  const catalog = <OpcodeCatalog onPick={activeFile==='script' ? row=>{
+  const catalog = <OpcodeCatalog oracle={<OraclePanel key={activeFile + ':' + (code.match(/^[ \t]*;; (?:── Resolution|Key|Threshold):.*$/gm) || []).join('\n')} source={code} language={activeFile}
+    apply={next => {
+      drawer.current?.close();
+      if (!navigationRef.current?.updateSource(next)) tell('The source has changed. Check the declaration and try again.');
+    }}/>} onPick={activeFile==='script' ? row=>{
     // A modal makes the editor inert. Restore focus before inserting so
     // the browser records the instruction in the editor's undo stack.
     drawer.current?.close();
@@ -1060,31 +989,37 @@ export default function Sandbox({sourceProject=null}) {
         {ready && activeFile!=='script' && <div className="build-bench-slot" data-slot="cs30-bench" hidden={activeStage!=='test'}>
           <BuildTestBench key={compiled.result.script_hex} source={code} compiled={compiled.result} />
         </div>}
-        {ready && activeStage==='fund' && <section id="build-fund" aria-label="Funding review">
+        {ready && !previewOnly && activeStage==='fund' && <section id="build-fund" aria-label="Funding review">
+          {declaredResolution(code) && <p role="note">Oracle comments cannot require a signature or threshold. Verify the spending conditions in the exact redeem script before funding.</p>}
           <BuildCustomFund compiled={compiled} source={code} sourceProject={project}/>
           <BuildReviewPanel compiled={compiled.result.language==='silverscript'?compiled:null} source={code} />
         </section>}
         {activeStage==='output' && <div id="build-lock-result" className="bd-output" data-testid="build-pane">
-          <BuildCompileReview compiled={compiled} source={code} />
-          <CovenantSiteRail source={code} artifact={compiled.result} deploy={compiled.deploy || null} />
-          {compiledReceiverBound(code) && <p role="note">This script commits to its successor. Check the exact destination script before signing.</p>}
-          <BuildLockPanel source={code} compiled={compiled} />
+          {previewOnly ? <>
+            <p role="note">Covex DSL preview only. These bytes cannot be funded. Oracle declarations do not enforce signatures or thresholds. Write explicit spending conditions in a redeem script before funding.</p>
+            <code className="break-all" aria-label="Preview bytecode">{compiled.result.script_hex}</code>
+          </> : <>
+            <BuildCompileReview compiled={compiled} source={code} />
+            <CovenantSiteRail source={code} artifact={compiled.result} deploy={compiled.deploy || null} />
+            {compiledReceiverBound(code) && <p role="note">This script commits to its successor. Check the exact destination script before signing.</p>}
+            <BuildLockPanel source={code} compiled={compiled} />
+          </>}
         </div>}
       </div>
       <nav className="bd-footer" aria-label="Build workspace">
         {Object.entries(workspaceViews).map(([id,[text,Icon]])=>
-          <button type="button" key={id} disabled={id!=='script'&&!ready} aria-pressed={id===activeStage}
-            title={id!=='script'&&!ready?'Compile the current source first':undefined}
+          <button type="button" key={id} disabled={(id!=='script'&&!ready)||(id==='fund'&&previewOnly)} aria-pressed={id===activeStage}
+            title={id==='fund'&&previewOnly?'Covex DSL is preview only':id!=='script'&&!ready?'Compile the current source first':undefined}
             onClick={()=>openBuildStage(id)}><Icon size={16} aria-hidden="true"/>{text}</button>)}
       </nav>
-      <details className="bd-tools" ref={tools}>
-        <summary><Wrench size={14} aria-hidden="true"/>Developer tools<ChevronDown size={14} aria-hidden="true"/>
+      <details className="bd-tools" ref={tools} onToggle={e=>{if (!e.currentTarget.open) setShowDaa(false);}}>
+        <summary>Developer tools<ChevronDown size={14} aria-hidden="true"/>
           {editing&&<CursorPosition key={activeFile} work={work}/>}
         </summary>
         <div className="bd-extra">
           <Link to="/design">Script projects</Link>
           <Link to="/developers" data-testid="studio-for-agents" aria-label="Developers: the public API"><BookOpen size={16} aria-hidden="true" />API</Link>
-          <button type="button" onClick={openDaa}>DAA calculator</button>
+          <button type="button" aria-expanded={showDaa} onClick={showDaa ? () => setShowDaa(false) : openDaa}>DAA calculator</button>
           <button type="button" onClick={async()=>{
             try {
               await navigator.clipboard.writeText('Create public UTF-8 SilverScript (.sil), Argent (.arg) or raw Kaspa script (.asm or .hex), at most 100 KB. For a portable project use covex.source.v1 and preserve its network and exact source. Compute the integrity digest using the published encoder. Include no keys, private witnesses or credentials. Provide positive and rejecting simulations. https://github.com/CovexStudio/Covex/blob/main/docs/source-projects.md');
@@ -1092,6 +1027,7 @@ export default function Sandbox({sourceProject=null}) {
             } catch {tell('Allow clipboard access to copy developer instructions.');}
           }}>Copy developer instructions</button>
         </div>
+        {showDaa && <section ref={daaRef} className="bd-daa" aria-label="Convert a moment to a DAA score"><DaaCalculator /></section>}
         {!claimFirst && <div className="build-claim-slot" data-slot="cc-claim">
           <BuildClaim compiled={compiled} source={code} onLoad={loadClaimed} />
         </div>}
@@ -1165,116 +1101,6 @@ export default function Sandbox({sourceProject=null}) {
         </details>
 
         </>}
-          {noCovenantBlock || showingArgent || lane==='script' ? null : (
-          <AddOnSection
-            title="Add Oracle"
-            active={oracleOn}
-            onToggle={toggleOracle}
-            disabled={noCovenantBlock}
-          >
-            {/* NOTHING HERE IS HIDDEN OR SOFTENED. This used to be one eight-line
-                paragraph in which the operative warning was the fourth sentence, so
-                the sentence that matters most was the one least likely to be read.
-                Same words, same order, typeset so the caveat is the thing you cannot
-                miss: what the switch does, then what it does NOT do, in its own
-                bordered note. A disclosure was considered and rejected, because a
-                caveat behind a click is a caveat some readers never see. */}
-            Records outcome provider keys and a threshold as directives in the source on
-            the left. They travel in compiled metadata, but they do not choose or alter the
-            RedeemKind deployed on-chain.
-            {/* A greyed switch with no reason is a dead end. Say which language the
-                buffer is in and what to do about it. */}
-            {noCovenantBlock && (
-              <div className="mt-2.5 rounded-xl border border-white/10 light:border-slate-300 bg-black/20 light:bg-slate-50 p-3 text-[14px] leading-6 text-[#f7f8fa] light:text-slate-700">
-                Not available for SilverScript. These directives belong inside a{' '}
-                <span className="font-mono">Covenant</span> block. A SilverScript covenant states
-                its conditions in its entry bodies.
-              </div>
-            )}
-            {/* NOT AN ALERT. A full amber fill reads as something going wrong, and this is
-                a standing fact about what the switch does, so it was shouting at a reader who
-                had not done anything. Same words, every one of them, on a calm surface with a
-                brand rule down the side, split at its own sentence boundaries so each claim is
-                a thing you can finish reading. */}
-            <div className="mt-3 flex gap-3 rounded-2xl border border-white/10 bg-black/25 p-3.5 light:border-slate-200 light:bg-slate-50">
-              <div className="min-w-0 space-y-2">
-              <p className="text-[13px] font-bold text-white light:text-slate-900">
-                A directive is a declaration.
-              </p>
-              <p className="text-[14px] leading-6 text-[#f7f8fa] light:text-slate-700">
-                On-chain enforcement comes only from the exact RedeemKind and redeem script
-                you deploy, never from this switch.
-              </p>
-              <p className="text-[14px] leading-6 text-[#f7f8fa] light:text-slate-700">
-                Depending on that kind, the script may bind a configured provider signature,
-                committed outcome hashes, or neither. Inspect the emitted script before funding.
-                This threshold remains an off-chain metadata declaration unless the script binds it.
-              </p>
-              </div>
-            </div>
-            {oracleOn && (
-              <div className="mt-3 space-y-2">
-                <label className="block text-[10px] uppercase tracking-wider text-[#f7f8fa] light:text-slate-600">
-                  Outcome provider public keys
-                </label>
-                {resolvers.map((r, i) => (
-                  <div key={i} className="flex items-center gap-1.5">
-                    <input
-                      type="text"
-                      value={r}
-                      onChange={(e) => changeResolver(i, e.target.value)}
-                      placeholder={`provider ${i + 1} public key`}
-                      spellCheck={false}
-                      autoComplete="off"
-                      aria-label={`Outcome provider ${i + 1} public key`}
-                      className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-white/10 light:border-slate-300 bg-black/30 light:bg-white font-mono text-[12px] text-white light:text-slate-900 placeholder:text-[#f7f8fa]/60 light:placeholder:text-slate-500 outline-none focus-visible:ring-2 focus-visible:ring-kaspa-green/50"
-                    />
-                    {resolvers.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => removeResolver(i)}
-                        aria-label={`Remove outcome provider ${i + 1}`}
-                        className="shrink-0 h-10 w-10 inline-flex items-center justify-center rounded-lg border border-white/10 light:border-slate-300 text-[#f7f8fa] light:text-slate-600 hover:text-red-300 hover:border-red-400/40 transition-colors"
-                      >
-                        <X size={14} aria-hidden="true" />
-                      </button>
-                    )}
-                  </div>
-                ))}
-                <button
-                  type="button"
-                  onClick={addResolver}
-                  className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 rounded-lg border border-white/10 light:border-slate-300 text-[12px] font-medium text-[#f7f8fa] light:text-slate-700 hover:border-kaspa-green/40 hover:text-kaspa-green light:hover:text-emerald-700 transition-colors"
-                >
-                  <Plus size={13} aria-hidden="true" /> Add another provider
-                </button>
-
-                {namedResolvers.length > 1 && (
-                  <div className="pt-1">
-                    <label htmlFor="oracle-quorum" className="block text-[10px] uppercase tracking-wider text-[#f7f8fa] light:text-slate-600 mb-1">
-                      How many must agree
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <input
-                        id="oracle-quorum"
-                        type="number"
-                        min="1"
-                        max={namedResolvers.length}
-                        value={effectiveThreshold}
-                        onChange={(e) => changeThreshold(e.target.value)}
-                        className="w-20 h-10 px-3 rounded-lg border border-white/10 light:border-slate-300 bg-black/30 light:bg-white font-mono text-[12px] text-white light:text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-kaspa-green/50"
-                      />
-                      <span className="text-[12px] text-[#f7f8fa] light:text-slate-700">
-                        of {namedResolvers.length} providers declared in metadata
-                      </span>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </AddOnSection>
-          )}
-
           {zkComment ? (
             <section className="rounded-2xl border border-white/[0.08] bg-[#0c0e14] p-4 sm:p-5 light:border-slate-200 light:bg-white">
               <h2 className="text-lg font-black tracking-tight text-[#49eacb] light:text-emerald-800">Proof check</h2>
@@ -1291,23 +1117,7 @@ export default function Sandbox({sourceProject=null}) {
             </section>
           ) : null}
 
-        {showDaa ? (
-        <section ref={daaRef} className="overflow-hidden rounded-2xl border border-white/15 bg-[#0c0e14] light:border-slate-200 light:bg-white lg:col-start-2 lg:row-start-2">
-          <div className="flex min-h-11 items-center justify-between gap-3 px-4 py-2.5 sm:px-5">
-            <p className="text-[14px] font-bold text-white light:text-slate-900">Convert a moment to a DAA score</p>
-            <button
-              type="button"
-              onClick={() => setShowDaa(false)}
-              className="inline-flex h-8 items-center rounded-xl px-3 text-[12px] font-semibold text-[#c8c8cc] outline-none hover:text-[#f7f8fa] focus-visible:ring-2 focus-visible:ring-kaspa-green/50"
-            >
-              Close
-            </button>
-          </div>
-          <div className="px-4 pb-4 sm:px-5 sm:pb-5">
-            <DaaCalculator />
-          </div>
-        </section>
-        ) : null}
+
       </details>
     </div>
   );

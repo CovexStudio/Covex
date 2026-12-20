@@ -201,3 +201,38 @@
   #build-desk .opcode-catalog .opcode-arrow { transition:transform .15s ease; }
   #build-desk .opcode-catalog :is(button,summary) { transition:background-color .12s, color .12s; }
 }
+
+/* A source action with no byte, instruction count or favorite. */
+#build-desk .opcode-oracle > summary {
+  display:flex;align-items:center;gap:10px;padding:6px 10px;list-style:none;
+  min-height:42px;font-size:14px;font-weight:550;color:var(--desk-accent);border-radius:6px;
+}
+#build-desk .opcode-oracle > summary:hover { background:var(--desk-hover); }
+#build-desk .opcode-oracle > summary svg:last-child { margin-left:auto; }
+#build-desk .opcode-oracle[open] > summary svg:last-child { transform:rotate(90deg); }
+#build-desk .opcode-oracle > div {
+  padding:0 10px 12px;display:grid;grid-template-columns:minmax(0,1fr);
+  gap:10px;font-size:13px;color:var(--desk-muted);
+}
+#build-desk .opcode-oracle :is(label,p,details) { font-size:13px;line-height:1.5; }
+#build-desk .opcode-oracle label { display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:6px;color:var(--desk-ink); }
+#build-desk .opcode-oracle :is(textarea,input) {
+  display:block;background:var(--desk-well);color:var(--desk-ink);
+  border:1px solid var(--desk-rule);border-radius:6px;min-height:40px;
+  padding:8px;width:100%;font:13px/1.45 monospace;resize:vertical;
+}
+#build-desk .opcode-oracle input { width:68px; }
+#build-desk .opcode-oracle [role=alert] { color:#ffb598; }
+#build-desk .opcode-oracle > div > button {
+  min-height:40px;border-radius:6px;background:var(--desk-hover);color:var(--desk-accent);font-weight:550;
+}
+#build-desk .opcode-oracle > div > button:hover:enabled { color:var(--desk-well);background:var(--desk-accent); }
+#build-desk .opcode-oracle > div > button:disabled { opacity:.65; }
+#build-desk .opcode-oracle details summary { display:flex;align-items:center;min-height:40px;list-style:none;color:var(--desk-ink); }
+#build-desk .opcode-oracle details summary::after { content:'+';margin-left:auto; }
+#build-desk .opcode-oracle details[open] summary::after { content:'−'; }
+#build-desk .opcode-oracle details p + p { margin-top:8px; }
+@media(max-width:899px){
+  #build-desk .opcode-oracle :is(textarea,input) { font-size:16px; }
+  #build-desk .opcode-oracle > div > button { min-height:44px; }
+}

@@ -159,9 +159,9 @@ export default function DaaCalculator() {
             Current DAA score
           </label>
           {daaSource === 'unavailable' && (
-            <span className="text-[10px] text-amber-200 light:text-amber-700">type it</span>
+            <span className="text-[10px] text-amber-200 light:text-amber-700">Enter manually</span>
           )}
-          {daaSource === 'manual' && (
+          {daaSource === 'manual' && hasAnchor && (
             <button
               type="button"
               onClick={() => {
@@ -170,7 +170,6 @@ export default function DaaCalculator() {
                 setCurrentDaa(String(a.daa + Math.floor(Math.max(0, (Date.now() - a.atMs) / 1000) * DAA_PER_SECOND)));
                 setDaaSource('live');
               }}
-              disabled={!hasAnchor}
               className="text-[11px] font-semibold text-kaspa-green hover:underline disabled:cursor-not-allowed disabled:opacity-40 disabled:no-underline light:text-teal-700"
             >
               Use live score
@@ -184,7 +183,7 @@ export default function DaaCalculator() {
             inputMode="numeric"
             value={currentDaa}
             onChange={(e) => { setCurrentDaa(e.target.value.replace(/[^\d]/g, '')); setDaaSource('manual'); }}
-            placeholder={daaSource === 'loading' ? 'reading the chain...' : 'e.g. 511896661'}
+            placeholder={daaSource === 'loading' ? 'Reading DAA score' : 'e.g. 511896661'}
             className={inputCls}
           />
           {daaSource === 'loading' && (

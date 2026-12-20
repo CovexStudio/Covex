@@ -176,3 +176,22 @@ describe('Add Oracle refuses to write into a source it cannot write into', () =>
     expect(out).toContain('abc');
   });
 });
+
+describe('Oracle metadata edits preserve the rest of the draft', () => {
+  it('retains the original blank lines, indentation and CRLF', () => {
+    const source = ';; Game: custom\r\n\r\n  Covenant Name {\r\n \r\n    fee: 0\r\n  }\r\n';
+    const changed = setResolution(source, 'oracle', '01'.repeat(32));
+    expect(changed).toContain('  Covenant Name {\r\n    ;; ── Resolution: Oracle (metadata only)\r\n');
+    expect(setResolution(changed, null)).toBe(source);
+  });
+  it('cannot turn the rest of a one-line body into a comment', () => {
+    const out = setResolution('Covenant Draft { fee: 0 }','oracle');
+    expect(out).toMatch(/\n fee: 0 }$/);
+  });
+  it('does not edit a comment, foreign contract or multiple blocks', () => {
+    for (const draft of ['// Covenant X {', 'pragma silverscript ^0.1.0;\n// Covenant X {\n;; Key: untouched', 'Covenant X {}\nCovenant Y {}']) {
+      expect(setResolution(draft, 'oracle')).toBe(draft);
+      expect(setResolution(draft, null)).toBe(draft);
+    }
+  });
+});

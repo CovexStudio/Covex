@@ -10,7 +10,7 @@ describe('Build workspace', () => {
     expect(SRC).toContain('aria-label="Build workspace"');
     expect(SRC).toContain("script: ['Code', Code2], output: ['Output', Terminal], logic: ['Logic', GitBranch]");
     expect(SRC).toContain("test: ['Simulate', Activity], fund: ['Review & Fund', Wallet]");
-    expect(SRC).toContain('ready && activeStage');
+    expect(SRC).toContain('ready && !previewOnly && activeStage');
     expect(SRC).toContain('<BuildCompileReview');
     expect(SRC).toContain('<BuildCustomFund compiled={compiled} source={code}');
     expect(SRC).not.toContain('Start with a rule');

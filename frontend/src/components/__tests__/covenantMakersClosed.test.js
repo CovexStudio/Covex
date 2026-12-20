@@ -15,8 +15,8 @@ function sliceBetween(source, start, end) {
 
 describe('studio make-a-lock funding', () => {
   it('closes Pay list and Refreshing lock before a wallet call or a deploy post', () => {
-    expect(preparedKindClosed('whitelist')).toBe('Pay list stays closed on mainnet until this lock is prepared and output binding is enabled.');
-    expect(preparedKindClosed('keep')).toBe('Refreshing lock stays closed on mainnet until this lock is prepared and output binding is enabled.');
+    expect(preparedKindClosed('whitelist')).toBe('Pay list stays closed on mainnet because Covex cannot prepare this lock.');
+    expect(preparedKindClosed('keep')).toBe('Refreshing lock stays closed on mainnet because Covex cannot prepare this lock.');
     expect(PAGE).toContain("refresh: 'keep'");
     expect(PAGE).toContain("paylist: 'whitelist'");
     const create = sliceBetween(PAGE, 'async function createLock()', 'async function actOnThis()');

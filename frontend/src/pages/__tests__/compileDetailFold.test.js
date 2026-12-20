@@ -6,12 +6,16 @@ const INDEX = readFileSync(new URL('../../index.css', import.meta.url), 'utf8');
 
 describe('Compile detail fold', () => {
   it('shows compile details only for a matching terminal revision', () => {
-    expect(SANDBOX).toContain("const activeStage = ready ? buildStage : 'script'");
+    expect(SANDBOX).toContain("const activeStage = ready ? (previewOnly && buildStage === 'fund' ? 'output' : buildStage) : 'script'");
     expect(SANDBOX).toContain('showResult && compiled.compiledFor===code && compiled.result.script_hex');
     expect(SANDBOX).toContain("id!=='script'&&!ready");
     const start = SANDBOX.indexOf("activeStage==='output'");
     expect(start).toBeGreaterThan(-1);
-    const panel = SANDBOX.slice(start,start+800);
+    const end = SANDBOX.indexOf('<nav className="bd-footer"',start);
+    expect(end).toBeGreaterThan(start);
+    const panel = SANDBOX.slice(start,end);
+    expect(panel).toContain('previewOnly ?');
+    expect(panel).toContain('These bytes cannot be funded.');
     expect(panel).toContain('CovenantSiteRail');
     expect(panel).toContain('BuildLockPanel');
     expect(panel).toContain('BuildCompileReview');

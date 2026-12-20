@@ -30,9 +30,9 @@ describe('Build step in the URL', () => {
   });
   it('opens the terminal and gates review and simulation on a fresh compile', () => {
     const src = read('../pages/Sandbox.jsx');
-    expect(src).toContain("const activeStage = ready ? buildStage : 'script'");
+    expect(src).toContain("const activeStage = ready ? (previewOnly && buildStage === 'fund' ? 'output' : buildStage) : 'script'");
     expect(src).toContain('compiled.compiledFor===code');
-    expect(src).toContain("disabled={id!=='script'&&!ready}");
+    expect(src).toContain("disabled={(id!=='script'&&!ready)||(id==='fund'&&previewOnly)}");
     expect(src).toContain('aria-pressed={id===activeStage}');
     expect(src).not.toMatch(/<BuildProgress|<UiStudio|<HexStepTrack/);
   });

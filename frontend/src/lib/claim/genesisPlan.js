@@ -38,6 +38,7 @@ export function kasToSompi(text) {
 
 /** What a /api/compile answer says about its covenant, in one place. */
 export function compileFacts(result) {
+  if (result?.language === 'covex-dsl') throw new Error('Covex DSL produces a preview only. Compile a redeem script with explicit spending conditions before funding.');
   if (!result || result.success === false) throw new Error('Compile the covenant first. There is no compiled script to create.');
   const redeemHex = String(result.script_hex || result.redeem_hex || result.contract?.redeem_hex || '').trim().toLowerCase();
   if (!redeemHex || redeemHex.length % 2 || !/^[0-9a-f]+$/.test(redeemHex)) throw new Error('The compile did not return a script to lock coins to.');

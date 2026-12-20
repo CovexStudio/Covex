@@ -23,7 +23,7 @@
   font:var(--raw-font);direction:ltr;
 }
 .raw-editor .raw-gutter,.raw-editor .raw-pad {position:relative;min-width:0}
-.raw-editor .raw-gutter {border-inline-end:1px solid var(--line);color:var(--raw-comment);text-align:right}
+.raw-editor .raw-gutter {color:var(--raw-comment);text-align:right}
 .raw-editor .raw-back,.raw-editor .raw-gutter>div {
   position:absolute;inset:0;pointer-events:none;user-select:none;overflow:hidden;
 }

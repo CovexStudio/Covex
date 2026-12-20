@@ -10,6 +10,13 @@ const XONLY = 'ab'.repeat(32);
 const coin = (n, kas, extra = {}) => ({ txid: n.toString(16).padStart(64, '0'), index: 0, amount: BigInt(Math.round(kas * 1e8)), daa: '1000', address: 'kaspa:qtest', ...extra });
 
 describe('compile facts', () => {
+  it('refuses preview bytecode even when an otherwise valid redeem script is attached', () => {
+    const compile = { ...vault, language: 'covex-dsl' };
+    expect(() => compileFacts(compile)).toThrow(/preview only/);
+    expect(() => buildGenesisPlan({ compile: { ...compile, p2sh_script_hex: null },
+      amountSompi: kasToSompi('1'), coins: [coin(1, 5)], xonly: XONLY })).toThrow(/preview only/);
+    expect(compileFacts({ ...vault, language: 'script' }).p2shHex).toBe(vault.p2sh_script_hex);
+  });
   it('reads redeem, lock and state of a stateless and a stateful compile', () => {
     const v = compileFacts(vault);
     expect(v.stateful).toBe(false);

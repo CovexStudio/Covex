@@ -39,12 +39,23 @@ export default function TerminalSource({ field, language, source, errorLine, chi
       if (root.closest('[hidden]')) return;
       root.dispatchEvent(new CustomEvent('covex:cursor', { bubbles: true, detail: { line, column, language } }));
     }
+    // WebKit can restore a textarea selection after focus without sending
+    // a selectionchange to the field. Read it again on the next frame.
+    let sync;
+    function focused() {
+      cursor();
+      cancelAnimationFrame(sync);
+      sync = requestAnimationFrame(cursor);
+    }
     cursor();
-    input.addEventListener('focus', cursor);
+    input.addEventListener('focus', focused);
+    input.addEventListener('keyup', cursor);
     input.addEventListener('select', cursor);
     input.addEventListener('selectionchange', cursor);
     return () => {
-      input.removeEventListener('focus', cursor);
+      cancelAnimationFrame(sync);
+      input.removeEventListener('focus', focused);
+      input.removeEventListener('keyup', cursor);
       input.removeEventListener('select', cursor);
       input.removeEventListener('selectionchange', cursor);
     };
