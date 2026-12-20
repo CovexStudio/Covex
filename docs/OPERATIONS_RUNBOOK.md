@@ -186,7 +186,8 @@ was found running a binary fifty commits behind `main`, with nothing red anywher
   backend `/status` commit and frontend `build-info.json` commit both, against `origin/main`.
   Past 24h of drift it goes **red**, which raises one tracked issue through the box's alert
   path.
-- Run the same comparison yourself, any time, from anywhere:
+
+Run the same comparison yourself, any time, from anywhere:
 
 ```bash
 bash scripts/check-deploy-freshness.sh
@@ -223,4 +224,5 @@ Compare that against `git rev-parse origin/main`. If they differ, the box is beh
 - **The staleness alarm depends on GitHub's scheduler.** GitHub silently disables scheduled
   workflows in a repository with 60 days of no commits. If the repo goes quiet for two months,
   check the Actions tab and re-enable, or the six-hourly check is simply not running.
-- **A pending `libc6` reboot** was outstanding as of 2026-08-04.
+
+**A pending `libc6` reboot** was outstanding as of 2026-08-04.

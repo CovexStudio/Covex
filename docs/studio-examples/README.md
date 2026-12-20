@@ -19,15 +19,15 @@ The comparison uses a synthetic input of `100000000` sompi (1 KAS). Amounts in t
 
 | Project | Try an accepted case | Change one thing for rejection | Risk and recovery |
 |---|---|---|---|
-| [01 · Savings](01-savings.json) | Alice at lock time `700000000` | Set lock time to `699999999` | Alice must still authorize after the threshold. No alternate signer or destination restriction. |
-| [02 · Vault](02-vault.json) | Alice and Casey, or any two of Alice, Bob and Casey | Select only Casey | Dana alone can take the recovery path at `700000000`. Losing the quorum and Dana would remove both routes. |
-| [03 · Escrow](03-escrow.json) | Alice and the built-in public sample preimage | Choose **Supply wrong preimage** | Dana can recover at `700000000`. The sample is public. The claim path remains possible after the threshold. |
-| [04 · Restricted payment](04-restricted.json) | Alice authorizes exactly one output to Bob of `99000000` | Choose **Change destination** or lower the value by one | The script fixes the destination and amount. No alternate recipient or recovery path. |
-| [05 · Successor](05-successor.json) | Alice sends `99000000` to the committed next lock | Redirect the output | Preserve [05b](05b-next-state.json) with 05. A lock hash alone cannot recover the next script. See the linked replay below. |
-| [06 · Message or fallback](06-fallback.json) | Leave both witness slots empty, set lock time `700000000` | Lower lock time by one | The empty selector takes the fallback. Anyone can use it after the threshold. The evidence branch is a signature exercise only. |
-| [07 · Combined release](07-combination.json) | Alice and Casey, sequence `36000`, Bob receives `99000000` | Set sequence `35999` or remove a signer | Dana can recover at `700000000`. Bob and the amount are enforced only on the release path. |
-| [08 · External bytes](08-raw.json) | Enter hex `16`, `14` in that order. The integers add to 42 | Change the second to `13` | No signer or fallback. Any valid pair suffices. Preserve the exact raw bytes and order. |
-| [09 · Offline recovery](09-offline.json) | Enter the public hex preimage `c0ffee` | Change it to `c0ffef` | No signer or alternate path. Anyone with this public value can spend. See the independent replay below. |
+| [01 Savings](01-savings.json) | Alice at lock time `700000000` | Set lock time to `699999999` | Alice must still authorize after the threshold. No alternate signer or destination restriction. |
+| [02 Vault](02-vault.json) | Alice and Casey, or any two of Alice, Bob and Casey | Select only Casey | Dana alone can take the recovery path at `700000000`. Losing the quorum and Dana would remove both routes. |
+| [03 Escrow](03-escrow.json) | Alice and the built-in public sample preimage | Choose **Supply wrong preimage** | Dana can recover at `700000000`. The sample is public. The claim path remains possible after the threshold. |
+| [04 Restricted payment](04-restricted.json) | Alice authorizes exactly one output to Bob of `99000000` | Choose **Change destination** or lower the value by one | The script fixes the destination and amount. No alternate recipient or recovery path. |
+| [05 Successor](05-successor.json) | Alice sends `99000000` to the committed next lock | Redirect the output | Preserve [05b](05b-next-state.json) with 05. A lock hash alone cannot recover the next script. See the linked replay below. |
+| [06 Message or fallback](06-fallback.json) | Leave both witness slots empty, set lock time `700000000` | Lower lock time by one | The empty selector takes the fallback. Anyone can use it after the threshold. The evidence branch is a signature exercise only. |
+| [07 Combined release](07-combination.json) | Alice and Casey, sequence `36000`, Bob receives `99000000` | Set sequence `35999` or remove a signer | Dana can recover at `700000000`. Bob and the amount are enforced only on the release path. |
+| [08 External bytes](08-raw.json) | Enter hex `16`, `14` in that order. The integers add to 42 | Change the second to `13` | No signer or fallback. Any valid pair suffices. Preserve the exact raw bytes and order. |
+| [09 Offline recovery](09-offline.json) | Enter the public hex preimage `c0ffee` | Change it to `c0ffef` | No signer or alternate path. Anyone with this public value can spend. See the independent replay below. |
 
 ### Two successive spends
 

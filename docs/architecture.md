@@ -15,11 +15,15 @@ The observed production runtime uses systemd for the backend and Kaspa node. No 
 
 ## Source and trust boundaries
 
-- `frontend/src/App.jsx` registers the routes. `pages`, `components` and `sites` contain Studio, discovery, games, editor and event flows. Run `python3 scripts/inventory-phase1.py` from the repository with the wallet checkout adjacent to it for a JSON inventory.
-- The frontend lockfile pins React 19.2.8, Vite 8.2.0, React Router 7.18.2, OneKey Kaspa WASM 1.0.2 and Noble Curves 1.8.1. Check the lockfile again on upgrades. The VM's native consensus library is separate from the browser SDK.
-- `backend/src/compiler.rs` invokes the configured SilverScript executable. The observed compiler accepts the 0.1.0 language pragma. The executable has no usable version flag. Match its SHA-256 with the operator manifest. [Capability matrix](kaspa-capability-matrix.md) and [covenant checks](covenant-support.md) distinguish compilation, execution and relay.
-- `frontend/src/wallet` and `wallet/web` are shared with Covex-Wallet. Hosted and extension transports retain a distinct permission boundary. Short-lived browser request state, account identity and outpoint reservations are separate from persisted chain data. See [wallet signing](wallet-signing.md) and [transaction lifecycle](transaction-lifecycle.md).
-- Read `KASPA_NETWORK`, `KASPA_WRPC_URL`, `SILVERC_PATH`, `KASPA_ZK_PRECOMPILE_ENABLED` and `BIND_ADDR` through the relevant service configuration. Never include private endpoints, runtime secrets or wallet material in client builds or release metadata.
+`frontend/src/App.jsx` registers the routes. `pages`, `components` and `sites` contain Studio, discovery, games, editor and event flows. Run `python3 scripts/inventory-phase1.py` from the repository with the wallet checkout adjacent to it for a JSON inventory.
+
+The frontend lockfile pins React 19.2.8, Vite 8.2.0, React Router 7.18.2, OneKey Kaspa WASM 1.0.2 and Noble Curves 1.8.1. Check the lockfile again on upgrades. The VM's native consensus library is separate from the browser SDK.
+
+`backend/src/compiler.rs` invokes the configured SilverScript executable. The observed compiler accepts the 0.1.0 language pragma. The executable has no usable version flag. Match its SHA-256 with the operator manifest. [Capability matrix](kaspa-capability-matrix.md) and [covenant checks](covenant-support.md) distinguish compilation, execution and relay.
+
+`frontend/src/wallet` and `wallet/web` are shared with Covex-Wallet. Hosted and extension transports retain a distinct permission boundary. Short-lived browser request state, account identity and outpoint reservations are separate from persisted chain data. See [wallet signing](wallet-signing.md) and [transaction lifecycle](transaction-lifecycle.md).
+
+Read `KASPA_NETWORK`, `KASPA_WRPC_URL`, `SILVERC_PATH`, `KASPA_ZK_PRECOMPILE_ENABLED` and `BIND_ADDR` through the relevant service configuration. Never include private endpoints, runtime secrets or wallet material in client builds or release metadata.
 
 ## Project and portfolio boundaries
 

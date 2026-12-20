@@ -37,11 +37,15 @@ Acceptance by the relay and acceptance on chain have separate indicators. An ind
 
 ## Wire compatibility and limits
 
-- Plan inputs carry the previous output, amount, lock, input index, compute budget, sequence and applicable covenant ID. Wallet-controlled fee inputs and P2SH signature slots keep their separate sighash and scheme metadata. The wallet checks the script-hash lock for inputs marked P2SH.
-- The verifier uses the wallet's PSKT digest implementation and verifies returned Schnorr or low-S ECDSA signatures with the connected account's public key. The server must still validate authoritative UTXOs, witnesses, execution and relay eligibility. A valid signature alone cannot establish covenant correctness.
-- Creator plans represent amounts in decimal sompi. Use strings for amounts larger than the exact JavaScript number range. The existing submission adapters use JSON numbers for lock time and sequence, so these two values must be nonnegative integers at most 9007199254740991. Larger values fail before signing. Values above 32 bits retain their upper bits within this range.
-- Co-signing never rewrites the current URL with a new signature. Imported fragment links and explicitly shared copies can contain authorization material. Anyone holding a complete signed transaction can submit it. Share only with intended participants. A local copy can be lost on refresh unless saved.
-- The review and cancellation states belong to the current page. Provider recovery on a killed browser process, native handoff, installed PWAs and hardware devices require separate validation. The page cannot revoke signatures already issued by an external wallet.
+Plan inputs carry the previous output, amount, lock, input index, compute budget, sequence and applicable covenant ID. Wallet-controlled fee inputs and P2SH signature slots keep their separate sighash and scheme metadata. The wallet checks the script-hash lock for inputs marked P2SH.
+
+The verifier uses the wallet's PSKT digest implementation and verifies returned Schnorr or low-S ECDSA signatures with the connected account's public key. The server must still validate authoritative UTXOs, witnesses, execution and relay eligibility. A valid signature alone cannot establish covenant correctness.
+
+Creator plans represent amounts in decimal sompi. Use strings for amounts larger than the exact JavaScript number range. The existing submission adapters use JSON numbers for lock time and sequence, so these two values must be nonnegative integers at most 9007199254740991. Larger values fail before signing. Values above 32 bits retain their upper bits within this range.
+
+Co-signing never rewrites the current URL with a new signature. Imported fragment links and explicitly shared copies can contain authorization material. Anyone holding a complete signed transaction can submit it. Share only with intended participants. A local copy can be lost on refresh unless saved.
+
+The review and cancellation states belong to the current page. Provider recovery on a killed browser process, native handoff, installed PWAs and hardware devices require separate validation. The page cannot revoke signatures already issued by an external wallet.
 
 ## Reproduce isolated checks
 

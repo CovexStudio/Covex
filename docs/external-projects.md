@@ -1,6 +1,6 @@
 # Bring an external Kaspa project to Covex
 
-[Open Build](https://covex.studio/build) · [Spend an existing output](https://covex.studio/build?mode=spend) · [Spend guide](spend.md) · [Public record schema](spend.schema.json) · [Co-sign](cosign.md)
+[Open Build](https://covex.studio/build)&emsp;[Spend an existing output](https://covex.studio/build?mode=spend)&emsp;[Spend guide](spend.md)&emsp;[Public record schema](spend.schema.json)&emsp;[Co-sign](cosign.md)
 
 Use **Build → Import** for a new program. Compile the exact source and public constructor values. Test each intended path and at least one failure. Review the final script and outputs before approving any funding. Studio opens after the node accepts funding and the output is identified. Design and publication are separate steps.
 
@@ -10,7 +10,7 @@ For an existing lock, start with **Build → Spend**. Keep the original program,
 
 | Goal | Format and reader |
 | --- | --- |
-| Edit a program | [Source v1](source-projects.md) contains one buffer, its language, network and digest. [Schema](../frontend/public/examples/source-v1.schema.json) · [Example](../frontend/public/examples/arithmetic.source.json). Plain `.sil`, `.arg`, `.argent`, `.asm` and `.hex` work for individual files. |
+| Edit a program | [Source v1](source-projects.md) contains one buffer, its language, network and digest. [Schema](../frontend/public/examples/source-v1.schema.json)&emsp;[Example](../frontend/public/examples/arithmetic.source.json). Plain `.sil`, `.arg`, `.argent`, `.asm` and `.hex` work for individual files. |
 | Inspect or reconstruct a funded script | [Spend v1](spend.schema.json) records the exact redeem bytes, optional compiled artifact, public ABI, arguments, state and coin reference. [Reader and writer](../frontend/src/lib/spendPackage.js) |
 | Keep editable participant rules | [Public Logic project v1](logic-studio.md) retains the typed rules and a reproducible script commitment. Keep its original JSON for offline recovery. |
 | Collect approvals for a transaction | [Co-sign v1](cosign.md) carries the exact unsigned transaction and signing slots. The [wallet signing request](wallet-signing.md) uses `signPskt`. Share requests and replies privately with the intended participants. |
@@ -98,10 +98,13 @@ For your own record, compare the computed lock, version, current unspent outpoin
 
 ## Historical and offline recovery
 
-- A complete public Logic v1 project is verified and recompiled. Its original project file remains necessary for the offline Logic tool. Drafts and inspection-only projects cannot establish a supported spending path.
-- A mainnet v2 recovery kit can supply its public script, hash, address and transaction reference. A bare transaction ID gives no output index. A compatible flat public kit provides `kind`, `network`, `redeem_script_hex` and `funding` with `transactionId`, `index` and decimal-string `amount`. Only public identity fields are transferred. Retain all original files.
-- Keep secret-bearing kits, revealed answers and signed transactions offline. The public reader refuses private deployment records. Use the [original signer and companion](https://github.com/CovexStudio/covex-recovery#save-and-verify) only for their supported paths.
-- If the service is unavailable, use independently verified [revision 2 offline tools](https://github.com/CovexStudio/covex-recovery/blob/main/docs/offline-kit.md) with the original Logic or [Co-sign](partial-recovery.md) file. These tools do not open Spend v1 directly. Keep separate access to the authorized signers, required preimages and oracle evidence. They cannot recreate missing approvals, bypass conditions, discover live outputs or broadcast.
+A complete public Logic v1 project is verified and recompiled. Its original project file remains necessary for the offline Logic tool. Drafts and inspection-only projects cannot establish a supported spending path.
+
+A mainnet v2 recovery kit can supply its public script, hash, address and transaction reference. A bare transaction ID gives no output index. A compatible flat public kit provides `kind`, `network`, `redeem_script_hex` and `funding` with `transactionId`, `index` and decimal-string `amount`. Only public identity fields are transferred. Retain all original files.
+
+Keep secret-bearing kits, revealed answers and signed transactions offline. The public reader refuses private deployment records. Use the [original signer and companion](https://github.com/CovexStudio/covex-recovery#save-and-verify) only for their supported paths.
+
+If the service is unavailable, use independently verified [revision 2 offline tools](https://github.com/CovexStudio/covex-recovery/blob/main/docs/offline-kit.md) with the original Logic or [Co-sign](partial-recovery.md) file. These tools do not open Spend v1 directly. Keep separate access to the authorized signers, required preimages and oracle evidence. They cannot recreate missing approvals, bypass conditions, discover live outputs or broadcast.
 
 The [offline regression](../frontend/src/lib/spendPackage.test.js) converts a public Logic vault, checks its commitment, rejects a missing approval and assembles the supported transaction with synthetic signers. To reproduce the local checks, run the following from `frontend/`. Set the native replay paths for engine tests as described in [Co-sign](cosign.md). Check any skips separately.
 

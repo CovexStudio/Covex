@@ -17,9 +17,11 @@ flowchart LR
 
 ## Before you start
 
-- The running site is built from the operator tree on the host, not from GitHub alone. Do not publish a GitHub-only build over the running site.
-- `backend/` is the source of the running API, all 184 routes. A binary built from GitHub is not the same file as the running binary, because the published comments and the build path differ. Install one only as a planned backend release with a rollback copy.
-- The wallet has its own origin. `covex.studio/_wallet` answers 404 on purpose (`deploy/nginx-covex-site.conf`), so a vault is never created on the site origin.
+The running site is built from the operator tree on the host, not from GitHub alone. Do not publish a GitHub-only build over the running site.
+
+`backend/` is the source of the running API, all 184 routes. A binary built from GitHub is not the same file as the running binary, because the published comments and the build path differ. Install one only as a planned backend release with a rollback copy.
+
+The wallet has its own origin. `covex.studio/_wallet` answers 404 on purpose (`deploy/nginx-covex-site.conf`), so a vault is never created on the site origin.
 
 ## Frontend and wallet
 

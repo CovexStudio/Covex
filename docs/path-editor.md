@@ -2,10 +2,13 @@
 
 Open the [rule editor](https://covex.studio/design?view=code) and select **Code → paths.json**. Change a rule and check the message above the editor. The saved project stays unchanged until you choose **Apply rules** or press **Ctrl+Enter** (**Cmd+Enter** on macOS). Applying replaces the public rules in the current project. Review the refreshed script and run your tests before using it.
 
-- **Undo code edit** and **Redo code edit** operate on the open buffer. The project history controls operate on applied edits.
-- **Pause edits** sets the draft aside. Logic and Test show the applied rules. Choose **Resume edits** to reopen the draft. Changing the underlying rules or participants creates a different version. Return to the original version before resuming.
-- **Export paths** downloads an array of public conditions. To reopen it, inspect the file, paste the array into Code and check the participant letters against the project. This file omits participants, designs and project metadata. Use **Export application** after applying to keep the [complete project](studio-projects.md).
-- **Discard edits** removes the separate checkpoint for this version and returns to the applied code.
+**Undo code edit** and **Redo code edit** operate on the open buffer. The project history controls operate on applied edits.
+
+**Pause edits** sets the draft aside. Logic and Test show the applied rules. Choose **Resume edits** to reopen the draft. Changing the underlying rules or participants creates a different version. Return to the original version before resuming.
+
+**Export paths** downloads an array of public conditions. To reopen it, inspect the file, paste the array into Code and check the participant letters against the project. This file omits participants, designs and project metadata. Use **Export application** after applying to keep the [complete project](studio-projects.md).
+
+**Discard edits** removes the separate checkpoint for this version and returns to the applied code.
 
 ## What survives a reload
 

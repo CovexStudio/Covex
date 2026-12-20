@@ -55,9 +55,10 @@ the loop/agent will address code or copy; the resubmit is yours.
 
 ## What is already done for you
 
-- The extension builds to a self-contained, zero-remote-code MV3 bundle (`npm run build:extension`).
+The extension builds to a self-contained, zero-remote-code MV3 bundle (`npm run build:extension`).
 - The listing copy, single-purpose statement, permission justifications, and data-use answers are
   written and gate-checked (`LISTING.md`).
 - The privacy policy is drafted to match what the extension actually does
   (`legal/WALLET-EXTENSION-PRIVACY-DRAFT.md`), pending your legal sign-off.
-- Permissions are already minimal: storage, alarms, one API host. No tabs, no history.
+
+Permissions are already minimal: storage, alarms, one API host. No tabs, no history.

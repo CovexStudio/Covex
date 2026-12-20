@@ -19,10 +19,13 @@ A new page starts with editable title layers and space for the funding record. E
 
 Add a text layer from the library or draw it on the board. Select it to change its text, type, color and alignment. Drag the handles to resize. Use the layer list to rename, reorder, lock or hide elements. Select several layers to group, align or distribute them.
 
-- Arrow keys move a selection. Shift increases the step. Hold Alt while dragging to bypass snapping.
-- Ctrl or Cmd with D duplicates a selection. Use C and V with the same modifier to copy and paste. Z undoes an edit and Shift+Z redoes it.
-- Use **Effects**, **Motion** and **Brand** for supported filters, animation and reusable assets. Check contrast and motion in the finished page.
-- Edit the files directly for responsive grid or flex layouts, breakpoints, media queries and custom HTML. The board keeps its aspect ratio. Its generated HTML and CSS live between the `covex-canvas` markers in `index.html` and `style.css`. Keep custom code outside those markers to prevent a later board edit replacing it.
+Arrow keys move a selection. Shift increases the step. Hold Alt while dragging to bypass snapping.
+
+Ctrl or Cmd with D duplicates a selection. Use C and V with the same modifier to copy and paste. Z undoes an edit and Shift+Z redoes it.
+
+Use **Effects**, **Motion** and **Brand** for supported filters, animation and reusable assets. Check contrast and motion in the finished page.
+
+Edit the files directly for responsive grid or flex layouts, breakpoints, media queries and custom HTML. The board keeps its aspect ratio. Its generated HTML and CSS live between the `covex-canvas` markers in `index.html` and `style.css`. Keep custom code outside those markers to prevent a later board edit replacing it.
 
 Use **Preview → Screen** to try upcoming, active, signature, oracle, settlement, claim, refund and other states. Choose **Edit screen**, set the title, message and accent, then **Save screen**. Studio stores an inert template in `index.html`. This preview runs with scripts off. Your application must independently check the live state before using a template. A countdown reaching zero cannot establish maturity or eligibility.
 

@@ -26,9 +26,11 @@ Open the **Family vault** sample and **Test → Transaction**. Add a second inpu
 
 Choose **Check program locally**, then **Use lock for output 2**. Review the resulting destination, input amounts, outputs and fee. Confirm that all custom bytes are public samples and run the parent.
 
-- Open **Test successor of output 2**. Choose **Joint release**, prepare the spend and run it with two sample signers. Try one signer to see rejection.
-- Return to the parent and choose the **Return** path. Sequence `37` satisfies the modeled relative delay with the correct sample signer. Sequence `36` fails.
-- Output 1 stays under the original lock. The balance summary includes any other outputs with either matching lock. It counts only accepted steps. Replaying a different child from the parent explores another outcome independently.
+Open **Test successor of output 2**. Choose **Joint release**, prepare the spend and run it with two sample signers. Try one signer to see rejection.
+
+Return to the parent and choose the **Return** path. Sequence `37` satisfies the modeled relative delay with the correct sample signer. Sequence `36` fails.
+
+Output 1 stays under the original lock. The balance summary includes any other outputs with either matching lock. It counts only accepted steps. Replaying a different child from the parent explores another outcome independently.
 
 The vault example lets a signer choose the destination. Selecting a P2SH output in Test does not add a destination constraint to the vault.
 
@@ -40,11 +42,15 @@ For a separate raw exercise, start with the vault and set a custom destination u
 
 ## Boundaries and verification
 
-- Use only public sample data. Local matching does not run the VM. Running a custom transaction sends the public scripts and populated sample witnesses to the simulation service after confirmation. The follow-up also sends the parent for replay. Custom parent bytes need fresh consent even with a typed child. Never enter private keys, live signatures or secret preimages.
-- The file picker accepts the existing public Studio project format under 160 KB for the current network. Fixed participant keys and analysis-only projects are refused. Raw code keeps its exact program semantics, including embedded keys. The tool does not sign raw inputs or derive witness material from a hash.
-- The client checks the accepted parent receipt, populated replay digest, synthetic transaction ID, selected output value and exact P2SH lock. The service replays the parent and uses its selected output for one child input. The original invented outpoints, sequence and output order matter.
-- Test does not save a new recovery kit. Keep the public successor separately. An arbitrary external successor remains blocked for assisted funding. The exercise makes no RPC call, wallet request or broadcast. It does not simulate v1 bindings, mempool eviction, reorganizations or multiple descendants.
-- The focused suite uses the local pinned v0 reference engine (Rusty Kaspa 2.0.1) and compares synthetic parent IDs against kaspa-wasm. The production node and relay policy are separate. Browser fixture results do not measure production fees or mass.
+Use only public sample data. Local matching does not run the VM. Running a custom transaction sends the public scripts and populated sample witnesses to the simulation service after confirmation. The follow-up also sends the parent for replay. Custom parent bytes need fresh consent even with a typed child. Never enter private keys, live signatures or secret preimages.
+
+The file picker accepts the existing public Studio project format under 160 KB for the current network. Fixed participant keys and analysis-only projects are refused. Raw code keeps its exact program semantics, including embedded keys. The tool does not sign raw inputs or derive witness material from a hash.
+
+The client checks the accepted parent receipt, populated replay digest, synthetic transaction ID, selected output value and exact P2SH lock. The service replays the parent and uses its selected output for one child input. The original invented outpoints, sequence and output order matter.
+
+Test does not save a new recovery kit. Keep the public successor separately. An arbitrary external successor remains blocked for assisted funding. The exercise makes no RPC call, wallet request or broadcast. It does not simulate v1 bindings, mempool eviction, reorganizations or multiple descendants.
+
+The focused suite uses the local pinned v0 reference engine (Rusty Kaspa 2.0.1) and compares synthetic parent IDs against kaspa-wasm. The production node and relay policy are separate. Browser fixture results do not measure production fees or mass.
 
 From the repository root with the locked frontend dependencies installed, run the following. The three native checks are skipped when `COVEX_TOCCATA_EXEC` is unset. Verify that none were skipped when recording native results.
 

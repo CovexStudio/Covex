@@ -1,6 +1,6 @@
 # Spend an existing Kaspa output
 
-[Open Spend](https://covex.studio/build?mode=spend) · [Import format](external-projects.md) · [Co-sign](cosign.md) · [Offline recovery](partial-recovery.md) · [Opcode evidence](kaspa-capability-matrix.md)
+[Open Spend](https://covex.studio/build?mode=spend)&emsp;[Import format](external-projects.md)&emsp;[Co-sign](cosign.md)&emsp;[Offline recovery](partial-recovery.md)&emsp;[Opcode evidence](kaspa-capability-matrix.md)
 
 ## Find the coin
 
@@ -22,9 +22,11 @@ Choose **Edit as plan** for multiple inputs, multiple outputs, continuation or e
 
 **Save original JSON** retains the original ordered document for independent inspection, including quoted timing fields outside the wallet's exact range. Saving is local and does not establish spendability. **Save Co-sign file** preserves the reviewed transaction and any existing verified signatures for a separate session. A complete keyless witness can instead be saved using **Save check-only body**. A check-only flag cannot restrict someone who receives the embedded transaction. Only share with intended reviewers.
 
-* **Continue to Co-sign** checks the inputs again. Review the spend and request only the required wallet approvals. Keep the downloaded signing file private. The in-memory transfer expires in 30 seconds or on use. A reload needs the original file. Each new transaction requires its own review.
-* If all witness items are supplied without signing slots, **Check with engine** sends the witness and transaction to Covex for a check without submission. Only use information safe to disclose. **Review submission** opens a separate explicit decision before sending. A successful VM check cannot guarantee acceptance, inclusion or finality.
-* If submission is uncertain, retain the transaction ID. Reconcile with the node and check the original outpoints and successors before doing anything else. Never submit twice based on an empty page or a delayed response.
+**Continue to Co-sign** checks the inputs again. Review the spend and request only the required wallet approvals. Keep the downloaded signing file private. The in-memory transfer expires in 30 seconds or on use. A reload needs the original file. Each new transaction requires its own review.
+
+If all witness items are supplied without signing slots, **Check with engine** sends the witness and transaction to Covex for a check without submission. Only use information safe to disclose. **Review submission** opens a separate explicit decision before sending. A successful VM check cannot guarantee acceptance, inclusion or finality.
+
+If submission is uncertain, retain the transaction ID. Reconcile with the node and check the original outpoints and successors before doing anything else. Never submit twice based on an empty page or a delayed response.
 
 ## Ordered plan v1
 

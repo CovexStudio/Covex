@@ -24,11 +24,15 @@ The transaction composer, co-sign reader and wallet all refuse a plain funding i
 
 ## Submission, observations and recovery
 
-- A check-only response must carry an affirmative engine check and permission to submit. A transaction ID, contradictory submission flags, expiry or a new reservation prevents that check from advancing the spend. HTTP 200 alone proves neither engine acceptance nor submission.
-- A covenant send must report both submission and acceptance, with a returned transaction ID matching the local consensus ID. The wallet relay also checks the ID of the submitted snapshot. Node acceptance is pending until independently observed.
-- An explicit refusal releases the reservation. A contradictory receipt, an uncertain result or a refusal that also names a transaction ID keeps the inputs reserved after a send. A collision invalidates the remembered parent and descendants. A lost or ambiguous response stops fallback and retains the outpoint reservation. Check the reported ID against wallet history or the explorer before a new action. Reservation expiry does not establish failure.
-- The mainnet journal in `wallet/core/pendingChain.js` reserves inputs before the POST. It keeps up to 64 recent entries and uses Web Locks for the reservation when available. It stores only transaction IDs, spent outpoints and expiry times in browser storage. Reservations last 90 seconds after acceptance or five minutes for an unknown result. Storage failures reduce protection to the current page. Different origins and devices do not share this journal.
-- An accepted output is a short-lived, in-memory hint matched to the exact script. The direct P2SH path can spend such outputs and wallet change while the index catches up. Confirmed rows replace matching hints. A reload must obtain spendable outputs afresh. No witness, approval or signing material is restored from the reservation journal.
+A check-only response must carry an affirmative engine check and permission to submit. A transaction ID, contradictory submission flags, expiry or a new reservation prevents that check from advancing the spend. HTTP 200 alone proves neither engine acceptance nor submission.
+
+A covenant send must report both submission and acceptance, with a returned transaction ID matching the local consensus ID. The wallet relay also checks the ID of the submitted snapshot. Node acceptance is pending until independently observed.
+
+An explicit refusal releases the reservation. A contradictory receipt, an uncertain result or a refusal that also names a transaction ID keeps the inputs reserved after a send. A collision invalidates the remembered parent and descendants. A lost or ambiguous response stops fallback and retains the outpoint reservation. Check the reported ID against wallet history or the explorer before a new action. Reservation expiry does not establish failure.
+
+The mainnet journal in `wallet/core/pendingChain.js` reserves inputs before the POST. It keeps up to 64 recent entries and uses Web Locks for the reservation when available. It stores only transaction IDs, spent outpoints and expiry times in browser storage. Reservations last 90 seconds after acceptance or five minutes for an unknown result. Storage failures reduce protection to the current page. Different origins and devices do not share this journal.
+
+An accepted output is a short-lived, in-memory hint matched to the exact script. The direct P2SH path can spend such outputs and wallet change while the index catches up. Confirmed rows replace matching hints. A reload must obtain spendable outputs afresh. No witness, approval or signing material is restored from the reservation journal.
 
 ## Chess and deployment limits
 

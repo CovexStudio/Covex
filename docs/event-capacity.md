@@ -4,10 +4,13 @@
 
 This is a release-profile **handler** benchmark against the release 18 source at `ce836b54`. The two versions use identical test drivers, inputs, compiler, socket-only databases and a synthetic chain view. Only the candidate includes the fixes below. No production service, wallet, funds or signing infrastructure is involved.
 
-- **Studio publication and revision.** The driver calls the real digest and challenge handlers, signs each single-use message with an isolated test identity and submits it to the [project publisher](../backend/src/platform.rs). It exercises signature verification, the pinned SilverScript compiler, root lookup on first publication, ownership checks and the JSON project and coin stores. Signed revisions use the existing root. It checks refusal of replay, a different owner and a modified signed record.
-- **Participation.** A hint tells Studio where to look for an output. The [hint handler](../backend/src/platform.rs) rebuilds the state and checks the outpoint, unspent status and covenant binding through the synthetic chain. The test measures unique hints and retries of the same observation separately. Hints neither sign nor submit a game transaction.
-- **Listing registration.** A separate [registration path](../backend/src/event_listings.rs) checks pinned listing and vault scripts, the submitted source and matching synthetic genesis evidence before writing PostgreSQL. The benchmark prepares unsigned plans ahead of this stage. It checks refusal of a mismatched covenant ID. Concurrent identical registrations must succeed. It also attempts to reuse a listing ID with a different title.
-- **Following a game.** The driver exercises listing selection and unsigned spawn preparation, then verifies stored observation proofs after the simulated coin moves. A final mixed stage interleaves 16 signed revisions, 16 participant observations and 32 lookup and proof reads. None of these steps establishes real node acceptance, settlement or finality.
+**Studio publication and revision.** The driver calls the real digest and challenge handlers, signs each single-use message with an isolated test identity and submits it to the [project publisher](../backend/src/platform.rs). It exercises signature verification, the pinned SilverScript compiler, root lookup on first publication, ownership checks and the JSON project and coin stores. Signed revisions use the existing root. It checks refusal of replay, a different owner and a modified signed record.
+
+**Participation.** A hint tells Studio where to look for an output. The [hint handler](../backend/src/platform.rs) rebuilds the state and checks the outpoint, unspent status and covenant binding through the synthetic chain. The test measures unique hints and retries of the same observation separately. Hints neither sign nor submit a game transaction.
+
+**Listing registration.** A separate [registration path](../backend/src/event_listings.rs) checks pinned listing and vault scripts, the submitted source and matching synthetic genesis evidence before writing PostgreSQL. The benchmark prepares unsigned plans ahead of this stage. It checks refusal of a mismatched covenant ID. Concurrent identical registrations must succeed. It also attempts to reuse a listing ID with a different title.
+
+**Following a game.** The driver exercises listing selection and unsigned spawn preparation, then verifies stored observation proofs after the simulated coin moves. A final mixed stage interleaves 16 signed revisions, 16 participant observations and 32 lookup and proof reads. None of these steps establishes real node acceptance, settlement or finality.
 
 ## Measured workload
 
@@ -49,20 +52,29 @@ Whole-process timing includes synthetic setup, compiler warm-up and correctness 
 
 ### Correctness and cost
 
-- In every trial, 97 projects and 193 total revisions were visible after the initial edit stages. A repeated observation previously filled all 64 history slots for one participant. The candidate kept one entry. After the mixed stage the original project reached revision 17 with 113 indexed coins including the original root.
-- A title conflict on the same listing ID returned HTTP 200 on the baseline, despite retaining the original database row. The candidate returned HTTP 409. Identical concurrent retries still succeeded. A separate transactional test verified that an incompatible pre-existing source leaves no newly inserted listing and preserves the earlier proof.
-- PostgreSQL statement counters showed 23 full catalog reads returning a median of 18,177 rows per baseline trial. The candidate made three explicit reads returning 2,018 rows, at initialization, after seeding and on final reload. None came from the individual registrations. `EXPLAIN ANALYZE` used the existing primary key indexes for a single listing and an observation lookup. A full ordered reload still sorts the catalog. The remaining explicit reload cost will grow with catalog size.
-- Every trial retained 1,017 listings, 17 linked sources and 100,032 observation records across a controlled database restart. This check compares row counts and average serialized listing size. It does not cover crash consistency of the Studio file store.
-- The largest differences were in repeated work. Registration at width four ranged from 19.5–20.5 successes/s on the baseline and 58.3–71.5 on the candidate. Preparing a spawn previously decoded unrelated vaults. Its p95 fell from 112.443 ms to 5.071 ms. The mixed batch saw less waiting for a worker, with p95 dispatch falling from 98.533 ms to 5.269 ms.
-- The standalone publication and edit changes were smaller. At width four the publication ranges overlapped. Edit p95 dispatch at width 16 still reached 25.426 ms. Proof reads reached all 16 pool slots in completion samples. Their p99 rose from 13.457 ms to 14.271 ms. These short trials do not establish a sustained throughput limit or show that adding database connections would help.
+In every trial, 97 projects and 193 total revisions were visible after the initial edit stages. A repeated observation previously filled all 64 history slots for one participant. The candidate kept one entry. After the mixed stage the original project reached revision 17 with 113 indexed coins including the original root.
+
+A title conflict on the same listing ID returned HTTP 200 on the baseline, despite retaining the original database row. The candidate returned HTTP 409. Identical concurrent retries still succeeded. A separate transactional test verified that an incompatible pre-existing source leaves no newly inserted listing and preserves the earlier proof.
+
+PostgreSQL statement counters showed 23 full catalog reads returning a median of 18,177 rows per baseline trial. The candidate made three explicit reads returning 2,018 rows, at initialization, after seeding and on final reload. None came from the individual registrations. `EXPLAIN ANALYZE` used the existing primary key indexes for a single listing and an observation lookup. A full ordered reload still sorts the catalog. The remaining explicit reload cost will grow with catalog size.
+
+Every trial retained 1,017 listings, 17 linked sources and 100,032 observation records across a controlled database restart. This check compares row counts and average serialized listing size. It does not cover crash consistency of the Studio file store.
+
+The largest differences were in repeated work. Registration at width four ranged from 19.5–20.5 successes/s on the baseline and 58.3–71.5 on the candidate. Preparing a spawn previously decoded unrelated vaults. Its p95 fell from 112.443 ms to 5.071 ms. The mixed batch saw less waiting for a worker, with p95 dispatch falling from 98.533 ms to 5.269 ms.
+
+The standalone publication and edit changes were smaller. At width four the publication ranges overlapped. Edit p95 dispatch at width 16 still reached 25.426 ms. Proof reads reached all 16 pool slots in completion samples. Their p99 rose from 13.457 ms to 14.271 ms. These short trials do not establish a sustained throughput limit or show that adding database connections would help.
 
 ## What changed
 
-- New root checks require the binding read to succeed even for an output described as plain. An unavailable binding service returns a retryable failure. Already recorded events stay readable.
-- Repeating the exact same participant hint no longer appends a duplicate history entry, rewrites the coin store or invalidates shared reads. The chain checks still run first. A normal edit uses a shared snapshot for the initial coin lookup.
-- A listing and its compiled-source proof now commit in one transaction. Repeating an identical registration reuses the recorded proof. Conflicting metadata is refused. The existing explicit source attachment endpoint still verifies the script before any update.
-- The registration path reuses its own freshly compiled open and closed scripts. It still independently compiles the submitted source. An in-process lock serializes startup reloads and local commits, and a successful commit updates only the affected cache row. Targeted lookups retain the complete original-owner check for the kind and avoid decoding unrelated vaults.
-- No migration or additional index is required. Startup still loads the full catalog. Another process writing directly to the database would require an explicit reload or a coordinated invalidation mechanism. The file-backed Studio stores still serialize writes and rewrite a snapshot for a new observation or revision. The test has no independent cache replicas.
+New root checks require the binding read to succeed even for an output described as plain. An unavailable binding service returns a retryable failure. Already recorded events stay readable.
+
+Repeating the exact same participant hint no longer appends a duplicate history entry, rewrites the coin store or invalidates shared reads. The chain checks still run first. A normal edit uses a shared snapshot for the initial coin lookup.
+
+A listing and its compiled-source proof now commit in one transaction. Repeating an identical registration reuses the recorded proof. Conflicting metadata is refused. The existing explicit source attachment endpoint still verifies the script before any update.
+
+The registration path reuses its own freshly compiled open and closed scripts. It still independently compiles the submitted source. An in-process lock serializes startup reloads and local commits, and a successful commit updates only the affected cache row. Targeted lookups retain the complete original-owner check for the kind and avoid decoding unrelated vaults.
+
+No migration or additional index is required. Startup still loads the full catalog. Another process writing directly to the database would require an explicit reload or a coordinated invalidation mechanism. The file-backed Studio stores still serialize writes and rewrite a snapshot for a new observation or revision. The test has no independent cache replicas.
 
 ## Reproduce safely
 

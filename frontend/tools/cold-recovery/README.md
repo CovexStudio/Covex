@@ -76,7 +76,7 @@ also accepted):
 
 Field by field:
 
-- `kind` - the covenant base kind (see the matrix below).
+`kind` - the covenant base kind (see the matrix below).
 - `network` - `mainnet`, `testnet-10`, or `testnet-12`. The destination address prefix is
   validated against this.
 - `redeem_script_hex` - the full redeem script. This is the source of truth the chain
@@ -156,7 +156,8 @@ describe it as trustless.
 
 - `singlesig` / `timelock` / `rcsv`: choose `claim`. For `timelock` set `lockTime`; for
   `rcsv` set `sequence` to the relative-locktime operand.
-- `hashlock`: choose `claim`, provide `preimage_hex`.
+
+`hashlock`: choose `claim`, provide `preimage_hex`.
 - `htlc`: claim = `claim` branch + preimage (receiver key). Refund = `refund` branch +
   `lockTime` (sender key).
 - `multisig`: this single-key tool signs your share; for m > 1 you assemble the other
@@ -194,7 +195,7 @@ network, and you have two independent options:
 
 ## Honesty notes
 
-- Non-custodial: the private key never leaves the page and is not transmitted anywhere.
+Non-custodial: the private key never leaves the page and is not transmitted anywhere.
 - The satisfier bytes this tool produces are byte-for-byte the same the Kaspa node already
   validated for these covenants (the pure core is copied verbatim from the CI-gated
   source).

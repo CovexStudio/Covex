@@ -6,8 +6,8 @@ Use **Fund or spend this project → Combine project outputs** to prepare an uns
 
 | Layout | Project inputs | Recipient payments | Fee and change |
 | --- | --- | --- | --- |
-| One recipient · wallet fee | 2–4 | One address receives the full principal | One ordinary wallet coin covers the fee. Its change goes back to the same account. |
-| Split · wallet fee | 1–4 | Allocate the full principal across 2–4 distinct public-key addresses | One ordinary wallet coin covers the fee. Its change goes back to the same account. |
+| One recipient, wallet fee | 2–4 | One address receives the full principal | One ordinary wallet coin covers the fee. Its change goes back to the same account. |
+| Split, wallet fee | 1–4 | Allocate the full principal across 2–4 distinct public-key addresses | One ordinary wallet coin covers the fee. Its change goes back to the same account. |
 | Deduct from projects | 2–4 | One payment equal to the combined value less the modeled fee | No wallet coin or change. The connected participant must sign at least one selected input. |
 
 **For a split**, remove input 2 to divide a single project output. Enter an exact KAS amount for each address or use the remainder button after entering the others. Each payment needs at least 0.05 KAS. Approvals commit to the selected payments and order using Schnorr signatures with SIGHASH_ALL. These scripts do not prescribe how to divide the funds. Changing the split requires a new file and fresh approvals.
@@ -27,11 +27,15 @@ For independent offline review, open the existing standalone partial recovery to
 
 ## Boundaries
 
-- Only unspent, unbound, non-coinbase version 0 rows with positive DAA scores and matching original locks qualify. Pending or invalidated outputs are excluded. The planner never infers a signing policy for raw scripts or reconstructed analysis copies. Existing funding requirements stay in force.
-- Every selected path needs signatures or threshold signatures. Absolute DAA locks and relative delays are supported. Only Deduct from projects accepts recipient or amount restrictions. The Studio fee cap requires exactly one input and output. It cannot authorize a batch. Secrets, renewals and successor commitments need a separate spend flow.
-- Distinct participant keys are required within a project. No signer can fill two slots of one input. One person may sign multiple inputs. The compiler provides the witness stack order, a quorum supplies exactly its chosen signatures in key order, and the portable format pushes true as `01 01` and false as `00`. The original redeem bytes stay intact.
-- The lock time is the maximum of the selected absolute DAA requirements. Relative sequence is preserved per input. A script pass alone cannot establish that the current network has reached maturity.
-- The fee calculation uses the exact input and output shapes, fixed-size witness slots and compute budgets. The relay estimate includes a 10% margin rounded up to 1,000 sompi with a 0.001 KAS floor. Co-sign checks relay and storage mass separately. The fee cannot exceed 0.05 KAS or 10% of the payment total. A fee coin must also cover the fee ten times and return at least 0.05 KAS change.
+Only unspent, unbound, non-coinbase version 0 rows with positive DAA scores and matching original locks qualify. Pending or invalidated outputs are excluded. The planner never infers a signing policy for raw scripts or reconstructed analysis copies. Existing funding requirements stay in force.
+
+Every selected path needs signatures or threshold signatures. Absolute DAA locks and relative delays are supported. Only Deduct from projects accepts recipient or amount restrictions. The Studio fee cap requires exactly one input and output. It cannot authorize a batch. Secrets, renewals and successor commitments need a separate spend flow.
+
+Distinct participant keys are required within a project. No signer can fill two slots of one input. One person may sign multiple inputs. The compiler provides the witness stack order, a quorum supplies exactly its chosen signatures in key order, and the portable format pushes true as `01 01` and false as `00`. The original redeem bytes stay intact.
+
+The lock time is the maximum of the selected absolute DAA requirements. Relative sequence is preserved per input. A script pass alone cannot establish that the current network has reached maturity.
+
+The fee calculation uses the exact input and output shapes, fixed-size witness slots and compute budgets. The relay estimate includes a 10% margin rounded up to 1,000 sompi with a 0.001 KAS floor. Co-sign checks relay and storage mass separately. The fee cannot exceed 0.05 KAS or 10% of the payment total. A fee coin must also cover the fee ten times and return at least 0.05 KAS change.
 
 ## Isolated regression
 
@@ -39,8 +43,10 @@ From `frontend` with the locked dependencies installed, run `node_modules/.bin/v
 
 Examples use synthetic keys and coins only.
 
-- A family vault and savings withdrawal combines 1.01 and 1.02 KAS. Splitting into 1.11 and 0.92 KAS costs 930,000 sompi from a separate 1 KAS coin, returning 0.9907 KAS. The one-recipient version costs 885,000 sompi, returning 0.99115 KAS.
-- A pre-existing pair of constrained locks with 0.9873 and 1.02 KAS permits an exact 2 KAS payout after a 730,000 sompi fee. Fresh fixture signatures on incorrect payments, changed addresses, an extra output or an early input demonstrate script failures independently of stale signatures. This fixture exercises withdrawal only.
-- Another test rehearses all paths on two individually fundable projects, executes the synthetic funding transactions and spends the actual resulting outpoints together. It checks matching participant, minimum and maximum conditions and a relative delay.
+A family vault and savings withdrawal combines 1.01 and 1.02 KAS. Splitting into 1.11 and 0.92 KAS costs 930,000 sompi from a separate 1 KAS coin, returning 0.9907 KAS. The one-recipient version costs 885,000 sompi, returning 0.99115 KAS.
+
+A pre-existing pair of constrained locks with 0.9873 and 1.02 KAS permits an exact 2 KAS payout after a 730,000 sompi fee. Fresh fixture signatures on incorrect payments, changed addresses, an extra output or an early input demonstrate script failures independently of stale signatures. This fixture exercises withdrawal only.
+
+Another test rehearses all paths on two individually fundable projects, executes the synthetic funding transactions and spends the actual resulting outpoints together. It checks matching participant, minimum and maximum conditions and a relative delay.
 
 These are isolated transaction and script checks. No live account, node, wallet secret or real transfer is needed.

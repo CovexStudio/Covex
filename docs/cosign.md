@@ -51,8 +51,9 @@ A plan with only complete P2SH witnesses and no signing slots uses the keyless r
 
 The [site SDK](../frontend/public/site-sdk/v1.js) passes a plan to `Covex.tx.partial(plan, note)`. For each custom input, supply the original `redeem_hex`, outpoint, value, compute budget, timing and applicable covenant ID. Use one of these two witness forms on that input.
 
-- Provide the complete `signature_script_hex` and its `sig_slots` with byte offsets as before.
-- Provide `unlocking_args` in push order. A hex string pushes public bytes. An empty string pushes an empty value. An object names a signature slot with an explicit public `signer` and optional `param`, `scheme`, `sighash` and `optional` fields. The [assembler](../frontend/src/lib/platform/cosignWitness.js) calculates each offset and appends the redeem script once. Supplying both forms fails before wallet approval.
+Provide the complete `signature_script_hex` and its `sig_slots` with byte offsets as before.
+
+Provide `unlocking_args` in push order. A hex string pushes public bytes. An empty string pushes an empty value. An object names a signature slot with an explicit public `signer` and optional `param`, `scheme`, `sighash` and `optional` fields. The [assembler](../frontend/src/lib/platform/cosignWitness.js) calculates each offset and appends the redeem script once. Supplying both forms fails before wallet approval.
 
 For example, the [isolated two-branch test](../frontend/src/lib/platform/__tests__/cosignMixed.test.js) uses a redeem script that swaps the two arguments, consumes the flag and checks a different public key on each branch. The following constructs just the arguments for that script. Other scripts may require a different order or encoding.
 
@@ -73,13 +74,19 @@ Participants can work from copies of the same initial spend. Use **Join another 
 
 The [Co-sign bridge](../frontend/src/lib/platform/cosign.js) accepts the existing version 1 partial format. The [online checks](../frontend/src/lib/platform/cosignReview.js) run separately from the [offline reader](partial-recovery.md). Opening a local file does not query the node for its inputs. Signing, completing a creator request, checking and sending require a fresh read of the referenced coins.
 
-- Each contract witness must push its arguments and finish with the redeem script matching the previous P2SH lock. Signature slots must be distinct complete 65-byte pushes. A key-controlled fee input must have a matching standard Schnorr lock and cover at least one output.
-- Required signers within a threshold count toward that threshold. An optional participant whose input already has quorum receives no request for that input. Each approval can cover multiple requested inputs. Each input must use one scheme and hash type per signing account.
-- The verifier checks the original input digest, public key, scheme and hash type. It refuses unexpected signatures or a changed transaction. A key cannot serve as both a wallet and a delegated signer on the same input. A change to the reviewed copy during approval requires reopening it. The app preserves the original unsigned content and rechecks every signature during final assembly.
-- Successors use the referenced authorizing input. New covenant IDs are recomputed from its outpoint and the indexed outputs in the group. The node must still enforce the covenant rules.
-- If contract inputs fall short of the outputs **plus fees**, the planner considers wallet coins even when the contract covers the outputs alone. Amounts use integer sompi. The mass calculation includes the full witness sizes, payload, compute budgets and bound outputs. The app checks storage mass separately and repeats the checks with the final witnesses.
-- The online review allows up to 48 contract inputs, 12 fee inputs and 49 outputs including change, subject to the partial file and mass limits. Wallet-funded spends refuse unallocated value of 0.05 KAS or more above the fee estimate. A fixed contract-only fee can exceed that margin up to 0.1 KAS under the current review policy. These are local protections. Relay policy can still refuse a transaction.
-- Node reads share one request per distinct locking address and use an 18-second overall deadline. An unindexed parent cannot pass this path. Inputs are checked against local reservations again after each response. A transaction can still lose a race after review.
+Each contract witness must push its arguments and finish with the redeem script matching the previous P2SH lock. Signature slots must be distinct complete 65-byte pushes. A key-controlled fee input must have a matching standard Schnorr lock and cover at least one output.
+
+Required signers within a threshold count toward that threshold. An optional participant whose input already has quorum receives no request for that input. Each approval can cover multiple requested inputs. Each input must use one scheme and hash type per signing account.
+
+The verifier checks the original input digest, public key, scheme and hash type. It refuses unexpected signatures or a changed transaction. A key cannot serve as both a wallet and a delegated signer on the same input. A change to the reviewed copy during approval requires reopening it. The app preserves the original unsigned content and rechecks every signature during final assembly.
+
+Successors use the referenced authorizing input. New covenant IDs are recomputed from its outpoint and the indexed outputs in the group. The node must still enforce the covenant rules.
+
+If contract inputs fall short of the outputs **plus fees**, the planner considers wallet coins even when the contract covers the outputs alone. Amounts use integer sompi. The mass calculation includes the full witness sizes, payload, compute budgets and bound outputs. The app checks storage mass separately and repeats the checks with the final witnesses.
+
+The online review allows up to 48 contract inputs, 12 fee inputs and 49 outputs including change, subject to the partial file and mass limits. Wallet-funded spends refuse unallocated value of 0.05 KAS or more above the fee estimate. A fixed contract-only fee can exceed that margin up to 0.1 KAS under the current review policy. These are local protections. Relay policy can still refuse a transaction.
+
+Node reads share one request per distinct locking address and use an 18-second overall deadline. An unindexed parent cannot pass this path. Inputs are checked against local reservations again after each response. A transaction can still lose a race after review.
 
 ## Reproduce the checks
 

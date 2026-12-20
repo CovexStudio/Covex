@@ -2,7 +2,7 @@
 
 ## Follow an event from its rules to its interface
 
-[Import source files](source-projects.md) · [Studio projects and application files](studio-projects.md) · [Example application](examples/family-vault.application.json)
+[Import source files](source-projects.md)&emsp;[Studio projects and application files](studio-projects.md)&emsp;[Example application](examples/family-vault.application.json)
 
 1. Start in [Build](https://covex.studio/build). Import or write a covenant, compile it and simulate both allowed and rejected spends.
 2. For a supported project, review the script, wallet totals and recovery requirements before funding. Node acceptance opens Studio for the identified output.
@@ -11,11 +11,11 @@
 
 For a no-funds exercise, [create two spending paths](logic-studio.md) and test what happens when a signature is missing.
 
-[Wallet review recovery](wallet-resume.md) · [Pending outputs](pending-outputs.md) · [Project funding and spending](logic-studio.md#funding-and-spending-with-public-keys)
+[Wallet review recovery](wallet-resume.md)&emsp;[Pending outputs](pending-outputs.md)&emsp;[Project funding and spending](logic-studio.md#funding-and-spending-with-public-keys)
 
-[Nine exercises without funds](studio-examples/README.md) · [Edit path source](path-editor.md) · [Design several states](design-editor.md) · [Test a transaction](scenario-transactions.md) · [Co-sign offline](partial-recovery.md)
+[Nine exercises without funds](studio-examples/README.md)&emsp;[Edit path source](path-editor.md)&emsp;[Design several states](design-editor.md)&emsp;[Test a transaction](scenario-transactions.md)&emsp;[Co-sign offline](partial-recovery.md)
 
-[Start with the product](../README.md) · [Logic Studio](logic-studio.md) · [Kaspa capability matrix](kaspa-capability-matrix.md) · [Capacity measurements](capacity.md)
+[Start with the product](../README.md)&emsp;[Logic Studio](logic-studio.md)&emsp;[Kaspa capability matrix](kaspa-capability-matrix.md)&emsp;[Capacity measurements](capacity.md)
 
 <picture>
   <source media="(max-width: 720px)" srcset="../assets/guide/ecosystem-mobile.svg">
@@ -77,11 +77,16 @@ The [conformance guide](../conformance/README.md) documents compiler verificatio
 
 ## Glossary
 
-- **Covenant** means a spending rule that can constrain the transaction using an output.
-- **UTXO** means an unspent output, identified by transaction ID and output index.
-- **P2SH** means a pay-to-script-hash lock. A spend reveals the matching script and supplies its required arguments.
-- **DAA score** measures progress used by Kaspa's difficulty adjustment algorithm. It is not a wall-clock timestamp.
-- **Sompi** is the smallest KAS unit. There are 100,000,000 sompi per KAS.
-- **Witness** means the data supplied to satisfy an input's spending conditions.
+**Covenant** means a spending rule that can constrain the transaction using an output.
 
-[Contributing](../CONTRIBUTING.md) · [Authoring the documentation and visuals](guide-artwork.md) · [Design system](design-system.md)
+**UTXO** means an unspent output, identified by transaction ID and output index.
+
+**P2SH** means a pay-to-script-hash lock. A spend reveals the matching script and supplies its required arguments.
+
+**DAA score** measures progress used by Kaspa's difficulty adjustment algorithm. It is not a wall-clock timestamp.
+
+**Sompi** is the smallest KAS unit. There are 100,000,000 sompi per KAS.
+
+**Witness** means the data supplied to satisfy an input's spending conditions.
+
+[Contributing](../CONTRIBUTING.md)&emsp;[Authoring the documentation and visuals](guide-artwork.md)&emsp;[Design system](design-system.md)

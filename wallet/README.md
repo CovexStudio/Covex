@@ -2,8 +2,9 @@
 
 Two programs share one keyring.
 
-- `web/` is https://wallet.covex.studio. The encrypted vault lives on that origin, which covex.studio cannot read.
-- `extension/` is the browser extension. Same session keyring, same spend code.
+`web/` is https://wallet.covex.studio. The encrypted vault lives on that origin, which covex.studio cannot read.
+
+`extension/` is the browser extension. Same session keyring, same spend code.
 
 Both import `frontend/src/wallet`. That library is the derivation, the encrypted vault, the sighash, and the hosted-wallet protocol. There is one implementation, so the site and the wallet cannot drift apart on a signature.
 

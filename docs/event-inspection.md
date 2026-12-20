@@ -47,10 +47,13 @@ From the extracted directory, run `sha256sum project.json` on Linux or `shasum -
 
 Use a published project ID from the URL. Fetch the record before requesting files. Supply the current interface version and the exact manifest path, encoding each path segment. A revision change or unavailable file requires reloading the record. Never join files from different revisions.
 
-- `GET /api/platform/projects/{id}` returns the project record and publication evidence.
-- `GET /api/platform/projects/{id}/source/{version}/{path}` returns inspectable text.
-- `GET /api/platform/projects/{id}/asset/{version}/{path}` returns downloadable asset bytes.
-- `GET /api/platform/projects/{id}/embed` exposes the [public card](event-embed.md) for a listed event.
+`GET /api/platform/projects/{id}` returns the project record and publication evidence.
+
+`GET /api/platform/projects/{id}/source/{version}/{path}` returns inspectable text.
+
+`GET /api/platform/projects/{id}/asset/{version}/{path}` returns downloadable asset bytes.
+
+`GET /api/platform/projects/{id}/embed` exposes the [public card](event-embed.md) for a listed event.
 
 See the [verification and archive code](../frontend/src/lib/platform/publication.js), [independent draft importer](../frontend/src/lib/platform/remixDraft.js) and [publication handlers](../backend/src/platform.rs).
 

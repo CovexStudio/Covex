@@ -6,7 +6,7 @@ The driver delivered **399.906 reads/s** across 1,800.424 measured seconds, incl
 
 ![Thirty minutes of scheduled HTTP latency and median API memory, with reconnect measurements below](capacity-read-lab/read-lab.svg)
 
-[Sampled observations](capacity-read-lab/observations.json) · [Chart and validation code](../scripts/capacity/read_report.py) · [Isolated runner](../scripts/capacity/read_lab.py)
+[Sampled observations](capacity-read-lab/observations.json)&emsp;[Chart and validation code](../scripts/capacity/read_report.py)&emsp;[Isolated runner](../scripts/capacity/read_lab.py)
 
 ## What the clients exercised
 

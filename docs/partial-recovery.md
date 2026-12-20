@@ -79,10 +79,13 @@ Open the HTML directly in a disconnected browser. Embedded or hosted copies keep
 
 ## What this path checks
 
-- The v1 canonical unsigned content, spend ID, threshold counts, empty signature pushes, key identities and each supplied Schnorr SIGHASH_ALL signature. The reader validates the previous P2SH lock against the pushed redeem script and checks that every named signing key appears as a constant. These structural checks cannot prove a rule or establish the actual threshold enforced by the script.
-- Native mainnet v1, empty or independently matched public payload, version 0 standard addresses, unbound P2PK fee coins, and continuing covenant bindings. Exact integer input and output sums. The tool rejects estimates over 100,000 compute or transient mass or 500,000 storage mass. It applies the application's buffered call fee floor and rejects fees above 5 million sompi or 10% of input value. These conservative limits can exclude valid spends.
-- Up to 48 P2SH contract inputs, 60 inputs total, 49 outputs and 200 slots. Witnesses up to 1,650 bytes may contain signature slots and small public selectors up to four bytes before the redeem script. Every contract input must have a signer. The limit per file is 512 KiB, including a maximum of 192 KiB for the unsigned content.
-- Session signing, new covenant IDs, ECDSA, other hash types, preimage workflows, arbitrary witness arguments, unsigned project archives and entire application backups require different procedures. Never edit a file to force acceptance. Obtain the correct original export or use the appropriate versioned recovery tool.
+The v1 canonical unsigned content, spend ID, threshold counts, empty signature pushes, key identities and each supplied Schnorr SIGHASH_ALL signature. The reader validates the previous P2SH lock against the pushed redeem script and checks that every named signing key appears as a constant. These structural checks cannot prove a rule or establish the actual threshold enforced by the script.
+
+Native mainnet v1, empty or independently matched public payload, version 0 standard addresses, unbound P2PK fee coins, and continuing covenant bindings. Exact integer input and output sums. The tool rejects estimates over 100,000 compute or transient mass or 500,000 storage mass. It applies the application's buffered call fee floor and rejects fees above 5 million sompi or 10% of input value. These conservative limits can exclude valid spends.
+
+Up to 48 P2SH contract inputs, 60 inputs total, 49 outputs and 200 slots. Witnesses up to 1,650 bytes may contain signature slots and small public selectors up to four bytes before the redeem script. Every contract input must have a signer. The limit per file is 512 KiB, including a maximum of 192 KiB for the unsigned content.
+
+Session signing, new covenant IDs, ECDSA, other hash types, preimage workflows, arbitrary witness arguments, unsigned project archives and entire application backups require different procedures. Never edit a file to force acceptance. Obtain the correct original export or use the appropriate versioned recovery tool.
 
 ## Offline regression tests
 

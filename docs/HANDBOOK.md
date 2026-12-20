@@ -63,12 +63,17 @@ The backend's `EnforcementReality` enum in `backend/src/covenant_catalog.rs` emi
 
 **Genuinely on-chain (the chain enforces the spend; the user's wallet redeems; no Covex key in the path):**
 
-- **Single-sig** spend conditions.
-- **Hashlock** (reveal a preimage to spend).
-- **Absolute timelock** (CLTV): funds unlock at or after a block height.
-- **Relative timelock** (CSV): funds unlock a number of blocks after confirmation. Verified end-to-end against the live BIP68 relative-locktime enforcement.
-- **N-of-M multisig**.
-- **HTLC** (hashed timelock contract), the atomic-swap and channel-funding primitive.
+**Single-sig** spend conditions.
+
+**Hashlock** (reveal a preimage to spend).
+
+**Absolute timelock** (CLTV): funds unlock at or after a block height.
+
+**Relative timelock** (CSV): funds unlock a number of blocks after confirmation. Verified end-to-end against the live BIP68 relative-locktime enforcement.
+
+**N-of-M multisig**.
+
+**HTLC** (hashed timelock contract), the atomic-swap and channel-funding primitive.
 
 These script families are exercised against the real `kaspa-txscript` interpreter. Actual recovery still depends on the deployed script, required keys and witnesses, delay, network access, and compatible tooling.
 
@@ -76,9 +81,11 @@ HTLC, like every primitive, is covered by the engine test-suite; confirm the dep
 
 **Outcome-dependent scripts.** These examples depend on an off-chain input. Route availability is decided by mainnet preflight and may be recovery-only or refused:
 
-- **Two-party oracle escrow**: the redeem script requires the configured resolver key's Schnorr co-signature alongside the winner's signature.
-- **Conditional-outcome covenants** (`binary_oracle_select`): the chain enforces `blake2b(revealed_secret)` and any encoded payout and timeout rules. The provider of the real-world result must be disclosed separately.
-- **Conditional pool** (`conditional_pool`): two tickets (one YES, one NO) settle together. The winning ticket's owner receives both stakes minus a baked fee, bound on-chain (two inputs, one output). Same resolver hash model. v1 is exactly two tickets per settlement, not an N-bettor shared cell. Hybrid: custody on-chain; which side wins is resolver-decided.
+**Two-party oracle escrow**: the redeem script requires the configured resolver key's Schnorr co-signature alongside the winner's signature.
+
+**Conditional-outcome covenants** (`binary_oracle_select`): the chain enforces `blake2b(revealed_secret)` and any encoded payout and timeout rules. The provider of the real-world result must be disclosed separately.
+
+**Conditional pool** (`conditional_pool`): two tickets (one YES, one NO) settle together. The winning ticket's owner receives both stakes minus a baked fee, bound on-chain (two inputs, one output). Same resolver hash model. v1 is exactly two tickets per settlement, not an N-bettor shared cell. Hybrid: custody on-chain; which side wins is resolver-decided.
 
 The enforcement label advances only when the exact deployed script and live route evidence justify a stronger claim.
 
@@ -97,27 +104,35 @@ The enforcement label advances only when the exact deployed script and live rout
 
 ## 4. The attestor model, honestly
 
-- **The script decides what the DAG checks.** Release may depend on a committed secret reveal or a configured attestor signature. Kaspa checks only the hashes, keys, payout constraints, and timeout paths encoded by that covenant; it does not establish the underlying outside fact.
-- **Disclosure is per record.** Inspect the provider identity, public endpoint, operator relationship, bound key or hashes, status, and timeout. If a required dependency is absent or unclear, do not fund it.
-- **Markets are recovery-only.** Historical locked buyers retain their encoded CSV refund path. New mainnet joins, freezes, ticket funding, and Covex settlement broadcasts are disabled.
+**The script decides what the DAG checks.** Release may depend on a committed secret reveal or a configured attestor signature. Kaspa checks only the hashes, keys, payout constraints, and timeout paths encoded by that covenant; it does not establish the underlying outside fact.
+
+**Disclosure is per record.** Inspect the provider identity, public endpoint, operator relationship, bound key or hashes, status, and timeout. If a required dependency is absent or unclear, do not fund it.
+
+**Markets are recovery-only.** Historical locked buyers retain their encoded CSV refund path. New mainnet joins, freezes, ticket funding, and Covex settlement broadcasts are disabled.
 
 ---
 
 ## 5. The non-custodial guarantee
 
-- **Servers do not receive or store wallet keys.** The optional main-site signer holds a key only in current-page memory while unlocked. Covex Wallet decrypts its device-local encrypted vault in the browser and displays recovery material locally.
-- **Covex does not custody user funds.** Wallets approve user-originated funding, transfers, and buyer refunds. Some scripts intentionally authorize a relayer spend once encoded conditions are met.
-- **Destination is always derived on-chain.** When a creator-placed button on a covenant website triggers a spend, the destination address and script hash are derived server-side from the indexed covenant record, never from the button payload. A creator cannot redirect another user's funds.
-- **Recovery is exact, not universal.** A supported path can be assembled locally from its redeem script and required witnesses. An arbitrary compiled script may need witness data or a satisfier the current recovery tool does not support.
+**Servers do not receive or store wallet keys.** The optional main-site signer holds a key only in current-page memory while unlocked. Covex Wallet decrypts its device-local encrypted vault in the browser and displays recovery material locally.
+
+**Covex does not custody user funds.** Wallets approve user-originated funding, transfers, and buyer refunds. Some scripts intentionally authorize a relayer spend once encoded conditions are met.
+
+**Destination is always derived on-chain.** When a creator-placed button on a covenant website triggers a spend, the destination address and script hash are derived server-side from the indexed covenant record, never from the button payload. A creator cannot redirect another user's funds.
+
+**Recovery is exact, not universal.** A supported path can be assembled locally from its redeem script and required witnesses. An arbitrary compiled script may need witness data or a satisfier the current recovery tool does not support.
 
 ### Legal & honesty
 
 Covex hosts interfaces and records, routes wallet requests, charges disclosed platform fees, and may query an attestor or relay transactions when a feature is enabled. It has no built-in identity check or geofence. Legal classification and licensing depend on the actual product, jurisdiction, and operation.
 
-- **Hosted market scope.** Covex exposes historical variable-stake YES/NO market records, a configured attestor integration, recovery status, and the fee encoded for that market, taken from the settlement pool. Mainnet funding and settlement broadcasting remain disabled in recovery-only mode.
-- **Non-custodial.** Funds lock in on-chain covenants and are released by Kaspa consensus to the script-determined recipient. Covex holds no user keys and cannot move user funds.
-- **Counsel hold.** Do not re-enable market funding or settlement broadcasting until qualified gambling, financial-regulation, AML, sanctions, and consumer counsel classifies the hosted interface, fee, records, attestor relationship, and automation.
-- **Your responsibility.** You are responsible for compliance in your jurisdiction. Covenants that lock, escrow, or conditionally release value can be regulated activity depending on what you build with them and where you are. Whether any given use is lawful for you is your determination to make, not ours.
+**Hosted market scope.** Covex exposes historical variable-stake YES/NO market records, a configured attestor integration, recovery status, and the fee encoded for that market, taken from the settlement pool. Mainnet funding and settlement broadcasting remain disabled in recovery-only mode.
+
+**Non-custodial.** Funds lock in on-chain covenants and are released by Kaspa consensus to the script-determined recipient. Covex holds no user keys and cannot move user funds.
+
+**Counsel hold.** Do not re-enable market funding or settlement broadcasting until qualified gambling, financial-regulation, AML, sanctions, and consumer counsel classifies the hosted interface, fee, records, attestor relationship, and automation.
+
+**Your responsibility.** You are responsible for compliance in your jurisdiction. Covenants that lock, escrow, or conditionally release value can be regulated activity depending on what you build with them and where you are. Whether any given use is lawful for you is your determination to make, not ours.
 
 ---
 
@@ -125,10 +140,13 @@ Covex hosts interfaces and records, routes wallet requests, charges disclosed pl
 
 Covex is a Rust indexing and transaction-planning backend, a React Explorer and Studio, a first-party hosted wallet, and the Kaspa node it reads. Outcome-dependent records use the configured provider disclosed for that exact flow.
 
-- The [React frontend](../frontend/src/App.jsx) loads routes on demand. Build and Studio share the application shell. A funded workspace has its own designer, editor, preview and publication controls.
-- **Backend:** Rust, Axum, `kaspa-wrpc-client` (Borsh wRPC), Postgres via `sqlx` (schema `app`, startup migrations), Tokio background tasks, `secp256k1` Schnorr signing. Three independent background workers per network give defense in depth: a *crawler* that walks the selected-parent chain recognizing covenant envelopes and reconciles reorgs every cycle (fail-safe, never deletes), a *live indexer* polling seed addresses for fresh UTXOs, and a *payment guardian* watching the treasury to confirm tier payments. Finality is derived honestly at read time (final / confirming / pending) from the live virtual tip.
-- **Attestor integration:** hash-reveal and signature-dependent covenants are classified as hybrid or oracle-attested according to the exact script and record. The market detail API exposes the available identity, endpoint, relationship, committed hashes, fee terms, and status, or an explicit absence.
-- See [deployment](deployment.md), [health checks](production-health.md) and [rollback](rollback.md). Verify the release actually served to browsers against the intended application and wallet commits.
+The [React frontend](../frontend/src/App.jsx) loads routes on demand. Build and Studio share the application shell. A funded workspace has its own designer, editor, preview and publication controls.
+
+**Backend:** Rust, Axum, `kaspa-wrpc-client` (Borsh wRPC), Postgres via `sqlx` (schema `app`, startup migrations), Tokio background tasks, `secp256k1` Schnorr signing. Three independent background workers per network give defense in depth: a *crawler* that walks the selected-parent chain recognizing covenant envelopes and reconciles reorgs every cycle (fail-safe, never deletes), a *live indexer* polling seed addresses for fresh UTXOs, and a *payment guardian* watching the treasury to confirm tier payments. Finality is derived honestly at read time (final / confirming / pending) from the live virtual tip.
+
+**Attestor integration:** hash-reveal and signature-dependent covenants are classified as hybrid or oracle-attested according to the exact script and record. The market detail API exposes the available identity, endpoint, relationship, committed hashes, fee terms, and status, or an explicit absence.
+
+See [deployment](deployment.md), [health checks](production-health.md) and [rollback](rollback.md). Verify the release actually served to browsers against the intended application and wallet commits.
 
 ### How it all works (live on Kaspa)
 
@@ -165,10 +183,10 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-  A["Build · Write or import and compile"] --> B["Simulate valid and rejected spends"]
+  A["Write or import and compile in Build"] --> B["Simulate valid and rejected spends"]
   B --> C["Review the script, wallet totals and recovery"]
   C --> D["Approve funding and check node acceptance"]
-  D -->|Accepted output identified| S["Studio · Design and preview"]
+  D -->|Accepted output identified| S["Design and preview in Studio"]
   D -->|Uncertain| U["Check the original transaction before retrying"]
   S -->|Supported source and verified output| P["Review and approve publication"]
   P --> E["Inspect the published event and available actions"]
@@ -236,7 +254,7 @@ curl -X POST https://covex.studio/api/compile \
   -H "Content-Type: application/json" -d '{"source":"contract T { ... }"}'
 ```
 
-API reference: **OpenAPI at [/api/openapi.json](https://covex.studio/api/openapi.json)** · How it works: [covex.studio/readme](https://covex.studio/readme)
+API reference: **OpenAPI at [/api/openapi.json](https://covex.studio/api/openapi.json)**&emsp;How it works: [covex.studio/readme](https://covex.studio/readme)
 
 ---
 
@@ -323,8 +341,9 @@ Every public web address the software emits comes from configuration with a prod
 
 Three host lists stay literal **on purpose**, and should not be "fixed":
 
-- `frontend/scripts/check-preview-env.mjs` hard-codes the production hosts because it is the guard that refuses to build a preview wired to production. A denylist that the environment can edit is not a denylist.
-- `frontend/public/sitemap.xml` and `robots.txt` carry absolute canonical URLs by specification. A preview deployment must advertise the production canonical, not its own throwaway hostname.
+`frontend/scripts/check-preview-env.mjs` hard-codes the production hosts because it is the guard that refuses to build a preview wired to production. A denylist that the environment can edit is not a denylist.
+
+`frontend/public/sitemap.xml` and `robots.txt` carry absolute canonical URLs by specification. A preview deployment must advertise the production canonical, not its own throwaway hostname.
 
 A note on the CORS default: it is a CLOSED set of exact origins (the apex, `www.`, and the two loopback dev-server entries), and a test asserts the whole list rather than a few members, so any growth has to be deliberate. A wildcard or a bare suffix would hand every tenant of whatever host shares that suffix an allowed origin, and is deliberately not used. Staging and any other non-production origin belongs in `COVEX_CORS_ORIGINS` on a staging backend, never in the compiled-in production default.
 
@@ -336,9 +355,11 @@ This is enforced at boot, not merely documented: if `COVEX_ORACLE_KEY`, `REFEREE
 
 ## 10. Documentation
 
-- [Operations Runbook](../docs/OPERATIONS_RUNBOOK.md): health checks, backups, restore drills, security verification, and what is still missing
-- [Contributing](../CONTRIBUTING.md): branch and gate expectations for a change
-- [Environment reference](../.env.example): every variable, with its default
+[Operations Runbook](../docs/OPERATIONS_RUNBOOK.md): health checks, backups, restore drills, security verification, and what is still missing
+
+[Contributing](../CONTRIBUTING.md): branch and gate expectations for a change
+
+[Environment reference](../.env.example): every variable, with its default
 
 ### The gates
 
@@ -400,14 +421,14 @@ worth exactly what its selftest proves.
 
 One script in `scripts/` is deliberately NOT in that list, because it is not a gate and saying otherwise would be the exact dishonesty these gates exist to prevent:
 
-- `scripts/ci-local.sh` is the fast subset, not the authority. `ops/ci-full.ps1` runs it as one stage and adds `cargo fmt`, `cargo clippy`, the Postgres-backed `cargo test --release` and the TUI registration cross-check; a green from `ci-local.sh` alone is not a green full gate.
+`scripts/ci-local.sh` is the fast subset, not the authority. `ops/ci-full.ps1` runs it as one stage and adds `cargo fmt`, `cargo clippy`, the Postgres-backed `cargo test --release` and the TUI registration cross-check; a green from `ci-local.sh` alone is not a green full gate.
 
 **Nothing runs the gate on a schedule.** Hosted CI, and with it the daily timer that used to catch rot while nobody touched the repository (advisory databases update daily, and `stable` Rust and runner images move on their own), was retired on 2026-08-10 by owner decision; the last workflow file was deleted on 2026-09-06, so no workflow file remains. The rot did not retire with it, so run the full gate on an unchanged tree now and then: a red on a tree nobody touched is the rot alarm.
 
 ## Sources
 
-Toccata outlook and KIPs: [Michael Sutton, Medium](https://medium.com/@michaelsuttonil/kaspa-covenants-toccata-hard-fork-outlook-a4d81a40900c) · KIPs: [github.com/kaspanet/kips](https://github.com/kaspanet/kips) · Crescendo and 10 BPS: [Michael Sutton, Medium](https://medium.com/@michaelsuttonil/unveiling-the-crescendo-hard-fork-roadmap-10bps-and-more-6072329e177f) · SilverScript: [kasmedia](https://kasmedia.com/article/hail-the-silverscript), [github.com/kaspanet/silverscript](https://github.com/kaspanet/silverscript) · Node and SDK: [github.com/kaspanet/rusty-kaspa](https://github.com/kaspanet/rusty-kaspa)
+Toccata outlook and KIPs: [Michael Sutton, Medium](https://medium.com/@michaelsuttonil/kaspa-covenants-toccata-hard-fork-outlook-a4d81a40900c)&emsp;KIPs: [github.com/kaspanet/kips](https://github.com/kaspanet/kips)&emsp;Crescendo and 10 BPS: [Michael Sutton, Medium](https://medium.com/@michaelsuttonil/unveiling-the-crescendo-hard-fork-roadmap-10bps-and-more-6072329e177f)&emsp;SilverScript: [kasmedia](https://kasmedia.com/article/hail-the-silverscript), [github.com/kaspanet/silverscript](https://github.com/kaspanet/silverscript)&emsp;Node and SDK: [github.com/kaspanet/rusty-kaspa](https://github.com/kaspanet/rusty-kaspa)
 
 ---
 
-Built on [Kaspa](https://kaspa.org) · [rusty-kaspa](https://github.com/kaspanet/rusty-kaspa) · [SilverScript](https://github.com/kaspanet/silverscript)
+Built on [Kaspa](https://kaspa.org)&emsp;[rusty-kaspa](https://github.com/kaspanet/rusty-kaspa)&emsp;[SilverScript](https://github.com/kaspanet/silverscript)

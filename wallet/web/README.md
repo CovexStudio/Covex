@@ -77,8 +77,9 @@ grep -R -A3 'wallet.covex.studio' /etc/nginx/sites-enabled/
 
 If that block's `root` is not `/opt/covex-wallet/web/dist`, do one of:
 
-- point it there (`root /opt/covex-wallet/web/dist;` then `nginx -t && systemctl reload nginx`), or
-- set `COVEX_WALLET_ROOT` to whatever root it does use in `/etc/covex/autodeploy.env`.
+point it there (`root /opt/covex-wallet/web/dist;` then `nginx -t && systemctl reload nginx`), or
+
+set `COVEX_WALLET_ROOT` to whatever root it does use in `/etc/covex/autodeploy.env`.
 
 The installer log says which case it hit on every deploy - look for `hosted wallet published:`
 (it worked) or a `NOTE:` line naming the reason it did not.

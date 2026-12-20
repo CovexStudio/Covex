@@ -34,8 +34,9 @@ broadcast the transactions you approve.
 
 What it does:
 
-- Create a new wallet or import an existing 12- or 24-word recovery phrase.
-- Show your balance and receive address; send Kaspa with the fee shown before you sign.
+Create a new wallet or import an existing 12- or 24-word recovery phrase.
+
+Show your balance and receive address; send Kaspa with the fee shown before you sign.
 - Expose a standard wallet interface to Kaspa apps, so a site can request a connection that you
   approve, or decline, in the wallet's own popup. A site sees nothing until you approve, and then
   only your public receive address.
@@ -45,8 +46,9 @@ What it does:
 
 What it deliberately does not do:
 
-- No custody: the wallet never holds your keys on a server and cannot move your funds.
-- No telemetry, no analytics, no advertising, no tracking, no cookies.
+No custody: the wallet never holds your keys on a server and cannot move your funds.
+
+No telemetry, no analytics, no advertising, no tracking, no cookies.
 - No access to your browsing history or tabs. Its permissions are storage (to keep the encrypted
   vault on your device), alarms (to auto-lock after idle), and read/write access to the public
   Kaspa API (to read balances and broadcast approved transactions).
@@ -76,9 +78,12 @@ covenants, with all keys kept encrypted on the user's own device.
 - Does the extension collect user data? Answer: it does NOT collect or transmit personal or usage
   data. The only data leaving the device is public blockchain data (an address to look up, a signed
   transaction to broadcast), sent to a public Kaspa node, not to the developer.
-- Sale of data: No.
-- Use for purposes unrelated to the single purpose: No.
-- Use to determine creditworthiness / lending: No.
+
+Sale of data: No.
+
+Use for purposes unrelated to the single purpose: No.
+
+Use to determine creditworthiness / lending: No.
 
 ## Privacy policy URL
 
@@ -87,5 +92,6 @@ owner legal sign-off) at a public URL and put it here, e.g. https://covex.studio
 
 ## Homepage / support
 
-- Homepage: https://covex.studio
-- Support email: covexstudio@gmail.com
+Homepage: https://covex.studio
+
+Support email: covexstudio@gmail.com

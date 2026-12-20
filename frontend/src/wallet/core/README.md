@@ -47,12 +47,13 @@ Rust suite pins the divergence so it cannot rot into silent confusion.
 
 ## What this module refuses to do
 
-- Touch a testnet network id (mainnet-only, fail closed).
+Touch a testnet network id (mainnet-only, fail closed).
 - Import `@onekeyfe/kaspa-wasm` in production code (the kasSigner bootstrap rule; pinned by
   `__tests__/noBareWasm.sweep.test.js`, which scans this directory).
 - Add any output beyond recipient + change to a plain send. Plain sends carry no fee output,
   ever (plan section 3).
-- Log, serialize, or embed a key, seed, or mnemonic in an error message.
+
+Log, serialize, or embed a key, seed, or mnemonic in an error message.
 
 ## Honest gaps, named
 
@@ -60,4 +61,5 @@ Rust suite pins the divergence so it cannot rot into silent confusion.
   unit-pinned only. The live proof is the phase 3 owner-run box TUI round.
 - Fee estimation does not exist: the caller supplies `feeSompi`. Mass-based estimation is
   wallet-UI work (phase 2), not core arithmetic.
-- BIP39 passphrase (25th word) is deliberately out of v1.
+
+BIP39 passphrase (25th word) is deliberately out of v1.

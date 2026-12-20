@@ -50,26 +50,48 @@ an engine green is evidence, a mainnet receipt is proof.
 
 ## The TUI roster as it renders today
 
-- [1] hashlock   - forged-preimage REJECT, real-preimage CLAIM  ->  covenant_onchain_mainnet
-- [2] singlesig  - wrong-key REJECT, right-key CLAIM  ->  mainnet_covenant_singlesig
-- [3] timelock   - CLTV: too-early REJECT, post-maturity CLAIM (~1 min)  ->  mainnet_covenant_timelock
-- [4] rel-time   - CSV: fresh-UTXO REJECT, aged CLAIM (~1 min)  ->  mainnet_covenant_relative_timelock
-- [5] multisig   - 2-of-2: single-sig REJECT, both-wallets CLAIM [2W]  ->  mainnet_covenant_multisig
-- [6] htlc       - forged-preimage REJECT, receiver CLAIM  ->  mainnet_covenant_htlc
-- [7] deadman    - heir-too-early REJECT, owner CLAIM  ->  mainnet_covenant_deadman
-- [8] BINARY SELECT - external oracle: loser-with-public-secret REJECT, winner CLAIM [2W]  ->  mainnet_covenant_binary_select
-- [9] TABLE SETTLEMENT  - table model: both pools staked, oracle resolves, one settlement tx + 2% fee [2W]  ->  mainnet_covenant_table_settlement
-- [0] KIP-10     - output binding: redirect REJECT, skim REJECT, bound CLAIM (gate evidence) [2W]  ->  mainnet_covenant_kip10
-- [A] DEPLOY-ONLY hashlock - lock a stake + save its recovery kit; YOU claim it on /recover  ->  mainnet_covenant_hashlock_deploy_only
-- [B] TIMEDECAY LADDER - 3-of-3 now, 2-of-3 at H1, 1-of-3 at H2: pre-H1 REJECT, post-H1 CLAIM  ->  mainnet_covenant_timedecay
-- [C] INHERITANCE - owner now, heirs 2-of-3 at T1, executor at T2: heirs-early REJECT, post-T1 CLAIM [2W]  ->  mainnet_covenant_inheritance
-- [D] COSIGNER ESCAPE - 2-of-2 now or user alone after CSV: fresh-solo REJECT, coop CLAIM [2W]  ->  mainnet_covenant_cosigner_escape
-- [E] VESTING - 2 tranches: early-claim REJECT, clawback CLAIM, post-unlock CLAIM  ->  mainnet_covenant_vesting
-- [F] CANCELABLE - sender revoke vs receiver-after-T: early-receiver REJECT, revoke CLAIM  ->  mainnet_covenant_cancelable
-- [G] HTLC REFUND DEBT - premature-refund REJECT, post-CLTV sender REFUND  ->  mainnet_covenant_refund_debt_htlc
-- [H] SELECT REFUND DEBT - fresh-refund REJECT, aged CSV REFUND  ->  mainnet_covenant_refund_debt_select
-- [I] ORACLE SELECTOR k=3 - revealed-secret-wrong-key REJECT, winner CLAIM  ->  mainnet_covenant_oracle_selector
-- [J] EQUIVOCATION SLASH - single-preimage REJECT, both-preimages SLASH (keyless, snipeable by design)  ->  mainnet_covenant_equivocation
-- [K] ROUTED HTLC - SHA256 hop: forged-preimage REJECT, receiver CLAIM  ->  mainnet_covenant_routed_htlc
-- [L] PUZZLE BOUNTY - wrong-preimage REJECT, preimage CLAIM (keyless, snipeable by design)  ->  mainnet_covenant_puzzle_bounty
-- [M] ORACLE CONSENSUS 2of3 - 1-of-3 REJECT, 2-of-3 winner CLAIM  ->  mainnet_covenant_oracle_consensus
+[1] hashlock   - forged-preimage REJECT, real-preimage CLAIM  ->  covenant_onchain_mainnet
+
+[2] singlesig  - wrong-key REJECT, right-key CLAIM  ->  mainnet_covenant_singlesig
+
+[3] timelock   - CLTV: too-early REJECT, post-maturity CLAIM (~1 min)  ->  mainnet_covenant_timelock
+
+[4] rel-time   - CSV: fresh-UTXO REJECT, aged CLAIM (~1 min)  ->  mainnet_covenant_relative_timelock
+
+[5] multisig   - 2-of-2: single-sig REJECT, both-wallets CLAIM [2W]  ->  mainnet_covenant_multisig
+
+[6] htlc       - forged-preimage REJECT, receiver CLAIM  ->  mainnet_covenant_htlc
+
+[7] deadman    - heir-too-early REJECT, owner CLAIM  ->  mainnet_covenant_deadman
+
+[8] BINARY SELECT - external oracle: loser-with-public-secret REJECT, winner CLAIM [2W]  ->  mainnet_covenant_binary_select
+
+[9] TABLE SETTLEMENT  - table model: both pools staked, oracle resolves, one settlement tx + 2% fee [2W]  ->  mainnet_covenant_table_settlement
+
+[0] KIP-10     - output binding: redirect REJECT, skim REJECT, bound CLAIM (gate evidence) [2W]  ->  mainnet_covenant_kip10
+
+[A] DEPLOY-ONLY hashlock - lock a stake + save its recovery kit; YOU claim it on /recover  ->  mainnet_covenant_hashlock_deploy_only
+
+[B] TIMEDECAY LADDER - 3-of-3 now, 2-of-3 at H1, 1-of-3 at H2: pre-H1 REJECT, post-H1 CLAIM  ->  mainnet_covenant_timedecay
+
+[C] INHERITANCE - owner now, heirs 2-of-3 at T1, executor at T2: heirs-early REJECT, post-T1 CLAIM [2W]  ->  mainnet_covenant_inheritance
+
+[D] COSIGNER ESCAPE - 2-of-2 now or user alone after CSV: fresh-solo REJECT, coop CLAIM [2W]  ->  mainnet_covenant_cosigner_escape
+
+[E] VESTING - 2 tranches: early-claim REJECT, clawback CLAIM, post-unlock CLAIM  ->  mainnet_covenant_vesting
+
+[F] CANCELABLE - sender revoke vs receiver-after-T: early-receiver REJECT, revoke CLAIM  ->  mainnet_covenant_cancelable
+
+[G] HTLC REFUND DEBT - premature-refund REJECT, post-CLTV sender REFUND  ->  mainnet_covenant_refund_debt_htlc
+
+[H] SELECT REFUND DEBT - fresh-refund REJECT, aged CSV REFUND  ->  mainnet_covenant_refund_debt_select
+
+[I] ORACLE SELECTOR k=3 - revealed-secret-wrong-key REJECT, winner CLAIM  ->  mainnet_covenant_oracle_selector
+
+[J] EQUIVOCATION SLASH - single-preimage REJECT, both-preimages SLASH (keyless, snipeable by design)  ->  mainnet_covenant_equivocation
+
+[K] ROUTED HTLC - SHA256 hop: forged-preimage REJECT, receiver CLAIM  ->  mainnet_covenant_routed_htlc
+
+[L] PUZZLE BOUNTY - wrong-preimage REJECT, preimage CLAIM (keyless, snipeable by design)  ->  mainnet_covenant_puzzle_bounty
+
+[M] ORACLE CONSENSUS 2of3 - 1-of-3 REJECT, 2-of-3 winner CLAIM  ->  mainnet_covenant_oracle_consensus

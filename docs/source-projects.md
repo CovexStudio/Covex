@@ -1,6 +1,6 @@
 # Open a source file in Build
 
-[Build](https://covex.studio/build) · [Example source project](../frontend/public/examples/arithmetic.source.json) · [JSON Schema](../frontend/public/examples/source-v1.schema.json) · [Logic and application files](studio-projects.md)
+[Build](https://covex.studio/build)&emsp;[Example source project](../frontend/public/examples/arithmetic.source.json)&emsp;[JSON Schema](../frontend/public/examples/source-v1.schema.json)&emsp;[Logic and application files](studio-projects.md)
 
 Choose **Import** to open a local file in a new draft. You can also start a source project from **File → New source project**. Keep the work public. A source comment or a page link can contain private information even when it looks harmless.
 

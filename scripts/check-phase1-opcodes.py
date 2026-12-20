@@ -237,7 +237,7 @@ def capability_document(rows):
 
 
 def render(rows):
-    yield 'Hex | Instruction | Gate · context | Main / alt | Stack | Meaning | SilverScript | Argent | Visual | Example'
+    yield 'Hex | Instruction | Gate and context | Main / alt | Stack | Meaning | SilverScript | Argent | Visual | Example'
     yield '---|---|---|---|---|---|---|---|---|---'
     for row in rows:
         sample = row['accept']
@@ -250,7 +250,7 @@ def render(rows):
         depth = '—' if main is None else f"{main} / {support['altItems']}"
         argent = ', '.join(support['fixtures']['argent']) or '—'
         visual = ', '.join(support['fixtures']['visual']) or '—'
-        yield (f"{row['hex']} | [{row['name']}]({row['source']}) | {row['gate']} · {support['mode']} | "
+        yield (f"{row['hex']} | [{row['name']}]({row['source']}) | {row['gate']} ({support['mode']}) | "
                f"{depth} | `{stack}` | {row['text']} | {row['compiler']} | {argent} | {visual} | {mode} `{sample}`")
 
 

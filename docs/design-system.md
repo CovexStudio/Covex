@@ -11,7 +11,10 @@ Use the existing dark surface, mint accent, angular mark and restrained line wor
 
 ## Language
 
-- Connect grants account access. Approve authorizes the displayed request. Sign creates a signature. Send submits a signed transaction. Keep these steps distinct.
-- Show a wallet refusal as **Rejected**, user dismissal as **Cancelled**, deadline expiry as **Expired**. Only offer retry on a new explicit action.
-- **Accepted** means a node acknowledged the matching transaction. **Unknown** requires a status check. Use **Confirmed** only with supporting chain evidence. An indexed transaction alone does not establish final settlement.
-- Use KAS for readable amounts and integer sompi for arithmetic. One KAS is 100,000,000 sompi. Preserve up to eight fractional digits and show exact fees before approval. Label timestamps with their timezone. Keep the network explicit.
+Connect grants account access. Approve authorizes the displayed request. Sign creates a signature. Send submits a signed transaction. Keep these steps distinct.
+
+Show a wallet refusal as **Rejected**, user dismissal as **Cancelled**, deadline expiry as **Expired**. Only offer retry on a new explicit action.
+
+**Accepted** means a node acknowledged the matching transaction. **Unknown** requires a status check. Use **Confirmed** only with supporting chain evidence. An indexed transaction alone does not establish final settlement.
+
+Use KAS for readable amounts and integer sompi for arithmetic. One KAS is 100,000,000 sompi. Preserve up to eight fractional digits and show exact fees before approval. Label timestamps with their timezone. Keep the network explicit.

@@ -14,10 +14,13 @@ The inner link is a fallback for browsers with JavaScript disabled or pages wher
 
 ## Choose when to load and which version to display
 
-- The example uses `loading="manual"`. **Load preview** requests the summary once. Merely loading the script still contacts its host. Serve a reviewed copy locally if even that contact needs consent.
-- Omit `loading` or use `loading="eager"` to fetch on attachment. This is the original behavior. A restored browser history page rechecks the listing or shows the manual prompt again.
-- Set `website-version` to the positive decimal value from `project.ui.version` to compare a particular revision. For example, use `website-version="5"` only when you expect website v5. A mismatch suppresses the title and description, displays both versions and offers **Inspect current version**. The destination always opens the current event. The comparison cannot freeze the website, pin a contract or prove ownership.
-- A change to the event, loading policy or expected version clears the old preview. Invalid settings prevent a request. Manual mode requires fresh consent for a new card. Theme changes only affect styling.
+The example uses `loading="manual"`. **Load preview** requests the summary once. Merely loading the script still contacts its host. Serve a reviewed copy locally if even that contact needs consent.
+
+Omit `loading` or use `loading="eager"` to fetch on attachment. This is the original behavior. A restored browser history page rechecks the listing or shows the manual prompt again.
+
+Set `website-version` to the positive decimal value from `project.ui.version` to compare a particular revision. For example, use `website-version="5"` only when you expect website v5. A mismatch suppresses the title and description, displays both versions and offers **Inspect current version**. The destination always opens the current event. The comparison cannot freeze the website, pin a contract or prove ownership.
+
+A change to the event, loading policy or expected version clears the old preview. Invalid settings prevent a request. Manual mode requires fresh consent for a new card. Theme changes only affect styling.
 
 Check that your script copy supports the attributes before relying on them. Older scripts ignore new attributes and load immediately. The [public API notes](public-api.md#find-a-published-studio-event) explain the two version fields and how to find event IDs.
 
