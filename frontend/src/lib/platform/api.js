@@ -240,9 +240,9 @@ export const coverUrl = (p) => {
   return apiUrl(`/platform/projects/${p.id}/cover?v=${sha.slice(0, 16)}`);
 };
 export const getExploreBundle = (o) => req('/explore/bundle', o);
-export async function getExploreCovers(key, { fetchImpl = globalThis.fetch } = {}) {
+export async function getExploreCovers(key, { fetchImpl = globalThis.fetch, signal } = {}) {
   // Not no-store: the answer for a key never changes, so the browser may keep it.
-  const res = await fetchImpl(apiUrl(`/explore/covers?v=${encodeURIComponent(key)}`), { headers: { accept: 'application/json' } });
+  const res = await fetchImpl(apiUrl(`/explore/covers?v=${encodeURIComponent(key)}`), { signal, headers: { accept: 'application/json' } });
   const out = await res.json().catch(() => null);
   if (!res.ok || !out || out.ok === false || !out.covers) throw new Error(`The server answered ${res.status}.`);
   return out;

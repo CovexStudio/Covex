@@ -25,7 +25,9 @@ describe('spent covenants do not lead the funded list', () => {
     // Event rows follow their publication section. Every other covenant still
     // leaves the active list when spentByEither says it is empty.
     expect(EXPLORER).toMatch(/const liveActive = survivingCovenants\.filter\(\(c\) => \{[\s\S]*?return !spentByEither\(c\);\s*\}\);/);
-    expect(EXPLORER).toMatch(/const spentCovenants = \[\.\.\.historyEventCovenants, \.\.\.liveSpent, \.\.\.extraSpentCovenants\]/);
+    expect(EXPLORER).toContain("if (item.kind === 'creator_event') return item.spent !== true");
+    expect(EXPLORER).toContain("if (section) return false;");
+    expect(EXPLORER).not.toContain('...extraSpentCovenants');
   });
 
   it('does NOT decide membership from the server state alone', () => {

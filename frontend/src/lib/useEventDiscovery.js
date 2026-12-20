@@ -4,16 +4,21 @@ import { usePersonalDisplay } from './personalDisplay.js';
 import { useEventMutes } from './eventProtection.js';
 import { eventFilters, indexEvents, savedEvents, saveEvent, selectEvents, SAVED_EVENTS } from './eventDiscovery.js';
 
+// Restore only typed filters on browser Back. Never put a search in a URL,
+// persistent storage or a fresh navigation. Always fetch the cards again.
+const recent = new Map();
+
 export function useEventDiscovery(enabled, source, listed) {
   const display=usePersonalDisplay(enabled);
   const mutes=useEventMutes(enabled);
-  const {hash} = useLocation();
+  const {hash,key} = useLocation();
   const [edited, setEdited] = useState(null);
   const initial = useMemo(() => enabled ? savedEvents() : null, [enabled]);
   const [changed, setChanged] = useState(null);
   const saved = changed?.initial === initial ? changed.ids : initial;
   const [message,setMessage] = useState('');
-  const filters = edited?.hash === hash ? edited.values : eventFilters(enabled ? hash : '');
+  const previous = edited?.key === key ? edited : recent.get(key);
+  const filters = previous?.hash === hash ? previous.values : eventFilters(enabled ? hash : '');
   const metadata = useMemo(() => enabled
     ? new Map(indexEvents(source).map(item => [item.id,item]))
     : null, [enabled,source]);
@@ -39,7 +44,10 @@ export function useEventDiscovery(enabled, source, listed) {
   const matches = selectEvents(entries,filters,saved);
   const visible = matches.filter(item=>!mutes.ids?.has(item.id));
   function edit(changes) {
-    setEdited({hash,values:{...filters,...changes}});
+    const record = {key,hash,values:{...filters,...changes}};
+    setEdited(record);
+    recent.set(key,record);
+    if (recent.size > 12) recent.delete(recent.keys().next().value);
     setMessage('');
   }
   function toggle(id) {

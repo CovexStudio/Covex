@@ -200,11 +200,12 @@ export function PlatformMeta({ tier, tierKey, kas, slot = false }) {
   );
 }
 
-export function PlatformActions({ to, label, onClick, detailsTo }) {
+export function PlatformActions({ to, label, onClick, detailsTo, bookmark }) {
   return (
     <div className="cx-pactions" data-platform-actions="1">
       <Link to={to} onClick={onClick} className="cs-btn cs-btn-solid cs-xcard-cta cx-pact-main" data-covex-action="1">{label}</Link>
       <Link to={detailsTo} onClick={onClick} className="cs-btn cx-pact-details">Details</Link>
+      {bookmark}
     </div>
   );
 }
@@ -213,7 +214,7 @@ export function PlatformActions({ to, label, onClick, detailsTo }) {
  * The card. `preview` (Studio) gives a draft card, a cover image source and custom code text
  * without anything stored yet.
  */
-export default function CreatorEventCard({ row, preview = null }) {
+export default function CreatorEventCard({ row, preview = null, bookmark }) {
   const p = row.project;
   const f = eventCardFacts(row);
   // the line under the title is the creator's own words; Covex adds no figures.
@@ -228,7 +229,9 @@ export default function CreatorEventCard({ row, preview = null }) {
   const tierKey = tier.toUpperCase();
   const eventData = useEventData(p.id, !preview && card?.mode === 'code' && cardUsesData(html));
   const data = useMemo(() => cardData(eventData ? { ...row, data: eventData } : row, { tier }), [row, tier, eventData]);
-  const kas = data.stale ? 'Balance unavailable' : platformKas(row.sompi);
+  const amount = platformKas(row.sompi);
+  const kas = data.stale || row.coinsUnread ? 'Balance unavailable'
+    : !preview && row.snapshot ? 'Est. ' + amount : amount;
   const label = cardLabel(card, p.record?.kind?.action);
   const to = preview ? '#' : f.to;
   const detailsTo = preview ? '#' : `${f.to}${String(f.to).includes('?') ? '&' : '?'}details`;
@@ -252,7 +255,7 @@ export default function CreatorEventCard({ row, preview = null }) {
         <div className="cxc-platform">
           {row.listNote ? <p className="cx-ev-listnote cxc-listnote" data-event-list-note="1">{row.listNote}</p> : null}
           <PlatformMeta tier={tier} tierKey={tierKey} kas={kas} />
-          <PlatformActions to={to} label={label} onClick={onPreviewClick} detailsTo={detailsTo} />
+          <PlatformActions to={to} label={label} onClick={onPreviewClick} detailsTo={detailsTo} bookmark={bookmark} />
         </div>
       </article>
     );
@@ -277,7 +280,7 @@ export default function CreatorEventCard({ row, preview = null }) {
         {line ? <p className="cs-xcard-status">{line}</p> : null}
         {row.listNote ? <p className="cx-ev-listnote" data-event-list-note="1">{row.listNote}</p> : null}
         <PlatformMeta tier={tier} tierKey={tierKey} kas={kas} />
-        <PlatformActions to={to} label={label} onClick={onPreviewClick} detailsTo={detailsTo} />
+        <PlatformActions to={to} label={label} onClick={onPreviewClick} detailsTo={detailsTo} bookmark={bookmark} />
       </div>
     </article>
   );

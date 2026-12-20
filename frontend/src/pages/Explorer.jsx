@@ -1,8 +1,8 @@
 import { tierKeyFor } from '../lib/tierPalette.js';
-import { BADGE_WORDS, badgeTextFor } from '../lib/enforcement-palette.js';
 import { DiscoveryCard, DiscoveryTools } from './DiscoveryTools.jsx';
+import { mainnetCreator } from '../lib/eventDiscovery.js';
 import { useEventDiscovery } from '../lib/useEventDiscovery.js';
-import CreatorEventCard, { PlatformMeta, PlatformActions } from '../sites/CreatorEventCard.jsx'; // Studio events in the one events list
+import CreatorEventCard from '../sites/CreatorEventCard.jsx'; // Studio events in the one events list
 import { useCreatorEvents } from '../lib/platform/useCreatorEvents.js';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -36,9 +36,8 @@ import CovenantCardSkeleton from '../components/ui/CovenantCardSkeleton';
 import { Button } from '../components/ui/Button';
 import { readCovenantsResponse, formatHoldingKas } from '../lib/explorerResponse';
 import { ACTIVE_PLACEMENT_RANKS, sortExplorerCovenants } from '../lib/explorerSort.js';
-import { applyCreatorPlacement, creatorAddressOf, designedEventSite, isGenericExploreTitle, lookupCreatorPlacements, publishedSiteTvl, chainTvlKas, sortPublicEvents, uniqueExploreRows } from '../lib/eventOrder.js';
+import { applyCreatorPlacement, creatorAddressOf, isGenericExploreTitle, lookupCreatorPlacements, publishedSiteTvl, chainTvlKas, sortPublicEvents, uniqueExploreRows } from '../lib/eventOrder.js';
 import { EMPTY_MARK } from '../siteRules.js';
-import { CHESS_EVENT_TX } from '../lib/standingEvents.js';
 
 import { useLiveBalances } from '../lib/useLiveBalances';
 import { fetchAddressTransactions, fetchAddressUtxos } from '../lib/kaspaPublicApi';
@@ -583,31 +582,6 @@ function coverTitleFromConfig(cfg) {
   return '';
 }
 
-function useStudioMarketRows(network, eventIndex) {
-  const ids = useMemo(
-    () => [].filter((id) => {
-      if (MARKET_PAIR_HIDDEN_TX.has(id)) return false;
-      return eventForCovenant({ tx_id: id }, eventIndex)?.publication_section === 'active';
-    }),
-    [eventIndex],
-  );
-  const [rows, setRows] = useState([]);
-  useEffect(() => {
-    let stop = false;
-    (async () => {
-      const out = [];
-      await Promise.all(ids.map(async (id) => {
-        const d = await fetchJsonTimed(apiUrl(`/covenants/${encodeURIComponent(id)}?network=${network}`), 5000, 2);
-        const c = d && d.covenant;
-        if (c && c.tx_id) out.push(c);
-      }));
-      if (!stop) setRows(out);
-    })();
-    return () => { stop = true; };
-  }, [network, ids]);
-  return rows;
-}
-
 function useStudioCatalog(covenants, eventIndex) {
   const [map, setMap] = useState({});
   const [settledKey, setSettledKey] = useState(null);
@@ -904,7 +878,7 @@ function FilteredEmptyState({ headline, body, onClear, secondary }) {
 export default function Explorer({ exploreOnly = false } = {}) {
   const tipDaa = useMainnetTipDaa();
   const { address } = useWallet();
-  const navigate = useNavigate();
+
 
   const [covenants, setCovenants] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -949,26 +923,13 @@ export default function Explorer({ exploreOnly = false } = {}) {
 
   const [activeTab, setActiveTab] = useState('explore');
   const [searchQuery, setSearchQuery] = useState('');
-  // Dedicated "search by creator address" affordance: routes to the AddressPortfolio page
-  // (/address/:addr), which is otherwise only reachable by typing a URL directly.
-  const [creatorAddr, setCreatorAddr] = useState('');
   const searchInputRef = useRef(null);
   const searchGeneration = useRef(0);
   const searchRead = useRef(null);
   const covenantsRef = useRef([]);
   const listedRef = useRef([]);
   const studioCatalogRef = useRef({});
-  const handleSearchRef = useRef(null);
 
-  // Open the per-address portfolio for a creator/owner address. Trims and normalizes a pasted
-  // value (accepts a bare address or one wrapped by spaces); a missing prefix still routes (the
-  // AddressPortfolio page handles validation + lookup).
-  const openCreatorPortfolio = useCallback((e) => {
-    if (e?.preventDefault) e.preventDefault();
-    const addr = (creatorAddr || '').trim();
-    if (!addr) return;
-    navigate(`/address/${encodeURIComponent(addr)}`);
-  }, [creatorAddr, navigate]);
   const [searchResults, setSearchResults] = useState(null);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState(null);
@@ -1044,9 +1005,6 @@ export default function Explorer({ exploreOnly = false } = {}) {
     setCovenantClass('all');
     setShownClass('interactive');
   }, []);
-  // The guided tour was removed outright (owner directive 2026-08-13): the product
-  // is simpler now - write a covenant in SilverScript, compile it, add a resolver
-  // or proof declaration, build its page, claim with your own wallet.
 
   useEffect(() => {
     const handler = (e) => {
@@ -1492,16 +1450,6 @@ export default function Explorer({ exploreOnly = false } = {}) {
       runKeywordSearch(q);
     }
   }, [searchQuery, kaspaNetwork, switchNetwork, runWalletSearch]);
-  useLayoutEffect(() => { handleSearchRef.current = handleSearch; }, [handleSearch]);
-  useEffect(() => {
-    const raw = searchQuery.trim();
-    if (!raw || !isLiveKeywordQuery(raw)) return undefined;
-    const timer = window.setTimeout(() => {
-      handleSearchRef.current?.(null, raw);
-    }, 180);
-    return () => window.clearTimeout(timer);
-  }, [searchQuery]);
-
   // Catalog membership chooses a card's presentation, never its placement priority.
   // Sort the surviving active rows once, after current balances are available.
   const pageCreatorKey = [...new Set(covenants.map((c) => creatorAddressOf(c)).filter((addr) => addr && !HOUSE_CREATOR_ADDRESSES.has(addr)))].sort().join('\n');
@@ -1532,7 +1480,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
     return rows;
   }, [covenants, paidCreatorRows, searchResults]);
   const studioCatalog = useStudioCatalog(studioCatalogCandidates, eventIndex);
-  const studioMarketRows = useStudioMarketRows(kaspaNetwork, eventIndex);
+
   const hiddenMarketPublicationIndex = useMemo(
     () => buildHiddenMarketPublicationIndex(marketCatalogueRows),
     [marketCatalogueRows],
@@ -1749,9 +1697,6 @@ export default function Explorer({ exploreOnly = false } = {}) {
   });
   const awaitingEventCovenants = survivingCovenants.filter((c) => eventSectionOf(c) === 'awaiting_resolution');
   const recoveryEventCovenants = survivingCovenants.filter((c) => eventSectionOf(c) === 'recovery_or_settlement');
-  const historyEventCovenants = survivingCovenants.filter((c) => eventSectionOf(c) === 'history');
-  const liveSpent = survivingCovenants.filter((c) => !eventSectionOf(c) && spentByEither(c));
-
   // SHOW EVERY COVENANT THAT WAS FETCHED (owner ruling). This used to slice the
   // survivors down to a whole multiple of PAGE_SIZE so the count could not wobble
   // with the filter drop rate. The cost was worse than the wobble it prevented: the
@@ -1768,18 +1713,6 @@ export default function Explorer({ exploreOnly = false } = {}) {
   // reloads because the chain keeps indexing. A first load therefore shows at least
   // PAGE_SIZE and typically the whole fetched batch, and the scroll sentinel appends the next.
   const activeCovenants = liveActive;
-  const spentIds = new Set(liveSpent.map((c) => bareTx(c.tx_id)));
-  const extraSpentCovenants = [];
-  for (const c of studioMarketRows) {
-    const id = bareTx(c.tx_id);
-    if (spentIds.has(id)) continue;
-    const empty = c.funding_state === 'empty' || Number(c.current_balance_kas) === 0
-      || spentByEither(c);
-    if (!empty) continue;
-    spentIds.add(id);
-    extraSpentCovenants.push(c);
-  }
-  const spentCovenants = [...historyEventCovenants, ...liveSpent, ...extraSpentCovenants];
   const tvlOf = (c) => chainTvlKas(c);
   const [placementNow, setPlacementNow] = useState(() => Math.floor(Date.now() / 1000));
   useEffect(() => {
@@ -1827,35 +1760,11 @@ export default function Explorer({ exploreOnly = false } = {}) {
 
   const interactiveFeatured = featuredCovenants.filter((c) => pageClass(c) !== 'record');
 
-  // Owner rule t55u: no house market cards. Only user-published covenants appear.
+  // Lock rooms and overlay event routes are not events. Only Studio publishes are listed.
   const interactiveCovenants = [...interactiveFeatured, ...interactiveStandard]
-    .filter((c) => !isClosedPlayEvent(c))
-    .map((c) => applyCreatorPlacement(c, placementByAddress));
-  // Explore Interactive is Studio-published pages on compiled covenants only.
-  // Lock rooms and overlay event routes are not events.
-  const websiteRows = visibleCovenants
-    .filter((c) => c && c.interactive && !isClosedPlayEvent(c) && pageClass(c) === 'interactive')
-    .filter((c) => bareTx(c.tx_id) !== CHESS_EVENT_TX)
-    // Only sites people published. Named house pages are not listed.
     .filter((c) => !NAMED_STUDIO_COVENANT_IDS.includes(bareTx(c.tx_id)) && !isHouseRow(c))
-    .map((c) => {
-      const rec = studioCatalog[bareTx(c.tx_id)];
-      return {
-        kind: 'covenant',
-        covenant: c,
-        tvl_kas: tvlOf(c),
-        creator_address: creatorAddressOf(c),
-        timestamp: c.timestamp,
-        placement_rank: c.placement_rank,
-        placement_expires_at: c.placement_expires_at,
-        creator_tier: c.creator_tier,
-        designed: designedEventSite({
-          covenant: c,
-          catalog: rec,
-          name: explorerDisplayName(c, studioCatalog),
-        }) || HOUSE_COVENANT_IDS.has(bareTx(c.tx_id)),
-      };
-    });
+    .filter((c) => c.interactive && !isClosedPlayEvent(c))
+    .map((c) => applyCreatorPlacement(c, placementByAddress));
   // Events deployed from Studio: the same rows, the same tier stamp and the same sort as the rest.
   const creatorEventRows = creatorEvents.rows.map((row) => applyCreatorPlacement(row, placementByAddress));
   const listedEvents = uniqueExploreRows(
@@ -1886,8 +1795,8 @@ export default function Explorer({ exploreOnly = false } = {}) {
     if (!showSpentHistory && PARTICIPATION_CLOSED.has(name)) return false;
     return true;
   });
-  const directory = useEventDiscovery(exploreOnly, creatorEvents.rows, listedEvents);
-  const browseDirectory = exploreOnly && activeTab === 'explore';
+  const directory = useEventDiscovery(true, creatorEvents.rows, listedEvents);
+  const browseDirectory = activeTab === 'explore';
   const publicEvents = browseDirectory ? directory.rows : listedEvents;
   const feedSymbols = [...new Set(publicEvents.flatMap((item) => {
     const name = item.kind === 'covenant'
@@ -1964,7 +1873,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
   }, [cardsAnswered, cardsShown, loading]);
   const listBusy = (loading && publicEvents.length === 0)
     || (!showSpentHistory && !error && !noRows && !cardsShown);
-  // the live event count beside the search bar. Ready only when the grid itself is
+  // Announce the count to assistive technology. Ready only when the grid itself is
   // shown and every read behind publicEvents (the covenant list, the Studio catalogue, the Studio
   // events and the removed-pages list) has answered. A failed first read of the Studio events is
   // not an answer, so the count stays hidden rather than showing too few.
@@ -2043,121 +1952,67 @@ export default function Explorer({ exploreOnly = false } = {}) {
       </>)}
 
       <div id="explorer-results" tabIndex={-1} className="covex-explore-band relative z-10 w-full px-3 sm:px-6 lg:px-8 pb-14 scroll-mt-[4rem]">
-        {browseDirectory ? (
-          <DiscoveryTools cardLimit={creatorEvents.cardLimit} truncated={creatorEvents.truncated} removed={removedPages}
-            enforcementLabels={BADGE_WORDS.map(badgeTextFor)} directory={directory} ready={liveCountReady} failed={creatorEvents.failed}
-            onIndex={() => { setActiveTab('search'); requestAnimationFrame(() => searchInputRef.current?.focus()); }}
-            alternative={allRowsFiltered || spentCovenants.length || websiteRows.length
-              ? 'The index also contains historical and unpublished records. Look up a specific address or ID in the full index.'
-              : 'Return later or start a covenant in Build.'}/>
-        ) : <>
-        {exploreOnly && <button className="ev-dir-back" type="button" onClick={resetFilters}>Back to events</button>}
-        <div className="explorer-toolbar bg-transparent">
-          {/* no Spent tab. A covenant that is fully spent shows no cover and no event anywhere. */}
-          {/* how many live events there are, next to the search bar. The number is
-              publicEvents.length, the same list the grid below renders, and it is drawn only once
-              that list has fully answered, so it never shows a wrong number while loading. */}
-          {liveCountReady ? (
-            <p className="explorer-toolbar-count explorer-live-count" data-live-count={publicEvents.length}>
-              {publicEvents.length} live {publicEvents.length === 1 ? 'event' : 'events'}
-            </p>
-          ) : null}
+        <DiscoveryTools directory={directory} ready={liveCountReady} failed={creatorEvents.failed}
+          home={!exploreOnly} lookup={!browseDirectory} removed={removedPages} cardLimit={creatorEvents.cardLimit}>
           <form
-            onSubmit={(e) => { setActiveTab('search'); handleSearch(e); }}
-            className="explorer-search-form min-w-0"
+            onSubmit={e=>{
+              e.preventDefault();
+              const term=directory.filters.query.trim();
+              if(!term)return;
+              // Prefer matches in the already eligible list. A deliberate submit
+              // can consult the address, covenant and name indexes separately.
+              if(directory.rows.length && (isLiveKeywordQuery(term)||looksLikeCovenantId(term)))return;
+              setActiveTab('search');
+              setSearchQuery(term);
+              handleSearch(e,term);
+            }}
+            className="ev-search"
           >
-            <label htmlFor="explorer-search" className="sr-only">Search</label>
-            <div
-              className="explorer-search-shell field-shell box-border flex min-h-11 w-full items-center gap-2"
-              onClick={() => searchInputRef.current?.focus()}
-            >
+            <label htmlFor="explorer-search" className="sr-only">Search events by title, creator, address or ID</label>
+            <div className="ev-search-shell" onClick={() => searchInputRef.current?.focus()}>
               <span className="shrink-0 text-[#c8c8cc]" aria-hidden="true">
                 {searchLoading
                   ? <Spinner variant="inverse" size="xs" label="Searching" />
                   : <Search size={16} />}
               </span>
               <input
-                id="explorer-search"
+                id="explorer-search" className="min-w-0 h-11 min-h-11"
                 ref={searchInputRef}
-                type="text"
+                type="search"
                 inputMode="search"
-                aria-label="Search"
-                placeholder="Event, address or transaction ID"
-                value={searchQuery}
-                onChange={(e) => {
+                aria-label="Search events by title, creator, address or ID"
+                placeholder="Search events..."
+                value={directory.filters.query}
+                maxLength={512}
+                onChange={e=>{
                   ++searchGeneration.current;
+                  searchRead.current?.abort();
                   setSearchLoading(false);
                   setSearchError(null);
                   setSearchResults(null);
-                  const raw = e.target.value.trim();
-                  if (!raw) {
-                    searchRead.current?.abort();
-                    setResolvedChip(null);
-                    if (!exploreOnly) setActiveTab('explore');
-                  } else if (isLiveKeywordQuery(raw)) {
-                    setActiveTab('search');
-                  }
-                  setSearchQuery(e.target.value);
+                  setResolvedChip(null);
+                  setActiveTab('explore');
+                  directory.edit({query:e.target.value});
                 }}
-                className="h-11 min-h-11 min-w-0 flex-1 appearance-none bg-transparent text-base text-[#f7f8fa] caret-[#f7f8fa]"
                 spellCheck={false}
                 autoComplete="off"
                 enterKeyHint="search"
               />
-              {searchQuery ? (
-                <button
-                  type="button"
-                  aria-label="Clear search"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    searchRead.current?.abort();
-                    setActiveTab('explore');
-                    setSearchResults(null);
-                    setSearchError(null);
-                    ++searchGeneration.current;
-                    setSearchLoading(false);
-                    setSearchQuery('');
-                    setResolvedChip(null);
-                    searchInputRef.current?.focus();
-                  }}
-                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center text-[#86868b] hover:text-[#f7f8fa]"
-                >
-                  <X size={14} />
-                </button>
-              ) : null}
+              {directory.filters.query && <button type="button" aria-label="Clear search" onClick={()=>{
+                resetFilters();
+                directory.edit({query:''});
+                searchInputRef.current?.focus();
+              }}><X size={15} aria-hidden="true"/></button>}
             </div>
           </form>
-        </div>
-
-        </>}
+        </DiscoveryTools>
 
         {/* SEARCH TAB */}
         {activeTab === 'search' && (
           <div className="space-y-6">
-            {/* Search by creator address: jumps straight to that address's portfolio page
-                (/address/:addr), which lists every covenant the address created/owns. The page
-                exists but was only reachable by a direct URL; this surfaces it. */}
-            <form onSubmit={openCreatorPortfolio} className="flex items-center gap-2 p-2.5 rounded-xl border border-white/10 light:border-slate-200 bg-white/[0.02] light:bg-white">
-              <KeyRound size={15} className="text-kaspa-green shrink-0 ml-1" aria-hidden="true" />
-              <label htmlFor="creator-addr" className="sr-only">Search by creator address</label>
-              <input
-                id="creator-addr"
-                type="text"
-                value={creatorAddr}
-                onChange={(e) => setCreatorAddr(e.target.value)}
-                placeholder="Creator address: kaspa:qr... (open their portfolio)"
-                className="flex-1 min-w-0 bg-transparent border-none outline-none text-xs font-mono text-white light:text-slate-900 placeholder:text-gray-400 light:placeholder:text-slate-500"
-                spellCheck={false}
-                autoComplete="off"
-              />
-              <button
-                type="submit"
-                disabled={!creatorAddr.trim()}
-                className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold bg-kaspa-green/15 border border-kaspa-green/30 text-kaspa-green light:text-emerald-700 hover:bg-kaspa-green/25 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-              >
-                <ArrowRight size={12} /> Portfolio
-              </button>
-            </form>
+            {mainnetCreator(searchQuery)&&<Link className="inline-flex min-h-11 items-center gap-2 text-kaspa-green" to={'/address/'+encodeURIComponent(mainnetCreator(searchQuery))}>
+              Creator portfolio <ArrowRight size={14} aria-hidden="true"/>
+            </Link>}
             {/* Resolved chip: a.kas or.k name that resolved to an address. The caption
                 names the source. A subname caption says the address is an entry, not a
                 chain-proven owner. */}
@@ -2187,9 +2042,9 @@ export default function Explorer({ exploreOnly = false } = {}) {
                 <p className="text-xs text-[#f7f8fa] light:text-slate-600 mb-4">{searchError}</p>
                 <div className="flex flex-wrap items-center justify-center gap-2 text-[11px]">
                   <span className="text-[#f7f8fa] light:text-slate-600">Search instead by</span>
-                  <button onClick={() => { setSearchQuery('kaspa:'); setSearchError(null); }} className="px-2.5 py-1 rounded-xl border border-white/10 light:border-slate-200 text-gray-300 light:text-slate-600 hover:text-kaspa-green hover:border-kaspa-green/30 transition-colors font-mono">an address</button>
-                  <button onClick={() => { setSearchQuery('kaspa.k'); setSearchError(null); }} className="px-2.5 py-1 rounded-xl border border-white/10 light:border-slate-200 text-[#f7f8fa] hover:text-kaspa-green hover:border-kaspa-green/30 transition-colors font-mono">a .k name</button>
-                  <button onClick={() => { setSearchQuery('covenant.kas'); setSearchError(null); }} className="px-2.5 py-1 rounded-xl border border-white/10 light:border-slate-200 text-[#f7f8fa] hover:text-kaspa-green hover:border-kaspa-green/30 transition-colors font-mono">a .kas name</button>
+                  <button onClick={() => { directory.edit({query:'kaspa:'}); setActiveTab('explore'); searchInputRef.current?.focus(); }} className="px-2.5 py-1 rounded-xl border border-white/10 light:border-slate-200 text-gray-300 light:text-slate-600 hover:text-kaspa-green hover:border-kaspa-green/30 transition-colors font-mono">an address</button>
+                  <button onClick={() => { directory.edit({query:'kaspa.k'});setActiveTab('explore');searchInputRef.current?.focus(); }} className="px-2.5 py-1 rounded-xl border border-white/10 light:border-slate-200 text-[#f7f8fa] hover:text-kaspa-green hover:border-kaspa-green/30 transition-colors font-mono">a .k name</button>
+                  <button onClick={() => { directory.edit({query:'covenant.kas'});setActiveTab('explore');searchInputRef.current?.focus(); }} className="px-2.5 py-1 rounded-xl border border-white/10 light:border-slate-200 text-[#f7f8fa] hover:text-kaspa-green hover:border-kaspa-green/30 transition-colors font-mono">a .kas name</button>
                 </div>
               </div>
             )}
@@ -2296,7 +2151,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
               <div className="relative glass-panel rounded-2xl p-10 text-center overflow-hidden">
                 <div className="covex-aurora" aria-hidden="true" style={{ top: -20, left: 0, right: 0, marginLeft: 'auto', marginRight: 'auto', width: 380, height: 200, maxWidth: '90vw', opacity: 0.5 }} />
                 <p className="relative z-10 text-lg font-semibold text-white light:text-slate-900 mb-1.5">Nothing in this view yet.</p>
-                <p className="relative z-10 text-sm text-gray-300 light:text-slate-600 mb-5">Build a covenant in the Sandbox and it will appear in this explorer.</p>
+                <p className="relative z-10 text-sm text-gray-300 light:text-slate-600 mb-5">Use Build to create and fund a covenant. Publish its interface in Studio to list an event.</p>
                 <div className="relative z-10 flex flex-wrap items-center justify-center gap-3">
                   <Link
                     to="/sandbox"
@@ -2326,7 +2181,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
 
             {!listBusy && (interactiveShown > 0 || (!browseDirectory && covenants.length > 0)) && (
               <div className={!showSpentHistory && shownClass === 'interactive' ? 'relative mx-auto w-full' : undefined}>
-                {survivingCovenants.length === 0 && publicEvents.length === 0 ? (
+                {allRowsFiltered && publicEvents.length === 0 ? (
                   /* Teach-empty-state: the server sent rows and NONE of them is a
                      covenant this explorer can show. Say which of those two things
                      happened, because they call for different actions: the copy used
@@ -2351,7 +2206,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
                                   if (item.kind === 'creator_event') {
                                     if (browseDirectory) return (
                                       <DiscoveryCard key={item.project.id} item={item} directory={directory}>
-                                        <CreatorEventCard row={item} />
+                                        {bookmark => <CreatorEventCard row={item} bookmark={bookmark} />}
                                       </DiscoveryCard>
                                     );
                                     return <CreatorEventCard key={`event-${item.project.id}`} row={item} />;
@@ -2378,34 +2233,6 @@ export default function Explorer({ exploreOnly = false } = {}) {
                                   }
                                   return null;
                                 })}
-                                {!showSpentHistory && publicEvents.length < 4 && (
-                                  <article className="cs-site cs-xcard explore-build-tile" data-theme="creator-event" data-build-tile="1" style={{ '--cs-accent': '#49EACB' }}>
-                                    <Link to="/sandbox" className="cs-xcard-cover" aria-label="Start in Build" tabIndex={-1}>
-                                      <span className="cs-hero-bg" aria-hidden="true" />
-                                      <svg className="explore-build-art" viewBox="0 0 600 480" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-                                        <defs>
-                                          <radialGradient id="ebt-glow" cx="50%" cy="46%" r="60%"><stop offset="0" stopColor="#0f3a32" /><stop offset="1" stopColor="#050b0a" /></radialGradient>
-                                          <pattern id="ebt-grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#49eacb" strokeOpacity="0.09" strokeWidth="1" /></pattern>
-                                        </defs>
-                                        <rect width="600" height="480" fill="url(#ebt-glow)" />
-                                        <rect width="600" height="480" fill="url(#ebt-grid)" />
-                                        <g fill="none" stroke="#49eacb" strokeLinecap="round" strokeLinejoin="round">
-                                          <rect x="190" y="150" width="220" height="180" rx="22" strokeOpacity="0.55" strokeWidth="3" strokeDasharray="10 12" />
-                                          <path d="M262 214l-30 26 30 26M338 214l30 26-30 26" strokeWidth="6" strokeOpacity="0.95" />
-                                          <path d="M312 206l-24 68" strokeWidth="6" strokeOpacity="0.6" />
-                                        </g>
-                                        <g fill="#49eacb"><circle cx="190" cy="150" r="6" /><circle cx="410" cy="150" r="6" fillOpacity="0.6" /><circle cx="190" cy="330" r="6" fillOpacity="0.6" /><circle cx="410" cy="330" r="6" /></g>
-                                      </svg>
-                                      <span className="cs-xcard-shade" aria-hidden="true" />
-                                    </Link>
-                                    <div className="cs-xcard-body">
-                                      <h3 className="cs-xcard-title">Your covenant <span className="text-[#49eacb]">here</span></h3>
-                                      <p className="cs-xcard-status">Write it in Build, deploy it on Kaspa and design its page in Studio.</p>
-                                      <PlatformMeta slot />
-                                      <PlatformActions to="/sandbox" label="Start in Build" detailsTo="/readme" />
-                                    </div>
-                                  </article>
-                                )}
                               </div>
                             ) : (
                               <p className="text-sm text-white/70">No live events in this view.</p>

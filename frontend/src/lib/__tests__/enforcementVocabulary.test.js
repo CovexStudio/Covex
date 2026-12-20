@@ -67,7 +67,7 @@ const RENDERERS = [
   'components/composer/ComposerPalette.jsx',
   'components/composer/ComposerTreeCanvas.jsx',
   'components/ui/badgeVariants.js',
-  'pages/Explorer.jsx',
+  // Explore no longer renders enforcement pills. The retired vocabulary check still covers it.
   'pages/CovenantInteractive.jsx',
   // pages/About.jsx was here until 2026-08-18. Its worked-example cards used to carry a
   // RealityChip each; the cards now state the enforcement reality in the sentence itself
@@ -86,7 +86,7 @@ const RENDERERS = [
 // be one. Dropping a file from RENDERERS says "it renders no badge"; it must never also
 // mean "nobody checks it for a hand-written badge word again", which is exactly how a
 // retired literal would creep back into a file that had left the list legitimately.
-const RETIRED_WORD_SCAN = [...RENDERERS, 'components/CovexTerminal.jsx', 'pages/About.jsx'];
+const RETIRED_WORD_SCAN = [...RENDERERS, 'pages/Explorer.jsx', 'components/CovexTerminal.jsx', 'pages/About.jsx'];
 
 // ---------------------------------------------------------------------------
 // Colour maths. Hue in degrees from a hex string, plus HSL saturation, so the
@@ -186,6 +186,12 @@ describe('(a) exactly three badge words, sourced from one module', () => {
     // Anything genuinely unknown falls back to the one word that claims nothing.
     expect(badgeWordFor('something-new')).toBe('metadata');
     expect(badgeWordFor(undefined)).toBe('metadata');
+  });
+
+  it('keeps badge claims out of discovery cards', () => {
+    for (const file of ['pages/Explorer.jsx', 'sites/CreatorEventCard.jsx']) {
+      expect(read(file)).not.toMatch(/<TrustBadge|data-enforcement=|<RealityChip/);
+    }
   });
 
   it('every renderer imports the vocabulary instead of writing its own', () => {

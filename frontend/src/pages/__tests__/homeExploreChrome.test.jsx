@@ -192,18 +192,18 @@ describe('Explore chrome', () => {
     expect(EXPLORER).not.toContain('All funding');
     expect(EXPLORER).toContain('id="explorer-search"');
     expect(controls).not.toContain('Search by any word');
-    expect(controls).toContain('aria-label="Search"');
+    expect(controls).toContain('aria-label="Search events by title, creator, address or ID"');
     expect(controls).not.toContain('type="submit"'); // no visible Search word, Enter submits the form
     expect(controls).not.toContain('raffle, basketball');
     expect(controls).not.toContain('focus-within:ring');
     expect(controls).not.toContain('focus-visible:ring');
-    expect(controls).toContain('type="text"');
-    expect(controls).toContain('text-[#f7f8fa] caret-[#f7f8fa]');
+    expect(controls).toContain('type="search"');
+    expect(controls).toContain('placeholder="Search events..."');
     expect(controls).not.toContain('tracking-wide text-white'); // no visible Search word
     expect(controls).not.toContain('text-white/70');
     expect(controls).not.toContain('disabled:opacity-40');
     expect(EXPLORER).toContain('id="explorer-search"');
-    expect(EXPLORER).toContain('explorer-search-shell');
+    expect(EXPLORER).toContain('ev-search-shell');
     expect(EXPLORER).not.toContain('border-white/70 bg-transparent px-4');
     expect(EXPLORER).not.toContain('bg-[#10131a]');
     expect(EXPLORER).not.toContain('<span>Try:</span>');
@@ -221,34 +221,21 @@ describe('Explore chrome', () => {
     expect(EXPLORER).toContain('Covex is on Kaspa. That address is not a Kaspa address, so it has no results here.');
     expect(EXPLORER).not.toContain('Kaspa mainnet address');
     const filterRow = EXPLORER.slice(
-      EXPLORER.indexOf('<div className="explorer-toolbar'),
+      EXPLORER.indexOf('<DiscoveryTools directory='),
       EXPLORER.indexOf('{/* SEARCH TAB */}'),
     );
-    expect(filterRow).not.toContain('bg-[var(--ds-surface-2)]');
-    expect(filterRow).toContain('bg-transparent');
-    expect(filterRow).not.toContain('covex-mint-control'); // the Open and Spent chips are gone
-    expect(filterRow).not.toContain('explorer-funding'); // the Open and Spent group is gone
-    expect(filterRow).toContain('explorer-search-form');
-    expect(filterRow).not.toContain('explorer-slot-count m-0');
-    // For this one placement the live event
-    // count sits next to the search bar, from the same list the grid renders (publicEvents).
-    expect(filterRow).toContain('explorer-live-count');
-    expect(filterRow).toContain("{publicEvents.length} live {publicEvents.length === 1 ? 'event' : 'events'}");
-    expect(filterRow).toContain('{liveCountReady ? (');
-    expect(filterRow).not.toContain('border-[#49eacb] bg-[#49eacb]/[0.12]');
-    expect(filterRow).not.toContain('bg-[#0c0e14]/75');
-    expect(filterRow).not.toContain('live website');
-    expect(filterRow).not.toContain('order-last m-0 basis-auto');
-    const countCss = read('index.css').slice(read('index.css').indexOf('.explorer-toolbar-count'));
-    expect(countCss).toContain('background: rgba(10, 14, 18, 0.42)');
-    expect(countCss).toContain('backdrop-filter: blur(28px) saturate(1.4)');
-    expect(countCss).toContain('width: fit-content');
-    expect(countCss).not.toContain('rgba(12, 14, 20, 0.82)');
-    const searchCss = read('index.css').slice(read('index.css').indexOf('.explorer-search-shell {'), read('index.css').indexOf('.explorer-toolbar {'));
-    expect(searchCss).toContain('border: 1px solid rgba(73, 234, 203, 0.8)');
-    expect(searchCss).toContain('border-radius: 1rem');
-    expect(read('index.css')).toMatch(/\.explorer-search-form\s*\{[^}]*width:\s*min\(100%,\s*22rem\)/s);
-    expect(filterRow).not.toContain('focus-visible:ring-[#49eacb]'); // that focus ring belonged to the Open and Spent chips
+    const directory=read('pages/DiscoveryTools.jsx');
+    expect(filterRow).toContain('className="ev-search"');
+    expect(filterRow).toContain('ready={liveCountReady}');
+    expect(filterRow.match(/id="explorer-search"/g)).toHaveLength(1);
+    expect(filterRow).not.toMatch(/explorer-live-count|covex-mint-control|explorer-funding/);
+    expect(directory).toContain('aria-label="Sort events"');
+    expect(directory).toContain('data-listed-count={ready&&!failed?total:undefined}');
+    expect(directory).not.toMatch(/Card estimate|Search all listings|How are listings ordered/);
+    const css=read('pages/discoveryTools.css');
+    expect(css).toContain('.ev-search-shell:focus-within');
+    expect(css).toMatch(/#explorer-search:focus[^}]*outline:none!important/);
+    expect(css).toContain('minmax(0,1fr) auto');
   });
 
   it('uses search as the kind filter and does not render a kind list', () => {
@@ -262,7 +249,7 @@ describe('Explore chrome', () => {
     expect(EXPLORER).toContain('searchResultGroups');
     expect(EXPLORER).toContain('h-11 min-h-11');
     const filterRow = EXPLORER.slice(
-      EXPLORER.indexOf('<div className="explorer-toolbar'),
+      EXPLORER.indexOf('<DiscoveryTools directory='),
       EXPLORER.indexOf('{/* SEARCH TAB */}'),
     );
     expect(filterRow).not.toContain('max-w-3xl');

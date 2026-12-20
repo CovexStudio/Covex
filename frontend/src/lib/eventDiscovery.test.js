@@ -62,3 +62,11 @@ it('reconciles an inserted and retired project across 10k synthetic rows without
   expect(first).toHaveLength(100);
   expect(next).toEqual([id(10000),...first.slice(0,-1)]);
 });
+
+it('matches external covenant and transaction IDs from a listed instance only',()=>{
+  const listed={...row(7),instances:[{covenant_id:id(21),txid:id(22)}]};
+  for(const query of [id(21),id(22),creator]){
+    expect(ids([listed],{query})).toEqual([id(7)]);
+    expect(ids([{...listed,spent:true}],{query})).toEqual([]);
+  }
+});

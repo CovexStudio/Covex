@@ -29,17 +29,16 @@ const EXPLORER = readFileSync(fileURLToPath(new URL('../pages/Explorer.jsx', imp
 const CSS = readFileSync(fileURLToPath(new URL('../index.css', import.meta.url)), 'utf8');
 
 // The controls row: from the wrapper to the closing of the sort select.
+const directory = readFileSync(fileURLToPath(new URL('../pages/discoveryTools.css', import.meta.url)), 'utf8');
 const ROW = EXPLORER.slice(
-  EXPLORER.indexOf('<div className="explorer-toolbar'),
+  EXPLORER.indexOf('<DiscoveryTools directory='),
   EXPLORER.indexOf('{/* SEARCH TAB */}'),
 );
 
 describe('the explorer filter row survives a 320px phone', () => {
   it('keeps the filter row in page flow so it cannot cover the events', () => {
-    expect(EXPLORER).toContain('explorer-toolbar');
-    expect(CSS).toMatch(/\.explorer-toolbar\s*\{[^}]*position:\s*relative/s);
-    expect(CSS).not.toMatch(/\.explorer-toolbar\s*\{[^}]*position:\s*sticky/s);
-    expect(CSS).not.toMatch(/\.explorer-toolbar\s*\{[^}]*top:\s*calc\(76px/s);
+    expect(ROW).toContain('<DiscoveryTools directory=');
+    expect(directory).not.toMatch(/\.ev-dir-controls[^{]*\{[^}]*position:\s*(sticky|absolute|fixed)/s);
     expect(CSS).toMatch(/html, body \{ overflow-x: clip !important; \}/);
     expect(CSS).toMatch(/#root \{ overflow-x: visible !important; \}/);
     expect(CSS).not.toMatch(/html, body, #root \{ overflow-x: clip !important; \}/);
@@ -61,10 +60,11 @@ describe('the explorer filter row survives a 320px phone', () => {
 
   it('lets the search field shrink instead of widening the row', () => {
     expect(ROW).toMatch(/min-w-0/);
-    expect(ROW).toMatch(/explorer-search-form/);
+    expect(ROW).toMatch(/className="ev-search"/);
     expect(ROW).not.toMatch(/sm:max-w-md/);
-    expect(CSS).toMatch(/grid-template-areas:\s*"open spent count search"/);
-    expect(CSS).toMatch(/grid-template-areas:\s*"open spent count"\s*"search search search"/);
+    expect(directory).toContain('grid-template-columns:minmax(0,1fr) auto;');
+    expect(directory).toContain('grid-template-columns:minmax(0,1fr) auto 44px;');
+    expect(directory).toMatch(/\.ev-search\s*\{[^}]*min-width:0/);
   });
 });
 
@@ -82,7 +82,7 @@ describe('a glass panel never swallows content it was told to scroll', () => {
   });
 
   it('does not bring the kind sheet back over the results', () => {
-    const toolbar = EXPLORER.slice(EXPLORER.indexOf('<div className="explorer-toolbar'), EXPLORER.indexOf('{/* SEARCH TAB */}'));
+    const toolbar = EXPLORER.slice(EXPLORER.indexOf('<DiscoveryTools directory='), EXPLORER.indexOf('{/* SEARCH TAB */}'));
     expect(EXPLORER).not.toContain('id="covenant-type-panel"');
     expect(EXPLORER).not.toContain('kind-sheet');
     expect(EXPLORER).not.toContain('KIND_GROUPS');

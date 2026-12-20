@@ -29,6 +29,7 @@ export function useCreatorEvents() {
   const [state, setState] = useState({ rows: [], loading: true, failed: false });
   useEffect(() => {
     let alive = true;
+    let activeRead;
     // A coin read that fails (a busy moment, a 429) is tried again, then falls back to the last good
     // read, so a card never shows 0 KAS for an event that holds KAS.
     // while the server's Kaspa node restarts, the server answers 200 with every coin marked
@@ -57,13 +58,14 @@ export function useCreatorEvents() {
     let coversKey = '';
     // Explore batch: the first read of each event comes from the one Explore answer. Only an event
     // whose read there looks unread (or is missing) is asked again on its own, with the same retries.
-    const coinsOf = async (id, provenSpent, batched) => {
+    const coinsOf = async (id, provenSpent, batched, request) => {
       let seen = null;
       for (const ms of [0, 900, 2400]) {
         if (ms) await wait(ms);
-        if (!alive) return {got:null, unread:true};
+        if (!alive || request.signal.aborted) return {got:null, unread:true};
         const first = ms === 0 && batched && Array.isArray(batched.instances) ? { ...batched, instances: batched.instances } : null;
-        const got = first || await getInstancesFull(id).catch(() => null);
+        const got = first || await getInstancesFull(id, request).catch(() => null);
+        if (!alive || request.signal.aborted) return {got:null, unread:true};
         if (!got) continue;
         if (provenSpent || !looksUnread(got)) { keep(id, got); return { got, received:Date.now() }; }
         seen = got;
@@ -76,18 +78,30 @@ export function useCreatorEvents() {
     const load = async (first) => {
       if (loading || !alive || document.hidden) return;
       loading = true;
+      const controller = new AbortController();
+      activeRead = controller;
+      const request = {signal: controller.signal};
       try {
         // the server lists only Studio publishes. an old hidden flag never hides one.
         // Explore batch: one answer with the list, the removed pages and every event's coin read; if it
         // fails, the per event reads below are used as before.
-        const bundle = await getExploreBundle().catch(() => null);
+        const bundle = await getExploreBundle(request).catch(() => null);
+        if (!alive || controller.signal.aborted || document.hidden) return;
         const okBundle = !!(bundle && Array.isArray(bundle.projects) && bundle.instances && typeof bundle.instances === 'object');
+        // Some engines reject the pending fetch just before pagehide. Yield
+        // before starting additional network work on a page that may be closing.
+        if (!okBundle) {
+          await wait(100);
+          if (!alive || controller.signal.aborted || document.hidden) return;
+        }
         const [listed, removed] = okBundle
           ? [bundle.projects, acceptRemovedPagesBody(bundle.removed)]
-          : await Promise.all([listProjects(), fetchRemovedPages()]);
+          : await Promise.all([listProjects({}, request), fetchRemovedPages()]);
+        if (!alive || controller.signal.aborted || document.hidden) return;
         if (okBundle && bundle.covers_key && bundle.covers_key !== coversKey) {
           // Every passed cover in one answer, before the cards draw, so no card asks for its own cover.
-          const got = await Promise.race([getExploreCovers(bundle.covers_key).catch(() => null), wait(5000).then(() => null)]);
+          const got = await Promise.race([getExploreCovers(bundle.covers_key, request).catch(() => null), wait(5000).then(() => null)]);
+          if (!alive || controller.signal.aborted || document.hidden) return;
           if (got && got.covers) {
             setCoverData(got.covers);
             coversKey = bundle.covers_key;
@@ -106,7 +120,7 @@ export function useCreatorEvents() {
         // so the cards open with their real covers instead of the Covex art.
         try { prefetchCovers(projects.map((p) => ({ url: coverUrl(p), svg: isSvgCover(p.cover) }))); } catch { /* cards read their own covers */ }
         const read = await Promise.all(projects.map(async (p) => {
-          const { got, unread, fromCache, received } = await coinsOf(p.id, isRemovedPage(removed, [p.id]), okBundle ? bundle.instances[p.id] : null);
+          const { got, unread, fromCache, received } = await coinsOf(p.id, isRemovedPage(removed, [p.id]), okBundle ? bundle.instances[p.id] : null, request);
           // The card counts the event's unspent child coins (ticket stubs, entry
           // deposits) the server reads from its node, so it shows all the KAS the covenant holds.
           const row = withChildSompi(creatorEventRow(p, (got && got.instances) || []), childSompi(got));
@@ -129,22 +143,38 @@ export function useCreatorEvents() {
           r.listNote = eventListNote(r, all, r.spent);
           r.replaced = !!r.listNote && /Replaced by a newer version/.test(r.listNote);
         }
-        if (alive) setState({ rows, loading: false, failed: false, cardLimit, truncated });
+        if (alive && !controller.signal.aborted) setState({ rows, loading: false, failed: false, cardLimit, truncated });
       } catch {
         // failed: the list could not be read, so a count taken from it would be wrong.
+        if (controller.signal.aborted) return;
         if (alive && first) setState({ rows: [], loading: false, failed: true });
-        else if (alive) setState((prev) => ({ ...prev, failed: true,
+        else if (alive) setState((prev) => ({ ...prev, loading: false, failed: true,
           rows:prev.rows.map(row=>({...row,coinsUnread:true,snapshot:snapshotStatus(row.project.id,null,true)})),
         }));
-      } finally { loading = false; }
+      } finally {
+        if (activeRead === controller) { activeRead = null; loading = false; }
+      }
+    };
+    // A discarded page must never start the per-project fallback. On
+    // history restoration start with a fresh request and fresh coin data.
+    const suspend = () => {
+      activeRead?.abort();
+      activeRead = null;
+      loading = false;
     };
     const resume = () => { if (!document.hidden) load(false); };
+    const restore = event => { if (event.persisted) resume(); };
+    window.addEventListener('pagehide', suspend);
+    window.addEventListener('pageshow', restore);
     document.addEventListener('visibilitychange', resume);
     load(true);
     // the numbers on the cards (locked KAS and the rest) follow the chain, once a minute while the tab is visible.
     const t = window.setInterval(() => { if (!document.hidden) load(false); }, 60000);
     return () => {
       alive = false;
+      suspend();
+      window.removeEventListener('pagehide', suspend);
+      window.removeEventListener('pageshow', restore);
       window.clearInterval(t);
       document.removeEventListener('visibilitychange', resume);
     };

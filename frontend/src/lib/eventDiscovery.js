@@ -49,7 +49,9 @@ export function indexEvents(rows) {
     if (!owners.has(owner)) owners.set(owner,mainnetCreator(owner));
     const creator = owners.get(owner);
     const name = field(rec?.name) || field(rec?.kind?.title);
-    const text = [name,rec?.summary,rec?.description,rec?.kind?.title,rec?.kind?.name,rec?.kind?.id,p.id,creator]
+    const text = [name,rec?.summary,rec?.description,rec?.kind?.title,rec?.kind?.name,rec?.kind?.id,p.id,creator,
+      ...(Array.isArray(rec?.contracts)?rec.contracts:[]).flatMap(c=>[c?.covenant_id,c?.tx_id,c?.txid]),
+      ...(Array.isArray(row.instances)?row.instances:[]).flatMap(c=>[c?.covenant_id,c?.txid])]
       .map(normalized).join(' ');
     const created = Number.isSafeInteger(p.created_at) && p.created_at > 0 ? p.created_at : 0;
     entries.push({row,creator,id:p.id,name:normalized(name),text,created});

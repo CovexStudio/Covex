@@ -34,14 +34,14 @@ describe('the covenant list is funded websites', () => {
   it('gives published websites a one-up grid on phones and three-up from md', () => {
     expect(EXPLORER).toContain('grid grid-cols-1 items-stretch gap-4 md:grid-cols-3');
     expect(EXPLORER).toContain('publicEvents.map');
-    expect(EXPLORER).toContain('c.interactive && !isClosedPlayEvent(c)');
+    expect(EXPLORER).toContain('!c?.interactive || isClosedPlayEvent(c)');
     expect(EXPLORER).toContain('uniform');
   });
 
   it('lists every interactive website and only uses paid tiers to sort', () => {
     expect(EXPLORER).toContain('Published Studio sites with a preview lead');
-    expect(EXPLORER).toContain('placement_rank: c.placement_rank');
-    expect(EXPLORER).toContain('designedEventSite');
+    expect(EXPLORER).toContain('applyCreatorPlacement(row, placementByAddress)');
+    expect(EXPLORER).toContain('sortPublicEvents(');
     expect(EXPLORER).not.toContain('Published sites');
     expect(EXPLORER).not.toContain('Default pages');
     expect(EXPLORER).not.toContain('Studio pages with a preview');
@@ -85,7 +85,8 @@ describe('the covenant list is funded websites', () => {
     // Owner rule t55u: no house placeholders or pending house sites.
     expect(EXPLORER).not.toContain('namedSitesPending');
     expect(EXPLORER).not.toContain('namedPlaceholderRows');
-    expect(EXPLORER).toContain('survivingCovenants.length === 0 && publicEvents.length === 0');
+    expect(EXPLORER).toContain('const allRowsFiltered = covenants.length > 0 && survivingCovenants.length === 0;');
+    expect(EXPLORER).toContain('allRowsFiltered && publicEvents.length === 0');
     expect(EXPLORER).toContain('hopAwareFunding');
     expect(EXPLORER).not.toContain('listBusy = loading || !studioCatalog.ready');
     expect(EXPLORER).toContain('STUDIO_PREFETCH_IDS.every');
