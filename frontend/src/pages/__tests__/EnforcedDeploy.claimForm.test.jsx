@@ -204,9 +204,13 @@ describe('/claim is a form, not a hero', () => {
     const body = SRC.slice(start, end);
     expect(body).toContain('redeem_script_hex: ext.redeem_script_hex.trim()');
     expect(body).toContain('tx: ext.tx.trim()');
-    expect(body).toContain('outpoint_index: Number(ext.outpoint) || 0');
+    expect(body).toContain('const index = safeUint(ext.outpoint)');
+    expect(body).toContain('index === null || index > 0xffffffff');
+    expect(body).toContain('outpoint_index: index');
+    expect(body).not.toContain('Number(ext.outpoint) || 0');
     expect(body).toContain('const closed = claimKindClosed(ext.kind);');
-    expect(SRC).toContain('preimage: typeof r.preimage === \'string\' ? r.preimage : prev.preimage');
+    expect(SRC).toContain("preimage: typeof initialRedeem.preimage === 'string' ? initialRedeem.preimage : ''");
+    expect(SRC).not.toContain(': prev.preimage');
     expect(body).toContain('kind: spendKind');
     expect(body).toContain('branch: spendBranch');
     expect(body).toContain('claimApiKind(ext.kind)');

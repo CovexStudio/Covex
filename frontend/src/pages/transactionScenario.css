@@ -52,3 +52,24 @@
 @container(max-width:750px) {
   .logic-studio .ts-lab .ts-return {display:flex;width:100%;margin-bottom:14px}
 }
+.logic-studio .ts-lab .ts-next {max-width:420px;min-width:0;margin-top:12px}
+.logic-studio .ts-lab .ts-next select {max-width:100%;min-height:44px}
+.logic-studio .ts-lab .ts-chain {border-top:1px solid var(--line);margin-top:16px;padding-top:12px}
+.logic-studio .ts-lab .ts-chain dl {margin-block:10px}
+.logic-studio .ts-lab .ts-program {border-top:1px solid var(--line);margin-block:12px;padding:8px 0;min-width:0;overflow-wrap:anywhere}
+.logic-studio .ts-lab .ts-program summary {color:var(--accent);font-weight:550;cursor:pointer;min-height:44px;padding-inline:0;display:flex;align-items:center;gap:8px;list-style:none}
+.logic-studio .ts-lab .ts-program summary::-webkit-details-marker {display:none}
+.logic-studio .ts-lab .ts-program summary::before {content:"";width:7px;height:7px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 4px 0 2px;flex-shrink:0}
+.logic-studio .ts-lab .ts-program[open] summary::before {transform:rotate(135deg)}
+.logic-studio .ts-lab .ts-program summary:focus-visible {outline:2px solid currentColor;outline-offset:2px}
+.logic-studio .ts-lab .ts-program :is(p,small) {max-width:85ch}
+.logic-studio .ts-lab :is(.ts-program,.ts-active-program) strong {display:block;margin-top:12px;color:var(--ink)}
+.logic-studio .ts-lab .ts-program code {display:block;color:var(--muted);max-width:80ch;overflow-wrap:anywhere;white-space:pre-wrap;font-size:13px;margin-top:4px}
+.logic-studio .ts-lab .ts-program button {margin:8px 0 0;min-height:44px}
+.logic-studio .ts-lab .ts-program label {min-width:0;max-width:600px;display:block;margin-top:8px}
+.logic-studio .ts-lab .ts-program [type=file] {overflow:hidden;max-width:100%}
+.logic-studio .ts-lab .ts-program-picker {display:flex;align-items:end;gap:8px;flex-wrap:wrap}
+.logic-studio .ts-lab .ts-program-picker label {flex:1 1 270px}
+.logic-studio .ts-lab .ts-program [role=status] {color:var(--accent)}
+.logic-studio .ts-lab .ts-program [role=alert] {color:#ffbc83}
+.light .logic-studio .ts-lab .ts-program [role=alert] {color:#853802}

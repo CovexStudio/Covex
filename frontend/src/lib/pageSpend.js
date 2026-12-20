@@ -1,3 +1,4 @@
+import { acceptedRow, pagePoint, rowPoint, samePoint } from './pageOutpoint.js';
 // Spend rails for a hosted covenant website. A button on the page either spends
 // this coin with Covex Wallet, or it says why that path stays closed.
 //
@@ -27,9 +28,7 @@ export function sleepMs(ms) {
 
 export function describeMissingP2shUtxo(liveUtxos, expectedTxId, expectedIndex) {
   const list = Array.isArray(liveUtxos) ? liveUtxos : [];
-  const tx = String(expectedTxId || '').toLowerCase();
-  const idx = Number(expectedIndex);
-  const exact = list.find((u) => String(u.txid || '').toLowerCase() === tx && Number(u.index) === idx);
+  const exact = pickSpendOutpoint(list, expectedTxId, expectedIndex);
   if (exact) {
     return 'Kaspa has the coin. Covex has not listed it yet. Wait a few seconds and press the button again.';
   }
@@ -39,29 +38,11 @@ export function describeMissingP2shUtxo(liveUtxos, expectedTxId, expectedIndex) 
   return 'Kaspa does not list a coin at this lock. If you just funded it, wait a few seconds and press the button again. If it is already spent, there is nothing left to claim.';
 }
 
-/** The coin this page should spend: the recorded outpoint when it is still live, otherwise the largest remaining UTXO at the lock. */
+// An additional payment to this lock must be chosen by the user.
 export function pickSpendOutpoint(liveUtxos, expectedTxId, expectedIndex) {
-  const list = Array.isArray(liveUtxos) ? liveUtxos : [];
-  const tx = String(expectedTxId || '').split(':')[0].toLowerCase();
-  const idx = Number(expectedIndex);
-  const exact = list.find((u) => String(u.txid || '').toLowerCase() === tx && Number(u.index) === idx);
-  if (exact) {
-    return {
-      txid: String(exact.txid).toLowerCase(),
-      index: Number(exact.index),
-      exact: true,
-    };
-  }
-  let best = null;
-  for (const row of list) {
-    const id = String(row?.txid || '').toLowerCase();
-    if (!/^[0-9a-f]{64}$/.test(id)) continue;
-    let amount = 0n;
-    try { amount = BigInt(row.amountSompi ?? row.amount ?? 0); } catch { amount = 0n; }
-    if (!best || amount > best.amount) {
-      best = { txid: id, index: Number(row.index) || 0, amount };
-    }
-  }
-  if (!best) return null;
-  return { txid: best.txid, index: best.index, exact: false };
+  const point = pagePoint(expectedTxId, expectedIndex);
+  if (!point || !Array.isArray(liveUtxos)) return null;
+  const matches = liveUtxos.filter(row => samePoint(point, rowPoint(row)));
+  if (matches.length !== 1 || !acceptedRow(matches[0])) return null;
+  return { ...point, exact: true };
 }

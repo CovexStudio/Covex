@@ -89,7 +89,8 @@ describe.skipIf(!ENGINE)('compiled fundable set', () => {
     expect(deploy).toContain("const compiledFundClosed = false;");
     expect(deploy).toContain('Fund a compiled script with Deploy on Kaspa.');
     const sandbox = readFileSync(new URL('../pages/Sandbox.jsx', import.meta.url), 'utf8');
-    expect(sandbox).toContain("onFund={() => { if (compiled.result) saveForDeploy(compiled.result, code); openBuildStage('fund'); }}");
+    expect(sandbox).toContain("ready && activeStage==='fund'");
+    expect(sandbox).toContain('showResult && compiled.compiledFor===code && compiled.result.script_hex');
     expect(sandbox).toContain('<BuildCustomFund compiled={compiled}');
   });
 

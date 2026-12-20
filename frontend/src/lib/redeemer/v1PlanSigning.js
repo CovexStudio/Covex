@@ -15,6 +15,7 @@
 // engine gate replays the finished transaction before anything reaches the node, so a wrong
 // adapter fails closed in two places.
 
+import { invalidatedCoin, pendingCoin } from './coinStatus.js';
 import { markP2shInputs } from '../p2shSignInputs.js';
 import { expectedP2shScriptHex, hexToBytes, bytesToHex } from './covenantRedeemer.js';
 import { assertStorageMass } from '../storageMass.js';
@@ -44,9 +45,7 @@ function restU64(value, name) {
 }
 
 function requireIndexed(input) {
-  const score = input?.block_daa_score ?? input?.blockDaaScore ?? input?.utxo?.blockDaaScore;
-  if (input?.pending || input?.utxo?.pending || input?.reorged || input?.is_accepted === false ||
-      input?.unspent === false || String(score) === '18446744073709551615') {
+  if ([input, input?.utxo].some(c => invalidatedCoin(c) || pendingCoin(c))) {
     throw new Error('Wait for the node to index the version 1 input and its covenant binding. A pending or spent output cannot be used for replay.');
   }
 }

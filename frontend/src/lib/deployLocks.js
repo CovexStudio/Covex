@@ -1,3 +1,4 @@
+import { safeUint } from './exactUint.js';
 import { blake2b } from '@noble/hashes/blake2b';
 
 // deployLocks.js - the covenant locks a Covex deploy can actually put on the chain.
@@ -541,21 +542,21 @@ export function buildDeploySpec(lockId, values = {}, ctx = {}) {
     throw new Error(`"${lockId}" is not a lock Covex can deploy, so this deploy is refused rather than sent.`);
   }
   if (lock.id === 'timelock') {
-    const n = Number(values.lock_daa);
+    const n = safeUint(values.lock_daa);
     if (!Number.isSafeInteger(n) || n <= 0) {
       throw new Error('Enter the DAA score this covenant unlocks at, as a whole number.');
     }
     // A score already behind the chain tip is spendable the moment it is funded. That is a legal
     // covenant, but it is not the one the wording promises, so refuse instead of quietly
     // deploying a lock that is open on arrival.
-    const now = Number(ctx.currentDaa);
+    const now = safeUint(ctx.currentDaa);
     if (Number.isFinite(now) && now > 0 && n <= now) {
       throw new Error(`DAA score ${n} is already behind the chain (currently about ${Math.round(now)}), so this covenant would be spendable the moment it is funded. Pick a later score.`);
     }
     return lock.spec({ lock_daa: n });
   }
   if (lock.id === 'relative_timelock') {
-    const n = Number(values.lock_daa);
+    const n = safeUint(values.lock_daa);
     if (!Number.isSafeInteger(n) || n <= 0) {
       throw new Error('Enter how many blocks the covenant must age before it can be spent.');
     }
@@ -576,7 +577,7 @@ export function buildDeploySpec(lockId, values = {}, ctx = {}) {
       }
       return h;
     };
-    const n = Number(values.lock_daa);
+    const n = safeUint(values.lock_daa);
     if (!Number.isSafeInteger(n) || n <= 0) {
       throw new Error('Enter how many blocks the covenant must age before a silent-resolver refund is valid.');
     }
@@ -596,11 +597,11 @@ export function buildDeploySpec(lockId, values = {}, ctx = {}) {
       }
       return h;
     };
-    const n = Number(values.lock_daa);
+    const n = safeUint(values.lock_daa);
     if (!Number.isSafeInteger(n) || n <= 0) {
       throw new Error('Enter how many blocks the covenant must age before a silent-attestor refund is valid.');
     }
-    const side = Number(values.side);
+    const side = safeUint(values.side);
     if (side !== 0 && side !== 1) {
       throw new Error('Side must be 0 (YES) or 1 (NO).');
     }
@@ -613,8 +614,8 @@ export function buildDeploySpec(lockId, values = {}, ctx = {}) {
       if (parts[0] === 'yes' || parts[0] === '0') which = 'yes';
       else if (parts[0] === 'no' || parts[0] === '1') which = 'no';
       else throw new Error('Each roster line starts with yes or no, then the key, then the deposit in sompi.');
-      const stake = Number(parts[2]);
-      if (!Number.isSafeInteger(stake) || stake <= 0) {
+      const stake = safeUint(parts[2]);
+      if (parts.length !== 3 || !Number.isSafeInteger(stake) || stake <= 0) {
         throw new Error('Each roster deposit must be a positive whole number of sompi.');
       }
       const leg = { xonly_hex: hex32(parts[1], 'A roster key'), stake_sompi: stake };
@@ -651,7 +652,7 @@ export function buildDeploySpec(lockId, values = {}, ctx = {}) {
       if (!/^[0-9a-f]{64}$/.test(h)) throw new Error(`${what} must be 32 bytes (64 hex characters).`);
       return h;
     };
-    const n = Number(values.lock_daa);
+    const n = safeUint(values.lock_daa);
     if (!Number.isSafeInteger(n) || n <= 0) throw new Error('Enter how many blocks the coin must age before the funder can take it back.');
     return lock.spec({
       party_a: hex32(values.party_a, 'Party A'),
@@ -668,7 +669,7 @@ export function buildDeploySpec(lockId, values = {}, ctx = {}) {
     if (!/^[0-9a-f]{64}$/.test(recv)) {
       throw new Error('The receiver key must be 32 bytes (64 hex characters).');
     }
-    const n = Number(values.lock_daa);
+    const n = safeUint(values.lock_daa);
     if (!Number.isSafeInteger(n) || n <= 0) {
       throw new Error('Enter the DAA score the sender may refund at.');
     }
@@ -682,7 +683,7 @@ export function buildDeploySpec(lockId, values = {}, ctx = {}) {
     if (!/^[0-9a-f]{64}$/.test(heir)) {
       throw new Error('The heir key must be 32 bytes (64 hex characters).');
     }
-    const n = Number(values.lock_daa);
+    const n = safeUint(values.lock_daa);
     if (!Number.isSafeInteger(n) || n <= 0) {
       throw new Error('Enter the DAA score the heir may claim at.');
     }
@@ -701,7 +702,7 @@ export function buildDeploySpec(lockId, values = {}, ctx = {}) {
     if (!/^[0-9a-f]{64}$/.test(p2)) {
       throw new Error('The counterparty key must be 32 bytes (64 hex characters).');
     }
-    const n = Number(values.lock_daa);
+    const n = safeUint(values.lock_daa);
     if (!Number.isSafeInteger(n) || n <= 0) {
       throw new Error('Enter the DAA score the funder may refund at.');
     }
@@ -718,7 +719,7 @@ export function buildDeploySpec(lockId, values = {}, ctx = {}) {
       throw new Error('Enter 1 to 16 member keys, each 32 bytes of hex.');
     }
     if (new Set(keys).size !== keys.length) throw new Error('A member key is repeated.');
-    const required = Number(values.required);
+    const required = safeUint(values.required);
     if (!Number.isSafeInteger(required) || required < 1 || required > keys.length) {
       throw new Error('Signatures required must be a whole number from 1 up to the number of member keys.');
     }
@@ -736,11 +737,11 @@ export function buildDeploySpec(lockId, values = {}, ctx = {}) {
     if (other === owner) {
       throw new Error('The second member key must differ from this wallet, so the after arm can use a smaller quorum.');
     }
-    const n = Number(values.lock_daa);
+    const n = safeUint(values.lock_daa);
     if (!Number.isSafeInteger(n) || n <= 0) {
       throw new Error('Enter the DAA score the smaller quorum may spend at.');
     }
-    const now = Number(ctx.currentDaa);
+    const now = safeUint(ctx.currentDaa);
     if (Number.isFinite(now) && now > 0 && n <= now) {
       throw new Error(`DAA score ${n} is already behind the chain (currently about ${Math.round(now)}), so the smaller quorum would be live the moment this is funded. Pick a later score.`);
     }

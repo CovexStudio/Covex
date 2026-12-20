@@ -1,3 +1,5 @@
+import { boundedApproval } from './approvalWindow.js';
+import { walletReviewRequest } from './walletReviewRequest.js';
 import { isP2shSpk, markP2shInputs, requireFundingOutput } from './p2shSignInputs.js';
 import { pendingChain } from '../wallet/core/pendingChain.js';
 
@@ -14,38 +16,7 @@ export function mobileCovexBridge(host) {
   } catch { return false; }
 }
 
-export function boundedApproval(task, ms, message, signal) {
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const deadline = Date.now() + ms;
-    const host = typeof window === 'undefined' ? null : window;
-    const expire = () => {
-      const err = new Error(message);
-      err.name = 'TimeoutError';
-      finish(reject, err);
-    };
-    const resume = () => { if (Date.now() >= deadline) expire(); };
-    function finish(fn, value) {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      host?.removeEventListener?.('focus', resume);
-      host?.removeEventListener?.('pageshow', resume);
-      host?.document?.removeEventListener?.('visibilitychange', resume);
-      signal?.removeEventListener?.('abort', abort);
-      fn(value);
-    }
-    const abort = () => finish(reject, signal.reason || new Error('Signature cancelled.'));
-    const timer = setTimeout(expire, ms);
-    host?.addEventListener?.('focus', resume);
-    host?.addEventListener?.('pageshow', resume);
-    host?.document?.addEventListener?.('visibilitychange', resume);
-    if (signal?.aborted) return abort();
-    signal?.addEventListener?.('abort', abort, { once: true });
-    try { Promise.resolve(task()).then(v => Date.now() >= deadline ? expire() : finish(resolve, v), e => finish(reject, e)); }
-    catch (e) { finish(reject, e); }
-  });
-}
+export { boundedApproval };
 
 // The caller owns one ref for its wallet session. Nothing in this gate retries
 // a rejected or expired operation. An aborted provider may still answer later.
@@ -107,13 +78,13 @@ export async function withWalletApproval(active, task, { signal, cancel, validat
 
 // Legacy signers await transaction construction internally. Recheck at
 // the actual handoff even if the outer caller already cancelled or expired.
-export function reviewedSigner(provider, requireCurrent) {
+export function reviewedSigner(provider, requireCurrent, signal) {
   const signer = { isCovex: provider.isCovex };
   for (const name of ['signPskt', 'signTx']) {
     if (typeof provider[name] !== 'function') continue;
     signer[name] = (...args) => {
       requireCurrent();
-      return provider[name](...args);
+      return walletReviewRequest(signal, () => provider[name](...args));
     };
   }
   return signer;
@@ -156,9 +127,9 @@ export async function requestPlanSignature(provider, txJsonString, signInputs, o
   await boundedApproval(checkNetwork, 12000, 'Wallet network check timed out. Retry signing.', signal);
   requireCurrent?.();
   const inputs = provider.isCovex === true ? markP2shInputs(txJsonString, selected) : selected;
-  return boundedApproval(() => provider.signPskt({
+  return boundedApproval(() => walletReviewRequest(signal, () => provider.signPskt({
     txJsonString, options: { ...review, signInputs: inputs },
-  }), 155000, 'Wallet signature timed out. No transaction was submitted. Retry signing.', signal);
+  })), 155000, 'Wallet signature timed out. No transaction was submitted. Retry signing.', signal);
 }
 
 // Never truncate a ninth decimal or parse a negative fractional KAS amount
@@ -184,7 +155,7 @@ export async function boundedPayment(active, check, submit, timeoutMs = 180000, 
     await boundedApproval(() => check(signal), 12000, 'Network check timed out. No payment requested.', signal);
     requireCurrent();
     posted = true;
-    return submit();
+    return submit(signal);
   }, { timeoutMs, validate }).catch(error => {
     if (posted && (error?.name === 'TimeoutError' || error?.name === 'AbortError' ||
         /account changed|network changed|wallet closed/i.test(error?.message))) {

@@ -41,3 +41,24 @@ describe('amount-state spend bytes', () => {
     expect(high.reason).toContain('above the input state');
   });
 });
+
+describe('exact signed amount-state encoding', () => {
+  it('round-trips both 64-bit limits and refuses inexact JS numbers', () => {
+    const redeem = new Uint8Array(10);
+    for(const n of [(1n<<63n)-1n, -(1n<<63n), 9007199254740993n]){
+      const next = redeemWithAmount(redeem, String(n));
+      expect(readStateAmount(next)).toBe(n);
+      expect(encodeAmountWitness([n])).toEqual(encodeAmountWitness([String(n)]));
+    }
+    for (const bad of [2n**63n,-(2n**63n)-1n, Number.MAX_SAFE_INTEGER+1,'1.2','1e2',' 4',true,null]) {
+      expect(()=>encodeAmountWitness([bad])).toThrow();
+    }
+  });
+  it('sums exact values above the safe-number range and never upgrades a rounded shape', () => {
+    const row=describeFamilySpend({inputAmounts:['9007199254740992'],outputAmounts:['9007199254740993']});
+    expect(row.accepted).toBe(false);
+    expect(row.outputSum).toBe(9007199254740993n);
+    expect(row.reason).toContain('above the input state');
+    expect(()=>describeFamilySpend({inputAmounts:['1000.00000000000001'],outputAmounts:[900]})).toThrow();
+  });
+});

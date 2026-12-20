@@ -25,13 +25,31 @@ export function exactKasFromSompi(sompi) {
   return `${whole}.${frac}`;
 }
 
-/** locked_kas from the API, read as text so 1.0 cannot drift through a float. */
+/** Parse exact KAS text. Legacy numeric responses may only stand for integer KAS. */
 export function lockedSompiFromKas(kas) {
-  const text = String(kas ?? '').trim();
-  if (!/^\d+(\.\d+)?$/.test(text)) return null;
+  if (typeof kas !== 'string' && !Number.isSafeInteger(kas)) return null;
+  const text = String(kas).trim();
+  if (!/^\d{1,12}(\.\d{1,8})?$/.test(text)) return null;
   const [whole, frac = ''] = text.split('.');
   const frac8 = `${frac}00000000`.slice(0, 8);
-  return (BigInt(whole) * 100000000n) + BigInt(frac8);
+  const amount = BigInt(whole) * 100000000n + BigInt(frac8);
+  return amount <= (1n << 64n) - 1n ? amount : null;
+}
+
+/**
+ * The existing wallet plan carries numeric sompi. Only cross that boundary after checking
+ * the exact atomic integer. The HTTP amount remains a decimal string all the way to Rust.
+ */
+export function fundingAmount(value, minimum = 1n) {
+  if (typeof value !== 'string' && typeof value !== 'number') throw new Error('Enter a KAS amount.');
+  const text = String(value).trim();
+  const amount = lockedSompiFromKas(text);
+  if (amount === null) throw new Error('Use a decimal KAS amount with at most 8 decimal places.');
+  if (amount <= 0n || amount < minimum) throw new Error('Enter at least ' + exactKasFromSompi(minimum) + ' KAS.');
+  if (amount > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new Error('This funding form needs a smaller amount to preserve exact sompi in the wallet plan.');
+  }
+  return { stakeKas: exactKasFromSompi(amount), stakeSompi: Number(amount) };
 }
 
 /**

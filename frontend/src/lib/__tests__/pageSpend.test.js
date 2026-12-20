@@ -29,7 +29,7 @@ describe('on-page spend rails', () => {
     expect(describeMissingP2shUtxo([{ txid: 'bb'.repeat(32), index: 1 }], 'aa'.repeat(32), 0)).toContain('not the output this page recorded');
   });
 
-  it('spends the recorded outpoint when it is still live, else the largest remaining coin', () => {
+  it('spends the recorded outpoint when it is still live, never another coin without a choice', () => {
     const origin = 'aa'.repeat(32);
     const hop = 'bb'.repeat(32);
     expect(pickSpendOutpoint([{ txid: origin, index: 0, amountSompi: '100' }], origin, 0)).toEqual({
@@ -38,7 +38,14 @@ describe('on-page spend rails', () => {
     expect(pickSpendOutpoint([
       { txid: hop, index: 1, amountSompi: '300' },
       { txid: hop, index: 0, amountSompi: '100' },
-    ], origin, 0)).toEqual({ txid: hop, index: 1, exact: false });
+    ], origin, 0)).toBeNull();
+    for (const index of [1, null, false, undefined, '0.1']) {
+      expect(pickSpendOutpoint([{ txid: origin, index }], origin, 0)).toBeNull();
+    }
+    const coin = { txid: origin, index: 1 };
+    expect(pickSpendOutpoint([coin], origin + ':1', 0)).toBeNull();
+    expect(pickSpendOutpoint([coin, coin], origin, 1)).toBeNull();
+    expect(pickSpendOutpoint([{ ...coin, reorged: true }], origin, 1)).toBeNull();
     expect(pickSpendOutpoint([], origin, 0)).toBeNull();
   });
 

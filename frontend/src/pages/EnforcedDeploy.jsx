@@ -1,11 +1,22 @@
 /* eslint-disable react-refresh/only-export-components -- this module intentionally co-exports its component(s) with related constants/hooks/helpers (e.g. a Provider plus its useX hook). That only affects dev Fast Refresh granularity, never the production build or tests; splitting these into separate files is not warranted here. */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { schnorr } from '@noble/curves/secp256k1';
 import { bytesToHex } from '@noble/hashes/utils';
-import { verifyAndSignSpend, canonicalKindBase } from '../lib/redeemer/covenantRedeemer';
-import { spendPlanSighashHex } from '../lib/redeemer/spendSighash';
-import { parseMultisigRedeem, collectQuorum } from '../lib/multiparty/multisigSpend';
+import { canonicalKindBase } from '../lib/redeemer/covenantRedeemer';
+import { useLockReview } from '../components/useLockReview.js';
+import { useLockBalance } from '../components/useLockBalance.js';
+import LocalLockReview from '../components/LocalLockReview.jsx';
+import useNowDaa from '../components/composer/useNowDaa.js';
+import { isNowDaaUsable } from '../lib/composer/nowDaa.js';
+import { normalizeNetworkId } from '../lib/kaspaNetworkIds.js';
+import { prepareFunding, reviewedFunding, requestDeploySignature, submitPreparedDeploy } from '../lib/deploySubmission.js';
+import { fundingAmount, exactKasFromSompi, deployDebitQuote } from '../lib/deployQuote.js';
+import { ABS_LOCK_KINDS, relativeBlocks, lockDeadline, maxLockStake } from '../lib/lockFields.js';
+import { safeUint } from '../lib/exactUint.js';
+import { prepareWalletSpend, reviewWalletSpend, postSubmitSigned, withSignerXonly } from '../lib/p2shSubmit.js';
+import { reviewJointSpend, postJointSpend, fixtureRequest, lockWitness } from '../lib/lockSpend.js';
+import { collectQuorum } from '../lib/multiparty/multisigSpend';
 import { signingRequestFromSpendPlan, encodeSigningRequest, normalizeCosigEntries } from '../lib/multiparty/signingRequest';
 import { isAccepted, requireAcceptance } from '../lib/legalGate';
 import MultisigCosignPanel from '../components/MultisigCosignPanel';
@@ -33,7 +44,6 @@ import { validateDeadmanConfig, buildDeadmanRedeemSpec, deadmanScheduleSummary }
 import { isNoncustodialSpendKind, EXTERNAL_BRANCH_OPTIONS } from '../lib/multiparty/noncustodialSpend';
 import { commitmentHex, outputBindingClosed, preparedKindClosed } from '../lib/deployLocks.js';
 import { apiUrl } from '../lib/apiBase';
-import { pacedFetch } from '../lib/edgeReadPace.js';
 import { spendStep } from '../lib/spendStep.js';
 import ClaimSite from '../components/ClaimSite.jsx';
 import { ChainId } from '../components/ChainId.jsx';
@@ -122,10 +132,14 @@ function CopyBtn({ text }) {
   );
 }
 
-// Fee headroom (KAS) left unspent when locking the whole balance, so the funding tx can pay
-// its mass-based fee. Generous vs the few-thousand-sompi real fee, but small enough to feel
-// like "lock everything"; the backend rejects an underfunded tx rather than overspending.
-const MAX_LOCK_FEE_HEADROOM_KAS = 0.001;
+function initialHandoff() {
+  try {
+    const raw = sessionStorage.getItem('redeem_covenant');
+    const fields = raw && redeemFieldsFrom(JSON.parse(raw));
+    if (fields) return { raw, fields };
+  } catch { /* Leave unavailable or malformed handoffs intact. */ }
+  return null;
+}
 
 // Does this prepared spend actually describe the covenant row the user clicked?
 //
@@ -147,6 +161,10 @@ function spendPlanMatchesRow(plan, row) {
   if (!wantTx || gotTx !== wantTx) {
     return 'The prepared spend points at a different covenant than the one you selected. Nothing was signed.';
   }
+  const index = safeUint(row.outpoint_index ?? 0);
+  if (index === null || index > 0xffffffff || safeUint(plan.input.index) !== index) {
+    return 'The prepared spend points to a different output of this transaction. Nothing was signed.';
+  }
   const rowRedeem = String((row && row.redeem_script_hex) || '').trim().toLowerCase();
   if (rowRedeem) {
     const planRedeem = String(plan.redeem_hex || '').trim().toLowerCase();
@@ -158,28 +176,15 @@ function spendPlanMatchesRow(plan, row) {
 }
 
 /**
- * A ROW EXISTS ONLY FOR A COVENANT THE DAG HAS ACKNOWLEDGED.
- *
- * "Your enforced covenants (this session)" is a wall of on-chain assertions: the ON-CHAIN
- * badge, "Deployed and live on-chain", and enforcementSummary's "Funds are locked in the
- * exact P2SH commitment". A deploy has the standing to say all of that, because the server
- * returned a deploy tx id it had just broadcast. The spend-any-covenant panel had no such
- * standing and said it anyway: interactExternal pushed its row the instant it was clicked, from
- * two fields nothing had checked. Pasting an all-zero funding tx id plus the redeem script
- * `deadbeef` minted a card reading "Deployed and live on-chain / ON-CHAIN /
- * Consensus-enforced on Kaspa" for an outpoint that cannot exist, while the site's own
- * /api/covenants lookup, the card's own "View public page" link, and /recover all answered
- * "not found" for that same id. The card also outlived every refusal underneath it,
- * including the mainnet non-custodial guard, so the page contradicted itself on screen.
- *
- * So an external covenant gets its row HERE, from a spend that landed, and not one moment
- * earlier: a node accepting the spend is the only evidence this browser ever gets that the
- * outpoint exists AND that the pasted redeem script really hashes to its P2SH. Session
- * deploys already have their row, so they are patched in place, never duplicated.
+ * A submitted spend must have a checked receipt before it creates or updates
+ * a row. A claim form alone supplies no evidence that the output exists.
+ * Track each output separately, including sibling outputs of the same tx.
  */
 export function withSpendRecorded(rows, c, patch) {
-  return rows.some((x) => x.tx === c.tx)
-    ? rows.map((x) => (x.tx === c.tx ? { ...x, ...patch } : x))
+  const same = (x) => x.tx === c.tx && (x.outpoint_index ?? 0) === (c.outpoint_index ?? 0)
+    && (x.network ?? c.network) === c.network;
+  return rows.some(same)
+    ? rows.map((x) => (same(x) ? { ...x, ...patch } : x))
     : [{ ...c, ...patch }, ...rows];
 }
 
@@ -324,7 +329,7 @@ function redeemFieldsFrom(initialRedeem) {
   if (!initialRedeem || typeof initialRedeem !== 'object') return null;
   const hex = String(initialRedeem.redeem_script_hex || '').trim();
   if (!hex) return null;
-  const lock = Number(initialRedeem.lock_daa);
+  const lock = safeUint(initialRedeem.lock_daa);
   return {
     redeem_script_hex: hex,
     tx: String(initialRedeem.tx || ''),
@@ -354,17 +359,18 @@ function claimExtFromQuery(searchParams, claimOnly) {
 }
 
 export default function EnforcedDeploy({ embedded = false, onDeployed = null, initialKind: initialKindProp = null, claimOnly = false, initialRedeem = null }) {
+  const wallet = useWallet();
   const {
     address, isDevMode, devMode,
     canSignCovenant, covenantSignReason, signCovenantSpend, signCovenantDeploy,
     activeWalletId, walletMeta, prepareWalletWindow,
-  } = useWallet();
+  } = wallet;
   const net = getCurrentNetwork();
   const isMainnet = isMainnetNetwork(net);
   // True when a raw in-browser key is available (dev path). The wallet-extension path
   // (canSignCovenant) is a SEPARATE capability; canSign below is the OR of the two so the
   // form unlocks for a connected sign-capable wallet too.
-  const hasDevKey = isDevMode && devMode?.privateKeyHex;
+  const hasDevKey = Boolean(isDevMode && devMode?.privateKeyHex);
   // The deploy/redeem CTA is enabled when EITHER a dev key is connected OR a sign-capable
   // wallet extension is connected (KasWare / OKX / Kastle). The wallet path is the primary
   // money path; the dev key is the recovery / testnet fallback.
@@ -375,12 +381,8 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
   // The external-spend handoff is a full-page UX (wallet non-custody invariant: the redeem
   // path must not be wrapped or constrained inside a host UI). If the handoff is queued,
   // force standalone behavior even when the caller requested embedded.
-  const hasRedeemHandoff = (() => {
-    try { return typeof sessionStorage !== 'undefined' && !!sessionStorage.getItem('redeem_covenant'); }
-    catch { return false; }
-  })();
-  const effectiveEmbedded = embedded && !hasRedeemHandoff;
-
+  const [handoff] = useState(initialHandoff);
+  const effectiveEmbedded = embedded && !handoff;
   const [catalog, setCatalog] = useState([]);
   const [searchParams] = useSearchParams();
   // Preselect a primitive. An explicit initialKind prop (passed by the embedded Sandbox
@@ -395,14 +397,18 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
   })();
   // Read-only provenance: when arriving from a template's "Use Template", show which one.
   const templateName = (searchParams.get('name') || '').trim().slice(0, 80);
-  const [kind, setKind] = useState(initialKind);
+  const [choice, setKind] = useState(initialKind);
+  const serverOnly = DEV_WALLET_KINDS.includes(choice) && choice !== 'multisig' && choice !== 'deadman';
+  const kind = isMainnet && (!MAINNET_CAPABLE_KINDS.includes(choice) || serverOnly) ? 'singlesig' : choice;
   const [stake, setStake] = useState('1.0');
-  // Deployer's spendable balance (KAS), for the "Max" convenience + the available-balance hint.
-  // null = not yet read / unavailable; reading is best-effort and never blocks manual entry.
-  const [availKas, setAvailKas] = useState(null);
-  const [balLoading, setBalLoading] = useState(false);
+  const { availKas, balLoading, refresh } = useLockBalance(claimOnly ? null : address, net);
   const [lockBlocks, setLockBlocks] = useState('100');
-  const [tipDaa, setTipDaa] = useState(null);
+  const tip = useNowDaa(true, net);
+  const tipDaa = isNowDaaUsable(tip) ? tip.nowDaa : null;
+  const deadline = lockDeadline(tipDaa, lockBlocks);
+  const [localQuote, setLocalQuote] = useState(null);
+  const [receiptIssue, setReceiptIssue] = useState(null);
+  const [backup, setBackup] = useState(null);
   // Extra params for the advanced primitives.
   const [relSeq, setRelSeq] = useState('10');   // relative_timelock min_sequence (BIP68 relative blocks)
   const [reqNow, setReqNow] = useState('2');     // timedecay quorum now
@@ -468,8 +474,17 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
   // created on Covex) with only your key + its redeem script. Kept subtle at the bottom.
   // Deep-linkable open state (?panel=external, plan I6): lets an heir/co-signer land
   // straight on the spend-any-covenant panel (and makes the panel SSR-testable).
-  const [extOpen, setExtOpen] = useState(() => claimOnly || searchParams.get('panel') === 'external');
-  const [ext, setExt] = useState(() => redeemFieldsFrom(initialRedeem) || claimExtFromQuery(searchParams, claimOnly));
+  const [extOpen, setExtOpen] = useState(() => claimOnly || Boolean(handoff || redeemFieldsFrom(initialRedeem)) || searchParams.get('panel') === 'external');
+  const [ext, setExt] = useState(() => redeemFieldsFrom(initialRedeem) || handoff?.fields || claimExtFromQuery(searchParams, claimOnly));
+  const [previousSeed, setPreviousSeed] = useState(initialRedeem);
+  if (initialRedeem !== previousSeed) {
+    setPreviousSeed(initialRedeem);
+    const seeded = redeemFieldsFrom(initialRedeem);
+    if (seeded) {
+      setExt(seeded);
+      setExtOpen(true);
+    }
+  }
   const [txTouched, setTxTouched] = useState(false);
   const txIdError = txTouched ? fundingTxError(ext.tx) : '';
   // Tracks which deployed covenant id ("<tx>:0") is currently being shared.
@@ -480,7 +495,9 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
   // shows (the locally recomputed sighash + the exact spend parameters) plus the
   // local seat's signature so re-validation as the user pastes stays purely local.
   // Signatures only - no key material is ever held here.
-  const [cosign, setCosign] = useState(null);
+  const [pendingCosign, setCosign] = useState(null);
+  const cosign = pendingCosign?.account === address && pendingCosign?.network === net &&
+    pendingCosign?.ext === ext && pendingCosign?.wallet === activeWalletId ? pendingCosign : null;
   const [cosignText, setCosignText] = useState('');
 
   // Live client-side validation of the pasted co-signatures against the locally
@@ -507,114 +524,29 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
   }, [cosign, cosignText]);
 
   useEffect(() => {
-    fetch(apiUrl('/covenant/catalog')).then((r) => r.json()).then((j) => setCatalog(j.catalog || [])).catch(() => {});
-    fetch(apiUrl('/status')).then((r) => r.json()).then((j) => {
-      const n = j.node_sync && j.node_sync[net];
-      if (n && n.tip_daa) setTipDaa(n.tip_daa);
-    }).catch(() => {});
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    fetch(apiUrl('/covenant/catalog'), { signal: controller.signal }).then((r) => r.json()).then((j) => {
+      if (!controller.signal.aborted && Array.isArray(j?.catalog)) setCatalog(j.catalog);
+    }).catch(() => {}).finally(() => clearTimeout(timer));
+    return () => { controller.abort(); clearTimeout(timer); };
   }, [net]);
 
-  // Prefill from a published-site sheet, or from the /claim sessionStorage hand-off.
   useEffect(() => {
-    const seeded = redeemFieldsFrom(initialRedeem);
-    if (seeded) {
-      setExt((prev) => ({ ...prev, ...seeded }));
-      setExtOpen(true);
-      return;
-    }
+    if (!handoff || redeemFieldsFrom(initialRedeem)) return;
     try {
-      const raw = sessionStorage.getItem('redeem_covenant');
-      if (!raw) return;
-      sessionStorage.removeItem('redeem_covenant');
-      const r = JSON.parse(raw);
-      if (!r?.redeem_script_hex) return;
-      const lock = Number(r.lock_daa);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional state sync/reset inside this effect (data-fetch loading reset, dependency-change reset, or external-event handler); React Compiler perf advisory, not a render-loop bug; tests cover the behavior
-      setExt((prev) => ({
-        ...prev,
-        redeem_script_hex: r.redeem_script_hex || '',
-        tx: r.tx || '',
-        outpoint: String(r.outpoint ?? '0'),
-        kind: r.kind || 'singlesig',
-        lock_daa: Number.isSafeInteger(lock) && lock > 0 ? lock : null,
-        preimage: typeof r.preimage === 'string' ? r.preimage : prev.preimage,
-      }));
-      setExtOpen(true);
-    } catch { /* ignore malformed hand-off */ }
-  }, [initialRedeem]);
+      if (sessionStorage.getItem('redeem_covenant') === handoff.raw) sessionStorage.removeItem('redeem_covenant');
+    } catch { /* The in-memory handoff remains usable. */ }
+  }, [handoff, initialRedeem]);
 
-  // The empty-field refusal stays until the next click. Once both fields are
-  // filled, that sentence is false, and the ready line must not sit under it.
-  useEffect(() => {
-    if (!claimOnly) return;
-    if (ext.redeem_script_hex.trim() && ext.tx.trim() && error === 'Supply the redeem script hex and the funding tx id.') {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional state sync/reset inside this effect (dependency-change reset); React Compiler perf advisory, not a render-loop bug; tests cover the behavior
-      setError(null);
-    }
-  }, [claimOnly, ext.redeem_script_hex, ext.tx, error]);
+  const notice = claimOnly && error === 'Supply the redeem script hex and the funding tx id.' &&
+    ext.redeem_script_hex.trim() && ext.tx.trim() ? null : error;
 
-  // Clear the just-deployed arrival highlight once its entrance has played out, so the row
-  // settles into its resting state. Purely visual; no effect on the covenant itself.
   useEffect(() => {
     if (!justDeployedTx) return;
     const t = setTimeout(() => setJustDeployedTx(null), 1600);
     return () => clearTimeout(t);
   }, [justDeployedTx]);
-
-  // Read the deployer address's spendable balance from the backend (sums its UTXOs at the
-  // node) for the available-balance hint + the "Max" convenience. Best-effort: on any failure
-  // it leaves availKas unchanged and never blocks manual stake entry. Returns the KAS number
-  // (or null) so the Max handler can act on a fresh read instead of polled state.
-  // useCallback([address, net]) so its identity changes exactly when the refresh
-  // effect below refires anyway - listing it as a dep adds no extra refires.
-  const fetchDeployerBalanceKas = useCallback(async () => {
-    if (!address) return null;
-    setBalLoading(true);
-    try {
-      const r = await pacedFetch(apiUrl(`/balance/${encodeURIComponent(address)}?network=${encodeURIComponent(net)}`), {}, { timeoutMs: 12000 });
-      if (!r.ok) return null;
-      const d = await r.json();
-      const sompi = (d && typeof d.balance === 'number') ? d.balance
-        : (d && typeof d.balance_sompi === 'number') ? d.balance_sompi : null;
-      if (sompi == null) return null;
-      const kas = sompi / 100_000_000;
-      setAvailKas(kas);
-      return kas;
-    } catch {
-      return null; // node briefly unreachable; keep the last known value, allow manual entry
-    } finally {
-      setBalLoading(false);
-    }
-  }, [address, net]);
-
-  // Refresh the available-balance hint whenever the connected address or network changes.
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional state sync/reset inside this effect (data-fetch loading reset, dependency-change reset, or external-event handler); React Compiler perf advisory, not a render-loop bug; tests cover the behavior
-  useEffect(() => { setAvailKas(null); if (address) fetchDeployerBalanceKas(); }, [address, net, fetchDeployerBalanceKas]);
-
-  // MAINNET DEAD-END GUARD: if the selected kind cannot deploy on mainnet (any non
-  // single-signer kind), snap the selection back to a
-  // mainnet-capable primitive so the form never sits on a tile whose deploy errors. Testnets
-  // keep every kind. Mirrors the per-tile `mainnetUnavailable` gate below.
-  useEffect(() => {
-    const serverOnly = DEV_WALLET_KINDS.includes(kind) && kind !== 'multisig' && kind !== 'deadman';
-    if (isMainnet && (!MAINNET_CAPABLE_KINDS.includes(kind) || serverOnly)) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional state sync/reset inside this effect (data-fetch loading reset, dependency-change reset, or external-event handler); React Compiler perf advisory, not a render-loop bug; tests cover the behavior
-      setKind('singlesig');
-    }
-  }, [isMainnet, kind]);
-
-  // "Lock max balance": read the freshest balance, then set the stake to (balance - fee headroom)
-  // so the user can one-tap lock everything. If the read fails or the balance is below the
-  // headroom, leave the field unchanged (and surface why), never zeroing a manual entry.
-  async function setStakeToMax() {
-    const kas = await fetchDeployerBalanceKas();
-    if (kas == null) { setError('Could not read your balance to compute Max. Enter an amount manually.'); return; }
-    const max = kas - MAX_LOCK_FEE_HEADROOM_KAS;
-    if (!(max > 0)) { setError('Balance is too low to lock after leaving fee headroom.'); return; }
-    setError(null);
-    // Trim to 8 decimals (sompi precision) and drop trailing zeros for a clean field value.
-    setStake(String(Number(max.toFixed(8))));
-  }
 
   const onchainEntries = useMemo(() => catalog.filter((e) => e.enforcement_reality === 'on-chain'), [catalog]);
   // FE-7: derive the gated set from the catalog's per-entry `available` flag (the SAME runtime
@@ -650,10 +582,62 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
   const dmReal = kind === 'deadman' && dmMode === 'real';
   const usesDevWallets = DEV_WALLET_KINDS.includes(kind) && !msReal && !dmReal;
   // Kinds whose redeem needs an ABSOLUTE unlock DAA (tip + lockBlocks).
-  const ABS_LOCK_KINDS = ['timelock', 'htlc', 'channel', 'deadman', 'timedecay'];
+  const form = useMemo(() => ({
+    choice, kind, stake, lockBlocks, relSeq, reqNow, reqAfter, resolverKey, msMode, msMembers, msRequired,
+    dmMode, dmHeir, refundKey, hashA, hashB, winnerA, winnerB, poolSide, backup, ext, cosignText,
+  }), [choice, kind, stake, lockBlocks, relSeq, reqNow, reqAfter, resolverKey, msMode, msMembers, msRequired,
+    dmMode, dmHeir, refundKey, hashA, hashB, winnerA, winnerB, poolSide, backup, ext, cosignText]);
+  const review = useLockReview(wallet, net, form);
+
+  async function setStakeToMax() {
+    let request;
+    try {
+      request = review.begin();
+      const balance = await refresh();
+      request.requireCurrent();
+      setStake(maxLockStake(balance));
+      setError(null);
+    } catch (e) {
+      if (!request?.signal.aborted) setError(e.message);
+    } finally { request?.finish(); }
+  }
+
+  function confirmLocal(request, title, action, rows) {
+    request.requireCurrent();
+    return new Promise((resolve, reject) => {
+      const expiresAt = Date.now() + 120000;
+      const cancel = () => answer(false);
+      const timer = setTimeout(cancel, 120000);
+      function answer(yes) {
+        clearTimeout(timer);
+        request.signal.removeEventListener('abort', cancel);
+        setLocalQuote(null);
+        if (!yes || Date.now() >= expiresAt) reject(new Error('Review cancelled or expired. Nothing was submitted.'));
+        else resolve();
+      }
+      request.signal.addEventListener('abort', cancel, { once: true });
+      setLocalQuote({ title, action, rows, answer });
+    });
+  }
+
+  function saveLockSecret() {
+    try {
+      const preimage = hasBackup ? backup.preimage : randomSecretHex();
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([preimage], { type: 'text/plain' }));
+      link.download = 'covex-lock-secret.txt';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+      setBackup({ preimage, saved: false, kind, address, net });
+    } catch { setError('Could not save this secret. Funding is unavailable until you have a backup.'); }
+  }
+
+  const hasBackup = backup && backup.kind === kind && backup.address === address && backup.net === net;
+
   const kindLabel = KINDS.find((k) => k.id === kind)?.label || kind;
 
   async function deploy() {
+    if (busy || receiptIssue) return;
     setError(null);
     // Action-triggered legal gate (lib/legalGate.js): starting a deploy is a
     // transactional act. A first-time acceptance happens in a modal, after the
@@ -687,8 +671,10 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
       setError('This older form does not fund that lock on Kaspa. Fund it from Build, where your own keys sign.');
       return;
     }
-    const stakeKas = parseFloat(stake);
-    if (!(stakeKas > 0)) { setError('Enter an amount greater than 0.'); return; }
+    let stakeKas, stakeSompi;
+    try { ({ stakeKas, stakeSompi } = fundingAmount(stake)); }
+    catch (e) { setError(e.message); return; }
+    if (!usesDevWallets && normalizeNetworkId(net) !== 'mainnet') { setError('Use the mainnet wallet to fund this lock.'); return; }
     if (!usesDevWallets && !canSign) { setError('Connect the key that holds the funds below - it signs the deploy in your browser (non-custodial).'); return; }
 
     const redeem = { kind };
@@ -730,18 +716,28 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
       if (!cfg.ok) { setError(cfg.error); return; }
       dmCfg = cfg;
     }
-    const absLock = () => tipDaa + Math.max(1, parseInt(lockBlocks || '100', 10));
-    if (ABS_LOCK_KINDS.includes(kind) && !tipDaa) {
-      setError('Could not read the current chain DAA score. Try again in a moment.');
+    const absLock = () => deadline;
+    if (ABS_LOCK_KINDS.includes(kind) && !deadline) {
+      setError(!tipDaa ? 'Could not read the current chain DAA score. Try again in a moment.' : 'Enter a positive whole number of blocks within the exact DAA range.');
+      return;
+    }
+    const refund = kind === 'oracle_enforced_refundable' || kind === 'oracle_escrow_refundable';
+    let csv;
+    if (refund || ['relative_timelock', 'binary_oracle_select', 'conditional_pool'].includes(kind)) {
+      try { csv = relativeBlocks(relSeq, refund ? 65535 : undefined); }
+      catch (e) { setError(e.message); return; }
+    }
+    if (['hashlock', 'htlc'].includes(kind) && !(hasBackup && backup.saved)) {
+      setError('Save and confirm the secret before funding this lock.');
       return;
     }
     if (kind === 'hashlock') {
-      preimage = randomSecretHex();
+      preimage = backup.preimage;
       redeem.hash_hex = commitmentHex(preimage);
     } else if (kind === 'htlc') {
       // Receiver claims with this secret; sender (dev wallet 1) refunds after the timelock.
       // The prepare request carries the hash. The secret stays in this session for the spend.
-      preimage = randomSecretHex();
+      preimage = backup.preimage;
       redeem.hash_hex = commitmentHex(preimage);
       redeem.lock_daa = absLock();
     } else if (kind === 'timelock') {
@@ -762,17 +758,20 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
       }
     } else if (kind === 'relative_timelock') {
       // lock_daa is reused by the backend as the BIP68 relative min_sequence.
-      redeem.lock_daa = Math.max(1, parseInt(relSeq || '10', 10));
+      redeem.lock_daa = csv;
     } else if (kind === 'timedecay') {
       redeem.lock_daa = absLock();
-      redeem.required = Math.max(1, parseInt(reqNow || '2', 10));   // quorum now
-      redeem.req_after = Math.max(1, parseInt(reqAfter || '1', 10)); // quorum after the deadline
+      redeem.required = safeUint(reqNow);
+      redeem.req_after = safeUint(reqAfter);
+      if (redeem.required !== 2 || redeem.req_after !== 1) {
+        setError('Two keys need a quorum of 2 before the deadline and 1 after it.');
+        return;
+      }
     } else if (kind === 'oracle_enforced_refundable' || kind === 'oracle_escrow_refundable') {
       // The refundable oracle kinds wrap the oracle 2-of-2 / escrow in a CSV refund tail. The
       // backend reads lock_daa AS the relative (BIP68) refund min_sequence, so the funder reclaims
-      // after the stake has aged this many blocks if the resolver never co-signs. Clamp to the
-      // 16-bit sequence field (|| 1 guards NaN) so a typo cannot brick the only fallback path.
-      redeem.lock_daa = Math.min(65535, Math.max(1, parseInt(relSeq || '10', 10) || 1));
+      // after the stake has aged this many blocks. Reject delays outside this form's 1–65535 range.
+      redeem.lock_daa = csv;
       // Optional refund key: who can reclaim via the CSV branch. Blank -> backend defaults to the
       // deployer key, so a funder always keeps a fallback. Validate as 32-byte x-only hex if set.
       const rfk = refundKey.trim().toLowerCase();
@@ -799,7 +798,7 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
       redeem.hash_a_hex = ha;
       redeem.hash_b_hex = hb;
       redeem.pubkeys_hex = [wa, wb];
-      redeem.lock_daa = Math.max(1, parseInt(relSeq || '864000', 10) || 864000);
+      redeem.lock_daa = csv;
       const rfk = refundKey.trim().toLowerCase();
       if (rfk) {
         if (!/^[0-9a-f]{64}$/.test(rfk)) {
@@ -815,7 +814,7 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
         setError('Paste both resolver hashes (64 hex characters each). Kaspa refuses deployer-held secrets.');
         return;
       }
-      const side = parseInt(poolSide, 10);
+      const side = safeUint(poolSide);
       if (side !== 0 && side !== 1) {
         setError('Side must be 0 (YES) or 1 (NO).');
         return;
@@ -823,7 +822,7 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
       redeem.hash_a_hex = ha;
       redeem.hash_b_hex = hb;
       redeem.side = side;
-      redeem.lock_daa = Math.max(1, parseInt(relSeq || '864000', 10) || 864000);
+      redeem.lock_daa = csv;
       redeem.fee_sompi = 600000;
     }
     // EXTERNAL RESOLVER IS MANDATORY on every oracle kind. Covex holds no oracle signing key, so
@@ -849,10 +848,8 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
     // opening an approval window. This keeps malformed inputs from summoning a
     // wallet and ensures the first await after an already-accepted click happens
     // only after the hosted/mobile wallet window has been prepared.
-    let stakeSompi = null;
     let intendedRedeemHex = null;
     if (!usesDevWallets && canSign) {
-      stakeSompi = Math.round(stakeKas * 1e8);
       try {
         intendedRedeemHex = intendedDeployRedeemHex(redeem, fundingKeyXonly(address));
       } catch (e) {
@@ -870,27 +867,19 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
         return;
       }
     }
-    setBusy(true);
+    let request;
     try {
-      // NON-CUSTODIAL DEPLOY (the non-custodial path, works on mainnet too): for a single-signer
-      // covenant whose key we hold in this browser, fund it by signing the funding tx's
-      // sighash HERE - the private key never leaves the device. prepare-deploy builds the
-      // unsigned funding tx and returns the sighash; we sign it; submit-deploy broadcasts.
+      request = review.begin({ tip, deadline: ABS_LOCK_KINDS.includes(kind) ? redeem.lock_daa : null });
+      setBusy(true);
       if (!usesDevWallets && canSign) {
-        // THE LOCK, COMPILED HERE, BEFORE THE REQUEST GOES OUT. Every check that follows compares
-        // the funding transaction to THESE bytes. Deriving the expected lock from the response's
-        // own redeem_hex (which is what used to happen) proves nothing: a plan that locks the
-        // stake under a stranger's key agrees with itself in the payload, in output 0 and in every
-        // digest, and the user never sees the script before the broadcast. If a kind ever reaches
-        // here that this browser cannot compile, the deploy is refused by name rather than signed
-        // on trust - the four kinds it does compile are exactly MAINNET_CAPABLE_KINDS, which is
-        // everything the mainnet guard above lets through.
-        const prep = await fetch(apiUrl('/covenant/p2sh/prepare-deploy'), {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ network: net, deployer_addr: address, stake_kas: stakeKas, redeem }),
-        }).then((r) => r.json());
-        if (!prep.success) { setError(prep.error || 'Could not prepare the deploy.'); return; }
-        let submitBody;
+        const prep = await prepareFunding(apiUrl('/covenant/p2sh/prepare-deploy'), {
+          network: net, deployer_addr: address, stake_kas: stakeKas, redeem,
+        }, request);
+        request.requireCurrent();
+        const intent = { signerXonly: fundingKeyXonly(address), intendedRedeemHex, deployerAddress: address, stakeSompi, creatorFunding:true };
+        const { address: lockAddress } = reviewedFunding(prep, intent);
+        const quote = deployDebitQuote(prep.deploy_plan, stakeSompi);
+        let signedInputs;
         if (hasDevKey) {
           // DEV-KEY STRATEGY: the in-browser key signs each funding input's sighash with @noble
           // schnorr. The private key never leaves the device.
@@ -922,16 +911,24 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
           };
           try {
             const { verifyDeployBeforeSubmit, deployLocalSighashes } = await import('../lib/redeemer/walletSigner.js');
+            await confirmLocal(request, 'Fund ' + kindLabel, 'Sign and submit', [
+              ['Account', address], ['Network', net], ['Lock', lockAddress],
+              ['Amount', stakeKas + ' KAS'], ['Fee', exactKasFromSompi(quote.feeSompi) + ' KAS'],
+              ['Total debit', exactKasFromSompi(quote.debitSompi) + ' KAS'],
+              ...(redeem.lock_daa ? [[ABS_LOCK_KINDS.includes(kind) ? 'Unlock DAA' : 'Relative blocks', redeem.lock_daa]] : []),
+              ['Redeem script', intendedRedeemHex],
+            ]);
+            await request.checkReturn();
             const localSighashes = deployLocalSighashes(prep, verifyOpts);
-            const signatures = buildDeploySignatures(
+            const signatures = await requestDeploySignature(() => buildDeploySignatures(
               localSighashes.map((sighash, index) => ({ index, sighash })),
               (sh) => schnorr.sign(sh, myKey),
-            );
+            ), prep, intent);
             await verifyDeployBeforeSubmit(prep.deploy_plan, signatures, {
               ...verifyOpts,
               serverSighashes: prep.inputs,
             });
-            submitBody = { session_id: prep.session_id, signatures };
+            signedInputs = signatures;
           } catch (e) {
             setError(e && e.message ? e.message : String(e));
             return;
@@ -945,29 +942,22 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
             // Same three facts the key path above uses. signDeployWithWallet refuses without
             // them, because "a key the response named signed something" is not the same claim as
             // "your address locked your amount into your covenant".
-            const walletRes = await signCovenantDeploy(prep, {
-              signerXonly: prep.signer_xonly,
-              intendedRedeemHex,
-              deployerAddress: address,
-              stakeSompi,
-            });
-            submitBody = { session_id: prep.session_id, signatures: walletRes.signatures };
+            const walletRes = await requestDeploySignature(signCovenantDeploy, prep, { ...intent, signal: request.signal });
+            signedInputs = walletRes.signatures;
           } catch (e) {
             setError(`Wallet could not sign this deploy: ${e && e.message ? e.message : e}`);
             return;
           }
         }
-        const sub = await fetch(apiUrl('/covenant/p2sh/submit-deploy'), {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(submitBody),
-        }).then((r) => r.json());
-        if (!sub.success) { setError(sub.error || 'Deploy broadcast failed.'); return; }
+        await request.checkReturn();
+        const sub = await submitPreparedDeploy(apiUrl('/covenant/p2sh/submit-deploy'), prep, intent, signedInputs, request);
         if (localRecordUnsaved(sub)) {
-          setError(unsavedRecordMessage(sub.deploy_tx_id));
+          setReceiptIssue(unsavedRecordMessage(sub.deploy_tx_id));
           return;
         }
         setMine((m) => [{
-          tx: sub.deploy_tx_id, p2sh: sub.p2sh_address, kind: sub.redeem_kind, kas: sub.locked_kas,
+          tx: sub.deploy_tx_id, p2sh: sub.p2sh_address, kind: sub.redeem_kind, kas: stakeKas,
+          stakeSompi, network: net, outpoint_index: 0,
           redeem_script_hex: sub.redeem_script_hex || prep.redeem_script_hex || null,
           preimage, dev: false, nonCustodialDeploy: true, lock_daa: redeem.lock_daa || null, spent: null,
           reality: isHybridKind ? 'hybrid' : 'on-chain',
@@ -978,11 +968,12 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
           // who-can-do-what-when note (and the bundle-handover reminder) render.
           ...(dmCfg ? { dmReal: true, dmHeir: dmCfg.heir_xonly } : {}),
         }, ...m]);
+        if (preimage) setBackup(null);
         setJustDeployedTx(sub.deploy_tx_id);
         if (onDeployed && sub.deploy_tx_id) onDeployed(`${sub.deploy_tx_id}:0`);
         if (sub.deploy_tx_id && !claimOnly) {
           try { sessionStorage.setItem('covex.lastCovenant', sub.deploy_tx_id); } catch { /* ignore */ }
-          navigate(`/covenant/${encodeURIComponent(`${sub.deploy_tx_id}:0`)}/studio`);
+          navigate(`/covenant/${encodeURIComponent(sub.deploy_tx_id)}/studio`, { replace:true });
         }
         return;
       }
@@ -990,27 +981,28 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
       // Server-assisted fallback: the multisig demo locks to the two dev wallets, so it is
       // funded + signed server-side with use_dev_mode (server-assisted demo only).
       const body = { network: net, deployer_addr: address || '', use_dev_mode: true, stake_kas: stakeKas, redeem };
-      const res = await fetch(apiUrl('/covenant/p2sh/deploy'), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-      });
-      const j = await res.json();
-      if (!j.success) { setError(j.error || 'Deploy failed.'); return; }
+      request.requireCurrent();
+      const j = await fixtureRequest('deploy', body, request);
       setMine((m) => [{
-        tx: j.deploy_tx_id, p2sh: j.p2sh_address, kind: j.redeem_kind, kas: j.locked_kas,
+        tx: j.deploy_tx_id, p2sh: j.p2sh_address, kind: j.redeem_kind, kas: stakeKas,
+        stakeSompi, network: net, outpoint_index: 0,
         redeem_script_hex: j.redeem_script_hex || null,
         preimage, dev: usesDevWallets, lock_daa: redeem.lock_daa || null, spent: null,
         reality: isHybridKind ? 'hybrid' : 'on-chain',
       }, ...m]);
+      if (preimage) setBackup(null);
       setJustDeployedTx(j.deploy_tx_id);
       if (onDeployed && j.deploy_tx_id) onDeployed(`${j.deploy_tx_id}:0`);
       if (j.deploy_tx_id && !claimOnly) {
         try { sessionStorage.setItem('covex.lastCovenant', j.deploy_tx_id); } catch { /* ignore */ }
-        navigate(`/covenant/${encodeURIComponent(`${j.deploy_tx_id}:0`)}/studio`);
+        navigate(`/covenant/${encodeURIComponent(j.deploy_tx_id)}/studio`, { replace:true });
       }
     } catch (e) {
-      setError('Network error: ' + e.message);
+      if (e.outcomeUnknown) setReceiptIssue(e.message);
+      else setError(e.message);
     } finally {
-      setBusy(false);
+      request?.finish();
+      if (request) setBusy(false);
     }
   }
 
@@ -1019,291 +1011,41 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
   const recordSpend = (c, patch) => setMine((m) => withSpendRecorded(m, c, patch));
 
   async function redeem(c) {
+    if (busy || receiptIssue || c.spent) return;
     setError(null);
     setRecoverTx(null);
-    // SUMMON THE WALLET WINDOW FROM THE CLICK, before the first await. The hosted Covex Wallet
-    // approves in a separate window, and a browser only permits window.open/focus while the
-    // user's activation is live; every await risks spending it, after which the approval card is
-    // created in a window nobody can see and this surface hangs on a spinner. A no-op returning
-    // true for extensions and dev mode, so only the hosted wallet is affected.
-    if (typeof prepareWalletWindow === 'function' && !prepareWalletWindow()) {
+    if (c.network && c.network !== net) {
+      setError('Switch back to the network this covenant was funded on.');
+      return;
+    }
+    const current = mine.find(row => row.tx === c.tx && (row.outpoint_index ?? 0) === (c.outpoint_index ?? 0) &&
+      (row.network ?? net) === net);
+    if (current?.spent) {
+      setError('This spend was already submitted. Check transaction ' + current.spent + ' before retrying.');
+      return;
+    }
+    if (!hasDevKey && !c.dev && typeof prepareWalletWindow === 'function' && !prepareWalletWindow()) {
       setError('Your browser blocked the wallet window. Allow pop-ups for covex.studio, then press Redeem again.');
       return;
     }
-    setBusy(true);
+    let request;
     try {
-      const myKey = devMode?.privateKeyHex;
-      const dest = (c.destOverride && c.destOverride.trim()) || (c.dev ? (address || '') : address);
-      // canonicalKindBase folds the wizard alias relative_timelock -> rcsv: a relative-timelock
-      // deploy is stored/returned by the backend as redeem_kind 'rcsv:<min_sequence>', so c.kind is
-      // already 'rcsv:N' here; the alias also covers a record that carries the raw wizard string.
+      request = review.begin();
+      setBusy(true);
+      const myKey = hasDevKey ? devMode.privateKeyHex : null;
+      const dest = c.destOverride?.trim() || address || '';
       const kindBase = canonicalKindBase(c.kind || 'singlesig');
-      // Every DETERMINISTIC primitive is now non-custodially redeemable in the browser:
-      // the single-signer kinds AND the multi-party kinds (multisig, HTLC, channel,
-      // and - plan I6 - deadman, whose exclusion was frontend-only: the backend
-      // prepare-spend allowed it all along; rcsv redeems like the absolute timelock,
-      // GAP 7). The DAG enforces them and Covex only relays the signed tx.
-      // oracle_* still co-sign server-side (the oracle key is consensus-required by
-      // design). The list lives in lib/multiparty/noncustodialSpend.js behind an
-      // exact-set test - widening it must go red there.
-      // External (non-Covex) covenants carry their own redeem script + outpoint so the
-      // server can build the spend with no stored record.
-      const external = c.redeem_script_hex
-        ? { redeem_script_hex: c.redeem_script_hex, outpoint_index: c.outpoint_index || 0, redeem_kind: c.kind }
-        : {};
-      // NON-CUSTODIAL redeem (the non-custodial path): fetch the unsigned sighash, sign it HERE
-      // with a BIP340 Schnorr signature for every required signer whose key we hold (and
-      // graft in any pasted co-signer signatures), then send ONLY the 64-byte signatures
-      // (plus a preimage for hashlock / HTLC claim). No private key ever leaves the device,
-      // so funds are spendable even if Covex is fully removed (reproducible with the
-      // published redeem + recover-covenant.mjs).
-      // WALLET STRATEGY (the primary money path): no in-browser key, but a sign-capable wallet
-      // (KasWare / OKX / Kastle) is connected. Prepare the spend, then have the wallet popup sign
-      // input 0; signCovenantSpend rebuilds the exact tx, hands it to the wallet, EXTRACTS the
-      // 64-byte BIP340 signature, and FAIL-CLOSED verifies it against the local output-checked tx
-      // before returning. We submit ONLY the verified signature, never a blind wallet blob. This
-      // covers the single-signer non-custodial kinds (singlesig / hashlock / timelock / rcsv);
-      // multi-party kinds keep the local-key co-sign path below.
       const SINGLE_SIGNER = ['singlesig', 'hashlock', 'timelock', 'rcsv', 'deadman', 'binary_oracle_select', 'parimutuel_bid'];
-      if (!myKey && canSignCovenant && SINGLE_SIGNER.includes(kindBase)) {
-        const prep = await fetch(apiUrl('/covenant/p2sh/prepare-spend'), {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ network: net, deploy_tx_id: c.tx, destination_addr: dest, branch: c.branch || undefined, ...external }),
-        }).then((r) => r.json());
-        if (!prep.success) { setError(prep.error || 'Could not prepare the spend.'); return; }
-        const signerXonly = (prep.signer_xonly || (prep.required_signers && prep.required_signers[0] && prep.required_signers[0].xonly) || '').toLowerCase();
-        if (!signerXonly) { setError('The spend plan did not name a signer key. Use the recovery key tool.'); return; }
-        // Bind the prepared spend to the covenant the user actually clicked. Nothing else does:
-        // the recomputed digest proves the signature covers the transaction described, but not
-        // that the transaction described is the one that was asked for, so a plan pointing at a
-        // different outpoint (or a different redeem script) verified perfectly happily.
-        const planErr = spendPlanMatchesRow(prep.spend_plan, c);
-        if (planErr) { setError(planErr); setRecoverTx(c.tx); return; }
-        let walletRes;
-        try {
-          // signCovenantSpend rebuilds the tx, asserts output == input - fee paying `dest`,
-          // signs input 0 via the wallet popup, and verifies the signature fail-closed. It throws
-          // an honest error (steering to the recovery key tool) if the wallet cannot sign this
-          // covenant input, so we never submit an unverified signature.
-          walletRes = await signCovenantSpend(prep.spend_plan, { intendedDest: dest, signerXonly });
-        } catch (e) {
-          setError(`Wallet could not sign this covenant spend: ${e && e.message ? e.message : e}`);
-          setRecoverTx(c.tx);
-          return;
-        }
-        const subBody = { session_id: prep.session_id, signature_hex: walletRes.signatures[0].signature_hex };
-        if (prep.needs_preimage) subBody.preimage_hex = c.preimage;
-        const sub = await fetch(apiUrl('/covenant/p2sh/submit-signed'), {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(subBody),
-        }).then((r) => r.json());
-        if (!sub.success) { setError(sub.error || 'Submit failed.'); return; }
-        if (localRecordUnsaved(sub)) {
-          setError(unsavedRecordMessage(sub.spend_tx_id));
-          setRecoverTx(c.tx);
-          return;
-        }
-        recordSpend(c, { spent: sub.spend_tx_id, nonCustodial: true });
+      const useWalletSigner = !myKey && canSignCovenant && SINGLE_SIGNER.includes(kindBase);
+      const useLocalSigner = myKey && isNoncustodialSpendKind(kindBase);
+      if (c.dev) {
+        const fixture = await fixtureRequest('spend', {
+          network: net, deploy_tx_id: c.tx, destination_addr: dest, use_dev_mode: true,
+        }, request);
+        recordSpend(c, { spent: fixture.spend_tx_id });
         return;
       }
-      if (isNoncustodialSpendKind(kindBase) && myKey) {
-        const prep = await fetch(apiUrl('/covenant/p2sh/prepare-spend'), {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ network: net, deploy_tx_id: c.tx, destination_addr: dest, branch: c.branch || undefined, ...external }),
-        }).then((r) => r.json());
-        if (!prep.success) { setError(prep.error || 'Could not prepare the spend.'); return; }
-        // Same bind as the wallet branch: verifyAndSignSpend proves the signature covers the
-        // transaction the plan describes, but nothing there proves the plan describes the
-        // covenant the user clicked.
-        const planErr = spendPlanMatchesRow(prep.spend_plan, c);
-        if (planErr) { setError(planErr); return; }
-        const myXonly = bytesToHex(schnorr.getPublicKey(myKey)).toLowerCase();
-        // Required signers (multi-party) or the single signer (single-signer kinds).
-        const required = (prep.required_signers && prep.required_signers.length)
-          ? prep.required_signers
-          : (prep.signer_xonly ? [{ role: 'signer', xonly: prep.signer_xonly }] : []);
-        // Collect signatures: our in-browser key signs the sighash for any required signer
-        // it matches; pasted co-signer signatures cover the rest.
-        const sigMap = {};
-        (c.cosigs || []).forEach((cs) => { if (cs.xonly && cs.sig) sigMap[cs.xonly.toLowerCase().replace(/^0x/, '')] = cs.sig; });
-        // Trust-audit item #1: do NOT blind-sign the server's digest. Rebuild the spend tx from
-        // the server's spend_plan CLIENT-SIDE, assert it pays OUR destination (the UI value `dest`)
-        // exactly input - fee and nothing else, then sign the LOCAL tx. Fail-closed: refuse to sign
-        // on any mismatch (the safe direction). The sig is valid only for the verified tx, so the
-        // server cannot have stored a tx that redirects funds.
-        let mySig;
-        try {
-          // Normalize the kit network id to what buildUnsignedSpend accepts (same as Recover.jsx):
-          // getCurrentNetwork() can return 'mainnet-1', which the strict prefix map would reject.
-          const netId = net === 'mainnet-1' ? 'mainnet' : net;
-          const verified = await verifyAndSignSpend(prep.spend_plan, myKey, { intendedDest: dest, networkId: netId });
-          mySig = verified.signatureHex; // 64-byte BIP340 over the locally rebuilt + output-verified tx
-        } catch (e) {
-          setError(`Local verification failed, refusing to sign: ${e && e.message ? e.message : e}. Do not proceed; report this.`);
-          return;
-        }
-        // TRUE M-OF-N MULTISIG SPEND + client-side co-signature validation (multi-party
-        // plan I2). The on-chain redeem script is the quorum source of truth: any m of
-        // the n member signatures spend it (the backend satisfier has always accepted an
-        // m-subset; the over-requirement was frontend-only). Every pasted co-signature is
-        // verified HERE, against the locally recomputed sighash, before anything is
-        // submitted - a bad co-sig is caught in this browser, not by a node rejection.
-        // The dev-wallet demo (c.dev) keeps its server-assisted path below, unchanged.
-        if (kindBase === 'multisig' && !c.dev) {
-          const plan = prep.spend_plan;
-          let ms;
-          try {
-            ms = parseMultisigRedeem(plan.redeem_hex);
-          } catch (e) {
-            setError(`This multisig redeem script could not be parsed: ${e && e.message ? e.message : e}`);
-            return;
-          }
-          // The plan's redeem must BE this covenant's redeem (when we know it).
-          if (c.redeem_script_hex && plan.redeem_hex
-              && String(plan.redeem_hex).toLowerCase() !== String(c.redeem_script_hex).trim().replace(/^0x/i, '').toLowerCase()) {
-            setError('The server returned a different redeem script than this covenant\'s. Refusing.');
-            return;
-          }
-          // Recompute the sighash LOCALLY from the verified plan + OUR destination
-          // (spendPlanSighashHex re-checks output = input - fee and the sig-op count).
-          let localSighash;
-          try {
-            localSighash = spendPlanSighashHex(plan, { intendedDest: dest });
-          } catch (e) {
-            setError(`Could not recompute the spend sighash locally: ${e && e.message ? e.message : e}. Refusing to collect signatures against an unverified digest.`);
-            return;
-          }
-          // Tripwire 1: our own signature - produced by the verified redeemer over the
-          // locally rebuilt tx - must verify over the recomputed sighash. Binds the hash
-          // the co-signers sign to the tx we just verified pays OUR destination.
-          if (!schnorr.verify(mySig, localSighash, myXonly)) {
-            setError('Local sighash recomputation does not match the signature the verified redeemer produced. Refusing - report this.');
-            return;
-          }
-          // Tripwire 2: the sighash the server advertised to co-signers must equal ours,
-          // or the seats would be signing different parameters.
-          //
-          // KNOWN FAIL-CLOSED (docs/SIGHASH_PARITY.md "Alignment attempt REFUTED"): today
-          // this refuses EVERY honest multisig spend. localSighash is the EMPTY-payload
-          // digest (spendPlanSighashHex above passes no payloadHex; and mySig from the
-          // pre-Toccata wasm is also ZERO_HASH-based, so Tripwire 1 passes), while
-          // prep.sighash is the backend's NON-empty (b"covex-p2sh-spend") Toccata digest -
-          // the two never match. No funds are at risk; the spend is just blocked. The fix
-          // is to recompute localSighash WITH the marker (payloadHex: plan.payload_hex) so
-          // it equals prep.sighash, and to sign that digest with a raw schnorr.sign (the
-          // TN12-proven games/pot pattern) instead of the wasm signInput inside
-          // verifyAndSignSpend. That is a fund-path change gated on a real TN12 m-of-n e2e.
-          if (prep.sighash && String(prep.sighash).toLowerCase() !== localSighash) {
-            setError('The server advertised a different sighash than the locally recomputed one - co-signers could be signing different parameters. Refusing.');
-            return;
-          }
-          const q = collectQuorum({
-            redeemHex: plan.redeem_hex,
-            sighashHex: localSighash,
-            entries: c.cosigs || [],
-            local: { xonly: myXonly, sigHex: mySig },
-          });
-          if (!q.ok) {
-            // Not submittable yet: open the collection panel with the EXACT parameters
-            // every co-signer must sign, and say precisely what is wrong/missing.
-            // I8: generate the portable signing request from the verified plan + OUR
-            // destination, and bind it to the locally recomputed sighash. Fail-closed:
-            // if the container cannot be built or disagrees with the local sighash,
-            // no request is shown (plain-line collection still works) rather than an
-            // unverified one.
-            let requestJson = null;
-            let requestHash = null;
-            try {
-              const sreq = signingRequestFromSpendPlan(plan, { network: net, destination: dest });
-              if (sreq.sighash_hex === localSighash) {
-                requestJson = encodeSigningRequest(sreq);
-                requestHash = sreq.content_hash;
-              }
-            } catch { /* fail-closed: no portable request */ }
-            setCosign({
-              covenant: c,
-              redeemHex: String(plan.redeem_hex).toLowerCase(),
-              localSeat: { xonly: myXonly, sigHex: mySig },
-              required: q.required,
-              total: q.total,
-              members: ms.members,
-              sighashHex: localSighash,
-              lockTime: plan.lock_time ?? 0,
-              sequence: plan.sequence ?? 0,
-              destination: dest,
-              feeSompi: plan.fee_sompi,
-              requestJson,
-              requestHash,
-            });
-            setError(q.errors.length
-              ? q.errors.join(' ')
-              : `This is a ${q.required}-of-${q.total} multisig: ${q.signedCount} valid signature(s) so far, ${q.required - q.signedCount} more needed. Collect them in the co-signature panel below - each member signs the exact sighash shown there.`);
-            return;
-          }
-          // Exactly m validated signatures, in script order (the backend maps by xonly
-          // and assembles the m-subset satisfier; the node enforces exactly m).
-          const sub = await fetch(apiUrl('/covenant/p2sh/submit-signed'), {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ session_id: prep.session_id, signatures: q.signatures }),
-          }).then((r) => r.json());
-          if (!sub.success) { setError(sub.error || 'Submit failed.'); return; }
-          if (localRecordUnsaved(sub)) {
-            setError(unsavedRecordMessage(sub.spend_tx_id));
-            setRecoverTx(c.tx);
-            return;
-          }
-          setCosign(null);
-          setCosignText('');
-          recordSpend(c, { spent: sub.spend_tx_id, nonCustodial: true });
-          return;
-        }
-        let signedAny = false;
-        required.forEach((r) => {
-          const x = (r.xonly || '').toLowerCase().replace(/^0x/, '');
-          if (x && x === myXonly) { sigMap[x] = mySig; signedAny = true; }
-        });
-        const missing = required.filter((r) => !sigMap[(r.xonly || '').toLowerCase().replace(/^0x/, '')]);
-        if (required.length > 0 && (signedAny || (c.cosigs || []).length)) {
-          if (missing.length) {
-            setError(`Need signature(s) from: ${missing.map((m) => m.role || m.xonly.slice(0, 10)).join(', ')}. Paste each co-signer's signature in the co-signer field.`);
-            return;
-          }
-          const subBody = { session_id: prep.session_id };
-          if (required.length <= 1) {
-            subBody.signature_hex = sigMap[(required[0].xonly || '').toLowerCase().replace(/^0x/, '')] || mySig;
-          } else {
-            subBody.signatures = required.map((r) => ({ signer_xonly: r.xonly, signature_hex: sigMap[(r.xonly || '').toLowerCase().replace(/^0x/, '')] }));
-          }
-          if (prep.needs_preimage) subBody.preimage_hex = c.preimage;
-          const sub = await fetch(apiUrl('/covenant/p2sh/submit-signed'), {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(subBody),
-          }).then((r) => r.json());
-          if (!sub.success) { setError(sub.error || 'Submit failed.'); return; }
-          if (localRecordUnsaved(sub)) {
-            setError(unsavedRecordMessage(sub.spend_tx_id));
-            setRecoverTx(c.tx);
-            return;
-          }
-          recordSpend(c, { spent: sub.spend_tx_id, nonCustodial: true });
-          return;
-        }
-        // Our in-browser key matches no required signer and no co-signer sigs were
-        // supplied; fall through to the server-assisted path rather than signing nothing.
-      }
-      // TRUSTLESS GUARANTEE: the server-assisted fallback below would post private_key_hex.
-      // On the live network a generated/imported wallet's key must NEVER leave the device, so the
-      // fallback is refused here (only the non-custodial local-signing and wallet-strategy paths
-      // above are allowed). The guard copy lives in lib/enforcement-copy.js: it points at the
-      // recovery-bundle + offline-tool path and the sign-capable wallet path, the ones that
-      // actually exist. Pinned by mainnetRedeemGuardCopy.test.js.
-      //
-      // WHICH refusal, though, has to match what actually stopped the spend. This is the last
-      // branch of redeem(), so it also caught the case where the kind was fine and the page had
-      // no signer at all: on /claim with no wallet attached a singlesig covenant got the
-      // covenant-type text, which lists single-key covenants as redeemable one clause later,
-      // and nothing said that nothing here could sign. redeemRefusalCopy splits those two.
-      if (isMainnetNetwork(net) && !c.dev) {
+      if ((!useWalletSigner && !useLocalSigner) || !address) {
         setError(redeemRefusalCopy({
           hasSigner: Boolean(myKey) || Boolean(canSignCovenant),
           kindWalletSignable: SINGLE_SIGNER.includes(kindBase),
@@ -1311,27 +1053,130 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
         setRecoverTx(c.tx);
         return;
       }
-      // Server-assisted fallback (HTLC/multisig/channel kinds, dev-wallet covenants, or a
-      // key we do not hold). The non-custodial path above is preferred wherever it applies.
-      const body = { network: net, deploy_tx_id: c.tx, destination_addr: dest, ...external };
-      if (c.dev) body.use_dev_mode = true;
-      else { body.use_dev_mode = false; body.private_key_hex = myKey; }
-      if (kindBase === 'hashlock') body.preimage_hex = c.preimage;
-      const res = await fetch(apiUrl('/covenant/p2sh/spend'), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-      });
-      const j = await res.json();
-      if (!j.success) { setError(j.error || 'Redeem failed (a timelock may not have elapsed yet).'); return; }
-      recordSpend(c, { spent: j.spend_tx_id });
+      const networkId = normalizeNetworkId(net);
+      if (networkId !== 'mainnet') throw new Error('Use the mainnet wallet for covenant claims.');
+      const signerXonly = fundingKeyXonly(address);
+      if (myKey && signerXonly !== bytesToHex(schnorr.getPublicKey(myKey))) {
+        throw new Error('The active key differs from the selected account. Reconnect and review the spend.');
+      }
+      const transactionId = c.tx.trim().toLowerCase();
+      const index = safeUint(c.outpoint_index ?? 0);
+      if (!/^[a-f0-9]{64}$/.test(transactionId) || index === null || index > 0xffffffff) {
+        throw new Error('Use a 64-character transaction id and a whole output index.');
+      }
+      const branch = claimApiBranch(c.kind, c.branch);
+      const redeemHex = c.redeem_script_hex?.trim().toLowerCase().replace(/^0x/, '');
+      const intent = {
+        networkId, transactionId, index, signerXonly, intendedDest: dest, kind: kindBase,
+        branch, redeemHex, amountSompi: c.stakeSompi, lockAddress: c.external ? undefined : c.p2sh,
+      };
+      const payload = {
+        network: networkId, deploy_tx_id: transactionId, destination_addr: dest,
+        branch: branch || undefined, outpoint_index: index,
+        ...(redeemHex ? { redeem_script_hex: redeemHex, redeem_kind: c.kind } : {}),
+      };
+      const prep = await prepareWalletSpend(apiUrl('/covenant/p2sh/prepare-spend'), payload, request);
+      request.requireCurrent();
+      if (!prep.success) throw new Error(prep.error || 'Could not prepare the spend.');
+      const plan = prep.spend_plan;
+      const cooperating = kindBase === 'multisig' || kindBase === 'timedecay' ||
+        (kindBase === 'channel' && branch !== 'refund');
+      const reviewed = cooperating ? reviewJointSpend(prep, intent) : reviewWalletSpend(prep, intent);
+      const witness = lockWitness(prep, intent, c.preimage);
+      if (c.reviewedDigest && c.reviewedDigest !== reviewed.digest) {
+        throw new Error('The spend changed since co-signing. Request a new review before adding signatures.');
+      }
+      let signatures;
+      if (useWalletSigner) {
+        const planErr = spendPlanMatchesRow(prep.spend_plan, c);
+        if (planErr) throw new Error(planErr);
+        request.requireCurrent();
+        const signed = await signCovenantSpend(plan, { intendedDest: dest, signerXonly, signal: request.signal });
+        request.requireCurrent();
+        signatures = withSignerXonly(signed.signatures, signerXonly);
+      } else {
+        const planErr = spendPlanMatchesRow(prep.spend_plan, c);
+        if (planErr) throw new Error(planErr);
+        await confirmLocal(request, 'Review ' + kindBase + ' spend', cooperating ? 'Sign and submit if complete' : 'Sign and submit', [
+          ['Account', address], ['Network', net], ['Source', transactionId + ':' + index],
+          ['Recipient', dest], ['Branch', branch || 'Claim'],
+          ['Recipient amount', exactKasFromSompi(plan.output_amount_sompi) + ' KAS'],
+          ['Fee', exactKasFromSompi(plan.fee_sompi) + ' KAS'],
+          ...(prep.needs_preimage ? [['Secret', 'This spend will reveal the secret on-chain.']] : []),
+          ...(cooperating ? [['Quorum', reviewed.required + ' of ' + reviewed.members.length]] : []),
+          ['Redeem script', redeemHex], ['Transaction ID', reviewed.txid],
+        ]);
+        request.requireCurrent();
+        // Sign ONLY the locally rebuilt marker-aware digest. The old native
+        // WASM path signed its empty-payload digest for these backend spends.
+        const localSighash = reviewed.digest;
+        const mySig = bytesToHex(schnorr.sign(localSighash, myKey));
+        if (!schnorr.verify(mySig, localSighash, signerXonly)) throw new Error('The local signature did not verify.');
+        const local = { xonly: signerXonly, sigHex: mySig };
+        if (kindBase === 'multisig') {
+          const q = collectQuorum({
+            redeemHex, sighashHex: localSighash, entries: c.cosigs || [], local,
+          });
+          if (!q.ok) {
+            let requestJson = null;
+            let requestHash = null;
+            try {
+              const portable = signingRequestFromSpendPlan(plan, { network: net, destination: dest });
+              if (portable.sighash_hex === localSighash) {
+                requestJson = encodeSigningRequest(portable);
+                requestHash = portable.content_hash;
+              }
+            } catch { /* A v1 export must represent the exact payload or stay unavailable. */ }
+            setCosign({
+              covenant: c, account: address, network: net, ext, wallet: activeWalletId,
+              redeemHex, localSeat: local, required: q.required, total: q.total, members: reviewed.members,
+              sighashHex: localSighash, lockTime: plan.lock_time, sequence: plan.sequence,
+              destination: dest, feeSompi: plan.fee_sompi, requestJson, requestHash,
+            });
+            setError(q.errors.length ? q.errors.join(' ') :
+              `This is a ${q.required}-of-${q.total} multisig. ${q.signedCount} valid so far. Collect the remaining signatures for this exact spend.`);
+            return;
+          }
+          signatures = q.signatures;
+        } else if (cooperating) {
+          const byKey = new Map((c.cosigs || []).map(s => [s.xonly, s.sig]));
+          byKey.set(signerXonly, mySig);
+          signatures = reviewed.members.filter(key => byKey.has(key)).slice(0, reviewed.required)
+            .map(key => ({ signer_xonly: key, signature_hex: byKey.get(key) }));
+          if (signatures.length !== reviewed.required) {
+            throw new Error('Additional member signatures are needed for this exact spend. Enter them in the co-signer field.');
+          }
+        } else {
+          signatures = [{ index: 0, signer_xonly: signerXonly, signature_hex: mySig }];
+        }
+      }
+      request.requireCurrent();
+      const check = { prep, intent, reviewed, signal: request.signal, requireCurrent: request.requireCurrent };
+      const sub = cooperating
+        ? await postJointSpend(signatures, { ...check, preimage: c.preimage })
+        : await postSubmitSigned(apiUrl('/covenant/p2sh/submit-signed'), {
+          session_id: prep.session_id, signature_hex: signatures[0]?.signature_hex, signatures, ...witness,
+        }, check);
+      if (localRecordUnsaved(sub)) {
+        setReceiptIssue(unsavedRecordMessage(sub.spend_tx_id));
+        setRecoverTx(c.tx);
+        return;
+      }
+      setCosign(null);
+      setCosignText('');
+      recordSpend(c, { spent: sub.spend_tx_id, nonCustodial: true });
     } catch (e) {
-      setError('Network error: ' + e.message);
+      if (e.outcomeUnknown) setReceiptIssue(e.message);
+      else {
+        setError(e.message || 'The spend could not be completed. Review the current lock.');
+        setRecoverTx(c.tx);
+      }
     } finally {
-      setBusy(false);
+      request?.finish();
+      if (request) setBusy(false);
     }
   }
 
-  // Interact with an EXTERNAL covenant (not in our records): build a synthetic entry from
-  // the supplied redeem script + outpoint and run the same non-custodial redeem.
   function interactExternal() {
     setError(null);
     const closed = claimKindClosed(ext.kind);
@@ -1341,6 +1186,11 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
     }
     if (!ext.redeem_script_hex.trim() || !ext.tx.trim()) {
       setError('Supply the redeem script hex and the funding tx id.');
+      return;
+    }
+    const index = safeUint(ext.outpoint);
+    if (index === null || index > 0xffffffff || fundingTxError(ext.tx)) {
+      setError('Use a 64-character transaction id and a whole output index from 0 to 4294967295.');
       return;
     }
     const spendKind = claimApiKind(ext.kind);
@@ -1363,13 +1213,14 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
     // error entries there and poison the multisig quorum instead of vanishing).
     const cosigs = normalizeCosigEntries(ext.cosigs, {});
     const c = {
-      tx: ext.tx.trim(),
+      tx: ext.tx.trim().toLowerCase(),
+      network: net,
       kind: spendKind,
       dev: false,
       preimage: ext.preimage.trim() || null,
       branch: spendBranch,
       cosigs,
-      outpoint_index: Number(ext.outpoint) || 0,
+      outpoint_index: index,
       redeem_script_hex: ext.redeem_script_hex.trim(),
       destOverride: ext.dest.trim() || null,
       p2sh: 'external',
@@ -1396,7 +1247,7 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
         'Kaspa node (your own kaspad or any public node). You do not need Covex.',
         c.preimage ? 'KEEP the preimage safe: a hashlock cannot be spent without it.' : null,
       ].filter(Boolean),
-      network: net,
+      network: c.network || net,
       deploy_tx_id: String(c.tx || '').split(':')[0],
       outpoint_index: c.outpoint_index || 0,
       p2sh_address: c.p2sh,
@@ -1619,9 +1470,9 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
             This server-assisted demo does not deploy on Kaspa. Fund this lock from Build, where your own keys sign.
           </p>
         )}
-        <label className="block">
+        <div className="block">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs text-gray-300 light:text-slate-700">Deposit to lock (KAS)</span>
+              <label htmlFor="enforced-stake" className="text-xs text-gray-300 light:text-slate-700">Deposit to lock (KAS)</label>
               {/* Lock-any-amount: the funding tx can pull together as many of your UTXOs as it
                   needs, so the lockable amount is bounded only by your total balance, not by a
                   single UTXO. "Max" leaves a tiny fee headroom. Only for your-own-funds kinds. */}
@@ -1629,13 +1480,14 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
                 <span className="flex items-center gap-2">
                   {availKas != null && (
                     <span className="text-[11px] text-gray-400 light:text-slate-600 font-mono">
-                      avail {Number(availKas.toFixed(4))} KAS
+                      avail {availKas} KAS
                     </span>
                   )}
                   <button
                     type="button"
                     onClick={setStakeToMax}
-                    disabled={balLoading}
+                    aria-label="Max"
+                    disabled={balLoading || busy}
                     title="Send your whole balance (less a tiny fee headroom). The funding tx combines as many of your UTXOs as needed."
                     className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-semibold px-2 py-0.5 rounded border border-kaspa-green/40 bg-kaspa-green/10 text-kaspa-green hover:bg-kaspa-green/20 transition-colors disabled:opacity-60 light:border-emerald-500/40 light:bg-emerald-500/10 light:text-emerald-600"
                   >
@@ -1644,26 +1496,26 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
                 </span>
               )}
             </div>
-            <input value={stake} onChange={(e) => setStake(e.target.value)} inputMode="decimal"
+            <input id="enforced-stake" value={stake} onChange={(e) => setStake(e.target.value)} inputMode="decimal"
               className="mt-1 w-full bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-sm text-white font-mono light:bg-white light:border-slate-200 light:text-slate-900" />
             {!usesDevWallets && (
               <span className="mt-1 block text-[11px] text-gray-500 light:text-slate-500">
-                Lockable up to your total balance: the funding transaction combines multiple UTXOs as needed. Any amount is allowed with no maximum, on any tier including free. All building is free. Paid tiers add Explorer placement.
+                Max reserves 0.001 KAS for fees. Check the actual debit and network fee when signing. Multiple wallet inputs may be needed.
               </span>
             )}
-        </label>
+        </div>
         {ABS_LOCK_KINDS.includes(kind) && (
           <label className="block">
             <span className="text-xs text-gray-300 light:text-slate-700">
               {kind === 'timelock' ? 'Lock for (DAA blocks from now)'
                 : kind === 'timedecay' ? 'Lower quorum unlocks after (DAA blocks from now)'
                 : 'Refund / claim timelock (DAA blocks from now)'}
-              {tipDaa ? ` - at DAA ${tipDaa + Math.max(1, parseInt(lockBlocks || '100', 10))}` : ''}
+              {deadline ? ` - at DAA ${deadline}` : ''}
             </span>
             <input value={lockBlocks} onChange={(e) => setLockBlocks(e.target.value)} inputMode="numeric"
               className="mt-1 w-full bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-sm text-white font-mono light:bg-white light:border-slate-200 light:text-slate-900" />
             <span className="mt-1 block text-[11px] text-gray-500 light:text-slate-500 leading-snug">
-              Funds are frozen and cannot move until then. Kaspa runs about 10 blocks per second, so {Math.max(1, parseInt(lockBlocks || '0', 10) || 0)} blocks is roughly {Math.round((parseInt(lockBlocks || '0', 10) || 0) / 10)} seconds (a test value; use a larger number for a real lock).
+              Funds are frozen until then. Kaspa runs about 10 blocks per second. {safeUint(lockBlocks) ? `Allow roughly ${safeUint(lockBlocks) / 10} seconds.` : 'Enter a positive whole number of blocks.'}
             </span>
           </label>
         )}
@@ -1747,7 +1599,7 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
             <input value={relSeq} onChange={(e) => setRelSeq(e.target.value)} inputMode="numeric"
               className="mt-1 w-full bg-black/30 border border-white/10 rounded-xl px-3 py-2 text-sm text-white font-mono light:bg-white light:border-slate-200 light:text-slate-900" />
             <span className="mt-1 block text-[11px] text-gray-500 light:text-slate-500 leading-snug">
-              Counts from when the funds were received, not from now. The output must age this many blocks (about {Math.round((parseInt(relSeq || '0', 10) || 0) / 10)} seconds) before any spend is valid; the node rejects an earlier spend.
+              Counts from when the funds were received, not from now. The output must age this many blocks {safeUint(relSeq) ? `(about ${safeUint(relSeq) / 10} seconds)` : ''} before any spend is valid; the node rejects an earlier spend.
             </span>
           </label>
         )}
@@ -1766,17 +1618,22 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
             <p className="col-span-2 text-[11px] text-gray-500 light:text-slate-500 leading-snug">
               Before the deadline this many of 2 keys must sign; after it the lower quorum unlocks (a recovery path if a key is lost). Set 'after' below 'now' for the decay to mean anything.
             </p>
-            {(parseInt(reqAfter || '0', 10) || 0) > (parseInt(reqNow || '0', 10) || 0) && (
+            {safeUint(reqAfter) > safeUint(reqNow) && (
               <p className="col-span-2 text-[11px] text-amber-300 light:text-amber-600 leading-snug">
                 After-deadline quorum is higher than now, so the deadline makes the funds harder to spend, not easier. Set 'after' below 'now' for a recovery path.
               </p>
             )}
           </div>
         )}
-        {kind === 'hashlock' && (
-          <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/[0.06] px-3 py-2">
-            <AlertTriangle size={14} className="text-amber-400 shrink-0 mt-0.5" />
-            <p className="text-[11px] text-amber-200 light:text-amber-700 leading-snug">A random secret is generated at deploy. Save it: it is required to redeem and is never stored on the server. Lose it and you lose the funds.</p>
+        {['hashlock', 'htlc'].includes(kind) && (
+          <div className="space-y-2 rounded-xl border border-amber-500/30 p-3 text-xs">
+            <p>Save the secret before locking funds. Keep this unencrypted file private. It is required for the claim.</p>
+            <button type="button" className="min-h-11 underline" onClick={saveLockSecret} disabled={busy}>Download lock secret</button>
+            {hasBackup && <label className="flex items-center gap-2">
+              <input type="checkbox" checked={backup.saved} disabled={busy}
+                onChange={(e) => setBackup({ ...backup, saved: e.target.checked })} />
+              I have saved this lock’s secret.
+            </label>}
           </div>
         )}
         {kind === 'multisig' && (
@@ -1875,10 +1732,10 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
                       satisfy the on-chain quorum, and each pasted co-signature is verified in this browser against
                       the exact spend parameters (sighash, locktime, sequence) before anything is submitted - a bad
                       signature is caught locally, never by a node rejection. Members sign in the cold-recovery
-                      tool: no browser wallet extension can sign a covenant spend yet, and this page does not
-                      take a private key. Co-signatures travel by hand-paste for now;
-                      the next iteration of this flow ships a portable signing-request container so co-signers verify
-                      the full transaction, not a bare digest. The DAG enforces {msRequired}-of-{msMembers.length} from
+                      tool when it supports the exact transaction. No browser wallet extension can sign for every member here.
+                      This page does not take a private key. Paste the co-signatures here. A signing-request container
+                      is offered only for an exact match to the signed payload. If any parameter changes, the next iteration
+                      needs fresh approvals. The DAG enforces {msRequired}-of-{msMembers.length} from
                       day one, so any {msRequired} members can always recover the funds without Covex using the
                       recovery bundle + tools/recover-covenant.mjs.
                     </p>
@@ -1960,9 +1817,8 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
                       claiming requires the redeem script, and without it the heir cannot spend even after the
                       deadline. The heir claims from their own browser - the covenant panel at the bottom of
                       this page (kind deadman:&lt;deadline DAA&gt;, branch heir), the Recover page, or
-                      tools/recover-covenant.mjs, all without Covex. No browser wallet extension can sign a
-                      covenant spend yet, and this page does not take a private key. Owner and heir sign
-                      in the cold-recovery tool.
+                      tools/recover-covenant.mjs for offline recovery. No browser wallet extension can sign the heir’s claim
+                      without the heir’s key. Use a compatible wallet or the cold-recovery tool. This page does not take a private key.
                     </p>
                   </div>
                 </div>
@@ -1997,7 +1853,7 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
                 onChange={(e) => setRelSeq(e.target.value)}
                 className="w-full rounded-xl bg-black/30 light:bg-white border border-white/10 light:border-slate-300 px-3 py-2 text-xs font-mono text-gray-200 light:text-slate-800 focus:outline-none focus:border-kaspa-green/50"
               />
-              <p className="text-[10px] text-gray-500 light:text-slate-500 leading-snug">The locked amount must age this many blocks (about {Math.round((parseInt(relSeq || '0', 10) || 0) / 10)} seconds) after being received before the refund branch is spendable; until then only the resolver-co-signed payout can release it.</p>
+              <p className="text-[10px] text-gray-500 light:text-slate-500 leading-snug">The locked amount must age this many blocks {safeUint(relSeq) ? `(about ${safeUint(relSeq) / 10} seconds)` : ''} after being received before the refund branch is spendable; until then only the resolver-co-signed payout can release it.</p>
             </div>
             <div className="space-y-1">
               <label className="text-[11px] font-medium text-gray-300 light:text-slate-700">Refund key (optional, x-only hex)</label>
@@ -2067,7 +1923,7 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
             </p>
           </div>
         ) : (
-          <Button onClick={deploy} disabled={busy}>
+          <Button onClick={deploy} disabled={busy || Boolean(receiptIssue)}>
             {busy ? <Loader2 size={16} className="animate-spin" /> : <Lock size={16} />} Send {stake} KAS into a {msReal ? `${msRequired}-of-${msMembers.length} multisig` : kindLabel} covenant{!usesDevWallets ? ' (non-custodial)' : ''}
           </Button>
         )}
@@ -2245,7 +2101,9 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
 
       {/* Rendered here, at the top level, and nowhere else: inside the panel above it
           was invisible on /claim, which is the only route that mounts this page. */}
-      <DeployFailureNotice error={error} recoverTx={recoverTx} />
+      <LocalLockReview quote={localQuote} />
+      {busy && !localQuote && <button type="button" className="min-h-11 underline" onClick={review.cancel}>Cancel review</button>}
+      <DeployFailureNotice error={receiptIssue || notice} recoverTx={receiptIssue ? null : recoverTx} />
 
       {claimOnly && (
         <div className="relative z-10">
@@ -2257,7 +2115,7 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
               {spendStep({ kind: ext.kind, lock_daa: ext.lock_daa, tip_daa: tipDaa, tx: ext.tx, branch: ext.branch, surface: 'claim', wallet: claimWallet, address }).ready}
             </p>
           ) : null}
-          <Button type="button" onClick={interactExternal} disabled={busy}>
+          <Button type="button" onClick={interactExternal} disabled={busy || Boolean(receiptIssue)}>
             {busy ? 'Working...' : 'Review the spend in your wallet'}
           </Button>
           <p className="mt-3 text-sm text-[#f7f8fa]">
@@ -2276,12 +2134,12 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
         <div className="relative z-10 glass-panel overflow-hidden">
           <div className="px-6 py-4 border-b border-white/5 light:border-slate-200">
             <div className="text-white light:text-slate-900 font-semibold">Your enforced covenants (this session)</div>
-            <div className="text-xs text-gray-400 light:text-slate-600 mt-0.5">Deployed and live on-chain.</div>
+            <div className="text-xs text-gray-400 light:text-slate-600 mt-0.5">Transactions submitted. Check confirmation in the explorer.</div>
           </div>
           <div className="divide-y divide-white/[0.04] light:divide-slate-200">
             {mine.map((c) => (
               <div
-                key={c.tx}
+                key={c.network + ':' + c.tx + ':' + (c.outpoint_index ?? 0)}
                 className={`px-6 py-4 space-y-2 transition-colors ${c.tx === justDeployedTx ? 'motion-safe:animate-[deploy-arrive_0.7s_cubic-bezier(0.16,1,0.3,1)] bg-kaspa-green/[0.06] ring-1 ring-inset ring-kaspa-green/30' : ''}`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
@@ -2289,11 +2147,11 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
                     <Badge variant="on-chain" dot className="text-[10px] font-bold uppercase" aria-label="On-chain: trustless, script-enforced by Kaspa consensus">on-chain</Badge>
                     {c.nonCustodialDeploy && <span className="px-2 py-0.5 rounded border border-kaspa-green/30 bg-kaspa-green/10 text-kaspa-green light:text-[#0d9488] text-[10px] font-bold uppercase" title="Funded by a signature made in your browser; the key never reached the server">non-custodial</span>}
                     <span className="text-sm font-semibold text-white light:text-slate-900">{c.kind}</span>
-                    <span className="text-xs text-gray-400 light:text-slate-600">{c.kas} KAS locked</span>
+                    {c.kas && <span className="text-xs text-gray-400 light:text-slate-600">{c.kas} KAS funded</span>}
                   </div>
                   {c.spent
-                    ? <span className="text-xs text-emerald-400 font-mono break-words">redeemed {String(c.spent).slice(0, 12)}...{c.nonCustodial ? ' (non-custodial: signed in your browser, key never sent)' : ''}</span>
-                    : <button onClick={() => redeem(c)} disabled={busy}
+                    ? <span className="text-xs text-emerald-400 font-mono break-words">spend submitted <ChainId value={c.spent} kind="txid" />{c.nonCustodial ? ' (non-custodial: signed in your browser, key never sent)' : ''}</span>
+                    : <button onClick={() => redeem(c)} disabled={busy || Boolean(receiptIssue)}
                         className="shrink-0 text-xs px-3 py-1.5 rounded-xl bg-white/[0.06] border border-white/10 text-white hover:bg-white/[0.1] disabled:opacity-60 light:bg-slate-100 light:border-slate-300 light:text-slate-800 light:hover:bg-slate-200">Redeem</button>}
                 </div>
                 <div className="text-[11px] text-gray-400 light:text-slate-600 min-w-0">
@@ -2308,10 +2166,8 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
                 {c.msReal && !c.spent && (
                   <div className="text-[11px] text-amber-300/90 light:text-amber-700 leading-snug">
                     {c.msRequired}-of-{c.msMembers} members, enforced on-chain. Redeem collects any {c.msRequired} member
-                    signatures: the cold-recovery tool signs your seat, and the other members' signatures are pasted into
-                    the co-signature panel and verified locally (against the exact sighash and parameters) before
-                    submit. Members sign in the cold-recovery tool. Browser extensions cannot
-                    sign covenant spends yet.
+                    signatures. Verify the destination, fee, lock time and payload before signing.
+                    Each co-signature must cover the exact transaction. This panel requires a local signer for multisig.
                   </div>
                 )}
                 {/* Real-owner deadman (plan I6): the honest who-can-do-what-when for THIS
@@ -2323,7 +2179,7 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
                     the owner branch with your connected key, any time. The heir claims from their own browser:
                     give them the recovery bundle now - it carries the redeem script their claim requires - and
                     they spend via the covenant panel below (kind deadman:{c.lock_daa}, branch heir), the Recover
-                    page, or the offline tool. Browser extensions cannot sign covenant spends yet.
+                    page, or the offline tool. Check the selected branch and key before signing.
                   </div>
                 )}
                 {/* Build -> design -> publish handoff: a 3-button rail led by the Studio
@@ -2332,12 +2188,12 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
                     chain actually does with this covenant (consensus vs resolver co-sign). */}
                 {(() => {
                   const sum = enforcementSummary(c.reality || 'on-chain');
-                  const cid = `${c.tx}:0`;
+                  const cid = `${c.tx}:${c.outpoint_index ?? 0}`;
                   return (
                     <div className="pt-2 space-y-2">
                       <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3 light:border-slate-200 light:bg-slate-50/60">
                         <div className="text-[12px] font-semibold text-white light:text-slate-900">{sum.headline}</div>
-                        <div className="text-[11px] text-gray-400 light:text-slate-600 leading-snug mt-0.5">{sum.body}</div>
+                        <div className="text-[11px] text-gray-400 light:text-slate-600 leading-snug mt-0.5">{c.spent ? 'Check the spending transaction for confirmation.' : sum.body}</div>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         <Button asChild shimmer size="sm" className="gap-1.5">
@@ -2364,8 +2220,8 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
                 {c.preimage && !c.spent && (
                   <div className="text-[11px] text-amber-300 light:text-amber-800 font-mono break-all">secret (save to redeem): {c.preimage} <CopyBtn text={c.preimage} /></div>
                 )}
-                {c.lock_daa && !c.spent && (
-                  <div className="text-[11px] text-gray-400 light:text-slate-600">unlocks at DAA {c.lock_daa}{tipDaa ? (tipDaa >= c.lock_daa ? ' (elapsed - redeemable now)' : ` (~${c.lock_daa - tipDaa} blocks to go)`) : ''}</div>
+                {c.lock_daa && !c.spent && ABS_LOCK_KINDS.includes(canonicalKindBase(c.kind)) && (
+                  <div className="text-[11px] text-gray-400 light:text-slate-600">lock at DAA {c.lock_daa}{tipDaa && (c.network || net) === net ? (tipDaa >= c.lock_daa ? ' (score reached)' : ` (~${c.lock_daa - tipDaa} blocks to go)`) : ''}</div>
                 )}
               </div>
             ))}
@@ -2394,6 +2250,7 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
             onCosigText={setCosignText}
             onSubmit={() => redeem({
               ...cosign.covenant,
+              reviewedDigest: cosign.sighashHex,
               cosigs: normalizeCosigEntries(cosignText, {
                 sighashHex: cosign.sighashHex,
                 requestHash: cosign.requestHash || undefined,
@@ -2503,7 +2360,7 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
                 className="w-full h-16 font-mono text-[11px] bg-black/40 border border-white/10 rounded-xl p-2 text-white resize-y light:bg-white light:border-slate-200 light:text-slate-900"
               />
             )}
-            <button onClick={interactExternal} disabled={busy} className="text-xs px-4 py-2 rounded-xl bg-white/[0.06] border border-white/10 text-white hover:bg-white/[0.1] disabled:opacity-60 light:bg-slate-100 light:border-slate-300 light:text-slate-800 light:hover:bg-slate-200">
+            <button onClick={interactExternal} disabled={busy || Boolean(receiptIssue)} className="text-xs px-4 py-2 rounded-xl bg-white/[0.06] border border-white/10 text-white hover:bg-white/[0.1] disabled:opacity-60 light:bg-slate-100 light:border-slate-300 light:text-slate-800 light:hover:bg-slate-200">
               {busy ? 'Working...' : 'Review the spend in your wallet'}
             </button>
           </div>
@@ -2515,7 +2372,7 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
           per-row "Share link" button sets shareForId; reality is preselected from the
           covenant entry so the OG preview never overclaims. */}
       {shareForId && (() => {
-        const c = mine.find((x) => `${x.tx}:0` === shareForId);
+        const c = mine.find((x) => `${x.tx}:${x.outpoint_index ?? 0}` === shareForId);
         return (
           <ShareEmbedModal
             open={!!shareForId}

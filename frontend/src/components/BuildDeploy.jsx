@@ -11,7 +11,11 @@ import { buildDeploySignatures } from '../lib/deploySignatures';
 // modulepreloads walletSigner (overlay gate: 'walletSigner' must not be in index.html).
 import { intendedDeployRedeemHex, fundingKeyXonly } from '../lib/redeemer/intendedDeployRedeem';
 import { apiUrl } from '../lib/apiBase';
-import { isExecVerified } from '../lib/execVerify';
+import { checkedDelay, ABS_LOCK_KINDS } from '../lib/lockFields.js';
+import useNowDaa from './composer/useNowDaa.js';
+import { useLockReview, checkFutureLock } from './useLockReview.js';
+import { isNowDaaUsable } from '../lib/composer/nowDaa.js';
+import { prepareFunding, reviewedFunding, requestDeploySignature, submitPreparedDeploy } from '../lib/deploySubmission.js';
 import { readSandboxDraft, writeSandboxDraft } from '../lib/editorDraft';
 import { localRecordUnsaved, unsavedRecordMessage } from '../lib/ledger/broadcastRecord';
 import {
@@ -21,7 +25,7 @@ import {
 import { loadAttestorBooking } from '../lib/attestor.js';
 import { compiledReceiverBound } from '../lib/receiverBinding';
 import { scriptMassReading } from '../lib/scriptMass.js';
-import { deployDebitQuote, exactKasFromSompi, lockedSompiFromKas } from '../lib/deployQuote';
+import { deployDebitQuote, exactKasFromSompi, fundingAmount } from '../lib/deployQuote';
 import CopyButton from './CopyButton';
 import { saveDeployedCovenant } from '../lib/studioEntries.js';
 import { chessSourceRefusal } from '../lib/chessFence.js';
@@ -72,7 +76,7 @@ function fundClosedReason(id) {
  * TWO SIGNERS, ONE PIPELINE, both fail closed before anything is broadcast:
  *   - a wallet extension popup (signCovenantDeploy re-derives the tx from
  *     deploy_plan and verifies every signature it hands back);
- *   - the in-browser key (@noble schnorr over the server's per-input sighashes,
+ *   - the in-browser key (@noble schnorr over the locally rebuilt per-input sighashes,
  *     then verifyDeployBeforeSubmit re-derives the SAME tx from deploy_plan,
  *     asserts every output pays the covenant P2SH or your own change, and
  *     re-verifies each signature against it).
@@ -103,24 +107,6 @@ const WALLET_SIGN_TIMEOUT_MS = APPROVAL_SITE_TIMEOUT_MS;
 // hunting for the next button.
 const STUDIO_REDIRECT_MS = 4000;
 
-/**
- * Parse a response body, or null when it is not JSON.
- *
- * The edge answers 502/503/504 with an HTML body. `r.json()` then throws a raw
- * SyntaxError, and the outer catch printed it as "Network error: Unexpected token
- * '<'", a sentence that claims the request never arrived. SilverTerminal.postCompile
- * already tells the truth for the compiler; this is the MONEY path, where the
- * difference between "refused" and "outcome unknown" decides whether pressing Deploy
- * again locks a second amount of KAS.
- */
-async function readJson(r) {
-  try {
-    return await r.json();
-  } catch {
-    return null;
-  }
-}
-
 function AttestorHashLoader({ lockId, lockValues, setLockValues }) {
   const [requestId, setRequestId] = useState(() => String(lockValues.attestor_request_id || ''));
   const [busy, setBusy] = useState(false);
@@ -131,7 +117,7 @@ function AttestorHashLoader({ lockId, lockValues, setLockValues }) {
     setNote('');
     try {
       const booking = await loadAttestorBooking(requestId);
-      setLockValues((prev) => ({
+      setLockValues((prev) => prev !== lockValues ? prev : ({
         ...prev,
         attestor_request_id: booking.requestId || requestId,
         hash_a_hex: booking.hashA,
@@ -260,23 +246,6 @@ function LockParamFields({ lock, lockValues, setLockValues, onNeedDaa, secretSav
   );
 }
 
-/**
- * What to say when the deploy was signed and sent and the answer never came back.
- *
- * the contributor notes records the backend's own standard for exactly this shape on the relay
- * path: a silent node is reported as "outcome unknown" (504), never as a rejection.
- * The person deploying was the one party never told.
- */
-function unknownDeployOutcome(why, p2sh) {
-  const where = p2sh
-    ? `Check ${p2sh} on an explorer first, and retry only if nothing arrived there.`
-    : 'Check your deploying address on an explorer first, and retry only if no covenant was funded.';
-  return `Covex did not answer (${why}). Your deploy was already signed and submitted, so whether `
-    + 'it reached Kaspa is UNKNOWN: from here, a request that never left and an answer that was '
-    + 'lost look identical. Do not press Deploy again yet, or you may lock a second amount of KAS '
-    + `into a second covenant. ${where}`;
-}
-
 // Test fixture only: a build made with --mode fixture can show the deploy result
 // from window.__COVEX_FIXTURE_DONE__, so the screen can be checked without a real
 // deploy. A production build never reads it.
@@ -287,7 +256,8 @@ function fixtureDone() {
 
 export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, source = '', onCompiledFundClosed, onCompiledSelected, simple = false, signingPreface = '' }) {
   const navigate = useNavigate();
-  const { address, canSignCovenant, covenantSignReason, signCovenantDeploy, isDevMode, devMode, prepareWalletWindow } = useWallet();
+  const wallet = useWallet();
+  const { address, canSignCovenant, covenantSignReason, signCovenantDeploy, isDevMode, devMode, prepareWalletWindow } = wallet;
   // The in-browser key, when one is connected. canSignCovenant is deliberately about a wallet
   // POPUP (covenantSignCapability excludes dev mode by design), so the two capabilities are read
   // separately and OR-ed: on a phone the key is the only one of them that can be present.
@@ -300,6 +270,7 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
   const [busy, setBusy] = useState(false);
   const [phase, setPhase] = useState(null); // 'preparing' | 'wallet' | 'localkey' | 'broadcasting'
   const [done, setDone] = useState(fixtureDone); // { tx, p2sh, kas, feeSompi, debitSompi, stakeSompi, redeem_script_hex, secret }
+  const [receiptIssue, setReceiptIssue] = useState(null);
   const [pendingSign, setPendingSign] = useState(null);
   const [postDeploySecretSaved, setPostDeploySecretSaved] = useState(false);
   const [autoRedirectCancelled, setAutoRedirectCancelled] = useState(false);
@@ -328,48 +299,49 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
       return { values: {}, error: e && e.message ? e.message : String(e) };
     }
   });
-  const [lockValues, setLockValues] = useState(lockBoot.values);
-  const queryFilled = useRef(false);
-  // A funded covenant opens Studio: keep it on this device with origin 'deploy'.
-  // Source, redeem, and entries only, never a key or the secret.
-  useEffect(() => {
-    // origin: 'deploy' is written by saveDeployedCovenant.
-    if (saveDeployedCovenant(done, source)) onFunded?.(done);
-    // Saved once per deploy result.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [done?.tx]);
-
-  useEffect(() => {
-    if (queryFilled.current) return;
+  // Read only the original public link once. A slow booking response must
+  // never replace an edited lock or a quoted set of parameters.
+  const [initialLock] = useState(() => {
     const request = String(searchParams.get('request') || '').trim();
     const hashA = String(searchParams.get('hash_a') || searchParams.get('hash_a_hex') || '').trim().toLowerCase();
     const hashB = String(searchParams.get('hash_b') || searchParams.get('hash_b_hex') || '').trim().toLowerCase();
     const seq = String(searchParams.get('lock_daa') || '').trim();
-    if (!request && !hashA && !hashB) return;
-    queryFilled.current = true;
-    if (hashA || hashB || seq) {
-      setLockValues((prev) => ({
-        ...prev,
+    return {
+      request: linkedLockId === 'binary_oracle_select' ? request : '',
+      values: {
+        ...lockBoot.values,
         ...(hashA ? { hash_a_hex: hashA } : {}),
         ...(hashB ? { hash_b_hex: hashB } : {}),
-        ...(seq ? { lock_daa: seq } : {}),
+        ...((request || hashA || hashB) && seq ? { lock_daa: seq } : {}),
         ...(request ? { attestor_request_id: request } : {}),
+      },
+    };
+  });
+  const [lockValues, setLockValues] = useState(initialLock.values);
+  // A funded covenant opens Studio: keep it on this device with origin 'deploy'.
+  // Source, redeem, and entries only, never a key or the secret.
+  // saveDeployedCovenant records origin: 'deploy' once per transaction.
+  const savedFor = useRef(null);
+  useEffect(() => {
+    if (!done?.tx || savedFor.current === done.tx) return;
+    savedFor.current = done.tx;
+    if (saveDeployedCovenant(done, source)) onFunded?.(done);
+  }, [done, source, onFunded]);
+  useEffect(() => {
+    if (!initialLock.request) return;
+    let active = true;
+    loadAttestorBooking(initialLock.request).then((booking) => {
+      if (!active) return;
+      setLockValues((prev) => prev !== initialLock.values ? prev : ({
+        ...prev,
+        attestor_request_id: booking.requestId || initialLock.request,
+        hash_a_hex: booking.hashA,
+        hash_b_hex: booking.hashB,
+        lock_daa: String(booking.refundBlocks),
       }));
-    }
-    if (request && linkedLockId === 'binary_oracle_select') {
-      loadAttestorBooking(request).then((booking) => {
-        setLockValues((prev) => ({
-          ...prev,
-          attestor_request_id: booking.requestId || request,
-          hash_a_hex: booking.hashA,
-          hash_b_hex: booking.hashB,
-          lock_daa: String(booking.refundBlocks),
-        }));
-      }).catch(() => {});
-    }
-  }, [searchParams, linkedLockId]);
-  // Fail-closed acknowledgement for the one lock that can strand funds. A hashlock needs the
-  // preimage AND the key; if the secret is lost the KAS is unreachable by anybody, forever.
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [initialLock]);
   const [secretSaved, setSecretSaved] = useState(false);
   // Confirmation is bound to one redeem hex. A later compile with different
   // bytes does not inherit a checkbox the person ticked for the previous script.
@@ -378,7 +350,13 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
   // The live tip, used ONLY to refuse a timelock that is already in the past. Read from the same
   // /status field the DAA calculator anchors on; when it is unavailable the check simply does not
   // run, because refusing a deploy over a failed status poll would be worse than allowing it.
-  const [currentDaa, setCurrentDaa] = useState(null);
+  const net = getCurrentNetwork();
+  const absolute = ABS_LOCK_KINDS.includes(selectedLockId);
+  const tip = useNowDaa(absolute && !done, net);
+  const currentDaa = isNowDaaUsable(tip) ? tip.nowDaa : null;
+  const form = useMemo(() => ({ selectedLockId, stake, lockValues, secretSaved, hasDevKey, source }),
+    [selectedLockId, stake, lockValues, secretSaved, hasDevKey, source]);
+  const review = useLockReview(wallet, net, form);
   const artifact = compiled && compiled.result;
   const compiledFresh = !!(
     artifact
@@ -389,7 +367,6 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
   );
   // Compile success is not a spend proof. Deploy of these bytes stays closed
   // until Run on the engine passes and the person confirms the recovery material.
-  const enginePassed = compiledFresh && isExecVerified(artifact);
   const receiverBound = compiledReceiverBound(source);
   const compiledScript = compiledFresh ? String(artifact.script_hex).trim().toLowerCase() : '';
   const massHex = artifact?.script_hex && compiled?.compiledFor === source && !compiled.stale
@@ -416,7 +393,7 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
   const lockConfigIssue = useMemo(() => {
     if (lockId === 'compiled') return '';
     try {
-      buildDeploySpec(lockId, lockValues, { currentDaa, ownerXonly });
+      checkedDelay(buildDeploySpec(lockId, lockValues, { currentDaa, ownerXonly }));
       return '';
     } catch (e) {
       const msg = e && e.message ? e.message : String(e);
@@ -436,22 +413,6 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
     if (typeof onCompiledSelected === 'function') onCompiledSelected(compiledSelected);
   }, [compiledSelected, onCompiledSelected]);
 
-  useEffect(() => {
-    let mounted = true;
-    fetch(apiUrl('/status'))
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!mounted) return;
-        const tip = d && d.node_sync && d.node_sync[getCurrentNetwork()] && d.node_sync[getCurrentNetwork()].tip_daa;
-        if (Number.isFinite(tip)) setCurrentDaa(Math.floor(tip));
-      })
-      .catch(() => {});
-    return () => { mounted = false; };
-  }, []);
-
-  // Choosing a lock resets its parameters, so a value typed for one covenant can never be carried
-  // into a different one. A lock that keeps a secret generates it at that moment. The field must
-  // not sit empty and read-only, and the value must be the one the local rebuild commits to.
   function chooseLock(id) {
     const closed = fundClosedReason(id);
     if (closed) {
@@ -524,9 +485,8 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
     };
   }, [done?.secret, postDeploySecretSaved]);
 
-  const net = getCurrentNetwork();
-
   async function deploy() {
+    if (busy || receiptIssue || pendingSign) return;
     setError(null);
     const closed = outputBindingClosed(lockId) || rosterFundClosed(lockId) || outcomeFundClosed(lockId) || preparedKindClosed(lockId);
     if (closed) { setError(closed); return; }
@@ -536,19 +496,10 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
     // connection that were never the problem. Ordering this the other way round made the lock
     // parameters unreachable for anyone without a wallet connected: they were told to connect one,
     // and connecting it did not fix what was actually wrong.
-    const stakeKas = parseFloat(stake);
-    if (!(stakeKas > 0)) { setError('Enter an amount of KAS greater than 0.'); return; }
-    // THE LOCK, BUILT HERE, BEFORE ASKING FOR ANYTHING. buildDeploySpec turns the lock chosen
-    // above into the redeem spec, and the SAME object is both posted and rebuilt locally, so the
-    // covenant this deploy is allowed to fund is fully determined on this device. Everything
-    // downstream is checked against these bytes rather than against the redeem the response
-    // happens to return - which was the whole hole: a response could name any redeem it liked
-    // and every other check would agree with it, because every other check was derived from it.
-    //
-    // It used to be the literal `{ kind: 'singlesig' }`, so every covenant deployed from this
-    // page locked to `20<your key>ac` no matter what the builder configured.
-    let redeemSpec;
+    // Derive the selected lock here. A fixed { kind: 'singlesig' } would ignore the user's choice.
+    let stakeKas, stakeSompi, redeemSpec;
     try {
+      ({ stakeKas, stakeSompi } = fundingAmount(stake));
       if (lockId === 'compiled') {
         // ChessMatch and ChessTimeout never take KAS, even after compiled funding opens.
         const chessFenced = chessSourceRefusal(source);
@@ -563,6 +514,7 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
           try { ownerXonly = fundingKeyXonly(address); } catch { ownerXonly = ''; }
         }
         redeemSpec = buildDeploySpec(lockId, lockValues, { currentDaa, ownerXonly });
+        checkedDelay(redeemSpec);
       }
     } catch (e) {
       setError(e && e.message ? e.message : String(e));
@@ -587,35 +539,21 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
       setError(covenantSignReason || 'Connect a covenant-signing wallet (top right) to deploy.');
       return;
     }
-    // Action-triggered legal gate: starting a deploy is a transactional act.
-    // Fail closed: declined = no deploy.
-    if (!(await requireAcceptance())) {
-      setError('Deploying needs the one-time acknowledgment of how Covex works.');
-      return;
-    }
-    // SUMMON THE WALLET WINDOW FROM THE CLICK, before the first await. The hosted Covex Wallet
-    // approves in a separate window, and a browser only permits window.open/focus while the
-    // user's activation is live; every await risks spending it, after which the approval card is
-    // created in a window nobody can see and this surface hangs on a spinner. A no-op returning
-    // true for extensions and dev mode, so only the hosted wallet is affected.
-    //
-    // PLACED AFTER THE LEGAL GATE, deliberately. Before it, a builder who then declined the
-    // terms would have had a wallet window thrown at them for a deploy that never happened.
-    // The activation survives the gate either way: an already-acknowledged visitor gets
-    // Promise.resolve(true) (a microtask, which does not spend activation), and an
-    // unacknowledged one resolves it by clicking Accept, which is itself a fresh activation.
-    if (typeof prepareWalletWindow === 'function' && !prepareWalletWindow()) {
-      setError('Your browser blocked the wallet window. Allow pop-ups for covex.studio, then press Deploy again.');
-      return;
-    }
-    // Read by the catch below: after the signatures exist and the submit request has
-    // gone, a failure is an UNKNOWN OUTCOME, never a refusal.
-    let signedDeploySent = false;
-    let deployP2sh = null;
-    setBusy(true);
+    let request;
+    const deadline = absolute ? redeemSpec.lock_daa : null;
     try {
+      request = review.begin({ tip, deadline });
+      setBusy(true);
+      if (!(await requireAcceptance())) {
+        setError('Deploying needs the one-time acknowledgment of how Covex works.');
+        return;
+      }
+      request.requireCurrent();
+      if (typeof prepareWalletWindow === 'function' && !prepareWalletWindow()) {
+        setError('Your browser blocked the wallet window. Allow pop-ups for covex.studio, then press Deploy again.');
+        return;
+      }
       setPhase('preparing');
-      const stakeSompi = Math.round(stakeKas * 1e8);
       if (redeemSpec.kind === 'parimutuel_bid') {
         const key = fundingKeyXonly(address);
         const legs = redeemSpec.side === 0 ? redeemSpec.participants.yes : redeemSpec.participants.no;
@@ -633,31 +571,15 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
         setError(e && e.message ? e.message : String(e));
         return;
       }
-      const prepRes = await fetch(apiUrl('/covenant/p2sh/prepare-deploy'), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ network: net, deployer_addr: address, stake_kas: stakeKas, redeem: redeemSpec }),
-      });
-      const prep = await readJson(prepRes);
-      // Nothing is signed yet at this point, so this one really is safe to retry.
-      if (!prep) {
-        setError(`Covex did not answer (HTTP ${prepRes.status}). Nothing was signed and nothing was broadcast. Try again in a moment.`);
-        return;
-      }
-      if (!prep.success) { setError(prep.error || 'Could not prepare the deploy.'); return; }
-      let quote;
-      try {
-        quote = deployDebitQuote(prep.deploy_plan, stakeSompi);
-      } catch (e) {
-        setError(e && e.message ? e.message : String(e));
-        return;
-      }
-      if (!prep.p2sh_address) {
-        setError('The prepare did not name a covenant address. Nothing was signed.');
-        return;
-      }
-      // The fee is on screen before any signature. The next click is the signature.
+      const prep = await prepareFunding(apiUrl('/covenant/p2sh/prepare-deploy'), {
+        network: net, deployer_addr: address, stake_kas: stakeKas, redeem: redeemSpec,
+      }, request);
+      request.requireCurrent();
+      const intent = { signerXonly: fundingKeyXonly(address), intendedRedeemHex, deployerAddress: address, stakeSompi, creatorFunding:true };
+      const { txid } = reviewedFunding(prep, intent);
+      const quote = deployDebitQuote(prep.deploy_plan, stakeSompi);
       setPendingSign({
-        prep,
+        prep, intent, txid, deadline, scope: review.scope,
         stakeSompi,
         stakeKas,
         feeSompi: quote.feeSompi,
@@ -667,36 +589,45 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
         lockCondition: lock.condition,
         arbitraryCompiled: lockId === 'compiled',
         secret: lock.stranding ? (lockValues.preimage_hex || null) : null,
-        intendedRedeemHex: intendedRedeemHex
       });
     } catch (e) {
-      const why = e && e.message ? e.message : String(e);
-      setError(signedDeploySent ? unknownDeployOutcome(why, deployP2sh) : `Network error: ${why}`);
+      setError(e.message || 'The funding plan could not be prepared.');
     } finally {
-      setBusy(false);
-      setPhase(null);
+      if (request) {
+        request.finish();
+        setBusy(false);
+        setPhase(null);
+      }
     }
   }
 
   async function signQuotedDeploy() {
     const quoted = pendingSign;
-    if (!quoted || busy) return;
+    if (!quoted || busy || receiptIssue) return;
     setError(null);
-    if (typeof prepareWalletWindow === 'function' && !prepareWalletWindow()) {
-      setError('Your browser blocked the wallet window. Allow pop-ups for covex.studio, then press Sign and broadcast again.');
-      return;
-    }
-    let signedDeploySent = false;
-    const deployP2sh = quoted.p2sh;
-    setBusy(true);
+    let request;
+    let timer;
     try {
-      const prep = quoted.prep;
-      const intendedRedeemHex = quoted.intendedRedeemHex;
-      const stakeSompi = quoted.stakeSompi;
+      if (quoted.scope !== review.scope || !canSign) {
+        setPendingSign(null);
+        throw new Error('The account, network or lock changed. Check the details and get a new quote.');
+      }
+      request = review.begin({ tip, deadline: quoted.deadline });
+      setBusy(true);
+      const { prep, intent, stakeSompi } = quoted;
+      const { intendedRedeemHex } = intent;
+      if (reviewedFunding(prep, intent).txid !== quoted.txid) {
+        setPendingSign(null);
+        throw new Error('The inputs changed after this quote. Review a new plan.');
+      }
       const again = deployDebitQuote(prep.deploy_plan, stakeSompi);
       if (again.feeSompi !== quoted.feeSompi || again.debitSompi !== quoted.debitSompi || prep.p2sh_address !== quoted.p2sh) {
         setError('The fee changed after it was shown. Nothing was signed.');
         setPendingSign(null);
+        return;
+      }
+      if (typeof prepareWalletWindow === 'function' && !prepareWalletWindow()) {
+        setError('Your browser blocked the wallet window. Allow pop-ups for covex.studio, then press Sign and broadcast again.');
         return;
       }
       let signatures;
@@ -728,11 +659,12 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
           // authorship. Signing only what we rebuilt removes that possibility rather than
           // detecting it late.
           const { verifyDeployBeforeSubmit, deployLocalSighashes } = await import('../lib/redeemer/walletSigner.js');
+          request.requireCurrent();
           const localSighashes = deployLocalSighashes(prep, verifyOpts);
-          signatures = buildDeploySignatures(
+          signatures = await requestDeploySignature(() => buildDeploySignatures(
             localSighashes.map((sighash, index) => ({ index, sighash })),
             (sh) => schnorr.sign(sh, myKey),
-          );
+          ), prep, intent);
           // The gate still runs, on the signatures actually about to be submitted: the pure
           // output check, the coverage check, and the per-input cryptographic bind. Passing
           // serverSighashes makes it also assert the transaction the server stored is the one it
@@ -749,67 +681,39 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
         let walletRes;
         try {
           setPhase('wallet');
-          // Race the wallet against a deadline: an extension whose popup never
-          // reached the user (blocked, hidden, hung) otherwise never settles this
-          // promise and the button spins forever with no explanation.
           walletRes = await Promise.race([
-            // The wallet path gets the SAME three facts the key path uses: the lock built here,
-            // the address on screen, and the amount typed above. Without them signDeployWithWallet
-            // could only check that some key the response named had signed something, which is
-            // strictly less than what the in-browser key path has always checked.
-            signCovenantDeploy(prep, {
-              signerXonly: prep.signer_xonly,
-              intendedRedeemHex,
-              deployerAddress: address,
-              stakeSompi,
+            requestDeploySignature(signCovenantDeploy, prep, { ...intent, signal: request.signal }),
+            new Promise((_, reject) => {
+              timer = setTimeout(() => {
+                review.cancel();
+                reject(new Error('The wallet did not respond in time. Unlock it and check the approval window.'));
+              }, WALLET_SIGN_TIMEOUT_MS);
             }),
-            new Promise((_, reject) => setTimeout(() => reject(new Error(
-              `no response from the wallet in ${Math.round(WALLET_SIGN_TIMEOUT_MS / 1000)}s. `
-              + 'Look for its popup (it can open behind this window or be blocked by the browser), '
-              + 'unlock the wallet, and try again. Nothing was signed or broadcast.'
-            )), WALLET_SIGN_TIMEOUT_MS)),
           ]);
         } catch (e) {
           setError(`Wallet could not sign this deploy: ${e && e.message ? e.message : e}`);
           return;
         }
+        clearTimeout(timer);
         signatures = walletRes.signatures;
       }
+      await request.checkReturn();
       setPhase('broadcasting');
-      // PAST THIS LINE A SIGNED TRANSACTION HAS LEFT THIS BROWSER.
-      signedDeploySent = true;
-      const subRes = await fetch(apiUrl('/covenant/p2sh/submit-deploy'), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: prep.session_id, signatures }),
-      });
-      const sub = await readJson(subRes);
-      if (!sub) { setError(unknownDeployOutcome(`HTTP ${subRes.status}`, deployP2sh)); return; }
-      if (!sub.success) { setError(sub.error || 'Deploy broadcast failed.'); return; }
+      const sub = await submitPreparedDeploy(apiUrl('/covenant/p2sh/submit-deploy'), prep, intent, signatures, request);
+      setPendingSign(null);
       if (localRecordUnsaved(sub)) {
-        setError(unsavedRecordMessage(sub.deploy_tx_id));
+        setReceiptIssue(unsavedRecordMessage(sub.deploy_tx_id));
         return;
       }
-      // THE BARE TXID, not "<txid>:0". GET /api/covenants/:id resolves `WHERE tx_id = $1`,
-      // so the outpoint-suffixed form 404s and the Studio renders "Covenant not found" -
-      // verified against production: the bare id answers 200 and the ":0" form answers 404.
-      // Every other link in the app (Explorer cards, AddressPortfolio, ShareEmbedModal)
-      // already passes the bare tx_id; this was the one place that did not, which is why the
-      // deploy handoff landed on a dead end.
       const covenantId = sub.deploy_tx_id;
-      const lockedSompi = lockedSompiFromKas(sub.locked_kas);
-      if (!covenantId || sub.p2sh_address !== quoted.p2sh || lockedSompi === null || lockedSompi !== BigInt(quoted.stakeSompi)) {
-        setPendingSign(null);
-        setError(`The broadcast answer did not match the fee quote. Transaction ${covenantId || 'missing'}. Check that covenant before deploying again.`);
-        return;
-      }
       setPostDeploySecretSaved(false);
       setAutoRedirectCancelled(false);
       setRedirectSeconds(Math.ceil(STUDIO_REDIRECT_MS / 1000));
-      setPendingSign(null);
       setDone({
+        network: net,
         tx: covenantId,
         p2sh: sub.p2sh_address,
-        kas: sub.locked_kas,
+        kas: quoted.stakeKas,
         stakeSompi: quoted.stakeSompi,
         feeSompi: quoted.feeSompi,
         debitSompi: quoted.debitSompi,
@@ -822,11 +726,19 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
         secret: quoted.secret,
       });
     } catch (e) {
-      const why = e && e.message ? e.message : String(e);
-      setError(signedDeploySent ? unknownDeployOutcome(why, deployP2sh) : `Network error: ${why}`);
+      if (e.outcomeUnknown) {
+        setPendingSign(null);
+        setReceiptIssue(e.message);
+      } else {
+        setError(e.message || 'The wallet could not complete this request.');
+      }
     } finally {
-      setBusy(false);
-      setPhase(null);
+      clearTimeout(timer);
+      if (request) {
+        request.finish();
+        setBusy(false);
+        setPhase(null);
+      }
     }
   }
 
@@ -834,7 +746,7 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
     if (!done?.secret) return;
     const record = {
       format: 'covex-covenant-recovery-v1',
-      network: net,
+      network: done.network || net,
       created_at: new Date().toISOString(),
       deploy_tx_id: done.tx,
       covenant_address: done.p2sh,
@@ -875,7 +787,19 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
       ? `Names the P2SH of ${compiledName} (${compiledBytes} byte redeem). Fund it with Deploy on Kaspa.`
       : `This choice names the P2SH of ${compiledName} (${compiledBytes} byte redeem). Fund it with Deploy on Kaspa.`;
 
+  if (receiptIssue) {
+    return <section role="alert" className="break-all rounded-xl border border-amber-500/40 p-4 text-sm">
+      {receiptIssue} Check your wallet before funding another lock.
+    </section>;
+  }
+
   if (pendingSign) {
+    let quoteIssue = '';
+    if (pendingSign.scope !== review.scope) quoteIssue = 'The lock, account or network changed. Go back and request a new quote.';
+    else if (!busy) {
+      try { checkFutureLock(tip, net, pendingSign.deadline); }
+      catch (e) { quoteIssue = e.message; }
+    }
     const amountText = exactKasFromSompi(pendingSign.stakeSompi);
     const feeText = exactKasFromSompi(pendingSign.feeSompi);
     const debitText = exactKasFromSompi(pendingSign.debitSompi);
@@ -883,19 +807,22 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
       <section className="rounded-2xl border border-white/15 bg-[#12161e] light:border-slate-200 light:bg-white p-4 sm:p-5" data-deploy-quote="card">
         <h2 className="text-sm font-bold text-white light:text-slate-900 mb-2">Fee before you sign</h2>
         <p className="text-[12px] text-[#f7f8fa] light:text-slate-700 leading-relaxed mb-3">
-          Nothing is signed yet. The debit is the locked amount plus the network fee.
+          {phase === 'broadcasting' ? 'Submitting the signed transaction…' : busy ? 'Checking wallet approval…' : 'The debit is the locked amount plus the network fee.'}
         </p>
         <div className="space-y-1.5 font-mono text-[11px] text-[#f7f8fa] light:text-slate-700">
+          <div className="break-all">{pendingSign.scope.net} · {pendingSign.intent.deployerAddress}</div>
+          <div>{pendingSign.lockLabel}{pendingSign.deadline ? ` · DAA ${pendingSign.deadline}` : ''}</div>
           <div data-deploy-quote="amount">amount {amountText} KAS</div>
           <div data-deploy-quote="fee">fee {feeText} KAS</div>
           <div data-deploy-quote="debit">debit {debitText} KAS</div>
           <div className="break-all" data-deploy-quote="p2sh">covenant {pendingSign.p2sh}</div>
         </div>
+        {quoteIssue && <p role="alert" className="mt-2 text-sm">{quoteIssue}</p>}
         <div className="mt-3 flex flex-wrap gap-2">
           <button
             type="button"
             onClick={signQuotedDeploy}
-            disabled={busy}
+            disabled={busy || Boolean(quoteIssue)}
             data-sign-deploy="true"
             className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-kaspa-green px-3.5 py-2 text-[12.5px] font-bold text-black disabled:cursor-not-allowed disabled:opacity-45"
           >
@@ -903,11 +830,11 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
           </button>
           <button
             type="button"
-            onClick={() => { setPendingSign(null); setError(null); }}
-            disabled={busy}
+            onClick={() => { if (busy) review.cancel(); else { setPendingSign(null); setError(null); } }}
+            disabled={phase === 'broadcasting'}
             className="inline-flex min-h-11 items-center rounded-xl border border-white/15 px-3.5 py-2 text-[12.5px] font-semibold text-[#f7f8fa] light:text-slate-800 disabled:opacity-45"
           >
-            Back
+            {busy ? 'Cancel' : 'Back'}
           </button>
         </div>
         {error && (

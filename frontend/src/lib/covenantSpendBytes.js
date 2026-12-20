@@ -7,17 +7,25 @@ export const STATE_LENGTH = 9;
 export const REDEEM_BYTES = 710;
 export const LOCAL_COVENANT_ID = '07'.repeat(32);
 
-function requireInt(value, label) {
-  if (!Number.isInteger(value)) throw new Error(`${label} must be a whole number`);
-  if (value < -0x8000000000000000 || value > 0x7fffffffffffffff) {
-    throw new Error(`${label} does not fit in eight bytes`);
+function signedAmount(value) {
+  if (typeof value !== 'bigint' && !Number.isSafeInteger(value)
+      && !(typeof value === 'string' && /^-?\d{1,19}$/.test(value))) {
+    throw new Error('The amount must be an exact whole number.');
   }
+  const n = BigInt(value);
+  if (n < -(1n << 63n) || n >= (1n << 63n)) throw new Error('The amount does not fit in eight bytes.');
+  return n;
+}
+
+// Keep the existing Number API within its safe range. Larger values always
+// remain bigint rather than returning an adjacent, representable integer.
+function amountResult(n) {
+  return n >= BigInt(Number.MIN_SAFE_INTEGER) && n <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(n) : n;
 }
 
 function i64le(value) {
-  requireInt(value, 'amount');
   const out = new Uint8Array(8);
-  let n = BigInt(value);
+  let n = signedAmount(value);
   if (n < 0n) n = (1n << 64n) + n;
   for (let i = 0; i < 8; i += 1) {
     out[i] = Number((n >> BigInt(i * 8)) & 0xffn);
@@ -89,7 +97,7 @@ export function readStateAmount(redeem) {
   let n = 0n;
   for (let i = 0; i < 8; i += 1) n |= BigInt(redeem[STATE_OFFSET + 1 + i]) << BigInt(i * 8);
   if (n >= 0x8000000000000000n) n -= 0x10000000000000000n;
-  return Number(n);
+  return amountResult(n);
 }
 
 /**
@@ -99,10 +107,10 @@ export function readStateAmount(redeem) {
  * 500 into 1000. Other shapes are described and marked not accepted.
  */
 export function describeFamilySpend({ inputAmounts, outputAmounts }) {
-  const inputs = (inputAmounts || []).map((amount) => Number(amount));
-  const outputs = (outputAmounts || []).map((amount) => Number(amount));
-  const inputSum = inputs.reduce((sum, amount) => sum + amount, 0);
-  const outputSum = outputs.reduce((sum, amount) => sum + amount, 0);
+  const inputs = (inputAmounts || []).map(signedAmount);
+  const outputs = (outputAmounts || []).map(signedAmount);
+  const inputSum = inputs.reduce((sum, amount) => sum + amount, 0n);
+  const outputSum = outputs.reduce((sum, amount) => sum + amount, 0n);
   const known = knownAccept(inputs, outputs);
   const witness = encodeAmountWitness(outputs.length ? outputs : [0]);
   return {
@@ -112,8 +120,8 @@ export function describeFamilySpend({ inputAmounts, outputAmounts }) {
     stateLength: STATE_LENGTH,
     covenantId: LOCAL_COVENANT_ID,
     witnessHex: toHex(witness),
-    inputSum,
-    outputSum,
+    inputSum: amountResult(inputSum),
+    outputSum: amountResult(outputSum),
     accepted: known,
     fundable: false,
     broadcast: false,
@@ -126,7 +134,7 @@ export function describeFamilySpend({ inputAmounts, outputAmounts }) {
 }
 
 function knownAccept(inputs, outputs) {
-  const same = (left, right) => left.length === right.length && left.every((value, index) => value === right[index]);
+  const same = (left, right) => left.length === right.length && left.every((value, index) => value === BigInt(right[index]));
   if (same(inputs, [1000]) && (same(outputs, [1000]) || same(outputs, [900]) || same(outputs, [400, 600]))) return true;
   if (same(inputs, [500, 500]) && same(outputs, [1000])) return true;
   return false;

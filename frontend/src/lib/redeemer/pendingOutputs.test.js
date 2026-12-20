@@ -126,3 +126,28 @@ describe('Published board output reconciliation', () => {
     expect(board.next(parent,0,'52')).toBeNull();
   });
 });
+
+describe('indexed changes after several accepted spends', () => {
+  it.each([{evicted:true}, {replaced:true}, {reorged:true}, {unspent:false}, {isSpent:true}, {isAccepted:false},
+    {covenantId:'ef'.repeat(32)}, {amountSompi:'21'}, {scriptHex:'00'}])('drops the entire local branch on %j', flags => {
+    const chain = createPendingChain();
+    const board = createPendingOutputs({chain});
+    const origin = '12'.repeat(32), first = '34'.repeat(32), next = '56'.repeat(32);
+    function move(parent, id, previousScript, scriptHex, value) {
+      chain.accepted(id, {inputs:[{previousOutpoint:{transactionId:parent, index:0}}],
+        outputs:[{scriptPublicKey:{version:0, scriptPublicKey:scriptHex}, amount:String(value)}]});
+      board.remember({txid:parent, index:0, scriptHex:previousScript, amount:BigInt(value - 10)}, id, 0, scriptHex, value, {value});
+    }
+    move(origin, first, '51', '52', 20);
+    move(first, next, '52', '53', 30);
+    expect(board.merge('53',[])).toMatchObject([{txid:next, pending:true}]);
+    const ancestor = {txid:first, index:0, scriptHex:'52', amountSompi:'20'};
+    expect(board.merge('52',[ancestor])).toEqual([]);
+    expect(() => board.merge('52',[{...ancestor, ...flags}])).toThrow('changed');
+    expect(board.merge('53',[])).toEqual([]);
+    expect(board.next(origin,0,'51')).toBeNull();
+    expect(board.next(first,0,'52')).toBeNull();
+    // Being unable to see the child is not evidence that the first spend failed.
+    expect(() => chain.assertAvailable([{transactionId:first,index:0}])).toThrow('already in use');
+  });
+});

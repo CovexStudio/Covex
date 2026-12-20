@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { schnorr } from '@noble/curves/secp256k1';
 import { bytesToHex } from '@noble/hashes/utils';
+import { fundingAmount } from '../../lib/deployQuote';
 import { buildDeploySignatures } from '../../lib/deploySignatures';
 
 // CAN YOU ACTUALLY DEPLOY A COVENANT FROM THE BUILD PAGE?
@@ -169,12 +170,14 @@ describe('the Build page deploy request', () => {
   it('submits with the session id from prepare, never a client-rebuilt plan', () => {
     // The server holds the deploy plan against session_id; sending anything the
     // client assembled itself would let a tampered plan reach the broadcast.
-    expect(SRC).toMatch(/session_id:\s*prep\.session_id/);
+    expect(SRC).toContain('const { txid } = reviewedFunding(prep, intent)');
+    expect(SRC).toContain('reviewedFunding(prep, intent).txid !== quoted.txid');
     // Both signers converge on one `signatures` list, and the submit body sends that list and
     // nothing else. Pinned by the assignment rather than the property so the wallet branch
     // cannot start posting a differently-shaped body from the in-browser one.
     expect(SRC).toMatch(/signatures = walletRes\.signatures;/);
-    expect(SRC).toMatch(/session_id:\s*prep\.session_id,\s*signatures\s*\}/);
+    expect(SRC).toContain("submitPreparedDeploy(apiUrl('/covenant/p2sh/submit-deploy'), prep, intent, signatures, request)");
+    expect(SRC).not.toContain("fetch(apiUrl('/covenant/p2sh/submit-deploy')");
   });
 
   it('passes the signer key AND the user\'s own intent into the wallet signature', () => {
@@ -183,7 +186,9 @@ describe('the Build page deploy request', () => {
     // something"; the other three are what let it check that YOUR address locked YOUR amount into
     // YOUR covenant. They were absent from every real wallet deploy, which made the popup path
     // strictly weaker than the in-browser key path beside it.
-    expect(SRC).toMatch(/signCovenantDeploy\(prep, \{\s*\n\s*signerXonly: prep\.signer_xonly,\s*\n\s*intendedRedeemHex,\s*\n\s*deployerAddress: address,\s*\n\s*stakeSompi,\s*\n\s*\}\)/);
+    expect(SRC).toContain('signerXonly: fundingKeyXonly(address), intendedRedeemHex, deployerAddress: address, stakeSompi');
+    expect(SRC).toContain('requestDeploySignature(signCovenantDeploy, prep, { ...intent, signal: request.signal })');
+    expect(SRC).toContain('await request.checkReturn()');
   });
 });
 
@@ -230,7 +235,8 @@ describe('the in-browser key can deploy, not just claim', () => {
     expect(SRC).toMatch(/await verifyDeployBeforeSubmit\(prep\.deploy_plan, signatures, \{/);
     expect(SRC).toMatch(/signerXonly: myXonly/);
     expect(SRC).toMatch(/deployerAddress: address/);
-    expect(SRC).toMatch(/const stakeSompi = Math\.round\(stakeKas \* 1e8\);/);
+    expect(SRC).toContain('({ stakeKas, stakeSompi } = fundingAmount(stake))');
+    expect(SRC).not.toMatch(/Math\.round\(stake|parseFloat\(stake/);
     expect(SRC).not.toMatch(/if \(prep\.deploy_plan\)/);
     // Check (c): the transaction the server STORED is the one it described. That is a different
     // fact from "my signature is over my transaction", and it was written but never wired.
@@ -278,7 +284,10 @@ describe('the deploy path refuses rather than half-deploying', () => {
   });
 
   it('will not deploy a zero or negative stake', () => {
-    expect(SRC).toMatch(/if \(!\(stakeKas > 0\)\)/);
+    for (const bad of ['0', '-0.5', '1.000000009', '1.05 KAS', '1e-8']) {
+      expect(() => fundingAmount(bad)).toThrow();
+    }
+    expect(fundingAmount('0.00000001')).toEqual({ stakeKas: '0.00000001', stakeSompi: 1 });
   });
 
   it('requires the one-time legal acknowledgment before any deploy', () => {
@@ -286,11 +295,9 @@ describe('the deploy path refuses rather than half-deploying', () => {
   });
 
   it('stops on a failed prepare instead of calling submit anyway', () => {
-    // Byte offsets are a bad proxy here (comments mention these tokens too), so
-    // assert the guard exists AND that it returns before reaching the broadcast:
-    // the submit fetch must appear after the early return, in source order.
-    expect(SRC).toMatch(/if \(!prep\.success\)\s*\{[^}]*return;/);
-    const guardEnd = SRC.search(/if \(!prep\.success\)/);
+    expect(SRC).toContain("await prepareFunding(apiUrl('/covenant/p2sh/prepare-deploy')");
+    const guardEnd = SRC.indexOf('const { txid } = reviewedFunding(prep, intent)');
+    expect(SRC.indexOf('setPendingSign({')).toBeGreaterThan(guardEnd);
     const submitFetch = SRC.search(/apiUrl\('\/covenant\/p2sh\/submit-deploy'\)/);
     expect(guardEnd).toBeGreaterThan(-1);
     expect(submitFetch).toBeGreaterThan(guardEnd);

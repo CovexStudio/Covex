@@ -103,10 +103,19 @@ describe('the /claim spend panel never lists an unverified covenant', () => {
     expect(rows[0].kas).toBe('1.0');
   });
 
-  it('keeps the on-chain claims that make membership load-bearing', () => {
-    // Why the rule exists. Every row in this list is asserted to be on-chain with no
-    // per-row hedge, so the only honest gate is which covenants get in.
-    expect(SRC).toContain('Deployed and live on-chain.');
+  it('does not mark a sibling outpoint or the same tx on a different network spent', () => {
+    const coin = { ...UNVERIFIED, network:'mainnet', outpoint_index:1 };
+    const rows = withSpendRecorded([coin, { ...coin, outpoint_index:0 }, { ...coin, network:'testnet-12' }], coin, { spent:'ff99' });
+    expect(rows.map(r => r.spent)).toEqual(['ff99',coin.spent,coin.spent]);
+  });
+
+  it('distinguishes a checked submission receipt from chain confirmation', () => {
+    expect(SRC).not.toContain('Deployed and live on-chain.');
+    expect(SRC).toContain('Transactions submitted. Check confirmation in the explorer.');
+    expect(SRC).toContain('spend submitted');
+    expect(SRC).not.toContain('body.private_key_hex');
+    expect(SRC).toContain('await postSubmitSigned(');
+    expect(SRC).toContain('await postJointSpend(');
     expect(SRC).toMatch(/<Badge variant="on-chain" dot/);
     expect(enforcementSummary('on-chain').headline).toBe('Consensus-enforced on Kaspa');
     expect(enforcementSummary('on-chain').body).toContain('Funds are locked in the exact P2SH commitment');

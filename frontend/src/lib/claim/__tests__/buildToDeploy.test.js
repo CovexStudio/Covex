@@ -41,6 +41,6 @@ describe('Build to Deploy', () => {
     expect(sp).toContain('>Edit in Build<');
     expect(sp).toContain("navigate('/sandbox')");
     const sb = readFileSync(path.resolve(__dirname, '../../../pages/Sandbox.jsx'), 'utf8');
-    expect(sb).toContain('<BuildContinue compiled={compiled} source={code}');
+    expect(sb).toContain('<BuildCustomFund compiled={compiled} source={code}');
   });
 });

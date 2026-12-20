@@ -1,7 +1,8 @@
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import { sha256 } from '@noble/hashes/sha256';
+import { readInspection } from './nativeInspection.js';
 import { apiUrl } from './apiBase.js';
-import { compileProject, push, sampleWitness } from './logicProject.js';
+import { compileProject, outputRange, push, sampleWitness } from './logicProject.js';
 import { p2shLockHex } from './kaspaScript.js';
 import { previewSignPskt } from '../wallet/ext/signPskt.js';
 
@@ -28,7 +29,7 @@ export function sampleInput(view,kind,index=0) {
 export function sampleTransaction(view,index=0,amount='100000000') {
   const input={...sampleInput(view,'project',index),amount};
   const path=view.paths[index];
-  const value=path?.value || (BigInt(amount)>1000000n ? String(BigInt(amount)-1000000n):amount);
+  const value=outputRange(path,amount).sample;
   return {lock:path?.lock||'0',inputs:[input],outputs:[{target:path?.dest?'required':'project',value,output:''}]};
 }
 
@@ -38,11 +39,19 @@ export function balances(draft) {
   return {inputs,outputs,fee:inputs-outputs};
 }
 
-function parseItems(source) {
+export function parseItems(source) {
+  guard(typeof source==='string'&&source.length<=65536,'Use up to 64 KiB of sample witness text.');
   if(!source.trim())return [];
-  const items=source.trim().split(/\s+/).map(item=>item==='-'?'':item);
+  return validateSampleItems(source.trim().split(/\s+/).map(item=>item==='-'?'':item));
+}
+
+// Measure the exact same push bytes as the replay wire. Empty, small
+// integers and literal zero can have different encoded lengths.
+export function validateSampleItems(items) {
   guard(items.length<=64&&items.every(item=>item===''||hex(item,2048)),
     'Use up to 64 hex witness items of at most 2,048 bytes each. A dash means empty.');
+  const size=items.reduce((sum,h)=>sum+push(hexToBytes(h)).length/2,0);
+  guard(size<=12000,'Use at most 12,000 bytes of encoded witness per input, including push prefixes.');
   return items;
 }
 
@@ -79,7 +88,7 @@ export function describeTransaction(ctx,draft,parent) {
   const required=view.paths[draft.inputs[0].index]?.dest;
   const outputs=draft.outputs.map((o,n)=>{
     const output=o.target==='project'?view.lock:o.target==='required'?required:
-      o.target==='custom'?o.output.trim():Object.hasOwn(fixture.pub,o.target)?keyScript(fixture,o.target):'';
+      o.target==='custom'?o.output.trim().toLowerCase():Object.hasOwn(fixture.pub,o.target)?keyScript(fixture,o.target):'';
     guard(hex(output,1000),'Choose an available destination or valid hex script for output '+(n+1)+'.');
     return {value:o.value,output};
   });
@@ -93,7 +102,7 @@ export function describeTransaction(ctx,draft,parent) {
 }
 
 export function prepareTransaction(ctx,draft,parent,consent=false) {
-  guard(!needsConsent(ctx.view,draft)||consent,'Confirm that all custom scripts and witnesses contain sample data only.');
+  guard(!(needsConsent(ctx.view,draft)||parent?.privateBytes)||consent===true,'Confirm that all custom scripts and witnesses contain sample data only.');
   const tx=describeTransaction(ctx,draft,parent);
   const {view,fixture}=ctx;
   const transaction={
@@ -114,6 +123,7 @@ export function prepareTransaction(ctx,draft,parent,consent=false) {
       const row=draft.inputs[index];
       tx.inputs[index].items=row.kind==='sample'?[fixture.sign('d',sighashHex)]:
         sampleWitness(view,view.paths[row.index],fixture,sighashHex,row.variant,row.roles);
+      validateSampleItems(tx.inputs[index].items);
     }
   }
   const body={context:TX_CONTEXT,transaction:tx};
@@ -122,9 +132,10 @@ export function prepareTransaction(ctx,draft,parent,consent=false) {
   return body;
 }
 
-// Reconstruct the exact input-zero replay wire locally. The returned trace
+// Reconstruct the exact selected-input replay wire locally. The returned trace
 // binds the verdict to this populated transaction, including all witnesses.
-export function traceHash(tx,parent) {
+export function replayBytes(tx,parent,index=0) {
+  guard(Number.isInteger(index)&&index>=0&&index<tx.inputs.length,'Select an existing input.');
   const bytes=[];
   const uint=(n,size)=>{let x=BigInt(n);for(let i=0;i<size;i++){bytes.push(Number(x&255n));x>>=8n;}};
   const data=hex=>{uint(hex.length/2,4);bytes.push(...hexToBytes(hex));};
@@ -137,8 +148,11 @@ export function traceHash(tx,parent) {
   });
   uint(tx.outputs.length,2);
   tx.outputs.forEach(o=>{uint(o.value,8);uint(0,2);data(o.output);});
-  uint(0,2);
-  return bytesToHex(sha256(Uint8Array.from(bytes)));
+  uint(index,2);
+  return Uint8Array.from(bytes);
+}
+export function traceHash(tx,parent,index=0) {
+  return bytesToHex(sha256(replayBytes(tx,parent,index)));
 }
 
 export function verifyTransaction(body,parent,reply) {
@@ -156,7 +170,16 @@ export function verifyTransaction(body,parent,reply) {
   return reply;
 }
 
-export async function replayTransaction(ctx,draft,parent,consent,{signal,fetchImpl=fetch}={}) {
+export async function unavailableMessage(response) {
+  if(response.status===503&&typeof response.json==='function'){
+    const failure=await response.json().catch(()=>null);
+    if(failure?.reason==='busy')return 'The simulation queue is full. Wait a moment and retry.';
+    if(failure?.reason==='timeout')return 'The reference engine timed out. Try fewer inputs or a shorter program.';
+  }
+  return 'The reference engine is unavailable. No script verdict was returned.';
+}
+
+export async function replayTransaction(ctx,draft,parent,consent,{signal,fetchImpl=fetch,inspect}={}) {
   const controller=new AbortController();
   const cancel=()=>controller.abort();
   let expired=false;
@@ -167,15 +190,27 @@ export async function replayTransaction(ctx,draft,parent,consent,{signal,fetchIm
   async function send() {
     if(signal?.aborted)throw new Error('Simulation cancelled.');
     const body=prepareTransaction(ctx,draft,parent,consent);
+    if(inspect!==undefined){
+      guard(Number.isInteger(inspect)&&inspect>=0&&inspect<body.transaction.inputs.length,'Select an input to inspect.');
+      body.inspect=inspect;
+      guard(JSON.stringify(body).length<=65536,'This replay exceeds 64 KiB. Reduce the script or witness sizes.');
+    }
     const response=await fetchImpl(apiUrl('/script/scenario'),{
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
       signal:controller.signal,cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'
     }).catch(()=>{throw new Error('The reference engine could not be reached. Retry the simulation.');});
     if(response.status===429)throw new Error('Too many simulations. Wait a moment before retrying.');
     if(response.status===400)throw new Error('The engine could not prepare these inputs. Check the witness sizes, scripts and parent output. Proof programs are unavailable.');
-    if(!response.ok)throw new Error('The reference engine is unavailable. No script verdict was returned.');
+    if(!response.ok)throw new Error(await unavailableMessage(response));
     const result=verifyTransaction(body,parent,await response.json().catch(()=>null));
-    return {result,transaction:body.transaction};
+    const report={result,transaction:body.transaction};
+    if(inspect!==undefined){
+      const input=body.transaction.inputs[inspect];
+      const detail=readInspection(result.inspection,{index:inspect,digest:traceHash(body.transaction,parent,inspect),
+        redeem:input.redeem,verdict:result.inputs[inspect].result,items:input.items.length,sigops:input.sigops});
+      report.inspection={...detail,index:inspect};
+    }
+    return report;
   }
   signal?.addEventListener('abort',cancel,{once:true});
   try {return await Promise.race([send(),stopped]);}
