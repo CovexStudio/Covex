@@ -3,7 +3,7 @@
 // dated UI changes before the common injection step, rejecting missing slots.
 import { readFileSync } from 'node:fs';
 
-export function currentTemplate(original) {
+export function currentTemplate(original, revision = 1) {
   let text = original;
   function replace(from, to) {
     if (text.indexOf(from) < 0 || text.indexOf(from) !== text.lastIndexOf(from)) {
@@ -19,9 +19,11 @@ export function currentTemplate(original) {
   const ui = readFileSync(new URL('./20261220.ui.inc', import.meta.url), 'utf8');
   section('function kindClaim(kind)', 'function effectiveBranch()', ui + '\n');
   section("$('fileInput').addEventListener('change', (ev)", "$('buildSign').addEventListener", '');
-  replace('<p class="kicker">Cold recovery</p>', '<p class="kicker">Cold recovery · 20 December 2026</p>');
+  if (revision === 1) replace('<p class="kicker">Cold recovery</p>', '<p class="kicker">Cold recovery · 20 December 2026</p>');
   replace('One file. The signing library is inside it. Your private key stays on this page and is cleared after you sign.',
-    'Inspect only public data here. Verify the signer and companion against the December 20 checksums before opening the local copy offline.');
+    revision === 2
+      ? 'Inspect only public data here. Verify the signer and Project reader against the matching checksums before opening the local copy offline.'
+      : 'Inspect only public data here. Verify the signer and companion against the December 20 checksums before opening the local copy offline.');
   replace('It contains everything except your private key.', 'Keep kits with secret data offline.');
   replace('<input id="priv"', '<input disabled id="priv"');
   replace('  <div class="card">\n    <h2>3. Your inputs', '  <div class="card" hidden>\n    <h2>3. Your inputs');

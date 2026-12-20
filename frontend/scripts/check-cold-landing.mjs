@@ -13,10 +13,10 @@ const dist = resolve(process.env.FRONTEND_DIST || 'dist');
 const reports = process.env.COVEX_REPORTS;
 
 const base = '/tools/cold-recovery/';
-const release = base + '20261220/';
+const release = base + '20261220-r2/';
 const signer = 'covex-cold-recovery.html';
 const companion = 'family-project.js';
-const archive = 'covex-signer-20261220.zip';
+const archive = 'covex-signer-20261220-r2.zip';
 const sizes = [320, 360, 375, 390, 393, 412, 430, 568, 768, 820, 844, 1024, 1280, 1440, 1920];
 const names = ['Open the tool', 'Save the file', 'In-app recovery'];
 
@@ -26,7 +26,7 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
   });
   const dir = await mkdtemp(join(tmpdir(), 'covex-cold-'));
   const issues = [];
-  const manifest = await readFile('tools/cold-recovery/20261220.sha256', 'utf8');
+  const manifest = await readFile('tools/cold-recovery/20261220-r2.sha256', 'utf8');
   assert.equal(await readFile(join(dist, release, 'SHA256SUMS'), 'utf8'), manifest);
   const server = await preview({
     configFile: false, envDir: false, preview: { host: '127.0.0.1', port: 0 },
@@ -101,6 +101,8 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
     await actions.first().tap();
     await page.waitForURL(origin + release + signer);
     await page.locator('#readyBanner.offline').waitFor();
+    assert(await page.locator('.kicker').isVisible());
+    assert.equal((await page.innerText('.kicker')).trim().replace(/\s+/g, ' ').toUpperCase(), 'COLD RECOVERY');
     assert.match(await page.textContent('#readyBanner'), /Public inspection only/);
     assert(await page.isHidden('#buildSign'));
     assert(await page.isDisabled('#priv'));
@@ -118,6 +120,8 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
     await local.route(/^(https?|wss?):/, route => { issues.push('remote request'); return route.abort(); });
     await local.goto(pathToFileURL(join(dir, signer)).href);
     await local.locator('#readyBanner.offline').waitFor();
+    assert(await local.locator('.kicker').isVisible());
+    assert.equal((await local.innerText('.kicker')).trim().replace(/\s+/g, ' ').toUpperCase(), 'COLD RECOVERY');
     assert(await local.isVisible('#priv'));
     assert(await local.isDisabled('#buildSign'));
     assert(await local.isDisabled('#broadcast'));

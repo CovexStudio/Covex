@@ -221,7 +221,7 @@ const COVERAGE = [
     load: () => import('../components/FooterRecoveryCard.jsx'),
     element: (m) => wrapAll(e(m.default)),
     check: (html) => {
-      expect(html).toContain('/tools/cold-recovery/20261220/covex-cold-recovery.html');
+      expect(html).toContain('/tools/cold-recovery/20261220-r2/covex-cold-recovery.html');
       expect(html).toContain('download');
       expect(html).toContain('/tool');
     },

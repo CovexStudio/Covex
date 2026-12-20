@@ -49,6 +49,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { writeZip } from '../../src/pages/studio-ide/ideZip.js';
+import { revisionTwo } from './20261220-r2.mjs';
 import { currentTemplate } from './20261220.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -377,6 +378,18 @@ async function main() {
   const archivePin = pin(archiveName + '.sha256');
   if (hash(archive) + '  ' + archiveName + '\n' !== archivePin) throw Error('Signer ZIP drift. No files written.');
 
+  const latest = assemble(revisionTwo(original));
+  const zip = 'covex-signer-20261220-r2.zip';
+  const latestZip = writeZip({
+    'covex-cold-recovery.html': latest,
+    'family-project.js': familyJs,
+    SHA256SUMS: manifest(latest),
+  }, new Date(2026, 11, 20, 12));
+  if (manifest(latest) !== pin('20261220-r2.sha256') ||
+      hash(latestZip) + '  ' + zip + '\n' !== pin(zip + '.sha256')) {
+    throw Error('Signer revision 2 drift. No files written.');
+  }
+
   function emit(file, data) {
     if (existsSync(file) && hash(readFileSync(file)) === hash(data)) return;
     if (check || existsSync(file)) throw Error('Cold recovery mismatch at ' + file);
@@ -390,6 +403,13 @@ async function main() {
   emit(join(folder, 'SHA256SUMS'), manifest(current));
   emit(join(folder, archiveName), archive);
   emit(join(folder, archiveName + '.sha256'), archivePin);
+  const latestDir = join(base, '20261220-r2');
+  emit(join(latestDir, 'covex-cold-recovery.html'), latest);
+  emit(join(latestDir, 'family-project.js'), familyJs);
+  emit(join(latestDir, 'SHA256SUMS'), manifest(latest));
+  emit(join(latestDir, zip), latestZip);
+  emit(join(latestDir, zip + '.sha256'), pin(zip + '.sha256'));
+  console.log('December 20 revision 2\n' + manifest(latest));
   console.log('Historical and December 20 cold tools ' + (check ? 'verified' : 'built') + '.');
   console.log('Historical signer SHA-256', hash(historical));
   console.log('December 20 release\n' + manifest(current));

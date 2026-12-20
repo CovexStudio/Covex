@@ -2,7 +2,7 @@
 
 The [December 20 release](https://github.com/CovexStudio/covex-recovery#verify-the-december-20-signer) displays imported labels as text, clears the active kit on edit or a failed parse, and permits signing only in a top-level local file. Hosted inspection is for public data. A local file still needs independent verification. Disconnect before opening private records.
 
-The historical URL and its original files remain available. The [dated UI](20261220.mjs) derives from the existing template and [local controls](20261220.ui.inc). Both releases use the same signing library, claimability matrix and satisfier source. The local signer cannot bypass missing authorization, branch conditions or maturity.
+The historical URL and its original files remain available. The [dated UI](20261220.mjs) derives from the existing template and [local controls](20261220.ui.inc). All three releases use the same signing library, claimability matrix and satisfier source. The local signer cannot bypass missing authorization, branch conditions or maturity.
 
 From `frontend/` with Node.js 22 and pinned dependencies installed, build and verify both releases.
 
@@ -11,18 +11,20 @@ npm run build:cold-tool
 node tools/cold-recovery/build-cold-tool.mjs --check
 ```
 
-The check reads both generated pairs in `public/tools/cold-recovery/`, including the dated `20261220/` directory and its manifest. After the site build, run `node tools/cold-recovery/build-cold-tool.mjs --check dist/tools/cold-recovery`. Both commands stop on drift. Independently compare against the [historical](https://github.com/CovexStudio/covex-recovery/blob/main/SHA256SUMS) and [dated](https://github.com/CovexStudio/covex-recovery/blob/main/releases/cold-20261220/SHA256SUMS) references. The Logic and Co-sign ZIP is a different product.
+The check reads all three generated pairs in `public/tools/cold-recovery/`, including the current `20261220-r2/` directory and its manifest. After the site build, run `node tools/cold-recovery/build-cold-tool.mjs --check dist/tools/cold-recovery`. Both commands stop on drift. Independently compare against the [historical](https://github.com/CovexStudio/covex-recovery/blob/main/SHA256SUMS) and [dated](https://github.com/CovexStudio/covex-recovery/blob/main/releases/cold-20261220-r2/SHA256SUMS) references. The Logic and Co-sign ZIP is a different product.
+
+The current [revision 2](20261220-r2.mjs) changes static labels. The executable signer and Project reader match the previous December 20 edition. Retain the [earlier checksums](20261220.sha256) for files in `20261220/`. To reproduce that earlier pair, pass `20261220` as the last argument to `from-archive.mjs`.
 
 ## Files
 
-The site prebuild writes both signer pairs under `frontend/public/tools/cold-recovery/`. Vite copies them into the release. The landing page and footer select the dated signer. The historical URLs keep their original bytes.
+The site prebuild writes all three signer pairs under `frontend/public/tools/cold-recovery/`. Vite copies them into the release. The landing page and footer select revision 2. The historical URLs keep their original bytes.
 
 | Path under `/tools/cold-recovery/` | Role |
 | --- | --- |
 | `index.html` | Download options and verification instructions |
-| `20261220/covex-cold-recovery.html` | Current signer |
-| `20261220/family-project.js` | Companion for the family project reader |
-| `20261220/SHA256SUMS` | Checksums for this pair only |
+| `20261220-r2/covex-cold-recovery.html` | Current signer |
+| `20261220-r2/family-project.js` | Project reader |
+| `20261220-r2/SHA256SUMS` | Checksums for this pair only |
 | `covex-cold-recovery.html`, `family-project.js` | Original release |
 
 To reproduce the new signer without npm or the website, start in `frontend/` with Node.js 22, a trusted checkout and the original release files. The [archive converter](from-archive.mjs) verifies the old and new checksums without executing the HTML. The destination directory must be new.
@@ -48,11 +50,11 @@ two substitutions:
    same-page object URL, not a network fetch. The resulting export namespace is assigned
    to `window.__KASPA_WASM__`.
 
-The signer requires no separate WASM file. Keep the adjacent companion for family project imports.
+The signer requires no separate WASM file. Keep the adjacent Project reader for supported project imports.
 
 ## Verify the tool before trusting it
 
-Compare both complete files with the [dated manifest](https://github.com/CovexStudio/covex-recovery/blob/main/releases/cold-20261220/SHA256SUMS) from an independently trusted revision. Follow the [verification commands](https://github.com/CovexStudio/covex-recovery#save-and-verify). Stop if either check fails. Never change checksums to accept an unexpected build.
+Compare both complete files with the [dated manifest](https://github.com/CovexStudio/covex-recovery/blob/main/releases/cold-20261220-r2/SHA256SUMS) from an independently trusted revision. Follow the [verification commands](https://github.com/CovexStudio/covex-recovery#save-and-verify). Stop if either check fails. Never change checksums to accept an unexpected build.
 
 ## What to save as your recovery kit
 

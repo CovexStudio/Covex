@@ -4,7 +4,7 @@ import {chromium, firefox, webkit} from 'playwright';
 import assert from 'node:assert/strict';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
-const file=pathToFileURL(resolve(process.env.FRONTEND_DIST || 'dist','tools/cold-recovery/20261220/covex-cold-recovery.html'));
+const file=pathToFileURL(resolve(process.env.FRONTEND_DIST || 'dist','tools/cold-recovery/20261220-r2/covex-cold-recovery.html'));
 for(const engine of (process.env.ENGINES||'chromium firefox webkit').split(' ')){
 const browser=await ({chromium,firefox,webkit})[engine].launch({executablePath:engine==='webkit'?process.env.WEBKIT_EXECUTABLE_PATH:undefined})
 try{
