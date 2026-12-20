@@ -6,7 +6,9 @@ import { useMemo, useState } from 'react';
 import { apiUrl } from '../../lib/apiBase.js';
 import { DATA_FILE, DATA_NOTE, CHAIN_FEEDS, readDataConfig, writeDataConfig, pathProblem, urlProblem, pickPath, MIN_EVERY, MAX_EVERY } from '../../lib/platform/siteData.js';
 
-const CHAIN_FIELDS = { 'chain.locked': ['kas', 'sompi'], 'chain.daa': ['daa', 'utc', 'bps'], 'chain.bps': ['bps'], 'chain.coins': ['count'] };
+const CHAIN_FIELDS = { 'chain.locked': ['kas', 'sompi'], 'chain.daa': ['daa', 'utc', 'bps'], 'chain.bps': ['bps'], 'chain.coins': ['count'],
+  'chain.output': ['covenant','contract','transaction','index','state','sompi','kas'],
+  'chain.activity': ['lastKind','lastTransaction'] };
 const FORMATS = [['number', 'Number'], ['compact', 'Short number'], ['kas', 'KAS from sompi'], ['percent', 'Percent'], ['text', 'Text'], ['utc', 'Time in UTC'], ['local', "Time in the visitor's zone"]];
 
 /** Every leaf path of a JSON answer with its value, for picking fields (at most 300). */
@@ -134,10 +136,13 @@ export default function IdeData({ files, onWrite, onInsert }) {
 
       <h3 className="ide-h3">Show a value</h3>
       <label className="ide-field"><span>Value</span>
-        <select className="ide-input" value={bind.name} onChange={(e) => setBind({ ...bind, name: e.target.value })}>
+        <select className="ide-input" value={bind.name} onChange={(e) => setBind({ ...bind, name: e.target.value,
+          format:e.target.value.startsWith('chain.')?'text':'number',rate:'',decimals:'' })}>
           <option value="">Choose</option>{names.map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
       </label>
+      {bind.name.startsWith('chain.output.') && <p className="ide-fine">Shown for one open event output. State is raw hexadecimal. Missing or multiple outputs use the fallback.</p>}
+      {bind.name.startsWith('chain.activity.') && <p className="ide-fine">Latest update observed in this session. Check the transaction before treating it as final.</p>}
       <label className="ide-field"><span>Format</span><select className="ide-input" value={bind.format} onChange={(e) => setBind({ ...bind, format: e.target.value })}>{FORMATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
       <div className="ide-row">
         <label className="ide-field"><span>Decimals</span><input className="ide-input" type="number" min="0" max="8" value={bind.decimals} onChange={(e) => setBind({ ...bind, decimals: e.target.value })} /></label>

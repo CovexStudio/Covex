@@ -13,7 +13,7 @@ import { apiUrl } from '../apiBase.js';
 
 export const DATA_FILE = 'covex-data.json';
 export const DATA_NOTE = 'Information for visitors only. It never settles the covenant.';
-export const CHAIN_FEEDS = Object.freeze(['chain.locked', 'chain.daa', 'chain.bps', 'chain.coins', 'chain.activity', 'chain.balance:<address>']);
+export const CHAIN_FEEDS = Object.freeze(['chain.locked', 'chain.output', 'chain.daa', 'chain.bps', 'chain.coins', 'chain.activity', 'chain.balance:<address>']);
 export const MIN_EVERY = 10;
 export const MAX_EVERY = 86400;
 export const MAX_SOURCES = 16;
@@ -21,7 +21,7 @@ export const MAX_FIELDS = 24;
 const NAME = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
 const ADDRESS = /^kaspa(test)?:[a-z0-9]{40,100}$/;
 /** A data name a site may ask for: a source, source.field, or a chain feed. */
-export const DATA_NAME = /^(?:chain\.(?:locked|daa|bps|coins|activity)|chain\.balance:kaspa(?:test)?:[a-z0-9]{40,100}|[A-Za-z][A-Za-z0-9_-]{0,31}(?:\.[A-Za-z][A-Za-z0-9_-]{0,31})?)$/;
+export const DATA_NAME = /^(?:chain\.(?:locked|output|daa|bps|coins|activity)|chain\.balance:kaspa(?:test)?:[a-z0-9]{40,100}|[A-Za-z][A-Za-z0-9_-]{0,31}(?:\.[A-Za-z][A-Za-z0-9_-]{0,31})?)$/;
 export const SOMPI = 100000000n;
 
 /** Same JSON path rules as the server (site_data.rs parse_path). '' when fine. */
@@ -132,7 +132,7 @@ export function createDataHub({ eventId = '', revalidate = false, preview = null
   let reading;
   let generation = 0;
   let refresh;
-  const balances = ['chain.coins','chain.locked'];
+  const balances = ['chain.coins','chain.locked','chain.output'];
   let stopped = false;
   const set = (name, v) => {
     if (stopped) return v;
@@ -197,9 +197,22 @@ export function createDataHub({ eventId = '', revalidate = false, preview = null
     if (name === 'chain.daa' && !tips.length && readTip) { try { const t0 = await readTip(); if (t0 && t0.daa !== undefined) tips.push({ daa: String(t0.daa), at: Number(t0.at || now()) }); } catch { /* the live tip follows */ } }
     if (name === 'chain.daa') { const t = tips[tips.length - 1]; return t ? { daa: t.daa, at: t.at, utc: new Date(t.at).toISOString(), bps: bps() } : null; }
     if (name === 'chain.bps') return { bps: bps() };
-    if (name === 'chain.coins' || name === 'chain.locked' || name === 'chain.activity') {
-      if (name === 'chain.activity') return { items: activity.slice(-100) };
+    if (balances.includes(name) || name === 'chain.activity') {
+      if (name === 'chain.activity') {
+        const last=activity.at(-1);
+        return { items: activity.slice(-100), lastKind:last?.kind ?? null, lastTransaction:last?.txid ?? null };
+      }
       const open = await refreshCoins();
+      // Never pick a participant or a successor by list position.
+      if (name === 'chain.output') {
+        if (open.length !== 1) return null;
+        const [row]=open;
+        if (!/^[0-9a-f]{64}$/.test(row.txid) || row.index > 0xffffffff) return null;
+        return {transaction:row.txid,index:row.index,sompi:row.value,kas:kasOf(row.value),
+          covenant:/^[0-9a-f]{64}$/.test(row.covenant_id)?row.covenant_id:null,
+          contract:typeof row.contract==='string'?row.contract:null,
+          state:typeof row.state_hex==='string' && /^(?:[0-9a-f]{2})+$/i.test(row.state_hex)?row.state_hex:null};
+      }
       if (name === 'chain.coins') return { count: open.length, coins: open.slice(0, 200).map((r) => ({ covenant_id: r.covenant_id || null, contract: r.contract ?? null, txid: r.txid || r.genesis_txid || '', index: Number(r.index || 0), value: String(r.value ?? '0'), state_hex: r.state_hex ?? null })) };
       const s = open.reduce((sum,c) => sum + BigInt(c.value), 0n);
       return { sompi: s.toString(), kas: kasOf(s) };
