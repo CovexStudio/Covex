@@ -1,5 +1,7 @@
 # Recover a Co-sign spend offline
 
+[Public Spend records](external-projects.md) can describe an output and its redeem script. The offline Co-sign tool still requires the complete Co-sign document. A public record alone contains no signatures and cannot substitute for the original signed file.
+
 Use this utility when you have a Covex **Co-sign v1 JSON file**, independently confirmed previous outputs and access to the original participants. It can check and combine their signatures across several contracts and a separate fee payer. The original coin locks and signature requirements still apply.
 
 The tool cannot restore a lost key, discover UTXOs, execute arbitrary contracts, contact a wallet or broadcast. It accepts public data and signatures only. Do not select files containing private keys, recovery phrases, session secrets or private contract arguments. A finished signed transaction can move funds in someone else's hands. Protect each file, including partial copies.

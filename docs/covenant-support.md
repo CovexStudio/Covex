@@ -1,5 +1,7 @@
 # Covenant support and its boundaries
 
+For existing outputs, see the [Spend capability and verification report](spend.md). The [machine-readable catalog](opcode-capabilities.json) records per-byte evidence.
+
 The [opcode matrix](kaspa-capability-matrix.md) documents the active instruction set. The [builder catalog](../backend/src/covenant_catalog.rs) and application gates determine which complete workflows are available. An instruction appearing in a compiled contract cannot establish that the current wallet has a satisfier or that a deployed coin can be recovered.
 
 ## From source to a lock

@@ -1,5 +1,7 @@
 # Covex wallet signing and recovery
 
+[Build → Spend](spend.md) sends one exact transaction at a time for review. Several owned inputs may share the same review. A connection cannot authorize future state transitions. [Co-sign](cosign.md) documents independent approvals and signed transaction replies.
+
 ## Authorization
 
 Studio Manage and the co-sign page show a local review sheet for Kaspa mainnet. The review identifies the signing account when available, each output lock and amount, the fee, and the net wallet change. Expand each output to inspect its address or script. A script address alone cannot establish what a contract will do.

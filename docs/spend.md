@@ -1,0 +1,62 @@
+# Spend an existing Kaspa output
+
+[Open Spend](https://covex.studio/build?mode=spend) · [Import format](external-projects.md) · [Co-sign](cosign.md) · [Offline recovery](partial-recovery.md) · [Opcode evidence](kaspa-capability-matrix.md)
+
+## Find the coin
+
+Choose **Spend** in Build. Use a wallet project, an indexed covenant identifier, a transaction ID followed by a colon and the zero-based output index, a mainnet script address, redeem hex or **Import JSON**. An external output needs no event. A successful lookup grants no publication or spending authority.
+
+The index may know only a deployment transaction. If a covenant ID does not resolve, use the actual unspent outpoint with its redeem script. An outpoint without a script can require a public transaction lookup. A script address can cover several coins. Select the intended one. The node query checks the script, value, outpoint and any binding. Only public references are sent during lookup. **Save public record** keeps reconstruction data separate from unlocking arguments. Review any imported metadata independently. Source, ABI, constructor arguments and state are declarations unless independently reproduced.
+
+## Prepare and review
+
+Use the single-output editor for a straightforward spend. It recognizes the exact x-only public key and CHECKSIG form. Fill the public arguments in stack order. Integer means minimal signed-magnitude script number. Boolean uses empty bytes or 01. Use bytes for exact encodings, selectors and already public statements. Signature inserts a slot for a 32-byte public signer. Never paste seed words, private keys or confidential witness material. Covex appends the redeem script. Any unallocated input value becomes a fee. The editor displays this amount and refuses excessive unassigned value.
+
+Choose **Edit as plan** for multiple inputs, multiple outputs, continuation or explicit change. **Ordered plan** accepts the same JSON and full Co-sign files. The browser builds the proposed transaction locally. Compare every outpoint, signature slot, amount, budget, fee, mass estimate, binding and ordered output before continuing. Include change explicitly. No change or fee coin is inserted by this workspace.
+
+* **Continue to Co-sign** checks the inputs again. Review the spend and request only the required wallet approvals. Keep the downloaded signing file private. The in-memory transfer expires in 30 seconds or on use. A reload needs the original file. Each new transaction requires its own review.
+* If all witness items are supplied without signing slots, **Check with engine** sends the witness and transaction to Covex for a check without submission. Only use information safe to disclose. **Review submission** opens a separate explicit decision before sending. A successful VM check cannot guarantee acceptance, inclusion or finality.
+* If submission is uncertain, retain the transaction ID. Reconcile with the node and check the original outpoints and successors before doing anything else. Never submit twice based on an empty page or a delayed response.
+
+## Ordered plan v1
+
+The [working simnet factory](../frontend/scripts/simnet-plan.mjs) builds a funding transaction, timed split and mixed successor. The [automated exchange cases](../frontend/src/lib/platform/__tests__/cosignMixed.test.js) include a complete signed example with independent fee payers. These isolated examples use disposable test identities. Never use them for real funds.
+
+| Field | Encoding |
+|---|---|
+| network, tx_version | mainnet and numeric 1 in the browser. Native subnetwork and zero gas |
+| inputs | Ordered P2SH inputs. Supply previous_outpoint with transaction_id and numeric index, value_sompi as decimal text, redeem_hex, compute_budget, sequence, observed daa_score and covenant_id when bound. Optionally supply script_public_key_hex for an extra lock check |
+| unlocking_args | Array of hex strings and signer objects in stack order. A signer object has signer, optional param, scheme, sighash and optional flag. Set min_signatures only for a compatible threshold script |
+| signature_script_hex and sig_slots | Alternative to unlocking_args. Supply the entire push-only witness including final redeem. Each slot names a signer and witness_offset at the first signature byte after its 65-byte push prefix. Use zeroed placeholders for outstanding signatures |
+| fee_inputs | Optional trailing ordinary coins with explicit previous_outpoint, signer, value_sompi, sequence, daa_score and compute_budget. Use the actual owner's x-only key |
+| outputs | Ordered value_sompi and versionless script_public_key_hex. For a continuation add covenant with authorizing_input and covenant_id. The binding must correspond to the referenced input or a valid genesis group |
+| lock_time, payload_hex | Exact decimal timing and even hex. Empty payload is allowed |
+
+The accepted formats are constrained by [the plan reader](../frontend/src/lib/platform/advancedSpend.js), [transaction builder](../frontend/src/lib/platform/txSign.js) and [review checks](../frontend/src/lib/platform/cosignReview.js). The [public record schema](spend.schema.json) describes a coin, separate from a transaction or an approval. Review source independently before using any external file.
+
+## Verification
+
+Run the [node harness](../scripts/check-spend-simnet.sh) from the repository root with Node 22, installed frontend dependencies, Linux user and network namespaces, iproute2, Python with grpcio-tools, and matching Kaspa 2.1.0 source and executable. Set KASPAD to the verified binary and KASPA_SOURCE to its source checkout. The harness requires only loopback, starts a new simnet database for each mode and never connects to a public node. No consensus parameter overrides are used.
+
+```sh
+bash scripts/check-spend-simnet.sh
+cd frontend
+npx --no-install vitest run src/lib/spendLookup.test.js src/lib/spendPackage.test.js src/lib/platform/__tests__/cosignMixed.test.js
+node scripts/check-wallet-account.mjs --spend
+```
+
+The browser check needs a built dist with route shells and installed Playwright engines. The mixed VM cases need the native toccata-replay2 executable. Simulation and node checks have distinct scopes.
+
+| Capability | Evidence and limits |
+|---|---|
+| SUPPORTED AND VERIFIED END TO END in isolation | Kaspad 2.1.0 simnet accepted a version-one genesis, a two-output split and a subsequent transaction with both covenant inputs, one ordinary fee payer and three separate approvals. The node rejected lock 99, accepted 100 and verified the resulting amounts, locks and IDs. A second run admitted the signed child while its parent was still pending. The node harness uses the production construction library and isolated signer, independently of the browser |
+| SUPPORTED WITH DOCUMENTED CONDITIONS | SilverScript, experimental Argent, assembly, hex and binary import, exact P2SH review, explicitly named signers, external claim and current Studio bindings. [Editor](source-projects.md), [funding](covenant-support.md), [signing](cosign.md) and [project](studio-projects.md) each require their own checks. Recovery needs the correct original files and authorization |
+| COMPILER ONLY | An unfamiliar ABI may compile without a generated call form. Supply the exact witness and ordered transaction independently or stop |
+| SIMULATION ONLY | Hypothetical DAA, participants and branch inputs in the lab. Browser tests mock network and wallet responses |
+| SUPPORTED BY KASPA BUT NOT YET BY COVEX | The Spend UI admits a bounded native v1 subset. The adapter needs P2SH first, ordinary fee inputs last, recognized output locks, zero gas, version-zero script keys and exactly representable timing. General input interleaving, alternative locks, the full uint64 timing range and arbitrary v0 construction need new lossless review and relay adapters. These are product limits |
+| UNAVAILABLE ON THE ACTIVE NETWORK / UNSUPPORTED BY CONSENSUS | Check [per-byte activation and execution](opcode-capabilities.json). A missing UI, wallet feature or UTXO is not evidence that an operation is disabled |
+| NOT VERIFIED | Arbitrary combinations, external private conditions, unrestricted proof context, real-money acceptance, the full range of relay policies and independent recovery for unknown programs |
+
+The generic builder limits P2SH inputs to 48, fee inputs to 12 and planned outputs to 48. Review applies mass, storage, fee and payload checks. Funding has a 0.2 KAS product floor. Large or unusual transactions need separate validation against the actual node. The browser's node-visible input check can delay rapid spends even where a simnet child succeeds. A pending ID or DAA cannot safely replace a missing node observation. General pending-coin support requires a verified parent admission and eviction feed with reservations across signers.
+
+Native PSKT conversion remains unavailable for bound v1 plans. The pinned SDK round-trip loses bindings and compute budgets. A compatible representation must preserve these fields and pass an independent finalization check. The supported exchange preserves ordered inputs and explicit approval. The offline tool has narrower limits. See the [compatibility matrix](cosign.md). Publication of an imported covenant separately requires creator proof. No source interpreter can infer an arbitrary oracle, authorize a payment or reconstruct a missing private witness.

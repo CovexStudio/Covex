@@ -11,7 +11,15 @@ Write a spending rule in Build. Test a valid spend and a failure before committi
 
 [![Build with SilverScript, a compiler and the searchable opcode panel](assets/guide/build-source.png)](https://covex.studio/build)
 
-*Isolated editor check. The unconditional rule shown here lets anyone spend. Never fund it.*
+*Isolated editor session with a two-party escrow source. The public parameters still need review.*
+
+## Already have a funded output?
+
+[Build → Spend](https://covex.studio/build?mode=spend) can inspect a P2SH output without an event or a Studio project. Supply a public reference and the matching redeem script. Check the recipients, amounts, fees and required signatures in [the spend guide](docs/spend.md). Bring a [portable public record](docs/external-projects.md) or an exact [Co-sign file](docs/cosign.md).
+
+[![Inspecting an isolated script output before constructing a spend](assets/guide/spend.png)](https://covex.studio/build?mode=spend)
+
+*The address and amounts in this rehearsal are synthetic. Do not send funds to them.*
 
 ## Try it without moving funds
 
@@ -45,6 +53,12 @@ sequenceDiagram
 
 If submission is uncertain, check the transaction before trying again. An accepted output can be pending confirmation. A workspace can preserve your edits while its identity is being verified. Publishing and spending have separate checks.
 
+Studio appears for the connected account when a compiled project or suitable workspace is available. Unfunded projects return to Build. A funded external project needs its own ownership check for editing.
+
+[![Studio library with one synthetic funded project](assets/guide/studio-library.png)](https://covex.studio/studio)
+
+*The generated mark identifies this synthetic project. A saved design can show a sandboxed static preview.*
+
 [![Studio canvas with a treasury page, layers, ruler and page properties](assets/guide/funded-studio.png)](https://covex.studio/studio)
 
 *Isolated Studio session with a simulated treasury. The canvas edits the page. A different spending rule requires a separate covenant.*
@@ -58,6 +72,8 @@ If submission is uncertain, check the transaction before trying again. An accept
 | Prepare for an outage | [Offline project and Co-sign tools](https://github.com/CovexStudio/covex-recovery/blob/main/docs/offline-kit.md) |
 
 ## Release notes
+
+Build keeps the site navigation until you expand the workspace. Escape restores the editor. **File → Examples** opens verified raw script exercises in separate drafts. The wallet menu shows the complete balance and offers full address copying. Spend adds ordered arguments, multiple contract and fee inputs, interrupted signature collection and [simnet evidence](docs/spend.md#verification). The [256-row catalog](docs/opcode-capabilities.json) separates instruction support from transaction results.
 
 Paid placement raises an eligible event in Explore for a fixed validity period. When the benefits lapse, the covenant and its funds are unchanged.
 
