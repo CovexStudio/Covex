@@ -28,7 +28,7 @@
 .activity-center button:hover:not(:disabled) {border-color:var(--ac-accent)}
 .activity-center a:hover {text-decoration:underline; text-underline-offset:4px}
 .activity-center :focus-visible {outline:2px solid var(--ac-accent); outline-offset:3px}
-.activity-center .ac-grid {display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:18px}
+.activity-center .ac-grid {display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:18px}
 .activity-center .ac-stack {display:grid; gap:18px; align-content:start; min-width:0; grid-template-columns:minmax(0,1fr)}
 .activity-center .ac-card {
   background:var(--ac-surface); border:1px solid var(--ac-border);
@@ -50,7 +50,6 @@
 @media(max-width:740px) {
   .activity-center .ac-grid {grid-template-columns:minmax(0,1fr)}
   .activity-center .ac-stack {display:contents}
-  .activity-center .ac-drafts {order:1}
 }
 .activity-center .ac-wallet {container-type:inline-size}
 .activity-center .ac-amount {font-size:clamp(16px,6.6cqi,30px);letter-spacing:-.02em}
@@ -79,12 +78,8 @@
   .activity-center header button:disabled svg {display:none}
 }
 
-.activity-center .ac-guest .ac-main {grid-row:1;grid-column:1}
 .activity-center .ac-guest .ac-welcome {padding:clamp(18px,3vw,30px)}
 .activity-center .ac-card {min-width:0}
 .activity-center .ac-wallet summary {font:500 14px/1.5 Inter,system-ui,sans-serif}
 .activity-center .ac-line > * {min-width:0; max-width:100%}
 .activity-center .ac-line .ac-link code {overflow-wrap:anywhere}
-@media(min-width:741px) {
-  .activity-center .ac-guest {grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
-}

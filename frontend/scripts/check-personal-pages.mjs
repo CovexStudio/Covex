@@ -129,6 +129,22 @@ for(const engine of (process.env.ENGINES||'chromium firefox webkit').split(' '))
       assert.ok((await home.getByTestId('manage-event-facts').innerText()).includes('Event id'));
       await home.locator('.me-record summary').click();
     }else{
+      if(name==='activity'){
+        const identity=home.locator('.ac-wallet summary');
+        assert.equal(await identity.evaluate(el=>el.lastChild.textContent),address.slice(-8));
+        assert.equal((await identity.locator('.sr-only').textContent()).trim(),'Wallet address ending in');
+        await identity.press('Enter');
+        const full=home.locator('.ac-wallet details[open] code');
+        await full.waitFor();
+        assert.equal(await full.textContent(),address);
+        await identity.press('Enter');
+        assert.equal(await full.count(),0);
+        const record=home.locator('.ac-main ol li').first();
+        await record.waitFor();
+        const first=await record.boundingBox();
+        const balance=await home.locator('.ac-wallet').boundingBox();
+        assert.ok(first&&balance&&(first.y<balance.y||first.x<balance.x));
+      }
       const settings=home.locator('.pd-settings summary');
       await settings.press('Enter');
       await home.locator('.pd-controls').waitFor();

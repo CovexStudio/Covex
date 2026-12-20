@@ -22,7 +22,7 @@ function WalletCard({account,part,display}) {
       <strong className="ac-amount"><ExactKas amount={part.data} display={display}/></strong>
       <p>Kaspa mainnet, checked <Stamp display={display} at={part.at}/></p>
     </>}
-    <details><summary>Wallet address ending in {address.slice(-8)}</summary><code>{address}</code></details>
+    <details><summary><span className="sr-only">Wallet address ending in </span>{address.slice(-8)}</summary><code>{address}</code></details>
     <Go to={'/address/'+encodeURIComponent(address)}>Open address portfolio</Go>
     <div className="ac-balances">
       <h3>Contract balances</h3>
@@ -169,10 +169,6 @@ function Snapshot({account,network,display}) {
       </button>}
     </header>
     <div className={connected ? "ac-grid" : "ac-grid ac-guest"}>
-      <div className="ac-stack">
-        {connected?<WalletCard display={display} account={account} part={parts.balance}/>:null}
-        <Drafts drafts={drafts} display={display}/>
-      </div>
       <div className="ac-stack ac-main">
         {connected?<><Attention display={display} account={account} part={parts.reviews}/><Recent display={display} part={parts.events}/></>:
           <section className="ac-card ac-welcome">
@@ -182,6 +178,10 @@ function Snapshot({account,network,display}) {
               'Reconnect with a valid Kaspa mainnet account and matching network to read activity.'}</p>
             {account.state==='disconnected'&&<button type="button" onClick={()=>window.dispatchEvent(new CustomEvent('covex:open-wallet-drawer'))}>Connect wallet</button>}
           </section>}
+      </div>
+      <div className="ac-stack">
+        {connected?<WalletCard display={display} account={account} part={parts.balance}/>:null}
+        <Drafts drafts={drafts} display={display}/>
       </div>
     </div>
     <PersonalDisplay display={display} section="activity"/>
