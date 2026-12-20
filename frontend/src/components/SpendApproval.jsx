@@ -17,7 +17,6 @@ function Review({ data, cancel }) {
   const { summary, action, account, purpose, resolve } = data;
   const delta = summary.toWallet - summary.walletInputs;
   const scriptOutput = summary.rows.some(row => row.to.includes('script') || row.to.includes('covenant'));
-  const accountLabel = account?.length > 24 ? `${account.slice(0, 10)}…${account.slice(-6)}` : account;
   return (
     <dialog ref={dialog} className="cv-spend-review" aria-labelledby={heading}
       onCancel={e => { e.preventDefault(); cancel(); }}>
@@ -37,7 +36,7 @@ function Review({ data, cancel }) {
           <div className="cv-spend-net"><dt>Wallet balance change</dt><dd>{delta < 0n ? '−' : '+'}{kas(delta < 0n ? -delta : delta)}</dd></div>
           </>}
         </dl>
-        {account && <details><summary><span>Signing account <span className="cv-spend-account" dir="ltr">{accountLabel}</span></span></summary><code>{account}</code></details>}
+        {account && <div>Signing account<code className="cv-spend-account" dir="ltr">{account}</code></div>}
         {summary.rows.map(row => (
           <details key={row.n}>
             <summary>{kas(row.sompi)} to {row.to}</summary>

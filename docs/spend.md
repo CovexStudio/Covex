@@ -12,6 +12,8 @@ The index may know only a deployment transaction. If a covenant ID does not reso
 
 **Import file** accepts public Spend records, supported recovery records, ordered plans, Co-sign documents, Build source projects and individual source files. Assembly (`.asm`), hexadecimal text (`.hex`) and raw redeem bytes (`.bin`) are inspected locally. Use the original binary when exact push encodings matter. SilverScript (`.sil`) and Argent (`.arg`, `.argent`) open for inspection before any compiler request. Enter the public constructor array and, for Argent, the intended actor. **Compile public source** sends this material to the compiler only after your selection. Compare the resulting script with the deployed output. Compiler version, actor, constructor values and evolving state can change the bytes.
 
+**Inspect a public file.** Choose Import file and open a JSON `.pskt` or a `.pskb` containing a PSKB-prefixed hex bundle. Spend reports ordered structural fields and the SHA-256 digest locally. The report lists each transaction. An absent field has no inferred value. Counts of signature entries say nothing about signature validity. Use **Save original file** to keep every byte, including unknown fields. **Return to Spend** restores your previous work. Keep private witnesses offline.
+
 Standard PSKT files and signing requests cannot substitute for a full Co-sign file. The pinned SDK transaction adapter drops compute budgets and covenant bindings. The importer refuses these conversions before signing. Keep the original file and ask the sender for a lossless ordered plan or full Co-sign export. See [file compatibility](cosign.md#pskt-and-file-compatibility).
 
 ## Prepare and review

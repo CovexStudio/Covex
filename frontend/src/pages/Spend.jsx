@@ -1,3 +1,4 @@
+import { inspectPskt } from '../lib/platform/inspectPskt.js';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext';
@@ -28,7 +29,7 @@ function displayBytes(hex) {
 }
 function download(text, name='covex.spend.v1.json') {
   const link=document.createElement('a');
-  link.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+  link.href=URL.createObjectURL(text instanceof Blob ? text : new Blob([text],{type:'application/json'}));
   link.download=name;
   link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),10000);
@@ -129,6 +130,7 @@ function Review({prepared,wallet,edit}) {
 export default function Spend() {
   const wallet=useWallet();
   const {address,appNetwork,networkMismatch}=wallet;
+  const [inspection,inspect]=useState(null);
   const [reference,ref]=useState(''),[redeem,script]=useState(''),[record,save]=useState(null);
   const [coins,list]=useState([]),[coin,select]=useState(null),[form,set]=useState(defaults);
   const [advanced,mode]=useState(false),[raw,write]=useState(''),[prepared,review]=useState(null);
@@ -171,6 +173,11 @@ export default function Spend() {
     active.current=controller;
     warn('');wait(true);
     try{
+      if (/\.psk[tb]$/i.test(file.name)) {
+        const viewed=await inspectPskt(file);
+        if (!controller.signal.aborted) inspect(viewed);
+        return;
+      }
       const imported=await readSpendFile(file);
       if(controller.signal.aborted)return;
       if(imported.text){reset();write(imported.text);mode(true);}
@@ -205,6 +212,16 @@ export default function Spend() {
       {!prepared&&<Link to="/build">Back to Build</Link>}</div>
     {offline?<p role="alert">Switch Covex and your wallet to mainnet to use Spend.</p>:prepared?
       <Review prepared={prepared} wallet={wallet} edit={()=>review(null)}/>:
+      inspection?<section className="sp-panel" aria-label="External file inspection">
+        <h2>{inspection.extension.toUpperCase()} inspection</h2>
+        <p>Unverified fields in file order. Conversion can lose sequences, compute budgets or covenant bindings. Use the original signer or request a complete Co-sign file.</p>
+        <div className="sp-line">
+          <button onClick={()=>inspect(null)}>Return to Spend</button>
+          <button onClick={()=>download(inspection.original,'original.'+inspection.extension)}>Save original file</button>
+        </div>
+        <span>File SHA-256</span><code>{inspection.sha256}</code>
+        <pre tabIndex={0} aria-label="Reported transaction fields">{json(inspection.summary)}</pre>
+      </section>:
       <>
         <div className="sp-line sp-choices">
           <button disabled={busy} aria-pressed={!advanced} onClick={()=>{mode(false);warn('');}}>Find an output</button>

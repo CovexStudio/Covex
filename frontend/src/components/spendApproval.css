@@ -18,7 +18,7 @@ body:has(.cv-spend-review[open]) { overflow: hidden; }
 .cv-spend-review p, .cv-spend-feedback p { color: #ccdada; font-size: .9375rem; line-height: 1.5; margin-block: .625rem; }
 .cv-spend-review .cv-spend-network { color: #8ce2d2; font-size: .8125rem; font-weight: 600; }
 .cv-spend-review summary { cursor: pointer; min-height: 44px; padding-block: .675rem; }
-.cv-spend-review details, .cv-spend-review dl { border-top: 1px solid #344448; }
+.cv-spend-review details, .cv-spend-review dl { margin-top: .5rem; }
 .cv-spend-review code { display: block; font-size: .8125rem; margin-bottom: .875rem; white-space: normal; }
 .cv-spend-review dl { padding-top: .75rem; }
 .cv-spend-review dl div { display: flex; flex-wrap: wrap; gap: .25rem .75rem; justify-content: space-between; font-size: .91rem; padding: .2rem 0; }
@@ -74,7 +74,7 @@ body:has(.cv-spend-review[open]) { overflow: hidden; }
   .cv-spend-review .cv-spend-actions button {padding-inline:8px; font-size:.85rem;}
 }
 
-.cv-spend-review .cv-spend-account { color: #b7d9d4; unicode-bidi: isolate; font: .8125rem ui-monospace, monospace; }
+.cv-spend-review .cv-spend-account { display:block; user-select:text; overflow-wrap:anywhere; white-space:normal; margin-block:.3rem .7rem; color: #b7d9d4; unicode-bidi: isolate; font: .8125rem ui-monospace, monospace; }
 .cv-spend-review .cv-spend-warning, .cv-spend-feedback .cv-spend-warning[role=alert] {
   background: #241e17; color: #ffda98; padding: .75rem; border-inline-start: 3px solid #e8b769;
   border-radius: 4px 12px 12px 4px; font-size: .9rem; line-height: 1.5;

@@ -1,5 +1,6 @@
 // Isolated Spend rehearsal. The parent harness blocks every non-local request.
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { blake2b } from '@noble/hashes/blake2b';
 import { encodeKaspaAddress,ADDRESS_VERSION } from '../src/lib/multiparty/kaspaAddress.js';
@@ -73,6 +74,24 @@ export async function verifySpend({page,engine,shot,settle,widths,address}) {
   const raw=work.getByRole('textbox');
   const bytes=await raw.inputValue();
   const plan=JSON.parse(bytes);
+  const external='{"global":{"version":2,"txVersion":1},"inputs":[{"sequence":18446744073709551615}],"outputs":[{"amount":43}],"proprietaries":{"test":"opaque"}}';
+  for (const [name,text] of [['file.pskt',external+'\n'],['file.pskb','PSKB'+Buffer.from('['+external+','+external+']').toString('hex')]]) {
+    const buffer=Buffer.from(text);
+    await work.locator('input[type=file]').setInputFiles({name,buffer,mimeType:'application/octet-stream'});
+    const summary=work.getByLabel('Reported transaction fields');
+    await summary.waitFor();
+    assert.equal(JSON.parse(await summary.innerText()).length,name.endsWith('pskb')?2:1);
+    assert((await summary.innerText()).includes('18446744073709551615'));
+    assert(!(await summary.innerText()).includes('opaque'));
+    assert.equal(await button('Review transaction').count(),0);
+    assert.equal(await button('Continue to Co-sign').count(),0);
+    await work.getByText(createHash('sha256').update(buffer).digest('hex')).waitFor();
+    const [download]=await Promise.all([page.waitForEvent('download'),button('Save original file').click()]);
+    assert.deepEqual(await readFile(await download.path()),buffer);
+    await shot('inspect-'+name.slice(-4));
+    await button('Return to Spend').click();
+    assert.equal(await raw.inputValue(),bytes);
+  }
   assert.deepEqual(plan.inputs[0].unlocking_args,[{signer:key,param:'signature'}]);
   await button('Review transaction').click();
   await button('Continue to Co-sign').waitFor();
