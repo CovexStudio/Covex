@@ -206,7 +206,7 @@ function AccountAddress({ address }) {
   return <>
     <div className="wallet-menu-address">
       <button type="button" className="wallet-address-toggle" dir="ltr"
-        aria-label={`${expanded ? 'Hide' : 'Show'} full address ${address}`}
+        aria-label={`${expanded ? 'Hide' : 'Show'} full address ${truncateMiddle(address, 22)}`}
         aria-expanded={expanded} title={address} onClick={() => setExpanded(!expanded)}>
         {truncateMiddle(address, 22)}
       </button>
@@ -268,27 +268,45 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
   const [popBox, setPopBox] = useState(null);
   useLayoutEffect(() => {
     if (!panel) return undefined;
-    const place = () => {
+    const place = (event) => {
+      if (event?.target === popRef.current) return;
       const btn = accountBtnRef.current;
       if (!btn || typeof window === 'undefined') return;
       // A breakpoint can replace the desktop trigger with the mobile one.
       if (!btn.getClientRects().length) { setPanel(false); return; }
       const r = btn.getBoundingClientRect();
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      // Phones, and short landscape screens up to 1023 wide, get the bottom sheet (two columns in landscape).
-      if (vw <= 767 || (vh <= 480 && vw <= 1023)) { setPopBox({ sheet: true }); return; }
-      const width = Math.min(336, vw - 24);
-      const left = Math.max(12, Math.min(r.right - width, vw - width - 12));
-      const below = vh - r.bottom - 16;
-      const above = r.top - 16;
-      if (below >= 260 || below >= above) setPopBox({ sheet: false, left, width, top: r.bottom + 8, maxHeight: Math.max(160, below) });
-      else setPopBox({ sheet: false, left, width, bottom: vh - r.top + 8, maxHeight: Math.max(160, above) });
+      const viewport = window.visualViewport;
+      const left = viewport?.offsetLeft || 0;
+      const top = viewport?.offsetTop || 0;
+      const width = viewport?.width || document.documentElement.clientWidth;
+      const height = viewport?.height || window.innerHeight;
+      if (r.bottom < top || r.top > top + height) { setPanel(false); return; }
+      // The portal is fixed to the layout viewport. Clamp the card to the visible
+      // rectangle when a user zooms, rotates or reveals the on-screen keyboard.
+      const y = Math.max(top, r.bottom) + 6;
+      setPopBox({
+        top: y,
+        '--wallet-anchor': r.right + 'px',
+        '--wallet-left': left + 'px',
+        '--wallet-width': width + 'px',
+        '--wallet-space': Math.max(0, top + height - y) + 'px',
+      });
     };
     place();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
+    if (accountBtnRef.current) observer?.observe(accountBtnRef.current);
+    const viewport = window.visualViewport;
+    viewport?.addEventListener('resize', place);
+    viewport?.addEventListener('scroll', place);
     window.addEventListener('resize', place);
     window.addEventListener('scroll', place, true);
-    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); };
+    return () => {
+      observer?.disconnect();
+      viewport?.removeEventListener('resize', place);
+      viewport?.removeEventListener('scroll', place);
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
   }, [panel]);
   // Track the trigger that opened the account panel / drawer so we can restore focus on close
   // (a11y: a closing dialog should never drop focus to <body>). The connect button is a stable
@@ -502,7 +520,8 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
   const label = report?.estimated ? 'Estimated ' + report.label.toLowerCase() : report?.label || 'Balance';
   const status = networkMismatch ? 'Wrong network' : balanceLoading ? 'Checking…' : 'Unavailable';
   const description = amounts ? label + ' ' + amounts.exact + ' KAS' : status;
-  const compact = amounts && amounts.compact.length > 8 ? narrowBalanceText(sompi) : amounts?.compact;
+  const compact = amounts && amounts.compact.length > 7 ? narrowBalanceText(sompi) : amounts?.compact;
+  const longEstimate = report?.estimated && compact?.length > 4;
   const meta = wallets?.find((w) => w.id === activeWalletId) || walletMeta;
 
   // ── Disconnected: connect button + wallet drawer ──
@@ -537,7 +556,7 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
           type="button"
           onClick={() => { setSwitching(false); setPanel(panel ? false : { address, id: activeWalletId }); }}
           aria-controls="wallet-account-popover"
-          aria-expanded={panel}
+          aria-expanded={!!panel}
           className="header-wallet-btn wallet-account-trigger covex-look-5 btn-transition flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-2 text-sm font-medium whitespace-nowrap text-white hover:border-white/20 sm:justify-start sm:px-4"
           aria-description={`Account ${address}, ${description}`}
           title={`${address}\n${description}`}
@@ -549,16 +568,16 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
               : null}
           <span className="wallet-account-data">
             <span className="wallet-account-id" dir="ltr">{truncateMiddle(address, 17, 5)}</span>
-            <span className="wallet-account-tail" dir="ltr">{truncateMiddle(address.split(':').pop(), 10, 5)}</span>
             <span className="wallet-account-value">
-              {amounts ? <>
+              {longEstimate && <span className="wallet-account-short">Estimated</span>}
+              {amounts ? <span className={longEstimate ? 'wallet-account-full' : undefined}>
                 {report?.estimated ? 'Est. ' : null}
                 {compact === amounts.compact ? compact : <>
                   <span className="wallet-account-full">{amounts.compact}</span>
                   <span className="wallet-account-short">{compact}</span>
                 </>}
                 {' '}<span className="wallet-account-unit">KAS</span>
-              </> : status}
+              </span> : status}
             </span>
           </span>
         </button>
@@ -569,10 +588,8 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
             id="wallet-account-popover"
             role="region"
             aria-label="Account"
-            className={'wallet-menu-pop wallet-menu-portal absolute right-0 top-[calc(100%+8px)] z-[90] w-[min(21rem,calc(100vw-1.5rem))] overflow-visible' + (popBox.sheet ? ' is-sheet' : '')}
-            style={popBox.sheet
-              ? { position: 'fixed', left: 12, right: 12, bottom: 'max(12px, env(safe-area-inset-bottom, 0px))', top: 'auto', width: 'auto', maxHeight: 'min(88dvh, 41rem, calc(100dvh - 24px - env(safe-area-inset-bottom, 0px)))', overflowY: 'auto', zIndex: 100050 }
-              : { position: 'fixed', left: popBox.left, right: 'auto', width: popBox.width, top: popBox.top ?? 'auto', bottom: popBox.bottom ?? 'auto', maxHeight: popBox.maxHeight, overflowY: 'auto', zIndex: 100050 }}
+            className="wallet-menu-pop wallet-menu-portal fixed overflow-y-auto"
+            style={popBox}
           >
             <div className="wallet-menu">
               <div className="wallet-menu-head">
@@ -592,6 +609,10 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
                 >
                   {balanceLoading ? <Loader2 className="animate-spin" size={16} aria-hidden="true" />
                     : <RefreshCw size={16} aria-hidden="true" />}
+                </button>
+                <button type="button" className="wallet-menu-close" aria-label="Close account menu"
+                  onClick={() => { setPanel(false); accountBtnRef.current?.focus({ preventScroll: true }); }}>
+                  <X size={18} aria-hidden="true" />
                 </button>
               </div>
 

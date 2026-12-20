@@ -19,31 +19,6 @@ html body nav.site-header .header-wallet-btn { white-space: nowrap !important; o
   html.dark body nav.site-header button.header-wallet-btn, html body nav.site-header button.header-wallet-btn.header-wallet-btn { padding: 0 8px !important; }
   html body nav.site-header a.cx-nav-link { padding-left: 8px !important; padding-right: 8px !important; }
 }
-/* 2026-12-16: on short landscape phones (568x320, 667x375) the account sheet scrolls, and the
-   sticky Disconnect button sat on top of the menu rows. There Disconnect stays in the flow after the other rows. */
-@media (max-width: 767px) and (max-height: 480px) {
-  .wallet-menu-pop.wallet-menu-portal.is-sheet .wallet-menu-disconnect { position: static; width: 100%; }
-}
-.wallet-menu-controls { display: contents; }
-/* 2026-12-17: on short landscape phones the sheet lays out in two columns, so every row and
-   Disconnect are on screen without scrolling. Left: name, balance, address, and membership.
-   Right: account links and wallet actions in their own column. Nothing sits on top of anything. */
-@media (max-height: 480px) and (orientation: landscape) and (max-width: 1023px) {
-  .wallet-menu-pop.wallet-menu-portal.is-sheet { max-height: calc(100dvh - 20px) !important; left: max(12px, calc(50vw - 300px)) !important; right: max(12px, calc(50vw - 300px)) !important; bottom: max(10px, env(safe-area-inset-bottom, 0px)) !important; }
-  .wallet-menu-pop.wallet-menu-portal.is-sheet .wallet-menu { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 12px; row-gap: 0; align-content: start; grid-auto-rows: min-content; }
-  .wallet-menu-pop.wallet-menu-portal.is-sheet .wallet-menu > * { grid-column: 1; margin-top: 0 !important; margin-bottom: 0 !important; min-width: 0; }
-  .wallet-menu-pop.wallet-menu-portal.is-sheet .wallet-menu > .wallet-menu-head { grid-column: 1 / -1; grid-row: 1; }
-  #wallet-account-popover.is-sheet .wallet-menu-controls {
-    display: flex; flex-direction: column; grid-column: 2; grid-row: 2 / span 5; gap: 0;
-  }
-  #wallet-account-popover.is-sheet .wallet-menu .wallet-menu-links {
-    margin-top: 0;
-  }
-  #wallet-account-popover.is-sheet .wallet-menu :is(.wallet-menu-switch, .wallet-menu-disconnect) {
-    min-height: 44px; margin-top: 0;
-  }
-}
-
 /* The header shortens amounts only for display. The menu always fits the
    complete sompi value, with status and address in separate reading groups. */
 html body .ide-root .ide-top .ide-wallet button.header-wallet-btn {
@@ -60,44 +35,66 @@ html body button.wallet-account-trigger:is(:hover,[aria-expanded=true]) {
   background-color: rgba(73,234,203,.065) !important;
 }
 .wallet-account-data { display: inline-flex; align-items: center; gap: 14px; min-width: 0; }
-.wallet-account-id, .wallet-account-tail {
+.wallet-account-id {
   font: 500 12px/1.2 'JetBrains Mono', ui-monospace, monospace;
   color: #b6c1cb;
   letter-spacing: 0;
 }
 .wallet-account-value { font: 600 13px/1.15 Inter,system-ui,sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wallet-account-unit { color: #58e3ca; font-weight: 550; }
-.wallet-account-short, .wallet-account-tail { display: none; }
+.wallet-account-short { display: none; }
 html.light .wallet-account-unit { color: #106b59; }
-html.light :is(.wallet-account-id, .wallet-account-tail) { color: #455668; }
+html.light .wallet-account-id { color: #455668; }
 
-/* Studio shares its toolbar with canvas controls. Leave room for actions. */
+/* Keep the account address in the menu on narrow screens and in Studio. */
 @media (max-width: 1099px) {
-  html body .wallet-account-trigger .wallet-account-data { flex-direction: column-reverse; gap: 2px; }
   html body .wallet-account-trigger :is(.wallet-account-id, .wallet-account-full) { display: none; }
-  html body .wallet-account-trigger :is(.wallet-account-tail, .wallet-account-short) { display: inline; }
-  html body .wallet-account-trigger .wallet-account-tail,
-  html body nav.site-header button.wallet-account-trigger span.wallet-account-tail { font-size: 10.5px !important; }
+  html body .wallet-account-trigger .wallet-account-short { display: inline; }
   html body .wallet-account-trigger .wallet-account-value { font-size: 12.5px; }
 }
-.ide-root.studio-desk .wallet-account-trigger .wallet-account-data { flex-direction: column-reverse; gap: 2px; }
 .ide-root.studio-desk .wallet-account-trigger :is(.wallet-account-id, .wallet-account-full) { display: none; }
-.ide-root.studio-desk .wallet-account-trigger :is(.wallet-account-tail, .wallet-account-short) { display: inline; }
-.ide-root.studio-desk .wallet-account-trigger .wallet-account-tail { font-size: 10.5px; }
+.ide-root.studio-desk .wallet-account-trigger .wallet-account-short { display: inline; }
+@media (max-width: 767px) {
+  html body nav.site-header .site-header-tools .header-wallet-anchor button.wallet-account-trigger {
+    min-height: 40px !important; padding-inline: 3px !important; gap: 4px !important;
+  }
+  html body nav.site-header .site-header-tools button.wallet-account-trigger > img {
+    display: block !important;
+    width: clamp(13px, 4vw, 16px) !important;
+    height: clamp(13px, 4vw, 16px) !important;
+  }
+  html body nav.site-header button.wallet-account-trigger span { font-size: clamp(11px, 3.4vw, 13px) !important; }
+}
+/* Reserve room for a long balance alongside both navigation controls. */
+@media (max-width: 390px) {
+  html body nav.site-header:has(.wallet-account-trigger) .site-logo img {
+    max-height: clamp(25px, 15vw - 23px, 34px) !important;
+  }
+}
 @media (max-width: 599px) {
   html body .ide-root .ide-top .ide-wallet button.header-wallet-btn { padding-inline: 8px !important; gap: 6px !important; }
-  html body .ide-root.studio-desk .ide-top .ide-wallet .wallet-account-trigger > img { display: none; }
-  html body nav.site-header .site-header-tools .header-wallet-anchor button.wallet-account-trigger { min-height: 40px !important; }
 }
 
 /* The wallet card shares one lightweight row style for links and actions. */
 #wallet-account-popover {
+  --wallet-start: max(12px, env(safe-area-inset-left, 0px));
+  --wallet-end: max(12px, env(safe-area-inset-right, 0px));
+  --wallet-size: min(320px, var(--wallet-width) - var(--wallet-start) - var(--wallet-end));
+  width: var(--wallet-size);
+  left: clamp(
+    var(--wallet-left) + var(--wallet-start),
+    var(--wallet-anchor) - var(--wallet-size),
+    var(--wallet-left) + var(--wallet-width) - var(--wallet-end) - var(--wallet-size)
+  );
+  max-height: calc(var(--wallet-space) - max(12px, env(safe-area-inset-bottom, 0px)));
+  scroll-padding-top: 52px;
   --wallet-muted: #a9bac6;
   --wallet-ink: #edf2f6;
   --wallet-accent: #58e3ca;
   --wallet-hover: rgba(165,202,214,.085);
   --wallet-danger: #ffaaa1;
-  background: #0c1115;
+  --wallet-surface: #0c1115;
+  background: var(--wallet-surface);
   border-radius: 16px;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -108,10 +105,14 @@ html.light #wallet-account-popover {
   --wallet-accent: #096553;
   --wallet-hover: rgba(19,80,68,.08);
   --wallet-danger: #902c2c;
-  background: white;
+  --wallet-surface: white;
 }
-#wallet-account-popover .wallet-menu { padding: 8px; color: var(--wallet-ink); }
-#wallet-account-popover .wallet-menu-head { gap: 9px; padding-left: 10px; }
+#wallet-account-popover .wallet-menu { padding: 0 8px 8px; color: var(--wallet-ink); }
+#wallet-account-popover .wallet-menu-head {
+  position: sticky; top: 0; z-index: 1;
+  background: var(--wallet-surface);
+  gap: 5px; padding: 6px 0 2px 10px;
+}
 #wallet-account-popover .wallet-menu-head > img { width: 18px; height: 18px; flex: 0 0 18px; object-fit: contain; }
 #wallet-account-popover .wallet-menu-name { color: var(--wallet-ink); font-size: 14px; }
 #wallet-account-popover .wallet-report { margin: 4px 10px 0; }
@@ -161,6 +162,7 @@ html.light #wallet-account-popover {
   transition: background-color .14s, color .14s;
 }
 #wallet-account-popover .wallet-menu-controls svg { color: var(--wallet-muted); flex-shrink: 0; }
+#wallet-account-popover button.wallet-menu-close,
 #wallet-account-popover button.wallet-menu-refresh,
 #wallet-account-popover button.wallet-copy {
   flex: none; width: 44px; height: 44px; padding: 0;

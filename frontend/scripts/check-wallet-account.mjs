@@ -27,7 +27,7 @@ const types = {
   '.webp': 'image/webp',
   '.ico': 'image/x-icon',
 };
-const widths = [320, 360, 375, 390, 412, 430, 568, 768, 1024, 1280, 1440, 1920, 2560];
+const widths = [320, 360, 375, 390, 393, 412, 430, 568, 768, 820, 1024, 1280, 1440, 1920, 2560];
 for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' ')) {
   const browser = await { chromium, firefox, webkit }[engine].launch({
     executablePath: engine === 'webkit' ? process.env.WEBKIT_EXECUTABLE_PATH : undefined,
@@ -42,7 +42,7 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
         hasTouch: true,
       });
       const issues = [];
-      let backend = '447000000',
+      let backend = '879000000',
         backendAddress = address;
       await context.routeWebSocket('**/*', (ws) => ws.close());
       await context.route('**/*', async (r) => {
@@ -92,7 +92,7 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
     localStorage.setItem('covex_hosted_wallet_address','${address}');
     window.faults=0;window.revokes=0;window.connections=0;
     if(${hosted})return;
-    window.reading={available:'447000000'};
+    window.reading={available:'879000000'};
     const PAGE_MESSAGES=${JSON.stringify(PAGE_MESSAGES)},PROVIDER_EVENTS=${JSON.stringify(PROVIDER_EVENTS)};
     window.covex=(${createCovexProvider.toString()})(async(type)=>{
       switch(type){
@@ -101,7 +101,7 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
         case PAGE_MESSAGES.GET_ACCOUNTS:return [window.next||'${address}'];
         case PAGE_MESSAGES.GET_NETWORK:return 'mainnet';
         case PAGE_MESSAGES.GET_PUBLIC_KEY:return window.next ? '2d'.repeat(32) : '${xonly}';
-        case PAGE_MESSAGES.GET_BALANCE:return window.reading;
+        case PAGE_MESSAGES.GET_BALANCE:if(window.hold)await window.hold;return window.reading;
         default:window.faults++;throw new Error('Unsupported request');
       }
     });
@@ -148,7 +148,7 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
         );
       };
       await button.waitFor();
-      await status('4.47 KAS');
+      await status('8.79 KAS');
       await page.getByText('SilverScript', { exact: true }).first().waitFor();
       await page.evaluate(() => document.fonts.ready);
 
@@ -185,14 +185,24 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
         );
         dispatchEvent(new Event('covex:studio-projects'));
       }, address);
-      const sizes = hosted ? [320, 390, 568, 768, 1440] : widths;
+      const sizes = [...widths, 393, 820, 844];
       for (const width of sizes) {
-        await page.setViewportSize({ width, height: width === 568 ? 320 : width < 600 ? 844 : 960 });
+        await page.setViewportSize({ width, height: width === 568 ? 320 : width === 844 ? 390 : width < 600 ? 844 : 960 });
         await settle();
         await shot(width + '-connected');
         await fits();
         const txt = await button.innerText();
-        assert.match(txt, /4\.47 KAS/);
+        assert.match(txt, /8\.79 KAS/);
+        if (width <= 1099) {
+          assert.equal(txt.trim(), '8.79 KAS');
+          assert(await button.evaluate(el => {
+            const logo = el.querySelector('img');
+            const a = logo.getBoundingClientRect();
+            const b = el.querySelector('.wallet-account-value').getBoundingClientRect();
+            return logo.complete && logo.naturalWidth > 0 && a.width >= 12 && a.right < b.left &&
+              Math.abs(a.top + a.height / 2 - b.top - b.height / 2) <= 1;
+          }));
+        }
         assert.doesNotMatch(txt, /≈/);
         assert.equal(
           await button.locator('.wallet-account-id').evaluate((e) => getComputedStyle(e).borderRightWidth),
@@ -203,7 +213,15 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
         await menu.locator('.wallet-menu-amount').waitFor();
         await shot(width + '-panel');
         assert(await menu.evaluate((el) => el.clientWidth >= el.scrollWidth - 1));
-        assert.equal(await menu.locator('.wallet-menu-close').count(), 0);
+        const close = menu.getByRole('button', { name: 'Close account menu' });
+        assert(await close.isVisible());
+        assert.equal(await button.getAttribute('aria-expanded'), 'true');
+        const anchor = await button.boundingBox();
+        const card = await menu.boundingBox();
+        assert(card.x >= 10 && card.x + card.width <= width - 10);
+        assert(Math.abs(card.y - anchor.y - anchor.height - 6) <= 1);
+        assert(card.y + card.height <= page.viewportSize().height - 10);
+        assert(Math.abs(card.x + card.width - Math.max(card.width + 12, anchor.x + anchor.width)) <= 2);
         assert.equal(
           await menu
             .getByRole('button', { name: /Show full address/ })
@@ -212,11 +230,17 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
           false,
         );
         assert.equal(await menu.locator('.wallet-report-label').count(), 0);
-        assert(
-          await menu
-            .locator('.wallet-menu-disconnect')
-            .evaluate((e) => e.getBoundingClientRect().bottom <= innerHeight + 1),
-        );
+        const disconnect = menu.locator('.wallet-menu-disconnect');
+        await disconnect.scrollIntoViewIfNeeded();
+        await settle();
+        assert(await disconnect.evaluate(el => {
+          const r = el.getBoundingClientRect();
+          return r.bottom <= innerHeight && el.contains(document.elementFromPoint(r.left + 20, r.top + r.height / 2));
+        }));
+        assert(await close.evaluate(el => {
+          const r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.left + 10, r.top + 10));
+        }));
         assert.equal(await menu.locator('.wallet-switch-instructions').count(), 0);
         assert.equal(
           await menu.locator('.wallet-menu-disconnect').evaluate((e) => getComputedStyle(e).borderWidth),
@@ -235,6 +259,12 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
             encodeURIComponent(address),
           ),
         );
+        await close.tap();
+        await menu.waitFor({ state: 'detached' });
+        assert.equal(await button.getAttribute('aria-expanded'), 'false');
+        assert(await button.evaluate((el) => el === document.activeElement));
+        await button.tap();
+        await menu.waitFor();
         await menu.getByRole('button', { name: 'Copy address' }).tap();
         await menu.getByText('Address copied', { exact: true }).waitFor({ state: 'attached' });
         assert.equal(await page.evaluate(() => window.copied), address);
@@ -245,6 +275,20 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
       }
       await page.setViewportSize({ width: 320, height: 720 });
       await settle();
+      await button.tap();
+      await menu.waitFor();
+      await page.setViewportSize({ width: 568, height: 320 });
+      await page.waitForFunction(() => {
+        const panel = document.querySelector('#wallet-account-popover');
+        return panel && panel.getBoundingClientRect().bottom <= innerHeight && panel.scrollHeight > panel.clientHeight;
+      });
+      await page.setViewportSize({ width: 320, height: 720 });
+      await page.waitForFunction(() => {
+        const panel = document.querySelector('#wallet-account-popover');
+        return panel && panel.getBoundingClientRect().right <= innerWidth && panel.scrollHeight === panel.clientHeight;
+      });
+      await button.tap();
+      await menu.waitFor({ state: 'detached' });
       await button.focus();
       await page.keyboard.press('Enter');
       await menu.waitFor();
@@ -284,12 +328,20 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
         await refresh();
         await status('Estimated available');
         assert.match(await button.innerText(), /Est\./);
+        await fits();
         await menu.getByText('Estimated available', { exact: true }).waitFor();
         await shot('estimate');
+        await page.evaluate(() => { window.reading = { available: '18446744073709551615', estimated: true }; });
+        await refresh();
+        await status('184467440737.09551615 KAS');
+        await fits();
+        assert.equal((await button.innerText()).trim(), 'Estimated');
+        await menu.getByText('Estimated available', { exact: true }).waitFor();
       }
       for (const [sompi, exact] of [
         ['0', '0'],
         ['1', '0.00000001'],
+        ['999999000000', '9999.99'],
         ['18446744073709551615', '184467440737.09551615'],
       ]) {
         if (hosted) backend = sompi;
@@ -301,17 +353,28 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
         await status(exact + ' KAS');
         await fits();
         assert.equal(await menu.locator('.wallet-menu-amount').innerText(), exact);
+        const shown = { '0': '0', '0.00000001': '<0.01', '9999.99': '9999.99', '184467440737.09551615': '184.46B' };
+        assert.equal((await button.innerText()).trim(), shown[exact] + ' KAS');
         await shot('value-' + exact);
       }
       if (hosted) backendAddress = 'other';
       else
         await page.evaluate(() => {
-          window.reading = null;
+          window.reading = { available: '5', stale: true };
         });
       await refresh();
       await status('Unavailable');
       await fits();
       assert.equal(await menu.locator('.wallet-menu-amount').count(), 0);
+      if (!hosted) {
+        await page.evaluate(() => { window.hold = new Promise((resolve) => { window.release = resolve; }); });
+        await refresh();
+        await status('Checking');
+        await fits();
+        await shot('loading');
+        await page.evaluate(() => window.release());
+        await status('Unavailable');
+      }
       await page.evaluate(() => {
         window.deny = true;
       });
