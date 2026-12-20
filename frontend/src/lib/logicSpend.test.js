@@ -1,5 +1,5 @@
 import { describe,it,expect } from 'vitest';
-import { execFileSync } from 'node:child_process';
+import { execFileSync,spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { example,rule,simulationKeys,exportProject,importProject } from './logicProject.js';
 import { buildProjectSpend,projectContext,assembleSpend } from './logicSpend.js';
@@ -84,7 +84,8 @@ describe('Project spend and independent recovery',()=>{
   });
 });
 
-import { buildProjectFunding,rehearseFunding } from './logicFunding.js';
+import { plannedContext,plannedTrace,plannedWire } from './plannedReplay.js';
+import { buildProjectFunding,rehearseFunding,verifyRehearsal } from './logicFunding.js';
 import { genesisBroadcastBodyFor } from './claim/genesisPlan.js';
 import {transactionIdFor} from '../wallet/core/broadcast.js';
 import { previewSignPskt } from '../wallet/ext/signPskt.js';
@@ -107,11 +108,15 @@ describe('Project funding gates',()=>{
     const fetchImpl=async(url,o)=>{
       expect(url).toMatch(/script\/scenario$/);
       for(const k of Object.values(keys.pub))expect(o.body).not.toContain(k);
-      return Response.json({context:'p2sh-v0-synthetic',broadcast:false,result:calls++%2?'rejected':'accepted'});
+      const req=JSON.parse(o.body);
+      calls++;
+      expect(req.context).toBe(plannedContext);
+      expect(req.amount).toBe('123456789');
+      return Response.json(receipt(req));
     };
-    await rehearseFunding(bound('vault'),network,{fetchImpl});
-    expect(calls).toBe(4);
-    await expect(rehearseFunding(bound('vault'),network,{fetchImpl:()=>Response.json({result:'accepted'})})).rejects.toThrow(/Funding stopped/);
+    await rehearseFunding(bound('vault'),network,'1.23456789',{fetchImpl});
+    expect(calls).toBe(2);
+    await expect(rehearseFunding(bound('vault'),network,'1.23456789',{fetchImpl:()=>Response.json({result:'accepted'})})).rejects.toThrow(/Funding stopped/);
   });
   native('executes a version 1 wallet funding input and recovers its project lock',()=>{
     const project=bound('savings');
@@ -127,5 +132,111 @@ describe('Project funding gates',()=>{
     expect(payout.tx.inputs[0].utxo.scriptPublicKey).toBe(plan.tx.outputs[0].scriptPublicKey);
     expect(payout.tx.inputs[0].utxo.amount).toBe(plan.tx.outputs[0].value);
     expect(replay(payout,assembleSpend(payout,signed(payout,['a'])))).toBe(true);
+  });
+});
+
+function receipt(req){
+  return {broadcast:false,context:plannedContext,result:'accepted',missing:'rejected',
+    trace:plannedTrace(req),missing_trace:plannedTrace(req,true)};
+}
+function limits(){
+  const p=bound('guarded');
+  // A separate signed project without any preimage. Never edit a stored lock.
+  p.paths[1].rules=p.paths[1].rules.filter(x=>x.type!=='sha256');
+  return p;
+}
+function simulate(req,missing){
+  const wire=Buffer.from(plannedWire(req,missing));
+  const result=spawnSync(exe,['replay2',wire.toString('hex')],{timeout:5000,stdio:'pipe'});
+  if(result.status===0)return 'accepted';
+  if(result.status===1&&/^InvalidStackOperation/.test(String(result.stderr)))return 'rejected';
+  throw new Error('Unrecognized replay status.');
+}
+describe('Version 1 planned exits',()=>{
+  const project=limits();
+  const options={project,network,coins:[{txid:'43'.repeat(32),index:1,amount:200000000n}],amount:'1',xonly:keys.pub.a};
+  native('checks each signed exit at the deposit amount and an independent withdrawal after renewal',async()=>{
+    const seen=[];
+    const receipts=await rehearseFunding(project,network,options.amount,{fetchImpl:(_,opts)=>{
+      const req=JSON.parse(opts.body);
+      for(const k of Object.values(keys.pub))expect(!opts.body.includes(k)).toBe(true);
+      expect(opts.credentials).toBe('omit');
+      expect(simulate(req,false)).toBe('accepted');
+      expect(simulate(req,true)).toBe('rejected');
+      seen.push(req.amount);
+      return Response.json(receipt(req));
+    }});
+    const funding=buildProjectFunding(options);
+    expect(verifyRehearsal(funding,receipts)).toBe(funding);
+    for(const change of [{exits:receipts.exits.slice(1)},{input:'99999999'},{lock:'different'}])
+      expect(()=>verifyRehearsal(funding,{...receipts,...change})).toThrow(/Funding stopped/);
+    const renewal=buildProjectSpend(context(project));
+    expect(renewal.recipient===renewal.address).toBe(true);
+    expect(renewal.renewalExit.branch).toBe(2); // Release minimum no longer fits after both fees.
+    expect(seen).toEqual(['100000000',renewal.tx.outputs[0].value,'100000000','100000000']);
+    const body=assembleSpend(renewal,signed(renewal,['a']));
+    expect(replay(renewal,body)).toBe(true);
+    const ctx=context(project,renewal.renewalExit.branch);
+    ctx.coin.amountSompi=renewal.tx.outputs[0].value;
+    const withdrawal=buildProjectSpend(ctx);
+    expect(withdrawal.tx.outputs[0].value).toBe(renewal.renewalExit.value);
+    expect(replay(withdrawal,assembleSpend(withdrawal,signed(withdrawal,['d'])))).toBe(true);
+  });
+  native('supports SHA-256 and BLAKE2b-256 in one offline proof with strict ordering',()=>{
+    const p=bound('guarded');
+    p.paths[1].rules.push(rule('secret'));
+    const ctx=context(importProject(exportProject(p),network),1);
+    const hex=Buffer.from('Covex public simulation example').toString('hex');
+    const sha='sha256:'+rule('sha256').value,blake=rule('secret').value;
+    const preimages={[sha]:hex,[blake]:hex};
+    expect(()=>buildProjectSpend({...ctx,preimages:{[blake]:hex}})).toThrow(/preimage/);
+    expect(()=>buildProjectSpend({...ctx,preimages:{...preimages,[sha]:'01'}})).toThrow(/match/);
+    const plan=buildProjectSpend({...ctx,preimages});
+    expect(JSON.stringify(plan).includes(hex)).toBe(false);
+    const sigs=signed(plan,['a','c']);
+    expect(()=>assembleSpend(plan,sigs,{...preimages,[sha]:'ff'})).toThrow(/match/);
+    const body=assembleSpend(plan,sigs,preimages);
+    expect(replay(plan,body)).toBe(true);
+    const i=body.transaction.inputs[0];
+    i.signatureScript=i.signatureScript.replace(hex,'ff'.repeat(hex.length/2));
+    expect(replay(plan,body)).not.toBe(true);
+    expect(()=>buildProjectFunding({...options,project:p})).toThrow(/preimage/);
+  });
+  it('refuses renewal-only locks, low fee ceilings, forced burns, excess sigops and insolvent withdrawals',()=>{
+    const p=limits();
+    p.paths=p.paths.slice(0,1);
+    expect(()=>buildProjectFunding({...options,project:p})).toThrow(/independent/);
+    expect(()=>buildProjectSpend(context(p))).toThrow(/no supported/);
+    const fees=limits();
+    fees.paths[0].rules[2].value='1000';
+    expect(()=>buildProjectFunding({...options,project:fees})).toThrow(/fee.*limit/);
+    const burn=limits();
+    burn.paths[1].rules=[rule('approve'),{type:'maxOutput',value:'60000000'}];
+    expect(()=>buildProjectSpend(context(burn,1))).toThrow(/disproportionate/);
+    const many=limits();
+    many.paths[2].rules=Array(6).fill(rule('quorum'));
+    expect(()=>buildProjectFunding({...options,project:many})).toThrow(/signature checks/);
+    const restricted=limits();
+    restricted.paths.pop();
+    restricted.paths[1].rules=[rule('approve'),{type:'minOutput',value:'99500000'}];
+    expect(()=>buildProjectSpend(context(restricted,1))).not.toThrow();
+    expect(()=>buildProjectFunding({...options,project:restricted})).toThrow(/no supported/);
+    const early=limits();
+    early.paths[1].rules=[rule('minOutput')];
+    expect(()=>buildProjectSpend(context(early,1))).toThrow(/without a signature/);
+  });
+  it('stops before any review for stale, altered, unavailable or missing controls',async()=>{
+    for(const change of [{trace:'old'},{missing_trace:'different'},{missing:'accepted'},{result:'rejected'},
+      {broadcast:true},{context:'p2sh-v0-synthetic'}]){
+      await expect(rehearseFunding(project,network,'1',{fetchImpl:(_,o)=>Response.json({...receipt(JSON.parse(o.body)),...change})})).rejects.toThrow(/Funding stopped/);
+    }
+    await expect(rehearseFunding(project,network,'1',{fetchImpl:()=>Response.json({reason:'busy'},{status:503})})).rejects.toThrow(/busy/);
+    let calls=0;
+    const fetchImpl=()=>{calls++;return Response.json({});};
+    for(const amount of ['1.000000001','0.19999999',1.125])
+      await expect(rehearseFunding(project,network,amount,{fetchImpl})).rejects.toThrow();
+    await expect(rehearseFunding(project,network,'1',{fetchImpl,signal:AbortSignal.abort()})).rejects.toThrow();
+    await expect(rehearseFunding(bound('guarded'),network,'1',{fetchImpl})).rejects.toThrow(/preimage/);
+    expect(calls).toBe(0);
   });
 });

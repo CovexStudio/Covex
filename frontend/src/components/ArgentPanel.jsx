@@ -1,3 +1,4 @@
+import { useSourceEdits } from './SourceEditTools.jsx';
 // Argent converts one actor at a time into SilverScript. An answer belongs
 // only to the exact editor request that started it, even after a retry.
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -165,7 +166,9 @@ export default function ArgentPanel({ active = true, source = '', onSource, onLo
     load(lowered, actor);
   };
 
+  const edits = useSourceEdits(taRef,source,changeSource,'argent');
   const onKeyDown = (e) => {
+    if (edits.key(e)) return;
     if (e.nativeEvent.isComposing || e.repeat && e.key === 'Enter') return;
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault();
@@ -241,6 +244,7 @@ export default function ArgentPanel({ active = true, source = '', onSource, onLo
             {busy ? 'Compiling' : error || cancelled ? 'Retry' : 'Compile'}
           </Button>
         </TerminalBar>
+        {edits.bar}
 
         <div className="argent-scroll">
           {blank ? <span className="silver-prompt-caret argent-caret" data-testid="argent-caret" aria-hidden="true" /> : null}

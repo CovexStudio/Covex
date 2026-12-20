@@ -65,7 +65,7 @@ describe('Kaspa instruction evidence v1',()=>{
     expect(Object.keys(sources.build)).toHaveLength(97);
     expect(Object.keys(sources.studio)).toHaveLength(19);
     expect(Object.keys(sources.argent)).toEqual(['Counter','Account','Target']);
-    for(const [family,total] of [['build',101],['studio',67],['argent',43],['visual',22]]) {
+    for(const [family,total] of [['build',101],['studio',67],['argent',43],['visual',33]]) {
       expect(rows.filter(r=>r.fixtures[family].length)).toHaveLength(total);
     }
     expect(rows[0xa6].fixtures.build).toContain('groth16-byte');
@@ -76,9 +76,9 @@ describe('Kaspa instruction evidence v1',()=>{
     expect(rows[0xc3].fixtures.visual).toContain('restricted');
   });
 
-  it('recompiles all six visual families with fresh sample identities',()=>{
+  it('recompiles all seven visual families with fresh sample identities',()=>{
     const fixture=simulationKeys();
-    for(const name of ['savings','vault','escrow','restricted','successor','delay']){
+    for(const name of ['savings','vault','escrow','restricted','successor','delay','guarded']){
       const p=example(name==='delay'?'custom':name,net);
       if(name==='delay')p.paths[0].rules=[rule('delay'),rule('approve')];
       if(name==='successor')p.paths[0].rules[0].value=compileProject(example('vault',net),net,fixture.pub).lock;

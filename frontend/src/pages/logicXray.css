@@ -1,0 +1,28 @@
+.logic-studio .lx-panel {
+  min-width:0;margin-block:12px;padding:8px 0 12px;border-block:1px solid var(--line);
+  overflow-wrap:anywhere;line-height:1.55;color:var(--ink);font-size:14px;
+}
+.logic-studio .lx-panel summary {font-weight:600;cursor:pointer;padding-inline:0;color:var(--ink)}
+.logic-studio .lx-panel summary::marker {color:var(--accent)}
+.logic-studio .lx-panel :is(h3,p,dl,dd) {margin:0}
+.logic-studio .lx-panel :is(p,small) {padding-top:6px;max-width:84ch}
+.logic-studio .lx-panel dl>div {display:grid;grid-template-columns: minmax(0,1fr);gap:2px;justify-content:start;padding-block:6px}
+.logic-studio .lx-panel dt {font-size:13px;font-weight:600}
+.logic-studio .lx-panel dd {color:var(--ink);min-width:0;text-align:start}
+.logic-studio .lx-panel p.lx-caution {color:var(--ink);border-inline-start:2px solid var(--accent);padding:4px 10px;margin-block:7px}
+.logic-studio .lx-tools {display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin-top:10px}
+.logic-studio .lx-tools label {min-width:0;max-width:100%;flex:0 1 420px}
+.logic-studio .lx-tools select {color-scheme:dark;font-size:16px;min-height:44px}
+.light .logic-studio .lx-tools select {color-scheme:light}
+.logic-studio .lx-tools :is(button,small) {min-height:44px;display:inline-flex;align-items:center;margin:0;padding:6px 10px}
+.logic-studio .lx-checks {margin-top:8px}
+.logic-studio .lx-checks button {
+  display:grid;width:100%;grid-template-columns:6ch minmax(0,1fr);gap:9px;min-height:44px;
+  font-weight:400;line-height:1.55;padding:10px 0;background:transparent;text-align:start;border:0;border-top:1px solid var(--line);border-radius:0;
+}
+.logic-studio .lx-checks button:hover {background:var(--surface)}
+.logic-studio .lx-checks b {display:inline;margin-inline-end:6px;font-weight:600}
+.logic-studio .lx-checks samp {font:13px/1.6 ui-monospace,monospace;color:var(--accent)}
+.logic-studio .ls-flow li[data-current=true] details {box-shadow:inset 2px 0 var(--accent);padding-inline-start:6px}
+.logic-studio .ls-flow mark {background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--ink)}
+.logic-studio .ls-inspect .ls-flow .lx-source {max-height:80px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}

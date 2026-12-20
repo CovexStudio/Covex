@@ -8,7 +8,7 @@ import { covenantLife, lifeLabel } from '../lib/covenantLife.js';
 export default function BuildCompileReview({ compiled, source = '' }) {
   const result = compiled?.result?.success && !compiled?.stale ? compiled.result : null;
   if (!result) return null;
-  let rail = null;
+  let rail;
   try { rail = classifyRail(source, result); } catch { rail = null; }
   const entries = entriesFromCompile(result, source);
   const preview = websitePreviewFromCompile(result);

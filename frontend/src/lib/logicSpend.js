@@ -2,6 +2,7 @@
 // Pure computation. Keep arguments to assembleSpend out of saved projects and logs.
 import { schnorr } from '@noble/curves/secp256k1';
 import { hexToBytes as bytes, bytesToHex as hex } from '@noble/hashes/utils';
+import { sha256 } from '@noble/hashes/sha256';
 import { blake2b } from '@noble/hashes/blake2b';
 import { compileProject, push } from './logicProject.js';
 import { memberInputToXonly, encodeKaspaAddress } from './multiparty/kaspaAddress.js';
@@ -27,23 +28,64 @@ export function projectContext(project,network){
   requireThat(network==='mainnet','Select the supported Kaspa network before continuing.');
   const program=compileProject(project,network);
   requireThat(!program.opaque,'Raw script inspection cannot infer a safe signing policy.');
+  requireThat(!program.analysisOnly,'Reconstructed copies are for analysis only. Funding and signing are unavailable.');
   const keys=Object.fromEntries(project.actors.filter(a=>a.publicKey).map(a=>[a.id,asKey(a.publicKey,network)]));
   return {program,keys,address:p2shAddressOf(program.lock.slice(4,68))};
 }
-function preimageItem(value,hash){
+// Keep legacy BLAKE2b lookups. A SHA-256 digest is a different commitment,
+// even when its byte representation happens to match a BLAKE2b digest.
+export function preimageKey(slot){
+  requireThat(slot.algorithm===undefined||slot.algorithm==='sha256','Unknown hash algorithm.');
+  return slot.algorithm?'sha256:'+slot.hash:slot.hash;
+}
+function preimageItem(value,slot){
   requireThat(typeof value==='string' && /^(?:[0-9a-f]{2}){0,520}$/i.test(value),'Provide the matching preimage offline as up to 520 bytes of hex.');
   const data=bytes(value);
-  requireThat(hex(blake2b(data,{dkLen:32}))===hash,'Preimage does not match the selected commitment.');
+  requireThat(hex(slot.algorithm==='sha256'?sha256(data):blake2b(data,{dkLen:32}))===slot.hash,'Preimage does not match the selected commitment.');
   return push(data);
 }
 function witness(path,redeem,preimages,getSignatures){
-  return path.stack.map(slot=>slot.type==='preimage'?preimageItem(preimages[slot.hash],slot.hash):getSignatures(slot))
+  return path.stack.map(slot=>slot.type==='preimage'?preimageItem(preimages[preimageKey(slot)],slot):getSignatures(slot))
     .join('')+path.controls.map(x=>push(bytes(x))).join('')+push(bytes(redeem));
+}
+function measure(script,dest){
+  const computeBudget=computeBudgetP2sh(bytes(script));
+  const shape={inputs:[{signature_script_hex:script,compute_budget:computeBudget}],outputs:[{script_public_key_hex:dest}],payload_hex:''};
+  return {computeBudget,mass:callFeeMass(shape),target:tightCallFee(shape)};
+}
+function outputTerms(path,input,target){
+  const value=path.value?BigInt(path.value):input-target;
+  const output=path.maxOutput&&BigInt(path.maxOutput)<value?BigInt(path.maxOutput):value;
+  const fee=input-output;
+  requireThat(output>0n && fee>=target,'The input cannot cover the output and estimated fee of '+target+' sompi.');
+  requireThat(output>=BigInt(path.minOutput),'After fees the output falls below the '+path.minOutput+' sompi minimum.');
+  requireThat(!path.feeCap||fee<=BigInt(path.feeCap),'The estimated fee of '+fee+' sompi exceeds the path limit of '+path.feeCap+' sompi.');
+  requireThat(fee<=amountMaxFee && fee<=target+1000n && fee*10n<=input,
+    'Refusing a disproportionate fee. Check the exact or maximum output amount and available funds.');
+  return {value:output,fee};
+}
+// A same-lock output must leave enough value for at least one independently
+// spendable, signed withdrawal. Do not recurse into renewals or assume any
+// secret, external successor lock or wallet balance will be available.
+function checkWithdrawal(project,network,program,amount,recipient){
+  const coin={txid:'00'.repeat(32),index:0,amountSompi:String(amount),scriptHex:program.lock};
+  for(const [branch,path] of program.paths.entries()){
+    if(!path.signers||path.renew||path.dest?.startsWith('aa20')||path.stack.some(x=>x.type==='preimage'))continue;
+    try{
+      const exit=buildProjectSpend({project,network,branch,coin,recipient:path.dest?'':recipient});
+      return {branch,fee:exit.fee,value:exit.tx.outputs[0].value};
+    }catch{ /* Try the next independent withdrawal. */ }
+  }
+  throw new Error('Renewal would leave no supported signed withdrawal at '+amount+' sompi. Add a separate exit and check its limits.');
 }
 export function buildProjectSpend({project,network,branch,coin,recipient,preimages={}}){
   const {program,keys,address}=projectContext(project,network);
   requireThat(Number.isInteger(branch)&&program.paths[branch],'Choose an existing spending path.');
   const path=program.paths[branch];
+  if(program.extendedRules){
+    requireThat(path.signers>0,'An extended path without a signature requires independent recovery review.');
+    requireThat(new Set(Object.values(keys)).size===Object.keys(keys).length,'Each participant must have a distinct key.');
+  }
   requireThat(!coin?.reorged&&!coin?.covenantId&&!coin?.covenant_id&&!coin?.isCoinbase&&(coin?.version??0)===0 &&
     (coin?.scriptHex===program.lock||coin?.scriptHex==='0000'+program.lock),'The previous output must be an unbound version 0 lock matching this project.');
   requireThat(is32(coin.txid) && Number.isInteger(coin.index) && coin.index>=0 && coin.index<=0xffffffff && positive(coin.amountSompi),
@@ -54,15 +96,10 @@ export function buildProjectSpend({project,network,branch,coin,recipient,preimag
   requireThat(!path.dest||!recipient||recipient===addressOf(dest),'The selected path fixes the recipient. Remove the override.');
   const sample=witness(path,program.redeem,preimages,slot=>('41'+'00'.repeat(64)+'01').repeat(slot.required||1));
   requireThat(sample.length<=3300,'This witness exceeds the studio limit of 1,650 bytes. Use independent review.');
-  const computeBudget=computeBudgetP2sh(bytes(sample));
-  const shape={inputs:[{signature_script_hex:sample,compute_budget:computeBudget}],outputs:[{script_public_key_hex:dest}],payload_hex:''};
-  const mass=callFeeMass(shape);
-  const target=tightCallFee(shape);
-  const input=BigInt(coin.amountSompi), value=path.value?BigInt(path.value):input-target;
-  const fee=input-value;
-  requireThat(value>0n && fee>=target,'The input cannot cover the output and estimated fee of '+target+' sompi.');
-  requireThat(fee<=amountMaxFee && fee<=target+1000n && fee*10n<=input,
-    'Refusing a disproportionate fee. Check the exact output amount and available funds.');
+  const {computeBudget,mass,target}=measure(sample,dest);
+  const input=BigInt(coin.amountSompi);
+  const {value,fee}=outputTerms(path,input,target);
+  const renewalExit=path.renew?checkWithdrawal(project,network,program,value,signers[0]?.key):null;
   const storage=storageMass([{value:input,scriptHex:program.lock}],[{value,scriptHex:dest}]);
   requireThat(storage<=MAX_STORAGE_MASS && mass.mass<=100000n,'The transaction exceeds the studio mass limit.');
   const tx={version:1,inputs:[{transactionId:coin.txid.toLowerCase(),index:coin.index,sequence:path.sequence,
@@ -72,7 +109,7 @@ export function buildProjectSpend({project,network,branch,coin,recipient,preimag
   const signInputs=[{index:0,p2sh:true,sighashType:1}];
   const txJsonString=JSON.stringify(tx);
   const {digests}=previewSignPskt({txJsonString,options:{signInputs}});
-  return freeze({network,branch,address,recipient:addressOf(dest),redeem:program.redeem,path,signers,
+  return freeze({network,branch,address,recipient:addressOf(dest),redeem:program.redeem,path,signers,renewalExit,
     tx,txJsonString,signInputs,digest:digests[0].sighashHex,fee:String(fee),size:String(mass.size),
     compute:String(mass.compute),storage,witnessBytes:sample.length/2});
 }
@@ -91,11 +128,24 @@ export function assembleSpend(plan,signatures={},preimages={}){
     return ids.map(id=>push(bytes(valid.get(id)))).join('');
   });
   const input=tx.inputs[0],output=tx.outputs[0];
-  requireThat(script.length===plan.witnessBytes*2 && computeBudgetP2sh(bytes(script))===input.computeBudget,
+  const {computeBudget,mass,target}=measure(script,output.scriptPublicKey.slice(4));
+  const {value,fee}=outputTerms(path,BigInt(input.utxo.amount),target);
+  requireThat(script.length===plan.witnessBytes*2 && computeBudget===input.computeBudget &&
+    String(value)===output.value && String(fee)===plan.fee && String(mass.size)===plan.size && String(mass.compute)===plan.compute,
     'The final witness changed the fee or compute budget. Prepare a new request.');
   return {network:plan.network,check_only:true,source_addresses:[plan.address],transaction:{
     version:1,inputs:[{previousOutpoint:{transactionId:input.transactionId,index:input.index},signatureScript:script,
       sequence:Number(input.sequence),sigOpCount:0,computeBudget:input.computeBudget}],
     outputs:[{amount:output.value,scriptPublicKey:{version:0,scriptPublicKey:output.scriptPublicKey.slice(4)}}],
     lockTime:Number(tx.lockTime),subnetworkId:zero,payload:''}};
+}
+
+// A quote only. The actual input still has to pass buildProjectSpend,
+// including its fee ceiling, witness size, storage and renewal checks.
+// v1 commits to the output value, but its fixed-width field does not
+// change the fee when calculating an initial deposit for that value.
+export function exactExitTarget(path,redeem){
+  requireThat(path.value&&/^20[0-9a-f]{64}ac$/.test(path.dest),'Fix a participant as the exact payment recipient.');
+  const sample=witness(path,redeem,{},slot=>('41'+'00'.repeat(64)+'01').repeat(slot.required||1));
+  return BigInt(path.value)+measure(sample,path.dest).target;
 }

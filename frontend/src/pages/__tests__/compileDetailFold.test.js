@@ -5,18 +5,16 @@ const SANDBOX = readFileSync(new URL('../../pages/Sandbox.jsx', import.meta.url)
 const INDEX = readFileSync(new URL('../../index.css', import.meta.url), 'utf8');
 
 describe('Compile detail fold', () => {
-  it('is a real fold with a chevron and a compile-first empty state', () => {
-    const start = SANDBOX.indexOf('data-testid="compile-detail-fold"');
+  it('shows compile details only for a matching terminal revision', () => {
+    expect(SANDBOX).toContain("const activeStage = ready ? buildStage : 'script'");
+    expect(SANDBOX).toContain('showResult && compiled.compiledFor===code && compiled.result.script_hex');
+    expect(SANDBOX).toContain("id!=='script'&&!ready");
+    const start = SANDBOX.indexOf("activeStage==='output'");
     expect(start).toBeGreaterThan(-1);
-    const window = SANDBOX.slice(start, start + 1600);
-    expect(window).toContain('build-fold-title');
-    expect(window).toContain('Compile detail');
-    expect(window).toContain('build-fold-chevron');
-    expect(window).toContain('ChevronDown');
-    expect(window).toContain('data-testid="compile-detail-empty"');
-    expect(window).toContain('Compile first.');
-    expect(window).toContain('CovenantSiteRail');
-    expect(window).toContain('BuildLockPanel');
+    const panel = SANDBOX.slice(start,start+800);
+    expect(panel).toContain('CovenantSiteRail');
+    expect(panel).toContain('BuildLockPanel');
+    expect(panel).toContain('BuildCompileReview');
   });
 
   it('Add a rule also has a chevron', () => {

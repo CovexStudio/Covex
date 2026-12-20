@@ -1,0 +1,76 @@
+#build-editor .op-lesson > summary {
+  display: list-item;
+  cursor: pointer;
+  padding: 11px 0;
+  color: var(--desk-accent);
+  min-height: 44px;
+}
+#build-editor .op-examples {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+  font: normal 14px/1.5 var(--font-sans, system-ui);
+}
+#build-editor .op-examples select {
+  min-height: 44px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid var(--desk-rule);
+  border-radius: 6px;
+  color: var(--desk-ink);
+  background: var(--desk-well);
+  font: inherit;
+}
+#build-editor .op-sample > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#build-editor .op-examples .op-sample button {
+  font: inherit;
+  color: var(--desk-accent);
+  padding: 4px 8px;
+  width: auto;
+  min-height: 44px;
+  border: 0;
+  border-radius: 5px;
+}
+#build-editor .op-sample button:hover { background: var(--desk-hover); }
+#build-editor .op-sample pre {
+  padding: 8px;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 14rem;
+  overflow: auto;
+  background: var(--desk-well);
+  color: var(--desk-ink);
+  border-radius: 6px;
+  font: 13px/1.5 var(--font-mono, monospace);
+  user-select: text;
+}
+#build-editor .op-sample mark {
+  color: var(--desk-well);
+  background: var(--desk-accent);
+  font-weight: 700;
+}
+#build-editor .op-sample [role=status] { color: var(--desk-accent); }
+#build-editor .op-lab-note { padding-top: 9px; border-top: 1px solid var(--desk-rule); }
+#build-editor .op-lesson :focus-visible { outline: 2px solid var(--desk-accent); outline-offset: 1px; }
+/* A 16rem rail cannot fit a sticky three-row header plus a source pane. */
+#build-desk #build-editor .opcode-catalog:has(.op-lesson[open]) {
+  scroll-padding-top: 6px;
+}
+#build-desk #build-editor .opcode-catalog:has(.op-lesson[open]) .opcode-catalog-head {
+  position: static;
+}
+#build-editor .op-examples .op-back {
+  min-height: 44px;
+  color: var(--desk-accent);
+  border: 1px solid var(--desk-rule);
+  font: inherit;
+  text-align: center;
+}

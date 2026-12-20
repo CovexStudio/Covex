@@ -38,12 +38,12 @@ import { sourceContext, shapeOf, encodeValue, describeShape, isComposite } from 
 
 // ── the contract signature ────────────────────────────────────────────────
 
-/** Strip comments so a `contract X(...)` inside one is never read as the real one. */
-function withoutComments(source) {
+// Scan once so an embedded comment opener cannot hide the real header.
+// Only inspect this copy. The editor and compiler use the original source.
+function declarationText(source) {
   return String(source || '')
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    .replace(/\/\/[^\n]*/g, ' ')
-    .replace(/;;[^\n]*/g, ' ');
+    .replace(/\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*|;;[^\n]*|"(?:\\[\s\S]|[^"\\])*(?:"|$)/g, ' ')
+    .replace(/\s+/g, ' ');
 }
 
 /** Split a parameter list on commas that are not inside brackets. */
@@ -73,17 +73,23 @@ function splitParams(list) {
  * `contract Vault()` -> { name: 'Vault', params: [] }
  */
 export function parseContractSignature(source) {
-  const clean = withoutComments(source);
-  const m = /(?:^|[\s;}])contract\s+([A-Za-z_]\w*)\s*\(([^)]*)\)/.exec(clean);
+  const clean = declarationText(source);
+  // A pragma terminator is a legal boundary on the same line. The pinned
+  // grammar also permits an adjacent keyword and identifier at file start.
+  const m = /(?:^|[;}]) *contract *([A-Za-z_]\w*) *\(([^(){}]*)\)/.exec(clean);
   if (!m) return null;
   const params = [];
-  const ctx = sourceContext(source);
-  for (const raw of splitParams(m[2])) {
-    // `byte[32] tag` -> type `byte[32]`, name `tag`. The name is the LAST word,
-    // because the type is the part that carries brackets and spaces.
-    const p = /^(.+?)\s+([A-Za-z_]\w*)$/.exec(raw);
+  const ctx = sourceContext(clean);
+  const list = m[2].trim();
+  if (list && list.replace(/,$/, '').split(',').some(p => !p.trim())) {
+    return { name: m[1], params: [], unparsed: list };
+  }
+  for (const raw of splitParams(list)) {
+    // A closing array bracket also separates a type from its field name.
+    const spaced = raw.replace(/\](?=[A-Za-z_])/g, '] ');
+    const p = /^(.+?) +([A-Za-z_]\w*)$/.exec(spaced);
     if (!p) return { name: m[1], params: [], unparsed: raw };
-    const param = { type: p[1].trim(), name: p[2] };
+    const param = { type: p[1].trim().replace(/ *(\[|\]) */g, '$1'), name: p[2] };
     // G1: the resolved shape (lists, structs, constant sizes) rides along, not enumerable, so the
     // plain { type, name } rows stay exactly what callers and tests compare.
     Object.defineProperty(param, 'shape', { value: shapeOf(param.type, ctx), enumerable: false, writable: true, configurable: true });

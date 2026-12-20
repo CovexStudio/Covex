@@ -1,8 +1,9 @@
+import { useSourceEdits } from './SourceEditTools.jsx';
 import SecretCommit from './SecretCommit.jsx';
 import CtorValueField from './CtorValueField.jsx';
 import CompilerCrossCheck from './CompilerCrossCheck.jsx';
 import { isComposite, isBlank } from '../lib/ctorValues.js';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button } from './ui/Button';
 import {
   Copy,
@@ -313,12 +314,15 @@ export default function SilverTerminal({
   barLead = null,
   blankTools = null,
   draftIssue = '',
+  isolated = false,
+  navigationRef,
+  opcodeRef,
 }) {
   const { address } = useWallet();
   const walletXonly = useMemo(() => schnorrXonlyHexFromAddress(address || ''), [address]);
   // Restore one immutable source + arguments snapshot on mount only.
   const [initial] = useState(() => {
-    if (example || loweredMode || draftIssue || scriptAssembleKey) return null;
+    if (isolated || example || loweredMode || draftIssue || scriptAssembleKey) return null;
     try {
       const saved = JSON.parse(window.sessionStorage.getItem(LAST_COMPILE_KEY) || 'null');
       if (!saved || saved.lane !== lane || saved.code !== code || !saved.result) return null;
@@ -401,6 +405,37 @@ export default function SilverTerminal({
   // The one scroll box, held so a compiler diagnostic can move it. Nothing reads
   // this during render; see jumpToLine.
   const scrollRef = useRef(null);
+  useImperativeHandle(navigationRef, () => ({
+    selected() {
+      const field=taRef.current;
+      if (!field || field.selectionStart===field.selectionEnd) return null;
+      return {from:field.selectionStart,to:field.selectionEnd};
+    },
+    reveal(text, range) {
+      const field=taRef.current;
+      if (!field || field.value!==text || range.start<0 || range.end>text.length || range.end<=range.start) return false;
+      field.focus({preventScroll:true});
+      field.setSelectionRange(range.start,range.end);
+      const box=scrollRef.current;
+      if(box){
+        const css=window.getComputedStyle(field);
+        const lineHeight=parseFloat(css.lineHeight)||20.8;
+        const pad=parseFloat(css.paddingTop)||16;
+        box.scrollTop=Math.max(0,pad+(range.line-1)*lineHeight-(box.clientHeight-lineHeight)/2);
+        // Measure the real code font. Tabs advance to the next tab stop.
+        const m=document.createElement('span');
+        Object.assign(m.style,{position:'absolute',visibility:'hidden',whiteSpace:'pre',
+          font:css.font,letterSpacing:css.letterSpacing,tabSize:css.tabSize});
+        m.textContent=text.slice(text.lastIndexOf('\n',range.start-1)+1,range.start);
+        document.body.appendChild(m);
+        const left=m.getBoundingClientRect().width;
+        m.remove();
+        box.scrollLeft=Math.max(0,left-box.clientWidth/4);
+        box.scrollIntoView({block:'nearest'});
+      }
+      return true;
+    },
+  }), []);
   // WCAG 2.1.2. Tab indents because this is a code surface; Escape disarms it for exactly
   // one Tab so focus can leave. A ref and not state: nothing renders from it, and a
   // keystroke must not force a render.
@@ -462,6 +497,8 @@ export default function SilverTerminal({
     requestAnimationFrame(() => taRef.current?.focus());
   };
 
+  useImperativeHandle(opcodeRef, () => insertOpcode);
+
   const editSelection = (open, close) => {
     const ta = taRef.current;
     if (!ta) return;
@@ -475,7 +512,9 @@ export default function SilverTerminal({
     requestAnimationFrame(() => ta.setSelectionRange(from + open.length, to + open.length));
   };
 
+  const edits = useSourceEdits(taRef,code,onCodeChange,lane);
   const onKeyDown = (e) => {
+    if (edits.key(e)) return;
     // The shortcut every code surface has. Without it the only way to compile is
     // to leave the keyboard, which on a long source means leaving the caret too.
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
@@ -986,6 +1025,7 @@ export default function SilverTerminal({
   // on Kaspa from another page, /studio/publish?from=build) shows the same result for the same
   // source and values, so the deploy step never says to compile again right after a compile.
   useEffect(() => {
+    if (isolated) return;
     if (stale) {
       try {
         const saved = JSON.parse(window.sessionStorage.getItem(LAST_COMPILE_KEY) || 'null');
@@ -1180,16 +1220,17 @@ export default function SilverTerminal({
     <div id="build-editor" style={{ '--source-lines': Math.min(40, lineCount) }} className={`min-w-0 scroll-mt-36 ${loweredMode ? 'is-lowered' : ''}${!String(code || '').trim() ? ' is-empty' : ''}`}>
       {/* Lane choice and the example sit beside the shell. The shell itself is
           the buffer, clear, and compile. */}
-      <div className={`silver-stage ${lane === 'script' ? 'is-opcodes' : 'is-wide'}`}>
+      <div className={`silver-stage ${!opcodeRef && lane === 'script' ? 'is-opcodes' : 'is-wide'}`}>
       {/* The well stays #080b12 because the token colours are measured on it. */}
       <div className={`silver-shell relative min-w-0 max-w-full overflow-hidden ${lane === 'script' ? 'opcode-editor' : ''}`}>
         <TerminalBar
-          lead={loweredMode ? <span className="silver-mode">SilverScript from Argent</span> : laneTabs}
+          lead={loweredMode ? <span className="silver-mode">SilverScript from Argent</span> : isolated ? null : laneTabs}
           bytes={liveBytes}
           bytesHint={liveBytesSource ? <span className="silver-bytes-long"> source</span> : null}
           bytesTestid="build-live-bytes"
           starter={loweredMode ? null : barLead}
         >
+            {isolated && !loweredMode && <button type="button" className="silver-clear silver-act" title="Find and replace (Ctrl or Cmd + F)" onClick={edits.openSearch}>Find</button>}
             {loweredMode ? (
               <button
                 type="button"
@@ -1237,6 +1278,7 @@ export default function SilverTerminal({
               {loading ? <Loader2 size={14} className="animate-spin" /> : null} {loweredMode ? 'Compile with values' : 'Compile'}
             </Button>
         </TerminalBar>
+        {!loweredMode && edits.bar}
 
         {/* EDITOR. One scroll box. The coloured <pre> sits in normal flow and
             gives the box its size; the textarea lies on top of it with
@@ -1298,7 +1340,7 @@ export default function SilverTerminal({
         {draftIssue ? <p role="alert" className="rule-warning">Correct the highlighted rule to update the source. The editor still shows the last valid version.</p> : null}
         {/* One status line in the terminal's own voice: compiling, compiled,
             refused, and the closed-fund sentence all read here, in one style. */}
-        <p id="silver-tab-hint" hidden>Ctrl or Cmd + Enter compiles. Tab indents. Escape, then Tab, leaves the editor.</p>
+        <p id="silver-tab-hint" hidden>Ctrl or Cmd + Enter compiles. Tab indents. Escape, then Tab, leaves the editor. Ctrl + Space suggests completions. Ctrl + ] jumps to the matching bracket.</p>
         {statusLine && (
           <div className="silver-foot">
             <div className="silver-status" role="status" aria-live="polite" data-status={statusLine.kind}>
@@ -1338,7 +1380,7 @@ export default function SilverTerminal({
       </div>
       <div className="silver-rail">
         {lane === 'script' || params.length > 0 || unparsed || (code.trim() && !argsReady) || isContinuationSource(code) ? notes : <p id="compile-reason" className="sr-only" data-compile-compiler="silverc" />}
-        {lane === 'script' ? <OpcodeCatalog onPick={insertOpcode} /> : null}
+        {!opcodeRef && lane === 'script' ? <OpcodeCatalog onPick={insertOpcode} /> : null}
       </div>
       </div>
       {/* Output */}

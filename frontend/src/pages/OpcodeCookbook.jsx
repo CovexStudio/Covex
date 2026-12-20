@@ -231,7 +231,7 @@ function OpcodeEvidence({ row }) {
     ['Conditions',support.constraints],
     ['SilverScript',silver],
     ['Argent',argent.length?argent.join(', ')+' · pre-lowered source':'No example in the three checked lowerings'],
-    ['Visual logic',visual.length?visual.join(', '):'No example in the six checked projects'],
+    ['Visual logic',visual.length?visual.join(', '):'No example in the seven checked projects'],
     ['Raw script',support.raw],['Simulation',support.simulation],['Wallet',support.wallet],
     ['Relay',support.relay],['Recovery',support.recovery],
   ];

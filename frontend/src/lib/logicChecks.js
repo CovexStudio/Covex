@@ -1,4 +1,5 @@
 import { caseIssue, pathCase, signerRoles } from './scenarioLab.js';
+import { outputRange } from './logicProject.js';
 import { disassemble } from './scriptBench.js';
 
 // Describe checks in program order. A skipped branch, a discarded boolean
@@ -35,6 +36,10 @@ export function quickChecks(view, index, slots) {
   if(path?.value) {
     if(path.value==='1') add('One sompi more',{value:'2'});
     else add('One sompi less',{value:String(BigInt(path.value)-1n)});
+  }else if(path){
+    const range=outputRange(path);
+    if(range.possible&&range.low>1n)add('Below minimum',{value:String(range.low-1n)});
+    if(range.possible&&range.high<100000000n)add('Above maximum',{value:String(range.high+1n)});
   }
   if(path?.stack.some(x=>x.type==='preimage')) add('Incorrect secret',{variant:'secret'});
   return rows;
@@ -58,6 +63,10 @@ export function scenarioFacts(view, row, slots) {
   if (path && path.lock!=='0' && BigInt(row.lock)>=500000000000n) reasons.push('This path expects a DAA score. The supplied lock time uses timestamp units.');
   if (path && path.sequence!=='0' && (BigInt(row.sequence)&0xffffffffn)<BigInt(path.sequence)) reasons.push('The low 32 bits of the sequence fall below the relative delay.');
   if (path?.value && path.value!==row.value) reasons.push('The output differs from the exact amount in the script.');
+  if (BigInt(path?.minOutput||0)>BigInt(row.value)) reasons.push('The only output pays less than the required minimum.');
+  if (path?.maxOutput&&BigInt(path.maxOutput)<BigInt(row.value)) reasons.push('The only output exceeds the maximum amount.');
+  if (path?.feeCap&&100000000n-BigInt(row.value)>BigInt(path.feeCap)) reasons.push('The proposed fee exceeds the limit for one input and one output.');
+  if (path&&!outputRange(path).possible) reasons.push('These amount and fee limits cannot be met with 1 KAS. Use Transaction to change the input.');
   if (row.variant==='destination' && path?.dest) reasons.push('The test output pays a different locking script.');
   if (row.variant==='signature') reasons.push('One sample signature is changed after signing.');
   if (row.variant==='secret') reasons.push('The sample preimage is replaced with an incorrect value.');

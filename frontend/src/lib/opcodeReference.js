@@ -127,7 +127,7 @@ export const OPCODE_REFERENCE = Object.freeze({
   OpCheckMultiSigECDSA: R('sigs m keys n → bool', 'Like OpCheckMultiSig, with ECDSA signatures and keys.'),
   OpBlake2b: R('x → hash', 'BLAKE2b with a 32 byte result. The hash Kaspa uses for script hashes.'),
   OpCheckSigECDSA: R('sig key → bool', 'Checks an ECDSA signature over the spending transaction. The last signature byte is the sighash type.'),
-  OpCheckSig: R('sig key → bool', 'Checks a Schnorr signature over the spending transaction. The last signature byte is the sighash type. An empty signature pushes false.'),
+  OpCheckSig: R('sig key → bool', 'Checks a Schnorr signature over the spending transaction. The last signature byte is the sighash type.'),
   OpCheckSigVerify: R('sig key →', 'OpCheckSig then OpVerify.'),
   OpCheckMultiSig: R('sigs m keys n → bool', 'Checks that m signatures match m of the n keys, in key order. Kaspa takes no extra dummy item.'),
   OpCheckMultiSigVerify: R('sigs m keys n →', 'OpCheckMultiSig then OpVerify.'),

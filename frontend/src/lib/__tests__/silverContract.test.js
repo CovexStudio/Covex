@@ -58,6 +58,39 @@ describe('reading a contract signature out of the source', () => {
     });
   });
 
+  it('collects identical arguments for the compact forms accepted by pinned silverc', () => {
+    for (const header of [
+      'pragma silverscript ^0.1.0; contract Event(int initial)',
+      'pragma silverscript ^0.1.0;contract Event(int initial)',
+      'pragma silverscript ^0.1.0;/* x, */ contract/**/Event(int/**/initial,)',
+      '/* ignored */ contract\fEvent\t( /* not a parameter, */ int initial, // x,\n)',
+      'contractEvent(int initial)',
+    ]) {
+      const source = header + ' { int value = initial; entry claim(int answer) { require(answer == value); } }';
+      const parsed = parseContractSignature(source);
+      expect(parsed).toEqual({ name: 'Event', params: [{ name: 'initial', type: 'int' }] });
+      expect(buildConstructorArgs(parsed.params, { initial: '7' })).toEqual({
+        args: [{ kind: 'int', value: 7, data: 7 }],
+      });
+      expect(highlightSegments(source).map(t => t.text).join('')).toBe(source);
+    }
+  });
+
+  it('skips fake headers, reads array boundaries and preserves the original diagnostic line', () => {
+    const source = '// /* contract Ghost(bool first) {}\r\npragma silverscript ^0.1.0; /* a,\r\n' +
+      '界 */\tcontract C(byte[\n4]tag, // ignored,\n int b,) {}';
+    expect(parseContractSignature(source)).toEqual({ name: 'C', params: [
+      { name: 'tag', type: 'byte[4]' }, { name: 'b', type: 'int' },
+    ] });
+    const row = diagnosticLine('--> 3:16\nThis contract declares 2 constructor parameter(s) but 0 were supplied.');
+    const { start } = lineRange(source, row);
+    expect(source[start + 15]).toBe('(');
+    expect(parseContractSignature('"a\\"; contract Ghost(int x) {}"')).toBeNull();
+    expect(parseContractSignature('/* contract Hidden(int x) {}')).toBeNull();
+    expect(parseContractSignature('contract C(int x, { entry go() {} }')).toBeNull();
+    expect(parseContractSignature('contract C(int x,,int y) {}').unparsed).toBeTruthy();
+  });
+
   it('does not mistake a longer word ending in "contract" for the keyword', () => {
     expect(parseContractSignature('int subcontract(int a) {}')).toBeNull();
   });

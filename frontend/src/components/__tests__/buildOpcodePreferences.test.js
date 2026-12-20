@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EXECUTABLE_OPCODES } from '../../lib/opcodeScript.js';
-import { matchOpcode, opcodeChoices, opcodeSuffix } from '../../lib/opcodeChoices.js';
+import { matchOpcode, opcodeChoices, opcodeLibrary, opcodeSuffix } from '../../lib/opcodeChoices.js';
 
 describe('Opcode picker preferences', () => {
   it('allows only known unique executable bytes and keeps the last twelve uses in order', () => {
@@ -19,6 +19,31 @@ describe('Opcode picker preferences', () => {
     expect(matches('Signatures')).toContain('OpCheckSig');
     expect(matches('0x')).toEqual([]);
     expect(matches('unknown')).toEqual([]);
+  });
+});
+
+describe('Complete reference with restricted insertion', () => {
+  it('distinguishes all 256 byte entries from exact allowed fragments', () => {
+    expect(opcodeLibrary.map(row => row.byte)).toEqual(Array.from({ length: 256 }, (_, i) => i));
+    expect(opcodeLibrary.filter(row => row.fragment).map(row => row.fragment)).toEqual(EXECUTABLE_OPCODES);
+    for (const row of opcodeLibrary) {
+      expect(row.stack).toBeTruthy();
+      expect(row.text).toBeTruthy();
+      expect(opcodeLibrary.filter(item => matchOpcode(item, '0x' + row.hex))).toEqual([row]);
+      if (!row.fragment) {
+        expect(row.family).toBe('Inspection only');
+        expect(opcodeSuffix('51', row)).toEqual({error:expect.stringMatching(/inspection only/)});
+      }
+    }
+    expect(opcodeLibrary.filter(row => row.gate === 'Trap')).toHaveLength(5);
+    expect(opcodeSuffix('51', { ...opcodeLibrary[118], byte: 255 })).toHaveProperty('error');
+  });
+  it('searches aliases and documentation without inserting legacy spellings', () => {
+    const chain = opcodeLibrary[0xd4];
+    expect(matchOpcode(chain, 'OpUnknown212')).toBe(true);
+    expect(chain.fragment.name).toBe('OpChainblockSeqCommit');
+    expect(matchOpcode(opcodeLibrary[0x65], 'always illegal')).toBe(true);
+    expect(matchOpcode(opcodeLibrary[0xff], 'unassigned')).toBe(true);
   });
 });
 

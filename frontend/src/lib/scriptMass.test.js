@@ -105,7 +105,7 @@ describe('script mass before a payment', () => {
       artifact: { script_hex: '51' },
     }));
     expect(ordinary).toContain('data-testid="script-mass"');
-    expect(ordinary).toContain('Fund this compile with Deploy on Kaspa');
+    expect(ordinary).toContain('For supported scripts, choose Review &amp; Fund');
     expect(ordinary).not.toContain('does not fund');
     const tooLarge = renderToStaticMarkup(createElement(RedeemTooLarge, {
       bytes: 710,

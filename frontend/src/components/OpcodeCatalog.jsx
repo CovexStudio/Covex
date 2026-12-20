@@ -1,9 +1,39 @@
-import { matchOpcode, opcodeChoices } from '../lib/opcodeChoices.js';
-import { useRef, useState } from 'react';
-import { EXECUTABLE_OPCODES, OPCODE_FAMILIES, opcodeFamily } from '../lib/opcodeScript.js';
-import { Star } from '../lib/routeIcons.js';
+import { matchOpcode, opcodeChoices, opcodeLibrary } from '../lib/opcodeChoices.js';
+import { lazy, Suspense, useRef, useState } from 'react';
+import { EXECUTABLE_OPCODES, OPCODE_FAMILIES } from '../lib/opcodeScript.js';
+import { Plus, Star } from '../lib/routeIcons.js';
+import './opcodeExamples.css';
 
-const known = new Map(EXECUTABLE_OPCODES.map(op => [op.hex, op]));
+const known = new Map(opcodeLibrary.map(op => [op.hex, op]));
+const families = [...OPCODE_FAMILIES, 'Inspection only'];
+
+const OpcodeExamples = lazy(() => import('./OpcodeExamples.jsx').catch(() => ({
+  default: () => <p role="alert">Examples could not load. Check your connection and reload the page.</p>,
+})));
+
+function OpcodeNotes({ row }) {
+  const [expanded, setExpanded] = useState(false);
+  const { build, studio, argent } = row.fixtures;
+  const compilers = [build.length && 'SilverScript', studio.length && 'Studio', argent.length && 'Argent'].filter(Boolean);
+  return (
+    <div className="desk-opcode-notes">
+      <strong>Byte {row.byte} · {row.gate} · {row.mode}</strong>
+      <code>{row.stack}</code>
+      <p>{row.text}</p>
+      {row.constraints && <p>{row.constraints}</p>}
+      {(!row.fragment || row.gate === 'Trap') && <p>{row.raw}</p>}
+      {row.aliases.length > 0 && <p>Aliases · {row.aliases.join(', ')}</p>}
+      {compilers.length > 0 && <p>Seen in fixtures · {compilers.join(', ')}</p>}
+      <details className="op-lesson" onToggle={event => setExpanded(event.currentTarget.open)}>
+        <summary>Examples and limits</summary>
+        {expanded && <Suspense fallback={<p role="status">Loading examples…</p>}>
+          <OpcodeExamples row={row} />
+        </Suspense>}
+      </details>
+    </div>
+  );
+}
+
 const key = 'covex.build.opcodes.v1';
 function readChoices() {
   try { return opcodeChoices(JSON.parse(window.localStorage.getItem(key))); }
@@ -14,12 +44,13 @@ function readChoices() {
 export default function OpcodeCatalog({ onPick }) {
   const [query, setQuery] = useState('');
   const [view, setView] = useState('All');
+  const [detail, setDetail] = useState('');
   const [choices, setChoices] = useState(readChoices);
   const catalog = useRef(null);
   const q = query.trim().toLowerCase();
-  const candidates = view === 'All' ? EXECUTABLE_OPCODES
+  const candidates = view === 'All' ? opcodeLibrary
     : (view === 'Favorites' ? choices.favorites : choices.recent).map(hex => known.get(hex));
-  const rows = candidates.filter(row => matchOpcode(row, q));
+  const rows = candidates.filter(row => String(row.byte) === q || matchOpcode(row, q));
   const save = changes => {
     const next = opcodeChoices({ ...choices, ...changes });
     setChoices(next);
@@ -29,21 +60,33 @@ export default function OpcodeCatalog({ onPick }) {
     <div className="opcode-board">
       {members.map(row => {
         const favorite = choices.favorites.includes(row.hex);
+        const open = detail === row.hex;
         return (
-          <div className="desk-opcode" key={row.hex}>
-            <button type="button" data-script-opcode={row.name} title={`Append ${row.name} (0x${row.hex})`}
-              onClick={() => {
-                if (onPick?.(row) === false) return;
-                save({ recent: [row.hex, ...choices.recent] });
-              }}>
-              <span>{row.name}</span><span className="desk-byte">0x{row.hex}</span>
-            </button>
-            <button type="button" aria-label={`Favorite ${row.name}`} aria-pressed={favorite}
-              title={favorite ? 'Remove from favorites' : 'Add to favorites'}
-              onClick={() => save({ favorites: favorite ? choices.favorites.filter(hex => hex !== row.hex)
-                : [row.hex, ...choices.favorites] })}>
-              <Star size={16} aria-hidden="true" fill={favorite ? 'currentColor' : 'none'} />
-            </button>
+          <div key={row.hex} data-opcode-entry={row.hex}>
+            <div className="desk-opcode">
+              <button type="button" aria-expanded={open} aria-label={`Inspect ${row.name} (0x${row.hex})`}
+                onClick={() => setDetail(open ? '' : row.hex)}>
+                <span>{row.name}</span><span className="desk-byte">0x{row.hex}</span>
+              </button>
+              {row.fragment && <>
+                {onPick && (
+                <button type="button" className="desk-append" data-script-opcode={row.name}
+                  aria-label={`Append ${row.name}`} title={`Append ${row.name} (0x${row.hex})`}
+                  onClick={() => {
+                    if (onPick?.(row.fragment) === false) return;
+                    save({ recent: [row.hex, ...choices.recent] });
+                  }}>
+                  <Plus size={17} aria-hidden="true" />
+                </button>)}
+                <button type="button" aria-label={`Favorite ${row.name}`} aria-pressed={favorite}
+                  title={favorite ? 'Remove from favorites' : 'Add to favorites'}
+                  onClick={() => save({ favorites: favorite ? choices.favorites.filter(hex => hex !== row.hex)
+                    : [row.hex, ...choices.favorites] })}>
+                  <Star size={16} aria-hidden="true" fill={favorite ? 'currentColor' : 'none'} />
+                </button>
+              </>}
+            </div>
+            {open && <OpcodeNotes row={row} />}
           </div>
         );
       })}
@@ -52,11 +95,11 @@ export default function OpcodeCatalog({ onPick }) {
 
   return (
     <aside ref={catalog} className="opcode-catalog" aria-label="Opcode library"
-      data-opcode-catalog="1" data-opcode-count={EXECUTABLE_OPCODES.length}>
+      data-opcode-catalog="1" data-opcode-count={EXECUTABLE_OPCODES.length} data-reference-count={opcodeLibrary.length}>
       <div className="opcode-catalog-head">
         <p className="opcode-catalog-lead">
-          <span className="opcode-catalog-title">{EXECUTABLE_OPCODES.length} opcode encodings.</span>{' '}
-          <span className="opcode-catalog-note">Five always fail when reached. 46 bytes Kaspa rejects are not listed.</span>
+          <span className="opcode-catalog-title">{opcodeLibrary.length} opcode bytes.</span>{' '}
+          <span className="opcode-catalog-note">{EXECUTABLE_OPCODES.length} editable. Five always fail when reached. {opcodeLibrary.length - EXECUTABLE_OPCODES.length} for inspection only.</span>
         </p>
         <label>
           <span className="sr-only">Find an opcode by name, family or byte</span>
@@ -72,8 +115,8 @@ export default function OpcodeCatalog({ onPick }) {
         </div>
       </div>
       <p className="sr-only" role="status">{rows.length} {rows.length === 1 ? 'instruction' : 'instructions'}</p>
-      {view === 'All' ? OPCODE_FAMILIES.map(family => {
-        const members = rows.filter(row => opcodeFamily(row.byte) === family);
+      {view === 'All' ? families.map(family => {
+        const members = rows.filter(row => row.family === family);
         if (!members.length) return null;
         return (
           <details key={q ? `${family}:open` : family} className="opcode-family"

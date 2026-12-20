@@ -1,5 +1,6 @@
 // A project contains public conditions. Signers, answers and witness material never enter it.
 import { schnorr } from '@noble/curves/secp256k1';
+import { sha256 } from '@noble/hashes/sha256';
 import { blake2b } from '@noble/hashes/blake2b';
 import { hexToBytes as bytes, bytesToHex as hex } from '@noble/hashes/utils';
 import { memberInputToXonly } from './multiparty/kaspaAddress.js';
@@ -17,11 +18,15 @@ export const palette = atlas.opcodes.table.map(row => {
 });
 export const blocks = {
   approve:'One signature', quorum:'Multiple signatures', time:'After a DAA score', delay:'Relative delay',
-  secret:'Match a secret hash', pay:'Pay only this participant', amount:'Exact output amount', next:'Successor script'
+  secret:'Match a secret hash', pay:'Pay only this participant', amount:'Exact output amount', next:'Successor script',
+  minOutput:'Minimum output amount', maxOutput:'Maximum output amount', feeCap:'Limit the fee',
+  renew:'Keep the same lock', sha256:'Match a SHA-256 hash'
 };
+const extended=new Set(['minOutput','maxOutput','feeCap','renew','sha256']);
+const maxSompi=2100000000000000000n;
 export const samples = {
   savings:'Time-locked savings', vault:'Family vault', escrow:'Conditional escrow',
-  restricted:'Restricted payment', successor:'Next contract', custom:'Blank project'
+  restricted:'Restricted payment', successor:'Next contract', guarded:'Renew or release', custom:'Blank project'
 };
 const names=['Alice','Bob','Casey','Dana'];
 const hash = data => hex(blake2b(data,{dkLen:32}));
@@ -34,7 +39,7 @@ const whole=(v,max,label)=>{
   return BigInt(v);
 };
 const even = (s,max=20000) => typeof s==='string' && s.length<=max && /^(?:[a-fA-F0-9]{2})+$/.test(s);
-const asText=(s,max=80)=>typeof s==='string' && s.length<=max && !/[\x00-\x1f]/.test(s);
+const asText=(s,max=80)=>typeof s==='string' && s.length<=max && ![...s].some(c=>c.charCodeAt(0)<32);
 const fields=(obj,allowed)=>{
   guard(obj && typeof obj==='object' && !Array.isArray(obj) && Object.keys(obj).every(k=>allowed.includes(k)) &&
     allowed.every(k=>Object.hasOwn(obj,k)), 'Unrecognized or missing project fields. Keep your original file.');
@@ -46,7 +51,11 @@ export function rule(type){
     case 'time': return {type,value:'700000000'};
     case 'delay': return {type,value:'36000'};
     case 'secret': return {type,value:hash(demoData)};
-    case 'amount': return {type,value:'99000000'};
+    case 'amount': case 'minOutput': return {type,value:'99000000'};
+    case 'maxOutput': return {type,value:'99999000'};
+    case 'feeCap': return {type,value:'1000000'};
+    case 'renew': return {type};
+    case 'sha256': return {type,value:hex(sha256(demoData))};
     case 'pay': return {type,who:'b'};
     case 'next': return {type,value:''};
     default: throw new Error('Choose a supported condition.');
@@ -55,20 +64,27 @@ export function rule(type){
 export function example(kind,network){
   const A=rule('approve'), D={...A,who:'d'};
   const recovery={label:'Recover',rules:[rule('time'),D]};
-  let paths=[];
+  let paths;
   switch(kind){
     case 'savings':paths=[{label:'Withdraw',rules:[rule('time'),A]}];break;
     case 'vault':paths=[{label:'Approve',rules:[rule('quorum')]},recovery];break;
     case 'escrow':paths=[{label:'Claim',rules:[rule('secret'),A]},recovery];break;
     case 'restricted':paths=[{label:'Pay',rules:[rule('pay'),rule('amount'),A]}];break;
     case 'successor':paths=[{label:'Continue',rules:[rule('next'),A]}];break;
+    case 'guarded':paths=[
+      {label:'Renew',rules:[A,rule('renew'),rule('feeCap')]},
+      {label:'Release',rules:[rule('sha256'),rule('pay'),rule('minOutput'),rule('maxOutput'),rule('quorum')]},
+      recovery
+    ];break;
     case 'custom':paths=[{label:'Spend',rules:[]}];break;
     default:throw new Error('Unknown example.');
   }
   return {schema:1,network,name:samples[kind],actors:actors.map((id,i)=>({id,name:names[i],publicKey:''})),paths,raw:'',witness:[]};
 }
 export function validateProject(p,network){
-  fields(p,['schema','network','name','actors','paths','raw','witness']);
+  // Older importers reject this extra field. Never silently promote an
+  // inspection copy into a spendable project, even after its rules change.
+  fields(p,['schema','network','name','actors','paths','raw','witness',...(p?.analysisOnly===true?['analysisOnly']:[])]);
   guard(p.schema===1 && p.network===network && typeof network==='string' && network.length>0,'Choose a version 1 project for the active network.');
   guard(asText(p.name) && Array.isArray(p.actors) && p.actors.length===4,'Check the title and four participant slots.');
   p.actors.forEach((a,i)=>{
@@ -88,8 +104,10 @@ export function validateProject(p,network){
           'Choose distinct signers and a threshold no greater than the group size.');
       }else if('who' in r)guard(actors.includes(r.who),'Choose a participant.');
       else if(r.type==='secret')guard(even(r.value,64) && r.value.length===64,'Supply only a 32-byte BLAKE2b-256 hash.');
+      else if(r.type==='sha256')guard(even(r.value,64) && r.value.length===64,'Supply only a 32-byte SHA-256 hash.');
+      else if(r.type==='renew')continue;
       else if(r.type==='next')guard(even(r.value,70) && /^aa20[a-f0-9]{64}87$/i.test(r.value),'Provide a complete P2SH output lock for the next contract.');
-      else whole(r.value,{time:499999999999n,delay:4294967295n,amount:2100000000000000000n}[r.type],blocks[r.type]);
+      else whole(r.value,{time:499999999999n,delay:4294967295n,amount:maxSompi,minOutput:maxSompi,maxOutput:maxSompi,feeCap:maxSompi}[r.type],blocks[r.type]);
     }
   }
   guard(typeof p.raw==='string' && p.raw.length<=40000 && Array.isArray(p.witness) &&
@@ -120,6 +138,17 @@ function compileRule(r,keys) {
     }
     case 'time':case 'delay':return {hex:push(lockTimeNumberLE(r.value))+(r.type==='time'?'b0':'b1')};
     case 'secret':return {hex:'aa20'+r.value.toLowerCase()+'88',stack:[{type:'preimage',hash:r.value.toLowerCase()}]};
+    case 'sha256':return {hex:'a820'+r.value.toLowerCase()+'88',
+      stack:[{type:'preimage',algorithm:'sha256',hash:r.value.toLowerCase()}]};
+    case 'minOutput':case 'maxOutput':
+      // Exactly one output. Compare the sompi amount to an inclusive limit.
+      return {hex:'b4519d00c2'+push(scriptNumberLE(r.value))+(r.type==='minOutput'?'a2':'a1')+'69'};
+    case 'feeCap':
+      // One input and one output. Check 0 <= input[0] - output[0] <= cap.
+      return {hex:'b3519db4519d00be00c2947600a269'+push(scriptNumberLE(r.value))+'a169'};
+    case 'renew':
+      // Compare both the script version and bytes against the current coin.
+      return {hex:'b4519db9bf00c388',renew:true};
     case 'pay':case 'next':{
       const dest=r.type==='pay'?'20'+key(r.who)+'ac':r.value.toLowerCase();
       return {hex:'b4519d00c3'+push(bytes('0000'+dest))+'88',dest};
@@ -133,7 +162,13 @@ export function explanation(r,p){
   switch(r.type){
     case 'approve':return name(r.who)+' must sign.';
     case 'quorum':return r.required+' of '+r.who.map(name).join(', ')+' must sign in listed key order.';
-    case 'secret':return 'Supply a matching preimage. It becomes public when spent.';
+    case 'secret':return 'Supply a matching BLAKE2b-256 preimage. It becomes public when spent.';
+    case 'sha256':return 'Supply a matching SHA-256 preimage. It becomes public when spent.';
+    case 'minOutput':case 'maxOutput':return /^\d{1,20}$/.test(r.value)?
+      'The only output pays at '+(r.type==='minOutput'?'least ':'most ')+kasAmount(r.value)+' KAS.':'Enter a limit in sompi.';
+    case 'feeCap':return /^\d{1,20}$/.test(r.value)?
+      'Spend one input into one output. The fee cannot exceed '+kasAmount(r.value)+' KAS.':'Enter a fee limit in sompi.';
+    case 'renew':return 'The only output must keep this input’s locking script. A separate rule must protect its value.';
     case 'time':return 'The transaction lock time must reach DAA score '+r.value+'.';
     case 'delay':return 'The input needs a relative delay of '+r.value+' DAA units.';
     case 'amount':return /^\d{1,20}$/.test(r.value)?'Exactly one output pays '+kasAmount(r.value)+' KAS.':'Enter an output amount in sompi.';
@@ -180,16 +215,51 @@ export function compileProject(p,network,simKeys={}){
       return [...values][0];
     };
     const max=k=>String(path.rules.filter(x=>x.type===k).reduce((a,r)=>a>BigInt(r.value)?a:BigInt(r.value),0n));
+    const min=k=>path.rules.filter(x=>x.type===k).reduce((a,r)=>a===undefined||BigInt(r.value)<BigInt(a)?r.value:a,undefined);
+    const minOutput=max('minOutput'), maxOutput=min('maxOutput'), feeCap=min('feeCap');
+    const renew=parts.some(part=>part.renew);
+    const dest=only('dest'), value=only('value');
+    guard(!(renew&&dest),'On path '+(i+1)+', choose the existing lock or a fixed recipient, not both.');
+    guard(BigInt(minOutput)<=BigInt(maxOutput??maxSompi) &&
+      (!value||(BigInt(value)>=BigInt(minOutput)&&BigInt(value)<=BigInt(maxOutput??maxSompi))),
+      'The output amount limits on path '+(i+1)+' conflict. Check the exact amount, minimum and maximum.');
     const stack=parts.slice().reverse().flatMap(x=>x.stack||[]);
     const controls=[...(i<p.paths.length-1?['01']:[]),...Array(i).fill('')];
     const signers=stack.reduce((n,x)=>n+(x.type==='threshold'?x.who.length:x.type==='signature'?1:0),0);
     guard(signers<=64,'Simplify this path to at most 64 public keys.');
-    return {label:path.label,stack,controls,parts,signers,lock:max('time'),sequence:max('delay'),dest:only('dest'),value:only('value'),
+    return {label:path.label,stack,controls,parts,signers,lock:max('time'),sequence:max('delay'),dest,value,renew,minOutput,maxOutput,feeCap,
       code:parts.map(x=>x.hex).join('')+'51'};
   });
   const redeem=paths.map((path,i)=>(i?'67':'')+(i<paths.length-1?'63':'')+path.code).join('')+'68'.repeat(paths.length-1);
-  return {...inspect(redeem),paths,opaque:false,unbound};
+  const bytes=inspect(redeem);
+  for(const path of paths)if(path.renew)path.dest=bytes.lock;
+  const analysisOnly=p.analysisOnly===true;
+  const extendedRules= p.paths.some(t=>t.rules.some(r=>extended.has(r.type)));
+  return {...bytes,paths,opaque:false,unbound,analysisOnly,extendedRules};
 }
+// Intersect the program's constraints with one chosen synthetic input. A
+// trial amount is never an estimate for a real fee or an actual payment.
+export function outputRange(path,amount='100000000'){
+  const input=BigInt(amount);
+  const low=[1n,BigInt(path?.minOutput||0),BigInt(path?.value||0),input-BigInt(path?.feeCap??input)]
+    .reduce((a,b)=>a>b?a:b);
+  const high=[input,BigInt(path?.maxOutput??input),BigInt(path?.value??input)].reduce((a,b)=>a<b?a:b);
+  const usual=input>1000000n?input-1000000n:input;
+  const sample=low>high?(path?.value??(low>input?low:high)):usual<low?low:usual>high?high:usual;
+  return {low,high,possible:low<=high,sample:String(sample)};
+}
+
+export function witnessPlan(path,project){
+  const name=id=>project.actors.find(a=>a.id===id)?.name||id.toUpperCase();
+  const labels=path.stack.flatMap(item=>{
+    if(item.type==='preimage')return [item.algorithm==='sha256'?'SHA-256 preimage':'BLAKE2b-256 preimage'];
+    if(item.type==='signature')return [name(item.who)+' signature'];
+    const members=item.who.map(name).join(', ');
+    return Array.from({length:item.required},(_,i)=>'Signature '+(i+1)+' of '+item.required+' in key order ('+members+')');
+  });
+  return [...labels,...path.controls.map(x=>x?'True (01)':'False (empty push)'),'Redeem script'];
+}
+
 export function simulationKeys(){
   // Non-exportable in the project format. Each browser visit creates a fresh isolated fixture.
   const keyring=Object.fromEntries(actors.map(id=>[id,schnorr.utils.randomPrivateKey()]));
@@ -204,9 +274,10 @@ export function makeScenario(p,network,fixture,index,change='match',rawItems=[],
     'Supply a hex value for each sample witness slot.');
   const lock=path?.lock||'0',seq=path?.sequence||'0';
   const diff=v=>String(BigInt(v)-1n);
+  const sample=outputRange(path).sample;
   const request={redeem:program.redeem,lock:change==='early'&&lock!=='0'?diff(lock):lock,
     sequence:change==='early'&&seq!=='0'?diff(seq):seq,
-    value:change==='amount'?diff(path?.value||'99000000'):path?.value||'99000000',
+    value:change==='amount'?diff(sample):sample,
     output:change==='destination'?('20'+fixture.pub.d+'ac'===path?.dest?'20'+fixture.pub.a+'ac':'20'+fixture.pub.d+'ac'):path?.dest||program.lock,sigops:Math.max(path?.signers||0,1),items:[]};
   // Apply scenario fields before hashing. Never sign a digest for a different test transaction.
   for(const k of ['lock','sequence','value']){
@@ -249,7 +320,7 @@ export function sampleWitness(program,path,fixture,digest,change,allowed){
   }
   for(const slot of path.stack){
     if(slot.type==='preimage'){
-      guard(slot.hash===hash(demoData),'Simulation uses the sample commitment only. Keep real preimages offline.');
+      guard(slot.hash===(slot.algorithm==='sha256'?hex(sha256(demoData)):hash(demoData)),'Simulation uses the sample commitment only. Keep real preimages offline.');
       items.push(change==='secret'?'ff':hex(demoData));
     }else if(slot.type==='threshold'){
       const chosen=slot.who.filter(available);

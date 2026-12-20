@@ -12,7 +12,7 @@ const APP = readFileSync(fileURLToPath(new URL('../../App.jsx', import.meta.url)
 
 describe('opcode cookbook', () => {
   it('is a Learn route with ten protocol machines and closed-path honesty', () => {
-    expect(APP).toContain("import OpcodeCookbook from './pages/OpcodeCookbook'");
+    expect(APP).toContain("const OpcodeCookbook = lazy(() => import('./pages/OpcodeCookbook'))");
     expect(APP).toContain('path="/opcodes"');
     expect(APP).toContain('<Route path="/cookbook" element={<Navigate to="/opcodes" replace />} />');
     expect(APP).toContain("['Opcodes', '/opcodes']");

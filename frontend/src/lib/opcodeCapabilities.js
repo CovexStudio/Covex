@@ -6,6 +6,7 @@ import { FAILS_WHEN_RUN } from './opcodeReference.js';
 const visual = {
   savings:'042051adb0', vault:'0420515253636768adafb0', escrow:'04205163676888aaadb0',
   restricted:'0004202451889dadb4c2c3', successor:'00202551889dadb4c3', delay:'022051adb1',
+  guarded:'0003042024515253636768697688949da1a2a8adafb0b3b4b9bebfc2c3',
 };
 function byInstruction(programs) {
   const result = Array.from({length:256},()=>[]);
@@ -28,7 +29,7 @@ function requirements(i) {
   if (i===0xa6) return 'Groth16 requires n public inputs pushed in reverse order, count, proof, compressed verification key and tag 0x20. R0 uses claim, control index, digests, seal, journal, image ID, control ID, hash function and tag 0x21. Both require the proof budget.';
   if (i===0xd4) return 'A 32-byte block hash and a selected-chain accessor. The block must be selected, retained and within lookup depth.';
   if ([0xa9,0xae,0xaf].includes(i)) return '0 ≤ m ≤ n ≤ 20. Ordered signatures include the sighash byte. '+(i===0xa9?'33-byte compressed ECDSA':'32-byte x-only Schnorr')+' keys. No dummy item.';
-  if ([0xab,0xac,0xad].includes(i)) return 'A 64-byte signature with a sighash byte and a '+(i===0xab?'33-byte compressed ECDSA':'32-byte x-only Schnorr')+' key. An empty signature fails the check.';
+  if ([0xab,0xac,0xad].includes(i)) return 'A 64-byte signature with a sighash byte and a '+(i===0xab?'33-byte compressed ECDSA':'32-byte x-only Schnorr')+' key. '+(i===0xad?'An empty signature fails verification.':'An empty signature pushes false.');
   if (i===0xd7 || i===0xd8) return 'A 64-byte signature without a sighash suffix, a 32-byte message digest and a '+(i===0xd7?'32-byte x-only Schnorr':'33-byte compressed ECDSA')+' key.';
   if (i===0xb0 || i===0xb1) return 'Unsigned little-endian operand, 0 to 8 bytes. '+(i===0xb0?'The input sequence must be below its maximum.':'A disabled operand skips the check. Otherwise the input must enable sequence locks.');
   if (i===0xcd) return 'The signed magnitude must fit the specified width of 0 to 8 bytes.';
