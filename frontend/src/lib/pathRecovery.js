@@ -18,7 +18,7 @@ function pack(base,paths) {
     const original=base.paths[i];
     if(label!==original?.label && !shortLabel(label))throw Error('Keep custom names short and public.');
     return {label:label===original?.label?null:label,rules:rules.map((r,j)=>{
-      if(r.type!=='secret'&&r.type!=='next')return r;
+      if(!['secret','sha256','next'].includes(r.type))return r;
       const previous=original?.rules[j];
       if(r.type!==previous?.type||r.value!==previous.value)throw Error('Opaque values stay in the editor.');
       return {type:r.type};
@@ -28,7 +28,7 @@ function pack(base,paths) {
 function unpack(base,packed){
   const paths=packed.map(({label,rules},i)=>({
     label:label===null?base.paths[i].label:label,
-    rules:rules.map((r,j)=>r.type==='secret'||r.type==='next'?base.paths[i].rules[j]:r),
+    rules:rules.map((r,j)=>['secret','sha256','next'].includes(r.type)?base.paths[i].rules[j]:r),
   }));
   if(JSON.stringify(pack(base,paths))!==JSON.stringify(packed))throw Error('Invalid paths.');
   return paths;

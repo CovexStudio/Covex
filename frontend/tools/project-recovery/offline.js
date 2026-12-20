@@ -1,5 +1,7 @@
 import {importProject,explanation,kasAmount} from '../../src/lib/logicProject.js';
-import {projectContext,buildProjectSpend,assembleSpend} from '../../src/lib/logicSpend.js';
+import {projectContext,buildProjectSpend,assembleSpend,preimageKey} from '../../src/lib/logicSpend.js';
+
+import { setupGroup } from './group-ui.js';
 
 const by=id=>document.getElementById(id);
 const show=(id,text)=>{by(id).textContent=text;};
@@ -33,6 +35,7 @@ function invalidate(){
 }
 function clear(){
   serial++;invalidate();project=null;context=null;
+  by('group-open').hidden=false;
   by('context').hidden=true;by('reset').hidden=true;
   by('path').replaceChildren();by('preimages').replaceChildren();
   by('context').querySelectorAll('input').forEach(el=>{el.value='';});
@@ -44,8 +47,10 @@ function pathChanged(){
   show('rules',project.paths[i].rules.map(r=>explanation(r,project)).join('\n'));
   by('destination').hidden=!!path.dest;by('recipient').value='';
   by('preimages').replaceChildren();
-  for(const hash of new Set(path.stack.filter(s=>s.type==='preimage').map(s=>s.hash))){
-    input('preimages','Preimage in hex for '+hash+' · public when spent',hash,1040);
+  const commitments=path.stack.filter(s=>s.type==='preimage');
+  for(const [key,slot] of new Map(commitments.map(s=>[preimageKey(s),s]))){
+    const algo=slot.algorithm==='sha256'?'SHA-256':'BLAKE2b-256';
+    input('preimages','Preimage in hex for '+algo+' '+slot.hash+' · public when spent',key,1040);
   }
 }
 function reset(){clear();by('file').value='';}
@@ -55,6 +60,10 @@ function init(){
     return;
   }
   reset();by('load').hidden=false;
+  setupGroup({ perform, message, download,
+    open:()=>{reset();by('load').hidden=true;},
+    close:()=>{reset();by('load').hidden=false;},
+  });
   by('file').onchange=perform(async()=>{
     clear();const run=serial;
     const file=by('file').files[0];
@@ -64,6 +73,7 @@ function init(){
     const network=JSON.parse(source)?.project?.network;
     project=importProject(source,network);
     context=projectContext(project,network);
+    by('group-open').hidden=true;
     by('reset').hidden=false;by('context').hidden=false;
     show('title',project.name);
     show('identity','Network · '+network+'\nProject address · '+context.address+'\nVerify this address against the original funding transaction.');
@@ -78,9 +88,9 @@ function init(){
     plan=buildProjectSpend({project,network:project.network,branch:Number(by('path').value),recipient:by('recipient').value.trim(),
       coin:{txid:by('txid').value.trim(),index:Number(by('index').value),amountSompi:by('amount').value,scriptHex:by('lock').value.trim().toLowerCase()},
       preimages:values('preimages')});
-    show('terms',['Destination · '+plan.recipient,'Receives · '+kasAmount(plan.tx.outputs[0].value)+' KAS',
+    show('terms',[(plan.path.renew?'Re-lock at · ':'Destination · ')+plan.recipient,'Receives · '+kasAmount(plan.tx.outputs[0].value)+' KAS',
       'Fee · '+kasAmount(plan.fee)+' KAS','Lock time · '+plan.tx.lockTime,'Sequence · '+plan.tx.inputs[0].sequence,
-      ...(plan.path.dest?.startsWith('aa20')?['Requires a separate successor script to spend again.']:[])].join('\n'));
+      ...(plan.renewalExit?['Same lock. Relative delays restart. Check path '+(plan.renewalExit.branch+1)+' for a later withdrawal.']:plan.path.dest?.startsWith('aa20')?['Requires a separate successor script to spend again.']:[])].join('\n'));
     show('details',JSON.stringify(plan.tx,null,2)+'\nSIGHASH_ALL · '+plan.digest);
     for(const signer of plan.signers)input('signers',signer.name+' · '+signer.key,signer.id,130);
     by('review').hidden=false;by('review').scrollIntoView();

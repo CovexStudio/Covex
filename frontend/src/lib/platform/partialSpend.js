@@ -328,7 +328,7 @@ export async function decodeShare(code) {
     else if (c.startsWith('{')) bytes = new TextEncoder().encode(c);
     else throw new Error('x');
   } catch (e) {
-    throw new Error(e && /browser/.test(e.message) ? e.message : 'That is not a Covex share code or link.');
+    throw new Error(e && /browser/.test(e.message) ? e.message : 'That is not a Covex share code or link.', { cause: e });
   }
   if (bytes.length > MAX_UNSIGNED * 2) throw new Error('That share code is too large.');
   return readPartial(new TextDecoder().decode(bytes));

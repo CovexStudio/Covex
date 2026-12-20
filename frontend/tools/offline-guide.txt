@@ -1,5 +1,5 @@
 Covex | Offline recovery tools
-Release 2026-12-19
+Release 2026-12-19, revision 2
 
 First verify the ZIP against a trusted copy of the release reference from
 CovexStudio/covex-recovery. A checksum inside the ZIP cannot authenticate it.

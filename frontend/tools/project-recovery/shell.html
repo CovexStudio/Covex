@@ -14,7 +14,77 @@
 <noscript>Enable JavaScript locally to reconstruct the transaction.</noscript>
 <p id="status" role="alert"></p>
 <section id="load" hidden>
+<button id="group-open" class="secondary" hidden>Combine project coins</button>
 <label>Public project file<input type="file" id="file" accept=".json,application/json"></label>
+</section>
+<section id="group-section" hidden>
+<h2>Combine project coins</h2>
+<p>One to eight signed paths, one Kaspa payment and no change. Add the public project for each unbound coin. All inputs pay the same recipient. Use single-project recovery for a renewal or successor. A script that caps fees requires one input.</p>
+<div id="group-editor">
+<div id="group-rows"></div>
+<label>Add a project input<input id="group-file" type="file" accept=".json,application/json"></label>
+<p id="group-count" role="status"></p>
+<div id="group-funds" hidden>
+<label>Recipient Kaspa address<input id="group-recipient" maxlength="120" spellcheck="false" autocomplete="off" autocapitalize="none"></label>
+<label>Independent coin records<input type="file" id="group-coins" accept=".json,application/json"></label>
+<details><summary>Prepare the coin records</summary>
+<p>Use a trusted independent source for the transaction IDs, indices, unbound locks and exact sompi amounts. Add one entry per input to the coins array. Use the script hex without the version prefix. All hex must be lowercase.</p>
+<code>{
+  "network": "mainnet",
+  "coins": [{
+    "txid": "&lt;64 hex characters&gt;",
+    "index": 0,
+    "amountSompi": "&lt;whole sompi&gt;",
+    "version": 0,
+    "scriptHex": "&lt;aa20…87&gt;",
+    "isCoinbase": false,
+    "covenantId": null
+  }]
+}</code>
+</details>
+<div id="group-answers"></div>
+<button id="group-prepare">Review combined spend</button>
+</div>
+</div>
+<section id="group-review" hidden>
+<h2 id="group-heading" tabindex="-1">Check the entire payment</h2>
+<p>These coin records agree with your entries and the rebuilt locks. Verify each coin, maturity and fee independently. This file cannot check live network state.</p>
+<p id="group-terms"></p>
+<details><summary>Scripts, transaction and signing digests</summary><code id="group-details"></code></details>
+<h2>Approvals by input</h2>
+<p>A signature approves the transaction and may also satisfy a different path. Check all participants and conditions. Preimages stay out of signing requests and approval files.</p>
+<div id="group-groups"></div>
+<p id="group-progress" tabindex="-1" role="status"></p>
+<label class="consent"><input type="checkbox" id="group-consent">I checked this review ID, all coins, paths, public keys, recipient and fee independently.</label>
+<div id="group-pending">
+<label>Participant public key<select id="group-signer"></select></label>
+<button id="group-request" disabled>Save signing request</button>
+<p>Use a compatible independent signer. Verify the complete transaction on that device before approving. Never sign a digest alone.</p>
+<details><summary>Signature reply format</summary>
+<p>Use the current review ID and one entry per requested input. Input numbers start at zero. Use lowercase hex without a trailing sighash byte.</p>
+<code>{
+  "id": "&lt;review ID&gt;",
+  "signatures": [{
+    "index": 0,
+    "pubkeyHex": "&lt;32-byte public key&gt;",
+    "signatureHex": "&lt;64-byte signature&gt;",
+    "scheme": "schnorr",
+    "sighashType": 1
+  }]
+}</code>
+</details>
+<label>Signer reply or saved approvals<input id="group-reply" type="file" accept=".json,application/json"></label>
+<button id="group-merge" disabled>Verify and merge</button>
+</div>
+<p id="group-feedback" role="status"></p>
+<p>Protect approval files. Anyone with sufficient approvals and any required preimages may be able to submit this spend. To resume, rebuild the identical review and load the saved approvals before any new replies.</p>
+<button id="group-save" class="secondary" disabled>Save verified approvals</button>
+<div id="group-completed" hidden>
+<label class="consent"><input type="checkbox" id="group-release">I understand that the check-only file contains a signed transaction and reveals any preimages.</label>
+<button id="group-finish" disabled>Export for independent node check</button>
+</div>
+</section>
+<button id="group-reset" class="secondary">Clear combined spend and return</button>
 </section>
 <section id="context" hidden>
 <h2 id="title"></h2>

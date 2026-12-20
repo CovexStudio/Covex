@@ -16,6 +16,7 @@ for(const engine of (process.env.BROWSERS||'chromium').split(' ')){
       await context.route('**/*',async r=>{
         const url=new URL(r.request().url()), path=url.pathname;
         if(url.origin!=='http://localhost')return r.abort();
+        if(path==='/dag/')return r.fulfill({contentType:'text/html',body:'<!doctype html><title>Offline graph</title>'});
         if(path.startsWith('/api/'))return r.fulfill({json:{}});
         const file=resolve(dir,'.'+(extname(path)?path:'/index.html'));
         if(!file.startsWith(dir+'/'))return r.abort();
@@ -41,7 +42,7 @@ for(const engine of (process.env.BROWSERS||'chromium').split(' ')){
         assert.equal(await page.locator('.ls-test-dock').count(),0);
         assert.equal(await page.locator('[aria-label="Project review"] code').count(),0);
       };
-      await page.goto('http://localhost/studio?pick=1',{waitUntil:'domcontentloaded'});
+      await page.goto('http://localhost/design?view=code',{waitUntil:'domcontentloaded'});
       await paths.waitFor();
       const original=await paths.innerText();
       const custom=[{label:'Custom path',rules:[{type:'time',value:'700000012'},{type:'approve',who:'a'}]}];
@@ -73,8 +74,17 @@ for(const engine of (process.env.BROWSERS||'chromium').split(' ')){
       await press('Pause edits');
       await button('Resume edits').waitFor();
       assert.doesNotMatch(await page.locator('.ls-graph').innerText(),/700000012/);
-      await page.getByRole('navigation',{name:'Project views'}).getByRole('button',{name:'Design',exact:true}).click();
-      await page.getByTestId('uis-name').waitFor();
+      const views=page.getByRole('navigation',{name:'Project views'});
+      assert.equal(await views.getByRole('button',{name:'Design',exact:true}).count(),0);
+      // The first save gives the applied project an ID. The separate paused
+      // checkpoint must follow it across views without changing the rules.
+      if (!await button('Save draft').isVisible()) await page.locator('.ls-more').click();
+      await press('Save draft');
+      await page.waitForURL(/project=[a-f0-9]{32}/);
+      await views.getByRole('button',{name:'Test',exact:true}).click();
+      await page.getByText('Test spending conditions',{exact:true}).first().waitFor();
+      assert.equal((await draft()).length,1);
+      assert.equal(await page.getByTestId('ide-canvas').count(),0);
       await button('Resume edits').waitFor();
       await press('Resume edits');
       await paused();

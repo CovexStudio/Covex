@@ -1,3 +1,4 @@
+import { localCoins, planRows } from './cosignNode.fixture.js';
 // Wallet stream G2/G10: the Covex page handlers for co-signed spends and covenant message
 // signatures, with a stand-in Covex Wallet that signs with throwaway keys through the real
 // signer. Nothing is broadcast.
@@ -44,6 +45,7 @@ function handlersFor(name, { asks = [], calls = [] } = {}) {
     getWallet: () => fakeWallet(name, calls),
     getProject: () => ({ id: 'p1', record: { name: 'Escrow test' } }),
     fetchCoins: async () => [],
+    fetchImpl: localCoins(planRows(escrowPlan())),
     origin: 'https://covex.studio',
   });
 }

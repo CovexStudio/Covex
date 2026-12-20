@@ -17,3 +17,15 @@ button{color:#081c1b;background:#71dfc6;border:none;margin:18px 0}
 #status{color:#ffcd94}
 code,#terms,#rules,#identity{white-space:pre-wrap;overflow-wrap:anywhere}
 code{font-size:14px}
+.secondary{color:#eef5f4;background:#202b31;border:1px solid #536470}
+button:disabled{background:#202a31;border:1px solid #394954;color:#94a3ac;cursor:not-allowed}
+#group-section p{white-space:pre-wrap}
+#group-section fieldset,#group-groups>div{min-width:0;margin:20px 0;padding:16px;border:1px solid #45535d;border-radius:10px}
+#group-section legend{color:#71dfc6;font-weight:650;max-width:100%;padding-inline:6px}
+#group-section summary{padding:10px 0;color:#80e7ce}
+#group-section details code{max-height:24rem;overflow:auto;padding:12px;background:#0a0f12}
+#group-section select{min-width:0;max-width:100%}
+#group-section .consent{cursor:pointer;display:flex;align-items:flex-start;gap:12px;padding:12px 0}
+#group-section .consent input{flex:0 0 22px;width:22px;height:22px;min-height:22px;accent-color:#71dfc6;margin:2px 0}
+#group-progress,#group-feedback{color:#80e7ce;font-weight:600}
+#group-section h2{scroll-margin:20px}

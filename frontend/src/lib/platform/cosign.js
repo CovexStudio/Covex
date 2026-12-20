@@ -3,15 +3,20 @@
 // Covex /cosign page. A site builds the plan; Covex checks it, shows the plain-words review,
 // asks Covex Wallet to sign only this person's slots, and hands back a share link and a file.
 // No key is ever passed on: only the unsigned transaction and the signatures collected so far.
-import { cleanPlan, chooseFunding, walletRequest } from './txSign.js';
+import { cleanPlan, chooseFunding, feeFor, walletRequest } from './txSign.js';
 import {
-  buildPartial, readPartial, requestFor, addSignatures, finalBody, encodeShare, decodeShare,
+  buildPartial, readPartial, addSignatures, encodeShare, decodeShare,
   shareLink, fileName, toPortable, mergePartials,
 } from './partialSpend.js';
+import { inspectCosign, cosignBody, remainingSlots, remainingRequest, signatureCount, signingCoverage, verifyCosignCoins } from './cosignReview.js';
+import { boundedApproval } from '../signingRequest.js';
+import { verifyPlanSignatures } from '../verifyPlanSignatures.js';
+import { addressFromScriptHex } from '../../wallet/core/txReview.js';
+import { pendingChain } from '../../wallet/core/pendingChain.js';
 import { spendStory } from './spendStory.js';
 import { p2pkSpkHex } from './codec.js';
 import { secp256k1 } from '@noble/curves/secp256k1';
-import { messageDigest, messageOptions, verifyMessageSignature, assertMessageSignable } from '../../wallet/core/signMessage.js';
+import { messageDigest, verifyMessageSignature, assertMessageSignable } from '../../wallet/core/signMessage.js';
 import { slotIdOf, slotLink, putPending, getPending, listPending } from './pendingSlot.js';
 import { sessionMessageSign, sessionPublicKeys } from './session.js';
 
@@ -43,20 +48,20 @@ export function signaturesOf(signed) {
 
 /** The Covex page review numbers (ReviewSheet shape) for a partly signed spend. */
 export function partialSummary(r, xonly) {
-  const mine = p2pkSpkHex(xonly);
+  const mine = xonly ? p2pkSpkHex(xonly) : '';
   const tx = r.u.tx;
   const rows = tx.outputs.map((o, n) => {
     const spk = low(o.scriptPublicKey).slice(4);
     let to = 'another script';
     if (spk === mine) to = 'your wallet';
     else if (/^aa20[0-9a-f]{64}87$/.test(spk)) to = o.covenant ? 'a covenant coin' : 'a script address';
-    else if (/^20[0-9a-f]{64}ac$/.test(spk)) to = 'another wallet';
+    else if (/^(20[0-9a-f]{64}ac|210[23][0-9a-f]{64}ab)$/.test(spk)) to = 'another wallet';
     return { n: n + 1, sompi: BigInt(o.value), to, spk };
   });
   const totalIn = tx.inputs.reduce((s, i) => s + BigInt(i.utxo.amount), 0n);
   const totalOut = rows.reduce((s, x) => s + x.sompi, 0n);
   const fromWallet = tx.inputs.filter((i) => low(i.utxo.scriptPublicKey).slice(4) === mine).reduce((s, i) => s + BigInt(i.utxo.amount), 0n);
-  const outToWallets = rows.filter((x) => /^20[0-9a-f]{64}ac$/.test(x.spk)).reduce((s, x) => s + x.sompi, 0n);
+  const outToWallets = rows.filter((x) => /^(20[0-9a-f]{64}ac|210[23][0-9a-f]{64}ab)$/.test(x.spk)).reduce((s, x) => s + x.sompi, 0n);
   const toOthers = rows.filter((x) => x.spk !== mine && !/^aa20/.test(x.spk)).reduce((s, x) => s + x.sompi, 0n);
   const fee = totalIn - totalOut;
   return {
@@ -72,7 +77,7 @@ export function storyOf(r, { project = null, xonly = '' } = {}) {
 /** What a site (or the /cosign page) gets back: the share code, link and where it stands. */
 export async function statusOf(r, { origin } = {}) {
   const code = await encodeShare(r);
-  const required = r.slots.filter((s) => !s.optional).length + (r.counts || []).reduce((t, c) => t + c.min, 0);
+  const required = signatureCount(r);
   return {
     id: r.id,
     code,
@@ -83,7 +88,7 @@ export async function statusOf(r, { origin } = {}) {
     signed: Object.keys(r.sigs).length,
     needed: required,
     still_needed: r.stillNeeded,
-    waiting_on: r.waitingOn,
+    waiting_on: [...new Set(remainingSlots(r).map(s => s.signer))],
     dropped: r.dropped || [],
     entry: r.u.meta?.entry || '',
     note: r.u.meta?.note || '',
@@ -106,63 +111,127 @@ async function syncSlot(r, host, fetchImpl) {
  * Signs this wallet's open slots of `r` in Covex Wallet after the Covex page review.
  * `ask(summary)` shows the review and resolves true to go on. Returns the new read spend.
  */
-export async function signMine(r, { wallet, xonly, ask, project = null, sessionSign = null }) {
+export async function signMine(r, { wallet, xonly, ask, project = null, sessionSign = null, fetchImpl, signal, current = () => {} }) {
+  const shape = inspectCosign(r);
   const story = storyOf(r, { project, xonly });
-  let next = r;
-  if (sessionSign) next = await sessionSign(next);
-  const signedCount = Object.keys(next.sigs).length;
-  const required = next.slots.filter((s) => !s.optional).length + (next.counts || []).reduce((t, c) => t + c.min, 0);
-  const review = {
-    entry: next.u.meta?.entry || 'co-signed spend',
-    game: next.u.meta?.project || '',
-    ...(next.u.meta?.note ? { args: [{ name: 'Purpose', type: 'text', value: next.u.meta.note }] } : {}),
-    cosign: { needed: required, signed: Math.min(signedCount, required), waiting: next.waitingOn.filter((k) => k !== low(xonly)).map((k) => `${k.slice(0, 8)}…${k.slice(-4)}`) },
-    story: story.lines,
+  const providerRequest = remainingRequest(r, xonly);
+  const reviewLines = [...signingCoverage(providerRequest, r.u.tx.outputs.length), ...story.lines];
+  const sessionNeeded = !!sessionSign && remainingSlots(r).some(s => s.by === 'session');
+  if (!providerRequest && !sessionNeeded) return { r, signedNow:0, story };
+  const stillActive = () => {
+    signal?.throwIfAborted();
+    current();
+    pendingChain.assertAvailable(r.u.tx.inputs);
   };
-  const req = requestFor(next, xonly, { covexReview: review });
-  if (!req) return { r: next, signedNow: 0, story };
-  const summary = { ...partialSummary(next, xonly), story: story.lines, cosign: review.cosign };
-  if (ask && !(await ask(summary))) throw new Error('Declined on the Covex page.');
-  const signed = await wallet.signTransactionInputs(req.txJsonString, req.options.signInputs, { covexReview: req.options.covexReview });
-  const mine = signaturesOf(signed);
-  const after = addSignatures(next, mine, xonly);
-  return { r: after, signedNow: after.added, story };
+  const progress = read => {
+    const needed = signatureCount(read);
+    const others = [...new Set(remainingSlots(read).map(s => s.signer))].filter(k => (k.length === 66 ? k.slice(2) : k) !== low(xonly));
+    return { needed, signed:needed - read.stillNeeded, waiting:others.map(k => `${k.slice(0, 8)}…${k.slice(-4)}`) };
+  };
+  // Ask before invoking even a delegated signer. The standalone page has
+  // already shown its own consent dialog when it supplies ask:null.
+  stillActive();
+  const summary = { ...partialSummary(r, xonly), story:reviewLines.slice(), cosign:progress(r), mass:shape.mass, storage:shape.storage };
+  if (ask && !(await boundedApproval(() => ask(summary), 120000, 'The Co-sign review expired. Check the original spend again.', signal))) throw new Error('Declined on the Covex page.');
+  stillActive();
+  await verifyCosignCoins(r, { signal, fetchImpl });
+  stillActive();
+  let next = r;
+  if (sessionNeeded) {
+    const original = r.unsigned;
+    // Give the delegate a separate copy. It can only fill open session slots.
+    const allowed = new Set(remainingSlots(r).filter(s => s.by === 'session').map(s => String(s.n)));
+    const updated = await sessionSign(readPartial(toPortable(r)));
+    stillActive();
+    if (updated.unsigned !== original) throw new Error('The session returned a different spend.');
+    const verified = readPartial(toPortable(updated));
+    if (verified.dropped.length) throw new Error('The session returned an invalid signature.');
+    if (Object.entries(verified.sigs).some(([i, value]) => value !== r.sigs[i] && !allowed.has(i))) {
+      throw new Error('The session returned a signature outside its assigned slots. Review the original spend.');
+    }
+    next = mergePartials(r, verified);
+  }
+  const review = {
+    entry:next.u.meta?.entry || 'co-signed spend',
+    game:next.u.meta?.project || '',
+    ...(next.u.meta?.note ? { args:[{ name:'Purpose', type:'text', value:next.u.meta.note }] } : {}),
+    // The wallet derives its own coverage. Preserve its bounded story
+    // space for the contract rules, independently of the input count.
+    cosign:progress(next), story:story.lines,
+  };
+  const req = remainingRequest(next, xonly, { covexReview:review });
+  if (!req) return { r:next, signedNow:Object.keys(next.sigs).length - Object.keys(r.sigs).length, story };
+  const { txJsonString, options:{ signInputs } } = req;
+  // A delegate can satisfy a threshold during review. Only remove those
+  // completed inputs. Never expand or change what the user authorized.
+  const approved = new Set(providerRequest?.options.signInputs.map(item => JSON.stringify(item)));
+  if (txJsonString !== providerRequest?.txJsonString || signInputs.some(item => !approved.has(JSON.stringify(item)))) {
+    throw new Error('The requested signatures changed during review. Reopen the updated spend and review it again.');
+  }
+  const signed = await wallet.signTransactionInputs(txJsonString, signInputs.map(s => ({ ...s })), { covexReview:review }, signal);
+  stillActive();
+  verifyPlanSignatures({ txJsonString, signInputs, address:addressFromScriptHex(p2pkSpkHex(xonly)), answer:signed });
+  const after = addSignatures(next, signaturesOf(signed), xonly);
+  return { r:after, signedNow:after.added, story };
 }
 
 /** Handlers for the event page bridge. */
-export function cosignHandlers({ me, ask, getWallet, getProject, sessionKeys = async () => new Set(), sessionSigner = null, fetchCoins, origin, stepNote = () => '', fetchImpl = undefined }) {
+export function cosignHandlers({ me, ask, getWallet, getProject, sessionKeys = async () => new Set(), sessionSigner = null, fetchCoins, origin, stepNote = () => '', fetchImpl = undefined, signalFor, reviewComplete }) {
   const project = () => getProject();
+  let active = false;
+  const once = task => async input => {
+    if (active) throw new Error('Finish or cancel the current Co-sign review first.');
+    const { address, xonly } = me();
+    const signal = signalFor?.();
+    const initial = getWallet();
+    const id = project()?.id;
+    const route = globalThis.location?.href;
+    const current = () => {
+      signal?.throwIfAborted();
+      const wallet = getWallet();
+      // The event's me() callback may open a connection prompt when a
+      // wallet disconnects. Check the observed account directly in that case.
+      const accountChanged = initial?.address ? wallet?.address !== address : me().xonly !== xonly;
+      if (accountChanged || wallet?.appNetwork !== initial?.appNetwork || wallet?.activeWalletId !== initial?.activeWalletId ||
+          project()?.id !== id || globalThis.location?.href !== route) {
+        throw new Error('The wallet, network, event or page changed. Start a fresh review.');
+      }
+    };
+    active = true;
+    try { return await task(input, current, { address, xonly, signal }); }
+    finally { active = false; }
+  };
   const forThisEvent = (r) => {
     const pid = project()?.id;
     if (r.u.meta?.project_id && pid && r.u.meta.project_id !== pid) throw new Error('This spend belongs to another event. Open its link on Covex instead.');
     return r;
   };
   return {
-    'tx.partial': async ({ plan: raw, note, host }) => {
-      const { address, xonly } = me();
+    'tx.partial': once(async ({ plan: raw, note, host }, current, { address, xonly, signal }) => {
       const keys = await sessionKeys();
       const plan = cleanPlan(raw, xonly, { sessionKeys: keys, cosign: true });
       const totalIn = plan.inputs.reduce((s, i) => s + BigInt(i.value_sompi), 0n);
       const totalOut = plan.outputs.reduce((s, o) => s + BigInt(o.value_sompi), 0n);
-      const coins = plan.genesis || totalOut >= totalIn ? await fetchCoins(address, xonly) : [];
+      const coins = plan.genesis || totalOut + feeFor(plan, 0) > totalIn ? await fetchCoins(address, xonly) : [];
       const funding = chooseFunding(plan, coins);
       const p = project();
       const purpose = String(note || '').slice(0, 280) || stepNote(plan, p) || '';
       const request = walletRequest(plan, funding, xonly, { project: p?.record?.name || '', note: purpose });
       let r = readPartial(buildPartial({ plan, request, funding, madeBy: xonly, walletAddress: address, project: p, note: purpose }));
       const sessionSign = sessionSigner ? (x) => sessionSigner(x, plan) : null;
-      ({ r } = await signMine(r, { wallet: getWallet(), xonly, ask, project: p, sessionSign }));
+      ({ r } = await signMine(r, { wallet: getWallet(), xonly, ask, project: p, sessionSign, fetchImpl, signal, current }));
+      current();
       r = await syncSlot(r, host === true, fetchImpl);
       return { ...(await statusOf(r, { origin })), ...(r.slot_error ? { slot_error: r.slot_error } : {}) };
-    },
-    'tx.cosign': async ({ partial, host }) => {
-      const { xonly } = me();
+    }),
+    'tx.cosign': once(async ({ partial, host }, current, { xonly, signal }) => {
       const r0 = forThisEvent(await openPartial(partial, { fetchImpl }));
-      const { r: signed, signedNow } = await signMine(r0, { wallet: getWallet(), xonly, ask, project: project() });
-      if (!signedNow && signed === r0 && !requestFor(r0, xonly)) throw new Error('This wallet has nothing left to sign in this spend.');
+      const { r: signed, signedNow } = await signMine(r0, { wallet: getWallet(), xonly, ask, project: project(), fetchImpl, signal, current });
+      if (!signedNow && signed === r0 && !remainingRequest(r0, xonly)) throw new Error('This wallet has nothing left to sign in this spend.');
+      current();
       const r = await syncSlot(signed, host === true, fetchImpl);
       return { ...(await statusOf(r, { origin })), ...(r.slot_error ? { slot_error: r.slot_error } : {}) };
-    },
+    }),
     // The spends waiting on Covex for this wallet in this event.
     'tx.waiting': async () => {
       const { xonly } = me();
@@ -175,8 +244,14 @@ export function cosignHandlers({ me, ask, getWallet, getProject, sessionKeys = a
       return { ...(await statusOf(r, { origin })), story: storyOf(r, { project: project(), xonly: '' }).lines };
     },
     'tx.complete': async ({ partial, check_only: checkOnly }) => {
+      const signal = signalFor?.();
       const r = forThisEvent(await openPartial(partial, { fetchImpl }));
-      return { body: finalBody(r, { checkOnly: !!checkOnly }), id: r.id };
+      const body = cosignBody(r, { checkOnly: !!checkOnly });
+      await verifyCosignCoins(r, { fetchImpl, signal });
+      signal?.throwIfAborted();
+      if (!checkOnly && reviewComplete) await reviewComplete(r, body, signal);
+      signal?.throwIfAborted();
+      return { body, id: r.id };
     },
   };
 }

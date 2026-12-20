@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
+import { currentKit, recoveryArchive as name } from '../src/lib/recoveryReleases.js';
 import { writeZip } from '../src/pages/studio-ide/ideZip.js';
 import { buildPage } from './partial-recovery/build.mjs';
 
@@ -12,7 +13,6 @@ const frontend = resolve(import.meta.dirname, '..');
 const dir = resolve(process.argv[2] || 'dist/tools');
 const scratch = await mkdtemp(resolve(tmpdir(), 'covex-public-recovery-'));
 const digest = data => createHash('sha256').update(data).digest('hex');
-const name = 'covex-recovery-20261219.zip';
 try {
   const historical = await readFile(resolve(frontend, 'public/tools/project-recovery.html'));
   const historicalSum = await readFile(resolve(frontend, 'public/tools/project-recovery.sha256'), 'utf8');
@@ -30,7 +30,7 @@ try {
   // the exact bytes independent of wall clock and the builder's UTC offset.
   const bytes = writeZip({...files, 'SHA256SUMS':checks}, new Date(2026, 11, 19, 0, 0, 0));
   const manifest = digest(bytes)+'  '+name+'\n'+checks;
-  const pinned = await readFile(resolve(import.meta.dirname,'checksums/20261219.sha256'),'utf8');
+  const pinned = await readFile(resolve(import.meta.dirname,'checksums/'+currentKit+'.sha256'),'utf8');
   if (pinned !== manifest) throw Error('Recovery build differs from the release references. Preserve the old kit. Inspect the new candidate separately.\n'+manifest);
   await mkdir(dir,{recursive:true});
   await writeFile(resolve(dir,name),bytes);
