@@ -43,7 +43,7 @@ Needs node 22 and the frontend `node_modules` (the runner imports frontend modul
 |---|---|
 | c01_single_entry | one entry, one key |
 | c02_multi_entry | three entries: key, hash reveal plus key, two keys |
-| c03_multi_party_threshold | two of three by counted signatures, and all three |
+| c03_multi_party_threshold | all three pass on simnet. The counted branch with an empty slot fails the typed length check. See the [node cases](../docs/spend.md#verification) |
 | c04_state_counter | state (int, pubkey) carried with validateOutputState; finish entry |
 | c05_absolute_timelock | absolute DAA lock and absolute time lock |
 | c06_relative_timelock | relative lock on coin age |
@@ -60,7 +60,7 @@ Needs node 22 and the frontend `node_modules` (the runner imports frontend modul
 | n01_syntax_error | negative control, must not compile |
 | c17_wide_settlement | c10 at wider bounds (32 pools, 64 inputs, 64 positions), 9180 bytes; slowest to compile (about two minutes) |
 | c18_large_program | one entry, loop bound 600, 12078 bytes (over the 10,000-byte pre-Toccata script size) |
-| p01_multisig_builtin | probe: a threshold builtin the pinned compiler is expected to refuse (c03 expresses the same rule) |
+| p01_multisig_builtin | probe: a threshold builtin the pinned compiler is expected to refuse (use the separate native quorum fixture for execution) |
 
 ## Checks
 

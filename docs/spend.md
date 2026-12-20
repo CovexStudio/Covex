@@ -38,6 +38,16 @@ The accepted formats are constrained by [the plan reader](../frontend/src/lib/pl
 
 Run the [node harness](../scripts/check-spend-simnet.sh) from the repository root with Node 22, installed frontend dependencies, Linux user and network namespaces, iproute2, Python with grpcio-tools, and matching Kaspa 2.1.0 source and executable. Set KASPAD to the verified binary and KASPA_SOURCE to its source checkout. The harness requires only loopback, starts a new simnet database for each mode and never connects to a public node. No consensus parameter overrides are used.
 
+Set both `SILVERC_PATH` and `ARGENTC_PATH` to the trusted compiler executables to include the third simnet run. Without them the harness reports the omission. The compiled run funds seven independent P2SH outputs and verifies all seven spends, including the amounts and locks of every resulting coin. These deterministic test keys and the open Argent hold branch are unsafe for real funds.
+
+| Isolated case | Node result |
+|---|---|
+| SilverScript single signature and joint branch | Accepted the signed releases. Rejected a witness with an extra stack item. |
+| SilverScript committee | Accepted all three signatures. The counted branch using an empty middle signature failed. The pinned compiler checks the length of every typed signature. |
+| Native Schnorr quorum | Accepted keys one and three on a two-of-three `OpCheckMultiSig` lock. |
+| SilverScript escrow | Accepted joint completion and a separate timeout recovery with both required payouts. |
+| Argent Counter | Accepted the lowered hold entry with zero initial count and no continuing output. This does not exercise a multi-actor transition. |
+
 ```sh
 bash scripts/check-spend-simnet.sh
 cd frontend

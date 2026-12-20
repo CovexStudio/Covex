@@ -42,6 +42,7 @@ for(const engine of (process.env.BROWSERS||'chromium').split(' ')){
       await upload.setInputFiles(fromMemory('Collect.sil',source));
       const code=get('build-editor-input');
       await code.waitFor();
+      await page.waitForURL(/build\?file=[0-9a-f]{32}$/);
       const original=page.url();
       assert.match(original,/build\?file=[0-9a-f]{32}$/);
       assert.equal(await code.inputValue(),source);

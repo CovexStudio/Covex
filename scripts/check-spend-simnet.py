@@ -25,7 +25,7 @@ import os
 mine(1015)
 coin=min(coins(addr),key=lambda c:c.utxoEntry.blockDaaScore)
 assert coin.utxoEntry.blockDaaScore+1000<call('GetServerInfo').virtualDaaScore
-fixture=dict(network='simnet',value=str(coin.utxoEntry.amount),txid=coin.outpoint.transactionId,index=coin.outpoint.index)
+fixture=dict(compile='--compiled' in sys.argv,network='simnet',value=str(coin.utxoEntry.amount),txid=coin.outpoint.transactionId,index=coin.outpoint.index)
 print('mature',fixture)
 result=json.loads(subprocess.check_output(['node','--no-warnings','--loader','../conformance/lib/loader.mjs','scripts/simnet-plan.mjs'],cwd=os.environ['FRONTEND'],input=json.dumps(fixture),text=True))
 def convert(row):
@@ -37,22 +37,30 @@ def convert(row):
    data['covenant']=dict(authorizing_input=c['authorizingInput'],covenant_id=c['covenantId'])
   outputs.append(data)
  return msg.RpcTransaction(version=tx['version'],inputs=tx['inputs'],outputs=outputs,subnetworkId=tx['subnetworkId'],lockTime=tx['lockTime'],payload=tx['payload'],storage_mass=row['mass'])
+def rejected(tx, reason):
+ try:call('SubmitTransaction',transaction=tx,allowOrphan=False)
+ except ValueError as e:
+  assert reason in str(e),str(e)[:280]
+  print('expected rejection',reason)
+ else:raise RuntimeError('invalid spend accepted')
+
+compiled=fixture['compile']
 for n,row in enumerate(result['txs']):
  tx=convert(row)
  if n==1:
-  tx.lockTime-=1
-  try:call('SubmitTransaction',transaction=tx,allowOrphan=False)
-  except ValueError as e:print('early negative',str(e)[:280])
-  else:raise RuntimeError('early accepted')
+  if compiled:
+   tx.inputs[0].signatureScript='00'+tx.inputs[0].signatureScript
+   rejected(tx,'unexpected items')
+   rejected(convert(result['negative']),'verification failed')
+  else:
+   tx.lockTime-=1
+   rejected(tx,'Unsatisfied lock time')
   tx=convert(row)
  reply=call('SubmitTransaction',transaction=tx,allowOrphan=False)
- print('accepted',n,reply.transactionId,row['mass'])
+ print('accepted',row.get('label',n),reply.transactionId,row['mass'])
  assert reply.transactionId==row['txid']
- if n==0:mine(4)
- if n==1:
-  if "--rapid" in sys.argv:continue
-  mine(4)
- if n==2:mine(5)
+ if n==1 and "--rapid" in sys.argv:continue
+ mine(6 if compiled else (5 if n==2 else 4))
  for index,output in enumerate(tx.outputs):
   found=[c for c in coins(row['outputs'][index]) if c.outpoint.transactionId==row['txid'] and c.outpoint.index==index]
   assert len(found)==1,('missing output',n,index)
@@ -60,7 +68,9 @@ for n,row in enumerate(result['txs']):
   assert entry.amount==output.amount and entry.scriptPublicKey==output.scriptPublicKey
   assert entry.covenant_id==(result['id'] if output.HasField('covenant') else '')
  print('outputs verified',len(tx.outputs))
-for n,index in [(0,0),(0,1),(1,0),(1,1)]:
+consumed=[(0,i) for i in range(len(result['txs'][0]['outputs']))]
+if not compiled:consumed.extend([(1,0),(1,1)])
+for n,index in consumed:
  row=result['txs'][n]
  assert not any(c.outpoint.transactionId==row['txid'] and c.outpoint.index==index for c in coins(row['outputs'][index]))
-print('simnet child and spent inputs verified')
+print('simnet resulting outputs and spent inputs verified',len(consumed))
