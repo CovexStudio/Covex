@@ -88,7 +88,7 @@ export default function LogicInspector({project,view,download,onCode,onTest,mapp
   const names=[...new Set(checks.map(r=>r.label))];
   return <section className="ls-inspect" aria-label="Script logic">
     <div className="ls-path-row">
-      <div><h2>Instruction flow</h2><p>Read-only · {rows.length} instructions{view.redeem?' · '+view.redeem.length/2+' bytes':''}</p></div>
+      <div><h2>Instruction flow</h2><p>Read-only, {rows.length} instructions{view.redeem?', '+view.redeem.length/2+' bytes':''}</p></div>
       <div className="ls-tools">
         <button onClick={onCode}><Braces size={16}/>Edit code</button>
         {!view.error&&<button onClick={onTest}><Play size={15}/>Test script</button>}
@@ -97,7 +97,7 @@ export default function LogicInspector({project,view,download,onCode,onTest,mapp
     {view.error&&<p role="alert">{view.error}</p>}
     {!error&&<>
       {match?<details className="ls-swap ls-recognized">
-        <summary>Exact rule match · {match.project.paths.length} {match.project.paths.length===1?'path':'paths'}</summary>
+        <summary>Exact rule match, {match.project.paths.length} {match.project.paths.length===1?'path':'paths'}</summary>
         <p>These conditions reproduce the script and lock exactly. Names are placeholders. Ownership, intent and spending safety remain unverified.</p>
         <h3>Covenant X-Ray</h3>
         <div className="ls-tools" role="group" aria-label="Recognized paths">
@@ -113,7 +113,7 @@ export default function LogicInspector({project,view,download,onCode,onTest,mapp
             </button>;
           })}
         </div>
-        <small>First push to last · {witnessPlan(match.program.paths[active],match.project).join(' → ')}</small>
+        <small>First push to last, {witnessPlan(match.program.paths[active],match.project).join(' → ')}</small>
         <div className="ls-tools">
           <button onClick={copyFile}>Export rule copy</button>
           <small>Keeps fixed keys and commitments. Omits labels and raw witness hints.</small>
@@ -121,7 +121,7 @@ export default function LogicInspector({project,view,download,onCode,onTest,mapp
         {message&&<p role="status">{message}</p>}
       </details>:<p>Unverified raw script. The original bytes are preserved. Test a specific spend to check which instructions run.</p>}
       {!match&&<BranchXray key={view.redeem} rows={rows} inspect={inspect} initialOffset={initialOffset}/>}
-      {match&&checks.length>0&&<p>Checks · {names.join(', ')}. Branches may skip them.</p>}
+      {match&&checks.length>0&&<p>Checks, {names.join(', ')}. Branches may skip them.</p>}
       {new Set(rows.map(r=>r.category)).size>1&&<div className="ls-tools ls-graph-filters" aria-label="Instruction filters">
         {groups.map(name=>{
           const count=name==='All'?rows.length:rows.filter(r=>r.category===name).length;
@@ -135,11 +135,11 @@ export default function LogicInspector({project,view,download,onCode,onTest,mapp
             <summary><span>+{r.offset}</span><b>{r.label}</b><samp>{r.ref.name===r.label?'0x'+r.ref.hex:r.ref.name}</samp><ChevronRight size={14}/></summary>
             {mapping?.has(r.offset)&&reveal&&<div className="ls-tools">
               {mappedSource&&<code className="lx-source"><mark>{middleTruncate(mappedSource.slice(mapping.get(r.offset).start,mapping.get(r.offset).end),72)}</mark></code>}
-              <button type="button" onClick={()=>reveal(mapping.get(r.offset))}>Show in Code · {mapping.get(r.offset).location}</button>
+              <button type="button" onClick={()=>reveal(mapping.get(r.offset))}>Show in Code, {mapping.get(r.offset).location}</button>
             </div>}
             <p>{r.ref.text}</p>
-            <small>Stack effect · top at right</small><code>{r.ref.stack}</code>
-            <small>Encoded instruction · {r.length} {r.length===1?'byte':'bytes'}</small><code>{middleTruncate(r.hex,48)}</code>
+            <small>Stack effect, top at right</small><code>{r.ref.stack}</code>
+            <small>Encoded instruction, {r.length} {r.length===1?'byte':'bytes'}</small><code>{middleTruncate(r.hex,48)}</code>
             {!r.ref.usable&&<p className="ls-warn">Reference only. {r.ref.engine_executable?'Fails when reached.':'This byte is unsupported.'}</p>}
           </details>
         </li>)}

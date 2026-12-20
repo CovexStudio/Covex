@@ -37,7 +37,7 @@ function OutputList({rows}) {
 function Preview({type,stage,redeem}) {
   const script=type==='script'&&previewScript(redeem);
   return <>
-    <p>Design preview · {stage || 'Draft'}</p>
+    <p>Design preview, {stage || 'Draft'}</p>
     {type==='script'&& (script?<><Script script={script}/><p>Calculated from this draft. Check the published page for the current script.</p></>:
       <p>Compile this draft to see the script hash and size.</p>)}
     {type==='outputs'&&<p>On a claimed page, a node reading supplies the amount and transaction outputs. No balance is available in preview.</p>}
@@ -48,7 +48,7 @@ function Preview({type,stage,redeem}) {
 function Published({type,evidence}) {
   if (type==='record') {
     const row=evidence?.record;
-    return row?<><p>Covex claim record · {utc(row.at)}</p>
+    return row?<><p>Covex claim record, {utc(row.at)}</p>
       <dl>
         <div><dt>One output at claim time</dt><dd>{row.amount}</dd></div>
         <div><dt>Transaction ID and index</dt><dd><code>{row.outpoint}</code></dd></div>
@@ -58,12 +58,12 @@ function Published({type,evidence}) {
     </>:<p>The claim record has no usable historical output.</p>;
   }
   if (type==='script'&&evidence?.current) {
-    return <><p>Covex claim · Address and script hash match</p><Script script={evidence.current}/>
+    return <><p>Covex claim. Address and script hash match</p><Script script={evidence.current}/>
       <p>This check covers the script bytes. Review its rules separately before signing.</p></>;
   }
   if (!evidence?.rows) return <p role="status">{evidence?.issue || 'Current claim evidence is unavailable.'}</p>;
   return <>
-    <p>Kaspa node via Covex · Received {utc(evidence.receivedAt)}</p>
+    <p>Kaspa node via Covex, Received {utc(evidence.receivedAt)}</p>
     <strong className="ds-evidence-amount">{evidence.amount}</strong>
     <p>Total at this mainnet address. Several contracts can share one address.</p>
     <code>{evidence.current.address}</code>
@@ -75,7 +75,7 @@ export default function DesignEvidence({type,title,preview,stage,redeem,evidence
   return <section className="ds-panel ds-evidence" aria-label={names[type]}
     data-testid={'ds-'+type} data-design-layer={preview?index:undefined}>
     <h2 className="ds-h2">{names[type]}</h2>
-    {title&&title!==names[type]&&<p className="ds-evidence-caption">Creator note · {title}</p>}
+    {title&&title!==names[type]&&<p className="ds-evidence-caption">Creator note {title}</p>}
     {preview?<Preview type={type} stage={stage} redeem={redeem}/>:<Published type={type} evidence={evidence}/>}
   </section>;
 }

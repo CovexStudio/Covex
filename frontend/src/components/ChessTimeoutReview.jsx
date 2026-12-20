@@ -16,7 +16,7 @@ export default function ChessTimeoutReview({request}) {
     <dialog ref={box} className="chg-timeout-review" aria-labelledby="chg-timeout-title"
       onCancel={e => { e.preventDefault(); finish(false); }}>
       <section>
-        <p>Kaspa mainnet · Game timeout</p>
+        <p>Game timeout on Kaspa mainnet</p>
         <h2 id="chg-timeout-title">{result === 'draw' ? 'Record a draw?' : `Record a win for ${result === 'white' ? 'White' : 'Black'}?`}</h2>
         <p>Anyone may submit this result after the clock expires. Sending can end the game. Payout is separate.</p>
         <dl>
@@ -32,7 +32,7 @@ export default function ChessTimeoutReview({request}) {
           Input<code>{coin.tx_id}:{coin.index}</code>
           Covenant ID<code>{row.covenant_id}</code>
           Output lock<code>{output.script_public_key_hex}</code>
-          <p>Coin age {daa-block} DAA · Required {sequence} DAA</p>
+          <p>Coin age {daa-block} DAA, Required {sequence} DAA</p>
           <p>Event fee rate and owner unchanged. No event fee is paid in this step.</p>
         </details>
       </section>

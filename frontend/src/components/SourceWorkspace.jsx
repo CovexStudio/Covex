@@ -33,7 +33,7 @@ function RawTest({active,network,script,witness,setWitness,onCode}) {
   if(target.error) return <p role="alert" className="cv-project-problem">{target.error}</p>;
   return <section className="logic-studio source-test" aria-label="Compiled script tests">
     <details className="raw-samples">
-      <summary>Witness inputs · {witness.length}</summary>
+      <summary>Witness inputs ({witness.length})</summary>
       <p>Use invented samples in push order, first item at the bottom. Enter encoded bytes in hex. A blank sample pushes an empty item. Types describe each input. You supply the bytes.</p>
       <p>Changing samples resets test results. Only the types are saved. Never use live signatures or secrets.</p>
       {witness.map((type,i)=><div className="raw-sample-row" key={i}>

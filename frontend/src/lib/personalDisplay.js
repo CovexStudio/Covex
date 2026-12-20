@@ -9,7 +9,7 @@ export const DISPLAY_KEY = 'covex.personal.display.v1';
 export const regions = [
   ['device','Device region'],['en-US','United States'],['en-GB','United Kingdom'],
   ['fr-FR','France'],['de-DE','Germany'],['pt-BR','Brazil'],['hi-IN','India'],
-  ['es-ES','Spain'],['it-IT','Italy'],['ko-KR','South Korea'],['ja-JP','Japan'],['zh-CN','China'],['ar-EG-u-nu-arab','Egypt · Arabic digits'],
+  ['es-ES','Spain'],['it-IT','Italy'],['ko-KR','South Korea'],['ja-JP','Japan'],['zh-CN','China'],['ar-EG-u-nu-arab','Egypt, Arabic digits'],
 ];
 export const zones=[
   ['device','Device time'],['UTC','UTC'],

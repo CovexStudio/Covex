@@ -38,7 +38,7 @@ export default function DesignPreview({viewport,setViewport,stage,expanded,expan
   }
   return <div className="uis-preview-col">
     <div className="uis-bar">
-      <span className="uis-preview-state">Preview{stage?' · '+stage:''}</span>
+      <span className="uis-preview-state">Preview{stage?', '+stage:''}</span>
       <label className="uis-preview-width">
         <input aria-label="Custom preview width" inputMode="numeric" autoComplete="off" maxLength={4}
           title="Enter a width from 280 to 1920 pixels" aria-invalid={invalid}
@@ -56,7 +56,7 @@ export default function DesignPreview({viewport,setViewport,stage,expanded,expan
       {!stage&&<button type="button" className="uis-mini" data-testid="uis-expand" aria-pressed={expanded} onClick={expand}>{expanded?'Show controls':'Full preview'}</button>}
       {invalid?<span className="uis-size-hint" role="status">Use a whole width from 280 to 1920 px.</span>:
         overflow&&<div className="uis-size-hint">
-          <span>{overview?'Overview · '+Math.round(scale*100)+'%':'Pan to inspect at 100%'}</span>
+          <span>{overview?'Overview, '+Math.round(scale*100)+'%':'Pan to inspect at 100%'}</span>
           <button type="button" className="uis-mini" onClick={()=>scaleDown(!overview)}>{overview?'Actual size':'Overview'}</button>
         </div>}
     </div>

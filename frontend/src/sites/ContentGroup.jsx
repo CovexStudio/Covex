@@ -26,7 +26,7 @@ function Schedule({deadline}) {
   }).format(new Date(deadline));
   return <div className="ds-schedule">
     <strong>{remainingTime(deadline, now)}</strong>
-    <time dateTime={deadline}>{local} · {utc}</time>
+    <time dateTime={deadline}>{local}, {utc}</time>
     <span>Creator’s schedule only. Check the covenant for spending conditions.</span>
   </div>;
 }

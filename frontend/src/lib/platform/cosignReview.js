@@ -97,7 +97,7 @@ export function signingCoverage(request, outputCount) {
   return (request?.options.signInputs || []).map(({ index, sighashType, scheme, p2sh }) => {
     const words = sighashWords(sighashType, { inputIndex:index, outputCount });
     const details = sighashType === 1 ? '' : ' ' + words.text;
-    return `${p2sh ? 'Contract' : 'Wallet'} input ${index + 1} · ${scheme === 'ecdsa' ? 'ECDSA' : 'Schnorr'} ${words.name.toUpperCase()}.${details}`;
+    return `${p2sh ? 'Contract' : 'Wallet'} input ${index + 1}, ${scheme === 'ecdsa' ? 'ECDSA' : 'Schnorr'} ${words.name.toUpperCase()}.${details}`;
   });
 }
 

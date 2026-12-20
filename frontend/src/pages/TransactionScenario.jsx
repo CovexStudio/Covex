@@ -73,7 +73,7 @@ function InputRow({row,n,project,view,parent,result,update,drop,external}) {
         </select>
       </label>
       {(branch.lock!=='0'||branch.sequence!=='0')&&
-        <small>Minimum lock {branch.lock} · Minimum sequence {branch.sequence}</small>}
+        <small>Minimum lock {branch.lock}, Minimum sequence {branch.sequence}</small>}
     </div>:row.kind==='sample'?<small>Temporary P2SH signature input. No wallet access.</small>:<>
       {row.kind==='custom'&&<label>Redeem script in hex
         <textarea value={row.redeem} spellCheck={false} autoComplete="off" onChange={e=>update({redeem:e.target.value})}/>
@@ -100,7 +100,7 @@ function OutputRow({row,n,project,required,allowRemove,update,drop,pub,view,pare
         <select value={row.target} onChange={e=>update({target:e.target.value,attached:undefined})}>
           <option value="project">{parent?.next?'Same successor lock':'Same project lock'}</option>
           {required&&<option value="required">Path destination</option>}
-          {project.actors.map(actor=><option key={actor.id} value={actor.id}>{actor.name||actor.id} · sample</option>)}
+          {project.actors.map(actor=><option key={actor.id} value={actor.id}>{actor.name||actor.id}, sample</option>)}
           <option value="custom">Custom lock</option>
         </select>
       </label>
@@ -153,7 +153,7 @@ function Report({report,view,parent,follow,source,index,network,pub,outputs}) {
     </div>}
     {accepted&&!parent&&retained>0n&&view.paths.length>1&&<label className="ts-next">Follow-up path
       <select value={nextPath} onChange={event=>choosePath(Number(event.target.value))}>
-        {view.paths.map((path,i)=><option key={i} value={i}>{i+1} · {path.label||'Untitled path'}</option>)}
+        {view.paths.map((path,i)=><option key={i} value={i}>{i+1}, {path.label||'Untitled path'}</option>)}
       </select>
     </label>}
     {accepted&&!parent&&transaction.outputs.map((o,i)=>o.output===view.lock&&
@@ -168,7 +168,7 @@ function Report({report,view,parent,follow,source,index,network,pub,outputs}) {
       <summary>Replay details</summary>
       <small>SHA-256 of populated replay bytes, input index 0</small><code>{r.trace}</code>
       <small>Synthetic transaction ID</small><code>{r.reference_id}</code>
-      {transaction.outputs.map((o,n)=><div key={n}><small>Output {n+1} · {amount(o.value)}</small><code>{o.output}</code></div>)}
+      {transaction.outputs.map((o,n)=><div key={n}><small>Output {n+1}, {amount(o.value)}</small><code>{o.output}</code></div>)}
     </details>
   </div>;
 }
@@ -247,7 +247,7 @@ export default function TransactionScenario(ctx) {
     <div className="ts-line ts-lead" ref={lead} tabIndex={-1}>
       <div>
         <h3>{parent?'Follow-up spend':'Transaction replay'}</h3>
-        <small>P2SH v0 · Invented outpoints · No wallet or broadcast</small>
+        <small>P2SH v0, Invented outpoints. No wallet or broadcast</small>
       </div>
       {parent&&<button type="button" onClick={()=>{
         cancel();agree(false);choose('');setDraft(parent.draft);record(parent.report);link(null);
@@ -257,7 +257,7 @@ export default function TransactionScenario(ctx) {
     </div>
     {copied&&<small role="status">Copied case {ctx.caseNumber}. This draft is independent of later case edits. Temporary signers use the final transaction when you run this test.</small>}
     {parent&&<small>Replaying parent output {parent.index+1} with its original lock and amount. Only one follow-up is supported.</small>}
-    {parent?.next&&<p className="ts-active-program"><strong>Successor · {project.name}</strong> This draft uses the matched successor script and the original sample participants. A match does not establish spendability.</p>}
+    {parent?.next&&<p className="ts-active-program"><strong>Successor, {project.name}</strong> This draft uses the matched successor script and the original sample participants. A match does not establish spendability.</p>}
     {!parent&&<small>Editing a field clears the result. Add a coin or split the last output to test a different transaction shape.</small>}
     <div className="ts-line ts-balance">
       <label>Record execution steps
@@ -281,7 +281,7 @@ export default function TransactionScenario(ctx) {
     {report&&<Report network={ctx.network} pub={fixture.pub} outputs={outputs} index={inputs[0].index} report={report} source={project.raw} view={view} parent={parent} follow={follow}/>}
     <div className="ts-columns">
       <div>
-        <div className="ts-line"><h3>Inputs · {inputs.length}</h3>
+        <div className="ts-line"><h3>Inputs ({inputs.length})</h3>
           {!parent&&<button type="button" disabled={inputs.length>=TX_LIMIT}
             onClick={()=>change({inputs:[...inputs,sampleInput(view,'sample')]})}><Plus size={14}/>Add input</button>}
         </div>
@@ -289,7 +289,7 @@ export default function TransactionScenario(ctx) {
           result={report?.result.inputs[i].result} update={part=>changeInput(i,part)} drop={()=>change({inputs:remove(inputs,i)})}/>)}
       </div>
       <div>
-        <div className="ts-line"><h3>Outputs · {outputs.length}</h3>
+        <div className="ts-line"><h3>Outputs ({outputs.length})</h3>
           <button type="button" disabled={outputs.length>=TX_LIMIT||!sums||BigInt(outputs.at(-1).value)<2n}
             onClick={split}><Plus size={14}/>Split output</button>
         </div>

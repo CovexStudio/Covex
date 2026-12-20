@@ -206,7 +206,7 @@ for (const name of (process.argv.length > 2 ? process.argv.slice(2) : ['chromium
         const originalFile = await page.evaluate(()=>window.partial);
         await open(originalFile);
         await exchange();
-        await page.getByText('Wallet input 2 · Schnorr ALL.', { exact:true }).waitFor();
+        await page.getByText('Wallet input 2, Schnorr ALL.', { exact:true }).waitFor();
         for (const size of [320, 1440, width]) {
           await page.setViewportSize({ width:size, height:size < 400 ? 640 : 900 });
           await page.getByText('Exchange signing files',{exact:true}).evaluate(el => el.scrollIntoView({ block:'start' }));
@@ -218,7 +218,7 @@ for (const name of (process.argv.length > 2 ? process.argv.slice(2) : ['chromium
         assert.deepEqual(request.options.signInputs.map(s => s.index), [0,1]);
         assert.equal(await page.evaluate(()=>window.signatures === 0 && window.coinChecks >= 2), true);
         await click(start);
-        await page.getByRole('dialog').getByText(/Wallet input 2 · Schnorr ALL/).waitFor();
+        await page.getByRole('dialog').getByText(/Wallet input 2, Schnorr ALL/).waitFor();
         await click(approve);
         await page.waitForFunction(()=>window.signatures === 1);
         await page.evaluate(()=>window.approve());

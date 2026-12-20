@@ -94,7 +94,7 @@ export function useGameRunner({ autoSend = false } = {}) {
     clearTimeout(p.timer);
     setPending(null);
     setStage('sending');
-    setMessage(`${p.label} · Submitting to Kaspa`);
+    setMessage(`${p.label}. Submitting to Kaspa`);
     try {
       const reply = await p.send();
       const id = txIdOf(reply.body);
@@ -106,7 +106,7 @@ export function useGameRunner({ autoSend = false } = {}) {
       p.sending = false;
       if (current.current === p) {
         setStage('sent');
-        setMessage(`${p.label} · Accepted by the node, transaction ${shortId(id)}. Waiting for confirmation.`);
+        setMessage(`${p.label}. Accepted by the node, transaction ${shortId(id)}. Waiting for confirmation.`);
       }
       try {
         await p.after?.(id);
@@ -137,14 +137,14 @@ export function useGameRunner({ autoSend = false } = {}) {
     p.timer = setTimeout(() => stop('This request expired. Review the action again.'), 180000);
     setPending(null);
     setRetry(null);
-    setMessage(`${label} · Preparing the transaction`);
+    setMessage(`${label}. Preparing the transaction`);
     setStage('building');
     try {
-      const signing = () => { active(); p.signing = true; setStage('signing'); setMessage(`${label} · Review and sign in your wallet`); };
+      const signing = () => { active(); p.signing = true; setStage('signing'); setMessage(`${label}. Review and sign in your wallet`); };
       signing.signal = p.controller.signal;
       const out = await build({
         signing,
-        checking: () => { active(); p.signing = false; setStage('checking'); setMessage(`${label} · Checking the signed transaction`); },
+        checking: () => { active(); p.signing = false; setStage('checking'); setMessage(`${label}. Checking the signed transaction`); },
       });
       active();
       const v = verdictOf(out.reply);
@@ -153,7 +153,7 @@ export function useGameRunner({ autoSend = false } = {}) {
       if (autoSend) { await sendNow(p); return; }
       setPending(p);
       setStage('ready');
-      setMessage(`${p.label} · Engine check passed. Tap Send to submit.`);
+      setMessage(`${p.label}. Engine check passed. Tap Send to submit.`);
     } catch (e) {
       if (current.current !== p) return;
       current.current = null;

@@ -208,7 +208,7 @@ function FundingSession({ wallet, result, source, sourceProject, draftId, resume
   if (run.receipt) {
     return <section className="bd-card" aria-label="Funding status" data-testid="build-funding-status">
       <h2 className="bd-title">{name}</h2>
-      <p className="bd-note">First coin · {kasText(BigInt(run.receipt.amount))} KAS</p>
+      <p className="bd-note">First coin {kasText(BigInt(run.receipt.amount))} KAS</p>
       <p role={run.stage === 'uncertain' || run.error ? 'alert' : 'status'} className={run.stage === 'uncertain' || run.error ? 'bd-err' : 'bd-note'}>{run.error || run.msg}</p>
       <CopyValue value={run.receipt.txid} href={explorerTxUrl(run.receipt.txid)} />
       {run.saved ? <>

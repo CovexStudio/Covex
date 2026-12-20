@@ -34,7 +34,7 @@ export function pathEffects(project,view,index) {
   const limits=exact?['Exactly '+kasAmount(exact)+' KAS']:[];
   if(!exact&&compiled.minOutput!=='0')limits.push('At least '+kasAmount(compiled.minOutput)+' KAS');
   if(!exact&&compiled.maxOutput)limits.push('At most '+kasAmount(compiled.maxOutput)+' KAS');
-  if(compiled.feeCap)limits.push('Fee ≤ '+kasAmount(compiled.feeCap)+' KAS · One input');
+  if(compiled.feeCap)limits.push('Fee ≤ '+kasAmount(compiled.feeCap)+' KAS on one input');
   const fields=[
     ['Authorization',signatures.length?signatures.map(r=>explanation(r,project)):['No signature check on this path.']],
     ...(commitments.length?[['Proof',commitments.map(r=>explanation(r,project))]]:[]),
@@ -81,14 +81,14 @@ export function structuralArms(rows,selection) {
   for(const row of rows) {
     if(row.kind!=='push'&&(row.byte===0x63||row.byte===0x64)){
       stack.push({parent:arm,offset:row.offset,alternate:false});
-      arm={name:row.ref.name+' · first arm',depth:stack.length,offset:row.offset,
+      arm={name:row.ref.name+' (first arm)',depth:stack.length,offset:row.offset,
         parent:arm===root?null:arm.offset,checks:[],count:0};
       arms.push(arm);
     }else if(row.kind!=='push'&&row.byte===0x67){
       const scope=stack.at(-1);
       if(!scope||scope.alternate)return null;
       scope.alternate=true;
-      arm={name:'OpElse · alternate to +'+scope.offset,depth:stack.length,offset:row.offset,
+      arm={name:'OpElse alternate to +'+scope.offset,depth:stack.length,offset:row.offset,
         parent:scope.parent===root?null:scope.parent.offset,checks:[],count:0};
       arms.push(arm);
     }else if(row.kind!=='push'&&row.byte===0x68){

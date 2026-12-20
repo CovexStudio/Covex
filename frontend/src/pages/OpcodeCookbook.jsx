@@ -225,12 +225,12 @@ function OpcodeEvidence({ row }) {
   const silver = example ? [build.length ? 'Build' : 'Studio', example, available.length>1 ? 'and '+(available.length-1)+' more' : ''].join(' ') :
     argent.length ? 'Emitted in a lowered Argent example' : 'No direct example in the checked sources';
   const lines = [
-    ['Engine',support.gate+' · '+support.mode],
+    ['Engine',support.gate+', '+support.mode],
     ['Stack',support.mainItems===null ? 'No successful execution' :
-      'Minimum '+support.mainItems+' main · '+support.altItems+' alternate'],
+      'Minimum '+support.mainItems+' main, '+support.altItems+' alternate'],
     ['Conditions',support.constraints],
     ['SilverScript',silver],
-    ['Argent',argent.length?argent.join(', ')+' · pre-lowered source':'No example in the three checked lowerings'],
+    ['Argent',argent.length?argent.join(', ')+', pre-lowered source':'No example in the three checked lowerings'],
     ['Visual logic',visual.length?visual.join(', '):'No example in the seven checked projects'],
     ['Raw script',support.raw],['Simulation',support.simulation],['Wallet',support.wallet],
     ['Relay',support.relay],['Recovery',support.recovery],

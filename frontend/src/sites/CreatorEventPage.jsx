@@ -172,7 +172,7 @@ function ReviewSheet({ review, onAnswer }) {
     <div ref={dialog} className="ps-sheet-back" role="dialog" aria-modal="true" aria-labelledby="ps-sheet-title">
       <div className={`ps-sheet${summary.movesFunds ? ' ps-sheet-moves' : ''}`}>
         <SheetClose onClose={() => onAnswer(false)} label="Close and decline" />
-        <p className="ps-context">Covex · Kaspa mainnet</p>
+        <p className="ps-context">Covex on Kaspa mainnet</p>
         <h2 id="ps-sheet-title" className="ps-sheet-title">{step ? 'Review a public step' : summary.moveKey ? 'Approve a move key transaction' : summary.completed ? 'Review signed transaction' : summary.cosign ? 'A spend more than one person signs' : summary.movesFunds ? 'This step moves funds' : 'The event asks for a payment'}</h2>
         {summary.cosign ? <p className="ps-fine">It needs {summary.cosign.needed} signatures and has {summary.cosign.signed}. You add yours in Covex Wallet, then pass the link or file on. Nobody else can change it after you sign.</p> : null}
         {summary.movesFunds ? <p className="ps-moves" role="note"><strong>{kas(summary.outToWallets)}</strong> leaves the event's coins and goes to wallets. None of it comes from your wallet.</p> : null}
@@ -183,7 +183,7 @@ function ReviewSheet({ review, onAnswer }) {
           </div>
         ) : null}
         {step ? <>
-          <p className="ps-fine"><bdi>{project}</bdi> · <bdi>{step.label}</bdi></p>
+          <p className="ps-fine"><bdi>{project}</bdi>, <bdi>{step.label}</bdi></p>
           <p className="ps-fine">Anyone can submit this step. It spends {kas(step.value)} from the contract, including the fee. No wallet signature is required.</p>
           <div className="ps-proof"><span>Previous output</span><code>{step.outpoint}</code></div>
         </> : summary.moveKey || summary.completed ? (
@@ -192,7 +192,7 @@ function ReviewSheet({ review, onAnswer }) {
           <p className="ps-fine"><bdi>{project}</bdi> is requesting this transaction. Check each amount and destination before continuing to your wallet.</p>
           {review.address ? <div className="ps-proof"><span>Signing account</span><code>{review.address}</code></div> : null}
         </>}
-        {summary.sources?.length ? <details className="ps-proof"><summary>Inputs · {summary.sources.length}</summary>
+        {summary.sources?.length ? <details className="ps-proof"><summary>Inputs ({summary.sources.length})</summary>
           {summary.sources.map(c => <div key={c.point}>{kas(c.amount)}<code>{c.point}</code>{c.covenant && <><span>Covenant ID</span><code>{c.covenant}</code></>}</div>)}
         </details> : null}
         {summary.coverage?.map(text => <p key={text} className="ps-fine">{text}</p>)}
@@ -202,7 +202,7 @@ function ReviewSheet({ review, onAnswer }) {
               <span className="ps-row-amt">{kas(r.sompi)}</span>
               <span className="ps-row-to">to {r.to}</span>
               {r.address && <div className="ps-proof"><code>{r.address}</code></div>}
-              {r.spk ? <details className="ps-proof"><summary>Output {r.n} · locking script</summary><code>{r.spk}</code></details> : null}
+              {r.spk ? <details className="ps-proof"><summary>Output {r.n}, locking script</summary><code>{r.spk}</code></details> : null}
             </li>
           ))}
         </ul>

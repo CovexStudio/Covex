@@ -13,7 +13,7 @@ const unavailable={
 export function VmProblem({problem,input}) {
   if(!problem)return null;
   return <p className="ni-problem">
-    <strong>{input!=null?'Input '+(input+1)+' · ':''}{problem.code}</strong> {problem.detail}
+    <strong>{input!=null?'Input '+(input+1)+', ':''}{problem.code}</strong> {problem.detail}
   </p>;
 }
 
@@ -28,9 +28,9 @@ function VisitList({ops,inspection,verdict,source,redeem}){
   const jumps=[];
   for(const [i,row] of inspection.rows.entries()){
     const op=ops[i];
-    const condition=op.location.includes(' · condition ');
+    const condition=op.location.includes(', condition ');
     if (condition || row.visit==='Control' || [0x69,0x6a,0x88,0x9d,0xad,0xaf,0xb0,0xb1].includes(row.byte)){
-      const label=condition?op.location:'Byte '+op.offset+' · '+op.name;
+      const label=condition?op.location:'Byte '+op.offset+', '+op.name;
       if(labels.has(label))continue;
       labels.add(label);
       jumps.push({label,i});
@@ -48,7 +48,7 @@ function VisitList({ops,inspection,verdict,source,redeem}){
     {jumps.length>0&&<label className="ni-jump">Jump to a recorded condition
       <select value="" onChange={event=>{if(event.target.value!=='')select(Number(event.target.value));}}>
         <option value="">Choose a step</option>
-        {jumps.map(({label,i})=><option key={i} value={i}>{i+1} · {label} · {inspection.rows[i].visit}</option>)}
+        {jumps.map(({label,i})=><option key={i} value={i}>{i+1}, {label}, {inspection.rows[i].visit}</option>)}
       </select>
     </label>}
     <div className="ni-controls">
@@ -58,7 +58,7 @@ function VisitList({ops,inspection,verdict,source,redeem}){
       <button type="button" disabled={position===count-1} onClick={()=>select(position+1)}>Next step</button>
     </div>
     <div className="ni-selection" aria-live="polite" aria-atomic="true">
-      <b>{position+1} of {count} · {current.name}</b>
+      <b>{position+1} of {count}, {current.name}</b>
       <span>{current.location||'Byte '+current.offset}</span>
       <span>{current.effect}</span>
     </div>
@@ -68,7 +68,7 @@ function VisitList({ops,inspection,verdict,source,redeem}){
       </code>
       {state.branch&&<b>{state.branch}</b>}
       <span>{current.meaning}</span>
-      <small>Main depth {state.main} · Alternate depth {state.alt}{position===count-1?' · No later observation.':''}</small>
+      <small>Main depth {state.main}, alternate depth {state.alt}{position===count-1?'. No later observation.':''}</small>
     </div>
     <div className="ni-table">
       <div className="ni-row" aria-hidden="true">
@@ -96,19 +96,19 @@ export default function NativeInspection({view,source,panelRef,redeem,problem,in
   return <section className="ni-panel" ref={panelRef} tabIndex={-1} aria-label="Replay diagnostics">
     <VmProblem problem={problem}/>
     {inspection&&<>
-      <h3>Input {input+1} · {recorded?'Recorded execution':'No recorded steps'}</h3>
+      <h3>Input {input+1}, {recorded?'Recorded execution':'No recorded steps'}</h3>
       {recorded?<VisitList key={inspection.digest} source={source} redeem={redeem} ops={ops} inspection={inspection} verdict={verdict}/>:<>
         <p>{unavailable[inspection.state]||unavailable.unavailable} The script verdict comes from the ordinary replay.</p>
         {!!ops.length&&<details>
-          <summary>Static instructions · first {ops.length} · execution unknown</summary>
+          <summary>Static instructions, first {ops.length}, execution unknown</summary>
           <div className="ni-list">{ops.map(op=>
-            <div key={op.offset}>Byte {op.offset} · {op.name} {op.location&&' · '+op.location}</div>)}</div>
+            <div key={op.offset}>Byte {op.offset}, {op.name} {op.location&&', '+op.location}</div>)}</div>
         </details>}
       </>}
     </>}
     {(recorded||trace)&&<details>
-      <summary>Replay receipt · {items} witness {items===1?'item':'items'} · {sigops} declared signature {sigops===1?'operation':'operations'}</summary>
-      <small>{recorded?'Kaspa txscript '+inspection.vm+' · ':''}Synthetic P2SH v0 · SHA-256 of populated replay bytes for input {input+1}</small>
+      <summary>Replay receipt, {items} witness {items===1?'item':'items'}, {sigops} declared signature {sigops===1?'operation':'operations'}</summary>
+      <small>{recorded?'Kaspa txscript '+inspection.vm+', ':''}Synthetic P2SH v0, SHA-256 of populated replay bytes for input {input+1}</small>
       <code>{recorded?inspection.digest:trace}</code>
       <small>This identifies one sample replay. It does not prove a network spend or establish relay acceptance.</small>
     </details>}

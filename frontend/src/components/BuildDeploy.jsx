@@ -810,8 +810,8 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
           {phase === 'broadcasting' ? 'Submitting the signed transaction…' : busy ? 'Checking wallet approval…' : 'The debit is the locked amount plus the network fee.'}
         </p>
         <div className="space-y-1.5 font-mono text-[11px] text-[#f7f8fa] light:text-slate-700">
-          <div className="break-all">{pendingSign.scope.net} · {pendingSign.intent.deployerAddress}</div>
-          <div>{pendingSign.lockLabel}{pendingSign.deadline ? ` · DAA ${pendingSign.deadline}` : ''}</div>
+          <div className="break-all">{pendingSign.scope.net}, {pendingSign.intent.deployerAddress}</div>
+          <div>{pendingSign.lockLabel}{pendingSign.deadline ? `, DAA ${pendingSign.deadline}` : ''}</div>
           <div data-deploy-quote="amount">amount {amountText} KAS</div>
           <div data-deploy-quote="fee">fee {feeText} KAS</div>
           <div data-deploy-quote="debit">debit {debitText} KAS</div>

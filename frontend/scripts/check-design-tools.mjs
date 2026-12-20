@@ -160,7 +160,7 @@ for(const engine of (process.env.BROWSERS||'chromium').split(' ')){
       assert.match(await get('path-binding-1').textContent(),/700000000/);
       const label=page.locator('[data-testid^="uis-action-label-"]').first();
       await label.fill('Authorise transfer');
-      assert.match(await get('path-binding-0').textContent(),/Path 1 · Approve/);
+      assert.match(await get('path-binding-0').textContent(),/Path 1, Approve/);
       await press(button('Move Recover up'));
       assert.match(await page.locator('.ds-act-name').first().textContent(),/Recover/);
       await page.locator('[data-testid^="uis-action-primary-"]').first().check();

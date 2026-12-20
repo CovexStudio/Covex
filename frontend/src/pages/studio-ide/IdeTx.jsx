@@ -43,17 +43,17 @@ export function SpendSheet({ ask, onClose }) {
           <h2 id="ide-spend-title" className="ide-sheet-title">{s.checkOnly ? 'Check transaction' : s.fromPage ? 'Review preview request' : 'Review transaction'}</h2>
           <button type="button" className="ide-icon-btn ide-sheet-x" aria-label="Close" onClick={() => onClose(false)}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
         </div>
-        <p className="ide-fine" id="ide-spend-scope">Kaspa mainnet · {s.checkOnly ? 'No broadcast' : s.fromPage ? 'Your page can submit this transaction once.' : 'Submit after review'}</p>
+        <p className="ide-fine" id="ide-spend-scope">Kaspa mainnet, {s.checkOnly ? 'No broadcast' : s.fromPage ? 'Your page can submit this transaction once.' : 'Submit after review'}</p>
         <div className="ide-step-effects">
           {s.address && <div><span>Account</span><code>{s.address}</code></div>}
-          {s.sources?.length > 0 && <details><summary>Inputs · {s.sources.length}</summary>
+          {s.sources?.length > 0 && <details><summary>Inputs ({s.sources.length})</summary>
             {s.sources.map(c => <div key={c.point}><strong>{kasText(c.amount)}</strong><code>{c.point}</code>
               {c.covenant && <><span>Covenant ID</span><code>{c.covenant}</code></>}</div>)}
           </details>}
         </div>
         <ul className="ide-sheet-rows">
           {s.rows.map((r) => <li key={r.n} className="ide-spend-destination">
-            <div><span>Output {r.n} · {r.to}</span><strong className="ide-mono">{kasText(r.sompi)}</strong></div>
+            <div><span>Output {r.n}, {r.to}</span><strong className="ide-mono">{kasText(r.sompi)}</strong></div>
             {r.address && <code>{r.address}</code>}
             {r.spk && <details><summary>Locking script</summary><code>{r.spk}</code></details>}
           </li>)}
@@ -84,7 +84,7 @@ function TransitionResult({ run }) {
     <div className="ide-step-effects">
       <ol aria-label="Test destinations">
         {run.outputs.map((output, i) => <li key={i}>
-          <div><strong>{kasText(output.value)}</strong> · {output.bound ? 'Successor' : 'Unbound output'}</div>
+          <div><strong>{kasText(output.value)}</strong>, {output.bound ? 'Successor' : 'Unbound output'}</div>
           <code>{output.output}</code>
         </li>)}
       </ol>
@@ -95,7 +95,7 @@ function TransitionResult({ run }) {
         <div><dt>Storage mass</dt><dd>{run.storage}</dd></div>
         <div><dt>Normalized transient mass</dt><dd>{run.transient}</dd></div>
       </dl>
-      {run.relay ? <p className="ide-warn">Relay estimate · {run.relay}</p> : <p className="ide-fine">The node still checks timing, inputs and relay policy.</p>}
+      {run.relay ? <p className="ide-warn">Relay estimate {run.relay}</p> : <p className="ide-fine">The node still checks timing, inputs and relay policy.</p>}
       <details><summary>Replay digest</summary><code>{run.trace}</code></details>
     </div>
   );
@@ -184,8 +184,8 @@ export default function IdeTx({ factsBusy, factsErr, facts, entry: saved, coin: 
       signal.throwIfAborted();
       setResult({ scope, kind: r.accepted && !r.relay ? 'ok' : 'err', run: r,
         title: r.accepted ? 'Script accepted' : 'Script rejected', text: r.text,
-        extra: where + ' · synthetic input · DAA ' + (coin.daa_score ?? '1') + ' · ' + r.scriptBytes + ' witness bytes. No broadcast.' });
-      log(r.accepted ? 'ok' : 'error', 'Test of ' + cur.label + ' · ' + where + ' · ' + r.text);
+        extra: where + ' with synthetic input, DAA ' + (coin.daa_score ?? '1') + ', ' + r.scriptBytes + ' witness bytes. No broadcast.' });
+      log(r.accepted ? 'ok' : 'error', 'Test of ' + cur.label + ', ' + where + ', ' + r.text);
     } catch (e) {
       if (!signal.aborted) setResult({ scope, kind: 'err', title: 'Test did not finish', text: String(e.message || e) });
     } finally {
@@ -213,7 +213,7 @@ export default function IdeTx({ factsBusy, factsErr, facts, entry: saved, coin: 
         log(r.refused ? 'error' : 'ok', 'Check of ' + (plan.entry || 'spend') + ': ' + (r.refused ? r.message : 'accepted'));
       } else if (r.txid && !r.refused) {
         setSent((x) => [{ txid: r.txid, entry: plan.entry, at: Date.now() }, ...x].slice(0, 20));
-        setResult({ kind: 'ok', title: 'Submitted', text: 'Waiting for confirmation · ' + r.txid });
+        setResult({ kind: 'ok', title: 'Submitted', text: 'Waiting for confirmation, ' + r.txid });
         log('ok', 'Sent ' + (plan.entry || 'spend') + '. Transaction ' + r.txid);
         return { body, txid: r.txid };
       } else {
@@ -372,7 +372,7 @@ export default function IdeTx({ factsBusy, factsErr, facts, entry: saved, coin: 
           </div>
         ) : null}
         <p className="ide-fine" data-testid="ide-test-from">
-          {coin?.simulated ? 'Simulated state' : canLive && runFrom === 'live' ? 'Observed state' : 'Starting state'} · one synthetic input.
+          {coin?.simulated ? 'Simulated state' : canLive && runFrom === 'live' ? 'Observed state' : 'Starting state'}, one synthetic input.
           Use public samples only. Test witnesses, script and outputs go to the server for replay.
         </p>
         <div className="ide-tx-act">

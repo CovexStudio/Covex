@@ -40,7 +40,7 @@ function Encoding({ encode, label, insert, disabled, empty = false }) {
     try { hex = encode(); } catch (e) { error = e.message; }
   }
   return <div className="sb-encoding">
-    {error ? <small role="alert">{error}</small> : hex ? <samp>{brief(hex)} · {size(hex.length / 2)}</samp> : <span/>}
+    {error ? <small role="alert">{error}</small> : hex ? <samp>{brief(hex)}, {size(hex.length / 2)}</samp> : <span/>}
     <button type="button" className="ls-primary" disabled={disabled || !hex} onClick={() => insert(hex)}>{label}</button>
   </div>;
 }
@@ -53,7 +53,7 @@ function Reference({ entry, insert, disabled }) {
   return <div className="sb-note">
     <strong>{name}</strong> <samp>{stack}</samp>
     <p>{text}</p>
-    {!usable ? <small className="ls-warn">Reference only · {entry.engine_executable ? 'Fails when executed.' : 'Unavailable in this engine.'}</small> : <>
+    {!usable ? <small className="ls-warn">Reference only, {entry.engine_executable ? 'Fails when executed.' : 'Unavailable in this engine.'}</small> : <>
       {data && <label>Push data hex
         <input value={payload} onChange={e => setPayload(e.target.value)} autoComplete="off" spellCheck={false}
           placeholder={fixed ? 'Exactly ' + size(byte) : 'Optional payload'} />
@@ -111,7 +111,7 @@ function Instructions({ rows, row, select, edit, editable, lookup, onNotice }) {
     catch { onNotice('Clipboard unavailable. Select the instruction hex and copy it manually.'); }
   };
   return <>
-    <small>Step · offset in bytes · instruction · hex</small>
+    <small>Step, offset in bytes, instruction, hex</small>
     <div className="sb-scroll sb-list" role="group" aria-label="Instructions" onKeyDown={navigate} ref={list}>
       {rows.slice(start, start + PAGE).map(r => <button type="button" key={r.index} tabIndex={r === row ? 0 : -1}
         aria-pressed={r === row} onClick={() => select(r.index)}>
@@ -126,10 +126,10 @@ function Instructions({ rows, row, select, edit, editable, lookup, onNotice }) {
       <button type="button" disabled={start + PAGE >= rows.length} onClick={() => select(start + PAGE)}>Next</button>
     </div>}
     <div className="sb-note">
-      <small>#{index + 1} · byte offset {row.offset} · {size(row.length)}{row.kind === 'push' && ' · payload ' + size(row.size)}</small>
+      <small>#{index + 1}, byte offset {row.offset}, {size(row.length)}{row.kind === 'push' && ', payload ' + size(row.size)}</small>
       <strong>{row.ref.name}</strong> <samp>{row.ref.stack}</samp>
       <p>{row.ref.text}</p>
-      <details key={row.index}><summary>Instruction hex · {brief(row.hex)}</summary>
+      <details key={row.index}><summary>Instruction hex, {brief(row.hex)}</summary>
         <code>{row.hex}</code><button type="button" onClick={copy}>Copy instruction hex</button>
       </details>
       <div className="ls-tools">
@@ -177,7 +177,7 @@ export default function ScriptBench({ raw, onChange, view, onNotice }) {
   const insert = fragment => edit(rules ? 'append' : position, fragment);
   return <section className="script-bench" aria-label="Script instructions">
     <div className="sb-title"><h4>{rules ? 'Generated instructions' : 'Instructions'}</h4>
-      {!error && <small>{rows.length} {rows.length === 1 ? 'step' : 'steps'} · {size(hex.length / 2)}</small>}</div>
+      {!error && <small>{rows.length} {rows.length === 1 ? 'step' : 'steps'}, {size(hex.length / 2)}</small>}</div>
     {error && <p role="alert">{error}</p>}
     {rules && !error && <>
       <p>Copy these bytes into a separate raw script to edit each instruction. Subsequent rule changes won’t update the copy.</p>

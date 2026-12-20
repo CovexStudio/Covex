@@ -9,13 +9,13 @@ export function PathXray({project,view,index,expanded=false}) {
     <dl>{effects.fields.map(([label,notes])=><div key={label}>
       <dt>{label}</dt><dd>{notes.map((text,i)=><div key={i}><bdi>{text}</bdi></div>)}</dd>
     </div>)}</dl>
-    {effects.selectors.length>0&&<small>Selectors, first push first · {effects.selectors.join(' → ')}</small>}
+    {effects.selectors.length>0&&<small>Selectors, first push first, {effects.selectors.join(' → ')}</small>}
     {effects.cautions.map((note,i)=><p key={i} className="lx-caution">{note}</p>)}
     <small>Static conditions for path {index+1}. A valid witness, available funds and relay remain unchecked.</small>
   </>;
   return expanded?<div className="lx-panel">{content}</div>:
     <details className="lx-panel">
-      <summary>Covenant X-Ray · Path {index+1}</summary>
+      <summary>Covenant X-Ray, Path {index+1}</summary>
       {content}
     </details>;
 }
@@ -41,7 +41,7 @@ export function BranchXray({rows,inspect,initialOffset}) {
       <label>Inspect a branch
         <select value={index} onChange={event=>open(Number(event.target.value))}>
           {arms.slice(base,base+page).map((a,i)=><option key={a.offset} value={base+i}>
-            +{a.offset} · {a.name.split(' · ')[0]}
+            +{a.offset}, {a.name.replace(/ \(first arm\)$/, '')}
           </option>)}
         </select>
       </label>
@@ -51,11 +51,11 @@ export function BranchXray({rows,inspect,initialOffset}) {
       </>}
     </div>}
     <div className="lx-tools">
-      <button type="button" onClick={()=>inspect({from:arm.offset})}>+{arm.offset} · {arm.name}</button>
+      <button type="button" onClick={()=>inspect({from:arm.offset})}>+{arm.offset}, {arm.name}</button>
       {arm.parent!=null&&<button type="button" onClick={()=>open(arms.findIndex(a=>a.offset===arm.parent))}>
         Parent +{arm.parent}
       </button>}
-      <small>{arm.count} direct {arm.count===1?'instruction':'instructions'} · Depth {arm.depth}</small>
+      <small>{arm.count} direct {arm.count===1?'instruction':'instructions'}, depth {arm.depth}</small>
     </div>
     <div className="lx-checks">
       {arm.checks.slice(start,high).map(c=><button type="button" key={c.offset} onClick={()=>inspect({from:c.offset})}>

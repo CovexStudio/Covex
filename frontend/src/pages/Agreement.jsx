@@ -29,20 +29,20 @@ function Version({entry,incoming=false}) {
   const {project,proposal:t,link,proofs}=entry;
   const recipients=new Set(project.paths.flatMap(path=>path.rules.filter(r=>r.type==='pay').map(r=>r.who)));
   return <section className="ls-ag-version" aria-label={incoming?'Incoming version':'Active version'}>
-    <small>{incoming?'Incoming version':'Active version'} · {t.network}</small>
+    <small>{incoming?'Incoming version':'Active version'}, {t.network}</small>
     <h3>{t.amount} KAS</h3>
-    <p><bdi>{literal(project.name)}</bdi> · {proofs.length} of {t.participants.length} approvals</p>
+    <p><bdi>{literal(project.name)}</bdi>, {proofs.length} of {t.participants.length} approvals</p>
     <small>Version digest</small><code>{t.digest}</code>
     {link&&<><small>Previous version named by this counter</small><code>{link.parent}</code></>}
     <small>P2SH lock</small><code>{t.address}</code>
-    {project.paths.map((path,i)=><p key={i}><strong>{i+1}. <bdi>{literal(path.label)}</bdi></strong> · {path.rules.map(r=>literal(explanation(r,project))).join(' ')}</p>)}
+    {project.paths.map((path,i)=><p key={i}><strong>{i+1}. <bdi>{literal(path.label)}</bdi></strong>, {path.rules.map(r=>literal(explanation(r,project))).join(' ')}</p>)}
     <ul>{t.participants.map(a=><li key={a.key}>
       <div><bdi>{literal(a.name)||'Unnamed participant'}</bdi>
         <span>{proofs.some(x=>x.key===a.key)?'Approval verified':'Pending'}</span></div>
       <code>{a.key}</code>
     </li>)}</ul>
     {project.actors.filter(a=>recipients.has(a.id)).map(a=><div key={a.id}>
-      <small>Fixed recipient · <bdi>{literal(a.name)||a.id}</bdi></small>
+      <small>Fixed recipient, <bdi>{literal(a.name)||a.id}</bdi></small>
       <code>{a.publicKey}</code>
     </div>)}
     <details><summary>Exact approval message</summary><code>{t.message}</code></details>
@@ -58,7 +58,7 @@ function Incoming({room,entry,apply,dismiss,disabled}) {
     <strong>{reasons[kind]}</strong>
     {kind==='first'&&entry.link&&<p>The earlier file is not open here. Check the parent digest separately.</p>}
     {changes.length>0?<details open className="ls-ag-changes">
-      <summary>Changes to review · {changes.length}</summary>
+      <summary>Changes to review ({changes.length})</summary>
       {changes.map(change=><div key={change.name}>
         <strong>{change.name}</strong>
         <div><small>Active</small><code>{literal(change.from)}</code></div>

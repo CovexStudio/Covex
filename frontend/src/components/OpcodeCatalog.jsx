@@ -44,13 +44,13 @@ function OpcodeNotes({ row, id }) {
   const compilers = [build.length && 'SilverScript', studio.length && 'Studio', argent.length && 'Argent'].filter(Boolean);
   return (
     <div className="desk-opcode-notes" id={id}>
-      <strong>Byte {row.byte} · {row.gate} · {row.mode}</strong>
+      <strong>Byte {row.byte}, {row.gate}, {row.mode}</strong>
       <code>{row.stack}</code>
       <p>{row.text}</p>
       {row.constraints && <p>{row.constraints}</p>}
       {(!row.fragment || row.gate === 'Trap') && <p>{row.raw}</p>}
-      {row.aliases.length > 0 && <p>Aliases · {row.aliases.join(', ')}</p>}
-      {compilers.length > 0 && <p>Seen in examples · {compilers.join(', ')}</p>}
+      {row.aliases.length > 0 && <p>Aliases {row.aliases.join(', ')}</p>}
+      {compilers.length > 0 && <p>Seen in examples, {compilers.join(', ')}</p>}
       <details className="op-lesson" onToggle={event => {
         setExpanded(event.currentTarget.open);
         if (event.currentTarget.open) reveal(event.currentTarget);

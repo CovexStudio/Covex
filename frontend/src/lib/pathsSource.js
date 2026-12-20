@@ -18,7 +18,7 @@ export function inspectPaths(text, project, network, pub) {
   const fail=(at,message)=>{
     const prefix=text.slice(0,at);
     const line=prefix.split('\n').length, column=at-prefix.lastIndexOf('\n');
-    throw Object.assign(Error('Line '+line+' · column '+column+' · '+message),{offset:at});
+    throw Object.assign(Error('Line '+line+', column '+column+', '+message),{offset:at});
   };
   function parsed(node) {
     try{return JSON.parse(text.slice(node.from,node.to));}
@@ -80,10 +80,10 @@ export function inspectPaths(text, project, network, pub) {
               /participant|duplicate public keys/.test(message)?'who':
               /supported condition/.test(message)?'type':/whole number|hash|P2SH|amount limits/.test(message)?'value':'';
             const scope=/conditions per path|project fields/.test(message)&&j===0?groups[i]:node;
-            fail(props.get(key)?.from??scope.from,name+' · condition '+(j+1)+' · '+message.replace(/^On path 1, /,''));
+            fail(props.get(key)?.from??scope.from,name+', condition '+(j+1)+', '+message.replace(/^On path 1, /,''));
           }
         }
-        fail(groups[i].from,name+' · '+groupError.message);
+        fail(groups[i].from,name+', '+groupError.message);
       }
     }
     fail(array.from,e.message);

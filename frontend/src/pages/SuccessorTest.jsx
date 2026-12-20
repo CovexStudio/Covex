@@ -81,7 +81,7 @@ export default function SuccessorTest({network,pub,index,view,report,attached,on
     {matched&&!manual?<button type="button" onClick={()=>{setManual(true);select(null);}}>Choose another program</button>:
       <SamplePicker network={network} pub={pub} index={index} onPick={select}/>}
     {next&&<>
-      <strong>{next.view.opaque?'Raw script':next.project.name||'Typed program'} · {next.view.redeem.length/2} bytes</strong>
+      <strong>{next.view.opaque?'Raw script':next.project.name||'Typed program'}, {next.view.redeem.length/2} bytes</strong>
       <code>{next.view.lock}</code>
       {onLock&&!duplicate&&<small>Use lock sets the destination for this simulation only.</small>}
       {duplicate?<small>For this program, select Same project lock instead.</small>:
@@ -89,12 +89,12 @@ export default function SuccessorTest({network,pub,index,view,report,attached,on
           {coin&&<small role="status">Exact P2SH match. Execution has not been tested.</small>}
           {coin&&next.view.paths.length>1&&<label>Successor path
             <select value={branch} onChange={e=>{warn('');choose(Number(e.target.value));}}>
-              {next.view.paths.map((p,i)=><option key={i} value={i}>{i+1} · {p.label||'Unnamed path'}</option>)}
+              {next.view.paths.map((p,i)=><option key={i} value={i}>{i+1}, {p.label||'Unnamed path'}</option>)}
             </select>
           </label>}
           {path&&coin&&<>
             <p>{next.project.paths[branch].rules.map(r=>explanation(r,next.project)).join(' ')}</p>
-            <small>First push to last · {witnessPlan(path,next.project).join(' → ')}</small>
+            <small>First push to last, {witnessPlan(path,next.project).join(' → ')}</small>
           </>}
           {next.view.opaque&&<small>Instructions are preserved. No spending conditions were inferred. Add your own trial witness after opening the follow-up.</small>}
           {onLock?<button type="button" onClick={()=>onLock(next)}>Use lock for output {index+1}</button>:

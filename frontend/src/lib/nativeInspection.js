@@ -130,7 +130,7 @@ function rawPositions(source,redeem,ops){
       if(text[cursor]==='\n'){line++;column=1;}else column++;
       cursor++;
     }
-    return {start:positions[target],end:positions[after],line,column,location:'Line '+line+' · column '+column};
+    return {start:positions[target],end:positions[after],line,column,location:'Line '+line+', column '+column};
   });
 }
 
@@ -146,10 +146,10 @@ function rulePositions(view,ops){
   }
   for(const [i,path] of view.paths.entries()){
     const name='Path '+(i+1);
-    if(i)append('67',name+' · alternate branch');
-    if(i<view.paths.length-1)append('63',name+' · selector');
-    path.parts.forEach((part,j)=>append(part.hex,name+' · condition '+(j+1)));
-    append('51',name+' · true result');
+    if(i)append('67',name+', alternate branch');
+    if(i<view.paths.length-1)append('63',name+', selector');
+    path.parts.forEach((part,j)=>append(part.hex,name+', condition '+(j+1)));
+    append('51',name+', true result');
   }
   append('68'.repeat(view.paths.length-1),'Close branch');
   return bytes===view.redeem?ops.map(op=>({location:labels[op.offset]})):[];

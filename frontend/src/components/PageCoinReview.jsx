@@ -17,7 +17,7 @@ export default function PageCoinReview({ dialog }) {
     <dialog ref={ref} aria-labelledby="outpoint-review-title" onCancel={() => answer(null)}
       className="m-auto max-h-[88dvh] w-[min(94vw,30rem)] overflow-y-auto rounded-2xl border border-white/15 bg-[#111419] p-5 text-[#f7f8fa] backdrop:bg-black/70">
       <h2 id="outpoint-review-title" className="text-lg font-semibold">{coins ? 'Choose a payment' : 'Review this spend'}</h2>
-      <p className="mt-2 text-sm text-slate-300">Kaspa mainnet · {source.kind}</p>
+      <p className="mt-2 text-sm text-slate-300">Kaspa mainnet, {source.kind}</p>
       <p className="mt-1 break-all font-mono text-sm">{source.address}</p>
       {coins ? <>
         <p className="my-4 text-sm">Each payment is separate. Match the transaction and output number to your records. Choosing one only opens a review.</p>

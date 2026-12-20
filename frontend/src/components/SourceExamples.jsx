@@ -44,9 +44,9 @@ function Exercise({item,network,open,download,blocked}) {
     </details>
     <p>{item.recovery}</p>
     <ul>{rows.map((row,i)=><li key={row.name}>
-      <strong>{row.name}</strong> · Expect {row.expected==='accepted'?'acceptance':'rejection'}
-      <small>Sample fee {(100000000n-BigInt(row.value)).toLocaleString('en-US')} sompi · Storage mass {String(costs[i].storage)}</small>
-      {results[i] && <strong data-match={results[i].match}>Engine {results[i].verdict}{results[i].match?'':' · unexpected'}</strong>}
+      <strong>{row.name}</strong>. Expect {row.expected==='accepted'?'acceptance':'rejection'}
+      <small>Sample fee {(100000000n-BigInt(row.value)).toLocaleString('en-US')} sompi, storage mass {String(costs[i].storage)}</small>
+      {results[i] && <strong data-match={results[i].match}>Engine {results[i].verdict}{results[i].match?'':' (unexpected)'}</strong>}
     </li>)}</ul>
     <p>Simulate sends only these public samples to the Covex reference engine. Each case uses a synthetic 1 KAS input and a temporary recipient. Fees and storage mass describe the sample transaction. No wallet or oracle is needed.</p>
     <div>

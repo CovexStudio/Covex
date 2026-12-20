@@ -159,10 +159,10 @@ export function disassembly(source, at) {
   const links=locations.map(row=>{
     const bytes=hex.slice(2*row.offset,2*(row.offset+row.length));
     const display=bytes.length<=16 ? bytes : bytes.slice(0,12)+'… ('+row.length+' bytes)';
-    return {...row,label:row.offset+' · '+row.name+' · '+display};
+    return {...row,label:row.offset+', '+row.name+', '+display};
   });
   const selected=locations.findIndex(row=>row.end>at);
-  const note=(raw ? 'Hex' : 'Assembly')+' · '+hex.length/2+' bytes · Select an instruction by byte offset.';
+  const note=(raw ? 'Hex' : 'Assembly')+', '+hex.length/2+' bytes. Select an instruction by byte offset.';
   return {note:(issue ? issue+' ' : '') + note,links,page:Math.floor((selected<0?links.length-1:selected)/8)};
 }
 
@@ -172,7 +172,7 @@ export function inspectSource(source, language, at) {
     const row = locations.find(r=>r.start<=at && at<r.end) || locations.find(r=>r.end===at);
     if (!row) return {note:issue || 'Place the caret on an instruction. Only exact source matches can be inspected.'};
     const bytes = hex.slice(row.offset*2,(row.offset+row.length)*2);
-    return {note:(issue ? issue+' ' : '') + (raw ? 'Hex' : 'Assembly')+' · '+row.name+' · byte offset '+row.offset+' · '+row.effect+' · '+row.meaning,
+    return {note:(issue ? issue+' ' : '') + (raw ? 'Hex' : 'Assembly')+', '+row.name+', byte offset '+row.offset+', '+row.effect+', '+row.meaning,
       links:[{...row,label:'Select instruction'}], bytes};
   }
   const state = scan(source, language, at);

@@ -228,7 +228,7 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic,
       actions={actions}
       emptyActions={logic && !actions.length ? 'No confirmed action mapping. Inspect the script in Logic.' : undefined}
       renderActionBody={(a, dd) => logic ? <div className="uis-real-path">
-        <strong>Path {a.index + 1} · {a.label}</strong><p>{a.description}</p>
+        <strong>Path {a.index + 1}, {a.label}</strong><p>{a.description}</p>
         <button type="button" className="uis-btn" onClick={() => logic.tryPath(a.index)}>Test this path</button>
       </div> : <PreviewBody a={a} d={dd} />}
       detailsNode={(
@@ -331,7 +331,7 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic,
                   <select className="uis-in" value={d.style.weight||''} onChange={e=>setStyle({weight:Number(e.target.value)||undefined})}>
                     <option value="">Default</option>
                     {Object.entries({400:'Regular',500:'Medium',600:'Semibold',700:'Bold',800:'Extra bold'}).map(([v,n])=>
-                      <option key={v} value={v}>{n} · {v}</option>)}
+                      <option key={v} value={v}>{n}, {v}</option>)}
                   </select>
                 </Field>
                 <Seg label="Entrance" value={d.style.motion||''} options={[['','None'],['fade','Fade'],['rise','Rise']]} onChange={motion=>setStyle({motion})} testid="uis-motion"/>
@@ -363,7 +363,7 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic,
                         </span>
                       </div>
                       {logic?.bindings?.[a.index]&&<div className="uis-binding" data-testid={'path-binding-'+a.index}>
-                        <span>Path {a.index+1} · {a.label}</span>
+                        <span>Path {a.index+1}, {a.label}</span>
                         <dl>{logic.bindings[a.index].map(([label,value],n)=><div key={n}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
                         <button type="button" className="uis-mini" onClick={()=>logic.tryPath(a.index)}>Test path {a.index+1}</button>
                       </div>}

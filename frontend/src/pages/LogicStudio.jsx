@@ -419,7 +419,7 @@ function Project({network,source,explorer}){
     </div>}
     {feedback&&<div className="ls-feedback" role="status">{feedback}<Tool label="Dismiss" icon={X} short onClick={()=>notify('')}/></div>}
     {!dirty&&workspace&&<div className="ls-tools ls-origin">
-      <small>Separate script copy · {workspace.slice(0,8)}</small>
+      <small>Separate script copy, {workspace.slice(0,8)}</small>
       <button disabled={p.raw===source.original.raw} onClick={()=>{load(source.original);notify('Original bytes restored. Undo returns to your edit.');}}>Restore compiled bytes</button>
     </div>}
     {testing&&view.error&&<div className="ls-inspect">
@@ -479,7 +479,7 @@ function Project({network,source,explorer}){
           <Tool icon={Clipboard} label="Paste" onClick={pasteSelection} disabled={!clip||clip.length+path.rules.length>32}/>
         </div>}</div>
         {visual&&focusRule&&<>
-          {mapping&&<div className="ls-compiled ls-portable-code"><small>Script bytes · offset {mapping[index][position].start}</small><code>{mapping[index][position].hex}</code></div>}
+          {mapping&&<div className="ls-compiled ls-portable-code"><small>Script bytes, offset {mapping[index][position].start}</small><code>{mapping[index][position].hex}</code></div>}
           <div className="ls-rule-head"><h3><Settings2 size={16}/>{blocks[focusRule.type]}</h3>{ruleTools(position)}</div>
           <RuleForm r={focusRule} people={p.actors} replace={x=>replace(position,x)}/>
         </>}
@@ -545,7 +545,7 @@ function Project({network,source,explorer}){
         <h2><Mark type={focusRule.type}/>{blocks[focusRule.type]}</h2>
         <p>{explanation(focusRule,p)}</p>
         <div className="ls-compiled">
-          <small>Script bytes · offset {mapping[index][position].start}</small>
+          <small>Script bytes, offset {mapping[index][position].start}</small>
           <code>{mapping[index][position].hex}</code>
         </div>
         <div className="ls-tools">
@@ -553,7 +553,7 @@ function Project({network,source,explorer}){
           <button onClick={()=>{requestFocus({typed:true});showCode();}}>Show in Code</button>
         </div>
       </section>}
-      <div className="ls-kicker">Review · {network}</div>
+      <div className="ls-kicker">Review, {network}</div>
       <h2>{advanced?'Raw script':path.label||'Selected path'}</h2>
       {!advanced&&<>
         {path.rules.map((r,i)=>visual&&mapping&&position===i?null:<div className="ls-review-line" key={i}><Mark type={r.type}/><span>{explanation(r,p)}</span></div>)}
@@ -577,21 +577,21 @@ function Project({network,source,explorer}){
           <button className="ls-primary" disabled={busy} onClick={simulate}><Play size={16}/>{busy?'Running…':'Run scenarios'}</button>}
           {busy&&<button onClick={stop}>Cancel</button>}
         </div>
-        <div aria-live="polite">{results.map(r=><p key={r.label} className={r.unexpected?'ls-warn':''}>{r.label} · {r.result}{r.unexpected?' · unexpected result':''}</p>)}</div>
+        <div aria-live="polite">{results.map(r=><p key={r.label} className={r.unexpected?'ls-warn':''}>{r.label}, {r.result}{r.unexpected?' (unexpected result)':''}</p>)}</div>
         <small>Test witnesses go to the server’s Kaspa engine in a simulated version 0 P2SH spend. No broadcast. Only use sample values.</small>
         <details open={mode!=='Guided'}>
-          <summary>Script and P2SH lock · {view.redeem.length/2} bytes</summary>
+          <summary>Script and P2SH lock, {view.redeem.length/2} bytes</summary>
           {(visual||pathsTab)&&mapping&&<div className="ls-mapping">
-            <small>Byte offset · select to edit the condition</small>
+            <small>Byte offset, select to edit the condition</small>
             {mapping[index].map(({start,hex},n)=><button key={n} aria-pressed={n===position} onClick={()=>pickPath(index,n)}>
-              <span>{start.toString(16).padStart(4,'0')} · {blocks[path.rules[n].type]}</span><code>{hex}</code>
+              <span>{start.toString(16).padStart(4,'0')}, {blocks[path.rules[n].type]}</span><code>{hex}</code>
             </button>)}
           </div>}
           <small>Complete redeem script</small><code>{view.redeem}</code>
           <button onClick={async()=>{try{await navigator.clipboard.writeText(view.redeem);notify('Redeem script copied.');}catch{notify('Clipboard unavailable. Select the redeem script above.');}}}>Copy script</button>
           <small>Locking script</small><code>{view.lock}</code>
           <small>Instruction order</small><code>{view.rows.map(x=>x.name).join(' ')}</code>
-          {active&&<><small>Witness order, bottom to top · first item pushed first</small><code>{witnessPlan(active,p).join(' → ')}</code></>}
+          {active&&<><small>Witness order, bottom to top, first item pushed first</small><code>{witnessPlan(active,p).join(' → ')}</code></>}
         </details>
         <small>Execution checks this input only. It cannot confirm relay fees, spendable coins, finality or recovery.</small>
       </>}

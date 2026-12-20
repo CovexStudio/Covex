@@ -29,7 +29,7 @@ export default function RemixChanges({ original, source, params, values, files }
         </div>
       ))}
       <h3>Page files</h3>
-      {site.length ? site.map(item => <code key={item.path}>{item.action} · {item.path}</code>) : <p>No page files changed.</p>}
+      {site.length ? site.map(item => <code key={item.path}>{item.action}, {item.path}</code>) : <p>No page files changed.</p>}
     </section>
   );
 }

@@ -7,14 +7,14 @@ const validIndex=n=>Number.isSafeInteger(n)&&n>=0&&n<=0xffffffff;
 // The platform omits success flags. A reported failure, partial response
 // or local cache fallback can never provide a new observation.
 export function snapshotStatus(project,body,fromCache,received) {
-  if(fromCache)return {problem:'Cached listing · KAS may be stale.'};
+  if(fromCache)return {problem:'Cached listing. KAS may be stale.'};
   if(!id(project)||body?.ok!==true||body.project!==project||!Array.isArray(body.instances)||
     body.error||body.instances.length>200||!Number.isSafeInteger(received)||received<=0||
     (body.node_read!==undefined&&body.node_read!==true)||
     (body.failed_reads!==undefined&&body.failed_reads!==0)||
     (body.truncated!==undefined&&body.truncated!==false)||
     body.instances.some(i=>typeof i?.unspent!=='boolean'||i.unspent_from!=null))
-    return {problem:'Incomplete listing · KAS may be stale.'};
+    return {problem:'Incomplete listing. KAS may be stale.'};
   return {received,project};
 }
 

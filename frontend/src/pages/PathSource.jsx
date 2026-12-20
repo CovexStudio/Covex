@@ -155,11 +155,11 @@ export default function PathSource({project,network,pub,selected,branch,dirty,se
     </div>
     <div className="path-footer">
       <span>Ln {caret.line}, Col {caret.col}</span>
-      {target&&<span title={'Path '+(target.i+1)+' · condition '+(target.j+1)}>
+      {target&&<span title={'Path '+(target.i+1)+', condition '+(target.j+1)}>
         {blocks[result.paths[target.i].rules[target.j].type]}
-        {target.range.offset!=null&&' · +'+target.range.offset}
+        {target.range.offset!=null&&', +'+target.range.offset}
       </span>}
-      {!result.error&&<span>{dirty?'Preview':'Compiled'} · {result.bytes} bytes</span>}
+      {!result.error&&<span>{dirty?'Preview':'Compiled'}, {result.bytes} bytes</span>}
     </div>
     {result.error&&<p role="alert">{result.offset!=null?<button onClick={()=>selectOffset(result.offset)}>{result.error}</button>:result.error}</p>}
 

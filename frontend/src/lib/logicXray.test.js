@@ -117,7 +117,7 @@ describe('Applied rules and volatile code drafts',()=>{
       const text=pathsSource([path(rule('approve')),path(...invalid)]);
       let issue;
       try{inspect(text);}catch(e){issue=e;}
-      expect(issue.message).toMatch(/Line.*column.*Path 2 · condition 2/);
+      expect(issue.message).toMatch(/Line.*column.*Path 2, condition 2/);
       expect(issue.message).not.toContain('private-sentinel');
       expect(text.slice(issue.offset)).toContain(JSON.stringify(invalid[1]).split(':').at(-1));
     }

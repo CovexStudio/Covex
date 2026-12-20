@@ -69,7 +69,7 @@ function CaseContext({view,row,project,result,onEdit}) {
         <summary>Script and witness order</summary>
         <small>Committed P2SH lock</small><code>{view.lock}</code>
         <small>Witness types, first push first</small>
-        <code>{(view.opaque?witnessLabels:witnessOrder(path,row)).join(' · ')||'Empty'}</code>
+        <code>{(view.opaque?witnessLabels:witnessOrder(path,row)).join(', ')||'Empty'}</code>
         <small>Redeem script</small><code>{view.redeem}</code>
       </details>
     </>}
@@ -80,7 +80,7 @@ function Result({result,active}) {
   if (!result) return <span className="sb-pending">{active?'Testing…':'Not run'}</span>;
   const verdict=result.verdict==='accepted'?'Accepted':'Rejected';
   return <span className={result.match===false?'ls-warn':'sl-verdict'}>
-    {verdict}{result.match===false?' · unexpected':result.match?' · as expected':''}
+    {verdict}{result.match===false?' (unexpected)':result.match?' (as expected)':''}
   </span>;
 }
 
@@ -114,7 +114,7 @@ function Bench({exercise,project,network,fixture,index,items,view,dedicated,path
   const completed=results.filter(Boolean);
   const unexpected=completed.filter(x=>x.match===false).length;
   const observed=completed.filter(x=>x.match===null).length;
-  const summary=completed.length+' tested · '+unexpected+' unexpected · '+observed+' observed without a prediction';
+  const summary=completed.length+' tested, '+unexpected+' unexpected, '+observed+' observed without a prediction';
   const signers=personal?[]:signerCases(view,row.index);
   const name=id=>project.actors.find(a=>a.id===id)?.name||id.toUpperCase();
   const rawText=row.witness??project.witness.map((_,i)=>items[i]||'-').join(' ');
@@ -258,7 +258,7 @@ function Bench({exercise,project,network,fixture,index,items,view,dedicated,path
     <div className="sb-heading sb-top">
       <div>
         <h2>{dedicated?"Test spending conditions":"Compare scenarios"}</h2>
-        <small>P2SH v0 · 1 KAS sample input · Reference engine · No wallet or broadcast</small>
+        <small>P2SH v0, 1 KAS sample input, Reference engine. No wallet or broadcast</small>
       </div>
       <div className="sb-tools">
         {busy?<button type="button" onClick={()=>{stop(results);setMessage('Comparison cancelled.');}}>Cancel comparison</button>:
@@ -305,8 +305,8 @@ function Bench({exercise,project,network,fixture,index,items,view,dedicated,path
         const enabled=c.roles??signerRoles(view.paths[c.index]);
         const target=results[i];
         return <button key={i} type="button" className="sb-row" aria-pressed={i===selected} onClick={()=>{ask(false);select(i);}}>
-          <span className="sb-name"><b>{i+1} · {c.name || 'Untitled case'}</b>
-            <span>{view.opaque?'Raw script':'Path '+(c.index+1)}{c.variant!=='match'?' · '+variants(view,c.index,c.witness?.trim()?1:slots)[c.variant]:''}</span>
+          <span className="sb-name"><b>{i+1}, {c.name || 'Untitled case'}</b>
+            <span>{view.opaque?'Raw script':'Path '+(c.index+1)}{c.variant!=='match'?', '+variants(view,c.index,c.witness?.trim()?1:slots)[c.variant]:''}</span>
           </span>
           <span className="sb-extra"><span className="sb-a11y">Available signers </span>{enabled.map(name).join(', ')||'None'}</span>
           <span className="sb-extra"><span className="sb-a11y">Transaction lock time </span>{c.lock||'-'}</span>
@@ -337,7 +337,7 @@ function Bench({exercise,project,network,fixture,index,items,view,dedicated,path
           <label>Case name<input value={row.name} maxLength={80} onChange={e=>update({name:e.target.value})}/></label>
           {!view.opaque&&view.paths.length>1&&<label>Spending path
             <select value={row.index} onChange={e=>update(pathCase(view,Number(e.target.value)))}>
-              {view.paths.map((p,i)=><option key={i} value={i}>{i+1} · {p.label || 'Untitled path'}</option>)}
+              {view.paths.map((p,i)=><option key={i} value={i}>{i+1}, {p.label || 'Untitled path'}</option>)}
             </select>
           </label>}
         </div>

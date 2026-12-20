@@ -206,7 +206,7 @@ export function useSourceEdits(field, value, change, language) {
           <button type="button" disabled={(current.page+1)*8>=current.links.length} onClick={()=>display({...current,page:current.page+1})}>Next</button>
         </>}
         {(current.page==null ? current.links : current.links.slice(8*current.page,8*current.page+8))?.map(row=><button type="button" key={row.start} onClick={()=>{show('');select(row.start,row.end);}}>
-          {row.label || (row.kind+' '+row.signature+' · line '+row.line)}
+          {row.label || (row.kind+' '+row.signature+', line '+row.line)}
         </button>)}
       </>}
     {['search','line'].includes(panel)&&<span role="status">{note}</span>}

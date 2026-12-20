@@ -27,7 +27,7 @@ function Coin({label,rows,point,onPick}){
       <select value={point} onChange={e=>onPick(e.target.value)}>
         <option value="">Select a coin</option>
         {filtered.slice(0,100).map(c=><option key={batchPoint(c)} value={batchPoint(c)}>
-          #{c.index} · {kasText(c.amountSompi)} KAS · {c.txid.slice(0,5)}…
+          #{c.index}, {kasText(c.amountSompi)} KAS, {c.txid.slice(0,5)}…
         </option>)}
       </select>
     </label>
@@ -40,7 +40,7 @@ function Leg({row,n,mode,coins,update,remove,replace,restore}){
   const {project,program,branch}=row;
   const path=program.paths[branch],reason=batchBranches(project,mode)[branch];
   return <section>
-    <strong>Input {n+1} · {project.name}</strong>
+    <strong>Input {n+1}, {project.name}</strong>
     {n>0&&<>
       <button type="button" onClick={()=>picker.current?.click()}>Load project for input {n+1}</button>
       {restore&&<button type="button" onClick={restore}>Use current project</button>}
@@ -54,13 +54,13 @@ function Leg({row,n,mode,coins,update,remove,replace,restore}){
         const branch=Number(e.target.value);
         update({branch,groups:groups(program.paths[branch])});
       }}>
-        {project.paths.map((p,i)=><option key={i} value={i}>{i+1} · {p.label}</option>)}
+        {project.paths.map((p,i)=><option key={i} value={i}>{i+1}, {p.label}</option>)}
       </select>
     </label>
     {reason?<p role="alert">{reason}</p>:<>
       <p>{project.paths[branch].rules.map(r=>explanation(r,project)).join(' ')}</p>
       {path.stack.map((slot,i)=>slot.type==='threshold'&&<fieldset key={i}>
-        <legend>Input {n+1} · choose {slot.required} signers</legend>
+        <legend>Input {n+1}, choose {slot.required} signers</legend>
         {slot.who.map(id=>{
           const actor=project.actors.find(a=>a.id===id);
           const chosen=row.groups[i];
@@ -69,7 +69,7 @@ function Leg({row,n,mode,coins,update,remove,replace,restore}){
               const next=e.target.checked?[...chosen,id]:chosen.filter(k=>k!==id);
               update({groups:row.groups.map((g,j)=>i===j?next:g)});
             }}/>
-            {actor.name} · {short(actor.publicKey)}
+            {actor.name}, {short(actor.publicKey)}
           </label>;
         })}
       </fieldset>)}
@@ -119,16 +119,16 @@ function Split({payments,set,total}){
 function Review({rows,review}){
   const deduct=review.mode==='deduct';
   return <>
-    <h3>Unsigned spend · mainnet</h3>
+    <h3>Unsigned mainnet spend</h3>
     <p>{deduct?'One payment after deducting the network fee. No wallet coins or change.':
       'All project funds go to the recipients below. The last input pays the fee and receives change.'}</p>
-    <strong>Project inputs · {kasText(review.total)} KAS</strong>
+    <strong>Project inputs, {kasText(review.total)} KAS</strong>
     {review.recipients.map(({address,value},i)=><div key={address}>
-      <strong>Payment {i+1} · {kasText(value)} KAS</strong>
+      <strong>Payment {i+1}, {kasText(value)} KAS</strong>
       <code>{address}</code>
     </div>)}
     {!deduct&&<>
-      <strong>Change · {kasText(review.change)} KAS</strong>
+      <strong>Change, {kasText(review.change)} KAS</strong>
       <code>{review.sponsor}</code>
     </>}
     <dl>{[
@@ -137,12 +137,12 @@ function Review({rows,review}){
     {review.inputs.map((input,i)=>{
       const row=rows[i];
       return <section key={input.point}>
-        <strong>Input {i+1} · {kasText(input.value)} KAS</strong>
-        <p>{row?row.project.name+' · '+row.project.paths[row.branch].label:'Fee payer'}</p>
+        <strong>Input {i+1}, {kasText(input.value)} KAS</strong>
+        <p>{row?row.project.name+', '+row.project.paths[row.branch].label:'Fee payer'}</p>
         <code>{input.point}</code>
         {row&&<p>{row.project.paths[row.branch].rules.map(r=>explanation(r,row.project)).join(' ')}</p>}
-        <small>Sequence {input.sequence} · budget {input.compute_budget} · DAA {input.daa}</small>
-        <p>Required keys · Schnorr SIGHASH_ALL</p>
+        <small>Sequence {input.sequence}, budget {input.compute_budget}, DAA {input.daa}</small>
+        <p>Required keys Schnorr SIGHASH_ALL</p>
         {review.slots.filter(s=>s.input===i).map(s=><code key={s.n}>{s.signer}</code>)}
         <details>
           <summary>{row?'Lock and redeem script':'Fee coin lock'}</summary>
@@ -241,8 +241,8 @@ export default function ProjectBatch({project,branch,network,sponsor,download}){
           pickMode(next);pay('');edit([blank(),blank()]);
           refresh(next!=='split'&&rows.length===1?[...rows,fresh()]:rows);
         }}>
-          <option value="wallet">One recipient · wallet fee</option>
-          <option value="split">Split · wallet fee</option>
+          <option value="wallet">One recipient with wallet fee</option>
+          <option value="split">Split with wallet fee</option>
           <option value="deduct">Deduct from projects</option>
         </select>
       </label>
@@ -254,7 +254,7 @@ export default function ProjectBatch({project,branch,network,sponsor,download}){
         replace={file=>load(n,file)} remove={rows.length>(split?1:2)&&n>0?()=>refresh(rows.filter((_,i)=>i!==n)):null}/>)}
       {rows.length<MAX_PROJECTS&&<button type="button" onClick={()=>refresh([...rows,fresh()])}>Add input</button>}
       <section>
-        <strong>{deduct?'Required participant':'Fee payer'} · connected wallet</strong>
+        <strong>{deduct?'Required participant':'Fee payer'} (connected wallet)</strong>
         <code>{sponsor}</code>
         <p>{deduct?'This account must be a selected signer. Only project addresses are checked with the node.':
           'The lookup checks all project and wallet addresses with the node. Choose one ordinary wallet coin to cover the fee and receive its change.'}</p>
@@ -262,7 +262,7 @@ export default function ProjectBatch({project,branch,network,sponsor,download}){
         <button type="button" onClick={search} disabled={unsupported||!!conflict}>{records?'Refresh coins':'Find confirmed coins'}</button>
         {!deduct&&<Coin label="Wallet fee coin" rows={records?.get(sponsor)} point={feePoint} onPick={value=>{reset();choose(value);}}/>}
       </section>
-      {ready&&<p><strong>Selected project value · {kasText(total)} KAS</strong></p>}
+      {ready&&<p><strong>Selected project value, {kasText(total)} KAS</strong></p>}
       {split?<Split payments={payments} total={total} set={next=>{reset();edit(next);}}/>:
         required?<><strong>Required recipient</strong><code>{required}</code></>:
         <label>{deduct?'Recipient after the network fee':'Recipient for the full project value'}

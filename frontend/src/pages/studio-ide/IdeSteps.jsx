@@ -156,7 +156,7 @@ function Runner({ facts, steps, coin, tip, log }) {
       }
       signal.throwIfAborted();
       setOut(o => ({ ...o, [i]: { ok: true, checked: checkOnly, text, fingerprint } }));
-      log('ok', (rule.label || rule.entry) + ' · ' + text);
+      log('ok', (rule.label || rule.entry) + ', ' + text);
     } catch (e) {
       if (!signal.aborted && !quietErr(e)) setOut(o => ({ ...o, [i]: { ok: false, text: String(e.message || e) } }));
     } finally {
@@ -198,15 +198,15 @@ function Runner({ facts, steps, coin, tip, log }) {
             <ul className="ide-conds">{rows.map((x, k) => <li key={k} className={x.ok ? 'is-ok' : 'is-no'}><code>{x.w.left}</code> <span className="ide-mono">{x.l}</span> {x.w.op} <code>{x.w.right}</code> <span className="ide-mono">{x.r}</span></li>)}</ul>
             {blocked ? <p className="ide-fine">{blocked}</p> : null}
             {plan && !problem ? <div className="ide-step-effects">
-              <strong>From the contract · {kasText(inst.value)}</strong>
+              <strong>From the contract, {kasText(inst.value)}</strong>
               {plan.outputs.map((output, k) => (
                 <details key={k}>
-                  <summary>{output.covenant ? 'Successor' : 'Output'} {k + 1} · {kasText(output.value_sompi)}</summary>
+                  <summary>{output.covenant ? 'Successor' : 'Output'} {k + 1}, {kasText(output.value_sompi)}</summary>
                   <code>{output.script_public_key_hex}</code>
                   {output.script_public_key_hex === '51' ? <p className="ide-warn">This script permits anyone to spend the output.</p> : null}
                 </details>
               ))}
-              <span>Network fee · {kasText(rule.fee)}</span>
+              <span>Network fee {kasText(rule.fee)}</span>
             </div> : null}
             <div className="ide-row">
               <button type="button" className="ide-btn ide-btn-sm" disabled={!!busy || !!blocked} onClick={() => act(i, rule, true)}>{busy === i + 'c' ? 'Checking…' : 'Check with Kaspa'}</button>

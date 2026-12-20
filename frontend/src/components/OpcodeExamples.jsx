@@ -40,7 +40,7 @@ function Pair({ example, byte }) {
     <Context binding={example.binding} />
     <p>Witness items in push order, selector last. A dash means one empty item.</p>
     <Sample label="Accepted witness" text={witnessText(example.yes)} />
-    <Sample label={'Rejected witness · ' + example.error} text={witnessText(example.no)} />
+    <Sample label={'Rejected witness, ' + example.error} text={witnessText(example.no)} />
     <p>{diagnostic(example.error)?.detail}</p>
   </>;
 }
@@ -94,15 +94,15 @@ export default function OpcodeExamples({ row }) {
   }, []);
   return <div className="op-examples" ref={panel}>
     <select aria-label="Opcode example" value={view} onChange={event => setView(event.target.value)}>
-      <option value="native">Raw · {raw.title}</option>
-      <option value="silver">SilverScript · {silver ? 'replayed' : emitted ? 'compile only' : lesson.alternative ? 'alternative' : 'limits'}</option>
-      <option value="argent">Argent · {argent.length ? 'hold replayed' : 'limits'}</option>
+      <option value="native">Raw {raw.title}</option>
+      <option value="silver">SilverScript {silver ? 'replayed' : emitted ? 'compile only' : lesson.alternative ? 'alternative' : 'limits'}</option>
+      <option value="argent">Argent {argent.length ? 'hold replayed' : 'limits'}</option>
       <option value="limits">Visual, wallet and relay</option>
     </select>
     {view === 'native' && <>
       <p>{raw.note}</p>
       <Sample label="Accepted script" text={raw.yes} />
-      <Sample label={'Rejected script · ' + raw.error} text={raw.no} />
+      <Sample label={'Rejected script, ' + raw.error} text={raw.no} />
       <p>{diagnostic(raw.error)?.detail}</p>
       <Context binding={raw.mode === 'covenant'} raw />
       <p>No extra witness items. These native probes can include bytes the editor blocks.</p>
@@ -110,12 +110,12 @@ export default function OpcodeExamples({ row }) {
     {view === 'silver' && <Silver row={row} lesson={lesson} />}
     {view === 'argent' && <Argent row={row} lesson={lesson} />}
     {view === 'limits' && <>
-      <p><strong>Visual fixtures</strong> · {row.fixtures.visual.join(', ') || 'No example recorded'}</p>
+      <p><strong>Visual fixtures</strong>, {row.fixtures.visual.join(', ') || 'No example recorded'}</p>
       <p>{support.simulation}</p>
       <p>{support.wallet} {support.relay}</p>
       <p>{support.recovery}</p>
     </>}
-    <p className="op-lab-note">Offline fixtures · VM {lesson.version}. No funding, broadcast or relay check.</p>
+    <p className="op-lab-note">Offline fixtures, VM {lesson.version}. No funding, broadcast or relay check.</p>
     <button className="op-back" type="button" onClick={() => {
       const catalog = panel.current.closest('.opcode-catalog');
       catalog.scrollTop = 0;

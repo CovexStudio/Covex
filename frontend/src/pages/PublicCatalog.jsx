@@ -66,7 +66,7 @@ export default function PublicCatalog({initial,removed,back,ShareFilters,display
       {busy&&<button type="button" onClick={reset}>Cancel</button>}
     </form>
     <div className="ev-dir-info">
-      {creator?<button type="button" onClick={()=>{reset();setCreator('');}}>Clear creator · {short(creator)}</button>:
+      {creator?<button type="button" onClick={()=>{reset();setCreator('');}}>Clear creator {short(creator)}</button>:
         <span>Leave blank to browse all listings.</span>}
       <ShareFilters key={eventFilterLink(filters)} filters={filters}/>
     </div>
@@ -75,10 +75,10 @@ export default function PublicCatalog({initial,removed,back,ShareFilters,display
       {busy&&<p role="status">Checking published listings…</p>}
       {state.status==='failed'&&<p role="alert">{state.error}</p>}
       {page&&<>
-        <p role="status">Page {display.count(page.previous.length+1)} · {display.count(rows.length)} {rows.length===1?'listing':'listings'} shown
-          <span> · Retrieved <Stamp display={display} at={page.received}/></span>
+        <p role="status">Page {display.count(page.previous.length+1)}, {display.count(rows.length)} {rows.length===1?'listing':'listings'} shown
+          <span>. Retrieved <Stamp display={display} at={page.received}/></span>
         </p>
-        {rows.length!==eligible.length&&<p>Muted on this page · {display.count(eligible.length-rows.length)}</p>}
+        {rows.length!==eligible.length&&<p>Muted on this page, {display.count(eligible.length-rows.length)}</p>}
         {eligible.length!==page.items.length&&<p>Listings previously marked as retired are hidden on this device.</p>}
         {!page.items.length&&<p>No published events match. Try fewer words or another creator.</p>}
         <ol>
@@ -87,7 +87,7 @@ export default function PublicCatalog({initial,removed,back,ShareFilters,display
               <h2><Link to={eventPath(row.id)}>{row.name||'Event '+short(row.id)}</Link></h2>
               {row.summary&&<p>{row.summary}</p>}
               <div className="ev-dir-info"><button type="button" onClick={()=>{reset();setCreator(row.creator);input.current?.focus();}}>
-                Filter by creator · {short(row.creator)}
+                Filter by creator {short(row.creator)}
               </button>
               <MuteButton mutes={mutes} id={row.id} name={row.name||short(row.id)}/></div>
             </div>

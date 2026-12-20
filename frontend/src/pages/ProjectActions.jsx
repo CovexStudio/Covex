@@ -174,7 +174,7 @@ function Actions({project,network,branch,wallet,download,agreement}){
   }
   return <details>
     <summary>Fund or spend this project</summary>
-    <p>Kaspa {network} · Plain P2SH output</p>
+    <p>Kaspa {network}, plain P2SH output</p>
     <code>{context.address}</code>
     {!canSign&&<p><Link to="/connect">Connect Covex Wallet</Link> with a matching network for wallet approval. You can also prepare an unsigned spend.</p>}
     <RecoveryDownload />
@@ -191,7 +191,7 @@ function Actions({project,network,branch,wallet,download,agreement}){
         {exact&&<label className="ls-check"><input type="checkbox" checked={confirmed} disabled={!matches} onChange={e=>confirm(e.target.checked)}/>I checked the modeled fees, alternative destinations and who can withdraw.</label>}
         <button disabled={!eligible} onClick={prepare}>Check paths and preview funding</button>
       </>}
-      <h2>Spend · {path.label}</h2>
+      <h2>Spend {path.label}</h2>
       {secret?<p>Use the offline tool for this path. Enter preimages offline only. Spending publishes them.</p>:<>
         {!target&&<label>Receive at Kaspa address<input value={recipient} onChange={e=>pay(e.target.value.trim())} autoComplete="off"/></label>}
         <button onClick={search}>Find matching outputs</button>
@@ -208,7 +208,7 @@ function Actions({project,network,branch,wallet,download,agreement}){
         </Suspense>}
       </details>}
     </fieldset>:<>
-      <h2>{funding?'Lock funds':path.label} · {network}</h2>
+      <h2>{funding?'Lock funds':path.label}, {network}</h2>
       <p>Connected account</p><code>{address||'None'}</code>
       <dl>
         <div><dt>Input total</dt><dd>{kasText(plan.tx.inputs.reduce((v,i)=>v+BigInt(i.utxo.amount),0n))} KAS</dd></div>
@@ -224,16 +224,16 @@ function Actions({project,network,branch,wallet,download,agreement}){
           <strong>{project.paths[exit.branch].label}</strong>
           <p>{project.paths[exit.branch].rules.map(r=>explanation(r,project)).join(' ')}</p>
           <code>{exit.recipient||'No fixed recipient'}</code>
-          <p>{exit.renewalExit?'Locked again':'Output'} {kasText(exit.value)} KAS · estimated fee {kasText(exit.fee)} KAS</p>
+          <p>{exit.renewalExit?'Locked again':'Output'} {kasText(exit.value)} KAS, estimated fee {kasText(exit.fee)} KAS</p>
           {exit.renewalExit&&<p>After renewal, path {exit.renewalExit.branch+1} was also tested at the remaining amount. Its own conditions still apply.</p>}
         </div>)}</>:<>
         <p>Destination{plan.renewalExit?' is the same lock. Funds remain locked and any relative delay restarts.':
           target?.startsWith('aa20')?' is another lock. Verify its redeem script separately.':''}</p>
         {plan.renewalExit&&<p>Path {plan.renewalExit.branch+1} fits the remaining amount at current fee estimates. Its signature and timing requirements still apply.</p>}
         <code>{plan.recipient}</code>
-        <p>Lock time {plan.tx.lockTime} · Sequence {plan.tx.inputs[0].sequence} · Compute mass {plan.compute} · Storage mass {plan.storage}</p>
+        <p>Lock time {plan.tx.lockTime}, sequence {plan.tx.inputs[0].sequence}, compute mass {plan.compute}, storage mass {plan.storage}</p>
         <p>Verify the network, previous output and recipient before signing. A signature can authorize the same transaction through another matching path.</p>
-        <small>Schnorr · SIGHASH_ALL</small><code>{plan.digest}</code>
+        <small>Schnorr, SIGHASH_ALL</small><code>{plan.digest}</code>
         {!receipt&&!checked&&<>
           <button disabled={!!busy} onClick={()=>download(plan.txJsonString,'unsigned-project.json')}>Export unsigned transaction</button>
           {plan.signers.map(s=><label key={s.id}>Signature from {s.name}
@@ -270,11 +270,11 @@ function Actions({project,network,branch,wallet,download,agreement}){
 function TrialPanel({project,program,exact,amount,editAmount,matches,readOnly,testExits,trial}){
   return <>
     {exact&&<section aria-label="Exact deposit">
-      <strong>Required deposit · {kasText(exact.input)} KAS</strong>
-      {exact.fixed.map(i=><p key={i}>Path {i+1} · {project.paths[i].label}<br/>
-        {kasText(program.paths[i].value)} KAS · estimated fee {kasText(BigInt(exact.input)-BigInt(program.paths[i].value))} KAS<br/>
+      <strong>Required deposit {kasText(exact.input)} KAS</strong>
+      {exact.fixed.map(i=><p key={i}>Path {i+1}, {project.paths[i].label}<br/>
+        {kasText(program.paths[i].value)} KAS, estimated fee {kasText(BigInt(exact.input)-BigInt(program.paths[i].value))} KAS<br/>
         {project.paths[i].rules.filter(r=>r.type!=='amount').map(r=>explanation(r,project)).join(' ')}</p>)}
-      <p>Path {exact.fallback+1} · {project.paths[exact.fallback].label} allows a different destination.
+      <p>Path {exact.fallback+1}, {project.paths[exact.fallback].label} allows a different destination.
         {' '}{project.paths[exact.fallback].rules.map(r=>explanation(r,project)).join(' ')}</p>
       <p>A fee increase could block the fixed payment. The alternate path has its own withdrawal conditions.</p>
       {!readOnly&&<button type="button" disabled={matches} onClick={()=>editAmount(kasText(exact.input))}>Use exact deposit</button>}
@@ -288,8 +288,8 @@ function TrialPanel({project,program,exact,amount,editAmount,matches,readOnly,te
     {trial&&<section aria-label="Exit test results">
       <p role="status">Version 1 simulation passed at {kasText(trial.input)} KAS. Every path failed without a required signature. Live fees and maturity remain unchecked.</p>
       {trial.exits.map(exit=><p key={exit.branch}>
-        Path {exit.branch+1} · {project.paths[exit.branch].label} · {exit.renewalExit?'Locked again':'Output'} {kasText(exit.value)} KAS · fee {kasText(exit.fee)} KAS
-        {exit.renewalExit&&<> · then path {exit.renewalExit.branch+1} also passed</>}
+        Path {exit.branch+1}, {project.paths[exit.branch].label}, {exit.renewalExit?'Locked again':'Output'} {kasText(exit.value)} KAS, fee {kasText(exit.fee)} KAS
+        {exit.renewalExit&&<>, then path {exit.renewalExit.branch+1} also passed</>}
       </p>)}
     </section>}
   </>;
@@ -336,7 +336,7 @@ function BlankTrial({project,network,pub}){
   }
   return <>
     <fieldset className="min-w-0 border-0 p-0" disabled={busy}>
-      <legend>Sample deposit · plain P2SH</legend>
+      <legend>Sample deposit, plain P2SH</legend>
       <TrialPanel project={project} program={program} exact={exact} amount={amount}
         editAmount={editAmount} matches={matches} readOnly={false} testExits={testExits} trial={trial}/>
     </fieldset>

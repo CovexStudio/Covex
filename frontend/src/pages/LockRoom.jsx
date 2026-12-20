@@ -487,7 +487,7 @@ function CurrentRoom({ kind = 'vault', covenant = null, embedded = false, pageId
               : kind==='sealed' ? 'The receiver signs and reveals your secret. Once the refund score is reached, you can also spend any unclaimed payment.'
               : 'Release takes two signatures. After the deadline, the funder may refund an unspent payment.'}</p>
             {windowBlocks && liveTip && Number.isSafeInteger(liveTip+windowBlocks) ?
-              <p className="tabular-nums">Estimated deadline · DAA {(liveTip+windowBlocks).toLocaleString()}. Check the final score in your wallet.</p>
+              <p className="tabular-nums">Estimated deadline, DAA {(liveTip+windowBlocks).toLocaleString()}. Check the final score in your wallet.</p>
               : <p>{!windowBlocks?'Enter 1 to 365 whole days.':'Waiting for a fresh DAA score. Check the network and retry.'}</p>}
           </div>
           <SealedBackup seal={seal} busy={!!busy || !!pendingSpend} address={address} connect={()=>run('connect')}/>
@@ -567,7 +567,7 @@ function CurrentRoom({ kind = 'vault', covenant = null, embedded = false, pageId
           </>}
           {pendingSpend ? (
             <div className="mx-auto max-w-lg" data-lock-receipt="1">
-              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#49eacb]">Mainnet · {pendingSpend.intent.branch || 'Unlock'}</p>
+              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#49eacb]">Mainnet, {pendingSpend.intent.branch || 'Unlock'}</p>
               <h3 tabIndex={-1} ref={reviewTitle} className={heading+" mt-2 scroll-mt-24 focus:outline-none"}>
                 {pendingSpend.first ? 'Second signature for this release' : pendingSpend.cooperative ? 'Release together' :
                   pendingSpend.next ? 'Renew this lock' : 'Review the payment'}

@@ -66,7 +66,7 @@ export default function RemixReview({ id, draft, onReady }) {
                 <label htmlFor="remix-source">SilverScript rules</label>
                 <textarea id="remix-source" disabled={busy} maxLength={200000} spellCheck={false} autoCapitalize="off" value={source} onChange={e => { reset(); setSource(e.target.value); }} />
                 {params.map((param, i) => (
-                  <label key={i}>{param.name} · {param.type}
+                  <label key={i}>{param.name}, {param.type}
                     <input spellCheck={false} autoComplete="off" disabled={busy} value={values[param.name] ?? ''}
                       onChange={e => { reset(); setValues({ ...values, [param.name]: e.target.value }); }} />
                   </label>

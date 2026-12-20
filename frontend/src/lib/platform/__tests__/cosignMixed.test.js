@@ -168,7 +168,7 @@ async function exchange() {
   const signed = await signMine(read, {
     xonly:pub(role), fetchImpl:localCoins(rows),
     ask:async summary => {
-      expect(summary.story[1]).toMatch(/Contract input 2 · ECDSA ALL/);
+      expect(summary.story[1]).toMatch(/Contract input 2, ECDSA ALL/);
       expect(summary.story[2]).toContain('Wallet input 3');
       accepted = true;
       return true;

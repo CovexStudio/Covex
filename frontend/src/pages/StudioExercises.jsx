@@ -36,7 +36,7 @@ function Details({exercise:x,network}){
 
 export function ExerciseGuide({exercise,network}){
   return <details className="sx-guide" data-testid="exercise-guide">
-    <summary><BookOpen size={16} aria-hidden="true"/><span>How it works · {exercise.title}</span><small>Never fund this example</small></summary>
+    <summary><BookOpen size={16} aria-hidden="true"/><span>How it works, {exercise.title}</span><small>Never fund this example</small></summary>
     <p>Run the prepared cases in Test. The engine checks a sample transaction. It cannot confirm current chain time, spendable balances or settlement.</p>
     <Details exercise={exercise} network={network}/>
   </details>;
@@ -77,7 +77,7 @@ export default function StudioExercises({network}){
       </div>
       <footer>
         {network==='mainnet'?<>
-          <small>Studio v1 · Opens a separate copy in a new tab</small>
+          <small>Studio v1. Opens a separate copy in a new tab</small>
           <nav aria-label="Open example in a new tab">
             {['Code','Logic','Design','Test'].map(view=><a target="_blank" rel="noopener noreferrer"
               key={view} href={exercisePath(x.id,view.toLowerCase())}>{view}{view==='Test'&&<ArrowUpRight size={16} aria-hidden="true"/>}</a>)}

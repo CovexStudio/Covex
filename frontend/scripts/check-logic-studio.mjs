@@ -46,8 +46,8 @@ for(const engine of (process.env.ENGINES||'chromium').split(' ')){
       await pick('Run scenarios');
       await btn('Run scenarios').waitFor();
       const results=await studio.locator('[aria-live]').innerText();
-      assert.match(results,/Selected path · accepted/);
-      if(negative)assert.ok(results.includes(negative+' · rejected'),results);
+      assert.match(results,/Selected path, accepted/);
+      if(negative)assert.ok(results.includes(negative+', rejected'),results);
       assert.doesNotMatch(results,/unexpected result|Stopped/);
     };
     await run('Too early');

@@ -42,8 +42,8 @@ describe('Reversible positions, without lowering pushed data into instructions',
   it('associates generated rules only when their concatenation matches',()=>{
     const {view}=context('');
     const rows=instructionLocations(view.redeem,view);
-    expect(rows[0].location).toBe('Path 1 · selector');
-    expect(rows.some(r=>r.location==='Path 2 · condition 1')).toBe(true);
+    expect(rows[0].location).toBe('Path 1, selector');
+    expect(rows.some(r=>r.location==='Path 2, condition 1')).toBe(true);
     expect(rows.at(-1).location).toBe('Close branch');
     expect(instructionLocations(view.redeem,{...view,paths:[{}]}).every(r=>!r.location)).toBe(true);
     const changed={...view,paths:view.paths.slice(1)};
@@ -66,7 +66,7 @@ describe('Trace association and display',()=>{
       inspection:detail,items:1,sigops:1,trace:digest}));
     expect(html).toContain('Recorded execution');
     expect(html).toContain('Skipped');
-    expect(html).toContain('Line 1 · column 1');
+    expect(html).toContain('Line 1, column 1');
     expect(html).toContain('Kaspa txscript 2.0.1');
     expect(html).toContain('Previous step');
   });
