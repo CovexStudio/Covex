@@ -366,8 +366,11 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       const custom = 'pragma silverscript ^0.1.0;\ncontract MyRule() {\n    entry spend(int limit) { require(limit > 5); }\n}';
       await page.goto(origin+'/build?rule=age');
       await input.fill(custom);
+      assert.equal(await input.inputValue(), custom, 'The first edit must take precedence over the deep-link seed');
       await page.locator('.bd-tools > summary').click();
       assert.equal(await page.locator('[data-added-rule]').count(),0);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await input.inputValue(), custom, 'A late seed must not replace the hand-written contract');
       const search = page.getByPlaceholder('Find a rule');
       if (!await search.isVisible()) await page.locator('#add-a-rule > summary').click();
       await search.fill('wait to age');

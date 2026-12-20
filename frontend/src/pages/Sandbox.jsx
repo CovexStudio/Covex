@@ -692,7 +692,9 @@ export default function Sandbox({sourceProject=null}) {
     setBuildStage('script');
     return undefined;
   }, [location.search]);
-  useEffect(() => {
+  // Finish seeding an empty deep link before the textarea can receive input.
+  // A passive effect can otherwise overwrite an immediate paste with the seed.
+  useLayoutEffect(() => {
     if(sourceProject)return;
     const id = new URLSearchParams(location.search).get('rule');
     const fn = BUILD_FUNCTIONS.find((item) => item.id === id && item.id !== 'ticket-draw');
