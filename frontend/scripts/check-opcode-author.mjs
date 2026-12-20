@@ -83,7 +83,17 @@ for (const engine of (process.env.ENGINES||'chromium firefox webkit').split(' ')
    await author.getByLabel('DAA score',{exact:true}).fill('500000000000');
    assert(await button('Update in editor').isDisabled());
    await author.getByLabel('DAA score',{exact:true}).fill('655000000');
+   // Simulate selecting all immediately after the edit, before the next
+   // animation frame. A stale selection write here can turn paste into append.
+   await editor.evaluate(field=>{
+     window.addEventListener('click',()=>field.select(),{once:true});
+   });
    await button('Update in editor').click();
+   const extent=await editor.evaluate(async e=>{
+     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+     return [e.selectionStart,e.selectionEnd,e.value.length];
+   });
+   assert.deepEqual(extent,[0,extent[2],extent[2]],'Preserve the newer selection');
    assert.equal(await editor.inputValue(),projected.replace('631071982','655000000'));
    await editor.fill(source);
    assert.equal(await editor.inputValue(),source);

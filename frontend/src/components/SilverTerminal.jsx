@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import TerminalSource, { TerminalInk } from './TerminalSource.jsx';
 import { scriptDiagnostic } from '../lib/rawSearch.js';
 import { useSourceEdits } from './SourceEditTools.jsx';
@@ -524,9 +525,9 @@ export default function SilverTerminal({
     const to = ta.selectionEnd;
     const inserted = open + code.slice(from, to) + close;
     if (!insertAsUserEdit(ta, from, to, inserted)) {
-      onCodeChange(code.slice(0, from) + inserted + code.slice(to));
+      flushSync(() => onCodeChange(code.slice(0, from) + inserted + code.slice(to)));
     }
-    requestAnimationFrame(() => ta.setSelectionRange(from + open.length, to + open.length));
+    if (taRef.current === ta) ta.setSelectionRange(from + open.length, to + open.length);
   };
 
   const onKeyDown = (e) => {
@@ -563,8 +564,8 @@ export default function SilverTerminal({
       // A collapsed caret and no Shift is the simple case: insert one indent.
       if (s === en && !e.shiftKey) {
         if (!insertAsUserEdit(ta, s, en, '  ')) {
-          onCodeChange(code.slice(0, s) + '  ' + code.slice(en));
-          requestAnimationFrame(() => { ta.selectionStart = ta.selectionEnd = s + 2; });
+          flushSync(() => onCodeChange(code.slice(0, s) + '  ' + code.slice(en)));
+          if (taRef.current === ta) ta.setSelectionRange(s + 2, s + 2);
         }
         return;
       }
@@ -586,9 +587,9 @@ export default function SilverTerminal({
         .join('\n');
       if (next === block) return;
       if (!insertAsUserEdit(ta, head.start, tail.end, next)) {
-        onCodeChange(code.slice(0, head.start) + next + code.slice(tail.end));
+        flushSync(() => onCodeChange(code.slice(0, head.start) + next + code.slice(tail.end)));
       }
-      requestAnimationFrame(() => ta.setSelectionRange(head.start, head.start + next.length));
+      if (taRef.current === ta) ta.setSelectionRange(head.start, head.start + next.length);
       return;
     }
 

@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import { useRef, useState } from 'react';
 import { completions, declarations, disassembly, inspectSource, partner, reindent } from '../lib/sourceTools.js';
 import { lineRange } from '../lib/silverContract.js';
@@ -54,11 +55,12 @@ export function useSourceEdits(field, value, change, language) {
     const result = source.slice(0,start)+text+source.slice(end);
     let ok = false;
     try { ok = document.execCommand('insertText',false,text); } catch { /* Browser editing commands unavailable. */ }
-    if (!ok && el.value===source) change(result);
-    requestAnimationFrame(()=>{
-      if (field.current!==el || el.value!==result) return;
+    // Complete the selection with the edit. A delayed adjustment can undo a
+    // newer Select All just before paste, even if the source is unchanged.
+    if (!ok && el.value===source) flushSync(()=>change(result));
+    if (field.current===el && el.value===result) {
       el.setSelectionRange(start+offset,start+offset+extent);
-    });
+    }
   }
   function next() {
     if (!term) return;
