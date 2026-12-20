@@ -377,7 +377,7 @@ export default function IdeTx({ factsBusy, factsErr, facts, entry: saved, coin: 
         </p>
         <div className="ide-tx-act">
           <button type="button" className="ide-btn" disabled={!!busy || !cur || !coin || !saved?.source} onClick={runEngine}
-            title={saved?.source ? 'Replay the selected transaction with test values.' : 'Open the compiled source first.'}>{busy === 'test' ? 'Running…' : 'Test run'}</button>
+            title={saved?.source ? 'Replay the selected transaction with test values.' : 'Open the compiled source first.'}>{busy === 'test' ? 'Running' : 'Test run'}</button>
           {busy === 'test' ? <button className="ide-btn" type="button" onClick={() => activeTest.current?.abort()}>Cancel test</button> : null}
           <button type="button" className="ide-btn" disabled={!!busy || !!built.err || sampleMode || coin?.simulated || (!!built.plan?.inputs?.length && !coin?.observed)} onClick={tryRun(() => spend(true))}>{busy === 'check' ? 'Checking' : 'Check with Kaspa'}</button>
           <button type="button" className="ide-btn ide-btn-mint" disabled={!!busy || !!built.err || sampleMode || coin?.simulated || (!!built.plan?.inputs?.length && !coin?.observed) || !covexWallet} onClick={tryRun(() => spend(false))}>{busy === 'send' ? 'Waiting for the wallet' : 'Sign and send'}</button>
@@ -386,7 +386,7 @@ export default function IdeTx({ factsBusy, factsErr, facts, entry: saved, coin: 
       </>) : null}
 
       {busy && busy !== 'test' && !ask && <div className="ide-row" role="status">
-        <span className="ide-fine">{busy === 'check' ? 'Checking transaction…' : 'Waiting for transaction review…'}</span>
+        <span className="ide-fine">{busy === 'check' ? 'Checking transaction' : 'Waiting for transaction review'}</span>
         <button type="button" className="ide-btn" onClick={() => reviews.start()}>Cancel request</button>
       </div>}
       {result && (!result.scope || result.scope === scope) ? (

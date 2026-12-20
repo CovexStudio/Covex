@@ -209,8 +209,8 @@ function Runner({ facts, steps, coin, tip, log }) {
               <span>Network fee {kasText(rule.fee)}</span>
             </div> : null}
             <div className="ide-row">
-              <button type="button" className="ide-btn ide-btn-sm" disabled={!!busy || !!blocked} onClick={() => act(i, rule, true)}>{busy === i + 'c' ? 'Checking…' : 'Check with Kaspa'}</button>
-              {checked && due && !blocked ? <button type="button" className="ide-btn ide-btn-sm ide-btn-mint" disabled={!!busy} onClick={() => act(i, rule, false, feedback.fingerprint)}>{busy === i + 's' ? 'Submitting…' : 'Submit step'}</button> : null}
+              <button type="button" className="ide-btn ide-btn-sm" disabled={!!busy || !!blocked} onClick={() => act(i, rule, true)}>{busy === i + 'c' ? 'Checking' : 'Check with Kaspa'}</button>
+              {checked && due && !blocked ? <button type="button" className="ide-btn ide-btn-sm ide-btn-mint" disabled={!!busy} onClick={() => act(i, rule, false, feedback.fingerprint)}>{busy === i + 's' ? 'Submitting' : 'Submit step'}</button> : null}
             </div>
             {feedback ? <p role="status" className={feedback.ok && shown ? 'ide-ok' : 'ide-warn'}>{shown ? feedback.text : 'The plan changed. Run a fresh check.'}</p> : null}
           </div>

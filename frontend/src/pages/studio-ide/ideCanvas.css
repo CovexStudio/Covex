@@ -23,8 +23,7 @@
 .cvs-toggle input { accent-color: var(--cv-mint); }
 .cvs-body { display: grid; grid-template-columns: 216px minmax(0, 1fr) 288px; flex: 1 1 auto; min-height: 0; }
 .cvs-layers, .cvs-props { min-height: 0; overflow: auto; padding: 12px; background: linear-gradient(180deg, var(--cv-panel), #080b0f); overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.14) transparent; }
-.cvs-layers { border-right: 1px solid var(--cv-line); }
-.cvs-props { border-left: 1px solid var(--cv-line); display: flex; flex-direction: column; gap: 0; padding-top: 10px; }
+.cvs-props { display: flex; flex-direction: column; gap: 0; padding-top: 10px; }
 .cvs-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0 0 8px; }
 .cvs-head-acts { display: flex; gap: 2px; }
 .cvs-h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--cv-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -34,7 +33,7 @@
 .cvs-h5 { margin: 0 0 4px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--cv-mute); }
 .cvs-h6 { margin: 4px 0 0; font-size: 11px; font-weight: 600; color: var(--cv-soft); }
 .cvs-sec { display: grid; gap: 7px; padding: 12px 0; min-width: 0; overflow-x: clip; }
-.cvs-sec + .cvs-sec { border-top: 1px solid var(--cv-line); }
+.cvs-sec + .cvs-sec { margin-top: 4px; }
 .cvs-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .cvs-sec-head .cvs-h5 { margin: 0; }
 .cvs-grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
@@ -326,3 +325,25 @@
 .cvs-root .cvs-viewport .cvs-sel { min-height:38px }
 .cvs-root .cvs-viewport select { flex:1; min-width:0 }
 .cvs-root.is-phone .cvs-viewport .cvs-sel { min-height:44px }
+
+.cvs-selection {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.cvs-selection .cvs-h4 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.cvs-selection .cvs-mini { min-height: 36px; color: var(--cv-mint); }
+@media (pointer: coarse) {
+  .cvs-selection .cvs-mini { min-height: 44px; }
+}
+
+.cvs-root:not(.is-phone) .cvs-props { overflow: hidden; }
+.cvs-root:not(.is-phone) .cvs-rtabs { position: static; }
+.cvs-root:not(.is-phone) .cvs-pane {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  scroll-padding-block: 8px;
+}

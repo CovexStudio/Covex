@@ -1470,7 +1470,7 @@ function Workspace({ cid }) {
               <span className="ide-k">Address</span><span className="ide-v">{coin?.address || entry?.address || facts?.address ? <IdeId value={coin?.address || entry?.address || facts?.address} label="Address" /> : 'Reading'}</span>
               <span className="ide-k">At address</span><span className="ide-v ide-mint">{kasText(tvl)}</span>
               <span className="ide-k">Unspent outputs</span><span className="ide-v">{tvl === null ? 'Unavailable' : coins.length}</span>
-              <span className="ide-k">DAA</span><span className="ide-v">{tip ? Number(tip.daa).toLocaleString('en-US') : chainRead ? 'Unavailable' : 'Checking…'}</span>
+              <span className="ide-k">DAA</span><span className="ide-v">{tip ? Number(tip.daa).toLocaleString('en-US') : chainRead ? 'Unavailable' : 'Checking'}</span>
               <span className="ide-k">Funding output</span><span className="ide-v"><IdeId value={entry.txid + ':' + entry.index} label="Funding output" /></span>
               {entry.sompi && <><span className="ide-k">Initial amount</span><span className="ide-v">{kasText(entry.sompi)}</span></>}
               {entry.artifact?.compiler_version && <><span className="ide-k">Compiler</span><span className="ide-v">{entry.artifact.compiler_version}</span></>}
@@ -1500,7 +1500,7 @@ function Workspace({ cid }) {
             <h3 className="ide-h3">Coins</h3>
             {coins.length ? (
               <ul className="ide-list">{coins.map((c) => <li key={`${c.txid}:${c.index}`}><IdeId value={c.txid} label="Coin" /><span className="ide-mint">{kasText(c.sompi)}</span></li>)}</ul>
-            ) : <p className="ide-fine" role="status">{!chainRead ? 'Checking current outputs…' : chainRead.status === 'ok' ? 'No unspent outputs at this address.' : 'Current outputs unavailable. Refresh to try again.'}</p>}
+            ) : <p className="ide-fine" role="status">{!chainRead ? 'Checking current outputs' : chainRead.status === 'ok' ? 'No unspent outputs at this address.' : 'Current outputs unavailable. Refresh to try again.'}</p>}
             <div className="ide-row"><button type="button" className="ide-btn ide-btn-sm" onClick={refreshChain}>Refresh</button><Link className="ide-btn ide-btn-sm" to="/build">Open Build</Link></div>
             <Suspense fallback={null}><IdeSettle source={silText ?? readSil()} hasSource={!!String(silText ?? readSil()).trim()} onWrite={(t) => { setSilText(t); if (saveState === 'saved') setSaveState('pending'); }} onOpenSource={() => openTab(SIL)} funded /></Suspense>
             <Suspense fallback={null}><IdeCrowd source={silText ?? readSil()} hasSource={!!String(silText ?? readSil()).trim()} onWrite={(t) => { setSilText(t); if (saveState === 'saved') setSaveState('pending'); }} onOpenSource={() => openTab(SIL)} funded /></Suspense>
@@ -2057,8 +2057,8 @@ function Workspace({ cid }) {
             ))}
             <button type="button" className="ide-act desk-more" aria-label={moreTools ? 'Fewer tools' : 'More tools'}
               aria-expanded={moreTools} onClick={() => setMoreTools(v => !v)}>
-              <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                <circle cx="4" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="16" cy="10" r="1.5"/>
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d={moreTools ? 'M5 12l5-5 5 5' : 'M5 8l5 5 5-5'} />
               </svg>
               <span className="ide-act-label">{moreTools ? 'Less' : 'More'}</span>
             </button>

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readCanvas, writeCanvas, emptyCanvas, newItem, libraryItem, align, distribute, snap, reorder, duplicate, group, ungroup, withGroups, canvasHtml, canvasCss, canvasSvg, putBlock, removeBlock, HTML_START, HTML_END, CSS_START, CSS_END } from '../ideCanvas.js';
+import { readCanvas, writeCanvas, emptyCanvas, newItem, libraryItem, align, distribute, snap, reorder, duplicate, duplicateOnBoard, group, ungroup, withGroups, canvasHtml, canvasCss, canvasSvg, putBlock, removeBlock, HTML_START, HTML_END, CSS_START, CSS_END } from '../ideCanvas.js';
 
 const board = { ...emptyCanvas().boards.page };
 const box = (id, x, y, w, h, extra = {}) => ({ ...newItem('rect', board), id, x, y, w, h, ...extra });
@@ -89,4 +89,16 @@ describe('ideCanvas', () => {
     expect(removeBlock(two, HTML_START, HTML_END)).toBe(page);
     expect(putBlock('body {}', CSS_START, CSS_END, CSS_START + CSS_END, 'end')).toBe('body {}\n\n' + CSS_START + CSS_END + '\n');
   });
+});
+
+it('keeps duplicates within the board and groups intact without changing originals', () => {
+  const items = [box('title',80,345,180,48),box('detail',270,345,180,48)];
+  const before = JSON.stringify(items);
+  const next = duplicateOnBoard({w:1000,h:400,items},['title','detail']);
+  const [a,b] = next.items.slice(2);
+  expect(a.x).toBeGreaterThan(450);
+  expect(b.x-a.x).toBe(190);
+  expect(b.x+b.w).toBeLessThanOrEqual(1000);
+  expect(b.y+b.h).toBeLessThanOrEqual(400);
+  expect(JSON.stringify(items)).toBe(before);
 });

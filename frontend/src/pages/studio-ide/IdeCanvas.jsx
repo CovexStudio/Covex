@@ -5,7 +5,7 @@
 // and cover.svg. Boards start empty.
 import { flushSync } from 'react-dom';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { CANVAS_FILE, HTML_START, HTML_END, CSS_START, CSS_END, BOARD_SIZES, FONT_STACKS, readCanvas, writeCanvas, newItem, libraryItem, align, distribute, snap, reorder, duplicate, group, ungroup, withGroups, boundsOf, canvasHtml, canvasCss, canvasSvg, putBlock, removeBlock } from './ideCanvas.js';
+import { CANVAS_FILE, HTML_START, HTML_END, CSS_START, CSS_END, BOARD_SIZES, FONT_STACKS, readCanvas, writeCanvas, newItem, libraryItem, align, distribute, snap, reorder, duplicateOnBoard, group, ungroup, withGroups, boundsOf, canvasHtml, canvasCss, canvasSvg, putBlock, removeBlock } from './ideCanvas.js';
 import { familyFromFile } from './fontConvert.js';
 import { SHAPES, BLENDS, FILTERS, LOOKS, ANIMS, EASE_NAMES, animRule, animTiming, measure, snapTo, moveLayers, rangeIds, readKit, saveKit, emptyKit, KIT_MAX, LOGO_MAX_BYTES, safeName, filterCss, boxShadowCss, shapeCss, textFxCss } from './ideCanvasFx.js';
 import { exportSvg, svgToPng, download, b64, mimeOf } from './ideCanvasExport.js';
@@ -227,6 +227,7 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
   }, [fileText, endGesture]);
   const switchBoard = (key, selected = []) => {
     endGesture();
+    setZoom('fit');
     setPlay(0); setDraft(null); setSel(selected); setDrag(null); setMulti(false);
     setRenaming(null); setPickMedia(''); setTool('select');
     anchor.current = ''; setBoardKey(key);
@@ -248,7 +249,31 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
   // Right and bottom gutter: room for the outer resize handles of an element at the board edge.
   const gut = phone ? 30 : 22;
   const fit = Math.max(0.05, Math.min((stage.w - pad - gut) / board.w, (stage.h - pad - gut) / board.h));
-  const scale = zoom === 'fit' ? fit : +zoom;
+  const scale = zoom === 'fit' ? fit : typeof zoom === 'object' ? zoom.scale : +zoom;
+  // Include rotation and multiple layers. Freeze the zoom at activation so
+  // dragging, resizing or changing the selection never moves the viewport.
+  const frameSelection = () => {
+    const el = stageRef.current;
+    if (!el || act.current) return;
+    const rects = [...el.querySelectorAll('.cvs-item.is-sel')].map(node => node.getBoundingClientRect());
+    if (!rects.length) return;
+    const width = Math.max(...rects.map(r => r.right)) - Math.min(...rects.map(r => r.left));
+    const height = Math.max(...rects.map(r => r.bottom)) - Math.min(...rects.map(r => r.top));
+    const factor = Math.min((el.clientWidth - 56) / Math.max(width, 1), (el.clientHeight - 56) / Math.max(height, 1));
+    setZoom({scale: Math.max(fit, Math.min(4, scale * factor))});
+    el.focus({preventScroll:true});
+  };
+  useLayoutEffect(() => {
+    const el = stageRef.current;
+    if (!el || typeof zoom !== 'object') return;
+    const rects = [...el.querySelectorAll('.cvs-item.is-sel')].map(node => node.getBoundingClientRect());
+    if (!rects.length) return;
+    const view = el.getBoundingClientRect();
+    const cx = (Math.min(...rects.map(r => r.left)) + Math.max(...rects.map(r => r.right))) / 2;
+    const cy = (Math.min(...rects.map(r => r.top)) + Math.max(...rects.map(r => r.bottom))) / 2;
+    el.scrollLeft += cx - view.left - el.clientWidth / 2;
+    el.scrollTop += cy - view.top - el.clientHeight / 2;
+  }, [zoom]);
 
   // Media and fonts from the project's assets.
   const assets = useMemo(() => Object.keys(files || {}).filter((p) => p.startsWith('assets/')).sort(), [files]);
@@ -261,14 +286,47 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
     if (hit) URL.revokeObjectURL(hit.u);
     urls.current.set(p, { f, u }); return u;
   };
-  useEffect(() => () => { for (const v of urls.current.values()) URL.revokeObjectURL(v.u); }, []);
+  useEffect(() => {
+    for (const [path, saved] of urls.current) {
+      if (files[path] !== saved.f) {
+        URL.revokeObjectURL(saved.u);
+        urls.current.delete(path);
+      }
+    }
+  }, [files]);
+  useEffect(() => {
+    const pool = urls.current;
+    return () => { for (const v of pool.values()) URL.revokeObjectURL(v.u); pool.clear(); };
+  }, []);
+  const loadedFonts = useRef(new Map());
   const fontFiles = useMemo(() => assets.filter(isFontFile).map((p) => ({ path: p, family: familyFromFile(p) })), [assets]);
   useEffect(() => {
     if (typeof FontFace === 'undefined' || !document.fonts) return undefined;
-    const made = [];
-    for (const f of fontFiles) { const b = files[f.path]?.bytes; if (!b) continue; try { const ff = new FontFace(f.family, new Uint8Array(b).buffer); ff.load().then(() => document.fonts.add(ff)).catch(() => {}); made.push(ff); } catch { /* bad font */ } }
-    return () => { for (const ff of made) try { document.fonts.delete(ff); } catch { /* gone */ } };
+    const pool = loadedFonts.current;
+    for (const [path, old] of pool) {
+      if (files[path]?.bytes === old.bytes) continue;
+      document.fonts.delete(old.face);
+      pool.delete(path);
+    }
+    for (const {path, family} of fontFiles) {
+      const bytes = files[path]?.bytes;
+      if (!bytes || pool.has(path)) continue;
+      try {
+        const face = new FontFace(family, new Uint8Array(bytes).buffer);
+        pool.set(path, {face, bytes});
+        face.load().then(() => {
+          if (pool.get(path)?.face === face) document.fonts.add(face);
+        }).catch(() => {});
+      } catch { /* use the fallback font */ }
+    }
   }, [fontFiles, files]);
+  useEffect(() => {
+    const pool = loadedFonts.current;
+    return () => {
+      for (const {face} of pool.values()) document.fonts.delete(face);
+      pool.clear();
+    };
+  }, []);
   const fonts = [...FONT_STACKS, ...fontFiles.map((f) => [f.family + ' (your font)', '"' + f.family + '", ' + FONT_STACKS[0][1]])];
 
   // Writing: covex-canvas.json is the source; the page block or cover.svg follow.
@@ -468,6 +526,10 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
     const inStage = e.target === stageRef.current;
     const historyKey = isMod(e) && (k === 'z' || k === 'y');
     if (!inStage && !historyKey && !e.target.closest('.cvs-layer-name')) return;
+    if (e.shiftKey && !isMod(e) && !e.altKey) {
+      if (e.code === 'Digit2' && sel.length) { e.preventDefault(); frameSelection(); return; }
+      if (e.code === 'Digit1') { e.preventDefault(); setZoom('fit'); return; }
+    }
     if (inStage && k === 'enter' && tool !== 'select' && !isMod(e)) {
       e.preventDefault(); placeItem(tool); return;
     }
@@ -480,13 +542,13 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
     if (isMod(e) && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
     if (isMod(e) && k === 'y') { e.preventDefault(); redo(); return; }
     if (isMod(e) && k === 'a') { e.preventDefault(); setSel(board.items.filter((i) => !i.hidden && !i.locked).map((i) => i.id)); return; }
-    if (isMod(e) && k === 'd') { e.preventDefault(); if (sel.length) { const r = duplicate(board.items, sel); if (setItems(r.items)) setSel(r.ids); } return; }
+    if (isMod(e) && k === 'd') { e.preventDefault(); if (sel.length) { const r = duplicateOnBoard(board, sel); if (setItems(r.items)) setSel(r.ids); } return; }
     if (isMod(e) && k === 'c') { clip.current = chosen.map((i) => ({ ...i })); return; }
     if (isMod(e) && k === 'v') {
       if (clip.current.length) {
         e.preventDefault();
         const pasted = clip.current.map((i) => ({ ...i, id: 'paste:' + i.id }));
-        const result = duplicate([...board.items, ...pasted], pasted.map((i) => i.id));
+        const result = duplicateOnBoard(board, pasted.map((i) => i.id), [...board.items, ...pasted]);
         if (setItems([...board.items, ...result.items.slice(-result.ids.length)])) setSel(result.ids);
       }
       return;
@@ -820,18 +882,38 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
     it.x = Math.round((b.w - it.w) / 2); it.y = Math.round((b.h - it.h) / 2);
     if (L.setItems([...b.items, it])) setSel([it.id]);
   };
+  const fitText = () => {
+    const span = stageRef.current?.querySelector('.cvs-item.is-sel.is-text > span');
+    if (!span || !one || one.locked || one.type !== 'text') return;
+    const height = Math.ceil(span.scrollHeight + 2 * ((one.pad || 0) + (one.strokeW || 0)));
+    if (height <= 0 || height > board.h) {
+      setToast?.('This text needs more room. Increase the layer width or reduce the type size.');
+      return;
+    }
+    const y = Math.max(0, Math.min(one.y, board.h - height));
+    patchSel({h:height, y});
+  };
   const scaleBoard = (w, h) => setBoard(resizedBoard(board, w, h, scaleLayers));
   const designPane = chosen.length ? (<>
-        <p className="cvs-h4">{one ? label(one) : chosen.length + ' selected'}</p>
+        <div className="cvs-selection">
+          <p className="cvs-h4">{one ? label(one) : chosen.length + ' selected'}</p>
+          <button type="button" className="cvs-mini" title="Shift 2 to frame the selection. Shift 1 to fit the board."
+            onClick={typeof zoom === 'object' ? () => setZoom('fit') : frameSelection}>
+            {typeof zoom === 'object' ? 'Fit board' : 'Zoom to selection'}
+          </button>
+        </div>
         {chosen.some((i) => i.locked) ? (
           <button type="button" className="cvs-btn" onClick={() => patchSel({ locked: false })}>
             Unlock {one ? 'layer' : 'locked layers'}
           </button>
         ) : null}
         {one?.type === 'text' && !one.locked ? (
+          <>
           <label className="desk-layer-text"><span>Text</span>
             <textarea className="cvs-text" rows={3} value={one.text} aria-label="Text" onChange={(e) => setItems(board.items.map((i) => (i.id === one.id ? { ...i, text: e.target.value } : i)), true)} onBlur={finishText} />
           </label>
+          {!one.ratio && <button type="button" className="cvs-btn" onClick={fitText}>Fit height to text</button>}
+          </>
         ) : null}
         {boardKey === 'page' && one && !one.locked ? (
           <div className="cvs-viewport">
@@ -883,7 +965,7 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
             <button type="button" className="cvs-btn" onClick={() => setItems(reorder(board.items, sel, 'bottom'))}>To back</button>
             {chosen.length > 1 ? <button type="button" className="cvs-btn" onClick={() => setItems(group(board.items, sel))}>Group</button> : null}
             {chosen.some((i) => i.group) ? <button type="button" className="cvs-btn" onClick={() => setItems(ungroup(board.items, sel))}>Ungroup</button> : null}
-            <button type="button" className="cvs-btn" onClick={() => { const r = duplicate(board.items, sel); if (setItems(r.items)) setSel(r.ids); }}>Duplicate</button>
+            <button type="button" className="cvs-btn" onClick={() => { const r = duplicateOnBoard(board, sel); if (setItems(r.items)) setSel(r.ids); }}>Duplicate</button>
             <button type="button" className="cvs-btn is-danger" onClick={() => { setItems(board.items.filter((i) => !sel.includes(i.id) || i.locked)); setSel([]); }}>Delete</button>
           </div>
         </div>
@@ -983,7 +1065,7 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
               <div className="cvs-sec">
           <p className="cvs-h5">Keys</p>
           <dl className="cvs-keys">
-            {[['V T R O L', 'Select, text, rectangle, ellipse, line'], ['Ctrl Z, Ctrl Shift Z', 'Undo and redo'], ['Ctrl C, X, V', 'Copy, cut and paste'], ['Ctrl D', 'Duplicate'], ['Enter', 'Place the active shape or text at the center'], ['Arrows, Shift arrows', 'Move 1 or 10 px'], ['Alt + arrows', 'Resize 1 px, or 10 with Shift'], ['Escape', 'Cancel the current gesture or deselect'], ['Ctrl G, Ctrl Shift G', 'Group and ungroup'], ['Ctrl Shift L, H', 'Lock and hide'], ['[ and ]', 'Back and forward'], ['Alt', 'Show spacing, or move without snapping'], ["Ctrl '", 'Grid on or off'], ['P', 'Play motion'], ['0 and 1', 'Fit and 100%']].map(([k, v]) => <div key={k} className="cvs-key"><dt><kbd>{k}</kbd></dt><dd>{v}</dd></div>)}
+            {[['V T R O L', 'Select, text, rectangle, ellipse, line'], ['Shift 1, Shift 2', 'Fit board, zoom to selection'], ['Ctrl Z, Ctrl Shift Z', 'Undo and redo'], ['Ctrl C, X, V', 'Copy, cut and paste'], ['Ctrl D', 'Duplicate'], ['Enter', 'Place the active shape or text at the center'], ['Arrows, Shift arrows', 'Move 1 or 10 px'], ['Alt + arrows', 'Resize 1 px, or 10 with Shift'], ['Escape', 'Cancel the current gesture or deselect'], ['Ctrl G, Ctrl Shift G', 'Group and ungroup'], ['Ctrl Shift L, H', 'Lock and hide'], ['[ and ]', 'Back and forward'], ['Alt', 'Show spacing, or move without snapping'], ["Ctrl '", 'Grid on or off'], ['P', 'Play motion'], ['0 and 1', 'Fit and 100%']].map(([k, v]) => <div key={k} className="cvs-key"><dt><kbd>{k}</kbd></dt><dd>{v}</dd></div>)}
           </dl>
         </div>
 </>);

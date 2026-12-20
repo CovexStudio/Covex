@@ -87,6 +87,32 @@ for(const engine of (process.env.BROWSERS||'chromium').split(' ')){
       await waitLayers(count+1);
       await press(button('Redo').first());
       await waitLayers(count+2);
+      const stage=page.locator('.cvs-stage');
+      const selected=items.and(page.locator('.is-sel')).first();
+      const original=await selected.boundingBox();
+      await button('Zoom to selection').scrollIntoViewIfNeeded();
+      assert(await button('Zoom to selection').evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+      }), 'Selection control is obstructed');
+      assert(await selected.evaluate(el => el.scrollHeight<=el.clientHeight+1 && el.offsetTop+el.offsetHeight<=el.parentElement.clientHeight),
+        'New text or its duplicate extends outside the layer');
+      await shot('selected');
+      await press(button('Zoom to selection'));
+      await page.waitForFunction(w=>document.querySelector('.cvs-item.is-sel').getBoundingClientRect().width>w,original.width);
+      const framed=await selected.boundingBox(), view=await stage.boundingBox();
+      for (const [pos,size] of [['x','width'],['y','height']]) {
+        assert(framed[pos]>=view[pos]-1 && framed[pos]+framed[size]<=view[pos]+view[size]+1, 'Selection clipped '+pos);
+      }
+      await shot('framed');
+      await stage.press('Shift+1');
+      await button('Zoom to selection').waitFor();
+      await stage.press('Shift+2');
+      await press(button('Fit board'));
+      await waitLayers(count+2);
+      await press(button('Fit height to text'));
+      assert(await selected.evaluate(el=>el.offsetHeight>=el.querySelector('span').scrollHeight &&
+        el.offsetTop+el.offsetHeight<=el.parentElement.clientHeight), 'Layer text does not fit');
       await press(button('To back').first());
       assert.match(await items.first().textContent(),/Withdrawal notes/);
       await press(button('Align right').first());

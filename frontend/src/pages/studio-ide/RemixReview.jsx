@@ -82,7 +82,7 @@ export default function RemixReview({ id, draft, onReady }) {
             <RemixChanges original={original} source={source} params={params} values={values} files={site.files} />
             <div className="remix-next">
               <p>Use public values only. Compile sends the rules and inputs to Covex. No signature or payment is requested.</p>
-              <button type="button" className="ide-btn" disabled={busy} onClick={compile}>{busy ? 'Compiling…' : 'Compile rules'}</button>
+              <button type="button" className="ide-btn" disabled={busy} onClick={compile}>{busy ? 'Compiling' : 'Compile rules'}</button>
               {error && <p role="alert">{error}</p>}
               {review && (
                 <>

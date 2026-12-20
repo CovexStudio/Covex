@@ -107,6 +107,8 @@ export function newItem(type, board, extra = {}) {
 // beneath existing layers. Explicit keyboard placement remains centred.
 export function libraryItem(type, board) {
   const item = newItem(type, board);
+  // A new toolbar text layer should fit a short label on shallow covers.
+  if (type === 'text') item.size = Math.min(item.size, Math.max(12, Math.floor(item.w / 12)));
   const visible = board.items.filter(i => !i.hidden);
   function fits(x, y) {
     return x >= 0 && y >= 0 && x + item.w <= board.w && y + item.h <= board.h &&
@@ -183,6 +185,26 @@ export function reorder(items, ids, how) {
   }
   return out;
 }
+export function duplicateOnBoard(board, ids, items = board.items) {
+  const box = boundsOf(items.filter(item => ids.includes(item.id)));
+  if (!box) return {items, ids:[]};
+  // Prefer an open adjacent slot. Keep groups together and preserve the
+  // requested offset for deliberate edge overlaps when the board is crowded.
+  const gap = 12;
+  for (const [dx,dy] of [[box.w+gap,0],[0,box.h+gap],[-box.w-gap,0],[0,-box.h-gap]]) {
+    const x = box.x + dx, y = box.y + dy;
+    if (x < 0 || y < 0 || x + box.w > board.w || y + box.h > board.h) continue;
+    if (board.items.some(i => !i.hidden && x < i.x+i.w && x+box.w > i.x && y < i.y+i.h && y+box.h > i.y)) continue;
+    return duplicate(items, ids, dx, dy);
+  }
+  function offset(start, size, limit) {
+    if (start < 0 || size + start > limit) return 0;
+    const space = limit - start - size;
+    return space >= 24 ? 24 : start >= 24 ? -24 : space;
+  }
+  return duplicate(items, ids, offset(box.x, box.w, board.w), offset(box.y, box.h, board.h));
+}
+
 export function duplicate(items, ids, dx = 24, dy = 24) {
   const out = [...items]; const fresh = [];
   const groups = new Map();
