@@ -42,13 +42,14 @@
 @media (prefers-reduced-motion: reduce) { .cs-site.cs-site.cs-site.cs-site.cs-site.cxc-card:hover { transform: none; } }
 
 /* The creator's corner badge and the figures the creator chose to show. */
-.cxc-badge { position: absolute; left: 12px; top: 12px; z-index: 2; max-width: calc(100% - 24px); padding: 5px 10px; border-radius: 9px; background: var(--cxc-accent); color: var(--cxc-badge-fg, #05050A) !important; font: 650 12px/1.2 Inter, ui-sans-serif, system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cxc-figures { position: absolute; right: 12px; top: 12px; z-index: 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 70%; }
+.cxc-overlays { position: absolute; inset: 12px 12px auto; z-index: 2; display: flex; align-items: start; flex-wrap: wrap; gap: 6px; }
+.cxc-badge { max-width: 100%; overflow-wrap: anywhere; padding: 5px 10px; border-radius: 9px; background: var(--cxc-accent); color: var(--cxc-badge-fg, #05050A) !important; font: 650 12px/1.2 Inter, ui-sans-serif, system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cxc-figures { margin-inline-start: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 100%; }
 .cxc-figure { padding: 5px 9px; border-radius: 9px; background: rgba(5,7,10,0.72); color: #F5F7FA !important; font: 600 12px/1.2 Inter, ui-sans-serif, system-ui, sans-serif; white-space: nowrap; }
 
-/* Code mode: the creator's sealed card fills the card; Covex's button sits on top at the bottom. */
+/* Isolate the artwork in its own box. The trusted controls participate in normal flow. */
 .cs-site.cs-site.cs-site.cs-site.cs-site.cxc-code { background: #0A0D11 !important; }
-.cxc-code .cxc-hit { position: absolute; inset: 0; display: block; overflow: hidden; border-radius: inherit; }
+.cxc-code .cxc-hit { position: relative; display: block; aspect-ratio: 16 / 10; flex: none; overflow: hidden; }
 .cxc-code .cxc-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; pointer-events: none; background: transparent; color-scheme: normal; }
 .cxc-code .cs-art { position: absolute; inset: 0; }
 .cxc-code .cs-art svg { width: 100%; height: 100%; display: block; }
@@ -57,35 +58,29 @@
 .cs-site.cs-site.cs-site.cs-site.cs-site.cxc-code[data-card-button='outline'] .cxc-btn { background: rgba(5,7,10,0.78); border: 1.5px solid var(--cxc-btn-fg); }
 .cs-site.cs-site.cs-site.cs-site.cs-site.cxc-code[data-card-button='soft'] .cxc-btn { background: color-mix(in srgb, var(--cxc-accent) 22%, rgba(5,7,10,0.86)); border: 1px solid transparent; }
 .cs-site.cs-site.cs-site.cs-site.cs-site.cxc-code .cxc-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-/* A code card keeps the exact size of every other card: cover shape plus the text block. */
-.cxc-code .cxc-size { display: block; visibility: hidden; pointer-events: none; }
-.cxc-code .cxc-size-cover { display: block; aspect-ratio: 16 / 10; }
-.cxc-code .cxc-size-body { display: block; height: 9.8rem; }
-
-
-.cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; margin: auto 0 10px; min-width: 0; }
+.cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; min-height: 28px; margin: auto 0 10px; min-width: 0; }
 .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta-tier { display: inline-flex; align-items: center; flex: 0 0 auto; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 700; line-height: 1; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; color: #d7fff6 !important; background: rgba(73, 234, 203, 0.08); box-shadow: inset 0 0 0 1px rgba(73, 234, 203, 0.6); }
 .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta-tier[data-event-tier='BUILDER'] { color: #ffe7b0 !important; background: rgba(232, 175, 52, 0.1); box-shadow: inset 0 0 0 1px rgba(232, 175, 52, 0.7); }
 .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta-tier[data-event-tier='PRO'] { color: #fecdd3 !important; background: rgba(244, 63, 94, 0.1); box-shadow: inset 0 0 0 1px rgba(244, 63, 94, 0.7); }
 .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta-tier[data-event-tier='MAX'] { color: #f5d0fe !important; background: rgba(217, 70, 239, 0.1); box-shadow: inset 0 0 0 1px rgba(217, 70, 239, 0.7); }
 .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta-tier[data-event-tier='SLOT'] { color: rgba(245, 247, 250, 0.82) !important; background: transparent; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.42); }
-.cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta-tvl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono, ui-monospace, monospace); font-size: 14px; font-weight: 600; color: #f4f7fb !important; }
+.cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta-tvl { min-width: 0; max-width: 100%; overflow-wrap: anywhere; white-space: normal; font-family: var(--font-mono, ui-monospace, monospace); font-size: 14px; font-weight: 600; color: #f4f7fb !important; }
 .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pactions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; min-width: 0; }
-.cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pactions .cx-pact-main { margin: 0 !important; width: 100%; min-width: 0; min-height: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pactions .cx-pact-main { margin: 0 !important; width: 100%; min-width: 0; min-height: 44px; height: auto; padding: 8px; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
 .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pactions .cx-pact-details { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border-radius: 12px; font-size: 14px; font-weight: 600; white-space: nowrap; color: #f4f7fb !important; background: #0d1418 !important; border: 1px solid rgba(255, 255, 255, 0.42) !important; transition: border-color .15s ease, background-color .15s ease; }
 .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pactions .cx-pact-details:hover { border-color: rgba(255, 255, 255, 0.7) !important; background: #142026 !important; }
 .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pactions .cx-pact-details:focus-visible { outline: 2px solid #49eacb; outline-offset: 2px; }
 .cs-site.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-status { margin-bottom: 0; }
-.cs-site.cs-site.cs-site.cs-site.cs-site.cxc-code .cxc-platform { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 5; display: flex; flex-direction: column; padding: 10px; border-radius: 14px; background: rgba(5, 7, 10, 0.88); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
+.cs-site.cs-site.cs-site.cs-site.cs-site.cxc-code .cxc-platform { position: relative; z-index: 5; display: flex; flex-direction: column; margin-top: auto; padding: 1rem; gap: 6px; }
 .cs-site.cs-site.cs-site.cs-site.cs-site.cxc-code .cxc-platform .cx-pmeta { margin-top: 0; }
-.cxc-code .cxc-size-body { height: 12.5rem; }
+
 
 .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta-tier { background: #06201b; }
 .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta-tier[data-event-tier='BUILDER'] { background: #241a06; }
 .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta-tier[data-event-tier='PRO'] { background: #2a0a12; }
 .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta-tier[data-event-tier='MAX'] { background: #250a2b; }
 .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta-tier[data-event-tier='SLOT'] { background: #0d1117; }
-.cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta-tvl { display: inline-flex; align-items: center; flex: 0 1 auto; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 13px; line-height: 1; background: #0a0d11; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24); }
+.cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta-tvl { display: block; min-height: 26px; padding-block: 4px; text-align: right; padding: 0 10px; border-radius: 999px; font-size: 13px; line-height: 1.35; background: #0a0d11; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24); }
 
 /* Covex's own line on an older or finished event card: plain text, no dots,
    on a solid dark chip so it reads on any card colour. */

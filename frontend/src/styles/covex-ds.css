@@ -878,14 +878,8 @@ html.dark main.learn-page p, html.dark main:has(.lx-learnbar) p { text-shadow: 0
 /* Small helper lines stay readable on a TV and a phone. */
 main:has(.lx-learnbar) [class*="text-[10px]"], main:has(.lx-learnbar) [class*="text-[11px]"] { font-size: 12px; }
 main.learn-page h2.h-page { letter-spacing: -0.02em; }
-/* The uniform grid fixed every card at 31rem and stretched the cover link to the card. With a cover
-   of one shape the rows size themselves and every card in a row shares the tallest one. */
-.explorer-live-sites:has(> .cs-xcard) { grid-auto-rows: 1fr; align-items: stretch; }
-.explorer-live-sites > article.cs-xcard { display: flex; flex-direction: column; }
 .explore-build-tile .cs-xcard-cover { position: relative; overflow: hidden; display: block; }
 .explore-build-tile .explore-build-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.explorer-live-sites > article.cs-xcard { height: auto; max-height: none; }
-.explorer-live-sites > article.cs-xcard > a.cs-xcard-cover { height: auto !important; min-height: 0 !important; }
 
 /* the smallest labels (the Terms notice mark, Copy words, label-xs eyebrows) were
    12.8 to 13.4px on a 1080p TV. pt is left alone by the px to rem step, so this floor is 14px there. */

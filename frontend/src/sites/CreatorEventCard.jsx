@@ -181,6 +181,7 @@ function useCardCode(p, card) {
 // whole KAS from 1000, rounded on whole sompi so 0.475 stays 0.475 (toFixed(2) made it 0.47).
 export function platformKas(sompi) {
   const s = Math.max(0, Math.round(Number(sompi) || 0));
+  if (s > 0 && s < 100000) return `0.${String(s).padStart(8, '0').replace(/0+$/, '')} KAS`;
   const n = s / 1e8;
   if (n >= 1000) return `${Math.round(n).toLocaleString('en-US')} KAS`;
   const d = n >= 100 ? 1 : 3;
@@ -244,10 +245,9 @@ export default function CreatorEventCard({ row, preview = null, bookmark }) {
   const onPreviewClick = preview ? (e) => e.preventDefault() : undefined;
 
   if (card?.mode === 'code') {
-    // The creator's card fills the whole card. Covex's button sits on top in the bottom zone.
+    // Keep untrusted artwork and platform actions in separate layout boxes.
     return (
       <article className="cs-site cs-xcard cxc-card cxc-code" data-theme="creator-event" data-event-id={p.id} data-card-style="code" data-card-hover={card.hover} data-card-button={card.button} style={vars}>
-        <span className="cxc-size" aria-hidden="true"><span className="cxc-size-cover" /><span className="cxc-size-body" /></span>
         <Link to={to} onClick={onPreviewClick} className="cxc-hit" aria-label={`${title}: ${label}`}>
           {/* Static tokens are filled when the frame opens. Retire a stale frame, including its initial balance. */}
           <CardCodeFrame key={cardFrameKey(html, data)} html={html} data={data} id={p.id} title={title} files={preview?.files || null} />
@@ -272,8 +272,14 @@ export default function CreatorEventCard({ row, preview = null, bookmark }) {
         {/* Owner 2026-12-09 (covers v7): the shade only softens Covex's own art. A creator's card image or
             video shows whole, with nothing dimming its lower part. */}
         {svgCover || img || video ? null : <span className="cs-xcard-shade" aria-hidden="true" />}
-        {card?.badge ? <span className="cxc-badge">{card.badge}</span> : null}
-        {figures.length ? <span className="cxc-figures">{figures.map((x) => <span key={x.key} className="cxc-figure" data-card-figure={x.key}>{x.text}</span>)}</span> : null}
+        {(card?.badge || figures.length > 0) && (
+          <span className="cxc-overlays">
+            {card?.badge && <span className="cxc-badge">{card.badge}</span>}
+            {figures.length > 0 && <span className="cxc-figures">
+              {figures.map(x => <span key={x.key} className="cxc-figure" data-card-figure={x.key}>{x.text}</span>)}
+            </span>}
+          </span>
+        )}
       </Link>
       <div className="cs-xcard-body">
         <h3 className="cs-xcard-title">{title}</h3>

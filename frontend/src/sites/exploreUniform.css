@@ -1,13 +1,54 @@
-/* every Explore card is the same size at every width.
-   One fixed row height for the live list; covers flex, text is clamped, actions stay at the bottom. */
-.explorer-live-sites { grid-auto-rows: 31rem; align-items: stretch; }
-.explorer-live-sites > * { height: 100%; min-height: 0 !important; max-height: 100%; overflow: hidden; border-radius: 16px; }
-.explorer-live-sites > * > a, .explorer-live-sites a[data-event-cover='1'] { height: 100% !important; min-height: 0 !important; }
-.explorer-live-sites h3 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.explorer-live-sites .cg-card.cg-card.cg-card { height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.explorer-live-sites .cg-card .cg-card-cover.cg-card-cover { aspect-ratio: auto; flex: 1 1 0; min-height: 0; }
-.explorer-live-sites .cg-card-body { flex: none; gap: 8px; }
-.explorer-live-sites .cg-card-lede { -webkit-line-clamp: 2; }
-.explorer-live-sites .cg-card-instance .cg-card-lede { -webkit-line-clamp: 1; }
-.explorer-live-sites .cg-card-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (min-width: 768px) { .explorer-live-sites { grid-auto-rows: 30rem; } }
+/* Each grid track takes its own tallest listing. Bookmarks add a wrapper,
+   so the article must stretch through it without a percentage height. */
+.explorer-live-sites {
+  grid-auto-rows: auto;
+  align-items: stretch;
+}
+.explorer-live-sites > .ev-dir-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.explorer-live-sites .ev-dir-card > article.cs-xcard {
+  flex: 1 0 auto;
+}
+.explorer-live-sites article.cs-xcard,
+.explorer-live-sites .cg-card {
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  min-width: 0;
+  max-height: none;
+}
+html body .explorer-live-sites article.cs-xcard {
+  overflow: visible;
+}
+html body .explorer-live-sites .cs-xcard :is(.cs-xcard-cover, .cxc-hit) {
+  height: auto;
+  flex: none;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: inherit;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.explorer-live-sites .cs-xcard-body {
+  border-radius: inherit;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.explorer-live-sites .cs-xcard :is(.cs-xcard-title,.cs-xcard-status,.cx-ev-listnote) {
+  overflow-wrap: anywhere;
+}
+.explorer-live-sites .cg-card .cg-card-cover {
+  aspect-ratio: 16 / 10;
+  flex: none;
+}
+.explorer-live-sites .cg-card-body { flex: 1 0 auto; }
+.explorer-live-sites .cg-card-actions { margin-top: auto; }
+.explorer-live-sites .cg-card :is(.cg-card-title,.cg-card-lede) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: block;
+  -webkit-line-clamp: unset;
+}

@@ -11,6 +11,8 @@ describe('card KAS figure matches the event page', () => {
     expect(platformKas(2100000000)).toBe('21 KAS');
     expect(platformKas(100000000)).toBe('1 KAS');
     expect(platformKas(0)).toBe('0 KAS');
+    expect(platformKas(1)).toBe('0.00000001 KAS');
+    expect(platformKas(99000)).toBe('0.00099 KAS');
     expect(platformKas(12345678)).toBe('0.123 KAS');
   });
   it('uses 1 decimal from 100 and whole KAS from 1000', () => {

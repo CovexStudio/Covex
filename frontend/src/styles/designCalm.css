@@ -18,7 +18,7 @@ html body :is(p, li, dt, dd, h1, h2, h3, h4, a, span, label, figcaption, summary
 html body :is(code, kbd, pre, samp, .font-mono, .cs-mono, .tabular-nums, [class*="tnum"]) { font-feature-settings: 'tnum', 'cv11' !important; font-variant-numeric: tabular-nums !important; }
 
 /* Never break inside a word in headings and labels. */
-html body :is(h1, h2, h3, h4, h5, h6, .uppercase, [class*="kicker"], [class*="eyebrow"]) { overflow-wrap: normal !important; word-break: normal !important; hyphens: manual !important; }
+html body :is(h1, h2, h3, h4, h5, h6, .uppercase, [class*="kicker"], [class*="eyebrow"]):not(.cs-xcard-title,.cg-card-title) { overflow-wrap: normal !important; word-break: normal !important; hyphens: manual !important; }
 
 /* Eyebrows: one style everywhere. */
 html body :is(.dev-agent-kicker, .cs-kicker, .lx-kicker) { font-family: Inter, system-ui, sans-serif !important; font-size: 0.75rem !important; font-weight: 600 !important; letter-spacing: 0.16em !important; color: var(--dc-eyebrow) !important; }
