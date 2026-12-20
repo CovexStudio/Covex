@@ -15,7 +15,7 @@ import { coverTokenValues, coverUsesData, isSvgCover, loadSvgCover, peekSvgCover
 import { useEventData } from '../lib/platform/useEventData.js';
 import VectorCover from '../lib/platform/VectorCover.jsx';
 import { cardFigures, cardLabel, cardVars, storedCard } from '../lib/platform/cardStyle.js';
-import { CARD_FRAME_SRC, cardData, cardDocument, cardTokenValues, loadCardCode, stillCardDocument, inlineSiteFiles, cardUsesData } from '../lib/platform/cardFrame.js';
+import { CARD_FRAME_SRC, cardData, cardDocument, cardFrameKey, cardTokenValues, loadCardCode, stillCardDocument, inlineSiteFiles, cardUsesData } from '../lib/platform/cardFrame.js';
 import './covenantSite.css';
 import './siteThemes.css';
 import './siteExploreCard.css';
@@ -226,10 +226,9 @@ export default function CreatorEventCard({ row, preview = null }) {
   const html = preview ? (preview.code || '') : storedHtml;
   const tier = creatorTierLabel(row.creator_tier);
   const tierKey = tier.toUpperCase();
-  // when the node could not be read and no earlier read exists, no figure rather than 0 KAS.
-  const kas = row.coinsUnread ? 'Reading KAS' : platformKas(row.sompi);
   const eventData = useEventData(p.id, !preview && card?.mode === 'code' && cardUsesData(html));
   const data = useMemo(() => cardData(eventData ? { ...row, data: eventData } : row, { tier }), [row, tier, eventData]);
+  const kas = data.stale ? 'Balance unavailable' : platformKas(row.sompi);
   const label = cardLabel(card, p.record?.kind?.action);
   const to = preview ? '#' : f.to;
   const detailsTo = preview ? '#' : `${f.to}${String(f.to).includes('?') ? '&' : '?'}details`;
@@ -238,7 +237,7 @@ export default function CreatorEventCard({ row, preview = null }) {
   const fit = card ? card.fit : 'contain';
   const imgStyle = { objectFit: fit, objectPosition: card ? `${card.focus_x}% ${card.focus_y}%` : '50% 50%' };
   const video = preview ? (preview.videoSrc || '') : coverVideoUrl(p);
-  const figures = cardFigures(card, { pot: data.locked, tier, coins: String(data.coins), open: String(data.counts.open), live: String(data.counts.live), done: String(data.counts.done) });
+  const figures = cardFigures(card, cardTokenValues(data));
   const onPreviewClick = preview ? (e) => e.preventDefault() : undefined;
 
   if (card?.mode === 'code') {
@@ -247,7 +246,8 @@ export default function CreatorEventCard({ row, preview = null }) {
       <article className="cs-site cs-xcard cxc-card cxc-code" data-theme="creator-event" data-event-id={p.id} data-card-style="code" data-card-hover={card.hover} data-card-button={card.button} style={vars}>
         <span className="cxc-size" aria-hidden="true"><span className="cxc-size-cover" /><span className="cxc-size-body" /></span>
         <Link to={to} onClick={onPreviewClick} className="cxc-hit" aria-label={`${title}: ${label}`}>
-          <CardCodeFrame html={html} data={data} id={p.id} title={title} files={preview?.files || null} />
+          {/* Static tokens are filled when the frame opens. Retire a stale frame, including its initial balance. */}
+          <CardCodeFrame key={cardFrameKey(html, data)} html={html} data={data} id={p.id} title={title} files={preview?.files || null} />
         </Link>
         <div className="cxc-platform">
           {row.listNote ? <p className="cx-ev-listnote cxc-listnote" data-event-list-note="1">{row.listNote}</p> : null}

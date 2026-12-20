@@ -1,3 +1,4 @@
+import { useDialog } from '../lib/useDialog.js';
 // ChatSheet.jsx (chat stream, t303u). The Covex page's own sheets for on-chain chat
 // (turn chat on, top up, sweep) and the chat keys card in Details. Drawn by Covex outside the
 // event's frame, the same on every event.
@@ -13,10 +14,11 @@ import { saveKey } from '../lib/platform/chat/keys.js';
 const TITLE = { setup: 'Turn on chat for this event', topup: 'Top up your chat key', sweep: 'Move your chat key KAS back' };
 
 export function ChatSheet({ ask, onAnswer }) {
+  const dialog = useDialog({ open: true, onClose: () => onAnswer(false) });
   const { kind, info, project } = ask;
   const per = info.cost ? BigInt(info.cost.per_message_sompi) : 0n;
   return (
-    <div className="ps-sheet-back" role="dialog" aria-modal="true" aria-labelledby="ps-chat-title">
+    <div ref={dialog} className="ps-sheet-back" role="dialog" aria-modal="true" aria-labelledby="ps-chat-title">
       <div className="ps-sheet">
         <SheetClose onClose={() => onAnswer(false)} label="Close and decline" />
         <h2 id="ps-chat-title" className="ps-sheet-title">{TITLE[kind] || 'Chat'}</h2>

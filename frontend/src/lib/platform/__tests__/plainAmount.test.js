@@ -86,6 +86,10 @@ describe('clock formulas and short field names read as plain English', () => {
     expect(lc.ta).toBe("opener's fee tank");
     expect(lc.tb).toBe("joiner's fee tank");
     expect(tankSelector('tb * (2 - turn) + ta * (turn - 1)', lc)).toBe('the fee tank of the side to move');
+    expect(tankSelector('ta * (turn - 1) + tb * (2 - turn)', lc)).toBe('the fee tank of the side to move');
+    expect(tankSelector('ta * (lm - 1) + tb * (2 - lm)', lc)).toBe('the fee tank of the side that moved last');
+    expect(tankSelector('ta * (turn - 1) + tb * (2 - lm)', lc)).toBe('');
+    expect(tankSelector('ta * (-1) + tb * (2 - turn)', lc)).toBe('');
     const lh = fieldLabels(chess);
     expect(labelWords("198 percent of the stake plus the tw is at least the tb", lh)).toBe("198 percent of the stake plus White's fee tank is at least Black's fee tank");
     expect(conditionText({ left: 'state.tb', op: '>=', right: 'fee' }, {}, lc)).toBe("the joiner's fee tank is at least the network fee");

@@ -33,7 +33,7 @@ const KEY = 'covex:creator-secrets';
 /** Keeps the secret in this browser, keyed by its commit, so the creator can reveal it later. */
 export function keepSecret({ secret, commit, alg, label = '' }, storage = globalThis.localStorage) {
   if (!storage) return false;
-  let all = [];
+  let all;
   try { all = JSON.parse(storage.getItem(KEY) || '[]'); } catch { all = []; }
   if (!Array.isArray(all)) all = [];
   const row = { secret, commit, alg, label: String(label).slice(0, 60), at: Date.now() };

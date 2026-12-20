@@ -7,6 +7,8 @@
 // Covex chain feeds, with no setup: chain.locked, chain.daa, chain.bps, chain.coins,
 // chain.activity and chain.balance:<kaspa address>.
 // What a site shows from here is information for visitors only. It never settles the covenant.
+import { addressOutputs, instanceAmount } from './eventCoins.js';
+import { inRequestWindow } from '../approvalWindow.js';
 import { apiUrl } from '../apiBase.js';
 
 export const DATA_FILE = 'covex-data.json';
@@ -101,7 +103,17 @@ export function writeDataConfig(sources) {
   return `${JSON.stringify({ sources: sources.map((s) => ({ name: s.name, url: s.url, every: s.every, fields: s.fields })) }, null, 2)}\n`;
 }
 
-const sumSompi = (rows) => (rows || []).filter((r) => r.unspent !== false).reduce((n, r) => { try { return n + BigInt(String(r.value ?? r.amount ?? '0').split('.')[0]); } catch { return n; } }, 0n);
+function openCoins(rows) {
+  if (!Array.isArray(rows)) throw new Error('Current event coins unavailable.');
+  return rows.filter(r => {
+    if (typeof r?.unspent !== 'boolean' || r.unspent_from) throw new Error('Refresh the event for current outputs.');
+    return r.unspent;
+  }).map(r => {
+    const value = instanceAmount(r);
+    if (!value || !Number.isInteger(r.index) || r.index < 0 || !r.txid) throw new Error('Incomplete event output.');
+    return {...r, value:String(value)};
+  });
+}
 export const kasOf = (sompi) => { const b = BigInt(sompi); const w = b / SOMPI; const f = (b % SOMPI).toString().padStart(8, '0').replace(/0+$/, ''); return f ? `${w}.${f}` : `${w}`; };
 
 /**
@@ -109,15 +121,21 @@ export const kasOf = (sompi) => { const b = BigInt(sompi); const w = b / SOMPI; 
  * are read while the site watches them, at their own interval. Chain feeds follow the live
  * updates the page already has (tip and coin), so they cost no extra reads.
  */
-export function createDataHub({ eventId = '', preview = null, emit = () => {}, fetchJson = defaultFetchJson, readCoins = async () => [], readTip = null, readBalance = defaultBalance, now = () => Date.now(), setTimer = (f, ms) => setTimeout(f, ms), clearTimer = (t) => clearTimeout(t) } = {}) {
+export function createDataHub({ eventId = '', revalidate = false, preview = null, emit = () => {}, fetchJson = defaultFetchJson, readCoins = async () => [], readTip = null, readBalance = defaultBalance, now = () => Date.now(), setTimer = (f, ms) => setTimeout(f, ms), clearTimer = (t) => clearTimeout(t) } = {}) {
   const values = new Map();
   const timers = new Map();
   const watched = new Map();
   let tips = [];
   let activity = [];
   let coins = null;
+  let coinsAt = 0;
+  let reading;
+  let generation = 0;
+  let refresh;
+  const balances = ['chain.coins','chain.locked'];
   let stopped = false;
   const set = (name, v) => {
+    if (stopped) return v;
     const before = values.get(name);
     values.set(name, v);
     if (JSON.stringify(before) !== JSON.stringify(v) && watched.get(name)) emit(name, v);
@@ -144,16 +162,47 @@ export function createDataHub({ eventId = '', preview = null, emit = () => {}, f
     const d = Number(BigInt(b.daa) - BigInt(a.daa));
     return dt > 4 && d > 0 ? Math.round((d / dt) * 100) / 100 : 10;
   }
+  function unavailable(error) {
+    for (const name of balances) {
+      if (watched.get(name)) set(name, {name, ok:false, stale:true, error:String(error.message || error)});
+    }
+  }
+  async function refreshCoins() {
+    if (coins && now() >= coinsAt && now() - coinsAt < 20000) return coins;
+    if (reading) return reading;
+    const before = generation;
+    reading = (async () => {
+      const current = openCoins(await readCoins());
+      if (before !== generation || stopped) throw new Error('Event state changed. Refresh the outputs.');
+      coins = current;
+      coinsAt = now();
+      return current;
+    })().catch(error => {
+      if (before === generation) { coins = null; unavailable(error); }
+      throw error;
+    }).finally(() => { if (before === generation) reading = null; });
+    return reading;
+  }
+  function invalidate() {
+    generation++;
+    reading = null;
+    coins = null;
+    unavailable(new Error('Updating event outputs.'));
+    if (!refresh && balances.some(n => watched.get(n))) refresh = setTimer(() => {
+      refresh = null;
+      for (const n of balances) if (!stopped && watched.get(n)) get(n).catch(() => {});
+    }, 400);
+  }
   async function chainValue(name) {
     if (name === 'chain.daa' && !tips.length && readTip) { try { const t0 = await readTip(); if (t0 && t0.daa !== undefined) tips.push({ daa: String(t0.daa), at: Number(t0.at || now()) }); } catch { /* the live tip follows */ } }
     if (name === 'chain.daa') { const t = tips[tips.length - 1]; return t ? { daa: t.daa, at: t.at, utc: new Date(t.at).toISOString(), bps: bps() } : null; }
     if (name === 'chain.bps') return { bps: bps() };
     if (name === 'chain.coins' || name === 'chain.locked' || name === 'chain.activity') {
-      if (!coins) coins = await readCoins();
-      const open = coins.filter((r) => r.unspent !== false);
+      if (name === 'chain.activity') return { items: activity.slice(-100) };
+      const open = await refreshCoins();
       if (name === 'chain.coins') return { count: open.length, coins: open.slice(0, 200).map((r) => ({ covenant_id: r.covenant_id || null, contract: r.contract ?? null, txid: r.txid || r.genesis_txid || '', index: Number(r.index || 0), value: String(r.value ?? '0'), state_hex: r.state_hex ?? null })) };
-      if (name === 'chain.locked') { const s = sumSompi(open); return { sompi: s.toString(), kas: kasOf(s) }; }
-      return { items: activity.slice(-100) };
+      const s = open.reduce((sum,c) => sum + BigInt(c.value), 0n);
+      return { sompi: s.toString(), kas: kasOf(s) };
     }
     const m = /^chain\.balance:(.+)$/.exec(name);
     if (m && ADDRESS.test(m[1])) { const s = await readBalance(m[1]); return { address: m[1], sompi: s.toString(), kas: kasOf(s) }; }
@@ -173,7 +222,11 @@ export function createDataHub({ eventId = '', preview = null, emit = () => {}, f
       timers.delete(src);
       if (!watched.get(src)) return;
       let e = every;
-      try { e = (await get(src))?.every || every; } catch { /* next round */ }
+      try {
+        if (!globalThis.document?.hidden) e = (await get(src))?.every || every;
+      } catch (error) {
+        set(src, {name:src, ok:false, fields:{}, stale:true, error:String(error.message || error)});
+      }
       schedule(src, e);
     }, Math.max(MIN_EVERY, every) * 1000));
   }
@@ -183,10 +236,11 @@ export function createDataHub({ eventId = '', preview = null, emit = () => {}, f
     const key = n.startsWith('chain.') ? n : n.split('.')[0];
     if (watched.size >= 40 && !watched.has(key)) throw new Error('An event follows at most 40 data names at once.');
     watched.set(key, (watched.get(key) || 0) + 1);
-    let v = null;
+    let v;
     // get() already sends a changed value to the site; only a failure is sent here.
     try { v = await get(key); } catch (e) { v = { name: key, ok: false, fields: {}, stale: true, error: String(e.message || e) }; emit(key, v); }
     if (!key.startsWith('chain.')) schedule(key, v?.every || 60);
+    else if (balances.includes(key)) schedule(key, 20);
     else if (key.startsWith('chain.balance:')) schedule(key, 30);
     return v;
   }
@@ -201,10 +255,10 @@ export function createDataHub({ eventId = '', preview = null, emit = () => {}, f
   }
   // From the page's live updates.
   function onTip(t) {
-    if (!t || t.daa === undefined) return;
+    if (!t || !/^[0-9]{1,20}$/.test(String(t.daa)) || (typeof t.daa === 'number' && !Number.isSafeInteger(t.daa))) return;
     tips.push({ daa: String(t.daa), at: Number(t.at || now()) });
     if (tips.length > 30) tips = tips.slice(-30);
-    if (watched.get('chain.daa')) chainValue('chain.daa').then((v) => set('chain.daa', v));
+    if (watched.get('chain.daa')) get('chain.daa').catch(() => {});
     if (watched.get('chain.bps')) set('chain.bps', { bps: bps() });
   }
   function onCoin(c) {
@@ -212,12 +266,15 @@ export function createDataHub({ eventId = '', preview = null, emit = () => {}, f
     const t = tips[tips.length - 1];
     activity.push({ kind: c.unspent ? 'coin' : 'spent', covenant_id: c.covenant_id || null, contract: c.contract ?? null, txid: c.txid, index: c.index, value: String(c.value ?? '0'), state_hex: c.state_hex ?? null, daa: t ? t.daa : null, at: now() });
     if (activity.length > 500) activity = activity.slice(-500);
-    if (coins) {
+    if (revalidate) invalidate();
+    else if (coins) {
       const k = (r) => String(r.covenant_id || `${r.txid}:${r.index}`);
       const i = coins.findIndex((r) => k(r) === k(c));
       if (c.unspent) { if (i >= 0) coins[i] = { ...coins[i], ...c }; else coins.push(c); } else if (i >= 0) coins.splice(i, 1);
     }
-    for (const n of ['chain.coins', 'chain.locked', 'chain.activity']) if (watched.get(n)) chainValue(n).then((v) => set(n, v));
+    for (const n of revalidate ? ['chain.activity'] : [...balances,'chain.activity']) {
+      if (watched.get(n)) get(n).catch(() => {});
+    }
   }
   async function list() {
     if (preview) {
@@ -229,8 +286,8 @@ export function createDataHub({ eventId = '', preview = null, emit = () => {}, f
     for (const [k, v] of Object.entries(all)) values.set(k, { ...v, note: DATA_NOTE });
     return { sources: Object.values(all).map((v) => ({ name: v.name, every: v.every, fields: Object.keys(v.fields || {}) })), chain: CHAIN_FEEDS, note: DATA_NOTE };
   }
-  function stop() { stopped = true; for (const t of timers.values()) clearTimer(t); timers.clear(); watched.clear(); }
-  return { get, watch, unwatch, onTip, onCoin, list, stop, values };
+  function stop() { stopped = true; if (refresh) clearTimer(refresh); for (const t of timers.values()) clearTimer(t); timers.clear(); watched.clear(); }
+  return { get, watch, unwatch, onTip, onCoin, invalidate, list, stop, values };
 }
 
 async function defaultFetchJson(url) {
@@ -241,11 +298,12 @@ async function defaultFetchJson(url) {
 }
 
 async function defaultBalance(address) {
-  const r = await fetch(apiUrl(`/address/${encodeURIComponent(address)}/utxos`), { headers: { accept: 'application/json' } });
-  if (!r.ok) throw new Error('Covex could not read that address.');
-  const j = await r.json();
-  const rows = Array.isArray(j) ? j : j.utxos || j.entries || [];
-  return rows.reduce((n, u) => { try { return n + BigInt(String(u.amount ?? u.value ?? u.utxoEntry?.amount ?? '0')); } catch { return n; } }, 0n);
+  return inRequestWindow(async signal => {
+    const r = await fetch(apiUrl(`/address/${encodeURIComponent(address)}/utxos`), { signal, cache:'no-store', headers: { accept:'application/json' } });
+    if (!r.ok) throw new Error('Covex could not read that address.');
+    const outputs = addressOutputs(await r.json());
+    return outputs.reduce((n, coin) => n + BigInt(coin.amount), 0n);
+  }, 15000, 'Balance check timed out. Refresh to try again.');
 }
 
 /** Bridge handlers for the event page and Studio's preview. */

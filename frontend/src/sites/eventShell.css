@@ -48,25 +48,20 @@
   .ps-int-by { font-size: 14px; }
 }
 
-/* Covex sheets in the event's theme. The body carries the variables while the page is integrated. */
-body[data-ev-theme] .cxd-sheet,
-body[data-ev-theme] .ps-sheet {
+/* Only the event details inherit the published theme. */
+body[data-ev-theme] .cxd-sheet {
   background: var(--ev-surface);
   color: var(--ev-text);
   font-family: var(--ev-font);
   border-color: var(--ev-line);
 }
-body[data-ev-theme] .ps-sheet { border-radius: var(--ev-radius) var(--ev-radius) 0 0; }
-@media (min-width: 640px) { body[data-ev-theme] .ps-sheet { border-radius: var(--ev-radius); } }
 body[data-ev-theme] .cxd-title,
 body[data-ev-theme] .cxd-sec-title,
-body[data-ev-theme] .ps-sheet-title,
 body[data-ev-theme] .cxc-facts dd { color: var(--ev-text); font-family: var(--ev-font); }
 body[data-ev-theme] .cxd-head { border-color: var(--ev-line); }
 body[data-ev-theme] .cxd-empty,
 body[data-ev-theme] .cxc-facts dt,
-body[data-ev-theme] .cxc-note,
-body[data-ev-theme] .ps-sheet .ps-fine { color: var(--ev-muted); }
+body[data-ev-theme] .cxc-note { color: var(--ev-muted); }
 body[data-ev-theme] .cxd-close,
 body[data-ev-theme] .cxc-btn { color: var(--ev-text); border-color: var(--ev-line); background: transparent; }
 body[data-ev-theme] .cxd-close:hover, body[data-ev-theme] .cxd-close:focus-visible,
@@ -77,10 +72,6 @@ body[data-ev-theme] .cxd-sheet .ed-chip:hover { color: var(--ev-accent); }
 body[data-ev-theme] .cxd-sheet .ed-chip-on { color: var(--ev-bg); }
 body[data-ev-theme] .cxd-sheet .ed-src,
 body[data-ev-theme] .cxd-sheet .cxc-hex pre { background: var(--ev-bg); border-color: var(--ev-line); }
-body[data-ev-theme] .ps-sheet-actions .cs-btn { background: var(--ev-accent); border-color: var(--ev-accent); color: var(--ev-bg); border-radius: var(--ev-radius); }
-body[data-ev-theme] .ps-sheet-actions .cs-btn:hover { filter: brightness(1.08); background: var(--ev-accent); border-color: var(--ev-accent); }
-body[data-ev-theme] .ps-sheet-actions .cs-btn-ghost { background: transparent; color: var(--ev-text); border-color: var(--ev-line); }
-body[data-ev-theme] .ps-row, body[data-ev-theme] .ps-totals { border-color: var(--ev-line); }
 
 /* audit-1210: below 430 px the event back bar cut long titles with an ellipsis ("KAS price on...", "Dead man's swi...").
    The label may now use two balanced lines at 13px, so the whole title shows. Bar grows from 52 to 58 px only when the title wraps. */

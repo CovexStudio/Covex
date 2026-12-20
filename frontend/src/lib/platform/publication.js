@@ -76,7 +76,7 @@ import { schnorrXonlyHexFromAddress } from '../multiparty/kaspaAddress.js';
 import { verifyMessageSignature } from '../../wallet/core/signMessage.js';
 import { writeZip } from '../../pages/studio-ide/ideZip.js';
 
-function canonical(x) {
+export function canonical(x) {
   if(typeof x==='number'&&!Number.isSafeInteger(x))throw new Error('Review the original numeric representation.');
   if(x===null||typeof x!=='object')return JSON.stringify(x);
   if(Array.isArray(x))return '['+x.map(canonical).join(',')+']';

@@ -14,6 +14,7 @@
 // so a card can load graphics libraries (three.js, PixiJS, p5, regl), its own modules, images and
 // fonts from them: <script type="module" src="{{site}}/cover/main.js">. The frame still has no
 // network beyond those same-origin files and cannot leave the card.
+import { uint64 } from '../exactUint.js';
 import { kasText } from './kindView.js';
 import { apiUrl } from '../apiBase.js';
 import { CARD_BUTTON_ZONE } from './cardStyle.js';
@@ -32,7 +33,9 @@ export function fillCardTokens(html, values = {}) {
   return String(html ?? '')
     // {{data.<source>.<field>}} is a field of one of the event's data sources.
     .replace(/\{\{\s*data\.([A-Za-z][A-Za-z0-9_-]{0,31})\.([A-Za-z][A-Za-z0-9_-]{0,31})\s*\}\}/g, (_, src, f) => {
-      const v = values.data?.[src]?.fields?.[f];
+      const source = values.data?.[src];
+      if (source?.stale || source?.ok === false) return '';
+      const v = source?.fields?.[f];
       return v === undefined || v === null ? '' : esc(typeof v === 'object' ? JSON.stringify(v) : String(v));
     })
     .replace(/\{\{\s*([a-z]+)\s*\}\}/gi, (_, k) => (CARD_TOKENS.includes(k.toLowerCase()) ? esc(values[k.toLowerCase()] ?? '') : ''));
@@ -46,21 +49,30 @@ export function cardData(row, { tier = 'Free', reducedMotion = false } = {}) {
   const p = row?.project || {};
   const insts = (row?.instances || []).filter(Boolean);
   const live = insts.filter((i) => i.unspent !== false);
+  let stale = !!(row?.coinsUnread || row?.snapshot?.problem);
   let sompi = 0n;
-  for (const i of live) { try { sompi += BigInt(i.value ?? 0); } catch { /* skip */ } }
-  // row.sompi (useCreatorEvents, withChildSompi) also counts the event's unspent child coins (ticket
-  // stubs, entry deposits), so the card figure matches all the KAS the covenant holds, the same total the
-  // card body and the event page show.
-  try { if (row && row.sompi !== undefined && row.sompi !== null) { const all = BigInt(Math.round(Number(row.sompi) || 0)); if (all > sompi) sompi = all; } } catch { /* keep the coin sum */ }
+  for (const i of live) {
+    const value = uint64(i.value);
+    if (i.unspent_from || value === null) { stale = true; break; }
+    sompi += value;
+  }
+  // The full observed balance includes child coins. Retain decimal strings
+  // exactly, including values larger than Number.MAX_SAFE_INTEGER.
+  if (row?.sompi != null) {
+    const all = uint64(row.sompi);
+    if (all === null) stale = true;
+    else if (all > sompi) sompi = all;
+  }
+  const locked = stale ? 'Unavailable' : kasText(sompi);
   const childCoins = Math.max(0, Math.floor(Number(row?.child_coins) || 0));
   const c = row?.counts || {};
   return {
     event: { id: String(p.id || ''), name: String(p.record?.name || p.record?.kind?.title || ''), line: String(p.record?.summary || '') },
-    locked: kasText(sompi) || '0 KAS',
-    assets: [{ symbol: 'KAS', decimals: 8, amount: sompi.toString(), text: kasText(sompi) || '0 KAS' }],
-    counts: { open: Number(c.open || 0), live: Number(c.live || 0), done: Number(c.done || 0) },
-    coins: live.length + childCoins,
-    instances: insts.slice(0, 200).map((i) => ({
+    stale, locked,
+    assets: [{ symbol: 'KAS', decimals: 8, amount: stale ? null : sompi.toString(), text: locked }],
+    counts: stale ? { open: null, live: null, done: null } : { open: Number(c.open || 0), live: Number(c.live || 0), done: Number(c.done || 0) },
+    coins: stale ? null : live.length + childCoins,
+    instances: stale ? [] : insts.slice(0, 200).map((i) => ({
       contract: String(i.contract || ''), covenant_id: i.covenant_id || null, txid: String(i.txid || ''), index: Number(i.index || 0),
       value: String(i.value ?? '0'), state_hex: String(i.state_hex || ''), unspent: i.unspent !== false,
     })),
@@ -83,7 +95,18 @@ export function siteFolder(p) {
 
 /** Token values from card data. */
 export function cardTokenValues(d) {
-  return { locked: d.locked, pot: d.locked, open: String(d.counts.open), live: String(d.counts.live), done: String(d.counts.done), coins: String(d.coins), name: d.event.name, line: d.event.line, tier: d.tier, site: d.site || '', kit: CARD_KIT_FOLDER, data: d.data || {} };
+  return { locked: d.locked, pot: d.locked, open: String(d.counts.open ?? '-'), live: String(d.counts.live ?? '-'), done: String(d.counts.done ?? '-'), coins: String(d.coins ?? '-'), name: d.event.name, line: d.event.line, tier: d.tier, site: d.site || '', kit: CARD_KIT_FOLDER, data: d.data || {} };
+}
+
+/** Only restart a sealed card when a value baked into its HTML changes.
+ * Script-only cards receive their updates through the live data channel. */
+export function cardFrameKey(html, data) {
+  const values = cardTokenValues(data);
+  const fields = [data.event.id, data.stale];
+  for (const [token] of String(html || '').matchAll(/\{\{[^{}]{1,128}\}\}/g)) {
+    fields.push(fillCardTokens(token, values));
+  }
+  return JSON.stringify(fields);
 }
 
 const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', svg: 'image/svg+xml', woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf', mp3: 'audio/mpeg', ogg: 'audio/ogg', wav: 'audio/wav', m4a: 'audio/mp4' };

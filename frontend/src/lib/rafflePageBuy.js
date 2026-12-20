@@ -37,7 +37,7 @@ import {
   walletTxJson as tenWalletTx,
 } from './ticket10Plan.js';
 import { kitTextFromPublished } from './covenantReuse.js';
-import { dataPushesHex, redeemHexFromP2shSignatureScript } from './liveP2shFollow.js';
+import { dataPushesHex } from './liveP2shFollow.js';
 import { hexToBytes } from './redeemer/covenantRedeemer.js';
 import { blake2b } from '@noble/hashes/blake2b';
 
@@ -292,8 +292,8 @@ async function readRaffleBoard({
       const first = tx.inputs?.[0];
       if (String(first?.previous_outpoint_hash ?? first?.previousOutpoint?.transactionId ?? '').toLowerCase() !== txId ||
           Number(first.previous_outpoint_index ?? first.previousOutpoint?.index ?? 0) !== index) continue;
-      const hopOut = pickContinuationOutput(tx, txId);
-      if (hopOut) {
+      const hopOut = pickContinuationOutput(tx, point);
+      if (hopOut?.index === 0) {
         next = hopOut;
         spendTx = tx;
         break;

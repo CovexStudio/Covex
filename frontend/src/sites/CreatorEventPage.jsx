@@ -1,3 +1,4 @@
+import { readEventHoldings, addressOutputs, registryInstances } from '../lib/platform/eventCoins.js';
 import { submitCovenantSpend } from '../lib/submitCovenantSpend.js';
 import { resultStepText } from '../lib/resolutionStep.js';
 import { walletSignEntries } from '../lib/p2shSignInputs.js';
@@ -9,16 +10,16 @@ import CoinNote from '../components/CoinNote.jsx';
 // CSP sandbox (opaque origin, no network, no cookies or storage of covex.studio), HTML only as a
 // frame load, and the only way out is the bridge here. Every payment opens a review here and then
 // Covex Wallet's own review; the event's code never sees a key. Nothing here knows any game.
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext';
 const NotFound = lazy(() => import('../pages/NotFound.jsx')); // the branded Page not found, as for removed event ids
 import { ChainId } from '../components/ChainId.jsx';
 import { apiUrl, wsUrl } from '../lib/apiBase.js';
-import { getProject, getInstances, getInstancesFull, getCoin, postHint, postHintSoon, getAttestations, readTx, coverUrl, coverVideoUrl } from '../lib/platform/api.js';
-import { lockedSompi, eventPath, creatorEventRow } from '../lib/platform/creatorEvents.js';
-import { childSompi, childRows, withChildSompi } from '../lib/platform/childCoins.js';
+import { getProject, getInstancesFull, getCoin, postHint, postHintSoon, getAttestations, readTx, coverUrl, coverVideoUrl } from '../lib/platform/api.js';
+import { eventPath, creatorEventRow } from '../lib/platform/creatorEvents.js';
+import { childSompi, withChildSompi } from '../lib/platform/childCoins.js';
 import { coverTokenValues, coverUsesData, isSvgCover, loadSvgCover, peekSvgCover, prefersReducedMotion, renderCoverSvg, svgViewBox } from '../lib/platform/movingCover.js';
 import { useEventData } from '../lib/platform/useEventData.js';
 import VectorCover from '../lib/platform/VectorCover.jsx';
@@ -31,14 +32,23 @@ import { paramsFromSearch, withParams, frameQuery, sameParams, shareLink, shareI
 import { pageFromParam, paramFromPage, readPagesJson, PAGES_FILE, isUnknownSitePage } from '../lib/platform/sitePages.js';
 import { readTheme, themeVars, layoutOf, DETAIL_PARTS } from '../lib/platform/eventTheme.js';
 import { detailsHref } from '../components/details/DetailsSheet.jsx';
-import { cleanPlan, chooseFunding, summarize, walletRequest, broadcastBody, kas, isSessionOnlyPlan } from '../lib/platform/txSign.js';
+import { createEventDispatch } from '../lib/platform/eventDispatch.js';
+import { planFunding, reviewSpend } from '../lib/platform/spendIntent.js';
+import { partialSummary } from '../lib/platform/cosign.js';
+import { cleanPlan, chooseFunding, summarize, walletRequest, kas, isSessionOnlyPlan } from '../lib/platform/txSign.js';
 import { fetchWalletCoins } from '../lib/gamePlay.js';
 import { xonlyOfAddress } from '../lib/claim/claimModel.js';
 import { walletHandlers, walletChange } from '../lib/platform/walletBridge.js';
 import { netHandlers } from '../lib/platform/netBridge.js';
 import { storeHandlers } from '../lib/platform/viewerStore.js';
 import { decodeCvx1, p2pkSpkHex } from '../lib/platform/codec.js';
-import { dueSteps, runStep } from '../lib/platform/keeper.js';
+import { runStep } from '../lib/platform/keeper.js';
+import { readChainTip } from '../lib/composer/nowDaa.js';
+import { findDue, matchDue } from '../lib/platform/stepReadings.js';
+import { createEventReviews } from '../lib/platform/eventReviews.js';
+import { useObservedRead } from '../components/useObservedRead.js';
+import { useDialog } from '../lib/useDialog.js';
+import { inRequestWindow } from '../lib/approvalWindow.js';
 import { idbStore, sessionKey, forgetKey, projectKeys, sessionSignatures, sessionSecret, revealSecret } from '../lib/platform/session.js';
 import { cosignHandlers, messageHandlers } from '../lib/platform/cosign.js';
 import { addSignatures } from '../lib/platform/partialSpend.js';
@@ -82,80 +92,72 @@ export { FRAME_ALLOW };
 const MIN_H = 360;
 const MAX_H = 20000;
 
-async function readJson(path) {
-  const r = await fetch(apiUrl(path), { headers: { accept: 'application/json' }, cache: 'no-store' });
-  if (!r.ok) throw new Error(`The index answered ${r.status}.`);
-  return r.json();
+function readJson(path, signal) {
+  return inRequestWindow(async current => {
+    const r = await fetch(apiUrl(path), { signal: current, headers: { accept: 'application/json' }, cache: 'no-store' });
+    if (!r.ok) throw new Error('The index answered ' + r.status + '.');
+    return r.json();
+  }, 15000, 'The index did not respond. Refresh to try again.', signal);
 }
 
-async function readTip() {
-  const s = await readJson('/status');
-  return { daa: String(s?.node_sync?.mainnet?.tip_daa ?? '0'), at: Date.now() };
-}
+const readTip = () => readChainTip('mainnet');
 
-async function postBroadcast(body) {
-  const reply = await submitCovenantSpend(body);
-  return { ok: true, status: 200, reply };
-}
-
-/** Every coin of the contracts named by the project's steps, with each coin's DAA from the node. */
-async function stepCoins(project) {
-  const names = [...new Set((project?.record?.steps || []).map((s) => s.contract))];
-  const rows = (await Promise.all(names.map((n) => getInstances(project.id, undefined, n)))).flat().filter((c) => c.unspent !== false);
-  const daa = new Map();
-  for (const addr of [...new Set(rows.map((c) => c.address).filter(Boolean))].slice(0, 20)) {
-    const utxos = await readJson(`/address/${encodeURIComponent(addr)}/utxos`).catch(() => []);
-    for (const u of Array.isArray(utxos) ? utxos : []) {
-      const hit = rows.find((c) => c.txid === u?.outpoint?.transactionId && Number(c.index) === Number(u?.outpoint?.index));
-      if (hit) daa.set(hit.covenant_id, String(u?.utxoEntry?.blockDaaScore ?? '0'));
-    }
-  }
-  return { rows, daa };
-}
-
-async function findDue(project) {
-  if (!(project?.record?.steps || []).length) return [];
-  const [tip, { rows, daa }] = await Promise.all([readTip(), stepCoins(project)]);
-  return dueSteps(project, rows, tip, daa).map((d) => ({ ...d, tip }));
-}
-
-async function runAndHint(project, d) {
-  const out = await runStep(project, d.rule, d.inst, d.tip, postBroadcast);
+async function reviewAndRun(project, d, reviews, signal) {
+  const summary = summarize(d.plan, { fee: BigInt(d.rule.fee), fromWallet: 0n, change: 0n }, '');
+  summary.publicStep = { label: d.rule.label, outpoint: d.inst.txid + ':' + d.inst.index, value: d.inst.value };
+  const yes = await reviews.ask('spend', { summary, project: project.record.name }, signal);
+  if (!yes) throw new Error('Step cancelled. No transaction sent.');
+  const current = matchDue(await findDue(project, signal), d);
+  const post = async body => {
+    signal.throwIfAborted();
+    const reply = await submitCovenantSpend(body, { signal });
+    return { ok: true, status: 200, reply };
+  };
+  const out = await runStep(project, current.rule, current.inst, current.tip, post);
   if (out.payload_hex) postHintSoon({ project_id: project.id, txid: out.txid, payload_hex: out.payload_hex }).catch(() => {});
   return out.txid;
 }
 
-/** Steps the creator declared that anyone may run, shown when they are due. */
-function OpenSteps({ project }) {
-  const [due, setDue] = useState(null);
+function OpenSteps({ project, reviews }) {
   const [busy, setBusy] = useState('');
   const [note, setNote] = useState('');
-  const load = useCallback(() => { findDue(project).then(setDue).catch(() => setDue([])); }, [project]);
-  useEffect(() => { load(); }, [load]);
-  if (!(project?.record?.steps || []).length) return null;
-  const run = async (d) => {
-    const id = `${d.rule.label}:${d.inst.covenant_id}`;
-    setBusy(id); setNote('');
-    try { const txid = await runAndHint(project, d); setNote(`Sent. Transaction ${txid.slice(0, 12)}`); load(); } catch (e) { setNote(String(e.message || e).slice(0, 240)); } finally { setBusy(''); }
+  const [version, setVersion] = useState(0);
+  const retry = () => setVersion(n => n + 1);
+  const enabled = !!project?.record?.steps?.length;
+  const read = useCallback(signal => findDue(project, signal), [project]);
+  const status = useObservedRead(read, enabled ? version + 1 : false, 30000, 18000);
+  const due = status?.value;
+  if (!enabled) return null;
+  const run = async (item, id) => {
+    setBusy(id);
+    setNote('');
+    try {
+      const txid = await reviews.run(signal => reviewAndRun(project, item, reviews, signal));
+      setNote('Node accepted transaction ' + txid + '. Awaiting confirmation.');
+      retry();
+    } catch (err) {
+      setNote(String(err.message || err).slice(0, 320));
+    } finally { setBusy(''); }
   };
   return (
     <>
-      <h5 className="ps-h3">Due now</h5>
-      <p className="ps-fine">The network fee comes out of the coin and the contract decides if the step is valid. No wallet is needed.</p>
-      {due === null ? <p className="ps-fine">Checking the coins.</p> : !due.length ? <p className="ps-fine">Nothing is due right now.</p> : (
-        <ul className="ps-list">
-          {due.map((d) => {
-            const id = `${d.rule.label}:${d.inst.covenant_id}`;
-            return (
-              <li key={id} className="ps-item">
-                <div className="ps-item-name">{d.rule.label}</div>
-                <ChainId value={d.inst.covenant_id} label="Covenant id" />
-                <button type="button" className="cs-btn cs-btn-sm" disabled={!!busy} onClick={() => run(d)}>{busy === id ? 'Sending' : 'Run'}</button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <h5 className="ps-h3">Public actions</h5>
+      {!status ? <p role="status" className="ps-fine">Checking event outputs…</p> :
+        status.status !== 'ok' ? <p className="ps-fine" role="status">Current outputs or timing unavailable. <button type="button" className="ed-link" onClick={retry}>Check again</button></p> :
+        !due.length ? <p className="ps-fine">No action is due right now.</p> : (
+          <ul className="ps-list">
+            {due.map((item, index) => {
+              const id = [item.rule.label, item.inst.txid, item.inst.index, index].join(':');
+              return (
+                <li key={id} className="ps-item">
+                  <div className="ps-item-name">{item.rule.label}</div>
+                  <ChainId value={item.inst.covenant_id} label="Covenant id" />
+                  <button type="button" className="cs-btn cs-btn-sm" disabled={!!busy} onClick={() => run(item, id)}>{busy === id ? 'Review in progress' : 'Review step'}</button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       {note ? <p className="ps-fine" role="status">{note}</p> : null}
     </>
   );
@@ -164,11 +166,14 @@ function OpenSteps({ project }) {
 /** The review the person reads before Covex Wallet opens. */
 function ReviewSheet({ review, onAnswer }) {
   const { summary, project } = review;
+  const step = summary.publicStep;
+  const dialog = useDialog({ open: true, onClose: () => onAnswer(false) });
   return (
-    <div className="ps-sheet-back" role="dialog" aria-modal="true" aria-labelledby="ps-sheet-title">
+    <div ref={dialog} className="ps-sheet-back" role="dialog" aria-modal="true" aria-labelledby="ps-sheet-title">
       <div className={`ps-sheet${summary.movesFunds ? ' ps-sheet-moves' : ''}`}>
         <SheetClose onClose={() => onAnswer(false)} label="Close and decline" />
-        <h2 id="ps-sheet-title" className="ps-sheet-title">{summary.cosign ? 'A spend more than one person signs' : summary.movesFunds ? 'This step moves funds' : 'The event asks for a payment'}</h2>
+        <p className="ps-context">Covex · Kaspa mainnet</p>
+        <h2 id="ps-sheet-title" className="ps-sheet-title">{step ? 'Review a public step' : summary.moveKey ? 'Approve a move key transaction' : summary.completed ? 'Review signed transaction' : summary.cosign ? 'A spend more than one person signs' : summary.movesFunds ? 'This step moves funds' : 'The event asks for a payment'}</h2>
         {summary.cosign ? <p className="ps-fine">It needs {summary.cosign.needed} signatures and has {summary.cosign.signed}. You add yours in Covex Wallet, then pass the link or file on. Nobody else can change it after you sign.</p> : null}
         {summary.movesFunds ? <p className="ps-moves" role="note"><strong>{kas(summary.outToWallets)}</strong> leaves the event's coins and goes to wallets. None of it comes from your wallet.</p> : null}
         {summary.resultStep ? <p className="ps-moves ps-result-step" role="note">{summary.resultStep}</p> : null}
@@ -177,12 +182,27 @@ function ReviewSheet({ review, onAnswer }) {
             {summary.story.map((line, i) => <p key={i} className="ps-story-line">{line}</p>)}
           </div>
         ) : null}
-        <p className="ps-fine">{project} wrote this step. Check where every amount goes. Covex Wallet shows the same transaction next and only signs if you approve there too.</p>
+        {step ? <>
+          <p className="ps-fine"><bdi>{project}</bdi> · <bdi>{step.label}</bdi></p>
+          <p className="ps-fine">Anyone can submit this step. It spends {kas(step.value)} from the contract, including the fee. No wallet signature is required.</p>
+          <div className="ps-proof"><span>Previous output</span><code>{step.outpoint}</code></div>
+        </> : summary.moveKey || summary.completed ? (
+          <p className="ps-fine"><bdi>{project}</bdi> {summary.completed ? 'has assembled the signatures. Allow it to submit this transaction once?' : 'requests a signature from its key on this device. Approving allows this transaction to be submitted once.'}</p>
+        ) : <>
+          <p className="ps-fine"><bdi>{project}</bdi> is requesting this transaction. Check each amount and destination before continuing to your wallet.</p>
+          {review.address ? <div className="ps-proof"><span>Signing account</span><code>{review.address}</code></div> : null}
+        </>}
+        {summary.sources?.length ? <details className="ps-proof"><summary>Inputs · {summary.sources.length}</summary>
+          {summary.sources.map(c => <div key={c.point}>{kas(c.amount)}<code>{c.point}</code>{c.covenant && <><span>Covenant ID</span><code>{c.covenant}</code></>}</div>)}
+        </details> : null}
+        {summary.coverage?.map(text => <p key={text} className="ps-fine">{text}</p>)}
         <ul className="ps-rows">
           {summary.rows.map((r) => (
             <li key={r.n} className="ps-row">
               <span className="ps-row-amt">{kas(r.sompi)}</span>
               <span className="ps-row-to">to {r.to}</span>
+              {r.address && <div className="ps-proof"><code>{r.address}</code></div>}
+              {r.spk ? <details className="ps-proof"><summary>Output {r.n} · locking script</summary><code>{r.spk}</code></details> : null}
             </li>
           ))}
         </ul>
@@ -194,7 +214,7 @@ function ReviewSheet({ review, onAnswer }) {
         </dl>
         <div className="ps-sheet-actions">
           <button type="button" className="cs-btn cs-btn-ghost" onClick={() => onAnswer(false)}>Decline</button>
-          <button type="button" className="cs-btn" onClick={() => onAnswer(true)}>Continue to Covex Wallet</button>
+          <button type="button" className="cs-btn" onClick={() => onAnswer(true)}>{step ? 'Submit step' : summary.moveKey ? 'Approve move' : summary.completed ? 'Allow submission' : 'Continue to Covex Wallet'}</button>
         </div>
       </div>
     </div>
@@ -202,12 +222,13 @@ function ReviewSheet({ review, onAnswer }) {
 }
 
 function KeySheet({ ask, onAnswer }) {
+  const dialog = useDialog({ open: true, onClose: () => onAnswer(false) });
   return (
-    <div className="ps-sheet-back" role="dialog" aria-modal="true" aria-labelledby="ps-key-title">
+    <div ref={dialog} className="ps-sheet-back" role="dialog" aria-modal="true" aria-labelledby="ps-key-title">
       <div className="ps-sheet">
         <SheetClose onClose={() => onAnswer(false)} label="Close and decline" />
         <h2 id="ps-key-title" className="ps-sheet-title">Keep a move key on this device</h2>
-        <p className="ps-fine">{ask.project} asks for a key named {ask.label}. With it the event's UI can sign steps of this event's own coins without opening your wallet each time. It cannot sign your wallet coins or any other covenant. The key stays in this browser and you can remove it under Details, in Coins and state.</p>
+        <p className="ps-fine">{ask.project} asks for a key named {ask.label}. Review each transaction here before the move key signs for this event’s coins. It cannot sign your wallet coins or any other covenant. The key stays in this browser and you can remove it under Details, in Coins and state.</p>
         <div className="ps-sheet-actions">
           <button type="button" className="cs-btn cs-btn-ghost" onClick={() => onAnswer(false)}>Decline</button>
           <button type="button" className="cs-btn" onClick={() => onAnswer(true)}>Allow</button>
@@ -264,7 +285,7 @@ export default function CreatorEventPage() {
   const { kind: key, covenantId = '' } = useParams();
   const wallet = useWallet();
   const walletRef = useRef(wallet);
-  walletRef.current = wallet;
+  useLayoutEffect(() => { walletRef.current = wallet; }, [wallet]);
   const [project, setProject] = useState(null);
   // events whose creator holds a live MAX tier do not show "by its creator" in the
   // back bar. The tier is the same live paid window Explore stamps on the card (paid-status of the
@@ -272,13 +293,16 @@ export default function CreatorEventPage() {
   const [creatorTier, setCreatorTier] = useState('');
   const [error, setError] = useState('');
   const [height, setHeight] = useState(720);
-  const [review, setReview] = useState(null);
-  const [keyAsk, setKeyAsk] = useState(null);
-  const [chatAsk, setChatAsk] = useState(null);
+  const [sheet, setSheet] = useState(null);
+  const reviews = useMemo(() => createEventReviews(setSheet), []);
+  const dispatch = useMemo(() => createEventDispatch(), []);
+  const review = sheet?.type === 'spend' && sheet;
+  const chatAsk = sheet?.type === 'chat' && sheet;
+  const keyAsk = sheet?.type === 'key' && sheet;
+  const modalAsk = sheet?.type === 'prompt' && sheet;
+  const leaveAsk = sheet?.type === 'link' && sheet;
   const chatStore = useMemo(() => chatIdbStore(), []);
-  const [leaveAsk, setLeaveAsk] = useState(null);
   const liveState = useRef('closed');
-  const [modalAsk, setModalAsk] = useState(null);
   const hubRef = useRef(null);
   const store = useMemo(() => idbStore(), []);
   const [toast, setToast] = useState('');
@@ -322,10 +346,19 @@ export default function CreatorEventPage() {
     if (!u || u.review !== 'passed' || u.version === null || u.version === undefined) return null;
     return { version: u.version, entry: u.entry || 'index.html', review: u.review };
   }, [project]);
-  const [locked, setLocked] = useState(null);
-  const [coverRow, setCoverRow] = useState(null);
+  const [refreshId, refreshHoldings] = useState(0);
   const [copied, setCopied] = useState(false);
-  const [count, setCount] = useState(null);
+  const readHoldings = useCallback(async signal => {
+    const data = await getInstancesFull(project.id, { signal });
+    return { data, refreshId, holdings: readEventHoldings(data, Date.now(), project) };
+  }, [project, refreshId]);
+  const observed = useObservedRead(readHoldings, Boolean(project?.id), 20000, 12000);
+  const snapshot = observed?.value;
+  const valid = snapshot?.holdings.complete;
+  const locked = valid ? snapshot.holdings.value : null;
+  const count = valid ? snapshot.data.instances.length : null;
+  const coverRow = valid && locked <= BigInt(Number.MAX_SAFE_INTEGER)
+    ? withChildSompi(creatorEventRow(project, snapshot.data.instances), childSompi(snapshot.data)) : null;
   // integrated shell: a site that asks for it gets one Covex row in its own colours and type.
   const [layout, setLayout] = useState('plain');
   const [theme, setTheme] = useState(null);
@@ -333,15 +366,6 @@ export default function CreatorEventPage() {
   // so an integrated site never flashes the plain look. A site that says nothing is plain.
   const [layoutKnown, setLayoutKnown] = useState(false);
   const bridgeRef = useRef(null);
-  useEffect(() => {
-    let alive = true;
-    const load = () => {
-      if (project?.id) getInstancesFull(project.id).then((r) => { const list = r.instances; const extra = childSompi(r); if (alive) { setLocked(lockedSompi(list) + extra); setCount(list.length); setCoverRow(withChildSompi(creatorEventRow(project, list), extra)); } }).catch(() => {});
-    };
-    load();
-    const t = window.setInterval(load, 60000);
-    return () => { alive = false; window.clearInterval(t); };
-  }, [project?.id]);
   const shareUrl = () => shareLink(window.location.origin, project.id, covenantId, pageFromParam(searchRef.current.get('page')), paramsFromSearch(searchRef.current));
   const share = () => {
     const url = shareUrl();
@@ -366,7 +390,7 @@ export default function CreatorEventPage() {
   const infoRef = useRef(pageInfo);
   infoRef.current = pageInfo;
   useEffect(() => { bridgeRef.current?.emit('info', pageInfo()); }, [pageInfo]);
-  // Covex sheets (Details, payment review, key) take the event's theme while it is integrated.
+  // Event themes style informational details. Trusted reviews always use Covex controls.
   useEffect(() => {
     if (layout !== 'integrated' || !theme) return undefined;
     const vars = themeVars(theme);
@@ -386,29 +410,29 @@ export default function CreatorEventPage() {
     if (part && DETAIL_PARTS[part]) window.setTimeout(() => window.dispatchEvent(new CustomEvent('covex:details-part', { detail: DETAIL_PARTS[part] })), 30);
   };
 
-  const ask = useCallback((summary) => new Promise((resolve) => {
-    setReview({ summary, project: project?.record?.name || 'This event', resolve });
-  }), [project]);
-
-  const askKey = useCallback((label) => new Promise((resolve) => {
-    setKeyAsk({ label, project: project?.record?.name || 'This event', resolve });
-  }), [project]);
-
-  const askChat = useCallback((kind, info) => new Promise((resolve) => {
-    setChatAsk({ kind, info, project: project?.record?.name || 'This event', resolve });
-  }), [project]);
-
+  useLayoutEffect(() => {
+    dispatch.clear();
+    const clean = reviews.start();
+    return () => { clean(); dispatch.clear(); };
+  }, [reviews, dispatch, key, page, frameKey, left, project?.id, project?.revision,
+    live?.version, wallet.address, wallet.appNetwork, wallet.network, wallet.activeWalletId, wallet.networkMismatch?.wallet, !!wallet.networkMismatch]);
+  const eventName = project?.record?.name || 'This event';
+  const ask = useCallback((summary, signal) => reviews.ask('spend', {
+    summary, project: eventName, address: walletRef.current?.address,
+  }, signal), [eventName, reviews]);
+  const askKey = useCallback(label => reviews.ask('key', { label, project: eventName }), [eventName, reviews]);
+  const askChat = useCallback((kind, info) => reviews.ask('chat', { kind, info, project: eventName }), [eventName, reviews]);
+  const askLeave = useCallback(url => reviews.ask('link', { url, project: eventName }), [eventName, reviews]);
   const say = useCallback((text) => { setToast(text); window.setTimeout(() => setToast(''), 3200); }, []);
-
-  const askLeave = useCallback((url) => new Promise((resolve) => {
-    setLeaveAsk({ url, project: project?.record?.name || 'This event', resolve });
-  }), [project]);
 
   useEffect(() => {
     if (!project || !live || !frameRef.current || left) return undefined;
     const pid = project.id;
     const me = () => {
       const w = walletRef.current;
+      if (w?.networkMismatch || (w?.appNetwork && w.appNetwork !== 'mainnet')) {
+        throw new Error('Review the selected wallet and switch to Kaspa mainnet.');
+      }
       if (!w?.address) {
         // Open the wallet only for a tap in the event itself, never while the site is loading.
         if (!visitorTapped(frameRef.current)) throw new Error('Connect a wallet first.');
@@ -431,27 +455,16 @@ export default function CreatorEventPage() {
       'chain.tip': async () => readTip(),
       'chain.utxos': async ({ address }) => {
         const rows = await readJson(`/address/${encodeURIComponent(address)}/utxos`);
-        return (Array.isArray(rows) ? rows : []).slice(0, 500).map((r) => ({
-          txid: String(r?.outpoint?.transactionId || ''), index: Number(r?.outpoint?.index ?? 0),
-          amount: String(r?.utxoEntry?.amount ?? '0'), daa: String(r?.utxoEntry?.blockDaaScore ?? '0'),
-          script: String(r?.utxoEntry?.scriptPublicKey?.scriptPublicKey ?? ''), covenant_id: r?.utxoEntry?.covenantId || null,
-        }));
+        const outputs = addressOutputs(rows);
+        if (outputs.length > 500) throw new Error('Too many address outputs for a complete read.');
+        return outputs;
       },
       'chain.coin': async ({ covenant_id: cid }) => getCoin(cid),
       'chain.tx': async ({ txid }) => readTx(txid),
       'registry.project': async () => project,
       'registry.companions': async () => companionsOf(project),
-      'registry.instances': async (p) => {
-        if (p?.contract) {
-          const all = await getInstances(pid, undefined, p.contract);
-          return all.filter((i) => i.contract === p.contract);
-        }
-        // An unfiltered read also lists the event's unspent child coins (rows with
-        // child: true and no contract), so a site that sums every coin (Snake Pot value locked) shows
-        // the same total as the card. Reads filtered by contract, which sites use for gameplay, are unchanged.
-        const r = await getInstancesFull(pid);
-        return [...r.instances, ...childRows(r)];
-      },
+      'registry.instances': async ({contract} = {}) => registryInstances(
+        await getInstancesFull(pid, undefined, contract), project, contract),
       'wallet.address': async () => me(),
       'session.key': async ({ label, create = true }) => {
         const have = await sessionKey(store, pid, label);
@@ -463,7 +476,7 @@ export default function CreatorEventPage() {
       'session.secret': async ({ label, create = true }) => sessionSecret(store, pid, label, { create }),
       'session.reveal': async ({ label }) => revealSecret(store, pid, label),
       'session.forget': async ({ label }) => { await forgetKey(store, pid, label); return true; },
-      'tx.sign': async ({ plan: raw }) => {
+      'tx.sign': ({ plan: raw }) => reviews.run(async signal => {
         const sessionKeys = new Set((await projectKeys(store, pid)).keys());
         const sessionPlan = isSessionOnlyPlan(raw, sessionKeys) ? cleanPlan(raw, '00'.repeat(32), { sessionKeys }) : null;
         let sessionFunding = null;
@@ -473,42 +486,44 @@ export default function CreatorEventPage() {
           // A session plan that cannot pay its own fee goes on to the wallet path below.
           const plan = sessionPlan;
           const funding = sessionFunding;
-          const req = walletRequest(plan, funding, '00'.repeat(32), { project: project.record.name });
+          const xonly = '00'.repeat(32);
+          const req = walletRequest(plan, funding, xonly, { project: project.record.name });
           if (req.needsWallet) throw new Error('This step needs your wallet.');
+          const review = await reviewSpend({ plan, request: req, funding, xonly, address: '' }, { signal });
+          if (!(await ask({ ...review.summary, moveKey: true }, signal))) throw new Error('Declined on the Covex page.');
+          await review.recheck();
           const sessionSigs = await sessionSignatures(store, project, plan, req);
-          return { body: broadcastBody(plan, req, null, { sessionSigs }), genesis_covenant_id: req.genesisId, signed_by: 'session' };
+          const body = review.finish(null, sessionSigs);
+          dispatch.release(body, reviews.signal());
+          return { body, genesis_covenant_id: req.genesisId, signed_by: 'session' };
         }
         const { address, xonly } = me();
         const plan = cleanPlan(raw, xonly, { sessionKeys });
-        const totalIn = plan.inputs.reduce((s, i) => s + BigInt(i.value_sompi), 0n);
-        const totalOut = plan.outputs.reduce((s, o) => s + BigInt(o.value_sompi), 0n);
-        const coins = plan.genesis || totalOut >= totalIn ? await fetchWalletCoins(address, xonly) : [];
-        const funding = chooseFunding(plan, coins);
-        const summary = summarize(plan, funding, xonly);
-        // a result step (post, challenge, backup decision, refund) says what it does.
-        let resultStep = '';
+        const funding = await planFunding(plan, address, xonly, signal);
+        let resultStep;
         try { resultStep = resultStepText(plan, project); } catch { resultStep = ''; }
-        summary.resultStep = resultStep;
         const req = walletRequest(plan, funding, xonly, { project: project.record.name, ...(resultStep ? { note: resultStep } : {}) });
-        // Wallet stream: the same plain-words story the wallet shows, from the transaction itself.
+        const review = await reviewSpend({ plan, request: req, funding, address, xonly }, { signal });
+        const summary = review.summary;
+        summary.resultStep = resultStep;
         try {
           const tx = JSON.parse(req.txJsonString);
           const slots = plan.inputs.flatMap((inp, i) => inp.sig_slots.map((x) => ({ input: i, signer: x.signer, sighash: x.sighash || 1, signed: false })));
           summary.story = spendStory({ tx, planInputs: plan.inputs.length, slots, project, walletXonly: xonly, entry: plan.entry }).lines;
         } catch { summary.story = []; }
-        const yes = await ask(summary);
-        if (!yes) throw new Error('Declined on the Covex page.');
+        signal.throwIfAborted();
+        if (!(await ask(summary, signal))) throw new Error('Declined on the Covex page.');
+        await review.recheck();
         if (summary.story.length) req.options.covexReview = { ...req.options.covexReview, story: summary.story };
         const sessionSigs = await sessionSignatures(store, project, plan, req);
-        // Each entry carries its own signature type (G10), not only the index.
-        const signed = req.needsWallet ? await walletRef.current.signTransactionInputs(req.txJsonString, req.options.signInputs, { covexReview: req.options.covexReview }) : null;
-        const body = broadcastBody(plan, req, signed, { walletAddress: address, sessionSigs });
+        review.current();
+        const signed = req.needsWallet ? await walletRef.current.signTransactionInputs(req.txJsonString, req.options.signInputs, { covexReview: req.options.covexReview }, signal) : null;
+        const body = review.finish(signed, sessionSigs);
+        dispatch.release(body, reviews.signal());
         return { body, genesis_covenant_id: req.genesisId, signed_by: req.needsWallet ? 'wallet' : 'session' };
-      },
+      }),
       'tx.send': async ({ body, check_only: checkOnly }) => {
-        const payload = { ...body, ...(checkOnly ? { check_only: true } : {}) };
-        if (!checkOnly) delete payload.check_only;
-        const out = await submitCovenantSpend(payload);
+        const out = await dispatch.send({ body, check_only: checkOnly }, reviews.signal());
         const txid = checkOnly ? null : out.txid;
         // Latest coin tracking for every project: a CVX1 payload names the new coins, so the
         // page reports them as soon as Kaspa accepts the transaction. The server checks each one.
@@ -531,16 +546,18 @@ export default function CreatorEventPage() {
         signText: async (text) => {
           const w = walletRef.current;
           if (typeof w?.signClaimMessage !== 'function') throw new Error('Chat needs Covex Wallet.');
-          return w.signClaimMessage(text);
+          return w.signClaimMessage(text, null, reviews.signal());
         },
         fund: async ({ chatXonly, sompi, payloadHex }) => {
+          const signal = reviews.signal();
           const { address, xonly } = me();
           const plan = cleanPlan({ entry: 'chat key', inputs: [], outputs: [{ script_public_key_hex: p2pkSpkHex(chatXonly), value_sompi: String(sompi) }], payload_hex: payloadHex || '' }, xonly);
-          const coins = await fetchWalletCoins(address, xonly);
-          const funding = chooseFunding(plan, coins);
+          const funding = await planFunding(plan, address, xonly, signal);
           const req = walletRequest(plan, funding, xonly, { project: project.record.name, note: 'Chat key for this event. It only pays chat message fees.' });
-          const signed = await walletRef.current.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview });
-          return broadcastBody(plan, req, signed, { walletAddress: address });
+          const review = await reviewSpend({ plan, request: req, funding, address, xonly }, { signal });
+          const signed = await walletRef.current.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview }, signal);
+          signal.throwIfAborted();
+          return review.finish(signed);
         },
       }),
       // Wallet stream G2: spends that need more than one person's signature.
@@ -559,6 +576,15 @@ export default function CreatorEventPage() {
           return next;
         },
         fetchCoins: fetchWalletCoins,
+        signalFor: reviews.signal,
+        reviewComplete: (r, body, original) => reviews.run(async signal => {
+          original.throwIfAborted();
+          const account = walletRef.current?.address;
+          const summary = { ...partialSummary(r, account ? xonlyOfAddress(account) : ''), completed: true };
+          if (!(await ask(summary, signal))) throw new Error('Declined on the Covex page.');
+          signal.throwIfAborted();
+          dispatch.release(body, original);
+        }),
         origin: window.location.origin,
         stepNote: (plan, p) => { try { return resultStepText(plan, p); } catch { return ''; } },
       }),
@@ -576,12 +602,15 @@ export default function CreatorEventPage() {
         const ok = attestOk(message, signature, a.pubkey, a.hash || 'blake2b256');
         return ok ? { ok, ...checkedItems([{ message, signature }], { ...a, prefix: '' })[0] } : { ok };
       },
-      'steps.due': async () => (await findDue(project)).map((d) => ({ label: d.rule.label, contract: d.rule.contract, covenant_id: d.inst.covenant_id })),
-      'steps.run': async ({ label, covenant_id: cid }) => {
-        const d = (await findDue(project)).find((x) => x.rule.label === label && x.inst.covenant_id === String(cid || '').toLowerCase());
-        if (!d) throw new Error('That step is not due for that coin.');
-        return { txid: await runAndHint(project, d) };
-      },
+      'steps.due': async () => (await findDue(project, reviews.signal())).map(d => ({
+        label: d.rule.label, contract: d.rule.contract, covenant_id: d.inst.covenant_id,
+      })),
+      'steps.run': ({ label, covenant_id: cid }) => reviews.run(async signal => {
+        const eligible = (await findDue(project, signal)).filter(x => x.rule.label === label &&
+          x.inst.covenant_id === String(cid || '').toLowerCase());
+        if (eligible.length !== 1) throw new Error('Select one current step from this event’s Details.');
+        return { txid: await reviewAndRun(project, eligible[0], reviews, signal) };
+      }),
       'ui.toast': async ({ text }) => { say(text); return true; },
       'ui.copy': async ({ text }) => { await navigator.clipboard.writeText(text); return true; },
       'ui.download': async ({ name, mime, base64 }) => {
@@ -609,7 +638,9 @@ export default function CreatorEventPage() {
         get: (n) => hubRef.current.get(n), watch: (n) => hubRef.current.watch(n), unwatch: (n) => hubRef.current.unwatch(n), list: () => hubRef.current.list(),
       })).map(([k, fn]) => [k, async (p) => { if (!hubRef.current) throw new Error('Live data is starting. Try again in a moment.'); return fn(p); }])),
       'ui.qr': async ({ text, size }) => ({ svg: qrSvg(text, size) }),
-      'ui.modal': async ({ title, text, ok, cancel }) => ({ ok: await new Promise((resolve) => setModalAsk({ title, text, ok, cancel, project: project?.record?.name || 'This event', resolve })) }),
+      'ui.modal': async ({ title, text, ok, cancel }) => ({
+        ok: await reviews.ask('prompt', { title, text, ok, cancel, project: eventName }),
+      }),
       'ui.haptic': async ({ pattern }) => { try { return !!navigator.vibrate?.(pattern); } catch { return false; } },
       'page.info': async () => infoRef.current(),
       'page.share': async () => ({ url: share(), image: shareImageUrl(window.location.origin, apiUrl(`/og-event/${project.id}/card.png`)) }),
@@ -659,7 +690,7 @@ export default function CreatorEventPage() {
       if (change) stop.emit('wallet', change);
     }, 1000);
     return () => { window.clearInterval(timer); stop(); bridgeRef.current = null; };
-  }, [project, live, left, frameKey, page, ask, askKey, askLeave, askChat, say, store, chatStore]);
+  }, [project, live, left, frameKey, page, ask, askKey, askLeave, askChat, say, store, chatStore, eventName, reviews, dispatch]);
 
   // The site hears every change of its route values (back button, a shared link, its own set call).
   const routeKey = `${page}|${JSON.stringify(routeNow)}`;
@@ -675,7 +706,8 @@ export default function CreatorEventPage() {
   useEffect(() => {
     if (!project?.id || !live || left) return undefined;
     let refresh = null;
-    const hub = createDataHub({ eventId: project.id, emit: (name, value) => bridgeRef.current?.emit('data', { name, value }), readCoins: () => getInstancesFull(project.id).then((r) => [...r.instances, ...childRows(r)]), readTip }); // chain.locked and chain.coins count child coins
+    const readCoins = async () => registryInstances(await getInstancesFull(project.id), project);
+    const hub = createDataHub({ eventId: project.id, emit: (name, value) => bridgeRef.current?.emit('data', { name, value }), readCoins, readTip, revalidate:true });
     hubRef.current = hub;
     const stop = startLive({
       url: wsUrl(`/ws/site/${project.id}`),
@@ -684,17 +716,21 @@ export default function CreatorEventPage() {
         if (type === 'tip') hub.onTip(data);
         if (type === 'coin') hub.onCoin(data);
         bridgeRef.current?.emit(type, data);
-        if (type === 'coin' && !refresh) {
+        if (type === 'lagged' || type === 'live' && data?.state === 'open') hub.invalidate();
+        if ((type === 'coin' || type === 'lagged') && !refresh) {
           refresh = window.setTimeout(() => {
             refresh = null;
-            getInstancesFull(project.id).then((r) => { const list = r.instances; const extra = childSompi(r); setLocked(lockedSompi(list) + extra); setCount(list.length); setCoverRow(withChildSompi(creatorEventRow(project, list), extra)); }).catch(() => {});
+            refreshHoldings(version => version + 1);
           }, 400);
         }
       },
       readTip,
-      readCoins: () => getInstances(project.id),
+      readCoins,
     });
-    return () => { stop(); hub.stop(); if (hubRef.current === hub) hubRef.current = null; if (refresh) window.clearTimeout(refresh); };
+    const resume = () => { if (!document.hidden) hub.invalidate(); };
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('pageshow', resume);
+    return () => { document.removeEventListener('visibilitychange', resume); window.removeEventListener('pageshow', resume); stop(); hub.stop(); if (hubRef.current === hub) hubRef.current = null; if (refresh) window.clearTimeout(refresh); };
   }, [project, live, left, frameKey]);
 
   // A page change asked by the site (a link to another of its pages, or Covex.pages.go) becomes a
@@ -708,7 +744,7 @@ export default function CreatorEventPage() {
   };
   const reload = () => { loads.current = 0; setLeft(false); setFrameKey((k) => k + 1); };
 
-  const answer = (yes) => { review?.resolve(yes); setReview(null); };
+  const answer = yes => sheet?.answer(yes);
 
   const ownerAddress = String(project?.owner_address || '');
   useEffect(() => {
@@ -752,7 +788,7 @@ export default function CreatorEventPage() {
     <main className="ps-page" data-event-id={project.id} data-layout={integrated ? 'integrated' : 'plain'} style={style}>
       {/* Covex writes Details from the stored deploy and the chain, outside the creator's frame, and
           always draws its control at the top right of the back row . */}
-      <SiteBackBar details={<EventDetails project={project} embedded runSteps={<OpenSteps project={project} />} deviceKeys={<><DeviceKeys projectId={project.id} /><ChatKeys projectId={project.id} /></>} />} label={integrated ? <span className="ps-int-by"><span className="ps-int-name">{project.record.name}</span> {maxTier ? null : <span className="ps-int-who">by its creator</span>}</span> : null} />
+      <SiteBackBar details={<EventDetails project={project} embedded runSteps={<OpenSteps project={project} reviews={reviews} />} deviceKeys={<><DeviceKeys projectId={project.id} /><ChatKeys projectId={project.id} /></>} />} label={integrated ? <span className="ps-int-by"><span className="ps-int-name">{project.record.name}</span> {maxTier ? null : <span className="ps-int-who">by its creator</span>}</span> : null} />
       {integrated || (live && !left && !layoutKnown) ? null : <div className="ps-trust" role="note">
         <div className="ps-trust-main">
           <span className="ps-trust-name">{project.record.name}</span>
@@ -764,7 +800,7 @@ export default function CreatorEventPage() {
         </div>
       </div>}
       <CoinNote ids={[key, ...(project?.record?.roots || []).map((r) => r?.covenant_id)]} />
-      {cover && !integrated && (layoutKnown || !live || left) ? <EventCover url={cover} svg={isSvgCover(project.cover)} row={coverRow || creatorEventRow(project, [])} /> : null}
+      {cover && !integrated && (layoutKnown || !live || left) ? <EventCover url={cover} svg={isSvgCover(project.cover)} row={coverRow} /> : null}
       {!live ? (
         <div className="ps-wrap">
           <p className="ps-flag" role="note">{uiState === 'flagged' ? "The automated review flagged this event's UI, so it is not shown and the event is not on Explore. Read the creator's code before you pay anything." : uiState === 'pending' ? "This event's UI has not arrived yet. Its creator finishes the deploy from Studio." : 'This event has no UI on Covex.'}</p>
@@ -794,10 +830,10 @@ export default function CreatorEventPage() {
       ) : null}
       {toast ? <div className="ps-toast" role="status"><span className="ps-toast-from">From the event:</span> {toast}</div> : null}
       {review ? createPortal(<ReviewSheet review={review} onAnswer={answer} />, document.body) : null}
-      {chatAsk ? createPortal(<ChatSheet ask={chatAsk} onAnswer={(yes) => { chatAsk.resolve(yes); setChatAsk(null); }} />, document.body) : null}
-      {keyAsk ? createPortal(<KeySheet ask={keyAsk} onAnswer={(yes) => { keyAsk.resolve(yes); setKeyAsk(null); }} />, document.body) : null}
-      {modalAsk ? createPortal(<AskSheet ask={modalAsk} onAnswer={(yes) => { modalAsk.resolve(yes); setModalAsk(null); }} />, document.body) : null}
-      {leaveAsk ? createPortal(<LeaveSheet ask={leaveAsk} onAnswer={(yes) => { leaveAsk.resolve(yes ? openOutside(leaveAsk.url) : false); setLeaveAsk(null); }} />, document.body) : null}
+      {chatAsk ? createPortal(<ChatSheet ask={chatAsk} onAnswer={answer} />, document.body) : null}
+      {keyAsk ? createPortal(<KeySheet ask={keyAsk} onAnswer={answer} />, document.body) : null}
+      {modalAsk ? createPortal(<AskSheet ask={modalAsk} onAnswer={answer} />, document.body) : null}
+      {leaveAsk ? createPortal(<LeaveSheet ask={leaveAsk} onAnswer={yes => leaveAsk.answer(yes, () => openOutside(leaveAsk.url))} />, document.body) : null}
     </main>
   );
 }
@@ -815,7 +851,7 @@ function EventCover({ url, svg, row }) {
   const data = useEventData(row?.project?.id, !!text && coverUsesData(text));
   const key = JSON.stringify(coverTokenValues(data ? { ...row, data } : row, text));
   const reduced = prefersReducedMotion();
-  const src = useMemo(() => (svg ? (text ? renderCoverSvg(text, JSON.parse(key), { reduced }) : '') : url), [svg, text, key, url, reduced]);
+  const src = useMemo(() => (svg ? (text && row ? renderCoverSvg(text, JSON.parse(key), { reduced }) : '') : url), [svg, text, row, key, url, reduced]);
   if (!src) return <figure className="ps-cover ps-cover-wait" aria-hidden="true" />;
   // a vector cover is drawn inline at the device's full resolution, not as a bitmap.
   if (svg) {

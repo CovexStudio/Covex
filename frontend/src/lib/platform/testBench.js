@@ -4,6 +4,7 @@
 // covenant, the same covenant with new state, or any redeem). Nothing is broadcast. Knows no kind.
 import { schnorr } from '@noble/curves/secp256k1';
 import { sha256 } from '@noble/hashes/sha256';
+import { inRequestWindow } from '../approvalWindow.js';
 import { apiUrl } from '../apiBase.js';
 import { estimateSpendFee } from '../gamePlay.js';
 import {
@@ -120,7 +121,7 @@ export function reasonText(reason) {
   if (/NotPushOnly/.test(r)) return 'The witness is not made of pushes only.';
   if (/UnsatisfiedLockTime|LockTime/i.test(r)) return 'The lock time does not satisfy the time rule.';
   if (/covenant|Covenant/.test(r) && /output/i.test(r)) return r;
-  if (/accepted/i.test(r)) return 'The engine accepted this spend.';
+  if (r === 'accepted') return 'The engine accepted this spend.';
   return r || 'The engine gave no reason.';
 }
 
@@ -138,7 +139,7 @@ export function newTest(entry = '', n = 1) {
 }
 
 /** Resolves one argument value: "key:alice" for a pubkey, a key name for a sig, else the typed text. */
-function argValue(type, raw, sighash) {
+export function testArgValue(type, raw, sighash) {
   const t = typeOf(type);
   const v = String(raw ?? '').trim();
   if (t.kind === 'sig') {
@@ -156,12 +157,15 @@ function argValue(type, raw, sighash) {
 }
 
 async function post(path, body, fetchImpl) {
-  const r = await fetchImpl(apiUrl(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  let data = null;
-  try { data = await r.json(); } catch { data = null; }
-  if (r.status === 429) throw new Error('Covex is rate limiting engine runs from here. Wait a moment and run again.');
-  if (!data) throw new Error(`The engine did not answer (HTTP ${r.status}).`);
-  return data;
+  return inRequestWindow(async signal => {
+    const r = await fetchImpl(apiUrl(path), { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store', credentials: 'omit', signal, body: JSON.stringify(body) });
+    let data;
+    try { data = await r.json(); } catch { data = null; }
+    if (r.status === 429) throw new Error('The engine is busy. Wait a moment and retry.');
+    if (r.ok === false || r.status >= 400 || !data) throw new Error('The engine did not answer (HTTP ' + r.status + ').');
+    return data;
+  }, 30000, 'The engine did not finish in 30 seconds. Retry this test.');
 }
 
 /** Compiles once with the bench's starting values. */
@@ -171,21 +175,46 @@ export async function benchCompile(source, args, { fetchImpl = globalThis.fetch 
   return d;
 }
 
+// This older JSON interface accepts numbers. The transaction editor also
+// supports larger values through the decimal-string v1 replay interface.
+function engineAmount(kas) {
+  const value = kasToSompi(kas);
+  if (value <= 0n || value > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new Error('Use a positive amount up to 90,071,992.54740991 KAS in this test bench.');
+  }
+  return Number(value);
+}
+
+function verdict(d, redeem) {
+  if (typeof d.engineAccepted !== 'boolean' || d.broadcast === true || d.submitted === true ||
+      (d.redeemHex && String(d.redeemHex).toLowerCase() !== redeem.toLowerCase())) {
+    throw new Error('The engine response did not match this compiled script.');
+  }
+  if (!d.engineAccepted) {
+    const reason = String(d.reason || d.error || '');
+    if (!/^(?:VerifyError|EvalFalse|EarlyReturn|InvalidSignature|InvalidSigHashType|InvalidPubkey|NullFail|CheckSigVerify|CheckMultiSigVerify|UnsatisfiedLockTime|NotPushOnly|EmptyStack|CleanStack|InvalidStackOperation|InvalidState|OpcodeDisabled|NotMinimalData|TooManyOperations|StackSizeExceeded|UnbalancedConditional|ScriptTooBig|ElementTooBig)\b/.test(reason)) {
+      throw new Error(reason || 'The engine did not return a script verdict.');
+    }
+  }
+  return d.engineAccepted;
+}
+
 /** The outputs of a test as engine pairs { amount, redeem_hex }. */
 export function testOutputs(test, contract, redeem) {
   return (test.outputs || []).map((o, i) => {
-    const amount = kasToSompi(o.amount);
+    const amount = engineAmount(o.amount);
     if (o.kind === 'redeem') {
       const h = String(o.redeem || '').trim().toLowerCase();
       if (!h || h.length % 2 || /[^0-9a-f]/.test(h)) throw new Error(`Output ${i + 1} needs a redeem script in hex.`);
-      return { amount: Number(amount), redeem_hex: h };
+      return { amount, redeem_hex: h };
     }
     if (o.kind === 'state') {
       const vals = {};
       for (const [k, v] of Object.entries(o.state || {})) if (String(v ?? '').trim() !== '') vals[k] = v;
-      return { amount: Number(amount), redeem_hex: redeemWithState(contract, redeem, vals) };
+      return { amount, redeem_hex: redeemWithState(contract, redeem, vals) };
     }
-    return { amount: Number(amount), redeem_hex: redeem };
+    if (o.kind !== 'same') throw new Error('Choose a supported covenant output. Use Transactions for a plain payment or script.');
+    return { amount, redeem_hex: redeem };
   });
 }
 
@@ -228,7 +257,7 @@ function legWitness(c, entryName, rawArgs, where, sighash = '', info = null) {
       args[p.name] = sighash ? signWith(raw.slice(4), sighash) : '00'.repeat(65);
       continue;
     }
-    const v = argValue(p.type, raw, '');
+    const v = testArgValue(p.type, raw, '');
     if (v !== undefined) args[p.name] = v;
   }
   const w = witness(c, entryName, args);
@@ -248,7 +277,7 @@ export async function testLegs(test, { contract, redeem, fetchImpl = globalThis.
   const out = [];
   for (let k = 0; k < legs.length; k++) {
     const leg = legs[k]; const n = k + 2; const where = `Input ${n}`;
-    const amount = Number(kasToSompi(leg.amount));
+    const amount = engineAmount(leg.amount);
     const covenant_id = cleanId(leg.covenantId, n);
     if (leg.kind === 'raw') {
       const r = String(leg.redeem || '').trim().toLowerCase();
@@ -275,6 +304,7 @@ export async function testLegs(test, { contract, redeem, fetchImpl = globalThis.
       out.push({ amount, redeem_hex: String(compiled.script_hex).toLowerCase(), witness_hex: legWitness(c, leg.entry, leg.args, where, sighashes[k + 1] || '', info), covenant_id });
       continue;
     }
+    if (!['same', 'state'].includes(leg.kind)) throw new Error(where + ' needs a supported input type.');
     const vals = {};
     for (const [key, v] of Object.entries(leg.state || {})) if (String(v ?? '').trim() !== '') vals[key] = v;
     const r = leg.kind === 'state' ? redeemWithState(contract, redeem, vals) : redeem;
@@ -296,11 +326,11 @@ export async function runTest(test, { source, ctor, compiled, fetchImpl = global
   if (!outputs.length) throw new Error('Add at least one output. The engine runs a spend that pays to a covenant script.');
   const base = {
     source, constructor_args: ctor, entry: test.entry,
-    input_amount: Number(kasToSompi(test.input)),
+    input_amount: engineAmount(test.input),
     lock_time: Number(String(test.lockTime || '0').trim() || 0),
     outputs,
   };
-  if (!Number.isInteger(base.lock_time) || base.lock_time < 0) throw new Error('The lock time is a whole DAA score.');
+  if (!/^\d{1,20}$/.test(String(test.lockTime ?? '0').trim() || '0') || !Number.isSafeInteger(base.lock_time) || base.lock_time < 0) throw new Error('The lock time is a whole DAA score.');
   if ((test.inputs || []).length) return runJoined(test, { base, contract, redeem, entry, outputs, fetchImpl });
   const needsSig = entry.params.some((p) => p.type.kind === 'sig' && String(test.args?.[p.name] || '').startsWith('key:'));
   let sighash = '';
@@ -311,14 +341,14 @@ export async function runTest(test, { source, ctor, compiled, fetchImpl = global
   }
   const args = {};
   for (const p of entry.params) {
-    const v = argValue(p.type, test.args?.[p.name], sighash);
+    const v = testArgValue(p.type, test.args?.[p.name], sighash);
     if (v !== undefined) args[p.name] = v;
   }
   const w = witness(contract, test.entry, args);
   let hex = w.hex;
   for (const s of w.sigSlots) if (!s.filled) hex = fillSig(hex, s.offset, '00'.repeat(65));
   const d = await post('/covenant/exec', { ...base, witness_hex: hex }, fetchImpl);
-  const accepted = d.engineAccepted === true;
+  const accepted = verdict(d, redeem);
   const { scriptBytes, fee } = testFee(hex, redeem, outputs);
   return {
     ok: accepted === (test.expect !== 'refuse'),
@@ -354,7 +384,7 @@ async function runJoined(test, { base, contract, redeem, entry, outputs, fetchIm
     legs = await testLegs(test, { contract, redeem, fetchImpl, sighashes });
   }
   const d = await send({ witness_hex: hex, inputs: legs });
-  const accepted = d.engineAccepted === true;
+  const accepted = verdict(d, redeem);
   const { scriptBytes, fee } = testFee(hex, redeem, outputs);
   return {
     ok: accepted === (test.expect !== 'refuse'),

@@ -6,6 +6,7 @@
 // gets the KIP-20 genesis id of the first funding coin). The host shows summarizePlan before the
 // wallet opens, and the wallet shows its own review, so a site cannot hide where coins go.
 // Nothing here holds or sees a key.
+import { safeUint, uint64 } from '../exactUint.js';
 import { hexToBytes, bytesToHex, p2shSpkHex, p2pkSpkHex } from './codec.js';
 import { estimateSpendFee, genesisCovenantId, FUNDING_INPUT_COMPUTE_BUDGET } from '../gamePlay.js';
 import { sighashOf } from '../../wallet/core/sighash.js';
@@ -20,17 +21,17 @@ export const MAX_INPUTS = 48;
 export const MAX_OUTPUTS = 48;
 export const MAX_FUNDING_COINS = 12;
 
-const low = (v) => String(v ?? '').trim().toLowerCase();
+const low = (v) => typeof v === 'string' ? v.trim().toLowerCase() : '';
 function hexOf(v, what) {
   const h = low(v);
-  if (!HEX.test(h)) throw new Error(`${what} is not hex.`);
+  if (typeof v !== 'string' || !HEX.test(h)) throw new Error(`${what} is not hex.`);
   return h;
 }
 // The partial-spend and direct submission adapters both emit JSON numbers
 // here. Preserve all exact sequence bits. Reject lossy conversions before signing.
 export function exactTiming(value, what) {
   const text = String(value ?? 0);
-  if (!/^[0-9]{1,20}$/.test(text) || !Number.isSafeInteger(Number(text))) {
+  if (!/^[0-9]{1,20}$/.test(text) || safeUint(value ?? 0) === null) {
     throw new Error(`${what} must be a nonnegative whole number in the exact JSON range (up to 9007199254740991).`);
   }
   return BigInt(text).toString();
@@ -38,7 +39,7 @@ export function exactTiming(value, what) {
 function sompi(v, what) {
   if (typeof v === 'number' && !Number.isSafeInteger(v)) throw new Error(`${what} needs an exact integer amount. Send sompi as a decimal string.`);
   const s = String(v ?? '').trim();
-  if (!/^[0-9]{1,20}$/.test(s) || BigInt(s) > 0xffffffffffffffffn) throw new Error(`${what} must be a whole number of sompi.`);
+  if (uint64(v) === null) throw new Error(`${what} must be a whole number of sompi.`);
   return BigInt(s);
 }
 
@@ -55,20 +56,22 @@ export function cleanPlan(raw, walletXonly, { sessionKeys = new Set(), cosign = 
     const op = inp?.previous_outpoint || {};
     const txid = low(op.transaction_id);
     if (!HEX32.test(txid)) throw new Error(`Input ${i + 1} needs the coin's transaction id.`);
-    const index = Number(op.index ?? 0);
+    const index = safeUint(op.index);
     if (!Number.isInteger(index) || index < 0 || index > 0xffff) throw new Error(`Input ${i + 1} output index is not valid.`);
     const point = `${txid}:${index}`;
     if (spent.has(point)) throw new Error(`Input ${i + 1} repeats a covenant coin. Each coin can only be spent once.`);
     spent.add(point);
-    const budget = Number(inp.compute_budget);
+    const budget = safeUint(inp.compute_budget);
     if (!Number.isInteger(budget) || budget < 0 || budget > 0xffff) throw new Error(`Input ${i + 1} needs a compute budget from 0 to 65535.`);
     const cid = inp.covenant_id ? low(inp.covenant_id) : null;
-    if (cid && !HEX32.test(cid)) throw new Error(`Input ${i + 1} covenant id is not 64 hex characters.`);
+    if (inp.covenant_id && !HEX32.test(cid)) throw new Error(`Input ${i + 1} covenant id is not 64 hex characters.`);
+    if (inp.daa_score != null && uint64(inp.daa_score) === null) throw new Error(`Input ${i+1} has an invalid DAA score.`);
     const script = hexOf(inp.signature_script_hex, `Input ${i + 1} signature script`);
     const bytes = hexToBytes(script);
     const slots = (Array.isArray(inp.sig_slots) ? inp.sig_slots : []).map((s) => {
-      const at = Number(s?.witness_offset);
+      const at = safeUint(s?.witness_offset);
       const signer = s?.signer ? low(s.signer) : '';
+      if (s?.signer && !signer) throw new Error(`Input ${i+1} needs an exact signer key.`);
       // Wallet stream G10: a slot may name its signature type and scheme. ECDSA slots name the
       // 33 byte compressed key; the wallet's own slot is the one whose x coordinate is the wallet key.
       const scheme = s?.scheme === undefined || s?.scheme === null || s?.scheme === '' ? 'schnorr' : String(s.scheme).toLowerCase();
@@ -76,7 +79,7 @@ export function cleanPlan(raw, walletXonly, { sessionKeys = new Set(), cosign = 
       if (signer && scheme === 'schnorr' && !HEX32.test(signer)) throw new Error(`Input ${i + 1} schnorr signer must be a 32 byte key.`);
       if (signer && scheme === 'ecdsa' && !/^0[23][0-9a-f]{64}$/.test(signer)) throw new Error(`Input ${i + 1} ecdsa signer must be a 33 byte compressed key.`);
       let sighash;
-      try { sighash = sighashOf(s?.sighash); } catch (e) { throw new Error(`Input ${i + 1}: ${e.message}`); }
+      try { sighash = sighashOf(s?.sighash); } catch (e) { throw new Error(`Input ${i + 1}: ${e.message}`, { cause: e }); }
       const keyX = scheme === 'ecdsa' && signer ? signer.slice(2) : signer;
       const mine = !signer || keyX === me;
       const bySession = !!signer && !mine && scheme === 'schnorr' && sessionKeys.has(signer);
@@ -102,7 +105,7 @@ export function cleanPlan(raw, walletXonly, { sessionKeys = new Set(), cosign = 
     // be signed; the slots marked optional may stay empty once that many are in.
     let minSigned = null;
     if (inp.min_signatures !== undefined && inp.min_signatures !== null) {
-      minSigned = Number(inp.min_signatures);
+      minSigned = safeUint(inp.min_signatures);
       if (!cosign) throw new Error(`Input ${i + 1} names min_signatures, which only a co-signed spend (Covex.tx.partial) uses.`);
       if (!Number.isInteger(minSigned) || minSigned < 1 || minSigned > slots.length) throw new Error(`Input ${i + 1} min_signatures must be from 1 to its number of signature slots.`);
       const required = slots.filter((x) => !x.optional).length;
@@ -115,7 +118,7 @@ export function cleanPlan(raw, walletXonly, { sessionKeys = new Set(), cosign = 
       value_sompi: sompi(inp.value_sompi, `Input ${i + 1} value`).toString(),
       compute_budget: budget,
       sequence: exactTiming(inp.sequence, `Input ${i + 1} sequence`),
-      daa_score: /^[0-9]{1,20}$/.test(String(inp.daa_score ?? '')) ? String(inp.daa_score) : '0',
+      daa_score: String(uint64(inp.daa_score) ?? 0),
       covenant_id: cid,
       sig_slots: slots,
       ...(minSigned !== null ? { min_signatures: minSigned } : {}),
@@ -131,12 +134,12 @@ export function cleanPlan(raw, walletXonly, { sessionKeys = new Set(), cosign = 
       // A new covenant id from one input's outpoint: a plan input (a parent spawning a child)
       // or, when none is named, the first wallet funding coin.
       const a = o.covenant.authorizing_input;
-      if (a !== undefined && a !== null && !(Number.isInteger(Number(a)) && Number(a) >= 0 && Number(a) < inputs.length)) throw new Error(`Output ${n + 1} genesis input is outside the plan inputs.`);
+      if (a != null && (safeUint(a) === null || safeUint(a) >= inputs.length)) throw new Error(`Output ${n + 1} genesis input is outside the plan inputs.`);
       covenant = a === undefined || a === null ? { genesis: true } : { genesis: true, authorizing_input: Number(a) };
       if (covenant.authorizing_input === undefined) genesis += 1;
     }
     else if (o.covenant) {
-      const a = Number(o.covenant.authorizing_input);
+      const a = safeUint(o.covenant.authorizing_input);
       const c = low(o.covenant.covenant_id);
       if (!Number.isInteger(a) || a < 0 || a >= inputs.length || !HEX32.test(c)) throw new Error(`Output ${n + 1} covenant binding is not valid.`);
       covenant = { authorizing_input: a, covenant_id: c };
@@ -146,8 +149,8 @@ export function cleanPlan(raw, walletXonly, { sessionKeys = new Set(), cosign = 
   const lock = exactTiming(raw.lock_time, 'The lock time');
   const payload = hexOf(raw.payload_hex || '', 'The payload');
   if (payload.length > 2 * 8192) throw new Error('The payload is larger than 8 KB.');
-  let fundingSighash = 1;
-  try { fundingSighash = sighashOf(raw.funding_sighash); } catch (e) { throw new Error(`Funding coins: ${e.message}`); }
+  let fundingSighash;
+  try { fundingSighash = sighashOf(raw.funding_sighash); } catch (e) { throw new Error(`Funding coins: ${e.message}`, { cause: e }); }
   if ((fundingSighash & 0x07) === 0x02) throw new Error('Your own wallet coins are never signed without their outputs.');
   return { tx_version: 1, entry: String(raw.entry || '').slice(0, 60), inputs, outputs, lock_time: lock, payload_hex: payload, genesis, ...(fundingSighash !== 1 ? { funding_sighash: fundingSighash } : {}) };
 }
@@ -178,7 +181,18 @@ export function chooseFunding(plan, coins) {
   const outSum = plan.outputs.reduce((s, o) => s + BigInt(o.value_sompi), 0n);
   const need0 = outSum + feeFor(plan, 0) - inSum;
   if (need0 <= 0n && !plan.genesis) return { coins: [], change: 0n, fee: inSum - outSum, fromWallet: 0n };
-  const sorted = [...coins].sort((a, b) => (a.amount < b.amount ? 1 : a.amount > b.amount ? -1 : 0));
+  const assigned = new Set(plan.inputs.map(i => i.previous_outpoint.transaction_id + ':' + i.previous_outpoint.index));
+  const sorted = [...coins].filter(c => {
+    if (!HEX32.test(c?.txid) || !Number.isInteger(c.index) || c.index < 0 || c.index > 0xffffffff ||
+        (c.daa != null && safeUint(c.daa) === null)) throw new Error('Refresh the wallet for a valid funding coin.');
+    const key = c.txid + ':' + c.index;
+    if (assigned.has(key)) throw new Error('Duplicate funding coin. Refresh the wallet before building the transaction.');
+    assigned.add(key);
+    if (typeof c.amount !== 'bigint' || c.amount <= 0n || c.amount > 2100000000000000000n) {
+      throw new Error('Refresh the wallet for an exact funding amount.');
+    }
+    return true;
+  }).sort((a, b) => (a.amount < b.amount ? 1 : a.amount > b.amount ? -1 : 0));
   const set = [];
   let sum = 0n;
   for (const c of sorted) {
@@ -215,7 +229,24 @@ export function summarize(plan, funding, walletXonly) {
 }
 
 /** The signPskt request: { txJsonString, options: { signInputs, covexReview } }. */
-export function walletRequest(plan, funding, walletXonly, { project = '', note = '' } = {}) {
+export function walletRequest(plan, funding, walletXonly, options) {
+  const request = unsignedRequest(plan, funding, walletXonly, options);
+  if (!request.needsWallet && !plan.inputs.some(inp => inp.sig_slots.some(x => x.by === 'session' || x.by === 'other'))) {
+    throw new Error('This plan has nothing for your wallet to sign. Send it as it is.');
+  }
+  return request;
+}
+
+// A keyless Studio action still needs a complete, checked, human-readable
+// transaction. Never prompt for a wallet signature on this path.
+export function keylessRequest(plan, funding, walletXonly) {
+  if (funding.coins.length || plan.genesis || !plan.inputs.length || plan.inputs.some(i => i.sig_slots.length)) {
+    throw new Error('This transaction requires a wallet review.');
+  }
+  return unsignedRequest(plan, funding, walletXonly);
+}
+
+function unsignedRequest(plan, funding, walletXonly, { project = '', note = '' } = {}) {
   const me = low(walletXonly);
   if (!HEX32.test(me)) throw new Error('The wallet key is not 32 bytes of hex.');
   const inputs = plan.inputs.map((inp) => ({
@@ -278,9 +309,6 @@ export function walletRequest(plan, funding, walletXonly, { project = '', note =
     requireFundingOutput(first + k, fundingType, outputs.length);
     signInputs.push({ index: first + k, sighashType: fundingType });
   });
-  const sessionOnly = !signInputs.length && plan.inputs.some((inp) => inp.sig_slots.some((x) => x.by === 'session'));
-  const othersOnly = !signInputs.length && plan.inputs.some((inp) => inp.sig_slots.some((x) => x.by === 'other'));
-  if (!signInputs.length && !sessionOnly && !othersOnly) throw new Error('This plan has nothing for your wallet to sign. Send it as it is.');
   const bound = outputs.find((o) => o.covenant);
   const tx = { version: 1, inputs, outputs, subnetworkId: NATIVE_SUBNETWORK, lockTime: plan.lock_time, gas: '0', payload: plan.payload_hex };
   return {
@@ -293,7 +321,7 @@ export function walletRequest(plan, funding, walletXonly, { project = '', note =
 }
 
 function signaturesFrom(signed) {
-  if (Array.isArray(signed?.signatures)) return signed.signatures.map((s) => ({ index: Number(s.index), hex: low(s.signatureHex ?? s.signature_hex ?? s.signature) }));
+  if (Array.isArray(signed?.signatures)) return signed.signatures.map((s) => ({ index: safeUint(s.index), hex: low(s.signatureHex ?? s.signature_hex ?? s.signature) }));
   const wire = typeof signed === 'string' ? JSON.parse(signed) : (signed?.signedJson ? JSON.parse(signed.signedJson) : signed);
   const tx = wire?.transaction || wire?.tx || wire;
   const out = [];
@@ -307,7 +335,13 @@ function signaturesFrom(signed) {
 /** The POST /covenant/broadcast body. Every slot and funding input must come back signed. */
 export function broadcastBody(plan, request, signed, { walletAddress = '', checkOnly = false, sessionSigs = {} } = {}) {
   const tx = JSON.parse(request.txJsonString);
-  const sigs = new Map(signed ? signaturesFrom(signed).map((s) => [s.index, s.hex]) : []);
+  const sigs = new Map();
+  for (const { index, hex } of signed ? signaturesFrom(signed) : []) {
+    if (sigs.has(index) || !request.options.signInputs.some(input => input.index === index)) {
+      throw new Error('Unexpected or duplicate signature. Review the inputs again.');
+    }
+    sigs.set(index, hex);
+  }
   const inputs = tx.inputs.map((inp, i) => {
     const sig = sigs.get(i);
     let script;

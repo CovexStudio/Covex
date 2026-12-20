@@ -2,6 +2,9 @@
 // Explore's one events list (see creatorEvents.js). The server lists only events whose deployed UI
 // passed review; the shared sort places them.
 import { useEffect, useState } from 'react';
+import { sha256Hex } from './codec.js';
+import { readEventHoldings } from './eventCoins.js';
+import { snapshotStatus } from '../discoveryObservation.js';
 import { listProjects, getInstancesFull, coverUrl, getExploreBundle, getExploreCovers, setCoverData } from './api.js';
 import { isSvgCover, prefetchCovers, primeSvgCover } from './movingCover.js';
 import { childSompi, withChildSompi } from './childCoins.js';
@@ -12,6 +15,14 @@ import { fetchRemovedPages, isRemovedPage, acceptRemovedPagesBody } from '../rem
 export function looksUnread(got) {
   const ins = (got && Array.isArray(got.instances)) ? got.instances : [];
   return ins.length > 0 && !ins.some((i) => i && i.unspent === true);
+}
+
+// Keep cover prefetches and coin reads within the same batch the server
+// supplies. Older servers can cap the list without a total, so a full first
+// slice alone cannot prove there are no further listings.
+export function cardWindow(listed) {
+  const eligible = listed.filter(isListedStudioEvent);
+  return { projects: eligible.slice(0, 200), cardLimit: eligible.length >= 200, truncated: eligible.length > 200 };
 }
 
 export function useCreatorEvents() {
@@ -28,10 +39,18 @@ export function useCreatorEvents() {
     const STORE = 'covex.eventCoins.v1';
     const stored = (() => { try { return JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { return {}; } })();
     const keep = (id, got) => {
-      last.set(id, got);
+      // A retry can reuse a prior card estimate. Never persist output
+      // observations for a future session or let a fallback look fresh.
+      const cached=Array.isArray(got.instances)?{...got,instances:got.instances.map(row=>{
+        if(!row?.observation)return row;
+        const copy={...row};
+        delete copy.observation;
+        return copy;
+      })}:got;
+      last.set(id, cached);
       try {
-        const s = JSON.stringify(got);
-        if (s.length < 60000) { stored[id] = got; localStorage.setItem(STORE, JSON.stringify(stored)); }
+        const s = JSON.stringify(cached);
+        if (s.length < 60000) { stored[id] = cached; localStorage.setItem(STORE, JSON.stringify(stored)); }
       } catch { /* storage full or blocked: the in-tab copy still applies */ }
     };
     const wait = (ms) => new Promise((r) => { window.setTimeout(r, ms); });
@@ -42,17 +61,21 @@ export function useCreatorEvents() {
       let seen = null;
       for (const ms of [0, 900, 2400]) {
         if (ms) await wait(ms);
+        if (!alive) return {got:null, unread:true};
         const first = ms === 0 && batched && Array.isArray(batched.instances) ? { ...batched, instances: batched.instances } : null;
         const got = first || await getInstancesFull(id).catch(() => null);
         if (!got) continue;
-        if (provenSpent || !looksUnread(got)) { keep(id, got); return { got }; }
+        if (provenSpent || !looksUnread(got)) { keep(id, got); return { got, received:Date.now() }; }
         seen = got;
       }
       const prev = last.get(id) || stored[id] || null;
-      if (prev) return { got: prev };
+      if (prev) return { got: prev, fromCache:true };
       return { got: seen, unread: true };
     };
+    let loading = false;
     const load = async (first) => {
+      if (loading || !alive || document.hidden) return;
+      loading = true;
       try {
         // the server lists only Studio publishes. an old hidden flag never hides one.
         // Explore batch: one answer with the list, the removed pages and every event's coin read; if it
@@ -71,20 +94,26 @@ export function useCreatorEvents() {
             for (const p of listed) {
               const c = got.covers[p.id];
               if (!c || !isSvgCover(p.cover) || c.sha256 !== String(p.cover?.sha256 || '')) continue;
-              try { primeSvgCover(coverUrl(p), new TextDecoder().decode(Uint8Array.from(atob(c.data), (ch) => ch.charCodeAt(0)))); } catch { /* the card reads it itself */ }
+              try {
+                const bytes = Uint8Array.from(atob(c.data), ch => ch.charCodeAt(0));
+                if (sha256Hex(bytes) === c.sha256) primeSvgCover(coverUrl(p), new TextDecoder().decode(bytes));
+              } catch { /* the card reads it itself */ }
             }
           }
         }
-        const projects = listed.filter(isListedStudioEvent);
+        const { projects, cardLimit, truncated } = cardWindow(listed);
         // cc92: the covers are read now, while the coin reads run and the grid waits,
         // so the cards open with their real covers instead of the Covex art.
         try { prefetchCovers(projects.map((p) => ({ url: coverUrl(p), svg: isSvgCover(p.cover) }))); } catch { /* cards read their own covers */ }
-        const read = await Promise.all(projects.slice(0, 200).map(async (p) => {
-          const { got, unread } = await coinsOf(p.id, isRemovedPage(removed, [p.id]), okBundle ? bundle.instances[p.id] : null);
+        const read = await Promise.all(projects.map(async (p) => {
+          const { got, unread, fromCache, received } = await coinsOf(p.id, isRemovedPage(removed, [p.id]), okBundle ? bundle.instances[p.id] : null);
           // The card counts the event's unspent child coins (ticket stubs, entry
           // deposits) the server reads from its node, so it shows all the KAS the covenant holds.
           const row = withChildSompi(creatorEventRow(p, (got && got.instances) || []), childSompi(got));
-          if (unread) row.coinsUnread = true;
+          row.snapshot = snapshotStatus(p.id,got,fromCache,received);
+          const observation = readEventHoldings(got, Date.now(), p);
+          if (unread || fromCache || row.snapshot.problem || !observation.complete ||
+              observation.value > BigInt(Number.MAX_SAFE_INTEGER)) row.coinsUnread = true;
           // The number of child coins, so the card's coins figure counts them too.
           const kids = got && got.children && Number(got.children.count);
           if (kids > 0) row.child_coins = kids;
@@ -100,17 +129,25 @@ export function useCreatorEvents() {
           r.listNote = eventListNote(r, all, r.spent);
           r.replaced = !!r.listNote && /Replaced by a newer version/.test(r.listNote);
         }
-        if (alive) setState({ rows, loading: false, failed: false });
+        if (alive) setState({ rows, loading: false, failed: false, cardLimit, truncated });
       } catch {
         // failed: the list could not be read, so a count taken from it would be wrong.
         if (alive && first) setState({ rows: [], loading: false, failed: true });
-        else if (alive) setState((prev) => ({ ...prev, failed: true }));
-      }
+        else if (alive) setState((prev) => ({ ...prev, failed: true,
+          rows:prev.rows.map(row=>({...row,coinsUnread:true,snapshot:snapshotStatus(row.project.id,null,true)})),
+        }));
+      } finally { loading = false; }
     };
+    const resume = () => { if (!document.hidden) load(false); };
+    document.addEventListener('visibilitychange', resume);
     load(true);
     // the numbers on the cards (locked KAS and the rest) follow the chain, once a minute while the tab is visible.
     const t = window.setInterval(() => { if (!document.hidden) load(false); }, 60000);
-    return () => { alive = false; window.clearInterval(t); };
+    return () => {
+      alive = false;
+      window.clearInterval(t);
+      document.removeEventListener('visibilitychange', resume);
+    };
   }, []);
   return state;
 }

@@ -213,6 +213,7 @@ export const coverDataUrl = (svg) => `data:${SVG_COVER_TYPE};charset=utf-8,${enc
 
 /** The live values of an Explore row (creatorEventRow). */
 export function coverTokenValues(row, svgText = '') {
+  if (row?.coinsUnread) return {pot:'Unavailable',open:'-',live:'-',done:'-',coins:'-'};
   const c = row?.counts || {};
   const coins = (row?.instances || []).filter((i) => i && i.unspent !== false).length;
   let pot = '0 KAS';

@@ -1,3 +1,4 @@
+import { useDialog } from '../lib/useDialog.js';
 // LeaveSheet.jsx (runtime stream, gap audit 2026-12-10 G3). An event site cannot open windows or
 // move the page (its frame has no popups and no top navigation). A link out goes through here:
 // the Covex page shows the full address, and only the visitor's own tap on "Open link" opens it,
@@ -16,11 +17,12 @@ export function openOutside(url, win = typeof window !== 'undefined' ? window : 
 }
 
 export default function LeaveSheet({ ask, onAnswer }) {
+  const dialog = useDialog({ open: true, onClose: () => onAnswer(false) });
   let host = '';
   let mail = false;
   try { const u = new URL(ask.url); mail = u.protocol === 'mailto:'; host = mail ? '' : u.host; } catch { host = ''; }
   return (
-    <div className="ps-sheet-back" role="dialog" aria-modal="true" aria-labelledby="ps-leave-title">
+    <div ref={dialog} className="ps-sheet-back" role="dialog" aria-modal="true" aria-labelledby="ps-leave-title">
       <div className="ps-sheet">
         <SheetClose onClose={() => onAnswer(false)} />
         <h2 id="ps-leave-title" className="ps-sheet-title">Open a page outside Covex</h2>
@@ -39,10 +41,12 @@ export default function LeaveSheet({ ask, onAnswer }) {
 
 /** A dialog a site asks for (Covex.ui.confirm and Covex.ui.alert), drawn by the Covex page. */
 export function AskSheet({ ask, onAnswer }) {
+  const dialog = useDialog({ open: true, onClose: () => onAnswer(false) });
   return (
-    <div className="ps-sheet-back" role="dialog" aria-modal="true" aria-labelledby="ps-ask-title">
+    <div ref={dialog} className="ps-sheet-back" role="dialog" aria-modal="true" aria-labelledby="ps-ask-title">
       <div className="ps-sheet">
         <SheetClose onClose={() => onAnswer(false)} />
+        <p className="ps-context">Message from <bdi>{ask.project}</bdi></p>
         <h2 id="ps-ask-title" className="ps-sheet-title">{ask.title || ask.project}</h2>
         <p className="ps-fine ps-leave-url" style={{ fontFamily: 'inherit' }}>{ask.text}</p>
         <div className="ps-sheet-actions">

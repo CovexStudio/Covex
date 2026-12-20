@@ -24,7 +24,7 @@ export function saveMine(entry, storage = local()) {
   const e = {
     covenant_id: HEX64.test(String(entry.covenant_id || '').toLowerCase()) ? String(entry.covenant_id).toLowerCase() : '',
     txid: HEX64.test(String(entry.txid || '').toLowerCase()) ? String(entry.txid).toLowerCase() : '',
-    index: Number(entry.index) || 0,
+    index: entry.index ?? 0,
     address: String(entry.address || ''),
     contract: String(entry.contract || ''),
     source: String(entry.source || ''),
@@ -33,11 +33,21 @@ export function saveMine(entry, storage = local()) {
     sompi: String(entry.sompi || ''),
     owner: String(entry.owner || ''),
     claimed: !!entry.claimed,
+    ...(['accepted','confirmed'].includes(entry.submission) && entry.network === 'mainnet' && HEX64.test(entry.script_hash) ? {
+      submission:entry.submission, network:entry.network, script_hash:entry.script_hash,
+      project_id:String(entry.project_id || ''), project_name:String(entry.project_name || ''),
+      draft_id:String(entry.draft_id || ''),
+    } : {}),
     saved_at: Date.now(),
   };
-  if (!HEX64.test(keyOf(e))) return false;
+  if (!HEX64.test(keyOf(e)) || !Number.isSafeInteger(e.index) || e.index < 0 || e.index > 0xffffffff) return false;
+  // A corrupt store must not be replaced with a fresh one-item list.
+  try {
+    const rows = JSON.parse(storage.getItem(KEY) ?? '[]');
+    if (!Array.isArray(rows) || rows.some(c => !HEX64.test(keyOf(c)))) return false;
+  } catch { return false; }
   const rest = listMine(storage).filter((c) => keyOf(c) !== keyOf(e));
-  try { storage.setItem(KEY, JSON.stringify([e, ...rest].slice(0, 200))); return true; } catch { return false; }
+  try { storage.setItem(KEY, JSON.stringify([e, ...rest])); return true; } catch { return false; }
 }
 
 export function forgetMine(key, storage = local()) {

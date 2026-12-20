@@ -2,7 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Copy, Download, Maximize, GitFork, ScanLine, ArrowUpRight, FileCode2, ChevronUp, ChevronDown } from 'lucide-react';
 import { listOpcodes, listingText } from '../../lib/opcodeListing.js';
 import { tokenizeLine, scriptChecks, utcText } from '../../lib/platform/eventDetails.js';
-import { readTx } from '../../lib/platform/api.js';
+import EventProtection from './EventProtection.jsx';
+import EventReplay from './EventReplay.jsx';
 import { publicFiles, publishedBytes, fingerprint, creatorProof, collectFiles, applicationArchive, remixIssue } from '../../lib/platform/publication.js';
 import { createRemixDraft } from '../../lib/platform/remixDraft.js';
 import { SOURCE_PAGE_SIZE, findInSource, sourceLocation } from '../../lib/platform/publishedSourceSearch.js';
@@ -19,7 +20,6 @@ function save(name,data,type='text/plain;charset=utf-8'){
   a.click();
   setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
-const isId=x=>/^[a-f0-9]{64}$/i.test(x||'');
 const check=(state)=>state===true?'Matched':state===false?'Mismatch':'Not verified';
 function facts(rows){
   return <dl className="psrc-facts">{rows.map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v??'Unavailable'}</dd></div>)}</dl>;
@@ -103,7 +103,10 @@ function Snippet({name,text,hash,original,plain=false}){
 }
 
 function RemoteFile({project,file,source}){
-  const [doc,show]=useState(null), [attempt,again]=useState(0);
+  const [result,show]=useState(null), [attempt,again]=useState(0);
+  // Never render a prior version's bytes while a replacement is being checked.
+  const key=useMemo(()=>({project,file,source,attempt}),[project,file,source,attempt]);
+  const doc=result?.key===key?result.doc:null;
   useEffect(()=>{
     const abort=new AbortController();
     const timer=setTimeout(()=>abort.abort(),15000);
@@ -117,43 +120,14 @@ function RemoteFile({project,file,source}){
       const text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);
       return {text,name:file.path,hash:file.sha256,original:bytes};
     }
-    show(null);
-    read().then(v=>{if(active)show(v);}).catch(e=>{if(active)show({error:abort.signal.aborted?'Timed out. Try again.':e.message});}).finally(()=>clearTimeout(timer));
+    read().then(doc=>{if(active)show({key,doc});})
+      .catch(e=>{if(active)show({key,doc:{error:abort.signal.aborted?'Timed out. Try again.':e.message}});})
+      .finally(()=>clearTimeout(timer));
     return ()=>{active=false;clearTimeout(timer);abort.abort();};
-  },[project,file,source,attempt]);
+  },[project,file,source,key]);
   if(!doc)return <p role="status">Checking published bytes…</p>;
   if(doc.error)return <div role="alert">{doc.error}<button onClick={()=>again(x=>x+1)}>Retry</button></div>;
   return <Snippet {...doc}/>;
-}
-function Timeline({steps}){
-  const [pick,set]=useState(''),[details,show]=useState(null);
-  const keyOf=(s)=>s.txid+':'+s.index;
-  const step=steps.find(s=>keyOf(s)===pick)||steps[0];
-  const id=step?.txid;
-  useEffect(()=>{
-    if(!isId(id))return;
-    const c=new AbortController();let alive=true;
-    const timer=setTimeout(()=>c.abort(),12000);
-    show(null);
-    readTx(id,{fetchImpl:(url,options)=>fetch(url,{...options,signal:c.signal})}).then(x=>{if(alive)show(x);})
-      .catch(()=>{if(alive)show({error:true});}).finally(()=>clearTimeout(timer));
-    return ()=>{alive=false;clearTimeout(timer);c.abort();};
-  },[id]);
-  if(!step)return <p>No confirmed event outputs are available here.</p>;
-  return <div><p>Recorded outpoints only. Missing intermediate transactions cannot be reconstructed from this list.</p>
-    <div className="psrc-picker">{steps.map((s,i)=><button key={keyOf(s)} onClick={()=>set(keyOf(s))} aria-pressed={step===s}>{s.label} · {s.txid?.slice(0,8)||s.contract||i+1}:{s.index??'?'}</button>)}</div>
-    {facts([['Transaction ID',id],['Output index',step.index],['Index status',details?.txid===id?(details.accepted?'Accepted by index':'Acceptance unverified'):details?.error||!isId(id)?'Unavailable':'Checking…']])}
-    {step.script && facts([
-      ['Output lock',step.script],['Amount',step.value!==null?step.value+' sompi':'Unknown'],
-      ['Recorded fee',step.fee!==null?step.fee+' sompi':'Unknown without input amounts'],
-      ['Previous event output',step.previous?step.previous.txid+':'+step.previous.index:'Not identified'],
-    ])}
-    {details?.txid===id&&<>
-      {details.inputs.map((v,i)=><div className="psrc-step" key={i}>Previous output {i+1}<code>{v.txid}:{v.index}</code></div>)}
-      {details.outputs.map((v,i)=><div className="psrc-step" key={i}>Output {i} · {v.amount} sompi<code>{v.script}</code></div>)}
-    </>}
-    <p>Determining the executed branch or the historical interface requires additional records.</p>
-  </div>;
 }
 function checkRows(d,project,contract,legacy){
   if (legacy) return [
@@ -192,7 +166,7 @@ export default function PublishedSource({project,d,legacy}){
     try{
       const files=publicFiles(project);
       return {files,blocked:remixIssue(project),proof:creatorProof(project)};
-    }catch(e){return {files:[],why:e.message};}
+    }catch(e){return {files:[],why:e.message,proof:creatorProof(project)};}
   },[project]);
   const contracts=d?.contracts||[], c=contracts[choice]||contracts[0];
   const script=legacy?.redeem||c?.scriptHex;
@@ -231,7 +205,7 @@ export default function PublishedSource({project,d,legacy}){
       }
       const rec=project.record,first=rec.contracts[0];
       const id=createRemixDraft({contract:first.name,source:first.source,args:first.ctor_args||[],files:all,entry:rec.ui.entry,name:d.name,originId:project.id});
-      window.location.assign('/studio/w/'+id);
+      window.location.assign('/build?draft='+encodeURIComponent(id));
     }catch(e){
       if(job.current===controller)note((checking?checking+' · ':'')+(controller.signal.aborted?'Stopped. Recheck the connection and try again.':e.message));
     }finally{
@@ -283,6 +257,7 @@ export default function PublishedSource({project,d,legacy}){
           <a href="/studio?pick=1" target="_blank" rel="noopener">Open Studio <ArrowUpRight/></a>
         </div>
         {project&&<small>Remix opens a copy of eligible projects in Studio. The ZIP preserves public code and assets. It does not include signing material or hosted services.</small>}
+        {project&&<EventProtection key={project.id+':'+project.revision} project={project} evidence={ev} save={save}/>}
         {revisions.length>0&&<details><summary>Publication history</summary>
           {revisions.map((r,i)=><div key={i} className="psrc-step">{utcText(r.at)} · {r.kind} {r.version??r.rev}<code>{r.digest}</code></div>)}
         </details>}
@@ -314,11 +289,11 @@ export default function PublishedSource({project,d,legacy}){
           ['Refund and recovery timing','Check the spending branch and live coin state'],['Can an interface edit change a funded lock?','No. A successor requires a valid spend.']])}
       </>}
       {tab===6&&<>
-        {steps.length>0&&<Timeline steps={steps}/>}
+        {steps.length>0&&<EventReplay steps={steps} indexed={!!legacy} revisions={revisions}/>}
         {legacy?.loading&&<p role="status">Reading the indexed output…</p>}
         {legacy?.historyError&&<p>{legacy.historyError}</p>}
         {legacy?.showMore&&!legacy.loading&&!legacy.historyError&&<button type="button" onClick={legacy.showMore}>Load earlier outputs</button>}
-        {!steps.length&&!legacy?.loading&&<p>No verified transaction history is available for this event.</p>}
+        {!steps.length&&!legacy?.loading&&<p>No transaction outputs are available for this event.</p>}
         {legacy?.historyError&&!legacy.loading&&<button type="button" onClick={legacy.retry}>Check transactions again</button>}
       </>}
       {tab===7&&<>

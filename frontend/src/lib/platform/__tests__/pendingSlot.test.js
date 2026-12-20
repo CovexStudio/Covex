@@ -1,3 +1,4 @@
+import { localCoins, planRows } from './cosignNode.fixture.js';
 // Wallet stream G2 increment 2: the Covex waiting room for partly signed spends, the compressed
 // ECDSA key, session key messages, the transaction-hash guard and the long request pieces.
 // A stand-in server keeps what the real one keeps (backend src/pending_spend.rs): it verifies
@@ -88,7 +89,7 @@ const handlers = (name, srv) => cosignHandlers({
   getProject: () => ({ id: 'p1', record: { name: 'Escrow test' } }),
   fetchCoins: async () => [],
   origin: 'https://covex.studio',
-  fetchImpl: srv.fetchImpl,
+  fetchImpl: localCoins(planRows(escrowPlan()), srv.fetchImpl),
 });
 
 describe('the Covex waiting room for partly signed spends', () => {

@@ -23,7 +23,7 @@
 .psrc .psrc-tabs button:hover{color:var(--p-accent)}
 .psrc .psrc-tabs button:focus-visible {outline-offset:-2px}
 @container (min-width:655px){
-  .psrc .psrc-tabs {grid-template-columns:repeat(6,1fr) 1.42fr 1.24fr 1.08fr}
+  .psrc .psrc-tabs {grid-template-columns:1.32fr 1fr .9fr 1.12fr 1.16fr .88fr 1.16fr .92fr 1.22fr}
 }
 @container (max-width:360px) {
   .psrc-wide{display:none}

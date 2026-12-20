@@ -183,32 +183,24 @@ export function routeBody(row, { from, to, promo = 0, action = 0, nowDaa, coinDa
   return body;
 }
 
-/** The block DAA of the game coin from GET /address/{addr}/utxos rows, or null. */
-export function coinDaaOf(rows, row) {
-  const c = row?.current_coin || {};
-  for (const r of Array.isArray(rows) ? rows : []) {
-    const tx = String(r?.outpoint?.transactionId ?? '').toLowerCase();
-    if (tx === String(c.tx_id || '').toLowerCase() && Number(r?.outpoint?.index ?? 0) === Number(c.index ?? 0)) {
-      return Number((r.utxoEntry || r.entry || {}).blockDaaScore ?? NaN);
-    }
-  }
-  return null;
-}
-
 /** Local move list per game: [{ ply, san }], kept in the browser and rebuilt from state changes. */
 export function nextMoveLog(log, prevFields, nextFields) {
   const l = Array.isArray(log) ? log.slice() : [];
   if (!prevFields || !nextFields) return l;
   const p0 = Number(prevFields.ply);
   const p1 = Number(nextFields.ply);
-  if (!(p1 > p0)) return l;
+  if (!Number.isSafeInteger(p1) || !Number.isSafeInteger(p0)) return l;
+  // A board from a different branch invalidates the old move and its descendants.
+  if (p1 < p0 || (p1 === p0 && prevFields.board !== nextFields.board)) return l.filter(m => m.ply < p1);
+  if (p1 === p0) return l;
+  const next = l.filter(m => m.ply <= p0);
   if (p1 === p0 + 1 && prevFields.board !== nextFields.board) {
     const m = inferMove(prevFields, nextFields);
-    l.push({ ply: p1, san: m?.san || '?', from: m?.from, to: m?.to });
+    next.push({ ply: p1, san: m?.san || '?', from: m?.from, to: m?.to });
   } else {
-    l.push({ ply: p1, san: '…' });
+    next.push({ ply: p1, san: '…' });
   }
-  return l;
+  return next;
 }
 
 /** Pair a move log into rows: [{ n, white, black }]. */

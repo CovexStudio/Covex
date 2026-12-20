@@ -1,11 +1,15 @@
+import { readEventHoldings, addressOutputs, rootLockMatch } from '../../lib/platform/eventCoins.js';
+import { inRequestWindow } from '../../lib/approvalWindow.js';
+import { readChainTip } from '../../lib/composer/nowDaa.js';
+import { useObservedRead } from '../useObservedRead.js';
 // EventDetails.jsx. The Details section on the page of every event
 // deployed from Studio. It sits on the Covex page outside the creator's frame, so the creator's code
 // cannot change or hide it, and it renders only from the stored deploy (every contract's source, the
 // pinned compiler's output, the deploy log) and from the chain. Nothing here knows any event or kind.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChainId } from '../ChainId.jsx';
 import { apiUrl } from '../../lib/apiBase.js';
-import { getInstancesFull, getHistory, readTx } from '../../lib/platform/api.js';
+import { getInstancesFull, getHistory, readIndexedTx } from '../../lib/platform/api.js';
 import { childSompi, childRows } from '../../lib/platform/childCoins.js';
 import { buildEventDetails, scriptChecks, expectedLock, tokenizeLine, utcText } from '../../lib/platform/eventDetails.js';
 import { kasText, daaText } from '../../lib/platform/kindView.js';
@@ -39,8 +43,8 @@ import PublishedSource from './PublishedSource.jsx';
 const noTpl = (t) => String(t).replace(/TEMPLATE/g, 'CODE').replace(/Template/g, 'Code').replace(/template/g, 'code');
 const zero = (h) => /^0*$/.test(String(h || ''));
 
-async function readJson(path) {
-  const r = await fetch(apiUrl(path), { headers: { accept: 'application/json' }, cache: 'no-store' });
+async function readJson(path, signal) {
+  const r = await fetch(apiUrl(path), { signal, headers: { accept: 'application/json' }, cache: 'no-store' });
   if (!r.ok) throw new Error(String(r.status));
   return r.json();
 }
@@ -127,9 +131,14 @@ function Recompile({ c, rec, expect }) {
     setSt({ busy: true });
     try {
       const args = rec?.ctor_args && rec.ctor_args.length ? rec.ctor_args : null;
-      const r = await fetch(apiUrl('/compile'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: c.recordSource ?? c.source, constructor_args: args, language: 'silverscript' }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok || !j.success) throw new Error('The source did not compile.');
+      const j = await inRequestWindow(async signal => {
+        const r = await fetch(apiUrl('/compile'), { signal, method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: c.recordSource ?? c.source, constructor_args: args, language: 'silverscript' }) });
+        if (!r.ok) throw new Error('Compilation unavailable. Try again later.');
+        const result = await r.json();
+        if (!result.success || !result.p2sh_script_hex || !expect) throw new Error('No compiled lock available for comparison.');
+        return result;
+      }, 30000, 'Compilation timed out. Try again.');
+
       const got = String(j.p2sh_script_hex || '').toLowerCase();
       setSt({ ok: got === expect, compiler: j.compiler_sha256 || '', bytes: j.bytecode_len });
     } catch (e) { setSt({ error: String(e.message || e) }); }
@@ -137,27 +146,27 @@ function Recompile({ c, rec, expect }) {
   return (
     <div className="ed-recompile">
       <button type="button" className="ed-btn" disabled={st?.busy} onClick={run}>{st?.busy ? 'Compiling' : 'Compile it again now'}</button>
-      {st && !st.busy ? (st.error ? <p className="ed-check ed-check-bad">{st.error}</p> : <Check ok={st.ok} yes={`Compiled again just now on the pinned compiler: the same ${st.bytes} byte script.`} no="Compiled again just now and the script is different. Do not trust this event." />) : null}
+      {st && !st.busy ? (st.error ? <p className="ed-check ed-check-bad">{st.error}</p> : <Check ok={st.ok} yes={`The compiled lock matches the published script hash.`} no="Compiled again just now and the script is different. Do not trust this event." />) : null}
     </div>
   );
 }
 
 function useRootChecks(project) {
-  const [st, setSt] = useState({});
-  useEffect(() => {
-    let alive = true;
-    for (const r0 of project?.record?.roots || []) {
-      const r = { ...r0, index: Number(r0.index || 0), stateHex: r0.state_hex || '' };
-      const key = `${r.txid}:${r.index}`;
-      readTx(r.txid).then((tx) => {
-        const out = tx.outputs[r.index];
-        const ok = !!out && out.script === expectedLock(project, r);
-        if (alive) setSt((s) => ({ ...s, [key]: { ok, amount: out?.amount || '0', cid: out?.covenant_id || '' } }));
-      }).catch(() => { if (alive) setSt((s) => ({ ...s, [key]: { ok: null } })); });
-    }
-    return () => { alive = false; };
+  const read = useCallback(async signal => {
+    const transactions = new Map();
+    const pairs = await Promise.all((project.record?.roots || []).map(async root => {
+      const key = root.contract + ':' + root.txid + ':' + root.index;
+      try {
+        if (!transactions.has(root.txid)) transactions.set(root.txid, readIndexedTx(root.txid, { signal }));
+        const tx = await transactions.get(root.txid);
+        return [key, { ok: rootLockMatch(tx, root, expectedLock(project, root)) }];
+      } catch { return [key, { ok: null }]; }
+    }));
+    return Object.fromEntries(pairs);
   }, [project]);
-  return st;
+  const result = useObservedRead(read, Boolean(project), 120000, 15000);
+  if (result?.status === 'unavailable') return Object.fromEntries((project?.record?.roots || []).map(r => [r.txid + ':' + r.index, {ok:null}]));
+  return result?.value || {};
 }
 
 /** One constructor value: hex as a chain id (all zero shown as such), anything else as text. */
@@ -211,11 +220,11 @@ function CodeGroup({ project, d, pick, setPick }) {
             {c.companionOf ? <p className="ed-dim">A companion contract. Its coins are made by {c.companionOf} and carry or name its covenant id, each with its own state, so Covex shows its code here but never lists or follows those coins on their own.</p> : null}
             <Check ok={ck.hashOk === null ? null : !!(ck.hashOk && ck.addressOk)} yes="Checked in your browser: the compiled script hashes to this script hash and this address." no="The compiled script does not hash to this script hash or address." wait="The compiled script is not stored, so it cannot be checked here." />
             {myRoots.map((r) => {
-              const s = roots[`${r.txid}:${r.index}`];
-              return <Check key={r.txid + r.index} ok={s ? s.ok : null} yes={`The root coin on Kaspa (transaction ${r.txid.slice(0, 10)}, output ${r.index}) is locked by exactly this script${r.stateHex ? ' with its starting state' : ''}.`} no={`The root coin on Kaspa (transaction ${r.txid.slice(0, 10)}) is not locked by this script.`} wait={s ? 'The public Kaspa index did not answer, so the root coin could not be read.' : 'Reading the root coin on Kaspa.'} />;
+              const s = roots[`${r.contract}:${r.txid}:${r.index}`];
+              return <Check key={r.txid + r.index} ok={s ? s.ok : null} yes={`The accepted output (transaction ${r.txid.slice(0, 10)}, output ${r.index}) matched this script${r.stateHex ? ' with its starting state' : ''}.`} no={`The funding output (transaction ${r.txid.slice(0, 10)}) differs from the recorded lock or covenant ID.`} wait={s ? 'The public index could not confirm this exact funding output.' : 'Reading the root coin on Kaspa.'} />;
             })}
             <CompiledCode hex={c.scriptHex} name={c.name} compiler={c.compilerSha256 || undefined} hash={c.scriptHash} hashLabel="Script hash" entryNames={c.entries.map((e) => e.name)} />
-            <Recompile c={c} rec={rec} expect={c.scriptHash ? `aa20${c.scriptHash}87` : ''} />
+            <Recompile key={project.id+':'+project.revision+':'+c.name} c={c} rec={rec} expect={c.scriptHash ? `aa20${c.scriptHash}87` : ''} />
             {c.ctor.length ? (
               <details className="ed-sub">
                 <summary>Constructor values ({c.ctor.length})</summary>
@@ -293,22 +302,20 @@ function RulesGroup({ d, onLine, pick, setPick }) {
   );
 }
 function useAddressCoins(project) {
-  const [st, setSt] = useState({});
-  useEffect(() => {
-    let alive = true;
-    const companions = new Set((project?.record?.contracts || []).filter((x) => x?.companion_of).map((x) => x.name));
-    for (const [name, comp] of Object.entries(project?.compiled || {})) {
-      if (companions.has(name)) continue;
-      const c = { name, address: comp?.address || '' };
-      if (!c.address) continue;
-      readJson(`/address/${encodeURIComponent(c.address)}/utxos`).then((rows) => {
-        const list = (Array.isArray(rows) ? rows : []).map((u) => ({ txid: u?.outpoint?.transactionId || '', index: u?.outpoint?.index ?? 0, amount: String(u?.utxoEntry?.amount ?? '0') }));
-        if (alive) setSt((s) => ({ ...s, [c.name]: list }));
-      }).catch(() => { if (alive) setSt((s) => ({ ...s, [c.name]: null })); });
-    }
-    return () => { alive = false; };
+  const targets = useMemo(() => {
+    const companions = new Set((project?.record?.contracts || []).filter(x => x?.companion_of).map(x => x.name));
+    return Object.entries(project?.compiled || {}).filter(([name, c]) => c?.address && !companions.has(name));
   }, [project]);
-  return st;
+  const read = useCallback(async signal => {
+    const byAddress = new Map();
+    return Object.fromEntries(await Promise.all(targets.map(async ([name, {address}]) => {
+      if (!byAddress.has(address)) byAddress.set(address,
+        readJson('/address/' + encodeURIComponent(address) + '/utxos', signal).then(addressOutputs).catch(() => null));
+      return [name, await byAddress.get(address)];
+    })));
+  }, [targets]);
+  const result = useObservedRead(read, targets.length > 0, 30000);
+  return result?.value || Object.fromEntries(targets.map(([name]) => [name, result ? null : undefined]));
 }
 
 /** Sompi at the contracts' own addresses that is not already one of the followed coins. */
@@ -317,6 +324,7 @@ export function addressOnlySompi(at, coins) {
   let n = 0n;
   for (const u of Object.values(at || {}).filter(Array.isArray).flat()) {
     if (followed.has(`${String(u.txid || '').toLowerCase()}:${Number(u.index ?? 0)}`)) continue;
+    followed.add(String(u.txid).toLowerCase() + ':' + u.index);
     try { n += BigInt(u.amount); } catch { /* skip */ }
   }
   return n;
@@ -327,7 +335,10 @@ export function addressOnlyCount(at, coins) {
   const followed = new Set((coins || []).map((c) => `${String(c.txid || '').toLowerCase()}:${Number(c.index ?? 0)}`));
   let n = 0;
   for (const u of Object.values(at || {}).filter(Array.isArray).flat()) {
-    if (!followed.has(`${String(u.txid || '').toLowerCase()}:${Number(u.index ?? 0)}`)) n += 1;
+    if (!followed.has(`${String(u.txid || '').toLowerCase()}:${Number(u.index ?? 0)}`)) {
+      followed.add(String(u.txid).toLowerCase() + ':' + u.index);
+      n += 1;
+    }
   }
   return n;
 }
@@ -346,7 +357,7 @@ export function coinCountText(followed, atAddress) {
 // Adds the event's unspent child coins to the Locked figure and the coin count.
 export function withChildren(d, children) {
   const rows = (children && children.rows) || [];
-  let extra = 0n;
+  let extra;
   try { extra = BigInt(children?.sompi || 0); } catch { extra = 0n; }
   if (!rows.length || extra <= 0n) return d;
   return { ...d, lockedSompi: (BigInt(d.lockedSompi || '0') + extra).toString(), coins: [...d.coins, ...rows.map((r) => ({ ...r, contract: 'Entry or ticket coin', state: [] }))] };
@@ -355,7 +366,7 @@ export function withChildren(d, children) {
 function CoinsGroup({ d, tip, deviceKeys, at, fixed }) {
   return (
     <>
-      <p className="ed-lede">{kasText(BigInt(d.lockedSompi) + fixed)} sits in this event's contracts right now{coinCountText(d.coins.length, addressOnlyCount(at, d.coins))}.{tip?.daa ? ` Read at ${daaText(tip.daa, tip)}.` : ''}</p>
+      {fixed === null ? <p className="ed-lede">The full balance is unavailable. Check the funding outputs below.</p> : <p className="ed-lede">{kasText(BigInt(d.lockedSompi) + fixed)} sits in this event's contracts right now{coinCountText(d.coins.length, addressOnlyCount(at, d.coins))}.{tip?.daa ? ` Read at ${daaText(tip.daa, tip)}.` : ''}</p>}
       <article className="ed-card">
         <header className="ed-card-head"><h4 className="ed-h4">Root coins</h4></header>
         <p className="ed-dim">The coins the creator funded at deploy. Every later coin of the event descends from one of them.</p>
@@ -413,7 +424,7 @@ function HistoryGroup({ d }) {
         ['UI review', d.ui.review === 'passed' ? `Passed, version ${d.ui.version}` : d.ui.review === 'flagged' ? `Flagged${d.ui.flags.length ? `: ${d.ui.flags.join('; ')}` : ''}` : d.ui.review === 'pending' ? 'Waiting for the UI files' : 'No UI'],
         ['On Explore', d.listed ? 'Listed, placed by tier and coins locked like every event' : 'Not listed now'],
       ]} />
-      <p className="ed-dim">The creator signed the full record above (every source, constructor value, root coin and step) with the creator's wallet key. Each deploy below is one such signature.</p>
+      <p className="ed-dim">Check the creator signature in Source. The record covers the contracts, constructor values, root outputs, steps and interface file hashes.</p>
       {d.revisions.length ? (
         <ol className="ed-hist">
           {d.revisions.slice().reverse().map((h, i) => (
@@ -455,7 +466,7 @@ const SECTIONS = [
 // Older links and the site kit name the four former tabs; each maps to the section that holds it now.
 const PART_TO_SECTION = { code: 'source', rules: 'how', steps: 'how', coins: 'value', history: 'identity' };
 
-function Section({ id, title, n, children }) {
+function Section({ id, title, children }) {
   return (
     <section className="ed-sec" id={'ed-sec-' + id} data-details-section={id} aria-labelledby={'ed-sec-h-' + id}>
       <header className="ed-sec-head">
@@ -517,11 +528,23 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
   const [openState, setOpen] = useState(!!defaultOpen);
   const open = embedded || openState;
   const [focus, setFocus] = useState(null);
-  const [instances, setInstances] = useState([]);
-  // child coins (ticket stubs, entry deposits) count in the Locked figure, as on the Explore card.
-  const [children, setChildren] = useState({ sompi: 0n, rows: [] });
-  const [history, setHistory] = useState([]);
-  const [tip, setTip] = useState(null);
+  const active = open && !!project?.id;
+  const readCoins = useCallback(async signal => {
+    const data = await getInstancesFull(project.id, { signal });
+    const checked = readEventHoldings(data, Date.now(), project);
+    if (!checked.complete) return null;
+    return {
+      instances: checked.coins.filter(coin => !coin.child),
+      children: { sompi: childSompi(data), rows: childRows(data) },
+    };
+  }, [project]);
+  const readHistory = useCallback(signal => getHistory(project.id, {signal}), [project.id]);
+  const readTip = useCallback(signal => readChainTip('mainnet', {signal}), []);
+  const holdings = useObservedRead(readCoins, active, 20000)?.value;
+  const history = useObservedRead(readHistory, active, 60000)?.value;
+  const tip = useObservedRead(readTip, active, 30000)?.value;
+  const instances = holdings?.instances;
+  const children = holdings?.children;
   const rootEl = useRef(null);
   const tocEl = useRef(null);
   const activeRef = useRef('');
@@ -607,19 +630,12 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
     setOpen(true);
     window.setTimeout(() => document.getElementById('event-details')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 30);
   }, [openSignal]);
-  useEffect(() => {
-    if (!open || !project?.id) return undefined;
-    let alive = true;
-    getInstancesFull(project.id).then((r) => { if (alive) { setInstances(r.instances); setChildren({ sompi: childSompi(r), rows: childRows(r) }); } }).catch(() => {});
-    getHistory(project.id).then((h) => { if (alive) setHistory(h); }).catch(() => {});
-    readJson('/status').then((s) => { if (alive) setTip({ daa: String(s?.node_sync?.mainnet?.tip_daa ?? '0'), at: Date.now() }); }).catch(() => {});
-    return () => { alive = false; };
-  }, [open, project?.id]);
   const d0 = useMemo(() => buildEventDetails(project, { instances, tip, history }), [project, instances, tip, history]);
   const d = useMemo(() => withChildren(d0, children), [d0, children]);
   const at = useAddressCoins(open ? project : null);
-  const fixed = addressOnlySompi(at, d.coins);
-  const locked = BigInt(d.lockedSompi || '0') + fixed;
+  const complete = d.contracts.length > 0 && d.contracts.every(c => c.companionOf || (c.address && Array.isArray(at[c.name])));
+  const fixed = holdings && complete ? addressOnlySompi(at, d.coins) : null;
+  const locked = fixed === null ? null : BigInt(d.lockedSompi) + fixed;
   const [pickState, setPick] = useState('');
   const pick = d.contracts.some((c) => c.name === pickState) ? pickState : (d.contracts[0]?.name || '');
   const onLine = (c, line) => { setPick(c); setFocus({ c, line }); setTimeout(() => jump('source'), 20); };
@@ -680,7 +696,7 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
               d.name ? ['Event', d.name] : null,
               ['Status', d.listed ? 'Listed on Explore' : 'Not listed on Explore'],
               ['Contracts', d.contracts.map((c) => c.name).join(', ')],
-              ['Locked now', kasText(locked)],
+              ['Locked now', locked === null ? 'Awaiting complete data' : kasText(locked)],
             ]} />
             {text ? <p className="ed-overview-text" data-details-overview="1">{text}</p> : null}
           </Section>

@@ -1,0 +1,34 @@
+dialog.chg-timeout-review {
+  width: min(27rem, calc(100vw - 24px));
+  max-height: min(90vh, 48rem);
+  max-height: min(90dvh, 48rem);
+  padding: 0;
+  color: #fff3d4;
+  background: #19150f;
+  border: 1px solid #816839;
+  border-radius: 16px;
+  margin: auto;
+  font: 400 15px/1.5 system-ui, sans-serif;
+  text-align: left;
+}
+.chg-timeout-review::backdrop { background: rgb(0 0 0 / 72%); }
+.chg-timeout-review section { padding: 1rem; }
+.chg-timeout-review h2 { font-size: 1.35rem; margin: .5rem 0; color: inherit; }
+.chg-timeout-review p { color: #e3d7c0; font: inherit; margin: .5rem 0; }
+.chg-timeout-review dl { margin: 1rem 0; font-variant-numeric: tabular-nums; }
+.chg-timeout-review dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem; padding: .5rem 0; border-top: 1px solid #4d412e; }
+.chg-timeout-review dd { margin: 0; font-weight: 600; }
+.chg-timeout-review code { display: block; font-size: .83rem; color: #f5d795; overflow-wrap: anywhere; white-space: normal; margin-bottom: .65rem; }
+.chg-timeout-review summary { cursor: pointer; min-height: 44px; padding-block: .6rem; }
+.chg-timeout-review .chg-timeout-actions {
+  position: sticky;
+  bottom: 0;
+  background: #19150f;
+  border-top: 1px solid #4d412e;
+  padding: .8rem;
+  display: flex;
+  gap: .5rem;
+  flex-wrap: wrap;
+}
+.chg-timeout-review .chg-timeout-actions .cg-btn { min-height: 46px; flex: 1 1 auto; }
+.chg-timeout-review :focus-visible { outline: 2px solid #ffdc8c; outline-offset: 3px; }

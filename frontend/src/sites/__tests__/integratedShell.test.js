@@ -18,10 +18,10 @@ describe('integrated event shell (CC-51 SHELL.md gates)', () => {
     expect(SRC).toMatch(/integrated \|\| \(live && !left && !layoutKnown\) \? null : <div className="ps-trust"/);
     expect(SRC).toMatch(/cover && !integrated/);
   });
-  it('lets a site open Details on a part, and themes the sheets', () => {
+  it('themes informational Details and keeps payment and permission reviews under Covex control', () => {
     expect(SRC).toContain("'page.details': async (p) => { openDetails(p?.part); return true; }");
     expect(CSS).toMatch(/body\[data-ev-theme\] \.cxd-sheet/);
-    expect(CSS).toMatch(/body\[data-ev-theme\] \.ps-sheet/);
+    expect(CSS).not.toMatch(/body\[data-ev-theme\][^{]*\.ps-(?:sheet|row|totals)/);
   });
   it('keeps the row controls at 44 px', () => {
     expect(CSS).toMatch(/data-layout="integrated"\] \.cxd-btn \{[^}]*height: 44px/);

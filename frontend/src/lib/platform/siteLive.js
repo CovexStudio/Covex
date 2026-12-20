@@ -53,40 +53,49 @@ export function startLive({ url, send, readTip, readCoins, WS = globalThis.WebSo
   let rows = null;
   let lastTip = '';
   let state = '';
+  let generation = 0;
   const say = (s) => { if (s !== state) { state = s; send('live', { state: s }); } };
   const poll = async () => {
     if (stopped || state !== 'polling') return;
+    const current = generation;
+    if (globalThis.document?.hidden) { poller = setTimer(poll, pollMs); return; }
     try {
       const t = await readTip();
+      if (stopped || current !== generation) return;
       if (t && String(t.daa) !== lastTip) { lastTip = String(t.daa); send('tip', { daa: lastTip, at: t.at ?? Date.now() }); }
     } catch { /* next round */ }
     try {
+      if (stopped || current !== generation) return;
       const now = await readCoins();
+      if (stopped || current !== generation) return;
       if (rows) for (const c of coinDiff(rows, now)) send('coin', c);
       rows = now;
     } catch { /* next round */ }
-    if (!stopped && state === 'polling') poller = setTimer(poll, pollMs);
+    if (!stopped && current === generation && state === 'polling') poller = setTimer(poll, pollMs);
   };
   const startPolling = () => { if (state === 'polling' || stopped) return; say('polling'); rows = null; poll(); };
   const open = () => {
     if (stopped) return;
     if (typeof WS !== 'function' || !url) { startPolling(); return; }
     try { ws = new WS(url); } catch { startPolling(); return; }
-    ws.onopen = () => { retry = 0; if (poller) { clearTimer(poller); poller = null; } say('open'); };
+    const socket = ws;
+    ws.onopen = () => { if (stopped || ws !== socket) return; generation++; retry = 0; if (poller) { clearTimer(poller); poller = null; } say('open'); };
     ws.onmessage = (e) => {
+      if (stopped || ws !== socket) return;
       const m = parseLive(typeof e.data === 'string' ? e.data : '');
       if (!m) return;
       if (m.type === 'tip' && m.data && m.data.daa !== undefined) lastTip = String(m.data.daa);
       send(m.type, m.data);
     };
     ws.onclose = () => {
+      if (ws !== socket) return;
       ws = null;
       if (stopped) return;
       startPolling();
       retry += 1;
       timer = setTimer(() => { if (!stopped) { open(); } }, Math.min(60000, 2000 * 2 ** Math.min(retry, 5)));
     };
-    ws.onerror = () => { try { ws?.close(); } catch { /* closing */ } };
+    ws.onerror = () => { try { socket.close(); } catch { /* closing */ } };
   };
   open();
   return () => {

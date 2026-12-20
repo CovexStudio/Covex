@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { transactionIdFor } from '../../../wallet/core/broadcast.js';
 import { evalExpr, normalizeRule, isDue, keeperPlan, keylessBody, entryScript } from '../keeper.js';
 import { encodeState, bytesToHex, decodeCvx1, decodeState, p2pkSpkHex } from '../codec.js';
 
@@ -62,7 +63,86 @@ describe('running due steps', () => {
     await expect(runStep(proj, rule, inst, { daa: '2000' }, refuse)).rejects.toThrow(/refused/);
     expect(calls).toHaveLength(1);
     expect(calls[0].check_only).toBe(true);
-    const ok = async (b) => (b.check_only ? { ok: true, reply: { checked: true, may_submit: true } } : { ok: true, reply: { tx_id: 'ff'.repeat(32) } });
-    expect((await runStep(proj, rule, inst, { daa: '2000' }, ok)).txid).toBe('ff'.repeat(32));
+    const ok = async (b) => (b.check_only ? { ok: true, reply: { checked: true, may_submit: true } } : { ok: true, reply: { tx_id: transactionIdFor(b), submitted: true, accepted: true } });
+    expect((await runStep(proj, rule, inst, { daa: '2000' }, ok)).txid).toBe(transactionIdFor(calls[0]));
+  });
+});
+
+describe('precise timing and authorization of public steps', () => {
+  const inst = { contract: 'Box', value: '50000000', state_hex: stateHex(1, 1000), txid: '11'.repeat(32), index: 2, covenant_id: '22'.repeat(32), unspent: true };
+  const time = { ...rule, when: [{ left: 'tip_daa', op: '>=', right: 'coin_daa + 100' }] };
+  const src = { ...project, record: { ...project.record, steps: [time] } };
+  const tip = { daa: '1100', at: Date.now() };
+  const state = decodeState(fields, inst.state_hex);
+  it.each([undefined, null, '', '0', false, -1, 2 ** 54, '18446744073709551616'])('requires the selected coin’s DAA score, got %j', (daa) => {
+    expect(isDue(time, { ...inst, daa }, state, tip)).toBe(false);
+  });
+  it('uses the specific transaction and output even when a sibling shares the covenant ID', () => {
+    const map = new Map([[inst.covenant_id, 3], [inst.txid + ':0', 5], [inst.txid + ':2', 1001]]);
+    expect(dueSteps(src, [{ ...inst, daa: '1' }], tip, map)).toEqual([]);
+    map.set(inst.txid + ':2', 1000);
+    expect(dueSteps(src, [inst], tip, map)).toHaveLength(1);
+    map.delete(inst.txid + ':2');
+    expect(dueSteps(src, [inst], tip, map)).toEqual([]);
+  });
+  it('rejects expired, future or missing tip readings and ignores unused timing inputs', () => {
+    for (const bad of [null, { daa: '0' }, { ...tip, at: Date.now() - 180000 }, { ...tip, at: Date.now() + 60000 }, { ...tip, expiresAt: Date.now() - 100 }]) {
+      expect(isDue({ ...rule, when: [{ left: 'tip_daa', op: '>=', right: '0' }] }, inst, state, bad)).toBe(false);
+    }
+    expect(isDue({ ...rule, when: [rule.when[0]] }, inst, state, null)).toBe(true);
+    expect(isDue({ ...rule, when: [] }, inst, state, tip)).toBe(false);
+    expect(isDue({ ...rule, when: [{ left: '1', op: '?', right: '2' }] }, inst, state, tip)).toBe(false);
+  });
+  it('preserves all effects or rejects the whole step', () => {
+    for (const fields of [
+      { when: Array(9).fill(rule.when[0]) }, { outputs: Array(9).fill(rule.outputs[0]) },
+      { budget: '2.0' }, { fee: null }, { fee: -2 }, { lock_time: false }, { args: [null] },
+      { outputs: [{ ...rule.outputs[0], state: { phase: '2' } }] },
+      { outputs: [{ to: 'self', value: 'value - fee', state: Object.fromEntries(Array.from({ length: 33 }, (_, i) => ['n' + i, '1'])) }] },
+    ]) expect(() => normalizeRule({ ...rule, ...fields }, project.compiled)).toThrow();
+    for (const kind of ['sig', 'pubkey_sig', 'datasig']) {
+      const byContract = { Box: { entries: { expire: { params: [{ type: { kind } }] } } } };
+      expect(() => normalizeRule(rule, byContract)).toThrow(/signature/);
+    }
+  });
+  it('refuses to spend a different amount or pay excess fees', () => {
+    for (const value of ['value + 1', 'value - 1000000', '0']) {
+      expect(() => keeperPlan(project, { ...rule, outputs: [{ ...rule.outputs[0], value }] }, inst, tip)).toThrow();
+    }
+    for (const value of [2 ** 54, null, '18446744073709551616']) expect(() => keeperPlan(project, rule, { ...inst, value }, tip)).toThrow();
+    expect(() => keeperPlan(project, { ...rule, lock_time: '0 - 1' }, inst, tip)).toThrow();
+    const plan = keeperPlan(project, rule, inst, tip);
+    expect(() => keylessBody({ ...plan, lock_time: '9007199254740993' })).toThrow();
+  });
+  it('reports unresolved information without inferring it from a zero', () => {
+    expect(() => keeperPlan(project, { ...rule, args: ['coin_daa'] }, inst, tip)).toThrow(/score/i);
+    const plan = keeperPlan(project, { ...rule, args: ['value / state.phase'] }, inst, tip);
+    expect(plan.inputs).toHaveLength(1);
+  });
+  it('cannot imply a successful spend from a partial response, expired check or mismatched receipt', async () => {
+    for (const check of [{}, { checked: true }, { checked: true, may_submit: true, submitted: true }]) {
+      const calls = [];
+      await expect(runStep(src, rule, inst, tip, async b => { calls.push(b); return { ok: true, reply: check }; })).rejects.toThrow();
+      expect(calls.map(b => b.check_only)).toEqual([true]);
+    }
+    const ok = { checked: true, may_submit: true };
+    const t = { ...tip };
+    let calls = 0;
+    await expect(runStep(src, rule, inst, t, async () => {
+      t.expiresAt = Date.now() - 1;
+      calls++;
+      return { ok: true, reply: ok };
+    })).rejects.toThrow();
+    expect(calls).toBe(1);
+    for (const reply of [{ tx_id: 'bb'.repeat(32), accepted: true, submitted: true }, { accepted: true }, { submitted: true, tx_id: 'aa'.repeat(32) }]) {
+      await expect(runStep(src, rule, inst, tip, async b => ({ ok: true, reply: b.check_only ? ok : reply }))).rejects.toThrow();
+    }
+  });
+  it('does not even preflight a premature or already spent step', async () => {
+    let calls = 0;
+    const post = () => { calls++; };
+    await expect(runStep(src, time, { ...inst, daa: '1001' }, tip, post)).rejects.toThrow();
+    await expect(runStep(src, rule, { ...inst, unspent: false }, tip, post)).rejects.toThrow();
+    expect(calls).toBe(0);
   });
 });

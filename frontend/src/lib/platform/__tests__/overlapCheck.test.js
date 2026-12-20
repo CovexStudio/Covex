@@ -73,7 +73,7 @@ describe('overlap check wiring (warning only, script free)', () => {
     expect(page).toContain('runOverlapCheck');
     expect(page).toMatch(/disabled=\{busy === 'deploy' \|\| !allReady \|\| !checks\?\.ok\}/);
     expect(page).not.toMatch(/disabled=\{[^}]*overlap/);
-    expect(page).toContain('This is a warning. You can still deploy.');
+    expect(page).toContain('This is a warning. You can still publish.');
     expect(page).toContain('data-overlap=');
   });
 

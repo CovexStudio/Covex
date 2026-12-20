@@ -73,6 +73,25 @@ describe('walkRaffleLive spends the funded board, not the seed plus extra hops',
   const hop2 = kitAddress(publicKit(terms, twice));
   const kit = publicKit(terms, twice);
 
+  it('follows a purchase from the exact nonzero funding index to output zero', async () => {
+    const next = kitAddress(publicKit(terms, once));
+    const read = previous => walkRaffleLive({
+      kind: 'raffle_lucky', originTxId: 'aa'.repeat(32) + ':3', originAddress: origin.address,
+      publishedKit: publicKit(terms, emptyBoard()),
+      fetchUtxos: async addr => addr === next.address ? [
+        { txid: 'bb'.repeat(32), index: 0, amountSompi: String(next.value), scriptHex: next.scriptHex },
+      ] : [],
+      fetchTxs: async () => [{
+        transaction_id: 'bb'.repeat(32),
+        inputs: [{ previous_outpoint_hash: 'aa'.repeat(32), previous_outpoint_index: previous,
+          signature_script: '20' + '01'.repeat(32) + '20' + '02'.repeat(32) }],
+        outputs: [{ amount: String(next.value), script_public_key_address: next.address }],
+      }],
+    });
+    expect((await read(3)).coin).toMatchObject({ txid: 'bb'.repeat(32), index: 0 });
+    await expect(read(0)).rejects.toThrow(/does not list a coin/);
+  });
+
   it('uses a funded published kit without applying the origin hops again', async () => {
     const walked = await walkRaffleLive({
       kind: 'raffle_lucky',

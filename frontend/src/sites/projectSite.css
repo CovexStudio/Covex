@@ -83,3 +83,47 @@
 .ps-sheet-x:disabled { opacity: .45; cursor: not-allowed; }
 .ps-sheet-x svg { display: block; pointer-events: none; }
 body[data-ev-theme] .ps-sheet-x { color: var(--ev-text, #f5f7fa); border-color: var(--ev-line, rgba(255, 255, 255, 0.14)); border-radius: var(--ev-radius, 12px); }
+
+/* Confirmation surfaces belong to the host, independent of event styling. */
+.ps-sheet-back .ps-sheet {
+  max-height: min(92dvh, calc(100dvh - env(safe-area-inset-top) - 8px));
+  min-width: 0;
+  scroll-padding-block: 12px 110px;
+  overscroll-behavior: contain;
+  color: #eaf2f7;
+  color-scheme: dark;
+  padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  overflow-wrap: anywhere;
+  font: 400 1rem/1.5 Inter, system-ui, sans-serif;
+}
+.ps-context { color: #91daca; font-size: .8125rem; font-weight: 600; margin: 0 3rem .4rem 0; }
+.ps-sheet-back .ps-sheet-title { font-weight: 600; line-height: 1.3; }
+.ps-sheet-back .ps-fine { opacity: 1; color: #c6d1da; margin-block: .4rem; }
+.ps-proof { flex: 1 1 100%; min-width: 0; font-size: .875rem; }
+.ps-proof summary { cursor: pointer; color: #b7c8d6; padding-block: .45rem; }
+.ps-proof code {
+  display: block;
+  font: .8125rem/1.45 ui-monospace, monospace;
+  color: #d3e2ef;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.ps-sheet .ps-rows { grid-template-columns: minmax(0,1fr); }
+.ps-sheet .ps-row { align-items: baseline; padding-block: .75rem; }
+.ps-sheet .ps-row-to { flex: 1; text-align: end; }
+.ps-sheet .ps-totals > div { flex-wrap: wrap; }
+.ps-sheet .ps-totals dd { font-weight: 600; }
+.ps-sheet-back .ps-sheet-actions {
+  position: sticky;
+  bottom: -1px;
+  padding-block: .75rem max(.25rem,env(safe-area-inset-bottom));
+  background-color: #10161e;
+  border-top: 1px solid #2a3845;
+}
+body[data-ev-theme] .ps-sheet-back .ps-sheet-x { color: #eaf2f7; border-color: #435665; border-radius: 12px; }
+.ps-sheet-back :focus-visible { outline: 2px solid #64e7cd; outline-offset: 3px; }
+@media (max-height: 450px) {
+  .ps-sheet-back .ps-sheet-actions { position: static; }
+}

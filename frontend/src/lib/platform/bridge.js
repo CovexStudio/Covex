@@ -194,7 +194,7 @@ export function parseLog(data) {
 
 /** Checks one raw message. Returns { ok, request } or { ok: false, id, error }. */
 export function parseRequest(data, { max } = {}) {
-  let size = 0;
+  let size;
   try { size = messageSize(data); } catch { return { ok: false, id: null, error: 'Message is not JSON.' }; }
   const cap = max ?? (isObj(data) && BIG.has(data.method) ? MAX_FILE_MESSAGE : MAX_MESSAGE);
   // Guard fix 2026-12-16: keep the id, so the site's call is refused with this error instead of
@@ -233,11 +233,15 @@ export function startBridge({ frame, handlers, win = globalThis.window, now = ()
   let stamps = [];
   let chunkStamps = [];
   const assemblies = new Map();
+  const inFlight = new Set();
+  const finished = new Set();
+  let stopped = false;
   const reply = (msg) => {
+    if (stopped) return;
     try { frame.contentWindow?.postMessage({ cvx: 1, ...msg }, '*'); } catch { /* frame gone */ }
   };
   const onMessage = async (ev) => {
-    if (!frame.contentWindow || ev.source !== frame.contentWindow) return; // only our frame
+    if (stopped || !frame.contentWindow || ev.source !== frame.contentWindow) return; // only our frame
     const line = parseLog(ev.data);
     if (line) { if (onLog) onLog(line); return; } // console lines skip the rate count and get no reply
     if (parseViewTop(ev.data)) { if (onViewTop) onViewTop(); return; } // a view change asks for the top, no reply
@@ -278,6 +282,16 @@ export function startBridge({ frame, handlers, win = globalThis.window, now = ()
     const { id, method, params } = parsed.request;
     const h = handlers[method];
     if (typeof h !== 'function') { reply({ id, ok: false, error: `${method} is not available here.` }); return; }
+    if (inFlight.has(id)) return;
+    if (finished.has(id)) {
+      reply({ id, ok: false, error: 'Request already completed. Check the event before submitting a new action.' });
+      return;
+    }
+    if (inFlight.size >= 24) {
+      reply({ id, ok: false, error: 'Too many requests are pending. Wait a moment and retry.' });
+      return;
+    }
+    inFlight.add(id);
     try {
       const result = await h(params);
       reply({ id, ok: true, result: result ?? null });
@@ -285,12 +299,23 @@ export function startBridge({ frame, handlers, win = globalThis.window, now = ()
       // A spend whose coin someone else took first is refused whole: say so plainly, not in node words.
       const words = plainSpendError(e);
       reply({ id, ok: false, error: String(words).slice(0, 300), ...(words !== String(e?.message || e) || e?.code === 'coin_moved' ? { code: 'coin_moved' } : {}) });
+    } finally {
+      inFlight.delete(id);
+      if (!stopped) {
+        finished.add(id);
+        if (finished.size > 1024) finished.delete(finished.values().next().value);
+      }
     }
   };
   win.addEventListener('message', onMessage);
-  const stop = () => win.removeEventListener('message', onMessage);
+  const stop = () => {
+    stopped = true;
+    assemblies.clear();
+    finished.clear();
+    win.removeEventListener('message', onMessage);
+  };
   // Host to site events, for example a wallet that connects or switches. Same channel, no reply.
-  stop.emit = (event, data) => { try { frame.contentWindow?.postMessage({ cvx: 1, event: String(event).slice(0, 40), data: data ?? null }, '*'); } catch { /* frame gone */ } };
+  stop.emit = (event, data) => { if (stopped) return; try { frame.contentWindow?.postMessage({ cvx: 1, event: String(event).slice(0, 40), data: data ?? null }, '*'); } catch { /* frame gone */ } };
   return stop;
 }
 

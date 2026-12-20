@@ -1,7 +1,7 @@
 // ChessGamePage.jsx - play a Covex chess table game on Kaspa (owner O-08 card t44s2).
 //
 // /studio/games/chess/:hash/:gtx. The board, both DAA clocks and the result come from the game coin
-// the server indexed (GET /chess/table/:hash/games). Every move is two covenant transactions:
+// the server indexed (GET /chess/table/:hash/games). A move uses a sequence of covenant transactions:
 // prepare-route (signed by the side to move, clock charged from the chain) and prepare-apply (keyless,
 // the piece worker checks the move). For each one the wallet signs, the server engine replays it
 // (check only) and the page sends it right after that check (the wallet approval is the one tap,
@@ -12,7 +12,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useWallet } from './WalletContext';
 import { schnorrXonlyHexFromAddress } from '../lib/multiparty/kaspaAddress.js';
-import { apiUrl } from '../lib/apiBase';
+import { transactionIdFor } from '../wallet/core/broadcast.js';
+import { reviewSeatTimeout } from '../lib/chessSeatTimeout.js';
+import { useChessTimeoutReview } from '../lib/useChessTimeoutReview.js';
+import ChessTimeoutReview from './ChessTimeoutReview.jsx';
+import { requestJson } from '../lib/submitCovenantSpend.js';
+import { chessCoinProof, checkedClock, checkMovePlan, createMoveJournal } from '../lib/chessContinuation.js';
 import { isNodeBusy, NODE_CATCHING_UP, pacedFetch } from '../lib/edgeReadPace.js';
 import { mergeCoinsOrThrow } from '../lib/coinMerge.js';
 import { formatUtcEstimate, getDaaRate, observeDaa } from '../lib/daa.js';
@@ -24,7 +29,7 @@ import {
 import { kasText, shortId, feePercent } from '../lib/covenantGames.js';
 import { loadCommitSecret, newCommitPair, randomHex32, saveCommitSecret, tagCommitSecretTx } from '../lib/commitReveal.js';
 import {
-  gameOf, targetsFrom, positionNote, clocksNow, clockText, RESULT_TEXT, drawOffer, coinBody, routeBody, coinDaaOf,
+  gameOf, targetsFrom, positionNote, clocksNow, clockText, RESULT_TEXT, drawOffer, coinBody, routeBody,
   nextMoveLog, moveRows, boardCodes, pieceKey, squareName, PROMO_CODE, loadChess,
 } from '../lib/chessTable.js';
 import { CommitSecretBackup, GameRunMessage, useGameRunner } from './GamePlay.jsx';
@@ -35,6 +40,8 @@ import './ExploreCovenantGames.css';
 import './ChessGamePage.css';
 import '../sites/eventMotion.css';
 import CovenantDetails from './details/CovenantDetails.jsx';
+import ChessReplay from './details/ChessReplay.jsx';
+import { readMoveLog } from '../lib/covenantSpec/chessHistory.js';
 import { ChainId } from './ChainId.jsx';
 import { fetchAddressTransactions } from '../lib/kaspaPublicApi.js';
 import { explorerTxUrl } from '../lib/explorer';
@@ -68,30 +75,33 @@ function useMe() {
 }
 
 
-// 2026-11-30: a finished game whose game coin is already spent was paid
-// (the payout sender or anyone sent the payout step). Name the spending transaction.
+// A missing coin is not proof of payout. A history match identifies a
+// spending transaction only, without confirming the distribution or finality.
 export function findSpendingTx(txs, coin) {
   const id = String(coin?.tx_id || '').toLowerCase();
-  const idx = Number(coin?.index || 0);
-  if (!id) return '';
-  const hit = (Array.isArray(txs) ? txs : []).find((t) => (t?.inputs || []).some((i) =>
-    String(i?.previous_outpoint_hash || '').toLowerCase() === id && Number(i?.previous_outpoint_index || 0) === idx));
-  return hit ? String(hit.transaction_id || '') : '';
+  const idx = coin?.index;
+  if (!id || !Number.isInteger(idx) || idx < 0 || idx > 0xffffffff) return '';
+  const matches = (Array.isArray(txs) ? txs : []).filter(t => Array.isArray(t?.inputs) && t.inputs.some(i =>
+    String(i?.previous_outpoint_hash || '').toLowerCase() === id &&
+    (i?.previous_outpoint_index === idx || i?.previous_outpoint_index === String(idx))));
+  return matches.length === 1 ? String(matches[0].transaction_id || '') : '';
 }
 
-function usePayoutTx(coin) {
-  const [tx, setTx] = useState('');
-  const key = coin ? `${coin.address}|${coin.tx_id}|${coin.index || 0}` : '';
+function useSpendingTx(coin) {
+  const [match, setMatch] = useState(null);
+  const address = coin?.address, tx_id = coin?.tx_id, index = coin?.index;
   useEffect(() => {
-    setTx('');
-    if (!coin?.address) return undefined;
+    if (!address) return;
     const ctrl = new AbortController();
-    fetchAddressTransactions(coin.address, 'mainnet', ctrl.signal, { limit: 20 })
-      .then((txs) => { if (!ctrl.signal.aborted) setTx(findSpendingTx(txs, coin)); })
+    fetchAddressTransactions(address, 'mainnet', ctrl.signal, { limit: 20 })
+      .then(txs => {
+        if (!ctrl.signal.aborted) setMatch({ address, tx_id, index, tx: findSpendingTx(txs, { tx_id, index }) });
+      })
       .catch(() => {});
     return () => ctrl.abort();
-  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  return tx;
+  }, [address, tx_id, index]);
+  return match && match.address === address && match.tx_id === tx_id && match.index === index &&
+    /^[a-f0-9]{64}$/i.test(match.tx) ? match.tx : '';
 }
 
 /**
@@ -120,9 +130,9 @@ export async function registerOpenedGame({ post, get, hash, txid, redeemHex, coi
 }
 
 async function getJson(path, signal) {
-  const res = await pacedFetch(apiUrl(path), { signal, headers: { accept: 'application/json' } }, { timeoutMs: 12000 });
-  const body = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(body?.error || (isNodeBusy(res.status) ? NODE_CATCHING_UP : 'The index did not answer.'));
+  const { ok, body, status } = await requestJson(path, { cache: 'no-store', headers: { accept: 'application/json' } },
+    { signal, timeoutMs: 12000, fetchImpl: pacedFetch });
+  if (!ok) throw new Error(body?.error || (isNodeBusy(status) ? NODE_CATCHING_UP : 'The index did not answer.'));
   return body;
 }
 
@@ -157,52 +167,79 @@ export function useChessGame(hash, gtx) {
   const [state, setState] = useState(INITIAL_GAME);
   const scope = hash + '/' + gtx;
   const poll = useRef(null);
-  const load = useCallback(async () => {
+  const load = useCallback(async (force = false) => {
     const run = poll.current;
-    if (!run || run.scope !== scope || run.loading) return;
-    run.loading = true;
-    const get = path => getJson(path, run.controller.signal);
+    if (!run || run.scope !== scope || (run.controller && !force)) return;
+    // A post-observation reload must not be dropped behind an older poll.
+    // Keep passive polling single-flight and supersede it on explicit refresh.
+    run.controller?.abort();
+    const controller = new AbortController();
+    run.controller = controller;
+    const timer = setTimeout(() => controller.abort(new Error('Board refresh timed out. Refresh to try again.')), 20000);
+    const get = path => getJson(path, controller.signal);
     try {
       const [row, tpl] = await Promise.all([chessGameRow(hash, gtx, get, run.cursor), get('/events/templates/chess').catch(() => null)]);
-      if (run !== poll.current) return;
+      if (run !== poll.current || controller !== run.controller) return;
+      controller.signal.throwIfAborted();
       run.cursor = row?.cursor;
       const daa = Number(tpl?.virtual_daa_score ?? NaN);
       if (Number.isFinite(daa)) observeDaa(daa, Date.now());
       const table = (tpl?.templates || []).find((t) => t.template_hash === hash) || null;
       setState((s) => ({ scope, row, daa: Number.isFinite(daa) ? daa : s.daa, error: row ? '' : 'This game is not in the table index yet.', loading: false, table: table || s.table }));
     } catch (e) {
-      if (run === poll.current) setState((s) => ({ ...s, scope, loading: false, error: String(e?.message || e) }));
-    } finally { run.loading = false; }
+      if (run === poll.current && controller === run.controller) setState((s) => ({ ...s, scope, loading: false, error: String(e?.message || e) }));
+    } finally {
+      clearTimeout(timer);
+      controller.abort();
+      if (controller === run.controller) run.controller = null;
+    }
   }, [scope, hash, gtx]);
   useEffect(() => {
-    const run = { scope, controller: new AbortController() };
+    const run = { scope };
     poll.current = run;
     setState(INITIAL_GAME);
     load();
     const refresh = () => { if (!document.hidden) load(); };
     const t = setInterval(refresh, 5000);
     document.addEventListener('visibilitychange', refresh);
+    for (const event of ['online','pageshow','focus']) window.addEventListener(event, refresh);
     return () => {
       clearInterval(t);
       document.removeEventListener('visibilitychange', refresh);
+      for (const event of ['online','pageshow','focus']) window.removeEventListener(event, refresh);
       poll.current = null;
-      run.controller.abort();
+      run.controller?.abort();
     };
   }, [scope, load]);
-  return { ...(state.scope === scope ? state : INITIAL_GAME), reload: load };
+  const reload = useCallback(() => load(true), [load]);
+  return { ...(state.scope === scope ? state : INITIAL_GAME), reload };
 }
 
 /** Record the next coin of a game once the node shows it (a few retries while it confirms). */
-export async function observeCoin(hash, gtx, { tx_id, index = 0, redeem_hex }, { tries = 15, waitMs = 2000 } = {}) {
-  let last = null;
-  for (let i = 0; i < tries; i += 1) {
-    last = await postJson(`/chess/table/${hash}/games/${gtx}/observe`, { tx_id, index, redeem_hex });
-    if (last.ok) return last;
-    if (last.status < 500 && ![404, 409, 429].includes(last.status)) break;
-    await sleep(waitMs);
+export async function observeCoin(hash, gtx, { tx_id, index = 0, redeem_hex, outpoint_index = 0 },
+  { tries = 7, waitMs = 2000, signal, fetchImpl } = {}) {
+  const deadline = Date.now() + 22000;
+  for (let i = 0; i < tries && Date.now() < deadline; i += 1) {
+    const reply = await requestJson(`/chess/table/${hash}/games/${gtx}/observe`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ tx_id, index, redeem_hex, outpoint_index }),
+    }, { signal, fetchImpl, timeoutMs: Math.max(1, Math.min(5000, deadline - Date.now())) });
+    if (reply.ok && reply.body?.success === true && reply.body.recorded === true) return reply;
+    if (reply.status < 500 && ![404, 409, 429].includes(reply.status)) break;
+    if (i + 1 < tries && Date.now() + waitMs < deadline) await sleep(waitMs);
+    else break;
   }
-  throw new Error('The move was submitted, but the chess index has not confirmed the next coin. Refresh before continuing.');
+  throw new Error('The chess index could not record the next coin. Check the transaction before trying again.');
 }
+
+async function prepareMove(hash, step, body, signal) {
+  const res = await requestJson(`/chess/table/${hash}/prepare-${step}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  }, { signal, timeoutMs: 12000 });
+  if (!res.ok || res.body?.success !== true) throw new Error(res.body?.error || 'The board refused this move.');
+  return res.body;
+}
+const coinRows = (address, signal) => getJson('/address/' + encodeURIComponent(address) + '/utxos', signal);
 
 /** A wallet coin that pays the fee of a chess step, leaving change worth keeping. */
 function feeCoinFor(coins, plan, skip = []) {
@@ -211,14 +248,18 @@ function feeCoinFor(coins, plan, skip = []) {
 }
 
 /** Sign a chess plan with one fee coin (and the route slot when the plan has one), then engine check. */
-async function signAndCheck(me, plan, cid, { signing, checking }, coins = null) {
+async function signAndCheck(me, plan, cid, { signing, checking }, coins = null, proof = null) {
   if (!me.address || !me.xonly) throw new Error('Connect Covex Wallet first.');
   const mine = coins || [feeCoinFor(await fetchWalletCoins(me.address, me.xonly), plan)].filter(Boolean);
   if (!mine.length) throw new Error(`Your wallet needs a coin of at least ${kasText(estimateSpendFee(plan, { extraInputs: 1 }) + SPLIT_MIN_CHANGE_SOMPI)} for the network fee of this step.`);
-  const req = spendRequest(plan, { coins: mine, xonly: me.xonly, coinCovenantId: cid, game: 'Chess' });
+  const req = spendRequest(plan, { coins: mine, xonly: me.xonly, coinCovenantId: cid, coinDaaScore: proof?.score, game: 'Chess' });
   signing();
   const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview }, signing.signal);
   checking();
+  if (proof) {
+    await proof.recheck();
+    checking(); // an account change or cancellation may have occurred during the read
+  }
   const check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
   return { check, reply: await postJson('/covenant/broadcast', check) };
 }
@@ -350,6 +391,7 @@ export function ChessGameView({ hash, gtx, data }) {
   const me = useMe();
   const runner = useGameRunner({ autoSend: true });
   const join = useChessJoin(runner);
+  const timeoutReview = useChessTimeoutReview(me, data);
   const { row, daa, table } = data;
   const fields = row?.state?.fields || null;
   const member = row?.state?.member || row?.member || 'opening';
@@ -359,12 +401,46 @@ export function ChessGameView({ hash, gtx, data }) {
   const secretToUse = String(manualSecret || savedSecret || '').trim().toLowerCase();
   const status = Number(fields?.status ?? -1);
   // 2026-11-30: hooks stay above every early return.
-  const coinPaid = status >= 1 && status <= 3 && row?.current_coin?.unspent === false;
-  const payoutTx = usePayoutTx(coinPaid ? row.current_coin : null);
+  const unavailable = status >= 1 && status <= 3 && (data.error || row?.current_coin?.unspent !== true);
+  const spendingTx = useSpendingTx(!data.error && unavailable && row?.current_coin?.unspent === false ? row.current_coin : null);
   const white = row?.white_pk || fields?.white_player || '';
   const black = row?.black_pk || fields?.black_player || '';
   const myColor = me.xonly && me.xonly === white ? 'white' : me.xonly && me.xonly === black ? 'black' : null;
   const turn = Number(fields?.turn) === 1 ? 'black' : 'white';
+  const journal = useMemo(() => createMoveJournal(hash, gtx), [hash, gtx]);
+  const [record, setRecord] = useState(() => journal.read());
+  const [indexing, setIndexing] = useState(false);
+  const [indexError, setIndexError] = useState('');
+  const observer = useRef(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; observer.current?.abort(); };
+  }, []);
+  const progress = data.error ? 'waiting' : journal.progress(row, record);
+  const advanced = progress === 'indexed';
+  const receipt = advanced ? null : record;
+  const waitForBoard = !!receipt || indexing || !!data.error || row?.current_coin?.unspent !== true;
+  useEffect(() => {
+    if (!record) return;
+    // A suspended tab may resume after the receipt expires. Re-read the
+    // journal before clearing anything so a newer receipt can never be lost.
+    function reconcile() {
+      if (!advanced && record.until > Date.now()) return;
+      journal.forget(record.id);
+      const next = journal.read();
+      setRecord(prev => prev === record ? next : prev);
+      setIndexError('');
+    }
+    const timer=setTimeout(reconcile,advanced ? 0 : Math.max(0,record.until-Date.now()));
+    window.addEventListener('pageshow',reconcile);
+    document.addEventListener('visibilitychange',reconcile);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pageshow',reconcile);
+      document.removeEventListener('visibilitychange',reconcile);
+    };
+  }, [record, advanced, journal]);
   const myTurn = !!myColor && myColor === turn && status === 0 && member === 'router';
   const [chessReady, setChessReady] = useState(false);
   const [chessError, setChessError] = useState(false);
@@ -375,7 +451,7 @@ export function ChessGameView({ hash, gtx, data }) {
   const [offerDraw, setOfferDraw] = useState(false);
   useEffect(() => { setSelected(null); setPromo(null); setOfferDraw(false); }, [row?.current_coin?.tx_id, me.xonly]);
   const [now, setNow] = useState(daa);
-  const [log, setLog] = useState(() => { try { return JSON.parse(localStorage.getItem(`covex-chess-log:${gtx}`) || '[]'); } catch { return []; } });
+  const [log, setLog] = useState(() => { try { return readMoveLog(localStorage.getItem(`covex-chess-log:${gtx}`)); } catch { return []; } });
   const prevRef = useRef(null);
 
   // The network DAA moves at the measured rate between index reads.
@@ -393,7 +469,6 @@ export function ChessGameView({ hash, gtx, data }) {
     prevRef.current = fields;
     if (!prev || prev.board === fields.board && prev.ply === fields.ply) return;
     setLog((l) => {
-      if (l.some((m) => m.ply === Number(fields.ply))) return l;
       const n = nextMoveLog(l, prev, fields);
       try { localStorage.setItem(`covex-chess-log:${gtx}`, JSON.stringify(n)); } catch { /* storage full */ }
       return n;
@@ -406,62 +481,136 @@ export function ChessGameView({ hash, gtx, data }) {
   const note = positionNote(game);
   const offer = drawOffer(fields);
 
-  const coinDaa = useCallback(async () => {
-    const rows = await getJson(`/address/${encodeURIComponent(row.current_coin.address)}/utxos`);
-    const d = coinDaaOf(rows, row);
-    if (!Number.isSafeInteger(d) || d <= 0) throw new Error('The game coin is not on the node yet. Wait for the last step to confirm.');
-    return d;
-  }, [row]);
+  // The only side effect available to a restored receipt is indexing.
+  // Never replay a wallet request or broadcast from a stored transaction ID.
+  const indexMove = async (accepted = null) => {
+    if (!mounted.current || observer.current) return;
+    const controller = new AbortController();
+    const signal = controller.signal;
+    observer.current = controller;
+    setIndexing(true);
+    setIndexError('');
+    const observe = coin => observeCoin(hash, gtx, { ...coin, outpoint_index: row.outpoint_index ?? 0 },
+      { signal, tries: accepted ? 7 : 1 });
+    try {
+      if (accepted) {
+        await observe({ tx_id: accepted.id, redeem_hex: accepted.plan.outputs[0].redeem_hex });
+      } else {
+        await journal.recover(row, {
+          prepare: (step, body) => prepareMove(hash, step, body, signal),
+          utxos: address => coinRows(address, signal),
+          readTable: () => getJson(`/chess/table/${hash}`, signal),
+          observe, retainUntilIndexed: true,
+        });
+        if (!signal.aborted) runner.say('sent', 'The chess index recorded the move. Check the refreshed board.');
+      }
+    } catch (error) {
+      if (accepted) throw error;
+      if (!signal.aborted) setIndexError(error.message || 'Check the connection and try again.');
+    } finally {
+      try {
+        if (!signal.aborted) await data.reload();
+      } finally {
+        if (!signal.aborted) {
+          setRecord(journal.read());
+          setIndexing(false);
+        }
+        observer.current = null;
+      }
+    }
+  };
 
-  // Apply: the worker checks the committed move and returns the coin to the router.
-  const applyStep = useCallback(() => runner.run('Move, step 2 of 2', async (stages) => {
-    await coinDaa();
-    const body = coinBody(row);
-    const a = await postJson(`/chess/table/${hash}/prepare-apply`, body);
-    if (!a.ok || !a.body?.success) throw new Error(a.body?.error || 'The worker did not accept this move.');
-    const plan = a.body;
-    const { check, reply } = await signAndCheck(me, plan, row.covenant_id, stages);
+  const checkBoard = async () => {
+    if (progress === 'parent') return indexMove();
+    if (progress === 'different') {
+      // The game can advance several times while this tab is suspended.
+      // Switching to that position makes no claim about the previous move.
+      journal.forget(receipt.id);
+      setRecord(journal.read());
+      setIndexError('');
+    }
+    await data.reload();
+  };
+
+  const reviewProof = signal => {
+    if (waitForBoard || journal.read()) throw new Error('Refresh the game coin before continuing.');
+    return chessCoinProof(row, address => coinRows(address, signal));
+  };
+
+  // Both phases have independent wallet approvals. Persist only an observer
+  // hint, even if the page closes before the node replies.
+  const submitMove = async (check, plan, body, seatInfo) => {
+    const payload = { ...check, check_only: undefined };
+    try {
+      return await journal.submit(row, plan, body, transactionIdFor(payload),
+        () => postJson('/covenant/broadcast', payload), seatInfo);
+    } finally {
+      if (mounted.current) setRecord(journal.read());
+    }
+  };
+
+  // A worker fee always needs a separate review, even immediately after a route.
+  const moveStep = (label, route) => runner.run(label, async stages => {
+    const signal = stages.signing.signal;
+    const proof = await reviewProof(signal);
+    const step = route ? 'route' : 'apply';
+    const body = route ? routeBody(row, {
+      ...route, coinDaa: proof.score,
+      nowDaa: checkedClock((await getJson('/events/templates/chess', signal))?.virtual_daa_score, proof.score),
+    }) : coinBody(row);
+    const plan = await prepareMove(hash, step, body, signal);
+    checkMovePlan(row, plan, step, body);
+    if (route && plan.inputs[0].sig_slots[0]?.signer !== me.xonly) {
+      throw new Error('The board expects a different player. Check the connected wallet and refresh the board.');
+    }
+    const { check, reply } = await signAndCheck(me, plan, row.covenant_id, stages, null, proof);
     return {
       reply,
-      label: `Move, step 2 of 2 (the ${plan.successor?.member === 'router' ? 'board' : plan.successor?.member} takes the move)`,
-      send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }),
-      after: async (txid) => { if (txid) await observeCoin(hash, gtx, { tx_id: txid, index: 0, redeem_hex: plan.outputs[0].redeem_hex }); data.reload(); },
+      label: route?.from ? `${label} (clock charged ${plan.clock?.elapsed_daa} DAA)` : label,
+      send: () => submitMove(check, plan, body),
+      after: id => indexMove({ plan, id }),
+      next: plan.successor?.member !== 'router' ? () => runner.say('sent', 'The worker coin was observed. Choose Finish the move to review the next network fee.') : null,
     };
-  }), [row, hash, gtx, me, runner, data, coinDaa]); // eslint-disable-line react-hooks/exhaustive-deps
+  });
+  const routeStep = (label, { from, to, promoCode = 0, action = 0 }) => moveStep(label, { from, to, promo: promoCode, action });
+  const applyStep = () => moveStep('Finish the move', null);
 
-  // A move's second fee needs fresh consent. Let the index prove that
-  // the worker output exists, then leave Finish the move to the player.
-  const routeStep = useCallback((label, { from, to, promoCode = 0, action = 0 }) => runner.run(label, async (stages) => {
-    const cd = await coinDaa();
-    const r = await postJson(`/chess/table/${hash}/prepare-route`, routeBody(row, { from, to, promo: promoCode, action, nowDaa: Math.max(Number(daa), cd), coinDaa: cd }));
-    if (!r.ok || !r.body?.success) throw new Error(r.body?.error || 'The board refused this move.');
-    const plan = r.body;
-    const { check, reply } = await signAndCheck(me, plan, row.covenant_id, stages);
-    const side = !from;
-    return {
-      reply,
-      label: side ? label : `${label}, step 1 of 2 (clock charged ${plan.clock?.elapsed_daa ?? 0} DAA)`,
-      send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }),
-      after: async (txid) => {
-        await observeCoin(hash, gtx, { tx_id: txid, index: 0, redeem_hex: plan.outputs[0].redeem_hex });
-        await data.reload();
-      },
-      next: side ? null : () => runner.say('sent', 'The first move coin was observed. Choose Finish the move to review the next network fee.'),
-    };
-  }), [row, hash, gtx, daa, me, runner, coinDaa, data]);
-
-  const timeoutStep = useCallback(() => runner.run('Claim the win on time', async (stages) => {
-    const t = await postJson(`/chess/table/${hash}/prepare-timeout`, coinBody(row));
-    if (!t.ok || !t.body?.success) throw new Error(t.body?.error || 'The clock has not run out on chain yet.');
-    const plan = t.body;
-    const { check, reply } = await signAndCheck(me, plan, row.covenant_id, stages);
+  const timeoutStep = () => runner.run('Review timeout', async (stages) => {
+    const signal = stages.signing.signal;
+    const proof = await reviewProof(signal);
+    const plan = await prepareMove(hash, 'timeout', coinBody(row), signal);
+    if (plan.funding_input_needed === false) {
+      // A seat router consumes part of the game coin. Never feed that
+      // difference to a wallet change calculator or a signature fallback.
+      const get = path => getJson(path, signal);
+      const info = await get(`/chess/table/${hash}`);
+      const reviewed = await reviewSeatTimeout({
+        row, plan, info, proof, signal, wallet:timeoutReview.wallet, consent:timeoutReview.ask,
+        read: async () => {
+          const [current, tip] = await Promise.all([
+            chessGameRow(hash, gtx, get, row.cursor), get('/events/templates/chess'),
+          ]);
+          return {row:current, daa:tip?.virtual_daa_score};
+        },
+      });
+      return {
+        label: 'Game timeout', reply:reviewed.reply,
+        send: () => {
+          reviewed.active();
+          return submitMove(reviewed.check, plan, {}, info);
+        },
+        after: id => indexMove({ plan, id }),
+      };
+    }
+    checkMovePlan(row, plan, 'timeout');
+    const { check, reply } = await signAndCheck(me, plan, row.covenant_id, stages, null, proof);
     return {
       reply,
       label: `Timeout: ${plan.timeout?.result === 'draw' ? 'a draw' : `${plan.timeout?.result} wins`}`,
-      send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }),
-      after: async (txid) => { if (txid) await observeCoin(hash, gtx, { tx_id: txid, index: 0, redeem_hex: plan.outputs[0].redeem_hex }); data.reload(); },
+      send: () => submitMove(check, plan, {}),
+      after: id => indexMove({ plan, id }),
     };
-  }), [row, hash, gtx, me, runner, data]);
+  });
 
   const seatStep = useCallback((entry, label) => runner.run(label, async (stages) => {
     const startDaa = Number(daa);
@@ -521,7 +670,7 @@ export function ChessGameView({ hash, gtx, data }) {
   }), [row, hash, me, runner, data]);
 
   const onSquare = (sq) => {
-    if (runner.busy || status !== 0 || member !== 'router') return;
+    if (runner.busy || waitForBoard || status !== 0 || member !== 'router') return;
     const t = targets.find((x) => x.to === sq);
     if (!myTurn) {
       const c = boardCodes(fields?.board) || [];
@@ -582,7 +731,7 @@ export function ChessGameView({ hash, gtx, data }) {
     <div className={`chg-wrap${livePlay ? ' is-play' : ''}`} data-chess-game={gtx} data-member={member} data-status={status} data-play={livePlay ? '1' : undefined}>
       <header className="chg-head">
         <p className="cg-card-kicker cg-static">{table?.title || 'Chess'}</p>
-        <h1 className="chg-title" data-title-plain="1">{waiting ? 'Waiting for a player' : seated ? 'Colours drawn on reveal' : ended ? RESULT_TEXT[status] : (myTurn ? 'Your move' : `${turn === 'white' ? 'White' : 'Black'} to move`)}{note && !ended && !seated ? <span className="chg-note">, {note}</span> : null}</h1>
+        <h1 className="chg-title" data-title-plain="1">{waiting ? 'Waiting for a player' : seated ? 'Colours drawn on reveal' : ended ? RESULT_TEXT[status] : waitForBoard ? 'Checking the game coin' : member !== 'router' ? 'Piece check required' : (myTurn ? 'Your move' : `${turn === 'white' ? 'White' : 'Black'} to move`)}{note && !ended && !seated ? <span className="chg-note">, {note}</span> : null}</h1>
         <div className="chg-meta cg-fine"><span>{waiting ? `Deposit ${kasText(Number(row.deposit_sompi))}, waiting for the same from a second player` : `Both deposits ${kasText(Number(row.deposit_sompi) * 2)}`}{fee ? `, fee ${fee}` : ''}</span><ChainId value={row.covenant_id} kind="id" />{fields?.ply != null ? <span>ply {fields.ply}</span> : null}</div>
       </header>
 
@@ -600,7 +749,7 @@ export function ChessGameView({ hash, gtx, data }) {
               targets={fields?.board ? targets : []}
               last={fields?.board ? lastSquares : []}
               onSquare={onSquare}
-              disabled={status !== 0 || runner.busy || !fields?.board}
+              disabled={status !== 0 || member !== 'router' || runner.busy || waitForBoard || !fields?.board}
             />
             {promo ? (
               <Promotion color={myColor === 'black' ? 'b' : 'w'} onCancel={() => setPromo(null)} onPick={(p) => { const m = promo; setPromo(null); setSelected(null); routeStep(`Promote ${m.from}-${m.to}=${p.toUpperCase()}`, { from: m.from, to: m.to, promoCode: PROMO_CODE[p], action: offerDraw ? 1 : 0 }); setOfferDraw(false); }} />
@@ -610,7 +759,8 @@ export function ChessGameView({ hash, gtx, data }) {
         </section>
 
         <aside className="chg-side" aria-label="Game controls">
-      <RunnerBox runner={runner} />
+          <RunnerBox runner={runner} />
+          {timeoutReview.request && <ChessTimeoutReview request={timeoutReview.request}/>}
           {seated || reveal.stage !== 'idle' ? (
             <DrawReveal stage={reveal.stage} result={draw} pending={seated} onDone={onDrawDone} />
           ) : waiting ? (
@@ -649,12 +799,29 @@ export function ChessGameView({ hash, gtx, data }) {
           ) : null}
 
           {note && !ended ? <p className="cg-fine">{note} is a local chess hint. This table settles by king capture, resignation, timeout or an agreed draw.</p> : null}
-        {!waiting && !seated && status === 0 ? (
+          {receipt || (!waiting && !seated && status === 0 && waitForBoard) ? (
+            <div className="chg-panel" aria-live="polite">
+              <p className="chg-panel-title">{indexing ? 'Checking the next coin' : progress === 'different' ? 'The board changed' : receipt ? 'Check a previous move' : 'Game coin unavailable'}</p>
+              <p className="cg-fine">{progress === 'different'
+                ? 'The board shows a different transaction. The game may have advanced or changed branches. Inspect the earlier ID before using this position.'
+                : 'The next move needs an indexed coin, covenant ID and block score (DAA). A pending transaction alone cannot unlock it.'}</p>
+              {receipt ? <p className="cg-fine">Checking never signs or resends a move.</p> : null}
+              {receipt ? <ChainId value={receipt.id} kind="txid" /> : null}
+              {indexError ? <p className="cg-fine" role="alert">{indexError}</p> : null}
+              <button type="button" className="cg-btn cg-btn-solid cg-btn-wide" disabled={runner.busy || indexing}
+                onClick={checkBoard} data-action="check-move">
+                {indexing ? 'Checking the index…' : progress === 'different' ? 'Use current board' : progress === 'parent' ? 'Check move' : 'Refresh board'}
+              </button>
+            </div>
+          ) : !waiting && !seated && status === 0 ? (
             <div className="chg-panel">
-              <p className="chg-panel-title">{myColor ? (myTurn ? 'Your move' : member !== 'router' ? 'A move is half way' : 'Opponent to move') : 'Watching'}</p>
-              {myTurn ? <p className="cg-fine">Tap a piece, then a highlighted square. Each move is two transactions: your signed route, then the piece check. Review each network fee in your wallet. After the first coin appears, tap Finish the move.</p> : status === 0 && member === 'router' ? <p className="cg-fine">Tap a piece of the side to move to see where it can go.</p> : null}
+              <p className="chg-panel-title">{member !== 'router' ? 'Move in progress' : myColor ? (myTurn ? 'Your move' : 'Opponent to move') : 'Watching'}</p>
+              {myTurn ? <p className="cg-fine">Tap a piece, then a highlighted square. Each move needs a signed route and at least one piece check. Review each network fee in your wallet. After the next coin appears, tap Finish the move.</p> : status === 0 && member === 'router' ? <p className="cg-fine">Tap a piece of the side to move to see where it can go.</p> : null}
               {member !== 'router' ? (
-                <button type="button" className="cg-btn cg-btn-solid cg-btn-wide" disabled={runner.busy} onClick={me.address ? () => applyStep() : openWalletDrawer} data-action="apply">Finish the move (step 2 of 2)</button>
+                <>
+                  <p className="cg-fine">Anyone can submit the next piece check. Review its network fee in your wallet. Castling can require another check.</p>
+                  <button type="button" className="cg-btn cg-btn-solid cg-btn-wide" disabled={runner.busy} onClick={me.address ? () => applyStep() : openWalletDrawer} data-action="apply">{me.address ? 'Finish the move' : 'Connect wallet to finish'}</button>
+                </>
               ) : null}
               {myTurn ? (
                 <label className="chg-check"><input type="checkbox" checked={offerDraw} onChange={(e) => setOfferDraw(e.target.checked)} /> Offer a draw with my next move</label>
@@ -668,7 +835,7 @@ export function ChessGameView({ hash, gtx, data }) {
               ) : myColor ? <p className="cg-fine">You can resign or accept a draw on your turn.</p> : null}
               {flagged ? (
                 <button type="button" className="cg-btn cg-btn-solid cg-btn-wide" disabled={runner.busy} onClick={me.address ? timeoutStep : openWalletDrawer} data-action="timeout">
-                  {myColor && myColor !== turn ? 'Claim the win on time' : 'Close the game on time'}
+                  {me.address ? 'Review timeout' : 'Connect wallet to review timeout'}
                 </button>
               ) : <p className="cg-fine">If the clock of the side to move runs out, anyone can close the game on time.</p>}
             </div>
@@ -677,24 +844,25 @@ export function ChessGameView({ hash, gtx, data }) {
           {ended ? (
             <div className="chg-panel">
               <p className="chg-panel-title">{RESULT_TEXT[status]}</p>
-              {coinPaid ? (
-                <div data-paid="1">
-                  <p className="chg-paid">Paid</p>
-                  <p className="cg-fine">The game value went to the {status === 3 ? 'two players, half each' : 'winner'}, minus the event fee, which went to the event fee vault.</p>
-                  {payoutTx ? (
-                    <p className="cg-fine">Payout <a href={explorerTxUrl(payoutTx, 'mainnet')} target="_blank" rel="noreferrer" className="cs-mono"><ChainId value={payoutTx} kind="txid" copy={false} /></a></p>
-                  ) : <p className="cg-fine">The payout link is not available yet. Check the game coin in the explorer.</p>}
+              {unavailable ? (
+                <div>
+                  <p className="chg-paid">Payout unverified</p>
+                  <p className="cg-fine">The final game coin is unavailable. Check the transaction history before taking another action.</p>
+                  {spendingTx ? (
+                    <p className="cg-fine">Spending transaction <a href={explorerTxUrl(spendingTx, 'mainnet')} target="_blank" rel="noreferrer" className="cs-mono"><ChainId value={spendingTx} kind="txid" copy={false} /></a></p>
+                  ) : null}
+                  <button type="button" className="cg-btn cg-btn-ghost cg-btn-wide" onClick={data.reload}>Refresh board</button>
                 </div>
               ) : status <= 3 ? (
                 <>
                   <p className="cg-fine">The payout sends the game value to the {status === 3 ? 'two players, half each' : 'winner'}, minus the event fee, which goes to the event fee vault. Anyone can send it.</p>
-                  <button type="button" className="cg-btn cg-btn-solid cg-btn-wide" disabled={runner.busy} onClick={me.address ? payoutStep : openWalletDrawer} data-action="payout">Send payout</button>
+                  <button type="button" className="cg-btn cg-btn-solid cg-btn-wide" disabled={runner.busy || waitForBoard} onClick={me.address ? payoutStep : openWalletDrawer} data-action="payout">Send payout</button>
                 </>
               ) : (
                 <>
                   <p className="cg-fine">Paid out. The event fee went to the event fee vault.</p>
                   {me.xonly && fields?.owner_pk && String(fields.owner_pk).toLowerCase() === me.xonly ? (
-                    <button type="button" className="cg-btn cg-btn-ghost cg-btn-wide" disabled={runner.busy} onClick={ownerClaimStep} data-action="owner-claim">
+                    <button type="button" className="cg-btn cg-btn-ghost cg-btn-wide" disabled={runner.busy || waitForBoard} onClick={ownerClaimStep} data-action="owner-claim">
                       Withdraw game fee (99.9%, coin stays)
                     </button>
                   ) : null}
@@ -710,6 +878,8 @@ export function ChessGameView({ hash, gtx, data }) {
                 {rows.map((r) => <li key={r.n}><span className="chg-move-n">{r.n}.</span><span>{r.white}</span><span>{r.black}</span></li>)}
               </ol>
             )}
+            {rows.length > 0 && <p className="cg-fine">Moves inferred from boards seen on this device. Gaps can hide turns.</p>}
+            <ChessReplay key={[hash,gtx,me.network,me.address].join('/')} origin={gtx} row={data.error ? null : row} flip={flip}/>
           </div>
           <p className="cg-fine">Clocks count down in DAA (10 a second). The covenant charges each move's time from the chain, so a slow transaction costs the mover.</p>
         </aside>
@@ -759,11 +929,11 @@ export function ChessOpenPanel({ game, daa }) {
   const runner = useGameRunner({ autoSend: true });
   const join = useChessJoin(runner);
   const tables = (game?.tables || []).filter((t) => t.create?.open && isSeatTable(t));
-  const [hash, setHash] = useState(tables[0]?.template_hash || '');
+  const [selectedHash, setHash] = useState('');
+  const hash = selectedHash || tables[0]?.template_hash || '';
   const [kas, setKas] = useState('5');
   const [opened, setOpened] = useState(null);
   const [pendingCommit, setPendingCommit] = useState('');
-  useEffect(() => { if (!hash && tables[0]) setHash(tables[0].template_hash); }, [hash, tables]);
   const table = tables.find((t) => t.template_hash === hash) || null;
   const waiting = (game?.waiting || []).map((r) => ({ ...r, template_hash: r.template_hash || game.tables.find((t) => t.title === r.table)?.template_hash }));
   const active = game?.active || [];

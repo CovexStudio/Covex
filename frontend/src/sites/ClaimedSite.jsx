@@ -2,19 +2,20 @@
 // /studio/s/:hash. Built from the covenant's own code: each entry is an action, each value in
 // the script is a readout, and the Details panel shows the proof. The claimer edits the page
 // with a signed message. Covex does not build or decide the covenant.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext';
 import { extractSpec, summarize } from '../lib/covenantSpec/extract.js';
 import { challenge, eventRecord, getClaim, saveSite, siteDigest } from '../lib/claim/claimApi.js';
 import { controlOf, daaFromUtc, daaLine, kasLine, readoutFace, utcOfDaa } from '../lib/claim/callForm.js';
+import { claimEvidence, claimRouteMatches, EVIDENCE_LIFETIME } from '../lib/designEvidence.js';
 import { liveRedeemFor } from '../lib/claim/liveRedeem.js';
-import { addressOfXonly, bytesToHex, decodeState, fieldLabel, kasOf, plainText, readableText, siteModel, typeLabel } from '../lib/claim/claimModel.js';
+import { addressOfXonly, bytesToHex, decodeState, fieldLabel, plainText, readableText, siteModel, typeLabel } from '../lib/claim/claimModel.js';
 import ClaimCallPanel from './ClaimCallPanel.jsx';
 import { ChainId } from '../components/ChainId.jsx';
 import SiteBackBar from './SiteBackBar.jsx';
 import DesignedSite from './DesignedSite.jsx';
-import { claimSitePayload, hasDesign, normalizeDesign, parseSiteConfig, siteConfigOf, studioDesignFor } from '../lib/siteDesign.js';
+import { CLAIM_THEMES as THEMES, claimSitePayload, hasDesign, normalizeDesign, parseSiteConfig, siteConfigOf, studioDesignFor } from '../lib/siteDesign.js';
 import { clearPageTitleOverride, setPageTitleOverride } from '../lib/pageTitle.js';
 import './covenantSite.css';
 import '../pages/claimCovenant.css';
@@ -22,16 +23,8 @@ import '../pages/claimStudio.css';
 import './claimedCraft.css';
 
 const ACCENTS = ['#49EACB', '#7AA2FF', '#F2B84B', '#FF7A90', '#B58CFF', '#5EE07A'];
-export const THEMES = [
-  { id: '', label: 'Default', accent: '#49EACB' },
-  { id: 'obsidian', label: '#49EACB', accent: '#49EACB' },
-  { id: 'mint', label: '#5EE0B0', accent: '#5EE0B0' },
-  { id: 'midnight', label: '#7AA2FF', accent: '#7AA2FF' },
-  { id: 'amber', label: '#F2B84B', accent: '#F2B84B' },
-  { id: 'emerald', label: '#5EE07A', accent: '#5EE07A' },
-];
+export { THEMES };
 const themeAccent = (id) => (THEMES.find((t) => t.id === id) || THEMES[0]).accent;
-const openWallet = () => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('covex:open-wallet-drawer')); };
 
 function Copy({ text, label = 'Copy' }) {
   const [done, setDone] = useState(false);
@@ -125,7 +118,7 @@ function downloadSource(claim, name) {
   } catch { /* nothing to do */ }
 }
 
-function Details({ claim, spec, data, liveAddress }) {
+function Details({ claim, spec, evidence, liveAddress }) {
   const compile = claim.source_compile || {};
   const summary = useMemo(() => {
     if (!spec) return [];
@@ -143,7 +136,7 @@ function Details({ claim, spec, data, liveAddress }) {
         <div><dt>Proof</dt><dd>{claim.proof === 'key' ? 'Signed by a key the script names' : `Its source recompiles to this exact script${claim.source_matches === 'code' ? ' (same code, state values from the chain)' : ''}`}{claim.provisional ? '. A key holder named in the script can take it over.' : ''}</dd></div>
         {compile.contract ? <div><dt>Compiled</dt><dd>{compile.contract} on silverc {compile.compiler_version || ''}</dd></div> : null}
         <div><dt>Claimed</dt><dd>{claim.claimed_at ? `${new Date(claim.claimed_at < 1e12 ? claim.claimed_at * 1000 : claim.claimed_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })} UTC` : 'Unknown'}</dd></div>
-        <div><dt>Coins now</dt><dd>{data.node_error ? 'The node did not answer just now' : `${kasOf(data.balance_sompi)} in ${(data.coins || []).length}`}</dd></div>
+        <div><dt>Coins now</dt><dd>{evidence.rows ? evidence.amount + ' in ' + evidence.rows.length : evidence.issue}</dd></div>
       </dl>
       {spec?.constants?.length ? (<><p className="cs-label cs-label-gap">Constants in the code</p><ul className="cl-list">{spec.constants.map((c) => <li key={c.name}>{fieldLabel(c.name)} = {plainText(String(c.value))}{c.meaning && c.meaning !== c.value ? `, ${plainText(c.meaning)}` : ''}</li>)}</ul></>) : null}
       {claim.source ? (
@@ -156,7 +149,7 @@ function Details({ claim, spec, data, liveAddress }) {
 }
 
 function EditPanel({ claim, model, address, signMessage, onSaved }) {
-  const s0 = claim.site || {};
+  const s0 = useMemo(() => claim.site || {}, [claim.site]);
   const [site, setSite] = useState({ name: s0.name || '', subtitle: s0.subtitle || '', description: s0.description || '', theme: s0.theme || '', accent: s0.accent || themeAccent(s0.theme || ''), listed: !!s0.listed, entry_labels: { ...(s0.entry_labels || {}) }, readout_labels: { ...(s0.readout_labels || {}) }, hidden_entries: [...(s0.hidden_entries || [])] });
   // A design made in UI Studio on this device for this exact covenant, or the one already published.
   const fromStudio = useMemo(() => (hasDesign(s0) ? null : studioDesignFor(claim)), [claim, s0]);
@@ -248,15 +241,73 @@ function EditPanel({ claim, model, address, signMessage, onSaved }) {
 
 export default function ClaimedSite() {
   const { hash } = useParams();
+  // Navigation must detach the old claim, including any late network result.
+  return <ClaimView key={hash} hash={String(hash || '').toLowerCase()}/>;
+}
+
+function ClaimView({ hash }) {
   const [params] = useSearchParams();
   const wallet = useWallet();
   const { address, signMessage } = wallet;
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const reading = useRef(null);
+  const refresh = useRef(null);
+  const [stamp, setStamp] = useState(null);
   const load = useCallback(() => {
-    getClaim(String(hash || '').toLowerCase()).then((d) => { if (d.notFound) setError('not_claimed'); else if (!d.ok) setError(d.error || 'Covex did not answer.'); else { setData(d); setError(''); } }).catch((e) => setError(String(e.message || e)));
+    reading.current?.abort();
+    const job = new AbortController();
+    reading.current = job;
+    const timeout = setTimeout(() => {
+      job.abort();
+      setError('The claim took too long to load. Try again.');
+    }, 20000);
+    job.signal.addEventListener('abort', () => clearTimeout(timeout), { once:true });
+    getClaim(hash, {signal:job.signal}).then(d => {
+      if (job.signal.aborted) return;
+      if (d.notFound) setError('not_claimed');
+      else if (!claimRouteMatches(hash,d)) setError('Covex could not match this page to a claim.');
+      else {
+        const now = Date.now();
+        setStamp({receivedAt:now, now});
+        setData(d);
+        setError('');
+      }
+    }).catch(() => {
+      if (!job.signal.aborted) setError('The claim could not be loaded. Try again.');
+    }).finally(() => clearTimeout(timeout));
   }, [hash]);
-  useEffect(() => { load(); const t = setInterval(load, 30000); return () => clearInterval(t); }, [load]);
+  useEffect(() => {
+    load();
+    const timer = setInterval(load, 30000);
+    return () => {
+      clearInterval(timer);
+      clearTimeout(refresh.current);
+      reading.current?.abort();
+    };
+  }, [load]);
+  function afterSend() {
+    clearTimeout(refresh.current);
+    refresh.current = setTimeout(load, 5000);
+  }
+  useEffect(() => {
+    if (!stamp) return;
+    const check = () => {
+      const now = Date.now();
+      if (now < stamp.receivedAt || now - stamp.receivedAt >= EVIDENCE_LIFETIME) {
+        setStamp(current => current === stamp ? {receivedAt:0, now} : current);
+      }
+    };
+    if (!stamp.receivedAt) return;
+    const timer = setTimeout(check, EVIDENCE_LIFETIME);
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('pageshow', check);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('pageshow', check);
+    };
+  }, [stamp]);
   const claim = data?.claim;
   const liveHash = data?.latest_script_hash || claim?.script_hash || '';
   const liveAddress = data?.latest_address || claim?.address || '';
@@ -266,9 +317,12 @@ export default function ClaimedSite() {
     eventRecord(claim.covenant_id).then((r) => setEvRedeem(r?.current_coin?.redeem_hex || '')).catch(() => {});
   }, [claim?.covenant_id, claim?.script_hash, liveHash]);
   const liveRedeem = useMemo(() => liveRedeemFor({ claim, liveHash, eventRedeem: evRedeem, apiRedeem: data?.latest_script_hex || '' }), [claim, liveHash, evRedeem, data?.latest_script_hex]);
+  const evidence = useMemo(() => claimEvidence({route:hash, data, redeem:liveRedeem, ...stamp}),
+    [hash, data, liveRedeem, stamp]);
   const live = useMemo(() => ({ address: liveAddress, hash: liveHash, redeemHex: liveRedeem }), [liveAddress, liveHash, liveRedeem]);
-  const constants = useMemo(() => Object.fromEntries((claim?.source ? (() => { try { return extractSpec(claim.source).constants || []; } catch { return []; } })() : []).map((c) => [c.name, String(c.value)])), [claim?.source]);
-  const spec = useMemo(() => { try { return claim?.source ? extractSpec(claim.source) : null; } catch { return null; } }, [claim?.source]);
+  const source = claim?.source;
+  const spec = useMemo(() => { try { return source ? extractSpec(source) : null; } catch { return null; } }, [source]);
+  const constants = useMemo(() => Object.fromEntries((spec?.constants || []).map(c => [c.name, String(c.value)])), [spec]);
   const model = useMemo(() => {
     if (!claim) return { readouts: [], actions: [], fields: [], state: {} };
     const fields = spec?.fields || [];
@@ -297,7 +351,7 @@ export default function ClaimedSite() {
   const theme = claim?.site?.theme || '';
   const top = (
     <>
-      <SiteBackBar details={data && claim ? <Details claim={claim} spec={spec} data={data} liveAddress={liveAddress} /> : null} />
+      <SiteBackBar details={!error && data && claim ? <Details claim={claim} spec={spec} evidence={evidence} liveAddress={liveAddress} /> : null} />
       {/* The header already holds the one Connect wallet button. */}
     </>
   );
@@ -314,21 +368,24 @@ export default function ClaimedSite() {
     );
   }
   const shown = model.actions.filter((a) => !a.hidden);
-  const coins = data.coins || [];
+  const balance = evidence.amount ?? 'Unavailable';
+  const count = evidence.rows ? String(evidence.rows.length) : 'Unavailable';
+  const outputNotice = evidence.issue || (!evidence.rows?.length ? 'No unspent outputs were returned at this address.' : '');
   if (hasDesign(claim.site)) {
     // A site made in UI Studio: the same renderer Build previews with, filled with live chain data.
-    const actionProps = { address, claim, fields: model.fields, state: model.state, coinValue: data.balance_sompi, wallet, live, constants, onSent: () => setTimeout(load, 5000) };
+    const actionProps = { address, claim, fields: model.fields, state: model.state, coinValue: data.balance_sompi, wallet, live, constants, onSent: afterSend };
     return (
       <DesignedSite
         site={claim.site}
+        evidence={evidence}
         design={claim.site.design}
         kicker={`${spec?.contract || 'Covenant'} on Kaspa`}
         top={top}
-        chips={[{ label: 'Locked', value: kasOf(data.balance_sompi) }, { label: 'Coins', value: String(coins.length) }, { label: 'Proof', value: claim.proof === 'key' ? 'Key signature' : 'Source match' }]}
+        chips={[{ label: 'Locked', value: balance }, { label: 'Coins', value: count }, { label: 'Proof', value: claim.proof === 'key' ? 'Key signature' : 'Source match' }]}
         statsNode={(
           <>
-            {model.readouts.length ? <div className="cx-reads">{model.readouts.map((r) => <Readout key={r.name} r={r} keys={keys} />)}</div> : null}
-            {!coins.length && !data.node_error ? <p className="cs-error" role="status">This address holds no coin right now. It may have been spent, so the actions below can no longer run here.</p> : null}
+            {evidence.rows?.length && model.readouts.length ? <div className="cx-reads">{model.readouts.map((r) => <Readout key={r.name} r={r} keys={keys} />)}</div> : null}
+            {outputNotice ? <p className="cs-error" role="status">{outputNotice}</p> : null}
           </>
         )}
         actions={spec ? model.actions : []}
@@ -347,26 +404,26 @@ export default function ClaimedSite() {
         {claim.site?.subtitle ? <p className="cx-sub">{claim.site.subtitle}</p> : null}
         {claim.site?.description ? <p className="cx-lede">{claim.site.description}</p> : null}
         <div className="cx-chips">
-          <span className="cs-chip cs-chip-live"><span className="cs-live-dot" aria-hidden="true" /><span className="cs-chip-label">Locked</span> <strong>{kasOf(data.balance_sompi)}</strong></span>
-          <span className="cs-chip"><span className="cs-chip-label">Coins</span> <strong>{coins.length}</strong></span>
+          <span className={evidence.rows?'cs-chip cs-chip-live':'cs-chip'}>{evidence.rows&&<span className="cs-live-dot" aria-hidden="true" />}<span className="cs-chip-label">Locked</span> <strong>{balance}</strong></span>
+          <span className="cs-chip"><span className="cs-chip-label">Coins</span> <strong>{count}</strong></span>
           <span className="cs-chip"><span className="cs-chip-label">Proof</span> <strong>{claim.proof === 'key' ? 'Key signature' : 'Source match'}</strong></span>
         </div>
-        {!coins.length && !data.node_error ? <p className="cs-error" role="status">This address holds no coin right now. It may have been spent, so the actions below can no longer run here.</p> : null}
+        {outputNotice ? <p className="cs-error" role="status">{outputNotice}</p> : null}
       </div></header>
       <main className="cl-wrap cx-body">
         <div className="cx-main">
           <section className="cs-panel" aria-label="Live readouts">
             <p className="cs-label">Balance</p>
             <div className="cx-reads">
-              <div className="cx-read"><span className="cx-read-k">Balance</span><span className="cx-read-v">{kasOf(data.balance_sompi)}</span></div>
-              <div className="cx-read"><span className="cx-read-k">Coins</span><span className="cx-read-v">{coins.length}</span></div>
-              {model.readouts.map((r) => <Readout key={r.name} r={r} keys={keys} />)}
+              <div className="cx-read"><span className="cx-read-k">Balance</span><span className="cx-read-v">{balance}</span></div>
+              <div className="cx-read"><span className="cx-read-k">Coins</span><span className="cx-read-v">{count}</span></div>
+              {!!evidence.rows?.length && model.readouts.map((r) => <Readout key={r.name} r={r} keys={keys} />)}
             </div>
             {!spec ? <p className="cs-fine">The values in this script show here once its source is added. Claimed with a key from the script bytes only.</p> : null}
           </section>
           <section className="cs-panel" aria-label="Actions">
             <p className="cs-label">What this covenant can do</p>
-            {spec ? (shown.length ? <div className="cx-acts">{shown.map((a) => <Action key={a.name} a={a} address={address} claim={claim} fields={model.fields} state={model.state} coinValue={data.balance_sompi} wallet={wallet} live={live} constants={constants} onSent={() => setTimeout(load, 5000)} />)}</div> : <p className="cs-empty">The claimer hid every action on this page.</p>)
+            {spec ? (shown.length ? <div className="cx-acts">{shown.map((a) => <Action key={a.name} a={a} address={address} claim={claim} fields={model.fields} state={model.state} coinValue={data.balance_sompi} wallet={wallet} live={live} constants={constants} onSent={afterSend} />)}</div> : <p className="cs-empty">The claimer hid every action on this page.</p>)
               : <p className="cs-empty">Its spend paths show here once the claimer adds the source that recompiles to this script.{address === claim.claimer_address ? <> <Link to={`/claim?q=${encodeURIComponent(claim.address)}`} style={{ color: 'var(--cs-accent)' }}>Add the source</Link></> : null}</p>}
           </section>
         </div>

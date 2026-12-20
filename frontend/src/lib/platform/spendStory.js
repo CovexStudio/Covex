@@ -23,6 +23,14 @@ export function shortAddress(a) {
 /** Which of the event's compiled contracts a redeem script is a coin of. */
 export function contractForRedeem(project, redeemHex) {
   const r = low(redeemHex);
+  // A compiled script can carry just an ABI and the exact initial bytes.
+  // Prefer those bytes to a less specific state-prefix match.
+  for (const [name, c] of Object.entries(project?.compiled || {})) {
+    if (r && low(c?.script_hex) === r) {
+      try { return { name, contract:contractOf({ ...c, contract_name:name }) }; }
+      catch { return { name, contract:null }; }
+    }
+  }
   for (const [name, c] of Object.entries(project?.compiled || {})) {
     const pre = low(c.code_prefix_hex);
     const suf = low(c.code_suffix_hex);
@@ -80,12 +88,14 @@ export function spendStory({ tx, planInputs, slots = [], counts = [], project = 
     let call = null;
     let state = null;
     if (found?.contract) {
-      try { call = readCall(found.contract, low(inp.signatureScript)); } catch { call = null; }
+      try {
+        const decoded = readCall(found.contract, low(inp.signatureScript));
+        if (decoded?.redeemHex === redeem) call = decoded;
+      } catch { call = null; }
       try { state = stateOfRedeem(found.contract, redeem); } catch { state = null; }
     }
     return { i, kind: 'covenant', address, amount, redeem, contract: found?.name || '', call, state, covenantId: low(inp.utxo?.covenantId || '') };
   });
-  const byCovenant = new Map(inputs.filter((x) => x.kind === 'covenant' && x.covenantId).map((x) => [x.covenantId, x]));
   const keyNames = new Map();
   for (const x of inputs) {
     if (!x.state) continue;
@@ -106,7 +116,8 @@ export function spendStory({ tx, planInputs, slots = [], counts = [], project = 
     if (P2PK_ECDSA.test(spk)) return { n, kind: 'key', who: shortAddress(address), amount, address };
     if (P2SH.test(spk)) {
       const cid = low(o.covenant?.covenantId || '');
-      const from = cid ? byCovenant.get(cid) : null;
+      const previous = inputs[o.covenant?.authorizingInput];
+      const from = cid && previous?.covenantId === cid ? previous : null;
       const redeem = low(outRedeems[n] || '');
       const found = redeem ? contractForRedeem(project, redeem) : null;
       let changes = [];
@@ -129,6 +140,9 @@ export function spendStory({ tx, planInputs, slots = [], counts = [], project = 
   if (rules.length) lines.push(`This spend runs ${rules.join(' and ')}. The covenant checks that rule on chain.`);
   else if (entry) lines.push(`The event calls this step ${words(entry)}. Covex could not read the rule from the coin, so check the amounts below.`);
   for (const x of covIns) {
+    if (covIns.length > 1 || !x.call) lines.push(x.call
+      ? `Coin ${x.i + 1} selects the ${words(x.call.entry)} rule of ${x.contract}.`
+      : `Coin ${x.i + 1} has an unrecognized branch. Verify the rule and arguments independently before signing.`);
     lines.push(`It takes ${kas(x.amount)} from ${x.contract ? `the ${x.contract} coin` : 'a covenant coin'} at ${shortAddress(x.address)}.`);
   }
   const fromWallets = inputs.filter((x) => x.kind === 'wallet');
@@ -173,7 +187,9 @@ export function spendStory({ tx, planInputs, slots = [], counts = [], project = 
       const name = x === me ? 'you' : keyNames.get(x) || shortAddress(addressFromScriptHex(`20${x}ac`));
       return `${name}${s.signed ? ' (signed)' : ''}`;
     });
-    lines.push(`Coin ${c.input + 1} needs any ${c.min} of ${c.of} signatures, from ${names.join(', ')}. ${c.have} ${c.have === 1 ? 'is' : 'are'} in.`);
+    const required = slots.filter(s => s.input === c.input).flatMap((s, i) => s.optional ? [] : [names[i]]);
+    const count = required.length && required.length <= c.min ? `${c.min} of ${c.of} signatures including ${required.join(', ')}` : `any ${c.min} of ${c.of} signatures`;
+    lines.push(`Coin ${c.input + 1} needs ${count}, from ${names.join(', ')}. ${c.have} ${c.have === 1 ? 'is' : 'are'} in.`);
   }
   const special = slots.filter((s) => (s.sighash || 1) !== 1 && (s.signer.length === 66 ? s.signer.slice(2) : s.signer) === me);
   for (const s of special) {

@@ -33,7 +33,7 @@
   // visually reorder surrounding trust labels on the embedding page.
   function display(value, limit) {
     if (typeof value !== 'string') return '';
-    const s = Array.from(value.replace(/[\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim());
+    const s = Array.from(value.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim());
     return s.length > limit ? s.slice(0, limit - 1).join('') + '\u2026' : s.join('');
   }
   const count = (n, label) => n + ' ' + label + (n === 1 ? '' : 's');
@@ -47,7 +47,7 @@
     const p = data?.project;
     const record = p?.record;
     const title = display(record?.name, 120);
-    if (data?.ok !== true || p?.id !== id || p.listed_now !== true || !title ||
+    if (data?.ok !== true || (data.version !== undefined && data.version !== 1) || p?.id !== id || p.listed_now !== true || !title ||
         p.ui?.review !== 'passed' || !Number.isSafeInteger(p.ui.version) || p.ui.version < 1 ||
         !Array.isArray(record.contracts) || !Array.isArray(record.roots)) throw new Error();
     return { title, description: display(record.summary, 320), version: p.ui.version,
@@ -55,7 +55,7 @@
   }
 
   class CovexEvent extends HTMLElement {
-    static get observedAttributes() { return ['event-id']; }
+    static get observedAttributes() { return ['event-id', 'website-version', 'loading']; }
     #request;
     #card;
     constructor() {
@@ -67,8 +67,16 @@
       this.#card.setAttribute('aria-live', 'polite');
       this.attachShadow({ mode: 'open' }).append(style, this.#card);
     }
-    connectedCallback() { if (!this.#request) this.#refresh(); }
-    disconnectedCallback() { this.#cancel(); }
+    // A cached document can outlive a publication or its listing status.
+    #resume = event => { if (event.persisted) this.#refresh(); };
+    connectedCallback() {
+      window.addEventListener('pageshow', this.#resume);
+      if (!this.#request) this.#refresh();
+    }
+    disconnectedCallback() {
+      window.removeEventListener('pageshow', this.#resume);
+      this.#cancel();
+    }
     attributeChangedCallback(name, old, value) {
       if (old !== value && this.isConnected) this.#refresh();
     }
@@ -76,7 +84,7 @@
       this.#request?.abort();
       this.#request = undefined;
     }
-    async #refresh() {
+    async #refresh(requested = false) {
       this.#cancel();
       const id = (this.getAttribute('event-id') || '').toLowerCase();
       const head = node('header', 'Covex');
@@ -88,6 +96,16 @@
         body.append(node('p', 'Enter a 64-digit hexadecimal Covex event ID.'));
         return;
       }
+      const expected = this.getAttribute('website-version');
+      if (expected !== null && (!/^[1-9][0-9]{0,15}$/.test(expected) || !Number.isSafeInteger(Number(expected)))) {
+        body.append(node('p', 'Enter a positive website version.'));
+        return;
+      }
+      const loading = this.getAttribute('loading');
+      if (loading !== null && loading !== 'eager' && loading !== 'manual') {
+        body.append(node('p', 'Choose eager or manual loading.'));
+        return;
+      }
       head.append(node('small', 'Read only'));
       const link = node('a', 'Open in Covex \u2197');
       link.href = origin + '/studio/c/' + id;
@@ -95,6 +113,14 @@
       link.rel = 'noopener noreferrer';
       foot.append(node('code', id.slice(0, 8) + '\u2026' + id.slice(-8)), link);
       this.#card.append(foot);
+      if (loading === 'manual' && !requested) {
+        body.append(node('p', 'Loading the preview sends this event ID and your network address to Covex.'));
+        const load = node('button', 'Load preview');
+        load.type = 'button';
+        load.addEventListener('click', () => this.#refresh(true), { once: true });
+        foot.prepend(load);
+        return;
+      }
       body.append(node('p', 'Loading event\u2026'));
       this.#card.setAttribute('aria-busy', 'true');
       const request = new AbortController();
@@ -103,6 +129,12 @@
       try {
         const data = await summary(id, request.signal);
         if (this.#request !== request) return;
+        if (expected !== null && String(data.version) !== expected) {
+          body.replaceChildren(node('p', 'This card expects website v' + expected + '. Covex now serves v' +
+            data.version + '. Review the current version on Covex.'));
+          link.textContent = 'Inspect current version ↗';
+          return;
+        }
         const title = node('strong', data.title);
         title.dir = 'auto';
         body.replaceChildren(title);
@@ -117,7 +149,7 @@
         body.replaceChildren(node('p', 'Event summary unavailable. Open Covex to check this event.'));
         const retry = node('button', 'Retry');
         retry.type = 'button';
-        retry.addEventListener('click', () => this.#refresh(), { once: true });
+        retry.addEventListener('click', () => this.#refresh(true), { once: true });
         foot.prepend(retry);
       } finally {
         clearTimeout(timer);

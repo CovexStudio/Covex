@@ -275,7 +275,7 @@ export function clockLock(lock) {
 /** Tank selectors such as "tb * (2 - turn) + ta * (turn - 1)": the tank of one side. */
 export function tankSelector(expr, labels = {}) {
   const x = norm(expr);
-  let m = x.match(/^tb\*\(2-(\w+)\)\+ta\*\(\1-1\)$/) || x.match(/^ta\*\(\1-1\)\+tb\*\(2-(\w+)\)$/);
+  let m = x.match(/^tb\*\(2-(\w+)\)\+ta\*\(\1-1\)$/) || x.match(/^ta\*\((\w+)-1\)\+tb\*\(2-\1\)$/);
   if (m) {
     if (m[1] === 'turn') return 'the fee tank of the side to move';
     if (m[1] === 'lm') return 'the fee tank of the side that moved last';

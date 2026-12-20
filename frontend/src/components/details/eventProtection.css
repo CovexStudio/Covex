@@ -1,0 +1,9 @@
+.psrc .ev-protection {margin-block:4px 12px}
+.psrc .ev-protection summary {color:var(--p-accent);display:list-item;list-style:revert;list-style-position:inside;width:fit-content}
+.psrc .ev-protection summary,.psrc .ev-protection button,.psrc .ev-protection select {min-height:44px;padding-block:11px}
+.psrc .ev-protection label {display:grid;grid-template-columns:minmax(0,1fr);margin:14px 0 4px;gap:7px;max-width:35rem;color:var(--p-ink)}
+.psrc .ev-protection select {width:100%;font-size:16px;text-overflow:ellipsis}
+.psrc .ev-protection p {max-width:74ch}
+.psrc .ev-protection bdi,.psrc .ev-protection pre {font:13px/1.6 ui-monospace,monospace;overflow-wrap:anywhere;white-space:pre-wrap;user-select:all;color:var(--p-ink)}
+.psrc .ev-protection pre {padding:12px;border:1px solid var(--p-line);border-radius:8px;max-width:72ch;margin-bottom:12px}
+.psrc .ev-protection a {padding:0;border:0;min-height:auto;display:inline;font-size:inherit;text-decoration:underline}

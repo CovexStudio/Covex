@@ -57,7 +57,7 @@ export function exprText(e) {
 const OP_WORDS = { '==': 'is', '!=': 'is not', '>=': 'is at least', '<=': 'is at most', '>': 'is more than', '<': 'is less than' };
 
 /** One step condition in words, with the creator's declared names for a status field. */
-const wordsExpr = (x) => (/[*\/+]|[\w)]\s*-\s*[\w(]/.test(String(x ?? '')) ? plainAmount(x) : exprText(x));
+const wordsExpr = (x) => (/[*/+]|[\w)]\s*-\s*[\w(]/.test(String(x ?? '')) ? plainAmount(x) : exprText(x));
 
 export function conditionText(w, enums = {}, labels = null) {
   const resField = (String(w?.left ?? '').match(/^(?:state\.)?(\w+)$/) || [])[1];
@@ -76,7 +76,7 @@ export function conditionText(w, enums = {}, labels = null) {
   const right = String(w?.right ?? '');
   const field = (left.match(/^state\.([A-Za-z_]\w*)$/) || [])[1];
   // Arithmetic reads as words, e.g. "198 percent of the stake plus the tw".
-  const words = (x) => (/[*\/+]|[\w)]\s*-\s*[\w(]/.test(x) ? plainAmount(x) : exprText(x));
+  const words = (x) => (/[*/+]|[\w)]\s*-\s*[\w(]/.test(x) ? plainAmount(x) : exprText(x));
   let r = words(right);
   if (field && enums[field] && /^\d+$/.test(right) && enums[field][right] !== undefined) r = `${right} (${enums[field][right]})`;
   else if (/^\d{9,}$/.test(right) && /daa/i.test(left)) r = `DAA ${right}`;
@@ -191,7 +191,7 @@ export function buildEventDetails(project, { instances = [], tip = null, history
   // removed for display, copy and download only; recordSource keeps the stored file for the hash check.
   const contracts = (rec.contracts || []).map((c) => {
     const comp = compiled[c.name] || {};
-    let spec = null;
+    let spec;
     const code = stripComments(String(c.source || ''));
     try { spec = code ? extractSpec(code, { compiled: comp }) : null; } catch { spec = null; }
     const names = spec?.params || [];
@@ -235,7 +235,7 @@ export function buildEventDetails(project, { instances = [], tip = null, history
   }));
   const coins = (instances || []).filter((i) => i && i.unspent !== false).map((i) => {
     const comp = compiled[i.contract] || {};
-    let state = null;
+    let state;
     try { state = comp.state_fields && i.state_hex ? decodeState(comp.state_fields, i.state_hex) : null; } catch { state = null; }
     return {
       contract: i.contract,
@@ -288,11 +288,11 @@ export function buildEventDetails(project, { instances = [], tip = null, history
 
 /** The result settings a contract carries (Build's signature rule), in plain words, or null. */
 export function resolutionOf(code, ctorRows = []) {
-  let r = null;
+  let r;
   try { r = readResolution(code); } catch { r = null; }
   if (!r) return null;
   const ctor = Object.fromEntries((ctorRows || []).map((a) => [a.name, a.text]));
-  let rows = [];
+  let rows;
   try { rows = describeResolution(r.settings, { ctor }); } catch { rows = []; }
   return { matches: !!r.matches, rows: rows.map((row) => ({ ...row, text: plain(row.text) })) };
 }
@@ -326,7 +326,11 @@ export function expectedLock(project, root) {
   const c = project?.compiled?.[root?.contract];
   if (!c?.script_hex) return '';
   const st = String(root?.stateHex || root?.state_hex || '');
-  if (st && c.state_len && st.length / 2 === Number(c.state_len)) {
+  if (st) {
+    if (!c.state_len || st.length / 2 !== Number(c.state_len) || !/^[0-9a-f]+$/i.test(st) ||
+        typeof c.code_prefix_hex !== 'string' || typeof c.code_suffix_hex !== 'string' ||
+        c.script_hex.length !== c.code_prefix_hex.length + st.length + c.code_suffix_hex.length ||
+        !c.script_hex.startsWith(c.code_prefix_hex) || !c.script_hex.endsWith(c.code_suffix_hex)) return '';
     return p2shSpkHex(hexToBytes(`${c.code_prefix_hex}${st}${c.code_suffix_hex || ''}`));
   }
   return p2shSpkHex(hexToBytes(c.script_hex));

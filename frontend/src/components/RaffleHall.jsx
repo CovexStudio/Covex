@@ -1,5 +1,11 @@
-import { useTicketApproval } from './useTicketApproval.js';
-import { boundedApproval, mobileCovexBridge } from '../lib/signingRequest.js';
+import PageLockUpdate from '../components/PageLockUpdate.jsx';
+import { pageLockChange } from '../lib/covenantReuse.js';
+import { TicketRecovery, TicketProtection } from './TicketRecovery.jsx';
+import { useTicketActions } from './useTicketActions.js';
+import { priorSettlement } from '../lib/ticketBoard.js';
+import { useDrawCoin } from './useDrawCoin.js';
+import { extendsBoard, openingBoard, publicBoard } from '../lib/ticketRecovery.js';
+import { mobileCovexBridge } from '../lib/signingRequest.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useWallet } from './WalletContext';
@@ -8,8 +14,9 @@ import { fetchAddressTransactions, fetchAddressUtxos as confirmedUtxos } from '.
 const fetchAddressUtxos = (address, network, signal, options) =>
   confirmedUtxos(address, network, signal, { ...options, includePending: true });
 import { apiUrl } from '../lib/apiBase';
-import { fetchNowDaa } from '../lib/composer/nowDaa.js';
-import { projectedTipDaa, absoluteProgress } from '../lib/liveTrackers.js';
+import useNowDaa from '../components/composer/useNowDaa.js';
+import { isNowDaaUsable } from '../lib/composer/nowDaa.js';
+import { absoluteProgress } from '../lib/liveTrackers.js';
 import LiveTrackersBar from './LiveTrackersBar.jsx';
 import { bytesToHex } from '../lib/redeemer/covenantRedeemer.js';
 import { decodeKaspaAddress, ADDRESS_VERSION } from '../lib/multiparty/kaspaAddress.js';
@@ -81,179 +88,106 @@ function Dust() {
   );
 }
 
-export default function RaffleHall({
-  chrome = false,
-  compact = false,
-  visitor = false,
-  initialKit = null,
-  redeemHex = '',
-  pageId = '',
-  creatorAddr = '',
-}) {
+const codec = { kitAddress, publicKit, tickets:TICKETS };
+const rules = {
+  family: KIT_KEY, codec, payerFor:connect => payerFromClick({ connect,action:'review this draw' }), xonlyOf, waitForWalletUtxos, fetchAddressUtxos,
+  blake2b256, termsFrom, emptyBoard, drawIndex, filledCount, nextRoundKit,
+  planSeedSend, planTicket10Buy, planTicket10Draw, planTicket10Refund,
+  signaturesFromWallet, walletTxJson, restTransaction, broadcastTransaction,
+  TICKETS, TICKET_SOMPI, SEED_SOMPI, publicKit, kitAddress,
+};
+
+export default function RaffleHall(props) {
+  const { pageId='', initialKit, redeemHex }=props;
+  const published=kitTextFromProps(initialKit,redeemHex);
+  // A route change must withdraw outstanding reviews before the next page
+  // can read their result, even if the hall component itself is reused.
+  const source=publicBoard(published,codec);
+  return <DrawSession key={JSON.stringify([pageId, source])} {...props} published={source} />;
+}
+
+function DrawSession({ chrome=false, compact=false, visitor=false, published, pageId='', creatorAddr='' }) {
   const wallet = useWallet();
-  const {
-    address, canSignCovenant, covenantSignReason, prepareWalletWindow,
-    signTransactionInputs, connect, signMessage,
-  } = wallet;
-  const [kitText, setKitText] = useState(() => {
-    const published = kitTextFromProps(initialKit, redeemHex);
-    try {
-      const stored = localStorage.getItem(KIT_KEY) || '';
-      return preferNewerKit(published, stored) || published || (!visitor ? stored : '');
-    } catch {
-      return published;
-    }
-  });
-  const [secret, setSecret] = useState(() => localStorage.getItem(`${KIT_KEY}.secret`) || '');
-  const [ticketSecret, setTicketSecret] = useState('');
-  const [status, setStatus] = useState('');
-  const [txid, setTxid] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [tipReading, setTipReading] = useState(null);
-  const [clockMs, setClockMs] = useState(() => Date.now());
-  const [coin, setCoin] = useState(null);
-  const [spinning, setSpinning] = useState(false);
-  const [hotSeat, setHotSeat] = useState(null);
-  const [winnerSeat, setWinnerSeat] = useState(null);
-  const [qty, setQty] = useState(1);
-  const [refunded, setRefunded] = useState(false);
-  const [pendingRound, setPendingRound] = useState(false);
-  const approval = useTicketApproval(wallet);
-  const { dialog: buyConfirm, show: setBuyConfirm } = approval;
+  const { address, prepareWalletWindow, connect } = wallet;
+  const [kitText, setKitText] = useState(()=>openingBoard({family:KIT_KEY,page:pageId,published,visitor,codec,preferNewerKit}));
+  const [pageUpdate,setPageUpdate]=useState(null);
+  const [status,setStatus]=useState('');
+  const tipReading = useNowDaa(true, 'mainnet');
 
-  const parsed = useMemo(() => {
-    try {
-      const kit = JSON.parse(kitText);
-      return kitAddress(kit);
-    } catch {
-      return null;
-    }
-  }, [kitText]);
-
-  useEffect(() => {
-    const next = kitTextFromProps(initialKit, redeemHex);
-    if (next) setKitText((prev) => preferNewerKit(prev, next));
-  }, [initialKit, redeemHex]);
-
-  useEffect(() => {
-    let liveFlag = true;
-    const pull = async () => {
-      const reading = await fetchNowDaa('mainnet');
-      if (liveFlag && reading.state === 'live') setTipReading(reading);
-    };
-    pull();
-    const iv = setInterval(pull, 2000);
-    const clock = setInterval(() => setClockMs(Date.now()), 250);
-    const onVis = () => { if (document.visibilityState === 'visible') pull(); };
-    document.addEventListener('visibilitychange', onVis);
-    return () => {
-      liveFlag = false;
-      clearInterval(iv);
-      clearInterval(clock);
-      document.removeEventListener('visibilitychange', onVis);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!parsed?.address) {
-      setCoin(null);
-      return undefined;
-    }
-    let liveFlag = true;
-    const pull = () => {
-      fetchAddressUtxos(parsed.address, 'mainnet')
-        .then((rows) => {
-          if (!liveFlag) return;
-          if (!Array.isArray(rows) || !rows.length) {
-            setCoin(null);
-            return;
-          }
-          const row = rows[0];
-          const raw = row.amountSompi;
-          let amount = 0n;
-          try {
-            if (typeof raw === 'bigint') amount = raw;
-            else if (typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= 0) amount = BigInt(raw);
-            else if (typeof raw === 'string' && /^[0-9]+$/.test(raw.trim())) amount = BigInt(raw.trim());
-          } catch {
-            amount = 0n;
-          }
-          if (amount <= 0n) {
-            setCoin(null);
-            return;
-          }
-          setCoin({
-            txid: String(row.txid || '').toLowerCase(),
-            index: Number(row.index ?? 0),
-            amount,
-            scriptHex: String(row.scriptHex || parsed.scriptHex || '').toLowerCase().replace(/^0x/, ''),
-          });
-        })
-        .catch(() => { if (liveFlag) setCoin(null); });
-    };
-    pull();
-    const id = setInterval(pull, 4000);
-    return () => { liveFlag = false; clearInterval(id); };
-  }, [parsed?.address, parsed?.scriptHex, txid]);
-
+  const [quantity, setQty] = useState(1);
+  const canonical = useMemo(()=>publicBoard(kitText,codec),[kitText]);
+  const kit = useMemo(()=>canonical ? JSON.parse(canonical) : null,[canonical]);
+  const parsed = useMemo(()=>kit ? kitAddress(kit) : null,[kit]);
+  const [publicTicket, setPublicTicket] = useState(null);
+  const [receipt,setReceipt]=useState(()=>priorSettlement(KIT_KEY,pageId,parsed?.scriptHex));
   const filled = parsed ? filledCount(parsed.board) : 0;
-  const live = Boolean(parsed && coin && coin.amount === parsed.value);
+  const qty = Math.max(1,Math.min(TICKETS-filled,quantity));
+  const expected = receipt?.kit && !receipt.unknown ? receipt.id : '';
+  const reading = useDrawCoin(parsed,expected,fetchAddressUtxos);
+  const coin = reading.coin;
+  const live = Boolean(coin && !coin.pending);
   const lockedKas = live ? Number(coin.amount) / 1e8 : 0;
-  const tip = projectedTipDaa(tipReading?.nowDaa, tipReading?.fetchedAtMs, clockMs)
-    ?? (Number.isFinite(tipReading?.nowDaa) ? tipReading.nowDaa : null);
-  const tipNow = Number.isFinite(Number(tip)) ? Math.floor(Number(tip)) : 0;
+  const tipNow = tipReading.state === 'live' && isNowDaaUsable(tipReading) ? tipReading.nowDaa : 0;
   const refundReady = Boolean(live && tipNow > 0 && parsed && BigInt(tipNow) >= parsed.terms.refundAfter);
   const liveProgress = parsed
     ? absoluteProgress({ tipDaa: tipNow || null, lockDaa: Number(parsed.terms.refundAfter) })
     : null;
   const slots = parsed?.board.slots || emptyBoard().slots;
-  const canNextRound = nextRoundReady({
-    live, filled, tickets: TICKETS, refunded, tipNow, pending: pendingRound,
+  const canNextRound = receipt?.confirmed && !receipt.nextId && ['draw','refund'].includes(receipt.kind) && nextRoundReady({
+    live: !!coin, filled, tickets: TICKETS, refunded:receipt.kind==='refund', tipNow, pending:reading.status!=='absent',
   });
 
-  useEffect(() => {
-    if (live) setPendingRound(false);
-  }, [live]);
+  function offerBoard(kit, liveKit, txId, signer, kind) {
+    const lock=liveLockRecord({
+      txId, address:liveKit.address, redeemHex:bytesToHex(liveKit.redeem),
+      redeemKind:'raffle_ten', kit,
+    });
+    if (kind === 'ticket') {
+      setPublicTicket({ id: txId, failed: false });
+      void recordLiveRaffleCoin({liveLock:lock}).catch(() => {
+        setPublicTicket(latest => latest?.id === txId ? { id: txId, failed: true } : latest);
+      });
+    }
+    if (signer && (!creatorAddr || signer.toLowerCase()===creatorAddr.toLowerCase()))
+      setPageUpdate(pageLockChange(pageId,signer,lock));
+  }
 
+  const {
+    approval, busy, blocksSpend, cancelable, spinning, secret, ticketSecret, setSecret, setTicketSecret,
+    cancel, clearReceipt, checkReceipt, buyTicket, startDraw, startNextRound, refundDraw, runDraw,
+  }=useTicketActions({
+    rules,wallet,parsed,coin,pageId,visitor,creatorAddr,tipReading,tipNow,setKitText,setStatus,offerBoard,
+    canRestart:canNextRound,receipt,setReceipt,
+  });
+  const buyConfirm=approval.dialog;
+  const txid=receipt?.id;
+  const winnerSeat=receipt?.confirmed ? receipt.winner : null;
+  const canBuy=!!coin && !blocksSpend && filled<TICKETS;
+  const pending=!receipt?.confirmed && (coin?.pending || (receipt && !live));
+  const primary=!!(pageId && published);
+  const lockKit=busy || !!buyConfirm || !!receipt?.unknown;
+
+  // A continuation must extend the same terms and sold-seat prefix. Results
+  // from an earlier route, a manual edit or a concurrent review cannot apply.
   useEffect(() => {
-    if (live || !parsed?.address || !pageId) return undefined;
-    let stop = false;
+    if (reading.status!=='absent' || !parsed || !pageId || lockKit || receipt) return;
+    const controller=new AbortController();
+    const { signal }=controller;
     followLiveP2sh({
       originTxId: pageId,
-      originAddress: parsed.address,
-      fetchUtxos: (addr) => fetchAddressUtxos(addr, 'mainnet'),
-      fetchTxs: (addr) => fetchAddressTransactions(addr, 'mainnet'),
-    }).then(async (hop) => {
-      if (stop || !hop || hop.hop !== 1) return;
-      const body = await fetch(apiUrl(`/covenants/${encodeURIComponent(hop.txId)}`)).then((r) => (r.ok ? r.json() : null));
-      const hex = body?.covenant?.redeem_script_hex || '';
-      if (!hex) return;
-      const kit = kitFromRedeem(hex);
-      if (!kit) return;
-      const text = JSON.stringify(kit, null, 2);
-      setKitText((prev) => preferNewerKit(prev, text));
-    }).catch(() => {});
-    return () => { stop = true; };
-  }, [live, parsed?.address, pageId]);
-
-  useEffect(() => {
-    if (!live || !coin?.txid || !parsed || filled <= 0) return undefined;
-    void recordLiveRaffleCoin({
-      pageId,
-      liveLock: liveLockRecord({
-        txId: coin.txid,
-        address: parsed.address,
-        redeemHex: bytesToHex(parsed.redeem),
-        redeemKind: 'raffle_ten',
-        kit: publicKit(parsed.terms, parsed.board),
-      }),
-      payer: address,
-      creatorAddr,
-      signMessage,
-      prepareWalletWindow,
-    });
-    return undefined;
-  }, [live, coin?.txid]);
+      originAddress:parsed.address,
+      fetchUtxos:addr=>fetchAddressUtxos(addr,'mainnet',signal),
+      fetchTxs:addr=>fetchAddressTransactions(addr,'mainnet',signal),
+    }).then(async hop=>{
+      if (signal.aborted || !hop || hop.hop<1) return;
+      const body=await fetch(apiUrl(`/covenants/${encodeURIComponent(hop.txId)}`),{signal}).then(r=>r.ok?r.json():null);
+      if (signal.aborted) return;
+      const candidate=kitFromRedeem(body?.covenant?.redeem_script_hex || '');
+      if (!candidate || !extendsBoard(kit,candidate) || kitAddress(candidate).address!==hop.address) return;
+      setKitText(previous => previous===kitText ? preferNewerKit(previous,JSON.stringify(candidate,null,2)) : previous);
+    }).catch(()=>{});
+    return ()=>controller.abort();
+  },[reading.status,parsed,pageId,lockKit,receipt,kit,kitText]);
 
   const disclosure = useMemo(() => ({
     purpose: 'Ten tickets of 10 KAS. The script pays 98 KAS to the winning key and 2 KAS of fee. The 2 KAS seed returns to the creator.',
@@ -262,7 +196,7 @@ export default function RaffleHall({
     script_disclosure: parsed
       ? 'This kit compiles the ten-seat ticket redeem. Type script to dump the bytes. Buy, draw, and refund are the buttons on this page.'
       : 'Each draw compiles a unique P2SH from the creator key, fee key, secret commitment, refund DAA, and the ten-seat board. Open a draw or paste a kit to load that redeem here.',
-    fees: 'The script pays 2 KAS to the fee key when a winner is drawn. The 2 KAS seed returns, then this hall locks it again for the next round. A refund after DAA returns every sold ticket at 10 KAS and returns the seed. Network fees come from a separate wallet coin.',
+    fees: 'The script pays 2 KAS to the fee key when a winner is drawn. The 2 KAS seed returns, then the creator can approve a separate next round. A refund after DAA returns every sold ticket at 10 KAS and returns the seed. Network fees come from a separate wallet coin.',
     dispute: 'The script names the winner from the creator secret and every ticket secret. Kaspa does not pick a random seat. If secrets are missing, wait for the refund DAA.',
   }), [parsed]);
   const eventCovenant = useMemo(() => ({
@@ -285,22 +219,6 @@ export default function RaffleHall({
     return false;
   }
 
-  async function payerFor(action) {
-    try {
-      return await payerFromClick({
-        address,
-        canSignCovenant,
-        covenantSignReason,
-        prepareWalletWindow,
-        connect,
-        action,
-      });
-    } catch (error) {
-      setStatus(error?.message || 'The wallet did not open.');
-      return '';
-    }
-  }
-
   async function connectNow() {
     if (!openWallet()) return;
     try {
@@ -310,349 +228,20 @@ export default function RaffleHall({
     }
   }
 
-  async function submitPlan(plan, label, run) {
-    setBusy(true);
-    setStatus(label);
-    setTxid('');
-    try {
-      const signed = run ? await approval.review(run, plan, TICKET_SOMPI)
-        : await signTransactionInputs(walletTxJson(plan), plan.buyerIndexes);
-      run?.signal.throwIfAborted();
-      const signatures = signaturesFromWallet(signed, plan);
-      const transaction = restTransaction(plan, signatures);
-      if (run) {
-        run.submitting = true;
-        setBuyConfirm(null);
-        setStatus('Submitting the signed transaction. Check its status before trying again.');
-      }
-      const id = await broadcastTransaction(transaction);
-      setTxid(id);
-      setStatus(`Submitted. ${id}`);
-      return id;
-    } catch (error) {
-      if (run) throw error;
-      setStatus(error?.message || 'The covenant did not move.');
-      return '';
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function startDraw() {
-    if (busy) return;
-    if (visitor) {
-      setStatus(live
-        ? 'This draw is already live. Buy a ticket on this board.'
-        : 'This page is a published draw. Wait for the seed coin, then buy a ticket.');
-      return;
-    }
-    if (tipNow <= 0) {
-      setStatus('Wait for the live DAA tip, then lock the seed.');
-      return;
-    }
-    const payer = await payerFor('open a draw');
-    if (!payer) return;
-    try {
-      const creator = xonlyOf(payer);
-      const raw = secret.trim() || `rk-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-      const creatorSecret = new TextEncoder().encode(raw);
-      const refundAfter = BigInt(tipNow) + 100000n;
-      const terms = termsFrom(creator, creator, blake2b256(creatorSecret), refundAfter, SEED_SOMPI);
-      const board = emptyBoard();
-      const kit = publicKit(terms, board);
-      const liveKit = kitAddress(kit);
-      const text = JSON.stringify(kit, null, 2);
-      setKitText(text);
-      localStorage.setItem(KIT_KEY, text);
-      localStorage.setItem(`${KIT_KEY}.secret`, raw);
-      setSecret(raw);
-      const utxos = await fetchAddressUtxos(payer, 'mainnet');
-      const funded = planSeedSend({
-        utxos,
-        fromAddress: payer,
-        toScriptHex: liveKit.scriptHex,
-      });
-      const id = await submitPlan(funded, 'Locking the 2 KAS seed.');
-      if (id) {
-        setStatus(`Seed locked. Open Studio to publish this draw as an Explore event.`);
-      }
-    } catch (error) {
-      setStatus(error?.message || 'The seed was not locked.');
-    }
-  }
-
-  async function shareBoard(kit, liveKit, seedTx, signer = address) {
-    if (!pageId || typeof signMessage !== 'function' || !signer) return false;
-    await publishLiveLock({
-      covenantId: pageId,
-      address: signer,
-      signMessage,
-      prepareWalletWindow,
-      liveLock: liveLockRecord({
-        txId: seedTx,
-        address: liveKit.address,
-        redeemHex: bytesToHex(liveKit.redeem),
-        redeemKind: 'raffle_ten',
-        kit,
-      }),
-    });
-    return true;
-  }
-
-  async function startNextRound() {
-    if (!parsed) {
-      setStatus('Load a kit first.');
-      return;
-    }
-    if (tipNow <= 0) {
-      setStatus('Wait for the live DAA tip, then lock the next seed.');
-      return;
-    }
-    const payer = await payerFor('lock the next round');
-    if (!payer) return;
-    if (visitor && creatorAddr && payer !== creatorAddr) {
-      setStatus('The wallet that opened this draw locks the next seed on this page.');
-      return;
-    }
-    setPendingRound(true);
-    try {
-      const raw = `rk-round-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-      const kit = nextRoundKit(parsed.terms, tipNow, raw);
-      const liveKit = kitAddress(kit);
-      const text = JSON.stringify(kit, null, 2);
-      setKitText(text);
-      localStorage.setItem(KIT_KEY, text);
-      localStorage.setItem(`${KIT_KEY}.secret`, raw);
-      localStorage.removeItem(`${KIT_KEY}.tickets`);
-      setSecret(raw);
-      setWinnerSeat(null);
-      setRefunded(false);
-      setStatus('Waiting for the returned seed, then locking the next board.');
-      const utxos = await waitForWalletUtxos(payer, SEED_SOMPI + 50_000n, {
-        fetchUtxos: fetchAddressUtxos,
-      });
-      const funded = planSeedSend({
-        utxos,
-        fromAddress: payer,
-        toScriptHex: liveKit.scriptHex,
-      });
-      const id = await submitPlan(funded, 'Locking the 2 KAS seed for the next round.');
-      if (id) {
-        try {
-          const shared = await shareBoard(kit, liveKit, id, payer);
-          setStatus(shared
-            ? 'Next round is live. Same hall. Buy tickets on the new board.'
-            : 'Next round is live on this hall. Approve the page update so visitors see the new board.');
-        } catch (error) {
-          setStatus(`Next round is live on this hall. Approve the page update so visitors see the new board. ${error?.message || ''}`);
-        }
-      } else {
-        setPendingRound(false);
-      }
-    } catch (error) {
-      setPendingRound(false);
-      setStatus(error?.message || 'The next round was not locked.');
-    }
-  }
-
-  async function buyTicket(count = 1, { approved = false } = {}) {
-    if (busy) return;
-    if (!parsed || !coin) {
-      setStatus('Open a draw, or paste a kit that already has a live seed.');
-      return;
-    }
-    if (!live) {
-      setStatus('The kit address has no matching coin yet. Wait for the seed lock, or paste a live kit.');
-      return;
-    }
-    const remaining = TICKETS - filled;
-    const n = Math.max(1, Math.min(Number(count) || 1, remaining));
-    if (!address && !approved) {
-      setBuyConfirm({ count: n });
-      return;
-    }
-    const run = approval.start(n);
-    if (!run) return;
-    let completed = 0;
-    let board = parsed.board;
-    let liveCoin = coin;
-    try {
-      // A connected account can prepare an exact review without opening a wallet.
-      const payer = address || await boundedApproval(() => payerFromClick({
-        connect, action: 'buy a ticket',
-      }), 155000, 'Wallet connection timed out. Reconnect and retry.', run.signal);
-      run.payer = payer;
-      run.walletId = address ? wallet.activeWalletId : null;
-      for (let i = 0; i < n; i += 1) {
-        const raw = (i === 0 && ticketSecret.trim()) || `seat-${Date.now()}-${i}-${Math.random().toString(16).slice(2)}`;
-        const hash = blake2b256(new TextEncoder().encode(raw));
-        run.submitting = false;
-        run.signal.throwIfAborted();
-        run.position = i + 1;
-        setBuyConfirm({ count: n, position: run.position, phase: 'preparing' });
-        const utxos = await boundedApproval(() => fetchAddressUtxos(payer, 'mainnet', run.signal),
-          15000, 'Coin lookup timed out. Check your connection and retry.', run.signal);
-        const plan = planTicket10Buy({
-          board,
-          terms: parsed.terms,
-          covenant: liveCoin,
-          utxos,
-          buyerAddress: payer,
-          secretHash: hash,
-        });
-        const nextKit = publicKit(parsed.terms, plan.next);
-        const text = JSON.stringify(nextKit, null, 2);
-        const id = await submitPlan(plan, n === 1 ? 'Buying one 10 KAS ticket.' : `Buying ticket ${i + 1} of ${n}.`, run);
-        if (!id) throw new Error('No transaction ID returned. Check wallet history.');
-        completed++;
-        setKitText(text);
-        localStorage.setItem(KIT_KEY, text);
-        const secrets = JSON.parse(localStorage.getItem(`${KIT_KEY}.tickets`) || '[]');
-        secrets.push(raw);
-        localStorage.setItem(`${KIT_KEY}.tickets`, JSON.stringify(secrets));
-        board = plan.next;
-        liveCoin = {
-          txid: id,
-          index: 0,
-          amount: liveCoin.amount + TICKET_SOMPI,
-          scriptHex: plan.outputs[0].scriptHex,
-        };
-        const liveKit = kitAddress(nextKit);
-        void recordLiveRaffleCoin({
-          pageId,
-          liveLock: liveLockRecord({
-            txId: id,
-            address: liveKit.address,
-            redeemHex: bytesToHex(liveKit.redeem),
-            redeemKind: 'raffle_ten',
-            kit: nextKit,
-          }),
-          payer,
-          creatorAddr: i + 1 === n ? creatorAddr : null,
-          signMessage,
-          prepareWalletWindow,
-        }).catch(() => setStatus('Ticket submitted. The public board update failed. Refresh to check the latest coin.'));
-      }
-      setTicketSecret('');
-      approval.finish(run);
-      setStatus(n === 1 ? 'Ticket bought. The seat is on this board.' : `${n} tickets bought. Your seats are on this board.`);
-    } catch (error) {
-      const message = error?.message || 'The ticket could not be signed.';
-      const safe = !run.submitting && completed === 0 && !error?.outcomeUnknown;
-      if (!approval.finish(run, safe ? { count: n, error: message } : null)) return;
-      setStatus(completed ? `${completed} submitted. ${message}` : message);
-    }
-  }
-
-  async function refundDraw() {
-    if (busy) return;
-    if (!parsed || !coin || !live) {
-      setStatus('A live draw coin is needed before a refund.');
-      return;
-    }
-    if (!refundReady) {
-      setStatus('The refund DAA has not been reached.');
-      return;
-    }
-    const payer = await payerFor('return tickets');
-    if (!payer) return;
-    try {
-      const utxos = await fetchAddressUtxos(payer, 'mainnet');
-      const plan = planTicket10Refund({
-        board: parsed.board,
-        terms: parsed.terms,
-        covenant: coin,
-        utxos,
-        payerAddress: payer,
-      });
-      const paid = await submitPlan(plan, 'Returning sold tickets and the seed.');
-      if (paid) {
-        setRefunded(true);
-        setStatus('Seed returned. Approve the next 2 KAS seed so this hall continues.');
-        await startNextRound();
-      }
-    } catch (error) {
-      setStatus(error?.message || 'The refund did not move.');
-    }
-  }
-
-  async function runDraw() {
-    if (busy || spinning) return;
-    if (!parsed || !coin || !live) {
-      setStatus('Fill the board on a live coin before the draw.');
-      return;
-    }
-    if (filled !== TICKETS) {
-      setStatus(`The draw waits until every seat is sold. ${filled} of ${TICKETS} are filled.`);
-      return;
-    }
-    const payer = await payerFor('pay the winner');
-    if (!payer) return;
-    try {
-      const creatorSecret = new TextEncoder().encode(secret.trim() || localStorage.getItem(`${KIT_KEY}.secret`) || '');
-      const stored = JSON.parse(localStorage.getItem(`${KIT_KEY}.tickets`) || '[]');
-      const ticketSecrets = stored.map((row) => new TextEncoder().encode(row));
-      if (ticketSecrets.length !== TICKETS) {
-        setStatus('The draw needs every ticket secret, in sale order.');
-        return;
-      }
-      const index = drawIndex(parsed.board, creatorSecret, ticketSecrets);
-      const winner = parsed.board.slots[index]?.owner;
-      if (!winner) {
-        setStatus('The draw did not name a sold seat.');
-        return;
-      }
-      setSpinning(true);
-      setWinnerSeat(null);
-      const started = Date.now();
-      await new Promise((resolve) => {
-        const tick = () => {
-          const elapsed = Date.now() - started;
-          setHotSeat(Math.floor(elapsed / 90) % TICKETS);
-          if (elapsed < 1700) requestAnimationFrame(tick);
-          else resolve();
-        };
-        tick();
-      });
-      setHotSeat(index);
-      setWinnerSeat(index);
-      setSpinning(false);
-      const utxos = await fetchAddressUtxos(payer, 'mainnet');
-      const plan = planTicket10Draw({
-        board: parsed.board,
-        terms: parsed.terms,
-        covenant: coin,
-        utxos,
-        payerAddress: payer,
-        creatorSecret,
-        ticketSecrets,
-        winner,
-      });
-      const paid = await submitPlan(plan, `Paying seat ${index + 1} 98 KAS.`);
-      if (paid) {
-        setStatus(`Paid seat ${index + 1}. Approve the next 2 KAS seed so this hall continues.`);
-        await startNextRound();
-      }
-    } catch (error) {
-      setSpinning(false);
-      setStatus(error?.message || 'The draw did not move.');
-    }
-  }
-
   async function copyKit() {
-    if (!kitText.trim()) {
-      setStatus('Open a draw first. The kit is created with the seed.');
+    if (!canonical) {
+      setStatus('Enter a valid public draw kit first.');
       return;
     }
     try {
-      await navigator.clipboard.writeText(kitText);
+      await navigator.clipboard.writeText(canonical);
       setStatus('Kit copied. Share it without the secrets.');
     } catch {
-      setStatus('Copy the kit from the box below.');
+      setStatus('Clipboard unavailable. Check your browser permissions.');
     }
   }
 
-  const buyWhy = !live
+  const buyWhy = !coin
     ? 'Buy waits for a live 2 KAS seed on this kit.'
     : filled >= TICKETS
       ? 'The board is full.'
@@ -666,7 +255,7 @@ export default function RaffleHall({
       ? 'Each sold ticket returns 10 KAS. The seed returns to the creator.'
       : `The return opens after DAA ${String(parsed.terms.refundAfter)}. Tip is ${tipNow || '...'}.`;
   const lockWhy = tipNow <= 0
-    ? 'Waiting for the live DAA tip.'
+    ? 'Wait for the live DAA tip.'
     : `Your wallet locks ${SEED_KAS} KAS as the seed. Keep the creator secret.`;
 
   return (
@@ -674,11 +263,12 @@ export default function RaffleHall({
       {chrome ? (
         <EventChrome
           covenant={eventCovenant}
-          emptyCoin={!live}
+          emptyCoin={reading.status==='absent' && !pending}
           lockedKas={live ? lockedKas : null}
         />
       ) : null}
 
+      <PageLockUpdate pageId={pageId} proposal={pageUpdate} publish={publishLiveLock} />
       {!compact ? (
         <section className="raffle-king-hero">
           <img src="/event-photos/raffle-king-stage.jpg" alt="" />
@@ -699,12 +289,12 @@ export default function RaffleHall({
                   Connect Covex Wallet
                 </button>
               ) : visitor ? (
-                <button type="button" className="rk-btn rk-btn-gold" disabled={busy || !live || filled >= TICKETS} onClick={() => buyTicket(qty)}>
+                <button type="button" className="rk-btn rk-btn-gold" disabled={!canBuy} onClick={() => buyTicket(qty)}>
                   <Ticket size={16} style={{ display: 'inline', marginRight: 8, verticalAlign: '-2px' }} />
                   {filled >= TICKETS ? 'Board full' : `Buy ${qty} ticket${qty === 1 ? '' : 's'}`}
                 </button>
               ) : (
-                <button type="button" className="rk-btn rk-btn-gold" disabled={busy || visitor || tipNow <= 0} onClick={startDraw}>
+                <button type="button" className="rk-btn rk-btn-gold" disabled={blocksSpend || visitor || !!coin || !!receipt || tipNow <= 0} onClick={startDraw}>
                   Send 2 KAS seed
                 </button>
               )}
@@ -737,14 +327,17 @@ export default function RaffleHall({
             <strong>{PRIZE_KAS} KAS</strong>
           </div>
           <div className="raffle-king-meter">
-            <p>Locked now</p>
-            <strong>{live ? `${lockedKas.toFixed(2)} KAS` : 'none'}</strong>
+            <p>Locked on chain</p>
+            <strong>{live ? `${lockedKas.toFixed(2)} KAS` : pending ? 'Pending' : reading.status==='absent' ? 'None' : 'Not verified'}</strong>
           </div>
           <div className="raffle-king-meter" data-live-daa="1">
             <p>DAA tip</p>
             <strong>{tipNow > 0 ? tipNow.toLocaleString() : '...'}</strong>
           </div>
         </div>
+        {pending && <p className="rk-status" role="status">Submission pending. The board may change before confirmation.</p>}
+        {receipt?.confirmed && coin?.pending && <p className="rk-status">Transaction confirmed. Waiting for the coin index.</p>}
+        {reading.status==='unavailable' && <p className="rk-status" role="alert">Cannot verify this board’s coin. Checking again shortly.</p>}
         <LiveTrackersBar
           lockedKas={live ? lockedKas : null}
           lockedVerified={live}
@@ -767,13 +360,13 @@ export default function RaffleHall({
           <div className="raffle-king-seats">
             {slots.map((slot, i) => {
               const sold = Boolean(slot);
-              const hot = hotSeat === i || winnerSeat === i;
+              const hot = winnerSeat === i;
               return (
                 <button
                   type="button"
                   key={i}
                   className={`rk-seat${sold ? ' is-sold' : ' is-open'}${hot ? ' is-hot' : ''}`}
-                  disabled={busy || sold || !live}
+                  disabled={sold || !canBuy}
                   onClick={() => { if (!sold) buyTicket(1); }}
                 >
                   <p className="rk-seat-num">Seat {String(i + 1).padStart(2, '0')}</p>
@@ -790,7 +383,7 @@ export default function RaffleHall({
             <div className="rk-booth">
               <h2>Buy tickets</h2>
               <p className="lede">
-                {live
+                {coin
                   ? `${TICKET_KAS} KAS each. ${TICKETS - filled} of ${TICKETS} seats open. Connect Covex Wallet and buy. The script holds the coin.`
                   : 'Waiting for the live seed coin on this board.'}
               </p>
@@ -802,7 +395,7 @@ export default function RaffleHall({
                   min={1}
                   max={Math.max(1, TICKETS - filled)}
                   value={qty}
-                  onChange={(e) => setQty(Math.max(1, Math.min(TICKETS - filled, Number(e.target.value) || 1)))}
+                  onChange={(e) => setQty(Math.max(1, Math.min(TICKETS - filled, Math.trunc(Number(e.target.value)) || 1)))}
                   style={{ width: 72 }}
                 />
                 {!address ? (
@@ -810,7 +403,7 @@ export default function RaffleHall({
                     Connect Covex Wallet
                   </button>
                 ) : (
-                  <button type="button" className="rk-btn rk-btn-gold" disabled={busy || !live || filled >= TICKETS} onClick={() => buyTicket(qty)}>
+                  <button type="button" className="rk-btn rk-btn-gold" disabled={!canBuy} onClick={() => buyTicket(qty)}>
                     <Ticket size={16} style={{ display: 'inline', marginRight: 8, verticalAlign: '-2px' }} />
                     Buy {qty} ticket{qty === 1 ? '' : 's'}
                   </button>
@@ -823,13 +416,14 @@ export default function RaffleHall({
             <h2>Open a draw</h2>
             <p className="lede">{lockWhy}</p>
             <input
+              type="password" disabled={busy} aria-label="Creator secret"
               value={secret}
               onChange={(e) => setSecret(e.target.value)}
               placeholder="Creator secret"
-              autoComplete="off"
+              autoComplete="off" spellCheck={false}
             />
             <div className="rk-actions">
-              <button type="button" className="rk-btn rk-btn-gold" disabled={busy || visitor || tipNow <= 0} onClick={startDraw}>
+              <button type="button" className="rk-btn rk-btn-gold" disabled={blocksSpend || visitor || !!coin || !!receipt || tipNow <= 0} onClick={startDraw}>
                 {busy ? <Loader2 size={16} className="animate-spin" /> : <Crown size={16} style={{ display: 'inline', marginRight: 8, verticalAlign: '-2px' }} />}
                 Send 2 KAS seed
               </button>
@@ -844,13 +438,14 @@ export default function RaffleHall({
             <h2>Buy a ticket</h2>
             <p className="lede">{buyWhy}</p>
             <input
+              type="password" disabled={busy} aria-label="Ticket secret"
               value={ticketSecret}
               onChange={(e) => setTicketSecret(e.target.value)}
               placeholder="Ticket secret"
-              autoComplete="off"
+              autoComplete="off" spellCheck={false}
             />
             <div className="rk-actions">
-              <button type="button" className="rk-btn rk-btn-gold" disabled={busy || !live || filled >= TICKETS} onClick={() => buyTicket(1)}>
+              <button type="button" className="rk-btn rk-btn-gold" disabled={!canBuy} onClick={() => buyTicket(1)}>
                 <Ticket size={16} style={{ display: 'inline', marginRight: 8, verticalAlign: '-2px' }} />
                 Buy one ticket
               </button>
@@ -861,7 +456,7 @@ export default function RaffleHall({
             <h2>Pay the winner</h2>
             <p className="lede">{drawWhy}</p>
             <div className="rk-actions">
-              <button type="button" className="rk-btn rk-btn-gold" disabled={busy || spinning || filled !== TICKETS} onClick={runDraw}>
+              <button type="button" className="rk-btn rk-btn-gold" disabled={blocksSpend || !live || filled !== TICKETS} onClick={runDraw}>
                 <Trophy size={16} style={{ display: 'inline', marginRight: 8, verticalAlign: '-2px' }} />
                 {spinning ? 'Naming a seat' : 'Draw'}
               </button>
@@ -872,7 +467,7 @@ export default function RaffleHall({
             <h2>Return tickets</h2>
             <p className="lede">{refundWhy}</p>
             <div className="rk-actions">
-              <button type="button" className="rk-btn rk-btn-ghost" disabled={busy || !refundReady} onClick={refundDraw}>
+              <button type="button" className="rk-btn rk-btn-ghost" disabled={blocksSpend || !refundReady} onClick={refundDraw}>
                 Return the draw
               </button>
             </div>
@@ -880,7 +475,7 @@ export default function RaffleHall({
 
           <div className="rk-booth">
             <h2>Next round</h2>
-            <p className="lede">After a payout the script returns the 2 KAS seed. This hall locks it again on a new empty board. The same page stays the interface. Visitors see the new seats once the page update is signed.</p>
+            <p className="lede">After a payout or refund, check confirmation and wait for the previous coin to clear. Starting another round needs a separate 2 KAS approval.</p>
             <div className="rk-actions">
               <button type="button" className="rk-btn rk-btn-gold" disabled={busy || !canNextRound} onClick={startNextRound}>
                 Send 2 KAS for the next round
@@ -889,12 +484,23 @@ export default function RaffleHall({
           </div>
         </div>
 
+        <TicketRecovery family={KIT_KEY} kit={kit} codec={codec} restore={primary || kitText.trim() ? null : setKitText} records={approval.records} disabled={lockKit} importLocal={approval.remember} />
         <section className="rk-booth" style={{ marginTop: '1rem' }}>
           <h2>Draw kit</h2>
-          <p className="lede">Paste this to join a draw someone else opened. It does not include secrets. Studio publishes the event after this covenant is compiled.</p>
+          <p className="lede">{primary ? 'This public board follows the event you opened.' : 'Paste a public kit to join a draw. Never paste private backups here.'} Copy kit includes only public fields.</p>
           <textarea
             value={kitText}
-            onChange={(e) => { setKitText(e.target.value); localStorage.setItem(KIT_KEY, e.target.value); }}
+            aria-label="Public draw kit" disabled={lockKit} readOnly={primary}
+            onChange={(e) => {
+              const text=e.target.value;
+              if (text.includes('covex.draw-backup.v1')) return setStatus('Private backup detected. Use Import private backups instead.');
+              setKitText(text);
+              setSecret('');
+              setTicketSecret('');
+              setPageUpdate(null);
+              clearReceipt();
+              setStatus('');
+            }}
             rows={7}
             spellCheck={false}
           />
@@ -904,23 +510,30 @@ export default function RaffleHall({
               <Copy size={16} style={{ display: 'inline', marginRight: 8, verticalAlign: '-2px' }} />
               Copy kit
             </button>
-            {txid ? (
+            {txid && receipt?.kit && !receipt.unknown ? (
               <Link className="rk-btn rk-btn-gold" to={`/covenant/${txid}/studio`}>
                 Open Studio
               </Link>
             ) : null}
           </div>
           {status ? <p className="rk-status" role="status">{status}</p> : null}
-          {txid ? <p className="rk-addr">{txid}</p> : null}
+          {cancelable && !approval.prompt && !buyConfirm && <button type="button" className="rk-btn rk-btn-line" onClick={cancel}>Cancel request</button>}
+          {txid && <>
+            {publicTicket?.id === txid && publicTicket.failed && (
+              <p className="rk-status" role="status">Public listing unconfirmed. Keep your ticket file and transaction ID. Check confirmation before continuing. Do not buy the same ticket again.</p>
+            )}
+            {receipt.restored && !receipt.confirmed && <p className="rk-status">Saved submission. Check confirmation before continuing.</p>}
+            {receipt.nextId && <p className="rk-addr">A later seed was already submitted. Check it before continuing. {receipt.nextId}</p>}
+            <p className="rk-addr">{txid}</p>
+            <button type="button" className="rk-btn rk-btn-line" disabled={busy} onClick={checkReceipt}>Check confirmation</button>
+          </>}
         </section>
       </div>
+      {approval.prompt && <TicketProtection prompt={approval.prompt} />}
       <HostedConfirmSheet
         dialog={buyConfirm}
         onConfirm={() => buyTicket(buyConfirm.count, { approved: true })}
-        onDecline={() => {
-          const sent = approval.cancel();
-          if (sent != null) setStatus(sent ? sent + ' submitted. Remaining tickets cancelled.' : 'Ticket request cancelled.');
-        }}
+        onDecline={cancel}
       />
     </div>
   );
