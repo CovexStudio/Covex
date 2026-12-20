@@ -1,3 +1,4 @@
+import { listOpcodes } from "../opcodeListing.js";
 // genesisPlan.js (/pt151u). Build the version 1 genesis transaction that
 // creates ANY compiled SilverScript covenant on Kaspa: the output pays the compiled P2SH lock
 // (a stateless lock as a plain P2SH output, a stateful or covenant-introspecting script bound to a
@@ -51,7 +52,8 @@ export function compileFacts(result) {
 
 /** True when the script must be a KIP-20 covenant output: it keeps state or reads covenant ids. */
 export function needsCovenantBinding(facts, source = '') {
-  return !!(facts?.stateful || COVENANT_OPS.test(String(source || '')));
+  return !!(facts?.stateful || COVENANT_OPS.test(String(source || '')) ||
+    listOpcodes(facts?.redeemHex)?.rows.some(row => [0xcb,0xcc,0xcf,0xd0,0xd1,0xd2,0xd3,0xd5,0xd6].includes(row.byte)));
 }
 
 const sortDesc = (a, b) => (a.amount > b.amount ? -1 : a.amount < b.amount ? 1 : 0);

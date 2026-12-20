@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Covex public spend record, version 1",
+  "description": "One public mainnet script and optional output reference. Verify the byte commitment, metadata and the live coin separately. No signatures, unlocking values or authority.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "network", "redeem_hex"],
+  "dependentRequired": { "txid": ["index"], "index": ["txid"], "source": ["language"] },
+  "properties": {
+    "format": { "const": "covex.spend.v1" },
+    "network": { "const": "mainnet" },
+    "redeem_hex": { "$ref": "#/$defs/redeem" },
+    "script_public_key": { "type": "string", "pattern": "^aa20[a-f0-9]{64}87$" },
+    "script_hex": { "$ref": "#/$defs/redeem" },
+    "funding_txid": { "$ref": "#/$defs/id" },
+    "txid": { "$ref": "#/$defs/id" },
+    "index": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+    "sompi": { "type": "string", "pattern": "^([1-9][0-9]{0,17}|1[0-9]{18}|20[0-9]{17}|2100000000000000000)$" },
+    "covenant_id": { "oneOf": [ { "$ref": "#/$defs/id" }, { "type": "null" } ] },
+    "language": { "enum": ["script","silverscript","argent"] },
+    "source": { "type": "string", "minLength": 1, "maxLength": 100000, "pattern": "\\S" },
+    "compiler_version": { "$ref": "#/$defs/version" },
+    "abi": { "oneOf": [ { "$ref": "#/$defs/object" }, { "$ref": "#/$defs/list" } ] },
+    "constructor_args": { "$ref": "#/$defs/list" },
+    "state": { "$ref": "#/$defs/object" },
+    "conditions": { "$ref": "#/$defs/notes" },
+    "dependencies": { "$ref": "#/$defs/notes" },
+    "software": { "allOf": [ { "$ref": "#/$defs/object" }, { "additionalProperties": { "$ref": "#/$defs/version" } } ] }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^(?!0{64}$)[a-f0-9]{64}$" },
+    "redeem": { "type": "string", "pattern": "^(?:[0-9a-f]{2})+$", "maxLength": 20000 },
+    "version": { "type": "string", "maxLength": 256, "pattern": "\\S" },
+    "notes": { "type": "array", "maxItems": 128, "items": { "type": "string", "maxLength": 8192, "pattern": "\\S" } },
+    "object": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z0-9_.$-]{1,128}$" },
+      "additionalProperties": { "$ref": "#/$defs/value" }
+    },
+    "list": { "type": "array", "items": { "$ref": "#/$defs/value" } },
+    "value": {
+      "anyOf": [
+        { "type": ["boolean","null","string"] },
+        { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+        { "$ref": "#/$defs/list" },
+        { "$ref": "#/$defs/object" }
+      ]
+    }
+  },
+  "examples": [
+    {
+      "format": "covex.spend.v1",
+      "network": "mainnet",
+      "redeem_hex": "5253935587",
+      "script_hex": "5253935587",
+      "script_public_key": "aa206411b99b89fbb5e97d1d6319f86561bc55856d02545548962fff82c7384c3c9887",
+      "language": "script",
+      "source": "OP_2 OP_3 OP_ADD OP_5 OP_EQUAL",
+      "conditions": ["Unrestricted arithmetic example. Anyone can spend. Never fund."],
+      "dependencies": [],
+      "software": { "reader": "covex.spend.v1" }
+    }
+  ]
+}

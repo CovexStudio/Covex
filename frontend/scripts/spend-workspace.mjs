@@ -1,0 +1,71 @@
+// Isolated Spend rehearsal. The parent harness blocks every non-local request.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { blake2b } from '@noble/hashes/blake2b';
+import { encodeKaspaAddress,ADDRESS_VERSION } from '../src/lib/multiparty/kaspaAddress.js';
+export async function verifySpend({page,engine,shot,settle,widths,address}) {
+  const txid='42'.repeat(32), cid='a3'.repeat(32), key='2a'.repeat(32);
+  let rows, checks=0,stale=false;
+  await page.route('**/api/address/*/utxos',r=>r.fulfill({json:stale?[]:rows}));
+  await page.route('**/api/covenant/broadcast',r=>{
+    const body=r.request().postDataJSON();
+    assert.equal(body.check_only,true);
+    assert.equal(body.transaction.inputs[0].previousOutpoint.transactionId,txid);
+    checks++;
+    return r.fulfill({json:{checked:true,may_submit:true,submitted:false,accepted:false}});
+  });
+  const button=name=>page.getByRole('button',{name,exact:true});
+  await page.locator('#build-desk .build-spend-link').click();
+  const work=page.locator('.sp-work');
+  await work.getByText('Transaction',{exact:true}).waitFor();
+  async function inspect(label){
+    for(const width of widths) {
+      await page.setViewportSize({width,height:width===568?320:width<600?844:960});
+      await settle();
+      const clipped=await work.evaluate(w=>[w,...w.querySelectorAll('h1,h2,code,button,label')].filter(e=>e.clientWidth && e.scrollWidth>e.clientWidth+2 && !e.classList.contains('sp-file')).map(e=>e.tagName));
+      assert.deepEqual(clipped,[],engine+' '+label+' '+width+' '+clipped);
+      if([320,390,1440].includes(width))await shot('spend-'+label+'-'+width);
+    }
+  }
+  async function choose(hex) {
+    const digest=blake2b(Buffer.from(hex,'hex'),{dkLen:32});
+    const addr=encodeKaspaAddress(digest,{version:ADDRESS_VERSION.SCRIPT_HASH});
+    rows=[{address:addr,outpoint:{transactionId:txid,index:2},utxoEntry:{amount:'100000000',blockDaaScore:'100',covenantId:cid,scriptPublicKey:{version:0,scriptPublicKey:'aa20'+Buffer.from(digest).toString('hex')+'87'},isCoinbase:false}}];
+    await work.getByLabel('Public reference').fill(txid+':2');
+    await work.getByLabel('Redeem script in hex').fill(hex);
+    await button('Find unspent outputs').click();
+    await work.getByLabel('Mainnet address').fill(address);
+    await work.getByLabel('Output in sompi').fill('97200000');
+  }
+  await inspect('empty');
+  await choose('51');
+  await button('Review transaction').click();
+  await button('Check with engine').click();
+  await button('Review submission').waitFor();
+  await button('Review submission').click();
+  await page.getByRole('dialog').getByText('Cancel').click();
+  assert.equal(checks,1);
+  await button('Back to inputs').click();
+  await choose('20'+key+'ac');
+  await inspect('guided');
+  await button('Edit as plan').click();
+  const raw=work.getByRole('textbox');
+  const bytes=await raw.inputValue();
+  const plan=JSON.parse(bytes);
+  assert.deepEqual(plan.inputs[0].unlocking_args,[{signer:key,param:'signature'}]);
+  await button('Review transaction').click();
+  await button('Continue to Co-sign').waitFor();
+  await inspect('review');
+  stale=true;
+  await button('Continue to Co-sign').click();
+  await work.getByText(/Could not match input/).waitFor();
+  stale=false;
+  await button('Continue to Co-sign').click();
+  await page.getByRole('region',{name:'What this spend does'}).waitFor();
+  assert.equal(new URL(page.url()).pathname,'/cosign');
+  assert.equal(new URL(page.url()).hash,'');
+  assert.equal(await page.evaluate(tx=>JSON.stringify([history.state,sessionStorage,localStorage]).includes(tx),txid),false);
+  assert.equal(checks,1);
+  assert.equal(await page.evaluate(()=>window.faults),0);
+  console.log(engine,'Spend and Co-sign, 13 widths, no submission, plan',createHash('sha256').update(bytes).digest('hex').slice(0,12));
+}

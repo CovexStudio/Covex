@@ -287,6 +287,8 @@ function FundingSession({ wallet, result, source, sourceProject, draftId, resume
           <div><dt>Estimated storage mass</dt><dd>{run.storageMass.toLocaleString('en-US')}</dd></div>
           <div><dt>Network fee</dt><dd>{kasText(plan.feeSompi)} KAS</dd></div>
           <div><dt>Change to your wallet</dt><dd>{kasText(plan.changeSompi)} KAS</dd></div>
+          <div><dt>Output type</dt><dd>{plan.bound?'Covenant-bound P2SH':'Plain P2SH'}</dd></div>
+          {plan.bound && <div><dt>Planned covenant ID</dt><dd><CopyValue value={plan.covenantId} /></dd></div>}
           <div><dt>Script hash</dt><dd><CopyValue value={plan.scriptHash} /></dd></div>
           <div><dt>Contract address</dt><dd><CopyValue value={plan.p2shAddress} /></dd></div>
           <div className="bd-total"><dt>Total from your wallet</dt><dd>{kasText(BigInt(plan.amountSompi) + BigInt(plan.feeSompi))} KAS</dd></div>
