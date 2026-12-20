@@ -266,3 +266,16 @@
 @media (max-height:520px) {
   .logic-studio[data-view=test] .sl-actions {position:static}
 }
+
+/* Exact raw-to-rule recognition stays separate from the editable program. */
+.logic-studio .ls-inspect .ls-recognized {padding:0 0 12px;border-bottom:1px solid var(--line)}
+.logic-studio .ls-recognized .ls-tools {margin-block:12px}
+.logic-studio .ls-recognized .ls-tools small {flex:1 1 270px}
+.logic-studio .ls-inspect .ls-rule-offsets {margin:0 0 12px;border-top:1px solid var(--line)}
+.logic-studio .ls-inspect .ls-rule-offsets button {
+  display:grid;width:100%;grid-template-columns:4em minmax(0,1fr) 16px;gap:4px;
+  min-height:44px;padding:8px 0;border:0;border-bottom:1px solid var(--line);
+  border-radius:0;background:transparent;text-align:left;white-space:normal;
+}
+.logic-studio .ls-rule-offsets button samp {font:13px ui-monospace,monospace;color:var(--accent)}
+.logic-studio .ls-rule-offsets button svg {color:var(--muted)}

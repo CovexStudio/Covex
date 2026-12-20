@@ -1,6 +1,6 @@
 // Dev-only Playwright harness for the Code tab. This file is not added to the
 // production Vite entry, so it is never routed on the public site.
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import CodeWorkspace from './CodeWorkspace.jsx';
 import { blankCode, parseCode } from './codeCompile.js';
@@ -38,13 +38,14 @@ function Harness() {
     setSent(false);
   };
 
-  if (typeof window !== 'undefined') {
+  useLayoutEffect(() => {
     window.__covexCodeHarness = {
       setCode: (next) => setCode(parseCode(next)),
       getRequests: () => requests,
       sent,
     };
-  }
+    return () => { delete window.__covexCodeHarness; };
+  }, [requests, sent]);
 
   return (
     <div style={{ height: '100vh', minHeight: 0, display: 'flex', flexDirection: 'column', background: '#000', color: '#fff' }}>

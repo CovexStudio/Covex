@@ -1,0 +1,18 @@
+.ds-site .ds-evidence{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:10px;
+  color:var(--ds-text);overflow-wrap:anywhere;line-height:1.55;
+}
+.ds-site .ds-evidence :is(h2,p,dl,dd,ol){margin:0}
+.ds-site .ds-evidence :is(p,dt,nav){color:var(--ds-muted);font-size:14px}
+.ds-site .ds-evidence .ds-evidence-caption{font-size:18px;color:var(--ds-text);font-weight:550}
+.ds-site .ds-evidence .ds-evidence-amount{font-size:clamp(20px,4cqi,30px);line-height:1.2;font-variant-numeric:tabular-nums}
+.ds-site .ds-evidence :is(dl,ol){display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:0;list-style:none}
+.ds-site .ds-evidence :is(dl div,li,details){border-top:1px solid color-mix(in srgb,var(--ds-text) 17%,transparent);padding-top:8px}
+.ds-site .ds-evidence code{
+  display:block;color:var(--ds-text);font:13px/1.6 ui-monospace,monospace;
+  user-select:all;white-space:normal;overflow-wrap:anywhere;letter-spacing:normal;
+}
+.ds-site .ds-evidence :is(button,summary){min-height:44px;cursor:pointer;color:var(--ds-accent);padding:10px 0;font:inherit}
+.ds-site .ds-evidence :is(button,summary):focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.ds-site .ds-evidence button:disabled{color:var(--ds-muted);cursor:default}
+.ds-site .ds-evidence nav{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px}

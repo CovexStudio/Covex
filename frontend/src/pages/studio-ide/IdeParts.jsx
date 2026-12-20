@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { contractFrom } from './ideTx.js';
 import { addToHtml } from './ideArt.js';
 import { KIT_FILE, PARTS_JSON, PARTS_JS, kitSource } from './ideKit.js';
@@ -12,7 +12,7 @@ function Field({ label, children, wide }) {
   return <label className={'ide-insp-f' + (wide ? ' ide-insp-wide' : '')}><span>{label}</span>{children}</label>;
 }
 
-export default function IdeParts({ facts, covenantId, files, onWrite, onInsert, openFile, activePath, setToast }) {
+export default function IdeParts({ facts, covenantId, files, onWrite, openFile, setToast }) {
   const contract = useMemo(() => contractFrom(facts), [facts]);
   const raw = files[PARTS_JSON]?.text;
   const read = useMemo(() => readParts(raw), [raw]);
@@ -22,18 +22,11 @@ export default function IdeParts({ facts, covenantId, files, onWrite, onInsert, 
   const fields = contract?.fields || [];
   const entries = Object.values(contract?.entries || {});
 
-  useEffect(() => {
-    if (!contract || !read.ok || !parts.length) return undefined;
-    const t = setTimeout(() => {
-      const kit = kitSource({ contract, covenantId });
-      if (files[KIT_FILE]?.text !== kit) onWrite(KIT_FILE, kit);
-      const js = partsJs(parts);
-      if (files[PARTS_JS]?.text !== js) onWrite(PARTS_JS, js);
-      const html = files['index.html']?.text;
-      if (html != null && !html.includes('covex-parts.js')) onWrite('index.html', addToHtml(html, TAG));
-    }, 350);
-    return () => clearTimeout(t);
-  }, [raw, contract, covenantId]);
+  // Loading an imported project or switching accounts must never rewrite it.
+  const generated = useMemo(() => {
+    if (!contract || !covenantId || !read.ok) return null;
+    return { kit: kitSource({ contract, covenantId }), js: partsJs(read.parts) };
+  }, [contract, covenantId, read]);
 
   const locks = useMemo(() => {
     const list = Array.isArray(facts?.locks) && facts.locks.length ? facts.locks : (contract ? [{ id: contract.name || 'lock', name: contract.name || 'Lock', scriptHex: contract.scriptHex || facts?.scriptHex || '', entries: contract.entries }] : []);
@@ -51,20 +44,30 @@ export default function IdeParts({ facts, covenantId, files, onWrite, onInsert, 
   const remove = (id) => { save(parts.filter((p) => p.id !== id)); if (selId === id) setSelId(''); };
   const e = sel?.kind === 'action' || (sel?.kind === 'opcode' && sel.entry) ? contract.entries[sel.entry] : null;
   const html = sel ? partHtml(sel, contract) : '';
-  const place = () => {
-    if (/\.html$/i.test(activePath || '')) { onInsert(html); return; }
-    onWrite('index.html', addToHtml(files['index.html']?.text || '', html.replace(/\n/g, '\n  ')));
-    setToast('Added the part to index.html.');
+  const install = (insert = false) => {
+    if (!generated) return;
+    const changes = [[KIT_FILE, generated.kit], [PARTS_JS, generated.js]]
+      .filter(([name, text]) => files[name]?.text !== text);
+    const replacing = changes.filter(([name]) => files[name]).map(([name]) => name);
+    if (replacing.length && !window.confirm('Replace ' + replacing.join(' and ') + ' with generated code? Export any custom changes first.')) return;
+    for (const [name, text] of changes) onWrite(name, text);
+    const home = files['index.html']?.text || '';
+    let page = home.includes('covex-parts.js') ? home : addToHtml(home, TAG);
+    if (insert) page = addToHtml(page, html.replace(/\n/g, '\n  '));
+    if (page !== home) onWrite('index.html', page);
+    setToast(insert ? 'Part inserted. Preview the page before publishing.' : 'Updated the generated files.');
   };
 
   return (
     <div className="ide-insp ide-parts" data-testid="ide-parts">
-      <p className="ide-fine">Parts show your covenant's state on your page and spend through its entries with Covex Wallet. They live in {PARTS_JSON}: change them here or in code, both stay in step. {KIT_FILE} and {PARTS_JS} are written for you and are plain code you can read.</p>
+      <p className="ide-fine">Configure parts here or in {PARTS_JSON}. Apply changes to update the generated code. A spending form requests approval in Covex Wallet.</p>
+      {!covenantId ? <p className="ide-fine" role="status">Live parts require a verified covenant ID and a current output. You can still inspect the compiled opcodes.</p> : null}
+      {(parts.length || files[PARTS_JS]) ? <button type="button" className="ide-btn ide-btn-sm" disabled={!generated} onClick={() => install()}>Apply changes</button> : null}
       {!read.ok ? (
         <div className="ide-notice is-warn" role="alert"><p>{read.error}</p><button type="button" className="ide-btn ide-btn-sm" onClick={() => openFile(PARTS_JSON)}>Open {PARTS_JSON}</button></div>
       ) : null}
       <div className="ide-row" role="group" aria-label="Add a part">
-        {PART_KINDS.filter(([k]) => k !== 'opcode').map(([k, l, d]) => <button key={k} type="button" className="ide-btn ide-btn-sm" title={d} disabled={!read.ok || ((k === 'value' || k === 'when') && !fields.length) || (k === 'action' && !entries.length)} onClick={() => add(k)} data-testid={'ide-parts-add-' + k}>{l}</button>)}
+        {PART_KINDS.filter(([k]) => k !== 'opcode').map(([k, l, d]) => <button key={k} type="button" className="ide-btn ide-btn-sm" title={d} disabled={!generated || ((k === 'value' || k === 'when') && !fields.length) || (k === 'action' && !entries.length)} onClick={() => add(k)} data-testid={'ide-parts-add-' + k}>{l}</button>)}
       </div>
       <section className="ide-opcodes" aria-label="Opcodes in this covenant" data-testid="ide-opcodes">
         <h4 className="ide-insp-h">Opcodes in this covenant</h4>
@@ -87,15 +90,15 @@ export default function IdeParts({ facts, covenantId, files, onWrite, onInsert, 
               return (
                 <li key={op.name} data-opcode-row={op.name} data-opcode-mode={mode}>
                   <code className="ide-opcode-name">{op.name}</code>
-                  {mode === 'button' ? <button type="button" className="ide-btn ide-btn-sm" disabled={!read.ok} onClick={() => place(op.paths[0].name)}>{'Place button, spends ' + op.paths[0].label}</button> : null}
+                  {mode === 'button' ? <button type="button" className="ide-btn ide-btn-sm" disabled={!generated} onClick={() => place(op.paths[0].name)}>{'Place button, spends ' + op.paths[0].label}</button> : null}
                   {mode === 'pick' ? <>
                     <select className="ide-input ide-opcode-pick" aria-label={'Which spend ' + op.name + ' runs'} value={chosen} onChange={(ev) => setPick({ ...pick, [op.name]: ev.target.value })}>
                       <option value="">Choose which spend this button runs</option>
                       {op.paths.map((x) => <option key={x.name} value={x.name}>{x.label}</option>)}
                     </select>
-                    <button type="button" className="ide-btn ide-btn-sm" disabled={!read.ok || !chosen} onClick={() => place(chosen)}>Place button</button>
+                    <button type="button" className="ide-btn ide-btn-sm" disabled={!generated || !chosen} onClick={() => place(chosen)}>Place button</button>
                   </> : null}
-                  {mode === 'label' ? <button type="button" className="ide-btn ide-btn-sm" disabled={!read.ok} onClick={() => place('')}>Place label</button> : null}
+                  {mode === 'label' ? <button type="button" className="ide-btn ide-btn-sm" disabled={!generated} onClick={() => place('')}>Place label</button> : null}
                 </li>
               );
             })}
@@ -127,7 +130,8 @@ export default function IdeParts({ facts, covenantId, files, onWrite, onInsert, 
             {sel.kind === 'action' ? <>
               <Field label="Entry"><select className="ide-input" value={sel.entry} onChange={(ev) => patch({ entry: ev.target.value, args: {}, next: {} })}>{entries.map((x) => <option key={x.name} value={x.name}>{words(x.name)}</option>)}</select></Field>
               <Field label="Button text"><input className="ide-input" value={sel.label || ''} onChange={(ev) => patch({ label: ev.target.value })} /></Field>
-              <label className="ide-insp-f ide-insp-check"><input type="checkbox" checked={sel.keep !== false} onChange={(ev) => patch({ keep: ev.target.checked })} /><span>Keeps the covenant going</span></label>
+              <p className="ide-fine">Generated forms keep one covenant output and deduct a fee. For payments or final spends, provide explicit outputs in code.</p>
+              {sel.keep === false && <button type="button" className="ide-btn" onClick={() => patch({ keep: true })}>Keep one covenant output</button>}
             </> : null}
           </div>
           {e ? (
@@ -164,14 +168,14 @@ export default function IdeParts({ facts, covenantId, files, onWrite, onInsert, 
                       );
                     })}
                   </div>
-                  <p className="ide-fine">The covenant checks the new state on chain. If it does not allow this change, Covex Wallet shows the refusal before anything is sent.</p>
+                  <p className="ide-fine">Review the next state and test the spend. The covenant can reject a proposed change.</p>
                 </>
               ) : null}
             </>
           ) : null}
           <pre className="ide-style-code" data-testid="ide-parts-html">{html}</pre>
           <div className="ide-row">
-            <button type="button" className="ide-btn ide-btn-mint ide-btn-sm" onClick={place} data-testid="ide-parts-place">{/\.html$/i.test(activePath || '') ? 'Insert at cursor' : 'Add to index.html'}</button>
+            <button type="button" className="ide-btn ide-btn-mint ide-btn-sm" disabled={!generated || sel.keep === false} onClick={() => install(true)} data-testid="ide-parts-place">Add to index.html</button>
             <button type="button" className="ide-btn ide-btn-sm" onClick={() => openFile(PARTS_JSON)}>Open {PARTS_JSON}</button>
             {files[KIT_FILE] ? <button type="button" className="ide-btn ide-btn-sm" onClick={() => openFile(KIT_FILE)}>Open {KIT_FILE}</button> : null}
           </div>

@@ -70,6 +70,10 @@ describe('covenant makers', () => {
     expect(() => parseDays(0)).toThrow(/1 to 365/);
     expect(() => parseStake(0.5)).toThrow(/at least 1/);
     expect(parseStake('1.01')).toBe(1.01);
+    expect(parseStake('4.00000001')).toBe(4.00000001);
+    for (const raw of ['90071992.54740987', '90071992.54740990', '90071992.54740991', '90071992.54740992', '1e8']) {
+      expect(() => parseStake(raw)).toThrow();
+    }
     expect(() => buildMakerRedeem({ maker: 'switch', ownerXonly: OWNER, counterparty: OWNER, days: 1, tipDaa: TIP })).toThrow(/same key/);
     expect(() => buildMakerRedeem({ maker: 'sealed', ownerXonly: OWNER, counterparty: OWNER, days: 1, tipDaa: TIP, preimageHex: 'aa' })).toThrow(/same key/);
     expect(randomPreimageHex()).toMatch(/^[0-9a-f]{32}$/);

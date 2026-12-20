@@ -3,7 +3,11 @@
 // picked from a fixed list, capped, or dropped, so a pasted spec can never carry HTML, script or
 // raw CSS. The same normalize runs in Build (UI Studio) and on /studio/s/<id>.
 
+import { bytesToHex } from '@noble/hashes/utils';
+import { sha256 } from '@noble/hashes/sha256';
+
 export const SPEC_VERSION = 1;
+export const styleRanges = Object.freeze({ titleSize:[22,96], phoneSize:[20,56], gap:[8,64], corners:[0,32], inset:[8,48], measure:[480,1440], bodySize:[14,21], phoneInset:[8,28] });
 
 // Token packs for stored specs and older published pages. The authoring UI does not
 // offer these as named looks. A new page starts on the first pack's tokens, which the
@@ -15,6 +19,14 @@ export const PRESETS = [
   { id: 'gold', label: '', accent: '#F2B84B', theme: 'midnight', bg: '#0a0f1f', text: '#eef1f8', muted: '#a3abc2', light: false },
   { id: 'slate', label: '', accent: '#C8D3E0', theme: 'obsidian', bg: '#0e1116', text: '#e5e9ef', muted: '#97a1ae', light: false },
   { id: 'emerald', label: '', accent: '#5EE07A', theme: 'emerald', bg: '#061009', text: '#e7f4ea', muted: '#98b29e', light: false },
+];
+export const CLAIM_THEMES = [
+  { id: '', label: 'Default', accent: '#49EACB' },
+  { id: 'obsidian', label: '#49EACB', accent: '#49EACB' },
+  { id: 'mint', label: '#5EE0B0', accent: '#5EE0B0' },
+  { id: 'midnight', label: '#7AA2FF', accent: '#7AA2FF' },
+  { id: 'amber', label: '#F2B84B', accent: '#F2B84B' },
+  { id: 'emerald', label: '#5EE07A', accent: '#5EE07A' },
 ];
 export const SURFACES = [['glass', 'Glass'], ['solid', 'Solid'], ['bordered', 'Bordered']];
 export const LAYOUTS = [['centered', 'Centered'], ['split', 'Split'], ['showcase', 'Wide']];
@@ -29,6 +41,12 @@ export const SECTION_TYPES = [
   ['faq', 'Questions'],
   ['info', 'Info'],
   ['source', 'Source'],
+  ['columns', 'Columns'],
+  ['tabs', 'Tabs'],
+  ['schedule', 'Countdown'],
+  ['outputs', 'Unspent outputs'],
+  ['script', 'Script identity'],
+  ['record', 'Claim record'],
 ];
 const SECTION_IDS = SECTION_TYPES.map(([id]) => id);
 const pick = (v, list, d) => (list.some(([id]) => id === v) ? v : d);
@@ -38,7 +56,7 @@ const HEX = /^#[0-9a-fA-F]{6}$/;
 export function cleanText(v, max = 200) {
   return String(v ?? '')
     .replace(/[\u2013\u2014]/g, ',')
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+    .replace(/[\p{Cc}]/gu, c => c === '\t' || c === '\n' || c === '\r' ? c : '')
     .slice(0, max);
 }
 const tidy = (v, max) => cleanText(v, max).trim();
@@ -82,6 +100,24 @@ function cleanItems(arr) {
   return (Array.isArray(arr) ? arr : []).slice(0, 10).map((it) => ({ title: tidy(it?.title, 120), body: tidy(it?.body, 600) })).filter((it) => it.title || it.body);
 }
 
+// Calendar times here are creator-supplied UTC display data. They never
+// select a spending path, satisfy a timelock or attest an event outcome.
+export function calendarMinute(value) {
+  if (typeof value !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}T\d{2}:\d{2}Z$/.test(value)) return '';
+  const t = Date.parse(value);
+  return Number.isFinite(t) && new Date(t).toISOString() === value.slice(0, -1) + ':00.000Z' ? value : '';
+}
+
+export function remainingTime(deadline, now) {
+  if (!calendarMinute(deadline) || !Number.isFinite(now)) return '';
+  const ms = Date.parse(deadline) - now;
+  if (ms <= 0) return 'Scheduled time reached';
+  if (ms < 60000) return 'Under a minute';
+  const minutes = Math.floor(ms / 60000);
+  const parts = [[Math.floor(minutes / 1440), 'day'], [Math.floor(minutes / 60) % 24, 'hour'], [minutes % 60, 'minute']];
+  return parts.filter(([n]) => n).map(([n, word]) => n + ' ' + word + (n === 1 ? '' : 's')).join(' ');
+}
+
 /** The strict design object. Anything unknown is dropped. */
 export function normalizeDesign(raw) {
   const d = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
@@ -97,10 +133,12 @@ export function normalizeDesign(raw) {
   };
   // Optional overrides keep older bundles byte-stable. Only typed values
   // cross the preview / public renderer boundary.
-  const ranges = { titleSize:[22,96], phoneSize:[20,56], gap:[8,64], corners:[0,32], inset:[8,48] };
+  const ranges = styleRanges;
   for (const [k,[min,max]] of Object.entries(ranges)) {
     if (Number.isInteger(s[k]) && s[k]>=min && s[k]<=max) style[k]=s[k];
   }
+  if ([400,500,600,700,800].includes(s.weight)) style.weight=s.weight;
+  if (['start','center','end'].includes(s.textAlign)) style.textAlign=s.textAlign;
   if (typeof s.background==='string' && HEX.test(s.background)) style.background=s.background.toUpperCase();
   if (['start','center','end'].includes(s.align)) style.align=s.align;
   if (['fade','rise'].includes(s.motion)) style.motion=s.motion;
@@ -123,6 +161,15 @@ export function normalizeDesign(raw) {
   let sections = srcSections.slice(0, 12).map((x) => {
     if (!x || !SECTION_IDS.includes(x.type)) return null;
     const out = { type: x.type, on: x.on !== false, title: tidy(x.title, 80) };
+    if (x.type === 'schedule') out.deadline = calendarMinute(x.deadline);
+    if (x.type === 'columns' || x.type === 'tabs') {
+      out.items = cleanItems(x.items).slice(0,6);
+      if (x.type === 'columns') {
+        out.count = [2,3,4].includes(x.count) ? x.count : 2;
+        if ([1,2].includes(x.compact)) out.compact=x.compact;
+        if (['start','center','end'].includes(x.align)) out.align=x.align;
+      }
+    }
     if (x.type === 'steps' || x.type === 'faq') out.items = cleanItems(x.items);
     if (x.type === 'info' || x.type === 'notice') out.body = tidy(x.body, 600);
     if (x.type === 'notice') out.tone = ['info', 'warn'].includes(x.tone) ? x.tone : 'info';
@@ -210,6 +257,11 @@ export function siteConfigOf({ name = '', subtitle = '', description = '', liste
   return { version: SPEC_VERSION, name: tidy(name, 80), subtitle: tidy(subtitle, 180), description: tidy(description, 600), listed: !!listed, readout_labels: cleanLabels(readout_labels), design: normalizeDesign(design) };
 }
 
+/** A fresh spec for a compiled covenant: its name and its actions, all shown. */
+export function initialConfig(view) {
+  return siteConfigOf({ name: view?.name || 'Covenant', subtitle: '', description: '', design: defaultDesign() });
+}
+
 /** Read a pasted spec: a siteConfig, or { site: siteConfig }, or a claim. Throws with a plain sentence. */
 export function parseSiteConfig(text) {
   let raw;
@@ -250,9 +302,20 @@ export function claimSitePayload(config, base = {}) {
 const STORE_KEY = 'covex:studio-site-design';
 const ls = () => { try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; } };
 
+// The design record only needs a lookup key. Never copy raw source, script
+// bytes or transaction material into this separate localStorage entry.
+const lookup = text => text ? bytesToHex(sha256(new TextEncoder().encode(text))) : '';
 export function saveStudioDesign(rec, storage = ls()) {
   if (!storage) return false;
-  try { storage.setItem(STORE_KEY, JSON.stringify({ ...rec, saved_at: Date.now() })); return true; } catch { return false; }
+  try {
+    storage.setItem(STORE_KEY, JSON.stringify({
+      config: siteConfigOf(rec.config || {}),
+      scriptId: lookup(String(rec.script_hex || '').toLowerCase()),
+      sourceId: lookup(String(rec.source || '').trim()),
+      saved_at: Date.now(),
+    }));
+    return true;
+  } catch { return false; }
 }
 
 export function readStudioDesign(storage = ls()) {
@@ -264,6 +327,9 @@ export function studioDesignFor(claim, storage = ls()) {
   const r = readStudioDesign(storage);
   if (!r || !claim) return null;
   const hex = String(claim.redeem_hex || '').toLowerCase();
+  if (r.scriptId && hex && r.scriptId === lookup(hex)) return r.config;
+  if (r.sourceId && claim.source && r.sourceId === lookup(String(claim.source).trim())) return r.config;
+  // Older local entries contain the source or script itself.
   if (r.script_hex && hex && String(r.script_hex).toLowerCase() === hex) return r.config;
   if (r.source && claim.source && String(r.source).trim() === String(claim.source).trim()) return r.config;
   return null;

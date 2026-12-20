@@ -1,17 +1,23 @@
-import ProjectActions from './ProjectActions.jsx';
+import ProjectActions, { ExitRehearsal } from './ProjectActions.jsx';
 import { Agreement } from './Agreement.jsx';
+import { fundingAgreement } from '../lib/agreementExchange.js';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext.jsx';
 import { blocks, samples, rule, example, explanation, compileProject, simulationKeys,
-  importProject, exportProject, kasAmount } from '../lib/logicProject.js';
+  importProject, exportProject, kasAmount, outputRange, witnessPlan } from '../lib/logicProject.js';
 import { useSearchParams } from 'react-router-dom';
 import { ArrowDown, ArrowUp, ArrowUpRight, Braces, Copy, Clipboard, Download, FileUp, FilePlus2, KeyRound, Users, Timer, Clock, LockKeyhole, Send, Coins, GitBranch, Plus, Redo2, Save, Scan, Search, Settings2, Trash2, Undo2, X, History, ListChecks, LayoutPanelLeft, Play, RotateCcw, PanelRight, ChevronRight } from 'lucide-react';
 import ScenarioLab from './ScenarioLab.jsx';
+import {openExercise} from '../lib/studioExercises.js';
+import {ExerciseGuide} from './StudioExercises.jsx';
 import RawEditor from './RawEditor.jsx';
 import ScriptBench from './ScriptBench.jsx';
 import ProjectViews from '../components/ProjectViews.jsx';
 import LogicInspector from './LogicInspector.jsx';
+import { PathXray } from './LogicXray.jsx';
+import { selectedInstruction, typedRanges } from '../lib/logicXray.js';
+import { instructionLocations } from '../lib/nativeInspection.js';
 import { logicStore, openLogicSession } from '../lib/logicSession.js';
 import { openPathRecovery } from '../lib/pathRecovery.js';
 import { quickChecks } from '../lib/logicChecks.js';
@@ -30,7 +36,8 @@ function download(text,name) {
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function inputLabel(type) {
-  return ({time:'Minimum DAA score',delay:'Minimum relative DAA units',secret:'BLAKE2b-256 hash (public)',amount:'Output in sompi',next:'Next P2SH locking script'})[type];
+  return ({time:'Minimum DAA score',delay:'Minimum relative DAA units',secret:'BLAKE2b-256 hash (public)',amount:'Output in sompi',next:'Next P2SH locking script',
+    minOutput:'Minimum in sompi',maxOutput:'Maximum in sompi',feeCap:'Maximum fee in sompi',sha256:'SHA-256 hash (public)'})[type];
 }
 function RuleForm({r,people,replace}){
   if(r.type==='quorum')return <fieldset>
@@ -42,20 +49,22 @@ function RuleForm({r,people,replace}){
       <input type="checkbox" checked={r.who.includes(a.id)} onChange={e=>replace({...r,who:e.target.checked?[...r.who,a.id]:r.who.filter(id=>id!==a.id)})}/>{a.name}
     </label>)}
   </fieldset>;
+  if(r.type==='renew')return <p>Keep this lock on a single output. Add a fee limit or minimum amount to protect its value.</p>;
   if(r.who)return <label>{r.type==='pay'?'Recipient':'Signer'}
     <select value={r.who} onChange={e=>replace({...r,who:e.target.value})}>{people.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select>
   </label>;
   return <label>{inputLabel(r.type)}
-    <input autoComplete="off" inputMode={['delay','time','amount'].includes(r.type)?'numeric':'text'} value={r.value}
+    <input autoComplete="off" inputMode={['delay','time','amount','minOutput','maxOutput','feeCap'].includes(r.type)?'numeric':'text'} value={r.value}
       onChange={e=>replace({...r,value:e.target.value.trim()})}/>
     {r.type==='time'&&<small>DAA scores advance with Kaspa blocks. They do not specify an exact calendar date.</small>}
-    {r.type==='secret'&&<small>Never enter a secret here. The default hash uses a public test value.</small>}
+    {['secret','sha256'].includes(r.type)&&<small>Never enter a secret here. The default hash uses a public test value.</small>}
+    {r.type==='feeCap'&&<small>One input and one output only. This limit cannot guarantee that a node will relay the transaction.</small>}
+    {['minOutput','maxOutput','feeCap'].includes(r.type)&&/^\d{1,19}$/.test(r.value)&&<small>{kasAmount(r.value)} KAS</small>}
     {r.type==='next'&&<small>This checks the destination script only. Save the matching redeem script separately.</small>}
   </label>;
 }
 
-const symbols = {approve: KeyRound, quorum: Users, time: Clock, delay: Timer, secret: LockKeyhole, pay: Send, amount: Coins, next: GitBranch};
-const purposes = {savings:'Wait for a score, then sign',vault:'Two approvals or a later exit',escrow:'Secret claim or delayed refund',restricted:'Fix one payment and recipient',successor:'Choose the next locking script',custom:'Combine your own conditions'};
+const symbols = {approve: KeyRound, quorum: Users, time: Clock, delay: Timer, secret: LockKeyhole, pay: Send, amount: Coins, next: GitBranch, minOutput:Coins, maxOutput:Coins, feeCap:Coins, sha256:LockKeyhole, renew:RotateCcw};
 const modes = {Guided: ListChecks, Visual: GitBranch, Advanced: Braces};
 function Mark({type}) {
   const Icon=symbols[type]||FilePlus2;
@@ -70,23 +79,6 @@ function initial(kind,network,fixture){
   const next=example(Object.hasOwn(samples,kind)?kind:'savings',network);
   if(kind==='successor')next.paths[0].rules[0].value=compileProject(example('savings',network),network,fixture.pub).lock;
   return next;
-}
-// Build a position map from the actual emitter output, including branch control bytes.
-function byteMap(view){
-  const offsets=[];
-  let at=0;
-  for(const [i,t] of view.paths.entries()){
-    if(i>0)at++;
-    if(i<view.paths.length-1)at++;
-    offsets.push(t.parts.map(({hex})=>{
-      const start=at;
-      at+=hex.length/2;
-      if(view.redeem.slice(start*2,at*2)!==hex)throw new Error('Condition does not match the compiled script.');
-      return {start,hex};
-    }));
-    at++;
-  }
-  return offsets;
 }
 function useGrab(){
   const grip=useRef(null);
@@ -113,10 +105,10 @@ export default function LogicStudio({explorer} = {}){
   return <Session explorer={explorer} key={JSON.stringify([appNetwork,query.getAll('workspace'),query.getAll('start')])} network={appNetwork} query={query}/>;
 }
 function Session({query,network,explorer}){
-  const [source]=useState(()=>openLogicSession(query,network));
+  const [source]=useState(()=>openExercise(query,network)||openLogicSession(query,network));
   if(source.error)return <div className="logic-studio" data-testid="logic-studio">
     <h1>Script unavailable</h1><p role="alert">{source.error}</p>
-    <div className="ls-tools"><Link to="/sandbox">Return to Build</Link><Link to="/design">Start a separate design</Link></div>
+    <div className="ls-tools"><Link to="/sandbox">Return to Build</Link><Link to="/design">New script project</Link></div>
   </div>;
   return <Project explorer={explorer} network={network} source={source}/>;
 }
@@ -126,14 +118,18 @@ function Project({network,source,explorer}){
   const [fixture]=useState(simulationKeys);
   const [query,setQuery]=useSearchParams();
   const [p,setP]=useState(()=>source.project||initial(query.get('start')||(explorer?'vault':'savings'),network,fixture));
+  const exercise=p===source.project?source.exercise:null;
   const [choice,choose]=useState(0);
   const [pathRequest,requestPath]=useState(0);
   const testing=query.get('view')==='test';
   const [mode,show]=useState(()=>p.raw.trim()||query.get('view')==='code'||(explorer&&!query.has('view')&&!query.has('mode'))?'Advanced':
     query.get('view')==='logic'||explorer||query.get('start')?'Visual':Object.hasOwn(modes,query.get('mode'))?query.get('mode'):'Guided');
   const [buffer,setBuffer]=useState(null);
+  const [paused,hold]=useState(null);
+  const [applied,rememberApplied]=useState(null);
+  const [focus,requestFocus]=useState(null);
   const initialProject=useRef(p);
-  const [rawTab,chooseRaw]=useState(()=>query.get('mode')==='Advanced');
+  const [rawTab,chooseRaw]=useState(()=>!!p.raw.trim()||query.get('mode')==='Advanced');
   const [past,setPast]=useState([]),[future,setFuture]=useState([]);
   const [feedback,notify]=useState(source.notice||'');
   const [busy,wait]=useState(false),[results,report]=useState([]);
@@ -142,6 +138,7 @@ function Project({network,source,explorer}){
   const [filter,search]=useState('');
   const [scale,resize]=useState(100);
   const [room,setRoom]=useState(null);
+  const agreement=useMemo(()=>fundingAgreement(room,p,network),[room,p,network]);
   const current=useRef(null), drag=useRef(null), file=useRef(null);
   const view=useMemo(()=>{
     try{return compileProject(p,network,fixture.pub);}
@@ -159,7 +156,7 @@ function Project({network,source,explorer}){
     next.set('view',name);
     setQuery(next,{replace:true,preventScrollReset:true});
   }
-  function showCode(){chooseRaw(false);show('Advanced');openView('code');}
+  function showCode(){chooseRaw(advanced);show('Advanced');openView('code');}
   function showLogic(){if(explorer&&window.innerWidth>740)toggleFiles(true);show(advanced?'Advanced':'Visual');openView('logic');}
   function showTest(){openView('test');}
   function stop(){
@@ -167,9 +164,9 @@ function Project({network,source,explorer}){
   }
   useEffect(()=>()=>current.current?.abort(),[]);
   function refresh(next){
-    stop();report([]);notify('');setP(next);
+    stop();report([]);notify('');setP(next);hold(null);rememberApplied(null);requestFocus(null);setBuffer(null);
     if(next.raw!==p.raw||next.witness!==p.witness)setItems([]);
-    if(next.raw.trim())show('Advanced');
+    if(next.raw.trim()){chooseRaw(true);show('Advanced');}
   }
   function edit(next){
     setPast(x=>[...x.slice(1-maxEdits),p]);setFuture([]);refresh(next);
@@ -195,7 +192,7 @@ function Project({network,source,explorer}){
   const board=useRef(null), rail=useRef(null), review=useRef(null), lab=useRef(null), inspector=useRef(null);
   const grip=useGrab();
   const visual=mode==='Visual';
-  const code=mode==='Advanced'&&!graph&&!testing&&query.get('view')!=='design';
+  const code=mode==='Advanced'&&!graph&&!testing;
   const pathsTab=code&&!advanced&&!rawTab;
   // Gate review synchronously, including while the CodeMirror chunk is loading.
   const pathScope=workspace||query.get('project')||query.get('start')||'';
@@ -206,9 +203,10 @@ function Project({network,source,explorer}){
   const dirty=editingPaths&&(buffer?.recovery===recovery?buffer.changed:!!recovery.paths);
   function setDirty(changed){
     if(changed&&!dirty){stop();report([]);}
+    if(!changed)hold(null);
     setBuffer({recovery,changed});
   }
-  const showExplorer=!!explorer&&!testing&&!graph&&query.get('view')!=='design';
+  const showExplorer=!!explorer&&!testing&&!graph;
   const [rulePanel,setLibrary]=useState(false);
   const [mobileRules,setMobileRules]=useState(false);
   const [showFiles,toggleFiles]=useState(()=>!code||!explorer||typeof window==='undefined'||window.innerWidth>740);
@@ -217,7 +215,22 @@ function Project({network,source,explorer}){
   const [more,setMore]=useState(false);
   const position=Math.max(0,Math.min(selected,path.rules.length-1));
   const focusRule=path.rules[position];
-  const mapping=!advanced&&!view.error?byteMap(view):null;
+  const mapping=useMemo(()=>!advanced&&!view.error?typedRanges(view):null,[view,advanced]);
+  const rawSource=advanced?p.raw.replace(/\r\n?/g,'\n'):'';
+  const rawMap=useMemo(()=>{
+    if(!graph||view.error)return null;
+    const rows=instructionLocations(view.redeem,view,rawSource);
+    return new Map(rows.filter(r=>Number.isInteger(r.start)).map(r=>[r.offset,r]));
+  },[graph,rawSource,view]);
+  function inspectSource({start,end}){
+    const row=selectedInstruction(instructionLocations(view.redeem,view,rawSource),start,end);
+    if(!row){notify('Place the caret inside one instruction or select one complete token.');return;}
+    notify('');requestFocus({offset:row.offset});showLogic();
+  }
+  function revealSource(row){
+    if(rawMap?.get(row.offset)!==row)return;
+    requestFocus({start:row.start,end:row.end,offset:row.offset});showCode();
+  }
   useEffect(()=>{mark([]);},[p,index]);
   function snapshot(){
     const source=exportProject(p);
@@ -305,14 +318,7 @@ function Project({network,source,explorer}){
     finally{if(current.current===ctrl){current.current=null;wait(false);}}
   }
 
-  const library=Object.entries(blocks).filter(([id,label])=>(label+' '+id+' '+({approve:'key',quorum:'threshold signers',time:'timelock',pay:'recipient',next:'state'}[id]||'')).toLowerCase().includes(filter.trim().toLowerCase()));
-  const buttons = <div className="ls-library">
-    {Object.entries(samples).map(([id,title])=>
-      <button key={id} aria-label={title} aria-pressed={p.name===title} onClick={()=>load(initial(id,network,fixture))}>
-        <Mark type={({savings:'time',vault:'quorum',escrow:'secret',restricted:'pay',successor:'next'})[id]}/>
-        <span>{title}<small>{purposes[id]}</small></span>
-      </button>)}
-  </div>;
+  const library=Object.entries(blocks).filter(([id,label])=>(label+' '+id+' '+({approve:'key',quorum:'threshold signers',time:'timelock',pay:'recipient',next:'state',sha256:'secret preimage',renew:'refresh return',minOutput:'floor',maxOutput:'ceiling',feeCap:'maximum'}[id]||'')).toLowerCase().includes(filter.trim().toLowerCase()));
   const libraryPanel=<div className="ls-library">
     <h2>Add a condition</h2>
     <div className="ls-search"><Search size={16}/><input type="search" placeholder="Find a rule" aria-label="Search conditions" value={filter} onChange={e=>search(e.target.value)}/></div>
@@ -388,6 +394,7 @@ function Project({network,source,explorer}){
     <ProjectViews inert={dirty} pendingCode={!pathsTab&&!!recovery?.paths} saveRequest={hasSaved} project={p} workspace={workspace} network={network} view={view} onLoad={load}
       testing={testing} mode={graph?'Visual':mode} onCode={showCode} onLogic={showLogic} onTest={showTest}
       onTryPath={i=>{if(Number.isInteger(i)&&i>=0&&i<p.paths.length){jumpTo(i);requestPath(t=>t+1);}showTest();}}/>
+    {!dirty&&exercise&&<ExerciseGuide exercise={exercise} network={network}/>}
     {!dirty&&historyOpen&&<div className="ls-versions">
       <div className="ls-kicker">Versions saved in this tab</div>
       {snapshots.map((s,i)=><button key={i} onClick={()=>notice(()=>{load(importProject(s.source,network));showHistory(false);})}>{s.name||'Untitled project'} <small>{new Date(s.at).toLocaleString()}</small></button>)}
@@ -419,16 +426,15 @@ function Project({network,source,explorer}){
       <h2>Complete the script before testing</h2><p role="alert">{view.error}</p>
       <button onClick={advanced?showCode:showLogic}>{advanced?'Edit code':'Edit rules'}</button>
     </div>}
-    {!testing&&(graph?<LogicInspector key={p.raw} project={p} view={view} onCode={showCode} onTest={showTest}/>:<div className="ls-work">
+    {!testing&&(graph?<LogicInspector key={p.raw} project={p} view={view} download={download} onCode={showCode} onTest={showTest}
+      mappedSource={rawSource} mapping={rawMap} initialOffset={focus?.offset} reveal={revealSource}/>:<div className="ls-work">
     {(mode!=='Advanced'||showExplorer)&&<div inert={dirty} className="ls-left" data-open={mobileRules} ref={rail} tabIndex={-1}>
       {explorer && !code && <div className="ls-rail-tabs">
         <button aria-pressed={!rulePanel} onClick={()=>setLibrary(false)}>Projects</button>
         <button aria-pressed={rulePanel} onClick={()=>setLibrary(true)}>Rules</button>
       </div>}
       {explorer && (code||!rulePanel) ? <div key={hasSaved}>{explorer}</div> : <>
-      {visual?libraryPanel:<><h2>Start with a design</h2>{buttons}</>}
-      <details className="ls-swap"><summary>{visual?'Starting points':'Rule library'}</summary>{visual?buttons:libraryPanel}</details>
-      <small>{visual?'Add rules to the selected path. Drag a rule onto a path or tap to add.':'Changing designs replaces your draft. Undo returns to it.'}</small></>}
+      {libraryPanel}</>}
     </div>}
     <article className="ls-center">
     {mode!=='Advanced'?<>
@@ -502,7 +508,14 @@ function Project({network,source,explorer}){
         <PathSource key={recovery.key} project={p} network={network} pub={fixture.pub} selected={position} branch={index} dirty={dirty}
           baseSaved={!!query.get('project')||(p===initialProject.current&&query.get('start')!=='successor')}
           recovery={recovery} setDirty={setDirty} notice={notify} download={download}
-          apply={paths=>{update({paths});jumpTo(Math.min(index,paths.length-1));refreshSaved(n=>n+1);}}
+          paused={paused} applied={applied} onPause={hold} focusRule={focus?.typed}
+          apply={(paths,text,target)=>{
+            const next={...p,paths};
+            edit(next);
+            if(text)rememberApplied({project:next,text,anchor:0,head:0});
+            jumpTo(target?.i??Math.min(index,paths.length-1),target?.j??0);
+            refreshSaved(n=>n+1);
+          }}
           toLogic={(i,j)=>{jumpTo(i,j);showLogic();}}/>
       </Suspense>
       <div className="path-actors" aria-label="Participant references">
@@ -510,8 +523,9 @@ function Project({network,source,explorer}){
       </div>
     </>:<>
         <h2>Raw script or assembly</h2>
-        <p>Only enter public script data. Your visual paths remain separate.</p>
-        <RawEditor error={advanced ? view.error : ''} value={p.raw} onChange={raw=>update({raw})}/>
+        <p>Only enter public script data. {advanced?'Your visual paths remain separate.':'While this editor is empty, the review and tests use your visual rules.'}</p>
+        <RawEditor error={advanced ? view.error : ''} value={p.raw} onChange={raw=>update({raw})}
+          spot={focus?.start!=null?focus:null} onInspect={advanced&&!view.error?inspectSource:null}/>
         {advanced&&<><h2>Witness order</h2>
         <p>First entry is pushed first. Values are temporary public test bytes. Never paste a live signature or secret.</p>
         {p.witness.map((type,i)=><div className="ls-person" key={i}><label>Item {i+1}
@@ -534,24 +548,30 @@ function Project({network,source,explorer}){
           <small>Script bytes · offset {mapping[index][position].start}</small>
           <code>{mapping[index][position].hex}</code>
         </div>
-        <button onClick={()=>focusPanel(inspector)}><Settings2 size={15}/>Edit condition</button>
+        <div className="ls-tools">
+          <button onClick={()=>focusPanel(inspector)}><Settings2 size={15}/>Edit condition</button>
+          <button onClick={()=>{requestFocus({typed:true});showCode();}}>Show in Code</button>
+        </div>
       </section>}
       <div className="ls-kicker">Review · {network}</div>
       <h2>{advanced?'Raw script':path.label||'Selected path'}</h2>
       {!advanced&&<>
         {path.rules.map((r,i)=>visual&&mapping&&position===i?null:<div className="ls-review-line" key={i}><Mark type={r.type}/><span>{explanation(r,p)}</span></div>)}
+        {mapping&&<PathXray project={p} view={view} index={index}/>}
         {!active?.dest&&!view.error&&<p className="ls-warn">No recipient restriction on this path.</p>}
         {!view.error&&!path.rules.some(r=>r.type==='approve'||r.type==='quorum')&&<p className="ls-warn">No signature required. Anyone satisfying these conditions can spend. Funding is unavailable.</p>}
         {p.paths.length===1&&<p>No alternate exit. Missing a required key or secret can lock funds indefinitely.</p>}
         {p.paths.some(t=>t.rules.some(r=>r.type==='time'))&&p.paths.length>1&&<p>A delayed path does not close earlier paths.</p>}
       </>}
+      {view.analysisOnly&&<p className="ls-warn">Reconstructed copy for analysis only. Funding and signing are disabled.</p>}
       {view.error?<p role="alert">{view.error}</p>:<>
         {advanced?<p>Raw bytes are preserved. The purpose and safety of this program are unknown.</p>:
           view.unbound.length>0&&<p className="ls-note">Temporary test keys. Export saves your rules as a draft. Do not send funds to this script.</p>}
         <h2>Test this path</h2>
-        <dl>{[['Sample input','1 KAS'],['Output',kasAmount(active?.value||'99000000')+' KAS'],['Lock time',active?.lock||'0'],['Sequence',active?.sequence||'0']].map(([label,v])=>
+        <dl>{[['Sample input','1 KAS'],['Output',kasAmount(outputRange(active).sample)+' KAS'],['Lock time',active?.lock||'0'],['Sequence',active?.sequence||'0']].map(([label,v])=>
           <div key={label}><dt>{label}</dt><dd>{v}</dd></div>)}</dl>
         <div className="ls-tools">
+          {!outputRange(active).possible&&<small>These rules need a different input amount. Open Test → Transaction to choose one.</small>}
           {personal?<small>Only blank participant keys can use the simulation.</small>:advanced&&p.witness.length?
             <button onClick={showTest}>Review sample witnesses in Test</button>:
           <button className="ls-primary" disabled={busy} onClick={simulate}><Play size={16}/>{busy?'Running…':'Run scenarios'}</button>}
@@ -571,17 +591,18 @@ function Project({network,source,explorer}){
           <button onClick={async()=>{try{await navigator.clipboard.writeText(view.redeem);notify('Redeem script copied.');}catch{notify('Clipboard unavailable. Select the redeem script above.');}}}>Copy script</button>
           <small>Locking script</small><code>{view.lock}</code>
           <small>Instruction order</small><code>{view.rows.map(x=>x.name).join(' ')}</code>
-          {active&&<><small>Witness order, bottom to top</small><code>{[...active.stack.map(x=>x.type),...active.controls.map(x=>x?'true':'false')].join(' · ')||'No stack arguments'}</code></>}
+          {active&&<><small>Witness order, bottom to top · first item pushed first</small><code>{witnessPlan(active,p).join(' → ')}</code></>}
         </details>
         <small>Execution checks this input only. It cannot confirm relay fees, spendable coins, finality or recovery.</small>
       </>}
-      <Agreement project={p} network={network} room={room} setRoom={setRoom} load={load} download={download}/>
-      {!view.error&&!advanced&&view.unbound.length===0&&<ProjectActions project={p} network={network} branch={index} download={download}
-        agreement={room&&{amount:room.proposal.amount,ready:room.project===p&&room.proofs.length===room.proposal.participants.length,digest:room.proposal.digest}}/> }
+      {!view.analysisOnly&&<Agreement project={p} network={network} room={room} setRoom={setRoom} load={load} download={download}/>}
+      {!dirty&&!view.error&&!advanced&&!view.analysisOnly&&view.unbound.length>0&&<ExitRehearsal project={p} network={network} pub={fixture.pub}/>}
+      {!view.error&&!advanced&&!view.analysisOnly&&view.unbound.length===0&&<ProjectActions project={p} network={network} branch={index} download={download}
+        agreement={agreement}/> }
       <div className="ls-tools"><Link to="/opcodes">Opcode reference</Link><Link to="/recover">Recovery</Link><Link to="/activity">My activity</Link></div>
     </>}
     </aside>
     </div>)}
-    {!dirty&&!view.error&&<div className="ls-test-dock" ref={lab} tabIndex={-1}><ScenarioLab pathRequest={pathRequest} dedicated={testing} onEdit={i=>{if(advanced)showCode();else{jumpTo(i);showLogic();}}} project={p} network={network} fixture={fixture} index={index} items={items} view={view}/></div>}
+    {!dirty&&!view.error&&<div className="ls-test-dock" ref={lab} tabIndex={-1}><ScenarioLab exercise={exercise} pathRequest={pathRequest} dedicated={testing} onEdit={i=>{if(advanced)showCode();else{jumpTo(i);showLogic();}}} project={p} network={network} fixture={fixture} index={index} items={items} view={view}/></div>}
   </div>;
 }

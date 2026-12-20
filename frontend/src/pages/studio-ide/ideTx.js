@@ -1,10 +1,11 @@
 import { contractOf, planInput, planOutput, stateOfRedeem, redeemWithState, encodeState, p2pkLock } from '../../lib/platform/covenantKit.js';
-import { cleanPlan, chooseFunding, summarize, walletRequest, broadcastBody, feeFor } from '../../lib/platform/txSign.js';
-import { keylessBody } from '../../lib/platform/keeper.js';
-import { fetchWalletCoins } from '../../lib/gamePlay.js';
+import { cleanPlan, walletRequest, keylessRequest, feeFor } from '../../lib/platform/txSign.js';
+import { planFunding, reviewSpend } from '../../lib/platform/spendIntent.js';
+import { boundedApproval } from '../../lib/approvalWindow.js';
 import { scriptOfAddress } from '../../lib/claim/claimCall.js';
 import { humanEntryLabel, defaultEntryButtonText, parseArgType, typeLabel, typeText as argTypeText, checkArgValue, lockStateView } from '../../lib/entryArgs.js';
-import { requestJson, submitCovenantSpend } from '../../lib/submitCovenantSpend.js';
+import { whole, replayTransition } from '../../lib/platform/boundReplay.js';
+import { submitCovenantSpend } from '../../lib/submitCovenantSpend.js';
 
 export const SAMPLE_KEY = '11'.repeat(32);
 
@@ -56,8 +57,9 @@ export function coinOf(coin, root, facts, cid) {
     index: Number(c.index ?? root?.index ?? 0),
     value_sompi: String(c.value_sompi ?? c.value ?? c.amount ?? root?.sompi ?? '0'),
     redeem_hex: redeem,
-    covenant_id: String(c.covenant_id || root?.covenant_id || cid || '').toLowerCase(),
-    daa_score: String(c.daa_score ?? c.daa ?? '0'),
+    covenant_id: String(c.covenant_id ?? root?.covenant_id ?? (c.simulated ? cid : null) ?? '').toLowerCase(),
+    daa_score: c.daa_score ?? c.daa ?? null,
+    observed: !!c.observed,
     simulated: !!c.simulated,
   };
 }
@@ -88,7 +90,7 @@ function argOut(p, raw, stateFieldsList) {
 export function spendKey(address) {
   const a = String(address || '').trim();
   if (/^[0-9a-f]{64}$/i.test(a)) return p2pkLock(a);
-  let spk = '';
+  let spk;
   try { spk = scriptOfAddress(a); } catch { spk = ''; }
   if (!spk) throw new Error('That is not a Kaspa address.');
   return String(spk).toLowerCase().replace(/^0000/, '');
@@ -111,16 +113,7 @@ export function sompiKas(v) {
   return (neg ? '-' : '') + (a / 100000000n).toString() + (f ? '.' + f : '');
 }
 
-export function buildPlan({ facts, coin, entry, args, outputs, lockTime = '0', sequence = '0', payload = '', budget = 10, signer = '' }) {
-  const contract = contractFrom(facts);
-  if (!contract) throw new Error('The covenant does not compile yet.');
-  if (!coin) throw new Error('There is no coin to spend yet.');
-  const e = entryList(facts).find((x) => x.raw === entry);
-  if (!e) throw new Error('Pick an entry.');
-  const sf = stateFields(facts);
-  const values = {};
-  for (const p of e.params) { const v = argOut(p, args?.[p.name], sf); if (v !== undefined) values[p.name] = v; }
-  const input = planInput(contract, coin, entry, values, { budget: Number(budget) || 0, signer: signer || '', sequence: Number(sequence) || 0 });
+function outputRows(contract, coin, outputs) {
   const outs = (outputs || []).map((o, n) => {
     const amount = kasSompi(o.amount);
     if (amount <= 0n) throw new Error('Output ' + (n + 1) + ' holds nothing.');
@@ -137,10 +130,24 @@ export function buildPlan({ facts, coin, entry, args, outputs, lockTime = '0', s
     throw new Error('Output ' + (n + 1) + ' has no kind.');
   });
   if (!outs.length) throw new Error('Add at least one output.');
+  return outs;
+}
+
+export function buildPlan({ facts, coin, entry, args, outputs, lockTime = '0', sequence = '0', payload = '', budget = 10, signer = '' }) {
+  const contract = contractFrom(facts);
+  if (!contract) throw new Error('The covenant does not compile yet.');
+  if (!coin) throw new Error('There is no coin to spend yet.');
+  const e = entryList(facts).find((x) => x.raw === entry);
+  if (!e) throw new Error('Pick an entry.');
+  const sf = stateFields(facts);
+  const values = {};
+  for (const p of e.params) { const v = argOut(p, args?.[p.name], sf); if (v !== undefined) values[p.name] = v; }
+  const input = planInput(contract, coin, entry, values, { budget: Number(whole(budget, 'Compute budget', 65535n)),
+    signer: signer || '', sequence: Number(whole(sequence, 'Sequence', BigInt(Number.MAX_SAFE_INTEGER))) });
+  const outs = outputRows(contract, coin, outputs);
   const pay = String(payload || '').trim().toLowerCase();
   if (pay && (pay.length % 2 || /[^0-9a-f]/.test(pay))) throw new Error('The payload is hex bytes.');
-  const lt = String(lockTime || '0').trim() || '0';
-  if (!/^[0-9]{1,20}$/.test(lt)) throw new Error('The lock time is a whole DAA score.');
+  const lt = whole(lockTime, 'Lock time');
   return { tx_version: 1, entry: e.label, inputs: [input], outputs: outs, lock_time: lt, payload_hex: pay };
 }
 
@@ -171,65 +178,58 @@ export function planFee(plan, walletXonly) {
   return { inSum, outSum, fee: fee0, left: inSum - outSum - fee0, needsWallet: inSum - outSum < fee0, signs: clean.inputs.some((i) => i.sig_slots.length) };
 }
 
-async function post(path, body) {
-  const { ok, status, body: reply } = await requestJson(path, {
-    method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify(body),
-  });
-  return { ok, status, reply };
-}
-
-export async function sendBody(body, checkOnly) {
+export async function sendBody(body, checkOnly, signal) {
   const payload = { ...body };
   if (checkOnly) payload.check_only = true; else delete payload.check_only;
-  const reply = await submitCovenantSpend(payload);
+  const reply = await submitCovenantSpend(payload, { signal });
   return { ok: true, reply, txid: checkOnly ? null : reply.txid, refused: false,
     message: checkOnly ? 'Engine check passed. Nothing was sent.' : 'Accepted by the node. Awaiting confirmation.' };
 }
 
-export async function engineRun({ facts, entry, source, ctor, coin, outputs, args, lockTime }) {
-  const contract = contractFrom(facts);
-  const e = entryList(facts).find((x) => x.raw === entry);
-  if (!contract || !e) throw new Error('Pick an entry.');
-  const outs = (outputs || []).filter((o) => o.kind === 'same' || o.kind === 'state').map((o) => ({
-    amount: Number(kasSompi(o.amount)),
-    redeem_hex: o.kind === 'state' ? redeemWithState(contract, coin.redeem_hex, Object.fromEntries(Object.entries(o.state || {}).filter(([, v]) => String(v ?? '').trim() !== ''))) : coin.redeem_hex,
-  }));
-  if (!outs.length) outs.push({ amount: Math.max(1, Number(BigInt(coin.value_sompi) - 100000n)), redeem_hex: coin.redeem_hex });
-  const values = {};
-  const sf = stateFields(facts);
-  for (const p of e.params) { if (p.parsed.kind === 'sig') continue; values[p.name] = argOut(p, args?.[p.name], sf); }
-  const { witness } = await import('../../lib/platform/covenantKit.js');
-  const w = witness(contract, entry, values);
-  const base = { source, constructor_args: ctor, entry, input_amount: Number(coin.value_sompi), lock_time: Number(lockTime || 0), outputs: outs, witness_hex: w.hex };
-  const res = await post('/covenant/exec', base);
-  const d = res.reply || {};
-  return { accepted: d.engineAccepted === true, reason: String(d.reason || d.error || (res.ok ? '' : 'HTTP ' + res.status)), signs: e.signs };
+export async function engineRun({ facts, compiled, entry, coin, outputs, args, lockTime, sequence, payload, budget }, options) {
+  const contract = compiled ? contractOf(compiled) : contractFrom(facts);
+  if (!contract?.entries?.[entry] || !coin?.redeem_hex) throw new Error('Select a coin and a compiled entry.');
+  const result = await replayTransition({ contract, entry, coin, args, lockTime, sequence, payload, budget,
+    outputs: outputRows(contract, coin, outputs) }, options);
+  return { ...result, signs: contract.entries[entry].params.some(p => p.type.kind === 'sig') };
 }
 
-export async function walletSpend({ plan, wallet, project, confirm, checkOnly }) {
+export async function walletSpend({ plan, wallet, project, confirm, checkOnly, signal, fetchImpl, readCoins, fromPage }) {
   const address = wallet?.address;
+  const provider = wallet?.activeWalletId;
   if (!address) throw new Error('Connect Covex Wallet first.');
+  const current = () => {
+    signal?.throwIfAborted();
+    if (wallet.address !== address || wallet.activeWalletId !== provider || wallet.networkMismatch ||
+        (wallet.appNetwork && wallet.appNetwork !== 'mainnet')) {
+      throw new Error('The active wallet or network changed. Start another review.');
+    }
+  };
+  current();
   const { xonlyOfAddress } = await import('../../lib/claim/claimModel.js');
   const xonly = xonlyOfAddress(address);
-  if (!xonly) throw new Error('This wallet has no schnorr key. Use Covex Wallet.');
+  if (!xonly) throw new Error('Connect the Covex Wallet account for this transaction.');
+  current();
   const clean = cleanPlan(plan, xonly);
-  const inSum = clean.inputs.reduce((s, i) => s + BigInt(i.value_sompi), 0n);
-  const outSum = clean.outputs.reduce((s, o) => s + BigInt(o.value_sompi), 0n);
-  const signs = clean.inputs.some((i) => i.sig_slots.length);
-  if (!signs && outSum + feeFor(clean, 0) <= inSum && !clean.genesis) {
-    const body = keylessBody({ ...clean, inputs: clean.inputs.map((i) => ({ ...i, compute_budget: i.compute_budget })) }, { checkOnly: false });
-    if (confirm && !checkOnly) { const ok = await confirm({ rows: clean.outputs.map((o, n) => ({ n: n + 1, sompi: BigInt(o.value_sompi), to: o.covenant ? 'a covenant coin' : 'an address' })), fromWallet: 0n, networkFee: inSum - outSum, keyless: true }); if (!ok) throw new Error('Closed.'); }
-    return { body, signedBy: 'nobody' };
-  }
-  const coins = clean.genesis || outSum >= inSum ? await fetchWalletCoins(address, xonly) : [];
-  const funding = chooseFunding(clean, coins);
-  const summary = summarize(clean, funding, xonly);
-  if (confirm) { const ok = await confirm(summary); if (!ok) throw new Error('Closed.'); }
-  const req = walletRequest(clean, funding, xonly, { project: project || 'Studio' });
-  if (!req.needsWallet) throw new Error('This spend needs another key, so Covex Wallet cannot finish it alone.');
-  const signed = await wallet.signTransactionInputs(req.txJsonString, req.options.signInputs, { covexReview: req.options.covexReview });
-  return { body: broadcastBody(clean, req, signed, { walletAddress: address }), signedBy: 'wallet' };
+  const funding = await planFunding(clean, address, xonly, signal, readCoins);
+  const keyless = !funding.coins.length && !clean.inputs.some(i => i.sig_slots.length);
+  const req = keyless ? keylessRequest(clean, funding, xonly) :
+    walletRequest(clean, funding, xonly, { project: project || 'Studio' });
+  if (!keyless && !req.needsWallet) throw new Error('This spend needs another signer. Open Co-sign.');
+  const reviewed = await reviewSpend({ plan: clean, request: req, funding, address, xonly }, { signal, fetchImpl });
+  current();
+  if (typeof confirm !== 'function' || !(await boundedApproval(
+    () => confirm({ ...reviewed.summary, address, keyless, checkOnly, fromPage }),
+    120000, 'Review expired. Check your inputs and try again.', signal
+  ))) throw new Error('Declined in Studio.');
+  current();
+  await reviewed.recheck();
+  current();
+  const signed = keyless ? null : await boundedApproval(() => wallet.signTransactionInputs(req.txJsonString,
+    req.options.signInputs, { covexReview: req.options.covexReview }, signal),
+    180000, 'Signature expired. Open your wallet to check its status.', signal);
+  current();
+  return { body: reviewed.finish(signed), signedBy: keyless ? 'nobody' : 'wallet', genesisId: req.genesisId };
 }
 
 export function encodeStateHex(facts, values) {
@@ -243,7 +243,7 @@ export function simCoinFrom(facts, base, stateValues, sompi) {
   if (!contract || !base) return null;
   let redeem = base.redeem_hex;
   if (contract.fields.length && stateValues) {
-    try { redeem = redeemWithState(contract, base.redeem_hex, Object.fromEntries(Object.entries(stateValues).filter(([, v]) => String(v ?? '').trim() !== ''))); } catch { redeem = base.redeem_hex; }
+    redeem = redeemWithState(contract, base.redeem_hex, Object.fromEntries(Object.entries(stateValues).filter(([, v]) => String(v ?? '').trim() !== '')));
   }
   const stateHex = contract.stateLen ? redeem.slice(contract.stateOffset * 2, (contract.stateOffset + contract.stateLen) * 2) : '';
   return { ...base, redeem_hex: redeem, state_hex: stateHex, value_sompi: String(sompi ?? base.value_sompi), simulated: true };

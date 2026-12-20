@@ -1,13 +1,22 @@
 // These are author-selected design scenarios. They never enter the wallet,
 // bridge, contract state or project metadata.
 export const SCENES = Object.freeze({
-  draft: ['Draft', 'Before funding', 'Explain what participants will agree to.'],
-  waiting: ['Waiting', 'Waiting for participants', 'Describe how to join and what happens next.'],
+  draft: ['Draft', 'Unpublished design', 'Review the interface before publishing.'],
+  pending: ['Pending confirmation', 'Checking the funding output', 'Explain how to check the transaction while indexing catches up.'],
+  upcoming: ['Upcoming', 'Before opening', 'Describe when participation begins.'],
+  waiting: ['Awaiting participants', 'Waiting for participants', 'Describe how to join and what happens next.'],
   active: ['Active', 'Available actions', 'Explain whose action is needed and when.'],
-  settling: ['Settling', 'Settlement in progress', 'Explain what evidence or confirmation is needed.'],
-  completed: ['Completed', 'Review the result', 'Show how to verify the final transaction.'],
+  signature: ['Awaiting signature', 'Review the request', 'Describe what the signer must verify.'],
+  oracle: ['Awaiting oracle', 'Waiting for evidence', 'Explain the source, timing and fallback conditions.'],
+  settling: ['Awaiting settlement', 'Settlement in progress', 'Explain what evidence or confirmation is needed.'],
+  completed: ['Resolved', 'Review the result', 'Show how to verify the outcome.'],
+  claimable: ['Claimable', 'Claim conditions', 'Describe the proof required to claim.'],
+  claimed: ['Claimed', 'Claim received', 'Show where to inspect the claim transaction.'],
   expired: ['Expired', 'Deadline reached', 'Explain which options remain after expiry.'],
-  refund: ['Refund', 'Refund instructions', 'Describe who can claim and how to verify eligibility.'],
+  refund: ['Refundable', 'Refund instructions', 'Describe who can request a refund and how to verify eligibility.'],
+  refunded: ['Refunded', 'Refund received', 'Show where to inspect the refund transaction.'],
+  cancelled: ['Cancelled', 'Event cancelled', 'Explain any remaining spending conditions.'],
+  error: ['Error', 'Unable to continue', 'Explain how to check the last transaction before retrying.'],
 });
 const colors = { mint: '#55dfc8', neutral: '#b5c3cf', amber: '#f1bf79' };
 const escape = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

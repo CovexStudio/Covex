@@ -7,7 +7,7 @@ export function availableStyles(pages,stages,current){
   }));
 }
 export const previewWidths={mobile:390,tablet:768,desktop:1280};
-export const insertable=['info','steps','faq','notice'];
+export const insertable=['info','steps','faq','notice','columns','tabs','schedule','outputs','script','record'];
 
 export function previewWidth(input) {
   if(!/^\d{3,4}$/.test(input))return null;
@@ -39,6 +39,11 @@ export function pathBindings(project,view){
       if(rule.type==='approve')rows.push(['Signer',participant(rule.who)]);
       if(rule.type==='quorum')rows.push(['Signers',rule.required+' of '+rule.who.map(participant).join(', ')]);
       if(rule.type==='secret')rows.push(['Other proof','Matching preimage']);
+      if(rule.type==='sha256')rows.push(['Other proof','Preimage for the SHA-256 digest']);
+      if(rule.type==='renew')rows.push(['Destination','Same locking script']);
+      if(rule.type==='minOutput')rows.push(['Minimum output',rule.value+' sompi']);
+      if(rule.type==='maxOutput')rows.push(['Maximum output',rule.value+' sompi']);
+      if(rule.type==='feeCap')rows.push(['Maximum fee',rule.value+' sompi']);
       if(rule.type==='pay')rows.push(['Destination',participant(rule.who)]);
       if(rule.type==='next')rows.push(['Destination','Specified successor lock']);
     }
@@ -47,4 +52,30 @@ export function pathBindings(project,view){
     if(value)rows.push(['Output',value+' sompi']);
     return rows;
   });
+}
+
+// Conversions are limited to adjacent text layers. Never move action,
+// source or data bindings into author-editable text. Return the original
+// reference for unavailable operations so the editor can avoid a false edit.
+export function combineText(sections, index) {
+  const pair = sections.slice(index, index + 2);
+  if (pair.length !== 2 || !pair.every(s => s.type === 'info' && s.on && s.body?.trim())) return sections;
+  const items = pair.map(({title, body}) => ({title, body}));
+  return [...sections.slice(0, index), {type:'columns', on:true, title:'', count:2, items}, ...sections.slice(index + 2)];
+}
+
+export function splitText(sections, index) {
+  const group = sections[index];
+  if (!['columns','tabs'].includes(group?.type) || !group.items?.length || group.title?.trim() ||
+      sections.length + group.items.length > 13 ||
+      group.items.some(item => item.title.length > 80 || !item.body.trim())) return sections;
+  const items = group.items.map(({title, body}) => ({type:'info', on:group.on, title, body}));
+  return [...sections.slice(0, index), ...items, ...sections.slice(index+1)];
+}
+
+export function insertLayer(sections, layer) {
+  if (!insertable.includes(layer?.type) || sections.length >= 12) return sections;
+  const copy={...layer};
+  if (copy.items) copy.items=copy.items.map(item => ({...item}));
+  return [...sections,copy];
 }

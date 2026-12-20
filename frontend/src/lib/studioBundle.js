@@ -3,11 +3,8 @@ import { bytesToHex } from '@noble/hashes/utils';
 import { exportProject, importProject, explanation } from './logicProject.js';
 import { siteConfigOf, defaultDesign } from './siteDesign.js';
 
-export const stages = {
-  base: 'Default design', waiting: 'Waiting for participants', unfunded: 'Before funding',
-  active: 'Active', action: 'Awaiting action', approval: 'Awaiting signature', pending: 'Awaiting confirmation',
-  external: 'Awaiting a condition', completed: 'Completed', resolved: 'Resolved', refunded: 'Refunded', expired: 'Expired', cancelled: 'Cancelled', refund: 'Refund available',
-};
+import { stages, normalizePages } from './pageVariants.js';
+export { stages, normalizePages };
 const format = 'covex.application.v1';
 export const maxBundle = 800000;
 const sorted = (_, v) => v && typeof v === 'object' && !Array.isArray(v)
@@ -18,18 +15,6 @@ const guard = (condition, msg) => { if (!condition) throw new Error(msg); };
 
 export function initialPages(project) {
   return { base: siteConfigOf({ name: project.name, design: defaultDesign() }) };
-}
-export function normalizePages(pages) {
-  guard(pages && typeof pages === 'object' && Object.hasOwn(pages,'base'), 'An application needs a default design.');
-  return Object.fromEntries(Object.entries(pages).map(([id, config]) => {
-    guard(Object.hasOwn(stages,id) && config?.version === 1, 'Unknown view or design version. Keep your original file.');
-    const clean = siteConfigOf(config);
-    guard(!clean.design.links.some(link => {
-      const url = new URL(link.url);
-      return url.username || url.password;
-    }), 'Remove credentials from public links.');
-    return [id, clean];
-  }));
 }
 export function exportBundle(project, pages) {
   const payload = { format, covenant: JSON.parse(exportProject(project)), pages: normalizePages(pages) };

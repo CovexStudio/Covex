@@ -1,3 +1,6 @@
+import { inRequestWindow } from '../../lib/approvalWindow.js';
+import { verifyMessageSignature } from '../../wallet/core/signMessage.js';
+import { schnorrXonlyHexFromAddress } from '../../lib/multiparty/kaspaAddress.js';
 import { apiUrl } from '../../lib/apiBase.js';
 import { toBase64 } from '../../lib/platform/bundle.js';
 
@@ -32,7 +35,12 @@ function writeSession(address, v) {
 
 export function forgetSession(address) { writeSession(address, null); }
 
-async function call(path, { method = 'GET', body, token, signal } = {}) {
+function call(path, options = {}) {
+  return inRequestWindow(signal => request(path, { ...options, signal }), 30000,
+    'Studio did not respond. Keep this tab open and check your saved changes before retrying.', options.signal);
+}
+
+async function request(path, { method = 'GET', body, token, signal } = {}) {
   const r = await fetch(apiUrl(path), {
     method, signal,
     headers: { accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}), ...(token ? { 'x-covex-studio': token } : {}) },
@@ -54,11 +62,24 @@ function sigHex(s) {
   return String(s?.signature || s?.signatureHex || s?.sig || '');
 }
 
-export async function openSession(address, signMessage) {
+export async function openSession(address, signMessage, current = () => true) {
+  const key = schnorrXonlyHexFromAddress(address);
+  if (!key || !current()) throw new Error('Connect the workspace owner to sign in.');
   const ch = await call(`/platform/studio/challenge?address=${encodeURIComponent(address)}`);
-  const signature = sigHex(await signMessage(ch.message));
-  if (!signature) throw new Error('The wallet did not sign.');
+  const expected = ['Covex Studio', 'purpose: workspace', 'address: ' + address, 'nonce: ' + ch.nonce].join('\n');
+  if (!current() || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(ch.nonce) || ch.message !== expected) {
+    throw new Error('The workspace request changed. Reconnect your wallet and try again.');
+  }
+  const signature = sigHex(await inRequestWindow(signal => signMessage(expected, null, signal), 180000,
+    'Studio approval expired. Sign in again.'));
+  if (!current() || !verifyMessageSignature(signature, expected, key)) {
+    throw new Error('The signature does not match the active workspace account.');
+  }
   const out = await call('/platform/studio/session', { method: 'POST', body: { address, signature, nonce: ch.nonce } });
+  if (!current() || out.address !== address || !/^[0-9a-f]{64}$/.test(out.token) ||
+      !Number.isSafeInteger(out.expires) || out.expires * 1000 <= Date.now()) {
+    throw new Error('Studio could not verify the session. Sign in again.');
+  }
   const v = { token: out.token, expires: out.expires };
   writeSession(address, v);
   return { ...v, address };
@@ -108,4 +129,48 @@ export function writeDraft(cid, draft) {
   const s = store();
   if (!s) return false;
   try { s.setItem(DRAFT_KEY + cid, JSON.stringify({ ...draft, at: Date.now() })); return true; } catch { return false; }
+}
+
+// Keep legacy text files readable. Binary assets are separate so a refreshed
+// workspace never interprets image or video bytes as editable text.
+export function localFiles(draft) {
+  const files = Object.fromEntries(Object.entries(draft.files).map(([path, text]) => [path, { text }]));
+  for (const [path, data] of Object.entries(draft.assets || {})) {
+    if (!Object.hasOwn(files, path) && typeof data === 'string') {
+      files[path] = { bytes: fromBase64(data) };
+    }
+  }
+  return files;
+}
+
+export function saveLocalFiles(cid, workspace, meta) {
+  const files = Object.create(null);
+  const assets = Object.create(null);
+  let size = 0;
+  try {
+    for (const [path, file] of Object.entries(workspace)) {
+      if (file.bytes) {
+        size += file.bytes.length;
+        // A large video would exceed the browser quota. Keep the last complete
+        // local version until the creator exports or saves to their account.
+        if (size > 4 * 1024 * 1024) return false;
+        assets[path] = toBase64(file.bytes);
+      } else files[path] = file.text ?? '';
+    }
+    return writeDraft(cid, { files, assets, meta });
+  } catch { return false; }
+}
+
+// A generated starter is never a newer local version. Clock order alone
+// cannot establish which files to keep when two devices have made changes.
+export function workspaceChoice(remote, local, pristineStarter) {
+  if (!remote || !Object.keys(remote).length) return 'upload';
+  if (pristineStarter) return 'restore';
+  if (Object.keys(remote).length !== Object.keys(local).length) return 'conflict';
+  for (const [path, encoded] of Object.entries(remote)) {
+    if (!Object.hasOwn(local, path)) return 'conflict';
+    const file = local[path];
+    if (encoded !== toBase64(file.bytes || new TextEncoder().encode(file.text ?? ''))) return 'conflict';
+  }
+  return 'equal';
 }

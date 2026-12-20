@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import { ctorArg } from '../../lib/platform/workbench.js';
+import { ctorArg, compileFacts } from '../../lib/platform/workbench.js';
 import { updateRemix, remixArgs, remixOriginal } from '../../lib/platform/remixDraft.js';
 import { parse, textOf } from './remixDiff.js';
 import RemixChanges from './RemixChanges.jsx';
 import { readDraft } from './ideApi.js';
-import { compileSource } from './ideChain.js';
+import { compileForFunding } from './ideChain.js';
 import './remixReview.css';
 
 export default function RemixReview({ id, draft, onReady }) {
@@ -37,9 +37,10 @@ export default function RemixReview({ id, draft, onReady }) {
     try {
       if (!contract || params.length > 128) throw new Error('Declare one SilverScript contract with up to 128 inputs.');
       const args = remixArgs(params.map(p => ctorArg(p, values[p.name] ?? '')));
-      const facts = await compileSource(source, args, undefined, fallback?.signal ?? globalThis.AbortSignal.timeout(20000));
+      const result = await compileForFunding(source, args, 'silverscript', fallback?.signal ?? globalThis.AbortSignal.timeout(20000));
+      const facts = compileFacts(result);
       if (facts.contract !== contract || !/^(?:[0-9a-f]{2})+$/.test(facts.scriptHex)) throw new Error('The compiler did not return this contract. Check the source.');
-      setReview({ facts, args });
+      setReview({ facts, result, args });
     } catch (e) {
       setError((e.name === 'TimeoutError' || e.name === 'AbortError') ? 'Compilation timed out. Check your connection and retry.' : String(e.message || e).slice(0, 500));
     } finally { clearTimeout(timer); setBusy(false); }
@@ -55,7 +56,7 @@ export default function RemixReview({ id, draft, onReady }) {
   return createPortal(
     <div className="ide-root remix-review" data-testid="studio-ide">
       <main>
-        <Link to="/studio?pick=1">← Studio</Link>
+        <Link to="/build">Back to Build</Link>
         {!draft || !site?.files?.['index.html'] ? <p role="alert">This browser no longer has the complete copy. Start a new remix from the original event.</p> : (
           <>
             <h1>Review your remix</h1>
@@ -90,7 +91,7 @@ export default function RemixReview({ id, draft, onReady }) {
                   <label className="remix-consent"><input type="checkbox" checked={checked} onChange={e => setChecked(e.target.checked)} />
                     I reviewed the public keys, recipients, conditions and page source for my copy.
                   </label>
-                  <button type="button" className="ide-btn ide-btn-mint" disabled={!checked} onClick={enter}>Save locally and open Studio</button>
+                  <button type="button" className="ide-btn ide-btn-mint" disabled={!checked} onClick={enter}>Save and review funding</button>
                 </>
               )}
             </div>

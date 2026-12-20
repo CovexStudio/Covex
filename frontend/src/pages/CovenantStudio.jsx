@@ -28,17 +28,16 @@ import StudioLayersDrawer from '../components/StudioLayersDrawer.jsx';
 import GreenWord from '../components/GreenWord.jsx';
 import MobileStudioEditor, { studioSaveState } from '../components/MobileStudioEditor.jsx';
 import { opcodeKit } from '../lib/studioOpcodeKit.js';
-import { publishedRaffleKit, raffleViewFromPublished, walkRaffleLive } from '../lib/rafflePageBuy.js';
+import { useRaffleObservation } from '../components/useRaffleObservation.js';
 import { xonlyToAddress } from '../lib/switchPage.js';
-import { fetchAddressTransactions, fetchAddressUtxos, fetchTransaction } from '../lib/kaspaPublicApi';
-import { fetchNowDaa } from '../lib/composer/nowDaa.js';
+import useNowDaa from '../components/composer/useNowDaa.js';
+import { useOutpointDaa } from '../components/useLockObservation.js';
 import { indexedLockOpensHolding } from '../lib/lockHash.js';
 import {
   absoluteProgress,
   csvBlocksFromCovenant,
   csvProgress,
   lockDaaFromCovenant,
-  projectedTipDaa,
   refundAgeBlocks,
 } from '../lib/liveTrackers.js';
 import Spinner from '../components/ui/Spinner';
@@ -583,17 +582,14 @@ export default function CovenantStudio() {
   // a single icon on <md so row 1 stays Back + Title + Publish (44px touch targets).
   const puckDataRef = useRef(EMPTY_PAGE);
   const [previewData, setPreviewData] = useState(EMPTY_PAGE);
-  const [activeDrawer, setActiveDrawer] = useState(null);
+  const [activeDrawer, setActiveDrawer] = useState(() =>
+    panelFromSearch(typeof window === 'undefined' ? '' : window.location.search) || null);
   const openDrawer = useCallback((drawerId) => {
     setActiveDrawer(drawerId);
   }, []);
   const closeDrawer = useCallback(() => setActiveDrawer(null), []);
   // Deep link: ?panel=preview (or locks, command, settings, more, help, code...) opens that
   // drawer on load, and the open drawer stays in the address for sharing and for agents.
-  useEffect(() => {
-    const p = panelFromSearch(typeof window === 'undefined' ? '' : window.location.search);
-    if (p) setActiveDrawer(p);
-  }, []);
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const next = searchWithPanel(window.location.search, activeDrawer);
@@ -932,77 +928,11 @@ export default function CovenantStudio() {
   // What this covenant actually is, read from its own script where one is on record.
   const profile = useMemo(() => covenantProfile(covenant), [covenant]);
   const kit = useMemo(() => opcodeKit(covenant), [covenant]);
-  const [raffleLive, setRaffleLive] = useState(null);
-  useEffect(() => {
-    const kind = profile?.kind;
-    if (kind !== 'raffle_lucky' && kind !== 'raffle_ten') {
-      setRaffleLive(null);
-      return undefined;
-    }
-    const seeded = raffleViewFromPublished({
-      kind,
-      config: covenant?.custom_ui_config,
-      viewerAddress: address,
-    });
-    if (seeded) setRaffleLive(seeded);
-    if (!covenant?.address || !covenant?.redeem_script_hex) return undefined;
-    let stop = false;
-    walkRaffleLive({
-      kind,
-      originTxId: String(id || '').split(':')[0],
-      originAddress: covenant.address,
-      originRedeemHex: covenant.redeem_script_hex,
-      publishedKit: publishedRaffleKit(covenant?.custom_ui_config),
-      fetchUtxos: (addr) => fetchAddressUtxos(addr, 'mainnet'),
-      fetchTxs: (addr) => fetchAddressTransactions(addr, 'mainnet'),
-      fetchTx: (txId) => fetchTransaction(txId, 'mainnet'),
-      viewerAddress: address,
-    }).then((walked) => {
-      if (!stop && walked?.view) setRaffleLive(walked.view);
-    }).catch(() => {});
-    return () => { stop = true; };
-  }, [profile?.kind, covenant, address, id]);
-
-  const [tipReading, setTipReading] = useState(null);
-  const [clockMs, setClockMs] = useState(() => Date.now());
-  const [utxoDaa, setUtxoDaa] = useState(null);
-  useEffect(() => {
-    let cancelled = false;
-    const tick = async () => {
-      const reading = await fetchNowDaa('mainnet');
-      if (!cancelled && reading.state === 'live') setTipReading(reading);
-    };
-    tick();
-    const iv = setInterval(tick, 5000);
-    const clock = setInterval(() => setClockMs(Date.now()), 250);
-    return () => {
-      cancelled = true;
-      clearInterval(iv);
-      clearInterval(clock);
-    };
-  }, []);
-  useEffect(() => {
-    const addr = covenant?.address;
-    if (!addr) {
-      setUtxoDaa(null);
-      return undefined;
-    }
-    let cancelled = false;
-    const ac = new AbortController();
-    const tick = () => {
-      fetchAddressUtxos(addr, covenant?.network || 'mainnet', ac.signal, { fallback: false })
-        .then((rows) => {
-          if (cancelled) return;
-          const scores = (Array.isArray(rows) ? rows : []).map((u) => Number(u.daaScore)).filter((n) => Number.isFinite(n) && n > 0);
-          setUtxoDaa(scores.length ? Math.min(...scores) : null);
-        })
-        .catch(() => {});
-    };
-    tick();
-    const iv = setInterval(tick, 8000);
-    return () => { cancelled = true; ac.abort(); clearInterval(iv); };
-  }, [covenant?.address, covenant?.network]);
-  const tipDaa = projectedTipDaa(tipReading?.nowDaa, tipReading?.fetchedAtMs, clockMs);
+  const { raffleLive } = useRaffleObservation(covenant, profile?.kind, id, address);
+  const tipReading = useNowDaa(!!covenant, covenant?.network);
+  const tipDaa = tipReading.state === 'live' ? tipReading.nowDaa : null;
+  const utxoDaa = useOutpointDaa(covenant?.address, covenant?.network || 'mainnet',
+    covenant?.tx_id || id, covenant?.outpoint_index);
   const opensIndexed = indexedLockOpensHolding(covenant, covenant?.address);
   const liveProgress = useMemo(() => {
     const csv = csvBlocksFromCovenant(covenant, profile)
@@ -1054,7 +984,7 @@ export default function CovenantStudio() {
     address: covenant?.address || covenant?.p2sh_address || '',
     kind: profile?.kind || covenant?.redeem_kind || '',
     opcodes: (kit?.opcodes || []).map((op) => op.name),
-  })), [suggestedRecipe, covenant, profile, kit]);
+  })).replace(/</g, '\\u003c'), [suggestedRecipe, covenant, profile, kit]);
 
   // Live preview data so the creator sees EXACTLY what a visitor sees while designing. This
   // mirrors CovenantInteractive's liveData (same fields, same honesty rules) so the Studio
@@ -1069,12 +999,12 @@ export default function CovenantStudio() {
     // {{amount_kaspa}} / {{total_locked}} token on a creator's published page, so a drained
     // covenant advertised its original locked total to visitors forever.
     const verified = displayBalanceKas(covenant);
-    const raffleLocked = raffleLive && Number.isFinite(Number(raffleLive.lockedKas))
+    const raffleLocked = raffleLive && !raffleLive.preview && !raffleLive.pending && raffleLive.lockedKas != null && Number.isFinite(Number(raffleLive.lockedKas))
       ? Number(raffleLive.lockedKas)
       : null;
     const locked = raffleLocked != null
       ? raffleLocked
-      : (verified === null ? deployTimeKas(covenant) : verified);
+      : (verified ?? 'Unavailable');
 
     // Normalize the indexed on-chain action log into stable rows for the read-only blocks.
     // Same shape CovenantInteractive uses; no row is synthesized.
@@ -1110,7 +1040,7 @@ export default function CovenantStudio() {
       status: pageStatusForRecord(covenant, fundingState(covenant), eventIndex),
       network: covenant.network || 'mainnet',
       amount_kaspa: locked,
-      total_locked: `${locked.toLocaleString()} KAS`,
+      total_locked: typeof locked === 'number' ? locked.toLocaleString(undefined, { maximumFractionDigits: 8 }) + ' KAS' : locked,
       tx_count: actions.length,
       raffle: raffleLive || null,
       raffle_filled: raffleLive ? String(raffleLive.filled) : (profile?.kind === 'raffle_lucky' || profile?.kind === 'raffle_ten' ? '0' : ''),
@@ -1709,7 +1639,7 @@ export default function CovenantStudio() {
     visitorOpen: showLivePane,
     wideStudio,
     toggleVisitor,
-  }), [id, toolbarTitle, saving, dirty, draftState, revision, detailsComplete, disclosureGrade, activeDrawer, openDrawer, closeDrawer, openCodeDrawer, onAddBlock, kit, publish, exportStudioBackup, confirmLeave, liveData, showStart, lockStrip, initialData, suggestedRecipe, showLivePane, wideStudio, toggleVisitor]);
+  }), [id, toolbarTitle, saving, dirty, draftState, revision, detailsComplete, disclosureGrade, activeDrawer, openDrawer, closeDrawer, openCodeDrawer, onAddBlock, kit, publish, exportStudioBackup, confirmLeave, liveData, lockStrip, initialData, suggestedRecipe, showLivePane, wideStudio, toggleVisitor]);
 
   if (loading) {
     return <div className="flex justify-center py-32" role="status" aria-busy="true" aria-label="Loading studio"><Spinner size="lg" label="Loading studio" /></div>;
@@ -2091,7 +2021,7 @@ export default function CovenantStudio() {
       {activeDrawer === 'quality' && (
         <StudioQualityDrawer
           report={studioQuality({
-            data: puckDataRef.current || initialData,
+            data: previewData || initialData,
             live: liveData,
             projection: eventProjection,
             kit,
@@ -2113,10 +2043,10 @@ export default function CovenantStudio() {
         onRunAction={(actionId) => openDrawer(actionId)}
         recommendedIds={(kit?.recommendedBlocks || []).map((b) => b.id)}
       />
-      <script type="application/json" id="covex-studio-agent" dangerouslySetInnerHTML={{ __html: agentSpecJson }} />
+      <script type="application/json" id="covex-studio-agent">{agentSpecJson}</script>
       {activeDrawer === 'layers' && (
         <StudioLayersDrawer
-          data={puckDataRef.current || initialData}
+          data={previewData || initialData}
           onChange={applyCanvasChange}
           onClose={closeDrawer}
         />
@@ -2162,7 +2092,7 @@ function LocksDrawer({ pageId, covenant, onAdded, onClose }) {
   useFocusTrap(trapRef, true);
   const [pick, setPick] = useState('');
   const [note, setNote] = useState('');
-  const current = Array.isArray(covenant?.locks) ? covenant.locks : [];
+  const current = useMemo(() => Array.isArray(covenant?.locks) ? covenant.locks : [], [covenant]);
   const saved = useMemo(() => listClaimSites()
     .filter((row) => row.tx !== pageId && !current.some((lock) => lock.id === row.tx))
     .sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0)), [pageId, current]);

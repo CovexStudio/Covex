@@ -102,6 +102,25 @@ export function newItem(type, board, extra = {}) {
   return cleanItem({ ...base, ...extra }, board.items.length);
 }
 
+// A toolbar click has no target point. Try the centre, then open space
+// beneath existing layers. Explicit keyboard placement remains centred.
+export function libraryItem(type, board) {
+  const item = newItem(type, board);
+  const visible = board.items.filter(i => !i.hidden);
+  function fits(x, y) {
+    return x >= 0 && y >= 0 && x + item.w <= board.w && y + item.h <= board.h &&
+      !visible.some(i => i.x < x + item.w && x < i.x + i.w && i.y < y + item.h && y < i.y + i.h);
+  }
+  if (fits(item.x, item.y)) return item;
+  for (const layer of visible.slice().sort((a,b) => b.y + b.h - a.y - a.h)) {
+    const y = layer.y + layer.h + 8;
+    if (fits(layer.x, y)) return { ...item, x:layer.x, y };
+    const x = layer.x + layer.w + 8;
+    if (fits(x, layer.y)) return { ...item, x, y:layer.y };
+  }
+  return item;
+}
+
 // Geometry of the selection.
 export function boundsOf(items) {
   if (!items.length) return null;

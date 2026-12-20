@@ -8,14 +8,14 @@ import { readFileSync } from 'node:fs';
 import counter from '../../lib/claim/__tests__/fixtures/compile-counter.json';
 import {
   arrangeActions, claimSitePayload, defaultDesign, designVars, hasDesign, normalizeDesign, parseSiteConfig,
-  saveStudioDesign, siteConfigOf, studioDesignFor,
+  saveStudioDesign, siteConfigOf, studioDesignFor, initialConfig,
 } from '../../lib/siteDesign.js';
 import { buildProgressState } from '../BuildProgress.jsx';
 import { searchWithStep, stepFromSearch } from '../../lib/buildSteps.js';
 
 vi.mock('../WalletContext', () => ({ useWallet: () => ({ address: '', signMessage: vi.fn() }) }));
 const { default: DesignedSite } = await import('../../sites/DesignedSite.jsx');
-const { default: UiStudio, initialConfig } = await import('../UiStudio.jsx');
+const { default: UiStudio } = await import('../UiStudio.jsx');
 
 const SRC = `pragma silverscript ^0.1.0;
 contract Counter(int init_count, byte[32] init_owner) {
@@ -155,10 +155,10 @@ describe('UI Studio, Build step 2', () => {
     expect(s.active).toBe(2);
     expect(s.action).toMatchObject({ kind: 'stage', to: 'fund' });
   });
-  it('Sandbox shows UI Studio as its own step and the claimed site uses the same renderer', () => {
+  it('Build keeps design out of its workspace and the claimed site uses the same renderer', () => {
     const sandbox = read('../../pages/Sandbox.jsx');
-    expect(sandbox).toContain("buildStage === 'design'");
-    expect(sandbox).toContain('<UiStudio');
+    expect(sandbox).toContain("activeStage==='fund'");
+    expect(sandbox).not.toContain('<UiStudio');
     const claimed = read('../../sites/ClaimedSite.jsx');
     expect(claimed).toContain('hasDesign(claim.site)');
     expect(claimed).toContain('<DesignedSite');

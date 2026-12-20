@@ -12,9 +12,9 @@ const SHOWN = 6;
 
 const STEPS = [
   ['1', 'Build', 'Write the covenant in SilverScript and compile it.'],
-  ['2', 'Design', 'Write its interface and cover in the Studio editor, before or after its first coin.'],
-  ['3', 'Deploy on Kaspa', 'Lock its first coin from Covex Wallet now, bring in one your wallet already made, or let Deploy to Covex fund it.'],
-  ['4', 'Deploy to Covex', 'Covex Wallet funds the first coin if there is none yet, then one signature puts the covenant, interface and cover on Covex.'],
+  ['2', 'Review & Fund', 'Test the spending paths and save your recovery files before approving funding.'],
+  ['3', 'Design', 'After node acceptance, edit the interface for the funded covenant in Studio.'],
+  ['4', 'Publish', 'Preview the page and approve the publication record with a separate signature.'],
 ];
 
 async function getJson(path) {

@@ -1,8 +1,8 @@
 import { quietErr } from './ideTx.js';
 import { usePick } from './ideBus.js';
 import IdeNeedSource from './IdeNeedSource.jsx';
-import { useMemo, useState } from 'react';
-import { normalizeRule, evalExpr, keeperPlan, keylessBody } from '../../lib/platform/keeper.js';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { normalizeRule, evalExpr, keeperPlan, keylessBody, runStep, compareCondition, stepEnvironment } from '../../lib/platform/keeper.js';
 import { blankFeed, blankSigner, feedProblem, feedsProblem, signerLabel, FEED_MAX_SIGNERS } from '../../lib/platform/oracleFeed.js';
 import { attestOk, ATTEST_HASHES } from '../../lib/platform/attest.js';
 import { getAttestations } from '../../lib/platform/api.js';
@@ -30,7 +30,7 @@ export function cleanSteps(facts, steps) {
 function instOf(facts, coin) {
   if (!coin) return null;
   const off = facts.stateOffset * 2; const end = (facts.stateOffset + facts.stateLen) * 2;
-  return { contract: facts.contract, covenant_id: coin.covenant_id, txid: coin.txid, index: coin.index, value: coin.value_sompi, state_hex: facts.stateLen ? coin.redeem_hex.slice(off, end) : '', daa: coin.daa_score || 0, unspent: true };
+  return { contract: facts.contract, covenant_id: coin.covenant_id, txid: coin.txid, index: coin.index, value: coin.value_sompi, state_hex: facts.stateLen ? coin.redeem_hex.slice(off, end) : '', daa: coin.daa_score, unspent: true };
 }
 
 function blankRule(entry) {
@@ -87,7 +87,7 @@ function RuleEditor({ facts, rule, onChange, onDone, onDelete }) {
       {rule.outputs.map((o, i) => (
         <div key={i} className="ide-card ide-stack ide-gap-s">
           <label className="ide-field"><span>Goes to</span>
-            <select className="ide-input" value={o.to.startsWith('key:') ? 'key:' : o.to.startsWith('script:') ? 'script:' : o.to} onChange={(e) => set({ outputs: rule.outputs.map((x, k) => (k === i ? { ...x, to: e.target.value === 'key:' ? 'key:' + '00'.repeat(32) : e.target.value === 'script:' ? 'script:51' : e.target.value } : x)) })}>
+            <select className="ide-input" value={o.to.startsWith('key:') ? 'key:' : o.to.startsWith('script:') ? 'script:' : o.to} onChange={(e) => set({ outputs: rule.outputs.map((x, k) => (k === i ? { ...x, to: e.target.value } : x)) })}>
               <option value="self">This covenant, next state</option>
               {keyFields.map((f) => <option key={f} value={f}>The key in {f}</option>)}
               <option value="key:">A key</option>
@@ -106,12 +106,12 @@ function RuleEditor({ facts, rule, onChange, onDone, onDelete }) {
           {rule.outputs.length > 1 ? <button type="button" className="ide-chip" onClick={() => set({ outputs: rule.outputs.filter((_, k) => k !== i) })}>Remove output</button> : null}
         </div>
       ))}
-      {rule.outputs.length < 8 ? <button type="button" className="ide-btn ide-btn-sm" onClick={() => set({ outputs: [...rule.outputs, { to: 'key:' + '00'.repeat(32), value: '0', state: {} }] })}>Add an output</button> : null}
+      {rule.outputs.length < 8 ? <button type="button" className="ide-btn ide-btn-sm" onClick={() => set({ outputs: [...rule.outputs, { to: 'key:', value: '0', state: {} }] })}>Add an output</button> : null}
       <div className="ide-grid2">
-        <label className="ide-field"><span>Compute budget</span><input className="ide-input ide-mono" inputMode="numeric" value={rule.budget} onChange={(e) => set({ budget: Number(e.target.value.replace(/\D/g, '') || 0) })} /></label>
-        <label className="ide-field"><span>Network fee, sompi</span><input className="ide-input ide-mono" inputMode="numeric" value={rule.fee} onChange={(e) => set({ fee: e.target.value.replace(/\D/g, '') })} /></label>
+        <label className="ide-field"><span>Compute budget</span><input className="ide-input ide-mono" inputMode="numeric" value={rule.budget} onChange={(e) => set({ budget: e.target.value })} /></label>
+        <label className="ide-field"><span>Network fee, sompi</span><input className="ide-input ide-mono" inputMode="numeric" value={rule.fee} onChange={(e) => set({ fee: e.target.value })} /></label>
       </div>
-      {problem ? <p className="ide-warn" role="alert">{problem}</p> : <p className="ide-ok">Ready. Anyone can run this step when it is due.</p>}
+      {problem ? <p className="ide-warn" role="alert">{problem}</p> : <p className="ide-ok">Rule recorded. Use Runner to check its outputs and fee.</p>}
       <div className="ide-row">
         <button type="button" className="ide-btn ide-btn-mint ide-btn-sm" onClick={onDone}>Done</button>
         <button type="button" className="ide-btn ide-btn-sm ide-btn-danger" onClick={onDelete}>Delete step</button>
@@ -125,42 +125,98 @@ function evalSide(src, env) { try { return String(evalExpr(src, env)); } catch (
 function Runner({ facts, steps, coin, tip, log }) {
   const [busy, setBusy] = useState('');
   const [out, setOut] = useState({});
+  const active = useRef(null);
+  useEffect(() => () => active.current?.abort(), []);
   const inst = coin ? instOf(facts, coin) : null;
   let state = {};
   try { state = inst?.state_hex ? decodeState(facts.fields || [], inst.state_hex) : {}; } catch { state = {}; }
   const project = projectOf(facts, steps);
   if (!steps.length) return <p className="ide-fine">Write a step first. The runner shows when each one is due on the coin now.</p>;
   if (!inst) return <p className="ide-fine">There is no coin to check yet.</p>;
-  const env = { value: BigInt(inst.value || 0), fee: 0n, tip_daa: BigInt(tip?.daa || 0), coin_daa: BigInt(inst.daa || 0), state };
-  const act = async (i, rule, checkOnly) => {
+  const act = async (i, rule, checkOnly, expected) => {
+    if (active.current) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    active.current = controller;
     setBusy(i + (checkOnly ? 'c' : 's'));
     try {
+      if (!coin?.observed || coin.simulated) throw new Error('Refresh the live output before checking a spend.');
       const clean = cleanSteps(facts, [rule])[0];
       const plan = keeperPlan(project, clean, inst, tip);
-      const r = await sendBody(keylessBody(plan, { checkOnly }), checkOnly);
-      setOut((o) => ({ ...o, [i]: { ok: !r.refused, text: r.refused ? r.message : checkOnly ? 'Kaspa would accept this step.' : 'Sent. Transaction ' + r.txid } }));
-      log(r.refused ? 'error' : 'ok', (rule.label || rule.entry) + ': ' + (r.refused ? r.message : checkOnly ? 'would be accepted' : 'sent ' + r.txid));
-    } catch (e) { if (!quietErr(e)) setOut((o) => ({ ...o, [i]: { ok: false, text: String(e.message || e) } })); } finally { setBusy(''); }
+      if (plan.inputs[0].redeem_hex !== coin.redeem_hex) throw new Error('The active script differs from the selected output. Reopen the current contract.');
+      const fingerprint = JSON.stringify(plan);
+      if (!checkOnly && expected !== fingerprint) throw new Error('The outputs changed. Review the current plan.');
+      let text;
+      if (checkOnly) {
+        const check = await sendBody(keylessBody(plan, { checkOnly: true }), true, signal);
+        text = check.message;
+      } else {
+        const sent = await runStep(project, clean, inst, tip, body => sendBody(body, !!body.check_only, signal));
+        text = 'Node accepted transaction ' + sent.txid + '. Awaiting confirmation.';
+      }
+      signal.throwIfAborted();
+      setOut(o => ({ ...o, [i]: { ok: true, checked: checkOnly, text, fingerprint } }));
+      log('ok', (rule.label || rule.entry) + ' · ' + text);
+    } catch (e) {
+      if (!signal.aborted && !quietErr(e)) setOut(o => ({ ...o, [i]: { ok: false, text: String(e.message || e) } }));
+    } finally {
+      if (active.current === controller) {
+        active.current = null;
+        setBusy('');
+      }
+    }
   };
   return (
     <div className="ide-stack">
       {steps.map((rule, i) => {
-        const e2 = { ...env, fee: BigInt(/^\d+$/.test(String(rule.fee)) ? rule.fee : 0) };
-        const rows = rule.when.map((w) => { const l = evalSide(w.left, e2); const r = evalSide(w.right, e2); let ok = false; try { const a = BigInt(l); const b = BigInt(r); ok = w.op === '==' ? a === b : w.op === '!=' ? a !== b : w.op === '>=' ? a >= b : w.op === '<=' ? a <= b : w.op === '>' ? a > b : a < b; } catch { ok = false; } return { w, l, r, ok }; });
-        const due = rows.every((x) => x.ok);
+        const env = stepEnvironment(inst, state, tip, rule.fee);
+        const rows = rule.when.map(w => {
+          const l = evalSide(w.left, env);
+          const r = evalSide(w.right, env);
+          try { return { w, l, r, ok: compareCondition(w.op, BigInt(l), BigInt(r)) }; }
+          catch { return { w, l, r, ok: null }; }
+        });
+        const pending = rows.some(x => x.ok === null);
+        const due = rows.length > 0 && rows.every(x => x.ok);
+        let plan;
+        let problem = '';
+        try {
+          plan = keeperPlan(project, cleanSteps(facts, [rule])[0], inst, tip);
+          if (plan.inputs[0].redeem_hex !== coin.redeem_hex) problem = 'This script differs from the selected output.';
+        } catch (err) { problem = err.message; }
+        const blocked = coin?.simulated ? 'Simulation only. Use Test for simulated outputs.' :
+          !coin?.observed ? 'Waiting for a current output with a matching script and covenant ID.' :
+          pending ? 'Timing or state unavailable. Refresh before continuing.' : problem;
+        const feedback = out[i];
+        const shown = !feedback?.fingerprint || feedback.fingerprint === JSON.stringify(plan);
+        const checked = shown && feedback?.checked;
         return (
           <div key={i} className="ide-card ide-stack ide-gap-s">
-            <div className="ide-row ide-between"><strong>{rule.label || rule.entry}</strong><span className={'ide-pill' + (due ? ' is-ok' : '')}>{due ? 'Due now' : 'Not due'}</span></div>
-            <ul className="ide-conds">{rows.map((x, k) => <li key={k} className={x.ok ? 'is-ok' : 'is-no'}><code>{x.w.left}</code> <span className="ide-mono">{x.l}</span> {x.w.op} <code>{x.w.right}</code> <span className="ide-mono">{x.r}</span></li>)}</ul>
-            <div className="ide-row">
-              <button type="button" className="ide-btn ide-btn-sm" disabled={!!busy} onClick={() => act(i, rule, true)}>{busy === i + 'c' ? 'Checking' : 'Check with Kaspa'}</button>
-              <button type="button" className="ide-btn ide-btn-sm ide-btn-mint" disabled={!!busy || !due || coin?.simulated} onClick={() => act(i, rule, false)}>{busy === i + 's' ? 'Sending' : 'Run now'}</button>
+            <div className="ide-row ide-between"><strong>{rule.label || rule.entry}</strong>
+              <span className={'ide-pill' + (!blocked && due ? ' is-ok' : '')}>{blocked ? 'Unavailable' : due ? 'Due now' : 'Not due'}</span>
             </div>
-            {out[i] ? <p className={out[i].ok ? 'ide-ok' : 'ide-warn'}>{out[i].text}</p> : null}
+            <ul className="ide-conds">{rows.map((x, k) => <li key={k} className={x.ok ? 'is-ok' : 'is-no'}><code>{x.w.left}</code> <span className="ide-mono">{x.l}</span> {x.w.op} <code>{x.w.right}</code> <span className="ide-mono">{x.r}</span></li>)}</ul>
+            {blocked ? <p className="ide-fine">{blocked}</p> : null}
+            {plan && !problem ? <div className="ide-step-effects">
+              <strong>From the contract · {kasText(inst.value)}</strong>
+              {plan.outputs.map((output, k) => (
+                <details key={k}>
+                  <summary>{output.covenant ? 'Successor' : 'Output'} {k + 1} · {kasText(output.value_sompi)}</summary>
+                  <code>{output.script_public_key_hex}</code>
+                  {output.script_public_key_hex === '51' ? <p className="ide-warn">This script permits anyone to spend the output.</p> : null}
+                </details>
+              ))}
+              <span>Network fee · {kasText(rule.fee)}</span>
+            </div> : null}
+            <div className="ide-row">
+              <button type="button" className="ide-btn ide-btn-sm" disabled={!!busy || !!blocked} onClick={() => act(i, rule, true)}>{busy === i + 'c' ? 'Checking…' : 'Check with Kaspa'}</button>
+              {checked && due && !blocked ? <button type="button" className="ide-btn ide-btn-sm ide-btn-mint" disabled={!!busy} onClick={() => act(i, rule, false, feedback.fingerprint)}>{busy === i + 's' ? 'Submitting…' : 'Submit step'}</button> : null}
+            </div>
+            {feedback ? <p role="status" className={feedback.ok && shown ? 'ide-ok' : 'ide-warn'}>{shown ? feedback.text : 'The plan changed. Run a fresh check.'}</p> : null}
           </div>
         );
       })}
-      <p className="ide-fine">A step needs no key: the covenant script is the only judge and the fee comes out of the coin. Visitors' browsers run due steps on your event page.</p>
+      <p className="ide-fine">Anyone can submit an eligible step. The contract pays the fee. Check the destinations before submitting.</p>
     </div>
   );
 }
@@ -295,7 +351,7 @@ export default function IdeSteps({ factsBusy, factsErr, facts, coin: liveCoin, r
           {bad ? <p className="ide-warn">{bad} {bad === 1 ? 'step needs' : 'steps need'} a fix before deploy.</p> : null}
         </div>
       ) : null}
-      {tab === 'run' ? <Runner facts={facts} steps={steps} coin={coin} tip={tip} log={log} /> : null}
+      {tab === 'run' ? <Runner key={[coin?.txid, coin?.index, coin?.redeem_hex, coin?.observed, JSON.stringify(steps)].join('/')} facts={facts} steps={steps} coin={coin} tip={tip} log={log} /> : null}
       {tab === 'vault' ? <Vault meta={meta} setMeta={setMeta} roots={roots} /> : null}
       {tab === 'feeds' ? <Feeds meta={meta} setMeta={setMeta} /> : null}
     </div>

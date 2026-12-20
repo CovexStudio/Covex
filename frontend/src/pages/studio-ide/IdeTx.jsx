@@ -1,12 +1,13 @@
-import { quietErr, sourceWithState } from './ideTx.js';
+import { quietErr, sourceWithState, engineRun } from './ideTx.js';
 import { usePick } from './ideBus.js';
 import { benchCompile } from '../../lib/platform/testBench.js';
 import { contractOf, stateOfRedeem } from '../../lib/platform/covenantKit.js';
 import IdeNeedSource from './IdeNeedSource.jsx';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDialog } from '../../lib/useDialog.js';
+import { createEventReviews } from '../../lib/platform/eventReviews.js';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArgField } from './IdeArgs.jsx';
 import { entryList, coinOf, stateRows, stateFields, buildPlan, planFee, planMass, sendBody, walletSpend, sompiKas, kasSompi, MASS_LIMIT } from './ideTx.js';
-import { runTest } from '../../lib/platform/testBench.js';
 import { xonlyOfAddress } from '../../lib/claim/claimModel.js';
 import { kasText } from './ideChain.js';
 
@@ -32,33 +33,40 @@ export function StateView({ facts, redeem, title = 'State now' }) {
 }
 
 export function SpendSheet({ ask, onClose }) {
-  const ref = useRef(null);
-  useEffect(() => {
-    const k = (e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(false); } };
-    window.addEventListener('keydown', k, true);
-    ref.current?.focus();
-    return () => window.removeEventListener('keydown', k, true);
-  }, [onClose]);
+  const ref = useDialog({ open: !!ask, onClose: () => onClose(false) });
   if (!ask) return null;
   const s = ask.summary;
   return (
     <div className="ide-palette-back ide-sheet-back" role="dialog" aria-modal="true" aria-labelledby="ide-spend-title" onMouseDown={() => onClose(false)}>
-      <div className="ide-sheet" onMouseDown={(e) => e.stopPropagation()} tabIndex={-1} ref={ref}>
+      <div className="ide-sheet" aria-describedby="ide-spend-scope" onMouseDown={(e) => e.stopPropagation()} tabIndex={-1} ref={ref}>
         <div className="ide-sheet-head">
-          <h2 id="ide-spend-title" className="ide-sheet-title">{s.keyless ? 'Send this spend' : 'Sign with Covex Wallet'}</h2>
+          <h2 id="ide-spend-title" className="ide-sheet-title">{s.checkOnly ? 'Check transaction' : s.fromPage ? 'Review preview request' : 'Review transaction'}</h2>
           <button type="button" className="ide-icon-btn ide-sheet-x" aria-label="Close" onClick={() => onClose(false)}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
         </div>
+        <p className="ide-fine" id="ide-spend-scope">Kaspa mainnet · {s.checkOnly ? 'No broadcast' : s.fromPage ? 'Your page can submit this transaction once.' : 'Submit after review'}</p>
+        <div className="ide-step-effects">
+          {s.address && <div><span>Account</span><code>{s.address}</code></div>}
+          {s.sources?.length > 0 && <details><summary>Inputs · {s.sources.length}</summary>
+            {s.sources.map(c => <div key={c.point}><strong>{kasText(c.amount)}</strong><code>{c.point}</code>
+              {c.covenant && <><span>Covenant ID</span><code>{c.covenant}</code></>}</div>)}
+          </details>}
+        </div>
         <ul className="ide-sheet-rows">
-          {s.rows.map((r) => <li key={r.n}><span>Output {r.n}, to {r.to}</span><strong className="ide-mono">{kasText(r.sompi)}</strong></li>)}
+          {s.rows.map((r) => <li key={r.n} className="ide-spend-destination">
+            <div><span>Output {r.n} · {r.to}</span><strong className="ide-mono">{kasText(r.sompi)}</strong></div>
+            {r.address && <code>{r.address}</code>}
+            {r.spk && <details><summary>Locking script</summary><code>{r.spk}</code></details>}
+          </li>)}
         </ul>
         <dl className="ide-kv ide-sheet-kv">
           <dt className="ide-k">From your wallet</dt><dd className="ide-v ide-mono">{kasText(s.fromWallet || 0n)}</dd>
           <dt className="ide-k">Network fee</dt><dd className="ide-v ide-mono">{kasText(s.networkFee || 0n)}</dd>
         </dl>
+        {s.coverage?.map(text => <p key={text} className="ide-fine">{text}</p>)}
         <p className="ide-fine">{s.keyless ? 'No signature is needed. The covenant itself pays the fee.' : 'Covex Wallet shows the same transaction before it signs.'}</p>
         <div className="ide-row ide-sheet-act">
           <button type="button" className="ide-btn" onClick={() => onClose(false)}>Cancel</button>
-          <button type="button" className="ide-btn ide-btn-mint" onClick={() => onClose(true)}>{s.keyless ? 'Send' : 'Open Covex Wallet'}</button>
+          <button type="button" className="ide-btn ide-btn-mint" onClick={() => onClose(true)}>{s.keyless ? (s.checkOnly ? 'Check' : s.fromPage ? 'Allow submission' : 'Submit') : 'Open Covex Wallet'}</button>
         </div>
       </div>
     </div>
@@ -71,14 +79,38 @@ function blankOutput(coin, fee) {
   return { kind: 'state', amount, state: {}, to: '' };
 }
 
+function TransitionResult({ run }) {
+  return (
+    <div className="ide-step-effects">
+      <ol aria-label="Test destinations">
+        {run.outputs.map((output, i) => <li key={i}>
+          <div><strong>{kasText(output.value)}</strong> · {output.bound ? 'Successor' : 'Unbound output'}</div>
+          <code>{output.output}</code>
+        </li>)}
+      </ol>
+      <dl>
+        <div><dt>Fee</dt><dd>{kasText(run.fee)}</dd></div>
+        <div><dt>Estimated relay minimum</dt><dd>{kasText(run.feeFloor)}</dd></div>
+        <div><dt>Compute mass</dt><dd>{run.compute}</dd></div>
+        <div><dt>Storage mass</dt><dd>{run.storage}</dd></div>
+        <div><dt>Normalized transient mass</dt><dd>{run.transient}</dd></div>
+      </dl>
+      {run.relay ? <p className="ide-warn">Relay estimate · {run.relay}</p> : <p className="ide-fine">The node still checks timing, inputs and relay policy.</p>}
+      <details><summary>Replay digest</summary><code>{run.trace}</code></details>
+    </div>
+  );
+}
+
 export default function IdeTx({ factsBusy, factsErr, facts, entry: saved, coin: liveCoin, root, cid, wallet, me, covexWallet, log, setToast, tip, meta, incoming, onIncoming, bench, sim }) {
   const entries = useMemo(() => entryList(facts), [facts]);
   const coin = useMemo(() => (sim?.coin ? sim.coin : coinOf(liveCoin, root, facts, cid)), [sim, liveCoin, root, facts, cid]);
   const fields = useMemo(() => stateFields(facts), [facts]);
   const myKey = me ? xonlyOfAddress(me) : '';
-  const [view, setView] = useState('build');
+  const [selectedView, setView] = useState('build');
+  const view = incoming ? 'page' : selectedView;
   usePick('tx', setView);
-  const [pick, setPick] = useState('');
+  const [selected, setPick] = useState('');
+  const pick = selected || entries[0]?.raw || '';
   const [args, setArgs] = useState({});
   const [outs, setOuts] = useState(() => [blankOutput(coin)]);
   const [adv, setAdv] = useState({ lockTime: '0', sequence: '0', payload: '', budget: '10' });
@@ -89,8 +121,6 @@ export default function IdeTx({ factsBusy, factsErr, facts, entry: saved, coin: 
   const [ask, setAsk] = useState(null);
   const [sent, setSent] = useState([]);
 
-  useEffect(() => { if (!pick && entries.length) setPick(entries[0].raw); }, [entries, pick]);
-  useEffect(() => { if (incoming) setView('page'); }, [incoming]);
   const cur = entries.find((e) => e.raw === pick);
   const live = useMemo(() => stateRows(facts, coin?.redeem_hex), [facts, coin]);
 
@@ -104,9 +134,6 @@ export default function IdeTx({ factsBusy, factsErr, facts, entry: saved, coin: 
     } catch (e) { return { err: String(e.message || e) }; }
   }, [facts, coin, cur, args, outs, adv, myKey]);
 
-  const confirm = (summary) => new Promise((resolve) => setAsk({ summary, resolve }));
-  const closeAsk = (ok) => { ask?.resolve(ok); setAsk(null); };
-
   const setOut = (i, patch) => setOuts((list) => list.map((o, k) => (k === i ? { ...o, ...patch } : o)));
   const rest = (i) => {
     if (!built.fee) return;
@@ -115,43 +142,78 @@ export default function IdeTx({ factsBusy, factsErr, facts, entry: saved, coin: 
     if (v > 0n) setOut(i, { amount: sompiKas(v) });
   };
 
-  const canLive = !!(liveCoin?.redeem_hex && facts?.fields?.length && !coin?.simulated);
+  const sampleMode = !!(test || sim?.coin || sim?.wallet !== undefined || sim?.daa ||
+    Object.values(args).some(v => typeof v === 'string' && v.startsWith('key:')));
+  const canLive = !!(coin?.observed && coin?.redeem_hex && facts?.fields?.length && !coin.simulated);
+  const scope = JSON.stringify([saved?.source, saved?.constructor_args, pick, args, adv, outs, coin, test, runFrom, me]);
+  const reviews = useMemo(() => createEventReviews(setAsk), []);
+  useLayoutEffect(() => reviews.start(), [reviews, incoming, scope, wallet?.activeWalletId, wallet?.appNetwork,
+    wallet?.networkMismatch, sampleMode, cid, covexWallet]);
+  const closeAsk = ok => ask?.answer(ok);
+  const activeTest = useRef(null);
+  useLayoutEffect(() => () => activeTest.current?.abort(), [scope]);
+
   const runEngine = async () => {
+    if (busy || activeTest.current) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    activeTest.current = controller;
     setBusy('test'); setResult(null);
     try {
       const b = await bench();
-      let source = saved?.source; let compiled = b.compiled; let where = 'the starting state';
-      if (canLive && runFrom === 'live') {
-        try {
-          const c = contractOf(b.compiled);
-          const st = stateOfRedeem(c, liveCoin.redeem_hex);
+      signal.throwIfAborted();
+      let compiled = b.compiled;
+      let where = 'Starting state';
+      const target = coin.simulated || (canLive && runFrom === 'live');
+      if (target) {
+        where = coin.simulated ? 'Simulated state' : 'Observed state';
+        if (String(compiled.script_hex).toLowerCase() !== coin.redeem_hex) {
+          const c = contractOf(compiled);
+          const st = stateOfRedeem(c, coin.redeem_hex);
           const s2 = sourceWithState(saved.source, c.fields, st);
           const c2 = s2 ? await benchCompile(s2, b.ctor) : null;
-          if (c2 && String(c2.script_hex || '').toLowerCase() === String(liveCoin.redeem_hex).toLowerCase()) { source = s2; compiled = c2; where = 'the live state of the coin on chain'; }
-          else where = 'the starting state, because the live state could not be rebuilt exactly';
-        } catch { where = 'the starting state, because the live state could not be read'; }
+          signal.throwIfAborted();
+          if (!c2 || String(c2.script_hex || '').toLowerCase() !== coin.redeem_hex) {
+            throw new Error('The selected state could not be rebuilt byte for byte. Check the source and state fields.');
+          }
+          compiled = c2;
+        }
       }
-      const t = { entry: cur.raw, args: Object.fromEntries(Object.entries(args).map(([k, v]) => [k, Array.isArray(v) ? v.join(',') : v])), input: sompiKas(coin.value_sompi), lockTime: adv.lockTime || '0', outputs: outs.filter((o) => o.kind === 'same' || o.kind === 'state').map((o) => ({ kind: o.kind, amount: o.amount, state: o.state || {} })), expect: 'pass' };
-      if (!t.outputs.length) t.outputs = [{ kind: 'same', amount: sompiKas(BigInt(coin.value_sompi) - 300000n) }];
-      const r = await runTest(t, { source, ctor: b.ctor, compiled });
-      setResult({ kind: r.accepted ? 'ok' : 'err', title: r.accepted ? 'The engine accepts this spend' : 'The engine refuses this spend', text: r.text, extra: 'Ran from ' + where + ' with test keys. Nothing was sent. ' + r.scriptBytes + ' byte script, fee about ' + kasText(r.fee) });
-      log(r.accepted ? 'ok' : 'error', 'Test run of ' + cur.label + ' from ' + where + ': ' + r.text);
-    } catch (e) { setResult({ kind: 'err', title: 'Test run did not finish', text: String(e.message || e) }); } finally { setBusy(''); }
+      const stateCoin = { ...coin, redeem_hex: compiled.script_hex.toLowerCase() };
+      const r = await engineRun({ compiled, entry: cur.raw, args, coin: stateCoin, outputs: outs, ...adv }, { signal });
+      signal.throwIfAborted();
+      setResult({ scope, kind: r.accepted && !r.relay ? 'ok' : 'err', run: r,
+        title: r.accepted ? 'Script accepted' : 'Script rejected', text: r.text,
+        extra: where + ' · synthetic input · DAA ' + (coin.daa_score ?? '1') + ' · ' + r.scriptBytes + ' witness bytes. No broadcast.' });
+      log(r.accepted ? 'ok' : 'error', 'Test of ' + cur.label + ' · ' + where + ' · ' + r.text);
+    } catch (e) {
+      if (!signal.aborted) setResult({ scope, kind: 'err', title: 'Test did not finish', text: String(e.message || e) });
+    } finally {
+      if (activeTest.current === controller) { activeTest.current = null; setBusy(''); }
+    }
   };
 
-  const spend = async (checkOnly, plan = built.plan) => {
+  const spend = (checkOnly, plan = built.plan) => reviews.run(async signal => {
     setBusy(checkOnly ? 'check' : 'send'); setResult(null);
     try {
+      if (plan === built.plan && sampleMode) {
+        throw new Error('Clear simulation and test identities before using a wallet.');
+      }
+      if (plan === built.plan && plan?.inputs?.length && (!coin?.observed || coin.simulated)) {
+        throw new Error('Refresh the current unspent output before requesting a wallet signature.');
+      }
       if (!me) { window.dispatchEvent(new CustomEvent('covex:open-wallet-drawer')); throw new Error('Connect Covex Wallet first.'); }
       if (!covexWallet) throw new Error('Covenant spends use Covex Wallet. Connect Covex Wallet.');
-      const { body } = await walletSpend({ plan, wallet, project: meta?.name || facts?.contract, confirm: checkOnly ? null : confirm, checkOnly });
-      const r = await sendBody(body, checkOnly);
+      const { body } = await walletSpend({ plan, wallet, project: meta?.name || facts?.contract, confirm: summary => reviews.ask('spend', { summary }, signal), checkOnly, signal });
+      if (!checkOnly) await sendBody(body, true, signal);
+      signal.throwIfAborted();
+      const r = await sendBody(body, checkOnly, signal);
       if (checkOnly) {
-        setResult({ kind: r.refused ? 'err' : 'ok', title: r.refused ? 'Kaspa would refuse this spend' : 'Kaspa would accept this spend', text: r.refused ? r.message : 'Checked against the live chain. Nothing was sent.' });
+        setResult({ kind: r.refused ? 'err' : 'ok', title: r.refused ? 'Execution rejected' : 'Execution check passed', text: r.refused ? r.message : 'The engine checked this transaction against current outputs. Nothing was submitted.' });
         log(r.refused ? 'error' : 'ok', 'Check of ' + (plan.entry || 'spend') + ': ' + (r.refused ? r.message : 'accepted'));
       } else if (r.txid && !r.refused) {
         setSent((x) => [{ txid: r.txid, entry: plan.entry, at: Date.now() }, ...x].slice(0, 20));
-        setResult({ kind: 'ok', title: 'Sent', text: 'Transaction ' + r.txid });
+        setResult({ kind: 'ok', title: 'Submitted', text: 'Waiting for confirmation · ' + r.txid });
         log('ok', 'Sent ' + (plan.entry || 'spend') + '. Transaction ' + r.txid);
         return { body, txid: r.txid };
       } else {
@@ -163,7 +225,7 @@ export default function IdeTx({ factsBusy, factsErr, facts, entry: saved, coin: 
       if (!quietErr(e)) { setResult({ kind: 'err', title: checkOnly ? 'Check did not finish' : e?.outcomeUnknown ? 'Submission status unknown' : 'Not sent', text: m }); log('error', (checkOnly ? 'Check: ' : 'Send: ') + m); }
       throw e;
     } finally { setBusy(''); }
-  };
+  });
 
   const tryRun = (fn) => () => { fn().catch(() => {}); };
 
@@ -171,12 +233,16 @@ export default function IdeTx({ factsBusy, factsErr, facts, entry: saved, coin: 
     setBusy('sign'); setResult(null);
     try {
       if (!covexWallet) throw new Error('Covenant spends use Covex Wallet. Connect Covex Wallet.');
-      const { body, signedBy } = await walletSpend({ plan: incoming.plan, wallet, project: meta?.name || facts?.contract, confirm, checkOnly: false });
-      setResult({ kind: 'ok', title: 'Signed', text: 'Your page now sends it with Covex.tx.send.' });
-      log('ok', 'Signed the plan from your page.');
-      onIncoming?.({ ok: true, value: { body, signed_by: signedBy === 'nobody' ? 'session' : 'wallet' } });
+      const { body, signedBy, genesisId } = await reviews.run(signal => walletSpend({
+        plan: incoming.raw, wallet, project: meta?.name || facts?.contract, fromPage: true,
+        confirm: summary => reviews.ask('spend', { summary }, signal), checkOnly: false, signal,
+      }));
+      onIncoming?.(incoming, { ok: true, value: { body, signed_by: signedBy, genesis_covenant_id: genesisId } });
+      setResult({ kind: 'ok', title: 'Reviewed', text: 'Your page can now submit this exact transaction once.' });
+      log('ok', 'Reviewed the plan from your page.');
     } catch (e) {
       const m = String(e.message || e);
+      onIncoming?.(incoming, { ok: false, error: m });
       if (!quietErr(e)) setResult({ kind: 'err', title: 'Not signed', text: m });
     } finally { setBusy(''); }
   };
@@ -186,9 +252,9 @@ export default function IdeTx({ factsBusy, factsErr, facts, entry: saved, coin: 
   return (
     <div className="ide-tx ide-pad ide-stack">
       <div className="ide-seg" role="tablist" aria-label="Transactions">
-        <button type="button" role="tab" aria-selected={view === 'build'} className={'ide-seg-btn' + (view === 'build' ? ' is-on' : '')} onClick={() => setView('build')}>Build</button>
+        <button type="button" role="tab" aria-selected={view === 'build'} className={'ide-seg-btn' + (view === 'build' ? ' is-on' : '')} disabled={!!incoming} onClick={() => setView('build')}>Build</button>
         <button type="button" role="tab" aria-selected={view === 'page'} className={'ide-seg-btn' + (view === 'page' ? ' is-on' : '')} onClick={() => setView('page')}>From your page{incoming ? ' (1)' : ''}</button>
-        <button type="button" role="tab" aria-selected={view === 'sent'} className={'ide-seg-btn' + (view === 'sent' ? ' is-on' : '')} onClick={() => setView('sent')}>Sent{sent.length ? ' (' + sent.length + ')' : ''}</button>
+        <button type="button" role="tab" aria-selected={view === 'sent'} className={'ide-seg-btn' + (view === 'sent' ? ' is-on' : '')} disabled={!!incoming} onClick={() => setView('sent')}>Sent{sent.length ? ' (' + sent.length + ')' : ''}</button>
       </div>
 
       {view === 'page' ? (
@@ -198,9 +264,9 @@ export default function IdeTx({ factsBusy, factsErr, facts, entry: saved, coin: 
             <p className="ide-fine">{incoming.plan?.entry || 'A spend'}: {(incoming.plan?.inputs || []).length} covenant coins in, {(incoming.plan?.outputs || []).length} outputs.</p>
             <ul className="ide-sheet-rows">{(incoming.plan?.outputs || []).map((o, n) => <li key={n}><span className="ide-mono">{short(o.script_public_key_hex)}</span><strong className="ide-mono">{kasText(o.value_sompi)}</strong></li>)}</ul>
             <div className="ide-row">
-              <button type="button" className="ide-btn" disabled={!!busy} onClick={tryRun(() => spend(true, incoming.plan))}>{busy === 'check' ? 'Checking' : 'Check with Kaspa'}</button>
-              <button type="button" className="ide-btn ide-btn-mint" disabled={!!busy || !covexWallet} onClick={signIncoming}>{busy === 'sign' ? 'Waiting for the wallet' : 'Sign'}</button>
-              <button type="button" className="ide-btn ide-btn-quiet" onClick={() => onIncoming?.({ ok: false, error: 'Declined in Studio.' })}>Decline</button>
+              <button type="button" className="ide-btn" disabled={!!busy} onClick={tryRun(() => spend(true, incoming.raw))}>{busy === 'check' ? 'Checking' : 'Check with Kaspa'}</button>
+              <button type="button" className="ide-btn ide-btn-mint" disabled={!!busy || !covexWallet} onClick={signIncoming}>{busy === 'sign' ? 'Waiting for the wallet' : 'Review'}</button>
+              <button type="button" className="ide-btn ide-btn-quiet" onClick={() => onIncoming?.(incoming, { ok: false, error: 'Declined in Studio.' })}>Decline</button>
             </div>
           </div>
         ) : <p className="ide-fine">When your page calls Covex.tx.sign in the preview, the plan opens here so you can check it and sign it with Covex Wallet.</p>
@@ -217,6 +283,7 @@ export default function IdeTx({ factsBusy, factsErr, facts, entry: saved, coin: 
             <span className="ide-mono ide-fine">{coin ? kasText(coin.value_sompi) : 'none'}</span>
           </div>
           {coin ? <p className="ide-fine ide-mono">{short(coin.txid)}:{coin.index}</p> : <p className="ide-fine">No coin yet. Fund the covenant when you deploy, or make a simulated coin in Simulate.</p>}
+          {built.plan?.inputs?.length && !coin?.observed && !coin?.simulated ? <p className="ide-warn">Waiting for the current unspent output, locking script and covenant ID. Refresh in Covenant before signing.</p> : null}
           {coin && live.ok ? <StateView facts={facts} redeem={coin.redeem_hex} /> : null}
         </section>
 
@@ -276,10 +343,10 @@ export default function IdeTx({ factsBusy, factsErr, facts, entry: saved, coin: 
         <details className="ide-details">
           <summary>Time, payload and budget</summary>
           <div className="ide-stack ide-gap-s">
-            <label className="ide-field"><span>Lock time, DAA score</span><div className="ide-row ide-nowrap-row"><input className="ide-input ide-mono ide-grow" inputMode="numeric" value={adv.lockTime} onChange={(e) => setAdv({ ...adv, lockTime: e.target.value.replace(/\D/g, '') })} />{tip ? <button type="button" className="ide-chip" onClick={() => setAdv({ ...adv, lockTime: String(tip.daa) })}>Now</button> : null}</div></label>
-            <label className="ide-field"><span>Sequence</span><input className="ide-input ide-mono" inputMode="numeric" value={adv.sequence} onChange={(e) => setAdv({ ...adv, sequence: e.target.value.replace(/\D/g, '') })} /></label>
+            <label className="ide-field"><span>Lock time (DAA score or Unix milliseconds)</span><div className="ide-row ide-nowrap-row"><input className="ide-input ide-mono ide-grow" inputMode="numeric" value={adv.lockTime} onChange={(e) => setAdv({ ...adv, lockTime: e.target.value })} />{tip ? <button type="button" className="ide-chip" onClick={() => setAdv({ ...adv, lockTime: String(tip.daa) })}>Now</button> : null}</div></label>
+            <label className="ide-field"><span>Sequence</span><input className="ide-input ide-mono" inputMode="numeric" value={adv.sequence} onChange={(e) => setAdv({ ...adv, sequence: e.target.value })} /></label>
             <label className="ide-field"><span>Payload in hex</span><input className="ide-input ide-mono" value={adv.payload} spellCheck="false" onChange={(e) => setAdv({ ...adv, payload: e.target.value.trim() })} /></label>
-            <label className="ide-field"><span>Compute budget</span><input className="ide-input ide-mono" inputMode="numeric" value={adv.budget} onChange={(e) => setAdv({ ...adv, budget: e.target.value.replace(/\D/g, '') })} /></label>
+            <label className="ide-field"><span>Compute budget</span><input className="ide-input ide-mono" inputMode="numeric" value={adv.budget} onChange={(e) => setAdv({ ...adv, budget: e.target.value })} /></label>
           </div>
         </details>
 
@@ -304,19 +371,29 @@ export default function IdeTx({ factsBusy, factsErr, facts, entry: saved, coin: 
             <button type="button" role="radio" aria-checked={runFrom === 'start'} className={'ide-seg-btn' + (runFrom === 'start' ? ' is-on' : '')} onClick={() => setRunFrom('start')}>Starting state</button>
           </div>
         ) : null}
-        <p className="ide-fine" data-testid="ide-test-from">{canLive && runFrom === 'live' ? 'Test run uses the state of the coin on chain now, the amount it holds and test keys in place of real signatures. Nothing is sent.' : 'Test run uses the starting state from the source, the coin amount above and test keys in place of real signatures. Nothing is sent.'}</p>
+        <p className="ide-fine" data-testid="ide-test-from">
+          {coin?.simulated ? 'Simulated state' : canLive && runFrom === 'live' ? 'Observed state' : 'Starting state'} · one synthetic input.
+          Use public samples only. Test witnesses, script and outputs go to the server for replay.
+        </p>
         <div className="ide-tx-act">
-          <button type="button" className="ide-btn" disabled={!!busy || !cur || !coin || !saved?.source} onClick={runEngine} title={saved?.source ? 'Runs the entry in the Kaspa engine from the starting state, with test keys. Nothing is sent.' : 'Needs the SilverScript source'}>{busy === 'test' ? 'Running' : 'Test run'}</button>
-          <button type="button" className="ide-btn" disabled={!!busy || !!built.err || coin?.simulated} onClick={tryRun(() => spend(true))}>{busy === 'check' ? 'Checking' : 'Check with Kaspa'}</button>
-          <button type="button" className="ide-btn ide-btn-mint" disabled={!!busy || !!built.err || coin?.simulated || !covexWallet} onClick={tryRun(() => spend(false))}>{busy === 'send' ? 'Waiting for the wallet' : 'Sign and send'}</button>
+          <button type="button" className="ide-btn" disabled={!!busy || !cur || !coin || !saved?.source} onClick={runEngine}
+            title={saved?.source ? 'Replay the selected transaction with test values.' : 'Open the compiled source first.'}>{busy === 'test' ? 'Running…' : 'Test run'}</button>
+          {busy === 'test' ? <button className="ide-btn" type="button" onClick={() => activeTest.current?.abort()}>Cancel test</button> : null}
+          <button type="button" className="ide-btn" disabled={!!busy || !!built.err || sampleMode || coin?.simulated || (!!built.plan?.inputs?.length && !coin?.observed)} onClick={tryRun(() => spend(true))}>{busy === 'check' ? 'Checking' : 'Check with Kaspa'}</button>
+          <button type="button" className="ide-btn ide-btn-mint" disabled={!!busy || !!built.err || sampleMode || coin?.simulated || (!!built.plan?.inputs?.length && !coin?.observed) || !covexWallet} onClick={tryRun(() => spend(false))}>{busy === 'send' ? 'Waiting for the wallet' : 'Sign and send'}</button>
         </div>
-        {!covexWallet ? <p className="ide-fine">Signing uses Covex Wallet. Test runs work without a wallet.</p> : null}
+        {sampleMode ? <p className="ide-fine">Clear simulation and test keys before using your wallet.</p> : !covexWallet ? <p className="ide-fine">Signing uses Covex Wallet. Test runs work without a wallet.</p> : null}
       </>) : null}
 
-      {result ? (
+      {busy && busy !== 'test' && !ask && <div className="ide-row" role="status">
+        <span className="ide-fine">{busy === 'check' ? 'Checking transaction…' : 'Waiting for transaction review…'}</span>
+        <button type="button" className="ide-btn" onClick={() => reviews.start()}>Cancel request</button>
+      </div>}
+      {result && (!result.scope || result.scope === scope) ? (
         <div className={'ide-result is-' + result.kind} role="status">
           <strong>{result.title}</strong>
           <p className="ide-fine">{result.text}</p>
+          {result.run && <TransitionResult run={result.run} />}
           {result.extra ? <p className="ide-fine">{result.extra}</p> : null}
         </div>
       ) : null}

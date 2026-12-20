@@ -1,8 +1,17 @@
+import { inRequestWindow } from '../../lib/approvalWindow.js';
+import { readChainTip } from '../../lib/composer/nowDaa.js';
+import { addressOutputs, bindCurrentCoin } from '../../lib/platform/eventCoins.js';
+import { uint64 } from '../../lib/exactUint.js';
 import { apiUrl } from '../../lib/apiBase.js';
 import { compileFacts } from '../../lib/platform/workbench.js';
 import { factsBody } from '../../lib/platform/myCovenants.js';
 
-async function getJson(path, init) {
+function getJson(path, init) {
+  return inRequestWindow(signal => readJson(path, { ...init, signal }), path === '/compile' ? 60000 : 15000,
+    'Studio did not get a reply in time. Try again.', init?.signal);
+}
+
+async function readJson(path, init) {
   const r = await fetch(apiUrl(path), { headers: { accept: 'application/json', ...(init?.body ? { 'content-type': 'application/json' } : {}) }, cache: 'no-store', ...init });
   const b = await r.json().catch(() => null);
   if (!r.ok) {
@@ -15,46 +24,57 @@ async function getJson(path, init) {
 
 export async function compileSource(source, args, artifact, signal) {
   if (artifact?.script_hex) return compileFacts(factsBody(artifact));
+  return compileFacts(await compileForFunding(source, args, 'silverscript', signal));
+}
+
+export async function compileForFunding(source, args, language, signal) {
+  if (language !== 'silverscript') throw new Error('Review this language in Build before funding. You can still download your saved design.');
   const norm = (args || []).map((a) => (a && typeof a === 'object' && !Array.isArray(a) ? { ...a, value: a.value ?? a.data, data: a.data ?? a.value } : a));
   const b = await getJson('/compile', { signal, method: 'POST', body: JSON.stringify({ source, constructor_args: norm }) });
-  return compileFacts(b);
+  const facts = compileFacts(b);
+  if (!facts.contract || !/^(?:[0-9a-f]{2})+$/.test(facts.scriptHex)) throw new Error('Compile a complete contract to review funding.');
+  return { ...b, constructor_args: args || [] };
 }
 
-export async function readTip() {
-  const s = await getJson('/status');
-  return { daa: String(s?.node_sync?.mainnet?.tip_daa ?? '0'), at: Date.now() };
-}
+export const readTip = signal => readChainTip('mainnet', { signal });
 
-export async function currentCoin(cid) {
+export async function currentCoin(cid, signal) {
   try {
-    const b = await getJson(`/covenant-coin/${cid}`);
-    return b?.current_coin || null;
+    const b = await getJson(`/covenant-coin/${cid}`, { signal });
+    if (!b?.current_coin || b.covenant_id !== cid) return null;
+    return { ...b.current_coin, covenant_id: cid };
   } catch (e) {
     // The IDE can be opened with an event id (a 64 hex project key), which is not a covenant id.
     // Resolve it to the root covenant of the event's first instance, then read that coin.
     if (e?.status !== 404 || !/^[0-9a-f]{64}$/i.test(String(cid || ''))) return null;
     try {
-      const list = (await getJson(`/platform/projects/${cid}/instances`))?.instances || [];
+      const list = (await getJson(`/platform/projects/${cid}/instances`, { signal }))?.instances || [];
       const root = list.find((i) => !i.parent_covenant_id && i.covenant_id) || list.find((i) => i.covenant_id);
       if (!root) return null;
-      const b = await getJson(`/covenant-coin/${root.covenant_id}`);
-      return b?.current_coin || null;
+      const b = await getJson(`/covenant-coin/${root.covenant_id}`, { signal });
+      if (!b?.current_coin || b.covenant_id !== root.covenant_id) return null;
+      return { ...b.current_coin, covenant_id: root.covenant_id };
     } catch { return null; }
   }
 }
 
-export async function addressCoins(address) {
-  if (!address) return [];
-  try {
-    const list = await getJson(`/address/${encodeURIComponent(address)}/utxos`);
-    return (Array.isArray(list) ? list : []).map((u) => ({
-      txid: u?.outpoint?.transactionId || '',
-      index: Number(u?.outpoint?.index ?? 0),
-      sompi: String(u?.utxoEntry?.amount ?? '0'),
-      daa: String(u?.utxoEntry?.blockDaaScore ?? '0'),
-      covenant_id: u?.utxoEntry?.covenantId || u?.utxoEntry?.covenant_id || '',
-    }));
-  } catch { return []; }
+export async function addressCoins(address, signal) {
+  if (!address) throw new Error('No current address is available.');
+  const rows = await getJson('/address/' + encodeURIComponent(address) + '/utxos', { signal });
+  return addressOutputs(rows).map(row => ({ ...row, sompi: row.amount }));
+}
+
+export async function readWorkspaceCoin(cid, address, draft, signal) {
+  const reading = readTip(signal).catch(() => null);
+  if (draft) return { tip: await reading, coin: null, coins: [], checked: false };
+  const claim = await currentCoin(cid, signal);
+  signal.throwIfAborted();
+  const target = claim?.address || address;
+  const coins = await addressCoins(target, signal);
+  const observed = bindCurrentCoin(claim, coins);
+  // A stale record can be inspected. It cannot authorize a live step.
+  const coin = observed ?? (claim ? { ...claim, observed: false, daa_score: null } : null);
+  return { tip: await reading, coin, coins, checked: true, address: target };
 }
 
 export async function readClaim(cid) {
@@ -65,10 +85,9 @@ export async function readClaim(cid) {
 }
 
 export function kasText(sompi) {
-  try {
-    const v = BigInt(String(sompi || '0'));
-    const whole = v / 100000000n;
-    const frac = (v % 100000000n).toString().padStart(8, '0').replace(/0+$/, '');
-    return `${whole.toLocaleString('en-US')}${frac ? `.${frac.slice(0, 4)}` : ''} KAS`;
-  } catch { return '0 KAS'; }
+  const v = uint64(sompi);
+  if (v === null) return 'Unavailable';
+  const whole = v / 100000000n;
+  const frac = (v % 100000000n).toString().padStart(8, '0').replace(/0+$/, '');
+  return whole.toLocaleString('en-US') + (frac ? '.' + frac : '') + ' KAS';
 }

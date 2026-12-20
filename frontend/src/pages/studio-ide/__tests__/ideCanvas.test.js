@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readCanvas, writeCanvas, emptyCanvas, newItem, align, distribute, snap, reorder, duplicate, group, ungroup, withGroups, canvasHtml, canvasCss, canvasSvg, putBlock, removeBlock, HTML_START, HTML_END, CSS_START, CSS_END } from '../ideCanvas.js';
+import { readCanvas, writeCanvas, emptyCanvas, newItem, libraryItem, align, distribute, snap, reorder, duplicate, group, ungroup, withGroups, canvasHtml, canvasCss, canvasSvg, putBlock, removeBlock, HTML_START, HTML_END, CSS_START, CSS_END } from '../ideCanvas.js';
 
 const board = { ...emptyCanvas().boards.page };
 const box = (id, x, y, w, h, extra = {}) => ({ ...newItem('rect', board), id, x, y, w, h, ...extra });
@@ -11,6 +11,14 @@ describe('ideCanvas', () => {
     expect(readCanvas(writeCanvas(d)).doc).toEqual(d);
     expect(readCanvas('{bad').problem).toMatch(/not valid JSON/);
     expect(readCanvas('').doc.boards.cover.w).toBe(1600);
+  });
+  it('inserts a text layer below a funded project title without moving it', () => {
+    const title = box('title', 64, 130, 872, 204);
+    const page = { ...board, w:1000, h:400, items:[title] };
+    const text = libraryItem('text', page);
+    expect(text.y).toBeGreaterThan(title.y + title.h);
+    expect(text.y + text.h).toBeLessThanOrEqual(page.h);
+    expect(title.y).toBe(130);
   });
   it('cleans what it reads: no script in values, sources only from assets', () => {
     const d = readCanvas(JSON.stringify({ boards: { page: { items: [{ id: 'a1', type: 'text', text: '<b>hi</b>', font: 'x;}body{', fill: 'red;' }, { id: 'b2', type: 'image', src: 'https://evil/x.png' }] } } })).doc;

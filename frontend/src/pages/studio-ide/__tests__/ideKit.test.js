@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -37,6 +37,33 @@ describe('ideKit', () => {
       const d = new Uint8Array(n).map((_, i) => (i * 7 + 3) & 255);
       expect(kit.bytesToHex(kit.blake2b32(d))).toBe(Buffer.from(blake2b(d, { dkLen: 32 })).toString('hex'));
     }
+  });
+  it('verifies output, amount, current state and timing before offering a spend', async () => {
+    const kit = await loadKit();
+    const h = FX[first].compile.script_hex;
+    const c = { txid: 'cc'.repeat(32), index: 3, address: 'test', covenant_id: kit.COVENANT_ID, redeem_hex: h };
+    const response = { coin:c, unspent:true };
+    const observed = { ...c, script: K.p2shLock(h), amount:'9007199254740993', daa:'13' };
+    let rows = [observed];
+    const sign = vi.fn();
+    vi.stubGlobal('window', { Covex: { chain:{coin:async () => response, utxos:async () => rows}, tx:{sign} } });
+    try {
+      expect(await kit.coin()).toMatchObject({ value_sompi:observed.amount, daa_score:observed.daa });
+      expect(kit.kas('100000001')).toBe('1.00000001 KAS');
+      for (const change of [{script:'51'}, {daa:null}, {index:1}, {covenant_id:null}]) {
+        rows = [{ ...observed, ...change }];
+        expect(await kit.coin()).toBeNull();
+      }
+      rows = [observed, observed];
+      expect(await kit.coin()).toBeNull();
+      rows = [observed];
+      await expect(kit.call('test', {}, {expected:{...c, index:4}})).rejects.toThrow('changed');
+      response.unspent = false;
+      expect(await kit.coin()).toBeNull();
+      c.simulated = true;
+      await expect(kit.call('test')).rejects.toThrow('Simulated');
+      expect(sign).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
   });
   it('builds the same locks and inputs as the Covex kit', async () => {
     const kit = await loadKit();

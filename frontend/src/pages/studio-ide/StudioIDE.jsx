@@ -1,19 +1,21 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { useWallet } from '../../components/WalletContext';
 import WalletButton from '../../components/WalletButton';
 import { readMine, saveMine, listMine } from '../../lib/platform/myCovenants.js';
 import { checkBundle, toBase64, pathOk, typeOk, LIMITS, readZipReport, fileLimit, limitText, videoBytesOk, magicProblem, SITE_FILE_TYPES } from '../../lib/platform/bundle.js';
-import { readDraftCovenant, saveDraftCovenant, markDraftFunded, simulatedCoin } from '../../lib/platform/studioDrafts.js';
-import { isRemix, fundRemixOnce } from '../../lib/platform/remixDraft.js';
-import RemixReview from './RemixReview.jsx';
+import { readDraftCovenant, saveDraftCovenant } from '../../lib/platform/studioDrafts.js';
+import { isRemix } from '../../lib/platform/remixDraft.js';
+export { default as DraftFunding } from './DraftFunding.jsx';
+import { fundedIdentity, inheritedPage, verifiedRoot } from './fundedWorkspace.js';
 import LifecycleControls from './LifecycleControls.jsx';
 import { SCENES, staticLook } from './ideLifecycle.js';
-import { fundRootCoin } from '../../lib/platform/fundRoot.js';
-import { xonlyOfAddress } from '../../lib/claim/claimModel.js';
 import { uiManifest, deployEvent, listProjects, getProject } from '../../lib/platform/api.js';
-import { buildRecord, importRoot, kasToSompi } from '../../lib/platform/workbench.js';
+import { clearHandoff } from '../../lib/genesisWorkspace.js';
+import { canonical, creatorProof } from '../../lib/platform/publication.js';
+import { checkUpdate, publicationRoot } from './publicationRoot.js';
+import { buildRecord } from '../../lib/platform/workbench.js';
 import { eventPath } from '../../lib/platform/creatorEvents.js';
 import { startBridge, outsideUrl, FRAME_ALLOW } from '../../lib/platform/bridge.js';
 import { siteStorageHandlers } from '../../lib/platform/siteStorage.js';
@@ -27,10 +29,11 @@ import { readTheme, layoutOf } from '../../lib/platform/eventTheme.js';
 import { netHandlers } from '../../lib/platform/netBridge.js';
 import { getCoin, readTx, getInstances } from '../../lib/platform/api.js';
 import { apiUrl, wsUrl } from '../../lib/apiBase.js';
-import { readSession, openSession, forgetSession, getWorkspace, putWorkspace, putFile, deleteFile, viewUrl, fromBase64, readDraft, writeDraft, snapshot, listVersions, getVersion } from './ideApi.js';
+import { readSession, openSession, forgetSession, getWorkspace, putWorkspace, putFile, deleteFile, viewUrl, fromBase64, readDraft, localFiles, saveLocalFiles, workspaceChoice, snapshot, listVersions, getVersion } from './ideApi.js';
 import { starterFiles, isText, encodeFiles, sortPaths, fileIcon, lintSite } from './ideFiles.js';
 import { SDK, sdkCompletions, covenantCompletions } from './ideSdk.js';
-import { compileSource, readTip, currentCoin, addressCoins, kasText } from './ideChain.js';
+import { compileSource, readTip, readWorkspaceCoin, addressCoins, kasText } from './ideChain.js';
+import { useObservedRead } from '../../components/useObservedRead.js';
 import IdeCover from './IdeCover.jsx';
 import IdeTerminal from './IdeTerminal.jsx';
 import { runLocalJs } from './ideLocalJs.js';
@@ -62,11 +65,13 @@ import IdeNotice, { useIdeOpen } from './IdeNotice.jsx';
 import { normalizeRule } from '../../lib/platform/keeper.js';
 import { feedsToAttesters, feedsProblem } from '../../lib/platform/oracleFeed.js';
 import { humanEntryLabel } from '../../lib/entryArgs.js';
-import { sendBody, coinOf, quietErr } from './ideTx.js';
+import { previewApproval } from '../../lib/platform/previewApproval.js';
+import { createEventReviews } from '../../lib/platform/eventReviews.js';
+import { quietErr } from './ideTx.js';
 import { covenantLife, lifeLabel } from '../../lib/covenantLife.js';
 import { pickTool } from './ideBus.js';
 import { SIL, plainName, isTsSource, shown, stored, outOf, transpile } from './ideLang.js';
-import { encodeBuildShare } from '../../lib/buildStory.js';
+import { fundedPage } from './fundedPage.js';
 import './ideDesign.css';
 import './ideCraft.css';
 import './idePhase2.css';
@@ -118,14 +123,14 @@ const ACTIVITIES = [
   { id: 'data', label: 'Data' },
   { id: 'sdk', label: 'SDK' },
   { id: 'versions', label: 'Versions' },
-  { id: 'publish', label: 'Deploy' },
+  { id: 'publish', label: 'Publish' },
 ].filter((a) => PHASE2 || !a.phase2).map((a, i) => ({ ...a, key: i < 10 ? String((i + 1) % 10) : '', go: GO_KEYS[a.id] || '' }));
 const GUIDE = [
   { at: 'files', title: 'Your files', text: 'index.html, style.css and app.js make your event page. Add images, sounds and fonts under assets.' },
-  { at: 'editor', title: 'Write code', text: 'Type Covex. for the SDK and your covenant entries. Every change is saved for you.' },
+  { at: 'editor', title: 'Write code', text: 'Type Covex. for the SDK and your covenant entries. Check save status before leaving.' },
   { at: 'preview', title: 'See it live', text: 'The preview reloads as you type. Switch between phone, tablet, desktop and TV.' },
   { at: 'covenant', title: 'Your covenant', text: 'Its address, coins, state and spend paths are here. Build, test and sign spends in Transactions.' },
-  { at: 'publish', title: 'Deploy to Covex', text: 'Add a name, a cover and a short summary. One signature in Covex Wallet puts it live on Covex.' },
+  { at: 'publish', title: 'Publish to Covex', text: 'Add a name, a cover and a short summary. Review the publication request in Covex Wallet. Page review follows.' },
 ];
 const ICONS = {
   canvas: <><rect x="3" y="3" width="18" height="18" rx="2.5" /><rect x="6.5" y="7" width="7" height="5" rx="1" /><circle cx="15.5" cy="15.5" r="2.5" /><path d="M6.5 16.5h4" /></>,
@@ -236,61 +241,78 @@ export default function StudioIDE() {
 }
 
 function WorkspaceGate({ cid }) {
-  const [remix] = useState(() => isRemix(cid));
-  const [review, setReview] = useState(null);
-  if (remix && !review) {
-    const draft = readDraftCovenant(cid);
-    if (draft?.funded_as) return <Navigate to={'/studio/w/' + draft.funded_as} replace />;
-    return <RemixReview id={cid} draft={draft} onReady={setReview} />;
+  const draft = readDraftCovenant(cid);
+  const local = readMine(cid);
+  if (draft && !fundedIdentity(local)) {
+    const target = draft.funded_as || fundedIdentity(listMine().find(row => row.draft_id === cid));
+    return <Navigate to={target ? '/studio/w/' + target : '/build?draft=' + cid} replace />;
   }
-  return <Workspace cid={cid} remix={review} reviewRules={() => setReview(null)} />;
+  const funded = fundedIdentity(local);
+  if (funded && funded !== cid) return <Navigate to={'/studio/w/' + funded} replace />;
+  return <Workspace cid={cid} />;
 }
 
-function Workspace({ cid, remix, reviewRules }) {
+function Workspace({ cid }) {
   const wallet = useWallet();
   const me = wallet.address || '';
   const covexWallet = COVEX_WALLETS.has(wallet.activeWalletId);
   const phone = useMedia('(max-width: 899px)');
 
-  // buildform G6: a draft is a compiled contract with no coin yet, opened under its own random id.
-  const [entry, setEntry] = useState(() => (cid ? readMine(cid) || readDraftCovenant(cid) : null));
-  // Opened on an id this browser has no covenant for: look it up among published events first.
-  const [liveLookup, setLiveLookup] = useState(() => (cid && !(readMine(cid) || readDraftCovenant(cid)) ? 'pending' : 'done'));
-  const isDraft = !!entry?.draft;
+  const [entry, setEntry] = useState(() => readMine(cid));
+  const [liveLookup, setLiveLookup] = useState(() => cid && !entry ? 'pending' : 'done');
+  const remix = Boolean(entry?.draft_id && isRemix(entry.draft_id));
   const navigate = useNavigate();
-  const [draftKas, setDraftKas] = useState('1');
-  const [fundAsk, setFundAsk] = useState(null);
+  const editable = !!fundedIdentity(entry) && (!entry.owner || !me || me === entry.owner);
+
+  useEffect(() => {
+    if (entry?.submission && me && me === entry.owner && wallet.appNetwork === 'mainnet' && !wallet.networkMismatch) clearHandoff(entry);
+  }, [entry, me, wallet.appNetwork, wallet.networkMismatch]);
+
   const [facts, setFacts] = useState(null);
   const [factsErr, setFactsErr] = useState('');
   const [factsBusy, setFactsBusy] = useState(false);
   const life = useMemo(() => (entry?.source ? covenantLife(entry.source) : null), [entry]);
-  const [coin, setCoin] = useState(null);
-  const [coins, setCoins] = useState([]);
-  const [tip, setTip] = useState(null);
+  const [refreshVersion, setRefreshVersion] = useState(1);
+  const refreshChain = useCallback(() => setRefreshVersion(n => n + 1), []);
+  const address = entry?.address || facts?.address;
+  const relocated = entry && !entry.draft && /^[0-9a-f]{64}$/i.test(String(entry.covenant_id || '')) && String(entry.covenant_id).toLowerCase() !== cid;
+  const observe = useCallback(signal => readWorkspaceCoin(cid, address, false, signal), [cid, address]);
+  const chainRead = useObservedRead(observe, cid && liveLookup !== 'pending' && !relocated ? refreshVersion : false,
+    8000, 18000);
+  // A routine refresh of the same outpoint must not disconnect preview requests.
+  const coinJson = JSON.stringify(chainRead?.value?.coin ?? null);
+  const coin = useMemo(() => JSON.parse(coinJson), [coinJson]);
+  const coins = useMemo(() => chainRead?.value?.coins ?? [], [chainRead]);
+  const tip = chainRead?.value?.tip ?? null;
   const [files, setFiles] = useState(() => {
-    const d = cid ? readDraft(cid) : null;
-    if (d?.files) return Object.fromEntries(Object.entries(d.files).map(([p, text]) => [p, { text }]));
-    return Object.fromEntries(Object.entries(starterFiles(plainName((readMine(cid) || readDraftCovenant(cid))?.contract))).map(([p, text]) => [p, { text }]));
+    const d = cid ? readDraft(cid) || inheritedPage(entry?.draft_id) : null;
+    if (d?.files) return localFiles(d);
+    const title = plainName(entry?.project_name || entry?.contract);
+    return Object.fromEntries(Object.entries(editable ? fundedPage(title, entry) : starterFiles(title)).map(([p, text]) => [p, { text }]));
   });
-  const [meta, setMeta] = useState(() => ({ steps: [], feeds: [], fee_vault: '', ...((cid ? readDraft(cid)?.meta : null) || { name: '', summary: '', event_id: '' }) }));
+  const [meta, setMeta] = useState(() => ({ steps: [], feeds: [], fee_vault: '', ...((cid ? readDraft(cid)?.meta || inheritedPage(entry?.draft_id)?.meta : null) || { name: entry?.project_name || '', summary: '', event_id: '' }) }));
   // A published event opened signed out with no files in this browser shows its live site, never a blank starter.
   const [noLocalFiles] = useState(() => !(cid && readDraft(cid)?.files));
+  const [initial] = useState(() => ({ files, meta, generated:noLocalFiles && !inheritedPage(entry?.draft_id) }));
   const [starterShown, setStarterShown] = useState(false);
   const metaRef = useRef(meta);
   metaRef.current = meta;
   const putWs = (token, id, m) => putWorkspace(token, id, { ...m, steps: metaRef.current.steps || [], feeds: metaRef.current.feeds || [], fee_vault: metaRef.current.fee_vault || '' });
   const [incoming, setIncoming] = useState(null);
-  const incomingRef = useRef(null);
+  const previewRequests = useMemo(() => previewApproval(setIncoming), []);
   const [tabs, setTabs] = useState(() => remix ? ['index.html', ...Object.keys(files).filter(p => p !== 'index.html').slice(0, 2)] : ['index.html', 'style.css', 'app.js']);
   const [active, setActive] = useState(remix ? 'index.html' : 'app.js');
-  const [session, setSession] = useState(() => remix ? null : readSession(me));
+  const [session, setSession] = useState(() => !me || remix || (entry?.owner && me !== entry.owner) ? null : readSession(me));
   const [sessionBusy, setSessionBusy] = useState(false);
   const activeAddress = useRef(me);
-  activeAddress.current = me;
-  useEffect(() => {
+  const authority = useMemo(() => ({ me, network: wallet.appNetwork, mismatch: wallet.networkMismatch,
+    walletId: wallet.activeWalletId }), [me, wallet.appNetwork, wallet.networkMismatch, wallet.activeWalletId]);
+  const activeAuthority = useRef(null);
+  useLayoutEffect(() => {
     activeAddress.current = me;
-    return () => { activeAddress.current = ''; };
-  }, [me]);
+    activeAuthority.current = authority;
+    return () => { activeAddress.current = ''; activeAuthority.current = null; };
+  }, [me, authority]);
   const [view, setView] = useState('');
   const [rev, setRev] = useState(0);
   const [saveState, setSaveState] = useState('local');
@@ -301,8 +323,9 @@ function Workspace({ cid, remix, reviewRules }) {
   const [frameKey, setFrameKey] = useState(0);
   const [scene, setScene] = useState('');
   useEffect(() => { if (!files['index.html']?.text) setScene(''); }, [files]);
-  const [activity, setActivity] = useState('files');
-  const [sideOpen, setSideOpen] = useState(() => layoutWidth() >= 1120);
+  const [startCanvas] = useState(() => editable && !!(files['covex-canvas.json'] || noLocalFiles));
+  const [activity, setActivity] = useState(startCanvas ? 'canvas' : 'files');
+  const [sideOpen, setSideOpen] = useState(() => startCanvas || layoutWidth() >= 1120);
   const [bottomOpen, setBottomOpen] = useState(false);
   const [layout, setLayout] = useState('split');
   const [moreTools, setMoreTools] = useState(false);
@@ -371,9 +394,9 @@ function Workspace({ cid, remix, reviewRules }) {
   // The cover video: null keeps what the stored event has, '' removes it, a path sets it.
   const [coverVideo, setCoverVideo] = useState(null);
   const [publish, setPublish] = useState({ busy: false, progress: '', err: '', done: null });
-  const [guide, setGuide] = useState(() => { try { return localStorage.getItem('covex:studio-guide') === 'done' ? -1 : 0; } catch { return 0; } });
+  const [guide, setGuide] = useState(-1);
   useEffect(() => { if (guide >= 0) setSideOpen(true); }, [guide]);
-  const [mTab, setMTab] = useState(() => (guide >= 0 ? 'side' : 'code'));
+  const [mTab, setMTab] = useState(() => (startCanvas ? 'side' : 'code'));
   const [newFile, setNewFile] = useState(null);
   const tsTimers = useRef({});
   const [styleMode, setStyleMode] = useState('element');
@@ -389,7 +412,7 @@ function Workspace({ cid, remix, reviewRules }) {
       const f = await compileSource(silText || '', entry?.constructor_args);
       const l = covenantLife(silText || '');
       const same = facts && f.scriptHex && facts.scriptHex && f.scriptHex === facts.scriptHex;
-      setSilOut({ busy: false, ok: true, text: f.contract + ': ' + f.size + ' bytes, ' + f.entries.length + ' entries' + (l.issues.length ? ', ' + l.issues.length + ' spend path ' + (l.issues.length === 1 ? 'warning' : 'warnings') : '') + (facts ? (same ? '. Same script as this covenant.' : '. A different script from this covenant: deploy it as a new covenant from Build.') : '.') });
+      setSilOut({ busy: false, ok: true, text: f.contract + ': ' + f.size + ' bytes, ' + f.entries.length + ' entries' + (l.issues.length ? ', ' + l.issues.length + ' spend path ' + (l.issues.length === 1 ? 'warning' : 'warnings') : '') + (facts ? (same ? '. Same script as this covenant.' : '. This script differs from the funded covenant. Review it separately in Build.') : '.') });
       log('ok', 'covenant.sil compiled: ' + f.contract + ', ' + f.size + ' bytes.');
     } catch (e) { setSilOut({ busy: false, ok: false, text: String(e.message || e).slice(0, 400) }); log('error', 'covenant.sil: ' + String(e.message || e).slice(0, 300)); }
   };
@@ -418,8 +441,10 @@ function Workspace({ cid, remix, reviewRules }) {
   const sessionRef = useRef(session);
   sessionRef.current = session;
   const memStore = useRef(new Map());
-  const [leaveAsk, setLeaveAsk] = useState(null);
-  const [modalAsk, setModalAsk] = useState(null);
+  const [previewSheet, setPreviewSheet] = useState(null);
+  const prompts = useMemo(() => createEventReviews(setPreviewSheet), []);
+  const modalAsk = previewSheet?.type === 'prompt' ? previewSheet : null;
+  const leaveAsk = previewSheet?.type === 'link' ? previewSheet : null;
   const liveState = useRef('closed');
   const uploadRef = useRef(null);
 
@@ -435,19 +460,18 @@ function Workspace({ cid, remix, reviewRules }) {
       if (!src?.source && !src?.artifact) return;
       setFactsBusy(true);
       try {
-        const f = remix?.facts ?? await compileSource(src.source, src.constructor_args, src.artifact);
+        const f = await compileSource(src.source, src.constructor_args, src.artifact);
         if (live) { setFacts(f); log('info', `Compiled ${f.contract}: ${f.size} bytes, ${f.entries.length} entries.`); }
       } catch (e) {
         if (live) setFactsErr(String(e.message || e));
       } finally { if (live) setFactsBusy(false); }
     })();
     return () => { live = false; };
-  }, [cid, entry, log, remix]);
+  }, [cid, entry, log]);
 
   // Opened by its funding transaction id: the workspace lives under the covenant id (design stream).
   useEffect(() => { const k = String(entry?.covenant_id || '').toLowerCase(); if (entry && !entry.draft && /^[0-9a-f]{64}$/.test(k) && k !== String(cid || '').toLowerCase()) navigate(`/studio/w/${k}`, { replace: true }); }, [entry, cid, navigate]);
-  // A draft that was funded since opens as the real covenant.
-  useEffect(() => { if (entry?.draft && entry.funded_as) navigate(`/studio/w/${entry.funded_as}`, { replace: true }); }, [entry, navigate]);
+  useEffect(() => { if (entry?.draft) navigate('/build?draft=' + cid, { replace: true }); }, [entry, navigate, cid]);
 
   // A published event opened in a browser with no copy of it (signed out, a new device, or opened by
   // its event id): find it among published events, then open its covenant, source and name.
@@ -462,7 +486,7 @@ function Workspace({ cid, remix, reviewRules }) {
         if (!hit) return;
         const full = await getProject(hit.id).catch(() => null);
         const r = full?.record;
-        if (!live || !r) return;
+        if (!live || !r || full.id !== hit.id || creatorProof(full) !== true) return;
         const roots = r.roots || [];
         const root = roots.find((x) => x.covenant_id === cid) || roots.find((x) => x.covenant_id) || null;
         const con = root ? (r.contracts || []).find((c) => c.name === root.contract) : null;
@@ -475,7 +499,7 @@ function Workspace({ cid, remix, reviewRules }) {
           log('info', note);
           setToast(note);
         }
-        if (con?.source && rootCid) setEntry({ covenant_id: rootCid, txid: root.txid, index: Number(root.index || 0), contract: con.name, source: con.source, constructor_args: con.ctor_args || con.ctorArgs || [], published: full.id });
+        if (con?.source && rootCid && Number.isSafeInteger(root.index)) setEntry({ covenant_id: rootCid, txid: root.txid, index: root.index, owner: full.owner_address, contract: con.name, source: con.source, constructor_args: con.ctor_args || con.ctorArgs || [], published: full.id });
       } catch (e) {
         if (live) log('error', `Finding the published event: ${e.message || e}`);
       } finally { setLiveLookup('done'); }
@@ -484,57 +508,48 @@ function Workspace({ cid, remix, reviewRules }) {
   }, [liveLookup, cid]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const chainSeen = useRef({ coin: '', coins: null });
-  const refreshChain = useCallback(async () => {
-    if (!cid || liveLookup === 'pending') return;
-    // Opened by an event id or a funding transaction: wait for the move to the covenant id.
-    if (entry && !entry.draft && /^[0-9a-f]{64}$/i.test(String(entry.covenant_id || '')) && String(entry.covenant_id).toLowerCase() !== cid) return;
-    if (entry?.draft) { const t = await readTip().catch(() => null); if (t) setTip(t); return; }
-    const [c, t] = await Promise.all([currentCoin(cid), readTip().catch(() => null)]);
-    setCoin(c);
-    if (t) setTip(t);
-    const addr = c?.address || entry?.address || facts?.address;
-    const list = await addressCoins(addr);
-    setCoins(list);
-    const key = c ? String(c.tx_id || c.txid || '') + ':' + (c.index ?? 0) : '';
+  useEffect(() => {
+    if (!chainRead?.value?.checked) return;
+    const c = chainRead.value.coin;
+    const key = c?.observed ? c.tx_id + ':' + c.index : '';
     const seen = chainSeen.current;
-    if (seen.coin && key && key !== seen.coin) log('chain', 'The covenant coin moved. New coin ' + key.slice(0, 12) + '… holds ' + kasText(c.value_sompi ?? c.value ?? c.amount ?? 0) + '.');
-    else if (seen.coin && !key) log('chain', 'The covenant coin was spent and no new coin follows it.');
-    if (seen.coins) {
+    const list = chainRead.value.coins;
+    if (seen.cid === cid) {
+      if (seen.coin && key && key !== seen.coin) log('chain', 'New covenant output ' + key.slice(0, 12) + '… holds ' + kasText(c.value_sompi) + '.');
+      else if (seen.coin && c?.unspent === false) log('chain', 'The recorded output is spent. No successor has been verified yet.');
       const before = new Set(seen.coins);
-      for (const x of list) if (!before.has(x.txid + ':' + x.index)) log('chain', 'New coin at the covenant address: ' + kasText(x.sompi) + ', transaction ' + x.txid.slice(0, 12) + '….');
+      for (const x of list) {
+        if (!before.has(x.txid + ':' + x.index)) log('chain', 'New output at this address. ' + kasText(x.sompi) + ' in ' + x.txid.slice(0, 12) + '…');
+      }
     }
-    chainSeen.current = { coin: key || seen.coin, coins: list.map((x) => x.txid + ':' + x.index) };
-  }, [cid, entry, facts, liveLookup]); // eslint-disable-line react-hooks/exhaustive-deps
+    chainSeen.current = { cid, coin: key, coins: list.map(x => x.txid + ':' + x.index) };
+  }, [chainRead, cid, log]);
 
   useEffect(() => {
-    refreshChain();
-    const id = setInterval(() => { if (!document.hidden) refreshChain(); }, 5000);
-    return () => clearInterval(id);
-  }, [refreshChain]);
-
-  useEffect(() => {
-    setSession(remix ? null : readSession(me));
-    if (remix) { setView(''); setRev(0); }
-  }, [me, remix]);
+    const restricted = !me || remix || (entry?.owner && me !== entry.owner);
+    setSession(restricted ? null : readSession(me));
+    setView(''); setRev(0);
+  }, [me, remix, entry?.owner]);
 
   const signIn = async () => {
+    if (entry?.owner && me && me !== entry.owner) { setToast("Connect the account that funded this covenant."); return; }
     if (!me) { openWallet(); return; }
     if (!covexWallet) { setToast('Studio uses Covex Wallet. Connect Covex Wallet to sign in.'); openWallet(); return; }
     setSessionBusy(true);
     try {
       if (remix) {
-        const accepted = await new Promise(resolve => setModalAsk({
+        const accepted = await prompts.ask('prompt', {
           title: 'Save and run this copy?',
           text: 'Signing in uploads this local workspace to Covex and runs its page scripts in an isolated preview. Review the files first. Wallet actions still require your approval.',
-          ok: 'Continue to sign in', cancel: 'Keep local', resolve,
-        }));
+          ok: 'Continue to sign in', cancel: 'Keep local',
+        });
         if (!accepted) return;
       }
       if (me !== activeAddress.current) throw new Error('The active wallet changed. Sign in again.');
-      const s = await openSession(me, wallet.signMessage);
+      const s = await openSession(me, wallet.signMessage, () => activeAuthority.current === authority);
       if (me !== activeAddress.current) throw new Error('The active wallet changed. Sign in again.');
       setSession(s);
-      log('ok', 'Signed in. Your workspace is saved on Covex for this wallet.');
+      log('ok', 'Signed in. Checking saved files for this wallet.');
     } catch (e) {
       if (quietErr(e)) return;
       log('error', `Sign in did not finish: ${e.message || e}`);
@@ -543,7 +558,7 @@ function Workspace({ cid, remix, reviewRules }) {
   };
 
   useEffect(() => {
-    if (!session || !cid) return undefined;
+    if (!session || !cid || !me || session.address !== me || (entry?.owner && me !== entry.owner)) return undefined;
     let live = true;
     (async () => {
       try {
@@ -552,11 +567,16 @@ function Workspace({ cid, remix, reviewRules }) {
           if (e.status === 401) { forgetSession(session.address); setSession(null); return; }
           if (e.status !== 404) throw e;
         }
-        if (!live) return;
+        if (!live || activeAddress.current !== session.address) return;
         const local = entry || readMine(cid);
         if (ws) {
-          const draft = readDraft(cid);
-          const serverNewer = !draft?.at || (ws.updated || 0) * 1000 >= draft.at - 2000;
+          const choice = workspaceChoice(ws.data, filesRef.current,
+            initial.generated && initial.files === filesRef.current && initial.meta === metaRef.current && !dirtyRef.current.size);
+          if (ws.meta?.covenant && !ws.meta.covenant.draft &&
+              (fundedIdentity(ws.meta.covenant) !== cid ||
+               (ws.meta.covenant.owner && ws.meta.covenant.owner !== me))) {
+            throw new Error('The saved project belongs to another account or covenant.');
+          }
           if (ws.meta?.covenant && !local) {
             if (ws.meta.covenant.draft) {
               saveDraftCovenant({ ...ws.meta.covenant, id: cid });
@@ -581,7 +601,7 @@ function Workspace({ cid, remix, reviewRules }) {
               return;
             }
             setDirty(new Set(Object.keys(filesRef.current)));
-          } else if (serverNewer && ws.data && Object.keys(ws.data).length) {
+          } else if (choice === 'restore' || choice === 'equal' && initial.meta === metaRef.current) {
             const next = {};
             for (const [p, b64] of Object.entries(ws.data)) {
               const bytes = fromBase64(b64);
@@ -593,7 +613,24 @@ function Workspace({ cid, remix, reviewRules }) {
             setTabs(ts.length ? ts : sortPaths(Object.keys(next)).slice(0, 3));
             setActive(next['app.js'] ? 'app.js' : Object.keys(next)[0]);
             if (ws.meta) setMeta((m) => ({ ...m, name: ws.meta.name || m.name, summary: ws.meta.summary || m.summary, event_id: ws.meta.event_id || m.event_id, steps: Array.isArray(ws.meta.steps) ? ws.meta.steps : m.steps, feeds: Array.isArray(ws.meta.feeds) ? ws.meta.feeds : m.feeds, fee_vault: ws.meta.fee_vault ?? m.fee_vault }));
-          } else {
+          } else if (choice === 'conflict' || choice === 'upload') {
+            if (choice === 'conflict') {
+              const reviewed = filesRef.current;
+              const accepted = await prompts.ask('prompt', {
+                title: 'The saved files differ',
+                text: 'Keep both copies separate or save a version on Covex before updating it with the files in this tab.',
+                ok: 'Keep a version and update', cancel: 'Keep separate',
+              });
+              if (!live || activeAddress.current !== session.address) return;
+              if (!accepted || filesRef.current !== reviewed) {
+                setSession(null);
+                setView('');
+                setToast('Kept the two projects separate. Export this browser copy to keep a backup.');
+                return;
+              }
+              await snapshot(session.token, cid, 'Before syncing local edits');
+              if (!live || activeAddress.current !== session.address) return;
+            }
             setDirty(new Set(Object.keys(filesRef.current)));
           }
           setView(ws.view);
@@ -601,6 +638,7 @@ function Workspace({ cid, remix, reviewRules }) {
           setSaveState('saved');
           log('info', `Workspace opened. Revision ${ws.rev}.`);
         } else {
+          if (!fundedIdentity(local)) return;
           const out = await putWs(session.token, cid, { name: meta.name, summary: meta.summary, contract: local?.contract || '', covenant: local || null, event_id: meta.event_id || '' });
           if (!live) return;
           setView(out.view);
@@ -608,25 +646,46 @@ function Workspace({ cid, remix, reviewRules }) {
           log('ok', 'New workspace made on Covex for this covenant.');
         }
       } catch (e) {
+        if (!live) return;
+        setSession(null);
         log('error', `Workspace: ${e.message || e}`);
         setSaveState('error');
       }
     })();
     return () => { live = false; };
-  }, [session, cid]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [session, cid, me]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Save outstanding edits synchronously on navigation or suspension. Never
+  // launch an upload or a wallet request from a page lifecycle handler.
+  useEffect(() => {
+    if (!editable) return;
+    const preserve = () => {
+      if (dirtyRef.current.size) saveLocalFiles(cid, filesRef.current, metaRef.current);
+    };
+    const hidden = () => { if (document.hidden) preserve(); };
+    window.addEventListener('pagehide', preserve);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      window.removeEventListener('pagehide', preserve);
+      document.removeEventListener('visibilitychange', hidden);
+      preserve();
+    };
+  }, [cid, editable]);
 
   const flush = useCallback(async () => {
     const s = sessionRef.current;
-    const localSaved = writeDraft(cid, { files: Object.fromEntries(Object.entries(filesRef.current).filter(([, f]) => f.text !== undefined).map(([p, f]) => [p, f.text])), meta });
+    if (!editable) return;
+    const localSaved = saveLocalFiles(cid, filesRef.current, meta);
     if (savingRef.current) { againRef.current = true; return; }
     const todo = [...dirtyRef.current];
-    if (!s || !todo.length || !view) { if (!s) setSaveState(localSaved ? 'local' : 'error'); return; }
+    if (!s || s.address !== activeAddress.current || !todo.length || !view) { if (!s || !view) setSaveState(localSaved ? 'local' : 'error'); return; }
     savingRef.current = true;
     setSaveState('saving');
     let ok = true;
     try {
       let last = rev;
       for (const p of todo) {
+        if (s !== sessionRef.current || s.address !== activeAddress.current) throw new Error('The workspace account changed. Save again.');
         const f = filesRef.current[p];
         const out = f ? await putFile(s.token, cid, p, f.bytes || new TextEncoder().encode(f.text ?? '')) : await deleteFile(s.token, cid, p);
         last = out.rev;
@@ -638,13 +697,13 @@ function Workspace({ cid, remix, reviewRules }) {
       ok = false;
       setSaveState('error');
       log('error', `Save: ${e.message || e}`);
-      if (e.status === 401) { forgetSession(sessionRef.current?.address); setSession(null); }
+      if (e.status === 401 && s === sessionRef.current) { forgetSession(s.address); setSession(null); }
     } finally {
       savingRef.current = false;
     }
     if (ok && againRef.current) { againRef.current = false; setTimeout(() => flushRef.current?.(), 200); }
     else if (ok) setSaveState('saved');
-  }, [cid, meta, view, rev, log, me]);
+  }, [cid, meta, view, rev, log, editable]);
   flushRef.current = flush;
   const flushAll = useCallback(async () => {
     await flushRef.current?.();
@@ -655,18 +714,19 @@ function Workspace({ cid, remix, reviewRules }) {
   }, []);
 
   useEffect(() => {
-    if (!dirty.size && saveState !== 'local') return undefined;
+    if (!editable || (entry.published && noLocalFiles && !dirty.size) ||
+        (initial.files === files && initial.meta === meta && !dirty.size)) return undefined;
     const id = setTimeout(flush, 650);
     return () => clearTimeout(id);
-  }, [files, dirty, flush]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [files, dirty, flush, editable, entry, noLocalFiles, initial, meta]);
 
   useEffect(() => {
-    if (!session || !view) return undefined;
+    if (!editable || !session || !view || session.address !== me) return undefined;
     const id = setTimeout(() => {
       putWs(session.token, cid, { name: meta.name, summary: meta.summary, contract: entry?.contract || facts?.contract || '', covenant: entry || null, event_id: meta.event_id || '' }).catch(() => {});
     }, 900);
     return () => clearTimeout(id);
-  }, [meta, session, view]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [meta, session, view, editable, me]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setText = (p, text) => {
     if (p === SIL) { setSilText(text); return; }
@@ -819,6 +879,9 @@ function Workspace({ cid, remix, reviewRules }) {
           }
           const n = Object.keys(add).length;
           if (Object.keys({ ...files, ...add }).length > LIMITS.files) { setToast(`A project has up to ${LIMITS.files} files.`); continue; }
+          if (Object.keys(add).some(path => filesRef.current[path]) &&
+              !window.confirm('Replace existing files with matching names? Export a ZIP first to keep a copy.')) continue;
+          states.current.clear();
           setFiles((f) => ({ ...f, ...add }));
           setDirty((d) => { const nd = new Set(d); Object.keys(add).forEach((k) => nd.add(k)); return nd; });
           log('ok', `Imported ${n} file${n === 1 ? '' : 's'} from ${file.name}.`);
@@ -850,6 +913,8 @@ function Workspace({ cid, remix, reviewRules }) {
       if (!videoBytesOk(name, bytes)) { setToast(`${file.name} is not a real ${/\.mp4$/i.test(name) ? 'MP4' : 'WebM'} file.`); continue; }
       if (magicProblem(name, bytes)) { setToast(`${file.name} is not a real ${magicProblem(name, bytes)} file.`); continue; }
       if (bytes.length > fileLimit(name)) { setToast(`${file.name} is larger than ${limitText(name)}.`); continue; }
+      if (filesRef.current[name] && !window.confirm('Replace ' + name + '? Export a ZIP first to keep a copy.')) continue;
+      states.current.delete(name);
       if (isFontFile(name)) log('info', `Use ${name} in Style, Type.`);
       setFiles((f) => ({ ...f, [name]: isText(name) ? { text: new TextDecoder().decode(bytes) } : { bytes } }));
       setDirty((d) => new Set(d).add(name));
@@ -871,24 +936,41 @@ function Workspace({ cid, remix, reviewRules }) {
   const checks = useChecks(files, checkLimits);
   const checkFix = checks.filter((c) => c.level === 'error').length;
 
-  const root = useMemo(() => {
-    if (!facts) return null;
-    const c = coin || (entry?.txid ? { tx_id: entry.txid, index: entry.index || 0 } : null);
-    try { return importRoot(facts, facts.contract, c, cid); } catch { return null; }
-  }, [facts, coin, entry, cid]);
-  // The preview of a draft answers with a simulated coin of this contract. It is never published.
-  const simCoin = useMemo(() => (isDraft && facts ? simulatedCoin(facts, cid, (() => { try { return String(kasToSompi(draftKas)); } catch { return '100000000'; } })()) : null), [isDraft, facts, cid, draftKas]);
-  const previewRoot = useMemo(() => root || (simCoin ? { contract: facts.contract, txid: simCoin.tx_id, index: 0, covenant_id: cid, simulated: true } : null), [root, simCoin, facts, cid]);
+  const rootJson = JSON.stringify(verifiedRoot(entry, facts, chainRead?.value));
+  const root = useMemo(() => JSON.parse(rootJson), [rootJson]);
+  const previewRoot = root;
   // The preview's coin row reads like a published event's instance row: a coin still holding its
   // first state (just funded or claimed) carries that state too, and its value, so a site that reads
   // state_hex renders the same before and after deploy.
   const previewRow = () => {
-    const r = { ...previewRoot, unspent: true };
-    if (!r.state_hex && facts?.stateLen && facts.scriptHex) r.state_hex = facts.scriptHex.slice(facts.stateOffset * 2, (facts.stateOffset + facts.stateLen) * 2);
-    const v = coin?.value_sompi ?? coin?.amount ?? coin?.value;
-    if (r.value === undefined && v !== undefined && !simCoin) r.value = Number(v);
+    const simulated = simRef.current.coin;
+    const c = simulated ?? coin;
+    const r = { ...previewRoot, unspent: simulated ? true : c?.observed ? true : null };
+    if (c?.state_hex != null) r.state_hex = c.state_hex;
+    else if (!r.state_hex && facts?.stateLen && facts.scriptHex && simulated) {
+      r.state_hex = facts.scriptHex.slice(facts.stateOffset * 2, (facts.stateOffset + facts.stateLen) * 2);
+    }
+    const value = c?.value_sompi ?? c?.amount ?? c?.value;
+    if (c?.observed || simulated) {
+      if (value != null) r.value = String(value);
+      r.txid = c.txid || c.tx_id;
+      r.index = c.index;
+    } else delete r.value;
     return r;
   };
+
+  const simulatedScope = !!(!root || sim.coin || sim.daa || sim.wallet !== undefined || scene);
+  useLayoutEffect(() => previewRequests.start({
+    address: me, network: wallet.appNetwork, mismatch: wallet.networkMismatch, covex: covexWallet,
+    simulated: simulatedScope,
+  }), [previewRequests, me, wallet.activeWalletId, wallet.appNetwork, wallet.networkMismatch, covexWallet,
+    simulatedScope, view, rev, frameKey, previewPage, cid, meta.event_id, coinJson]);
+  useLayoutEffect(() => prompts.start(), [prompts, view, rev, frameKey, previewPage, cid, me, wallet.activeWalletId]);
+  useLayoutEffect(() => {
+    if (incoming && (activity !== 'tx' || (phone ? mTab !== 'side' : !sideOpen))) {
+      incoming.answer(false);
+    }
+  }, [incoming, activity, phone, mTab, sideOpen]);
 
   const project = useMemo(() => ({
     id: meta.event_id || '',
@@ -905,34 +987,37 @@ function Workspace({ cid, remix, reviewRules }) {
 
   useEffect(() => {
     const frame = frameRef.current;
-    if (!frame || !view || scene) return undefined;
+    if (!editable || !frame || !view || scene) return undefined;
     const wrap = (name, fn) => async (p) => {
-      log('call', `${name}`, p);
-      try { const r = await fn(p); log('reply', `${name} answered`, r); return r; } catch (e) { if (!quietErr(e)) log('error', `${name}: ${e.message || e}`); throw e; }
+      // Never retain message parameters, partial transactions or approval replies in terminal history.
+      log('call', name);
+      try { const r = await fn(p); log('reply', name + ' answered'); return r; }
+      catch (e) { if (!quietErr(e)) log('error', name + ' failed. Check the request in its panel.'); throw e; }
     };
     let bridgeEmit = null;
     const hub = createDataHub({
       preview: () => filesRef.current[DATA_FILE]?.text || '{"sources":[]}',
       emit: (name, value) => bridgeEmit?.('data', { name, value }),
       readTip: () => (simRef.current.daa ? Promise.resolve({ daa: simRef.current.daa, at: Date.now() }) : readTip()),
-      readCoins: () => (simRef.current.coin ? Promise.resolve([simRow()]) : meta.event_id ? getInstances(meta.event_id) : Promise.resolve(previewRoot ? [{ ...previewRow(), ...(simCoin ? { value: simCoin.sompi } : {}) }] : [])),
+      readCoins: () => (simRef.current.coin ? Promise.resolve([simRow()]) : meta.event_id ? getInstances(meta.event_id) : Promise.resolve(previewRoot ? [{ ...previewRow() }] : [])),
     });
-    const simRow = () => { const c = simRef.current.coin; return c ? { ...previewRow(), txid: c.txid, index: c.index, covenant_id: c.covenant_id || cid, value: Number(c.value_sompi), state_hex: c.state_hex, simulated: true, unspent: true } : null; };
-    const simCoinReply = () => { const c = simRef.current.coin; return c ? { coin: { address: coin?.address || facts?.address || '', contract: facts?.contract || '', covenant_id: c.covenant_id || cid, txid: c.txid, index: c.index, value: Number(c.value_sompi), redeem_hex: c.redeem_hex, state_hex: c.state_hex, simulated: true } } : null; };
+    const simRow = () => { const c = simRef.current.coin; return c ? { ...previewRow(), txid: c.txid, index: c.index, covenant_id: c.covenant_id || cid, value: String(c.value_sompi), state_hex: c.state_hex, simulated: true, unspent: true } : null; };
+    const simCoinReply = () => { const c = simRef.current.coin; return c ? { coin: { address: coin?.address || facts?.address || '', contract: facts?.contract || '', covenant_id: c.covenant_id || cid, txid: c.txid, index: c.index, value: String(c.value_sompi), redeem_hex: c.redeem_hex, state_hex: c.state_hex, simulated: true } } : null; };
     const raw = {
       ...netHandlers({ apiUrl }),
       'chain.tip': async () => (simRef.current.daa ? { daa: simRef.current.daa, at: Date.now() } : readTip()),
       'chain.utxos': async ({ address }) => {
-        const r = await fetch(apiUrl(`/address/${encodeURIComponent(address)}/utxos`), { headers: { accept: 'application/json' } });
-        return r.ok ? r.json() : [];
+        const rows = await addressCoins(address);
+        if (rows.length > 500) throw new Error('Too many address outputs for a complete read.');
+        return rows;
       },
-      'chain.coin': async ({ covenant_id: c }) => (simRef.current.coin && String(c || '').toLowerCase() === (simRef.current.coin.covenant_id || cid) ? simCoinReply() : simCoin && String(c || '').toLowerCase() === cid ? simCoin : getCoin(c)),
+      'chain.coin': async ({ covenant_id: c }) => (simRef.current.coin && String(c || '').toLowerCase() === (simRef.current.coin.covenant_id || cid) ? simCoinReply() : getCoin(c)),
       'chain.tx': async ({ txid }) => readTx(txid),
       // A published event previews with its stored record (compiled scripts included), as on its page.
       'registry.project': async () => (meta.event_id ? (await getProject(meta.event_id).catch(() => null)) || project : project),
       // A deployed event's companions come from its stored record, compiled on the server.
       'registry.companions': async () => companionsOf(meta.event_id ? (await getProject(meta.event_id).catch(() => null)) || project : project),
-      'registry.instances': async () => (simRef.current.coin ? [simRow()] : meta.event_id ? getInstances(meta.event_id) : (previewRoot ? [{ ...previewRow(), address: coin?.address || facts?.address, ...(simCoin ? { simulated: true, sompi: simCoin.sompi } : {}) }] : [])),
+      'registry.instances': async () => (simRef.current.coin ? [simRow()] : meta.event_id ? getInstances(meta.event_id) : (previewRoot ? [{ ...previewRow(), address: coin?.address || facts?.address }] : [])),
       'wallet.address': async () => (simRef.current.wallet !== undefined ? simRef.current.wallet || null : me || null),
       'wallet.info': async () => (simRef.current.wallet !== undefined ? { address: simRef.current.wallet || null, name: simRef.current.wallet ? 'Simulated in the terminal' : null } : { address: me || null, name: me ? (covexWallet ? 'Covex Wallet' : wallet.activeWalletId || '') : null }),
       'pages.list': async () => pageList(filesRef.current).map((x) => ({ path: x.path, title: x.title })),
@@ -948,7 +1033,7 @@ function Workspace({ cid, remix, reviewRules }) {
       'ui.open': async ({ url }) => {
         const href = outsideUrl(url);
         if (!href) throw new Error('A link out is an http, https or mailto address.');
-        return { opened: await new Promise((resolve) => setLeaveAsk({ url: href, project: 'Your page', resolve })) };
+        return { opened: await prompts.ask('link', { url: href, project: 'Your page' }) };
       },
       // Storage in the preview is its own space, apart from the live event's visitors.
       ...siteStorageHandlers({ projectId: meta.event_id || `draft-${view || 'new'}`, scope: 'preview' }),
@@ -956,28 +1041,25 @@ function Workspace({ cid, remix, reviewRules }) {
       // Live data in the preview: your covex-data.json through Covex's test fetch (at most once a minute a source).
       ...dataHandlers(hub),
       'ui.qr': async ({ text, size }) => ({ svg: qrSvg(text, size) }),
-      'ui.modal': async ({ title, text, ok, cancel }) => ({ ok: await new Promise((resolve) => setModalAsk({ title, text, ok, cancel, project: 'Your page', resolve })) }),
+      'ui.modal': async ({ title, text, ok, cancel }) => ({ ok: await prompts.ask('prompt', { title, text, ok, cancel, project: 'Your page' }) }),
       'ui.haptic': async ({ pattern }) => { log('info', `The page asked for a vibration: ${pattern.join(', ')} ms.`); try { return !!navigator.vibrate?.(pattern); } catch { return false; } },
       'steps.due': async () => [],
-      'tx.sign': async (p) => {
-        if (incomingRef.current) throw new Error('Another plan is waiting in Transactions.');
-        log('info', 'Your page asked to sign a plan. It is open in Transactions.');
-        return new Promise((resolve, reject) => {
-          incomingRef.current = { plan: p?.plan, resolve, reject };
-          setIncoming({ plan: p?.plan });
-          if (phone) { setActivity('tx'); setMTab('side'); } else { setActivity('tx'); setSideOpen(true); }
-        });
-      },
-      'tx.send': async ({ body, check_only: checkOnly }) => {
-        const r = await sendBody(body, !!checkOnly);
-        if (!checkOnly && r.txid && !r.refused) log('ok', 'Sent from the preview. Transaction ' + r.txid);
-        return { ok: !r.refused, status: r.status, reply: r.reply, txid: r.txid };
+      'tx.sign': p => previewRequests.sign(p?.plan, () => {
+        log('info', 'Review the request from your page in Transactions.');
+        setActivity('tx');
+        if (phone) setMTab('side'); else setSideOpen(true);
+      }),
+      'tx.send': async params => {
+        const reply = await previewRequests.send(params);
+        const txid = params.check_only ? null : reply.txid;
+        if (txid) log('ok', 'Accepted by the node. Awaiting confirmation for ' + txid);
+        return { ok: true, status: 200, reply, txid };
       },
       'tx.hint': async () => true,
       // Covex info for the integrated layout. The preview answers with draft values and says what
       // the event page would do, so a page can be built and checked before it is deployed.
-      'page.info': async () => ({ id: meta.event_id || '', name: meta.name || 'Draft', url: meta.event_id ? `${window.location.origin}/studio/c/${meta.event_id}` : '', locked_sompi: simCoin ? simCoin.sompi : '0', instances: previewRoot ? 1 : 0, simulated: !!simCoin, creator_address: me || '', cover_url: '', layout: pageLayout.current }),
-      'page.share': async () => { const url = meta.event_id ? shareLink(window.location.origin, meta.event_id, '', '', {}) : ''; if (url) await navigator.clipboard?.writeText(url); setToast(url ? 'Copied the event address.' : 'The address exists once the event is deployed.'); return { url, image: meta.event_id ? shareImageUrl(window.location.origin, apiUrl(`/og-event/${meta.event_id}/card.png`)) : '' }; },
+      'page.info': async () => ({ id: meta.event_id || '', name: meta.name || 'Draft', url: meta.event_id ? `${window.location.origin}/studio/c/${meta.event_id}` : '', locked_sompi: previewRow().value ?? null, instances: previewRoot ? 1 : 0, simulated: !!simRef.current.coin, creator_address: me || '', cover_url: '', layout: pageLayout.current }),
+      'page.share': async () => { const url = meta.event_id ? shareLink(window.location.origin, meta.event_id, '', '', {}) : ''; if (url) await navigator.clipboard?.writeText(url); setToast(url ? 'Copied the event address.' : 'The address is available after publication.'); return { url, image: meta.event_id ? shareImageUrl(window.location.origin, apiUrl(`/og-event/${meta.event_id}/card.png`)) : '' }; },
       // The event's full history. A draft has none yet, so it answers empty lists.
       ...historyHandlers({ eventId: meta.event_id || '' }),
       // Route values of the previewed page. A change is told to the site as a 'route' event, as on the event page.
@@ -996,7 +1078,9 @@ function Workspace({ cid, remix, reviewRules }) {
       'page.theme': async (vars) => { const r = readTheme(vars); r.problems.forEach((x) => log('error', `Covex.page.theme: ${x}`)); return { theme: r.theme, fell_back: r.fellBack, problems: r.problems }; },
     };
     const handlers = Object.fromEntries(Object.entries(raw).map(([k, fn]) => [k, wrap(k, fn)]));
-    handlersRef.current = handlers; // the side by side preview frames answer with the same handlers
+    // Only the main preview can open or finish a financial or permission request.
+    handlersRef.current = Object.fromEntries(Object.entries(handlers).filter(([method]) =>
+      !/^(?:tx[.]|wallet[.]connect|ui[.](?:open|modal))/.test(method)));
     const stop = startBridge({
       frame, handlers,
       onEvent: (ev) => log('error', `Refused: ${ev.error}`),
@@ -1014,11 +1098,11 @@ function Workspace({ cid, remix, reviewRules }) {
       url: meta.event_id ? wsUrl(`/ws/site/${meta.event_id}`) : '',
       send: (type, data) => { if (type === 'live') liveState.current = data?.state || 'closed'; if (type === 'tip') hub.onTip(data); if (type === 'coin') hub.onCoin(data); stop.emit?.(type, data); },
       readTip: () => (simRef.current.daa ? Promise.resolve({ daa: simRef.current.daa, at: Date.now() }) : readTip()),
-      readCoins: () => (simRef.current.coin ? Promise.resolve([simRow()]) : meta.event_id ? getInstances(meta.event_id) : Promise.resolve(previewRoot ? [{ ...previewRow(), ...(simCoin ? { value: simCoin.sompi } : {}) }] : [])),
+      readCoins: () => (simRef.current.coin ? Promise.resolve([simRow()]) : meta.event_id ? getInstances(meta.event_id) : Promise.resolve(previewRoot ? [{ ...previewRow() }] : [])),
       pollMs: 5000,
     });
-    return () => { stopLive(); hub.stop(); stop(); bridgeStop.current = null; };
-  }, [frameKey, view, scene, project, me, covexWallet, root, previewRoot, simCoin, coin, facts, meta.event_id, log, wallet.activeWalletId]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { handlersRef.current = {}; stopLive(); hub.stop(); stop(); bridgeStop.current = null; };
+  }, [editable, frameKey, view, scene, project, me, covexWallet, root, previewRoot, coin, facts, meta.event_id, log, wallet.activeWalletId, phone, previewRequests, prompts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const el = previewBox.current;
@@ -1037,22 +1121,16 @@ function Workspace({ cid, remix, reviewRules }) {
   const scale = zoom === 'fit' ? fit : Number(zoom);
   const frameH = zoom === 'fit' ? Math.max(320, (boxSize.h - 24) / scale) : dev.h;
 
-  const completions = useMemo(() => [...sdkCompletions(), ...covenantCompletions(facts, cid, coin?.address || entry?.address)], [facts, cid, coin, entry]);
+  const completions = useMemo(() => [...sdkCompletions(), ...covenantCompletions(facts, root?.covenant_id, coin?.address || entry?.address)], [facts, root, coin, entry]);
 
-  const tvl = useMemo(() => {
-    let t = 0n;
-    for (const c of coins) { try { t += BigInt(c.sompi); } catch { void 0; } }
-    if (!coins.length && coin?.amount) { try { t = BigInt(coin.amount); } catch { void 0; } }
-    return t;
-  }, [coins, coin]);
+  const tvl = chainRead?.value?.checked ? coins.reduce((sum, item) => sum + BigInt(item.sompi), 0n) : null;
 
   const ready = {
-    compiled: !!facts && (!remix || (entry?.source === remix.source && (silText ?? readSil()) === remix.source &&
-      facts.scriptHex === remix.facts.scriptHex && JSON.stringify(entry?.constructor_args) === JSON.stringify(remix.args))),
-    coin: !!root || (isDraft && (() => { try { return kasToSompi(draftKas) >= 20000000n; } catch { return false; } })()),
+    compiled: !!facts && !!entry?.source && entry?.artifact?.language !== 'script',
+    coin: !!root,
     site: problems.filter((p) => p.level === 'error').length === 0,
     name: !!meta.name.trim(),
-    wallet: !!me && covexWallet,
+    wallet: !!me && covexWallet && !wallet.networkMismatch && wallet.appNetwork === 'mainnet',
   };
 
   // The stored event this covenant belongs to. A deploy from here keeps everything it already has
@@ -1061,22 +1139,30 @@ function Workspace({ cid, remix, reviewRules }) {
   const findExisting = useCallback(async () => {
     let id = meta.event_id || '';
     if (!id && me) {
-      const mine = await listProjects({ owner: me }).catch(() => []);
-      id = mine.find((p) => (p.record?.roots || []).some((r) => r.covenant_id === cid))?.id || '';
+      const mine = await listProjects({ owner: me });
+      id = mine.find((p) => (p.record?.roots || []).some((r) => r.covenant_id === cid ||
+        (r.txid === entry?.txid && r.index === entry?.index)))?.id || '';
     }
     if (!id) return null;
-    const full = await getProject(id).catch(() => null);
-    return full && (!me || !full.owner_address || full.owner_address === me) ? full : null;
-  }, [meta.event_id, me, cid]);
+    const full = await getProject(id);
+    if (!full || full.id !== id || (me && full.owner_address !== me) || creatorProof(full) !== true) {
+      throw new Error('Studio could not verify the current publication and creator. Check the event before publishing.');
+    }
+    return full;
+  }, [meta.event_id, me, cid, entry]);
   useEffect(() => {
     let live = true;
-    findExisting().then((p) => { if (live) setExisting(p); });
+    findExisting().then((p) => { if (live) setExisting(p); }, () => { if (live) setExisting(null); });
     return () => { live = false; };
   }, [findExisting]);
   // More contracts in one event (for example a table, a game and a vault): any covenant this
   // browser deployed can be added, with its contract and its open coin.
   const [extra, setExtra] = useState([]);
   const [extraBusy, setExtraBusy] = useState('');
+  const publicationScope = useMemo(() => ({ root, extra, cover, coverVideo, existing, authority, entry }),
+    [root, extra, cover, coverVideo, existing, authority, entry]);
+  const activePublication = useRef(null);
+  useLayoutEffect(() => { activePublication.current = publicationScope; }, [publicationScope]);
   const others = useMemo(() => {
     const have = new Set([cid, ...((existing?.record?.roots || []).map((r) => r.covenant_id)), ...extra.map((x) => x.cid)]);
     return listMine().filter((c) => c.covenant_id && !have.has(c.covenant_id) && c.source && (!me || !c.owner || c.owner === me));
@@ -1085,9 +1171,9 @@ function Workspace({ cid, remix, reviewRules }) {
     setExtraBusy(c.covenant_id);
     try {
       const f = await compileSource(c.source, c.constructor_args, c.artifact);
-      const coin = await currentCoin(c.covenant_id);
-      const r = importRoot(f, f.contract, coin || (c.txid ? { tx_id: c.txid, index: c.index || 0 } : null), c.covenant_id);
-      setExtra((xs) => [...xs, { cid: c.covenant_id, contract: f.contract, source: c.source, ctorArgs: c.constructor_args || [], root: r }]);
+      const r = await publicationRoot(c, f, me);
+      if (activeAuthority.current !== authority) throw new Error('The active wallet changed.');
+      setExtra((xs) => [...xs, { cid: c.covenant_id, contract: f.contract, source: c.source, ctorArgs: c.constructor_args || [], root: r, entry: c, facts: f }]);
       log('ok', `Added ${f.contract} (${c.covenant_id.slice(0, 8)}…) to this event.`);
     } catch (e) { setToast(`Could not add it: ${e.message || e}`); }
     setExtraBusy('');
@@ -1123,86 +1209,36 @@ function Workspace({ cid, remix, reviewRules }) {
     if (benchRef.current.key !== key) benchRef.current = { key, compiled: await benchCompile(src, ctor), ctor };
     return { compiled: benchRef.current.compiled, ctor: benchRef.current.ctor };
   };
-  const answerIncoming = (r) => {
-    const w = incomingRef.current;
-    incomingRef.current = null;
-    setIncoming(null);
-    if (!w) return;
-    if (r.ok) w.resolve(r.value); else w.reject(new Error(r.error || 'Declined in Studio.'));
-  };
   const publishing = useRef(false);
-  const reviewAgain = async () => {
-    if (publishing.current) return;
-    if (Object.values(filesRef.current).some(f => f.bytes)) {
-      setToast('Export binary assets before reopening local review. Only text files are kept locally.');
-      return;
-    }
-    const files = Object.fromEntries(Object.entries(filesRef.current).map(([p, f]) => [p, f.text]));
-    if (!files['index.html'] || !writeDraft(cid, { files, meta })) {
-      setToast('Check index.html and browser storage before reopening review.');
-      return;
-    }
-    reviewRules();
-  };
   const doPublish = async () => {
     if (publishing.current) return;
     publishing.current = true;
-    let fundedId = '';
     setPublish({ busy: true, progress: 'Preparing', err: '', done: null });
     try {
-      if (!me) { openWallet(); throw new Error('Connect Covex Wallet first.'); }
-      if (!covexWallet) throw new Error('Deploying to Covex uses Covex Wallet. Connect Covex Wallet.');
-      if (!ready.compiled) throw new Error(remix ? 'Review the updated rules and their script before funding.' : 'The covenant does not compile yet.');
-      if (!root && !isDraft) throw new Error('The covenant needs an open coin. Deploy it in Build first.');
+      if (!me || !editable) { openWallet(); throw new Error('Connect the workspace owner first.'); }
+      if (!covexWallet) throw new Error('Publishing on Covex uses Covex Wallet. Connect Covex Wallet.');
+      if (!ready.compiled) throw new Error('Publication needs a supported contract source and a matching script.');
+      if (!root || !ready.wallet) throw new Error('Verify the wallet network and open covenant output before publishing.');
       if (coverVideo && !filesRef.current[coverVideo]) throw new Error(`The cover video ${coverVideo} is not in your files. Add it under Assets or pick another.`);
       await flushAll();
-      if (isDraft) {
-        // buildform G6: the draft gets its first coin now, then the same publish signature follows.
-        setPublish((p) => ({ ...p, progress: 'Fund the first coin' }));
-        const meX = xonlyOfAddress(me);
-        const ask = summary => new Promise(resolve => {
-          if (me !== activeAddress.current) resolve(false);
-          else setFundAsk({ summary, resolve: yes => resolve(yes && me === activeAddress.current) });
-        });
-        const fund = () => fundRootCoin({ facts, contract: facts.contract, contractIndex: 0, sompi: kasToSompi(draftKas), me, meX, wallet, ask, project: meta.name || facts.contract });
-        const funded = remix ? await fundRemixOnce(cid, entry, fund) : await fund();
-        const realCid = funded.covenant_id;
-        fundedId = realCid;
-        saveMine({ covenant_id: realCid, txid: funded.txid, index: 0, address: facts.address, contract: facts.contract, source: entry?.source || '', constructor_args: entry?.constructor_args || [], artifact: entry?.artifact || null, sompi: String(kasToSompi(draftKas)), owner: me });
-        markDraftFunded(cid, realCid);
-        const texts = Object.fromEntries(Object.entries(filesRef.current).filter(([, f]) => f.text !== undefined).map(([p, f]) => [p, f.text]));
-        writeDraft(realCid, { files: texts, meta });
-        if (session) {
-          try {
-            await putWs(session.token, realCid, { name: meta.name, summary: meta.summary, contract: facts.contract, covenant: readMine(realCid), event_id: meta.event_id || '' });
-            for (const [p, f] of Object.entries(filesRef.current)) await putFile(session.token, realCid, p, f.bytes || new TextEncoder().encode(f.text ?? ''));
-          } catch (e) { log('error', `Copying the workspace to the funded covenant: ${e.message || e}`); }
+      const isCurrent = () => activePublication.current === publicationScope && activeAuthority.current === authority && activeAddress.current === me &&
+        filesRef.current === files && metaRef.current === meta;
+      const proposed = [{ name: facts.contract, source: entry.source, ctor_args: entry.constructor_args || [] },
+        ...extra.map(x => ({ name: x.contract, source: x.source, ctor_args: x.ctorArgs }))];
+      checkUpdate([], proposed);
+      for (const item of [...extra, { entry, facts, root }]) {
+        const observed = await publicationRoot(item.entry, item.facts, me);
+        if (!isCurrent() || canonical(observed) !== canonical(item.root)) {
+          refreshChain();
+          throw new Error('The active wallet, interface or covenant changed. Review the refreshed output before publishing.');
         }
-        log('ok', `Funded the first coin. Transaction ${funded.txid.slice(0, 12)}…`);
-        const rec = buildRecord({
-          name: meta.name, summary: meta.summary,
-          contracts: [{ name: facts.contract, source: entry?.source || '', ctorArgs: entry?.constructor_args || [] }],
-          roots: [{ contract: facts.contract, txid: funded.txid, index: 0, covenant_id: realCid }], kind: null, feeVault: meta.fee_vault ? realCid : '', steps: planSteps(), attesters: planAttesters(),
-          ui: uiManifest('index.html', bundle),
-          cover: cover ? { sha256: cover.sha256, type: cover.type, size: cover.size } : null,
-          card: coverVideo ? { video: coverVideo } : null,
-        });
-        if (me !== activeAddress.current) throw new Error('The account changed after funding. Reopen this covenant to publish.');
-        setPublish((p) => ({ ...p, progress: 'Sign in Covex Wallet' }));
-        log('info', 'Deploying to Covex. Covex Wallet asks for one more signature.');
-        const out = await deployEvent({
-          record: rec, projectId: null, address: me, signMessage: wallet.signMessage, uiFiles: bundle,
-          cover: cover ? { type: cover.type, bytes: cover.bytes } : null,
-          onProgress: (a, b) => setPublish((p) => ({ ...p, progress: `Sending files ${Math.round((100 * a) / Math.max(1, b))}%` })),
-        });
-        writeDraft(realCid, { files: texts, meta: { ...meta, event_id: out.id } });
-        if (session) putWs(session.token, realCid, { name: meta.name, summary: meta.summary, contract: facts.contract, covenant: readMine(realCid), event_id: out.id }).catch(() => {});
-        log('ok', out?.ui?.review === 'passed' ? 'Deployed. It is live on Covex.' : 'Published. The page is still arriving.');
-        setPublish({ busy: false, progress: '', err: '', done: out });
-        navigate(`/studio/w/${realCid}`, { replace: true });
-        return;
       }
       const old = await findExisting();
+      if (!isCurrent() || (old?.id || '') !== (existing?.id || '') || old?.digest !== existing?.digest) {
+        setExisting(old);
+        throw new Error('The event changed. Check its current version before publishing.');
+      }
+      checkUpdate(old?.record?.contracts || [], proposed);
       const projectId = old?.id || null;
       const rec = buildRecord({
         name: meta.name, summary: meta.summary,
@@ -1227,40 +1263,25 @@ function Workspace({ cid, remix, reviewRules }) {
         log('info', `Keeping ${contracts.length} contract${contracts.length === 1 ? '' : 's'}, ${roots.length} coin${roots.length === 1 ? '' : 's'}, ${(o.steps || []).length} steps and ${(o.attesters || []).length} Facts signers of the stored event.`);
       }
       setPublish((p) => ({ ...p, progress: 'Sign in Covex Wallet' }));
-      log('info', 'Deploying to Covex. Covex Wallet asks for one signature.');
+      log('info', 'Publishing on Covex. Covex Wallet asks for one signature.');
       const out = await deployEvent({
-        record: rec, projectId, address: me, signMessage: wallet.signMessage, uiFiles: bundle,
+        record: rec, projectId, address: me, signMessage: wallet.signMessage, isCurrent, uiFiles: bundle,
         cover: cover ? { type: cover.type, bytes: cover.bytes } : null,
         onProgress: (a, b) => setPublish((p) => ({ ...p, progress: `Sending files ${Math.round((100 * a) / Math.max(1, b))}%` })),
       });
+      setExisting(out);
       setMeta((m) => ({ ...m, event_id: out.id }));
       if (session) snapshot(session.token, cid, `Deployed revision ${out.revision || ''}`.trim()).catch(() => {});
       const review = out?.ui?.review;
-      log(review === 'flagged' ? 'error' : 'ok', review === 'passed' ? 'Deployed. It is live on Covex.' : review === 'flagged' ? `Deployed, but the review flagged the page: ${(out.ui.flags || []).join('; ')}` : 'Published. The page is still arriving.');
+      log(review === 'flagged' ? 'error' : 'ok', review === 'passed' ? 'Published. The page review passed.' : review === 'flagged' ? `Review flagged the page: ${(out.ui.flags || []).join('; ')}` : 'Published. The page is still arriving.');
       setPublish({ busy: false, progress: '', err: '', done: out });
     } catch (e) {
-      if (fundedId) {
-        // A cancelled or failed publish never starts a second funding request.
-        if (activeAddress.current) navigate('/studio/w/' + fundedId, { replace: true });
-        else setPublish({ busy: false, progress: '', err: 'The first coin was funded. Reopen it from My covenants to publish.', done: null });
-        return;
-      }
-      if (quietErr(e)) { setPublish({ busy: false, progress: '', err: '', done: null }); return; }
+      if (quietErr(e)) { setPublish({ busy: false, progress: '', err: 'Approval cancelled. Review the event before trying again.', done: null }); return; }
       const msg = String(e.message || e).slice(0, 400);
-      log('error', `Deploy to Covex: ${msg}`);
+      log('error', `Publish to Covex: ${msg}`);
       setPublish({ busy: false, progress: '', err: msg, done: null });
     } finally { publishing.current = false; }
   };
-
-  useEffect(() => {
-    if (!fundAsk) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); fundAsk.resolve(false); setFundAsk(null); } };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      fundAsk.resolve(false);
-    };
-  }, [fundAsk]);
 
   const go = (a) => {
     if (!phone && (a === 'inspect' || a === 'style') && layout === 'code') setLayout('split');
@@ -1270,7 +1291,7 @@ function Workspace({ cid, remix, reviewRules }) {
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.defaultPrevented || e.isComposing || fundAsk || modalAsk || leaveAsk) return;
+      if (e.defaultPrevented || e.isComposing || modalAsk || leaveAsk) return;
       const mod = e.metaKey || e.ctrlKey;
       if (palette || keysOpen) {
         if (e.key === 'Escape' || (mod && (e.key === '/' || e.key.toLowerCase() === 'k'))) {
@@ -1279,6 +1300,7 @@ function Workspace({ cid, remix, reviewRules }) {
         return;
       }
       if (e.key === 'Escape') { setNewFile(null); setConfirmDel(''); return; }
+      if (!editable) return;
       if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); if (fmtSave) editorApi.current?.format?.(); flushAll().then(() => (session ? snapshot(session.token, cid, 'Saved by hand').then(() => log('ok', 'Saved a version.')) : null)).catch(() => {}); }
       else if (mod && !e.shiftKey && e.key === 'Enter') { e.preventDefault(); reload(); }
       else if (mod && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleTools(); }
@@ -1327,6 +1349,15 @@ function Workspace({ cid, remix, reviewRules }) {
   };
 
   if (!cid) return <Navigate to="/studio?pick=1" replace />;
+  if (!editable) return createPortal(<div className="ide-root remix-review"><main className="studio-restore">
+    <Link to="/studio?pick=1">Back to Studio</Link>
+    <h1>{liveLookup === 'pending' ? 'Finding your covenant…' : 'Open a funded covenant'}</h1>
+    <p role="status">{entry?.owner && me !== entry.owner ? 'Connect the account that funded this covenant.' : 'Open an existing covenant with its owner account or fund a new covenant in Build.'}</p>
+    <WalletButton />
+    {me && !session ? <button className="ide-btn" type="button" disabled={sessionBusy} onClick={signIn}>Find saved workspace</button> : null}
+    <Link className="ide-btn" to="/build">Open Build</Link>
+    {toast && <p role="status">{toast}</p>}
+  </main></div>, document.body);
 
   const fileList = sortPaths(Object.keys(files));
   const saveLabel = { local: session ? 'Saving' : 'Saved in this browser', pending: 'Editing', saving: 'Saving', saved: 'Saved', error: 'Not saved' }[saveState] || 'Saved';
@@ -1423,11 +1454,14 @@ function Workspace({ cid, remix, reviewRules }) {
           <div className="ide-pad ide-stack">
             <div className="ide-kv">
               <span className="ide-k">Contract</span><span className="ide-v">{name}</span>
-              <span className="ide-k">{isDraft ? 'Draft id' : 'Covenant id'}</span><span className="ide-v"><IdeId value={cid} label={isDraft ? 'Draft id' : 'Covenant id'} /></span>
+              <span className="ide-k">{entry.covenant_id ? 'Covenant id' : 'Funding transaction'}</span><span className="ide-v"><IdeId value={cid} label={entry.covenant_id ? 'Covenant id' : 'Funding transaction'} /></span>
               <span className="ide-k">Address</span><span className="ide-v">{coin?.address || entry?.address || facts?.address ? <IdeId value={coin?.address || entry?.address || facts?.address} label="Address" /> : 'Reading'}</span>
-              <span className="ide-k">Locked</span><span className="ide-v ide-mint">{kasText(tvl)}</span>
-              <span className="ide-k">Live coins</span><span className="ide-v">{coins.length || (coin ? 1 : 0)}</span>
-              <span className="ide-k">DAA</span><span className="ide-v">{tip ? Number(tip.daa).toLocaleString('en-US') : 'Reading'}</span>
+              <span className="ide-k">At address</span><span className="ide-v ide-mint">{kasText(tvl)}</span>
+              <span className="ide-k">Unspent outputs</span><span className="ide-v">{tvl === null ? 'Unavailable' : coins.length}</span>
+              <span className="ide-k">DAA</span><span className="ide-v">{tip ? Number(tip.daa).toLocaleString('en-US') : chainRead ? 'Unavailable' : 'Checking…'}</span>
+              <span className="ide-k">Funding output</span><span className="ide-v"><IdeId value={entry.txid + ':' + entry.index} label="Funding output" /></span>
+              {entry.sompi && <><span className="ide-k">Initial amount</span><span className="ide-v">{kasText(entry.sompi)}</span></>}
+              {entry.artifact?.compiler_version && <><span className="ide-k">Compiler</span><span className="ide-v">{entry.artifact.compiler_version}</span></>}
               {facts ? (<><span className="ide-k">Script</span><span className="ide-v">{facts.size} bytes</span></>) : null}
               {facts?.stateLen ? (<><span className="ide-k">State</span><span className="ide-v">{facts.stateLen} bytes</span></>) : null}
             </div>
@@ -1435,12 +1469,13 @@ function Workspace({ cid, remix, reviewRules }) {
             {!entry ? <p className="ide-warn">This browser has no record of the deploy. Sign in to load it from your workspace, or open it from Build.</p> : null}
             {facts ? (
               <>
-                {coin?.redeem_hex || (isDraft && facts.stateLen) ? <Suspense fallback={null}><IdeState facts={facts} redeem={coin?.redeem_hex || facts.scriptHex} title={coin?.redeem_hex ? 'State now' : 'Starting state'} /></Suspense> : null}
+                {root && coin?.observed && coin?.redeem_hex ? <Suspense fallback={null}><IdeState facts={facts} redeem={coin?.redeem_hex || facts.scriptHex} title={coin?.redeem_hex ? 'State now' : 'Starting state'} /></Suspense> : null}
                 <h3 className="ide-h3">Spend paths</h3>
+                <p className="ide-fine">Entries come from the compiled contract. Editing a source copy or an interface cannot change the funded script.</p>
                 <ul className="ide-list">{facts.entries.map((e) => { const a = facts.entryAbi?.[e]?.args || facts.entryAbi?.[e]?.params || []; const h = humanEntryLabel(e); return <li key={e} className="ide-path"><span className="ide-path-name">{h.label}{h.raw !== h.label ? <code className="ide-path-raw">{e}</code> : null}</span><span className="ide-fine">{a.length ? a.map((x) => `${typeText(x.type ?? x.kind)} ${x.name || ''}`.trim()).join(', ') : 'No arguments'}</span></li>; })}</ul>
-                <div className="ide-row"><button type="button" className="ide-btn ide-btn-sm" onClick={() => go('tx')}>Build a spend</button>{entry?.source ? <button type="button" className="ide-btn ide-btn-sm" onClick={() => openTab(SIL)}>Open the source</button> : null}</div>
+                <div className="ide-row"><button type="button" className="ide-btn ide-btn-sm" onClick={() => go('tx')} disabled={!root}>Build a spend</button>{entry?.source ? <button type="button" className="ide-btn ide-btn-sm" onClick={() => openTab(SIL)}>Open the source</button> : null}</div>
                 {life?.entries.length ? (<><h3 className="ide-h3">What each path leaves</h3><ul className="ide-list ide-life">{life.entries.map((e) => <li key={e.name}><code className="ide-code-inline">{e.name}</code><span className={'ide-life-tag is-' + e.keeps}>{lifeLabel(e)}</span></li>)}</ul></>) : null}
-                {life?.issues.length ? <ul className="ide-life-issues" data-testid="ide-life-issues">{life.issues.map((i) => <li key={i.entry} className={'is-' + i.level}><strong>{i.level === 'error' ? 'Fix before deploy' : 'Check'}</strong><span>{i.text}</span></li>)}</ul> : null}
+                {life?.issues.length ? <ul className="ide-life-issues" data-testid="ide-life-issues">{life.issues.map((i) => <li key={i.entry} className={'is-' + i.level}><strong>{i.level === 'error' ? 'Review the funded rules' : 'Check'}</strong><span>{i.text}</span></li>)}</ul> : null}
                 {facts.fields?.length ? (<><h3 className="ide-h3">State fields</h3><ul className="ide-list">{facts.fields.map((f) => <li key={f.name}><code className="ide-code-inline">{f.name}</code><span className="ide-fine">{typeText(f.type)}</span></li>)}</ul></>) : null}
               </>
             ) : null}
@@ -1453,10 +1488,10 @@ function Workspace({ cid, remix, reviewRules }) {
             <h3 className="ide-h3">Coins</h3>
             {coins.length ? (
               <ul className="ide-list">{coins.map((c) => <li key={`${c.txid}:${c.index}`}><IdeId value={c.txid} label="Coin" /><span className="ide-mint">{kasText(c.sompi)}</span></li>)}</ul>
-            ) : isDraft ? <p className="ide-fine" data-testid="ide-draft-coin">No coin yet. The preview answers with a simulated coin of {kasText(simCoin?.sompi || '0')}. The first coin is funded when you deploy.</p> : <p className="ide-fine">{coin ? `Current coin ${String(coin.tx_id || '').slice(0, 10)}… holds ${kasText(coin.amount)}.` : 'No open coin right now.'}</p>}
-            <div className="ide-row"><button type="button" className="ide-btn ide-btn-sm" onClick={refreshChain}>Refresh</button><Link className="ide-btn ide-btn-sm" to="/sandbox">Edit in Build</Link></div>
-            <Suspense fallback={null}><IdeSettle source={silText ?? readSil()} hasSource={!!String(silText ?? readSil()).trim()} onWrite={(t) => { setSilText(t); if (saveState === 'saved') setSaveState('pending'); }} onOpenSource={() => openTab(SIL)} funded={!isDraft} /></Suspense>
-            <Suspense fallback={null}><IdeCrowd source={silText ?? readSil()} hasSource={!!String(silText ?? readSil()).trim()} onWrite={(t) => { setSilText(t); if (saveState === 'saved') setSaveState('pending'); }} onOpenSource={() => openTab(SIL)} funded={!isDraft} /></Suspense>
+            ) : <p className="ide-fine" role="status">{!chainRead ? 'Checking current outputs…' : chainRead.status === 'ok' ? 'No unspent outputs at this address.' : 'Current outputs unavailable. Refresh to try again.'}</p>}
+            <div className="ide-row"><button type="button" className="ide-btn ide-btn-sm" onClick={refreshChain}>Refresh</button><Link className="ide-btn ide-btn-sm" to="/build">Open Build</Link></div>
+            <Suspense fallback={null}><IdeSettle source={silText ?? readSil()} hasSource={!!String(silText ?? readSil()).trim()} onWrite={(t) => { setSilText(t); if (saveState === 'saved') setSaveState('pending'); }} onOpenSource={() => openTab(SIL)} funded /></Suspense>
+            <Suspense fallback={null}><IdeCrowd source={silText ?? readSil()} hasSource={!!String(silText ?? readSil()).trim()} onWrite={(t) => { setSilText(t); if (saveState === 'saved') setSaveState('pending'); }} onOpenSource={() => openTab(SIL)} funded /></Suspense>
           </div>
         ) : null}
         {activity === 'style' ? (
@@ -1469,8 +1504,8 @@ function Workspace({ cid, remix, reviewRules }) {
         ) : null}
         {activity === 'canvas' && phone ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeCanvas key={cid} files={files} onWrite={writeQuiet} onSaveAsset={putAsset} creator={me} setToast={setToast} phone={true} openAssets={() => go('assets')} openFile={(p) => { if (files[p]) { openTab(p); if (phone) setMTab('code'); } }} /></Suspense> : null}
         {activity === 'canvas' && !phone ? <p className="ide-fine">The canvas is open in the main area.</p> : null}
-        {activity === 'parts' ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeParts facts={facts} covenantId={coin?.covenant_id || (isDraft ? '' : cid)} files={files} onWrite={writeQuiet} onInsert={insertCode} openFile={(p) => { if (files[p]) openTab(p); }} activePath={active} setToast={setToast} /></Suspense> : null}
-        {activity === 'inspect' ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeInspector facts={facts} coin={coin} isDraft={isDraft} onRefresh={refreshChain} /></Suspense> : null}
+        {activity === 'parts' ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeParts facts={facts} covenantId={root?.covenant_id || ''} files={files} onWrite={writeQuiet} openFile={(p) => { if (files[p]) openTab(p); }} setToast={setToast} /></Suspense> : null}
+        {activity === 'inspect' ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeInspector facts={facts} coin={coin} isDraft={false} onRefresh={refreshChain} /></Suspense> : null}
         {activity === 'data' ? <IdeData files={files} onInsert={insertCode} onWrite={writeTextFile} /> : null}
         {activity === 'sdk' ? (
           <div className="ide-pad ide-stack">
@@ -1490,7 +1525,7 @@ function Workspace({ cid, remix, reviewRules }) {
             {facts ? (
               <section>
                 <h3 className="ide-h3">Your covenant</h3>
-                <p className="ide-fine">Type <code className="ide-code-inline">COVENANT_ID</code>, <code className="ide-code-inline">COVENANT_ADDRESS</code> or an entry name in app.js to insert it.</p>
+                <p className="ide-fine">Type {root?.covenant_id && <><code className="ide-code-inline">COVENANT_ID</code>, </>} <code className="ide-code-inline">COVENANT_ADDRESS</code> or an entry name in app.js to insert it.</p>
               </section>
             ) : null}
           </div>
@@ -1501,21 +1536,14 @@ function Workspace({ cid, remix, reviewRules }) {
             <label className="ide-field"><span>Summary</span><textarea className="ide-input ide-textarea" maxLength={280} value={meta.summary} onChange={(e) => setMeta({ ...meta, summary: e.target.value })} placeholder="One or two plain sentences" /><span className="ide-count">{meta.summary.length} of 280</span></label>
             <div className="ide-field"><span>Cover</span><IdeCover cover={cover} onCover={setCover} title={meta.name} files={files} onWriteCode={writeCoverCode} videos={fileList.filter((p) => /\.(mp4|webm)$/i.test(p))} video={coverVideo ?? existing?.record?.card?.video ?? ''} onVideo={setCoverVideo} cardMode={existing?.record?.card?.mode || ''} /></div>
             <ConnectedAccount />
-            <h3 className="ide-h3">This deploy carries</h3>
+            <h3 className="ide-h3">Publication contents</h3>
             <dl className="ide-carry" data-testid="ide-carry">
               <div><dt>Contracts</dt><dd>{carried.contracts.join(', ') || 'None yet'}</dd></div>
-              <div><dt>Coins</dt><dd>{isDraft ? `1, funded when you deploy` : carried.coins}</dd></div>
+              <div><dt>Coins</dt><dd>{carried.coins}</dd></div>
               <div><dt>Steps</dt><dd>{carried.steps}</dd></div>
               <div><dt>Facts</dt><dd>{carried.feeds}</dd></div>
               <div><dt>Card values</dt><dd>{carried.card ? 'Yours' : 'Covex draws the card'}</dd></div>
             </dl>
-            {isDraft ? (
-              <div className="ide-stack" data-testid="ide-draft-fund">
-                <h3 className="ide-h3">First coin</h3>
-                <label className="ide-field"><span>KAS to lock in the first coin, at least 0.2</span><input className="ide-input" inputMode="decimal" value={draftKas} onChange={(e) => setDraftKas(e.target.value.trim())} /></label>
-                <p className="ide-fine">Nothing is paid until you deploy. Deploy asks Covex Wallet twice: first to fund this coin, then to sign the publish. More contracts, steps and Facts are added in the event settings after the first deploy.</p>
-              </div>
-            ) : (
               <div className="ide-stack" data-testid="ide-add-contracts">
                 <h3 className="ide-h3">More contracts in this event</h3>
                 {extra.map((x) => (
@@ -1526,36 +1554,30 @@ function Workspace({ cid, remix, reviewRules }) {
                 ))}
                 <p className="ide-fine">{others.length || extra.length ? 'Covenants you deployed on Kaspa from this browser can be added here. ' : 'No other covenant of yours was deployed from this browser. '}To add a contract from its source and constructor values, with or without a coin, open Event settings and use More contracts.</p>
               </div>
-            )}
-            {isDraft ? null : (<>
-            <p className="ide-fine">{existing ? 'Everything the event already has stays. Add contracts and coins, write steps, card values and Facts in the event settings, then deploy from here.' : 'After the first deploy, add more contracts and coins, steps, card values and oracle feeds in the event settings.'}</p>
-            <Link className="ide-btn" data-testid="ide-event-settings" to={existing ? `/studio/publish?update=${existing.id}` : `/studio/w/${cid}/classic`} style={{ whiteSpace: 'normal', height: 'auto', minHeight: 44, textAlign: 'center' }}>Event settings</Link>
-            <p className="ide-fine">Contracts, coins, steps, card values and Facts.</p>
-            </>)}
-            {life?.issues.length ? <ul className="ide-life-issues" data-testid="ide-life-deploy">{life.issues.map((i) => <li key={i.entry} className={'is-' + i.level}><strong>{i.level === 'error' ? 'Fix before deploy' : 'Check'}</strong><span>{i.text}</span></li>)}</ul> : null}
+            <>
+            <p className="ide-fine">{existing ? 'Everything the event already has stays. Add contracts and coins, write steps, card values and Facts in the event settings, then publish here.' : 'After publication, add more contracts and coins, steps, card values and oracle feeds in the event settings.'}</p>
+            {existing && <Link className="ide-btn" data-testid="ide-event-settings" to={`/studio/publish?update=${existing.id}`} style={{ whiteSpace: 'normal', height: 'auto', minHeight: 44, textAlign: 'center' }}>Event settings</Link>}
+            </>
+            {life?.issues.length ? <ul className="ide-life-issues" data-testid="ide-life-deploy">{life.issues.map((i) => <li key={i.entry} className={'is-' + i.level}><strong>{i.level === 'error' ? 'Review the funded rules' : 'Check'}</strong><span>{i.text}</span></li>)}</ul> : null}
             <h3 className="ide-h3">Checks</h3>
             <button type="button" className="ide-btn ide-btn-sm ide-checks-open" data-testid="ide-open-checks" onClick={() => { setBottomTab('checks'); setBottomOpen(true); if (phone) setMTab('console'); }}>{checks.length ? `Page checks: ${checkFix} to fix, ${checks.length - checkFix} to look at` : 'Page checks: all pass'}</button>
             <ul className="ide-checks">
-              {[['compiled', 'Covenant compiled'], ['coin', isDraft ? 'First coin amount set' : 'Covenant has an open coin'], ['site', 'Page passes the checks'], ['name', 'Name added'], ['wallet', 'Covex Wallet connected']].map(([k, label]) => (
+              {[['compiled', 'Covenant compiled'], ['coin', 'Open output verified on Kaspa'], ['site', 'Page passes the checks'], ['name', 'Name added'], ['wallet', 'Covex Wallet connected']].map(([k, label]) => (
                 <li key={k} className={ready[k] ? 'is-ok' : 'is-no'}><span className="ide-check-label">{label}</span><span className="ide-check-state">{ready[k] ? 'Done' : 'Not yet'}</span></li>
               ))}
             </ul>
-            {remix ? (
-              <div className="ide-stack">
-                <p className="ide-fine">{!ready.compiled ? 'Compile and review your current rules before funding.' : remix.sameRules ? 'Same rules and inputs as the original. Page edits do not change who controls the new coin.' : 'This copy uses the rules and inputs you reviewed.'}</p>
-                <p className="ide-fine">Deploying locks new KAS from your wallet, even for page-only edits. Compilation cannot verify who owns the recipient keys.</p>
-                <button type="button" className="ide-btn" disabled={publish.busy} onClick={reviewAgain}>Review rules and page edits</button>
-              </div>
-            ) : null}
+            {!ready.coin && <p className="ide-fine">You can keep editing while Studio checks for an unspent output. Publication stays off until verification succeeds. Do not fund again.</p>}
+            {ready.coin && !root?.covenant_id && <p className="ide-fine">Plain script outputs require a matching creator claim before publication. Review the claim in Build.</p>}
+            {entry?.artifact?.language === 'script' && <p className="ide-fine">Raw script designs can be exported. Publishing requires a supported source that reproduces the funded script.</p>}
             {publish.err ? <p className="ide-err" role="alert">{publish.err}</p> : null}
             {publish.done ? (
               <div className="ide-done" role="status">
-                <p>{publish.done.ui?.review === 'flagged' ? 'Deployed, but the page review flagged it. Fix the flags and deploy again.' : 'Deployed. It is live on Covex and joins Explore by tier and locked KAS.'}</p>
+                <p>{publish.done.ui?.review === 'flagged' ? 'Page review flagged this version. Check the warnings before publishing again.' : publish.done.ui?.review === 'passed' ? 'Published. The page review passed.' : 'Publication recorded. Page review is pending.'}</p>
                 <Link className="ide-btn ide-btn-mint" to={eventPath(publish.done.id, cid)}>Open the event</Link>
               </div>
             ) : null}
             <button type="button" className="ide-btn ide-btn-mint ide-btn-lg" disabled={publish.busy || !Object.values(ready).every(Boolean)} onClick={doPublish}>
-              {publish.busy ? publish.progress || 'Deploying' : remix ? 'Fund copy and deploy' : meta.event_id ? 'Deploy update to Covex' : 'Deploy to Covex'}
+              {publish.busy ? publish.progress || 'Publishing' : meta.event_id ? 'Publish update' : 'Publish event'}
             </button>
             {!ready.wallet ? <button type="button" className="ide-btn" onClick={openWallet}>Connect Covex Wallet</button> : null}
             {meta.event_id ? <p className="ide-fine">Updates keep the same event and its link.</p> : null}
@@ -1563,17 +1585,17 @@ function Workspace({ cid, remix, reviewRules }) {
         ) : null}
         {activity === 'tx' ? (
           <Suspense fallback={<p className="ide-fine ide-pad">Loading</p>}>
-            <IdeTx facts={facts} factsBusy={factsBusy} factsErr={factsErr} entry={entry} coin={coin} root={root} cid={cid} wallet={wallet} me={me} covexWallet={covexWallet} log={log} setToast={setToast} tip={tip} meta={meta} incoming={incoming} onIncoming={answerIncoming} bench={benchFor} sim={sim} />
+            <IdeTx facts={facts} factsBusy={factsBusy} factsErr={factsErr} entry={entry} coin={root ? coin : null} root={root} cid={cid} wallet={wallet} me={me} covexWallet={covexWallet} log={log} setToast={setToast} tip={tip} meta={meta} incoming={incoming} onIncoming={previewRequests.answer} bench={benchFor} sim={sim} />
           </Suspense>
         ) : null}
         {activity === 'steps' ? (
           <Suspense fallback={<p className="ide-fine ide-pad">Loading</p>}>
-            <IdeSteps facts={facts} factsBusy={factsBusy} factsErr={factsErr} coin={coin} root={root} cid={cid} tip={tip} meta={meta} setMeta={setMeta} log={log} sim={sim} roots={[...(root ? [{ ...root, sompi: coin?.value_sompi ?? coin?.value }] : isDraft && facts ? [{ contract: facts.contract, covenant_id: cid }] : []), ...extra.map((x) => x.root)].filter((r) => r && r.covenant_id)} />
+            <IdeSteps facts={facts} factsBusy={factsBusy} factsErr={factsErr} coin={coin} root={root} cid={cid} tip={tip} meta={meta} setMeta={setMeta} log={log} sim={sim} roots={[...(root ? [{ ...root, sompi: coin?.value_sompi ?? coin?.value }] : []), ...extra.map((x) => x.root)].filter((r) => r && r.covenant_id)} />
           </Suspense>
         ) : null}
         {activity === 'sim' ? (
           <Suspense fallback={<p className="ide-fine ide-pad">Loading</p>}>
-            <IdeSim facts={facts} factsBusy={factsBusy} factsErr={factsErr} coin={coin} root={root} cid={cid} tip={tip} sim={sim} setSim={(patch) => setSimState((x) => ({ ...x, ...patch }))} emit={(n, d) => bridgeStop.current?.emit?.(n, d)} log={log} me={me} simDraft={simCoin} />
+            <IdeSim facts={facts} factsBusy={factsBusy} factsErr={factsErr} coin={coin} root={root} cid={cid} tip={tip} sim={sim} setSim={(patch) => setSimState((x) => ({ ...x, ...patch }))} emit={(n, d) => bridgeStop.current?.emit?.(n, d)} log={log} me={me} simDraft={null} />
           </Suspense>
         ) : null}
         {activity === 'design' ? (
@@ -1648,13 +1670,13 @@ function Workspace({ cid, remix, reviewRules }) {
           <span className="ide-ed-path"><span className="is-leaf">{SIL}</span></span>
           <span className="ide-grow" />
           {silOut.text ? <span className={'ide-ed-chip ' + (silOut.ok === false ? 'is-warn' : 'is-ok')} role="status">{silOut.ok === false ? 'Does not compile' : silOut.busy ? 'Compiling' : 'Compiles'}</span> : null}
-          <span className="ide-ed-meta">SilverScript</span>
+          <span className="ide-ed-meta">Independent source copy</span>
           {wrapControl}
           <button type="button" className="ide-ed-act" disabled={silOut.busy || !silText} onClick={compileSil}>Compile</button>
-          {remix ? <button className="ide-ed-act" type="button" disabled={publish.busy} onClick={reviewAgain}>Review rules</button> : null}
-          <Link className="ide-ed-act" to={'/sandbox?s=' + encodeURIComponent(encodeBuildShare(silText || ''))}>Open in Build</Link>
+          <Link className="ide-ed-act" to="/build">Open Build</Link>
         </div>
       ) : null}
+      {active === SIL ? <p className="ide-sil-out">Editing this copy does not change the funded covenant. Publish always uses the original source.</p> : null}
       {active === SIL && silOut.text ? <p className={'ide-sil-out' + (silOut.ok === false ? ' is-bad' : '')}>{silOut.text}</p> : null}
       {active && isTsSource(active) && tsErr[active] ? <p className="ide-sil-out is-bad">{tsErr[active]}</p> : null}
       {active && isTsSource(active) && !tsErr[active] ? <p className="ide-sil-out">Builds to {outOf(active)} in your browser on every change. Load that file in your page.</p> : null}
@@ -1720,7 +1742,7 @@ function Workspace({ cid, remix, reviewRules }) {
       {!screen && view && rev > 0 ? (
         <div className="ide-urlbar">
           <svg className="ide-urlbar-ic" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
-          <span className="ide-urlbar-host" title="Your saved files, run against the real chain. Visitors see them after you deploy.">Preview</span>
+          <span className="ide-urlbar-host" title="Your saved files, run against the real chain. Visitors see them after publication and review.">Preview</span>
           {sitePages.length > 1 ? (
             <select className="ide-urlbar-page" aria-label="Page in the preview" value={files[previewPage] ? previewPage : HOME} onChange={(e) => openPreview(e.target.value)}>
               {sitePages.map((pg) => <option key={pg.path} value={pg.path}>{pg.path}{pg.title ? `, ${pg.title}` : ''}</option>)}
@@ -1773,7 +1795,7 @@ function Workspace({ cid, remix, reviewRules }) {
               <iframe className="ide-frame" title="How your page looks, scripts off" srcDoc={lookDoc} sandbox="" referrerPolicy="no-referrer" style={{ width: dev.w, height: frameH, transform: `scale(${scale})` }} />
             </div>
             <div className="ide-look-bar" data-testid="ide-look-bar">
-              <p className="ide-look-text"><strong>Static preview.</strong> Scripts are off. Sign one message to run with live data. No transaction.</p>
+              <p className="ide-look-text"><strong>Static preview.</strong> Scripts are off. Sign in to save files on Covex and run the page in isolation.</p>
               <button type="button" className="ide-btn ide-btn-mint ide-btn-sm" disabled={sessionBusy} onClick={signIn}>{sessionBusy ? 'Waiting' : me ? 'Sign in to run it' : 'Connect wallet'}</button>
             </div>
           </div>
@@ -1782,7 +1804,7 @@ function Workspace({ cid, remix, reviewRules }) {
             {view ? <><span className="ide-spin" aria-hidden="true" /><h3 className="ide-h3">Saving your files</h3><p className="ide-fine">The preview starts as soon as the first save lands.</p></> : <>
             <p className="ide-eyebrow">Preview</p>
             <h3 className="ide-blank-title">See your page run against the real chain</h3>
-            <p className="ide-blank-text">The preview loads your files from Covex and answers every Covex call with live data for this covenant. Nothing is signed or sent from here.</p>
+            <p className="ide-blank-text">The preview loads your files in isolation. Wallet actions always require separate approval.</p>
             <ol className="ide-steps">
               <li><span className="ide-step-n">1</span><span><strong>Sign in with Covex Wallet.</strong> One signed message, no transaction.</span></li>
               <li><span className="ide-step-n">2</span><span><strong>Your files save to Covex</strong> for this wallet, so they follow you to any device.</span></li>
@@ -1806,8 +1828,8 @@ function Workspace({ cid, remix, reviewRules }) {
       new: ([f], o) => (f && addFile(f) ? [o.note('Added ' + f + '.' + (/\.(map|data|bin)$/i.test(f) ? ' To run new ' + f + ' as JavaScript instead, end the line with ;' : ''))] : [o.err('Name the file, for example new app.tsx.')]),
       source: (_, o) => { openTab(SIL); return [o.note('Opened covenant.sil.')]; },
       build: async (_, o) => { if (silText === null) setSilText(readSil()); await compileSil(); return [o.note('See the bar above the editor for the result.')]; },
-      state: async (_, o) => { if (!facts?.fields?.length) return [o.note('This covenant keeps no state.')]; const red = coin?.redeem_hex || (isDraft ? facts.scriptHex : ''); if (!red) return [o.note('No coin on chain to read yet.')]; await termCtx.compile(); const v = stateOfRedeem(contractOf(benchRef.current.compiled), red); return [o.note(coin?.redeem_hex ? 'State of the coin on chain now:' : 'Starting state of the draft:'), ...facts.fields.map((f) => o.out(f.name.padEnd(20) + ' ' + (typeof v[f.name] === 'object' ? JSON.stringify(v[f.name]) : String(v[f.name]))))]; },
-      coin: (_, o) => (coin ? [o.out('Coin ' + String(coin.tx_id || coin.txid || '').slice(0, 16) + '… holds ' + kasText(coin.value_sompi || coin.amount || coin.sompi || '0'))] : [o.note(isDraft ? 'A draft has no coin yet.' : 'No coin found on chain.')]),
+      state: async (_, o) => { if (!facts?.fields?.length) return [o.note('This covenant keeps no state.')]; const red = coin?.redeem_hex; if (!red) return [o.note('No coin on chain to read yet.')]; await termCtx.compile(); const v = stateOfRedeem(contractOf(benchRef.current.compiled), red); return [o.note(coin?.redeem_hex ? 'State of the coin on chain now:' : 'Starting state of the draft:'), ...facts.fields.map((f) => o.out(f.name.padEnd(20) + ' ' + (typeof v[f.name] === 'object' ? JSON.stringify(v[f.name]) : String(v[f.name]))))]; },
+      coin: (_, o) => (coin ? [o.out('Coin ' + String(coin.tx_id || coin.txid || '').slice(0, 16) + '… holds ' + kasText(coin.value_sompi || coin.amount || coin.sompi || '0'))] : [o.note('No coin found on chain.')]),
       paths: (_, o) => { if (!life) return [o.note('Open a covenant with its source first.')]; return [...life.entries.map((e) => o.out(e.name.padEnd(20) + ' ' + lifeLabel(e))), ...life.issues.map((i) => (i.level === 'error' ? o.err(i.text) : o.note(i.text)))]; },
       checks: (_, o) => { setBottomTab('checks'); setBottomOpen(true); return [o.note(checks.length + ' page checks to look at. Opened Checks.')]; },
       go: ([a], o) => { const t = ACTIVITIES.find((x) => x.id === a || x.label.toLowerCase() === String(a || '').toLowerCase() || (a === 'deploy' && x.id === 'publish') || (a === 'simulate' && x.id === 'sim') || (a === 'transactions' && x.id === 'tx')); if (!t) return [o.err('Tools: ' + ACTIVITIES.map((x) => x.label.toLowerCase()).join(', '))]; go(t.id); return [o.note('Opened ' + t.label + '.')]; },
@@ -1818,7 +1840,7 @@ function Workspace({ cid, remix, reviewRules }) {
       save: (_, o) => { flushAll().then(() => (session ? snapshot(session.token, cid, 'Saved from the terminal') : null)).catch(() => {}); return [o.note(session ? 'Saved and kept a version.' : 'Saved in this browser. Sign in to keep versions.')]; },
       format: (_, o) => { formatNow(); return [o.note('Formatted the open file.')]; },
       export: (_, o) => { exportZip(); return [o.note('Exporting the project as .zip.')]; },
-      deploy: (_, o) => { go('publish'); return [o.note('Opened Deploy. Every deploy is signed in Covex Wallet by you.')]; },
+      deploy: (_, o) => { go('publish'); return [o.note('Opened Publish. Review and approve publication separately in Covex Wallet.')]; },
     },
     hasPreview: !!(!scene && view && rev > 0),
     localRepl: (code, mode) => runLocalJs(code, mode),
@@ -1903,7 +1925,6 @@ function Workspace({ cid, remix, reviewRules }) {
     { id: 'cov-source', group: 'Covenant', label: 'Open the covenant source, covenant.sil', run: () => openTab(SIL) },
     { id: 'cov-paths', group: 'Covenant', label: 'Covenant: what each spend path leaves', run: () => openTool('covenant') },
     { id: 'cov-refresh', group: 'Covenant', label: 'Covenant: read the chain again', run: refreshChain },
-    ...(remix ? [{ id: 'remix', group: 'Covenant', label: 'Review remix rules and page changes', run: reviewAgain }] : []),
     ...(!liveOnly && files['index.html']?.text ? Object.entries(SCENES).map(([id, [label]]) => ({
       id: 'screen-' + id, group: 'Preview', label: 'Preview screen: ' + label, run: () => chooseScreen(id),
     })) : []),
@@ -1936,27 +1957,28 @@ function Workspace({ cid, remix, reviewRules }) {
     { id: 'terminal', group: 'View', label: 'Open the terminal', run: () => showPanel('terminal') },
     { id: 'problems', group: 'View', label: 'Show problems', run: () => showPanel('problems') },
     { id: 'checks', group: 'View', label: 'Run the page checks', keys: `${MOD} Shift Enter`, run: () => showPanel('checks') },
-    { id: 'deploy', group: 'Deploy', label: 'Deploy to Covex', keys: 'G L', run: () => openTool('publish') },
-    { id: 'wallet', group: 'Deploy', label: 'Connect Covex Wallet', run: openWallet },
-    ...(!session ? [{ id: 'signin', group: 'Deploy', label: 'Sign in with Covex Wallet', run: signIn }] : []),
+    { id: 'deploy', group: 'Publish', label: 'Publish to Covex', keys: 'G L', run: () => openTool('publish') },
+    { id: 'wallet', group: 'Publish', label: 'Connect Covex Wallet', run: openWallet },
+    ...(!session ? [{ id: 'signin', group: 'Publish', label: 'Sign in with Covex Wallet', run: signIn }] : []),
     { id: 'guide', group: 'Help', label: 'Show the guide', run: () => setGuide(0) },
     { id: 'keys', group: 'Help', label: 'Keyboard shortcuts', keys: `${MOD} /`, run: () => setKeysOpen(true) },
     ...fileList.filter((p) => !files[p]?.bytes).map((p) => ({ id: `file-${p}`, group: 'Open a file', label: p, run: () => openTab(p) })),
   ];
 
-  const primaryTools = ['files', 'search', 'assets', 'pages', 'design', 'style', 'covenant', 'sim', 'versions'];
+  const primaryTools = ['files', 'search', 'assets', 'pages', 'design', 'style', 'parts', 'covenant', 'versions'];
   const visibleTools = ACTIVITIES.filter(({ id }) =>
     id !== 'publish' && id !== 'canvas' && (primaryTools.includes(id) || moreTools || activity === id || guideAt === id));
-  const originText = meta.event_id ? 'Live on Covex' : isDraft ? 'Draft' : entry?.claimed ? 'Claimed' : entry && !entry.published ? 'Funded' : '';
+  const originText = root ? 'Output verified' : coin?.unspent === false ? 'Output spent' :
+    chainRead?.status === 'unavailable' ? 'Check unavailable' :
+    entry.submission === 'accepted' ? 'Awaiting indexing' : 'Checking funding';
   return createPortal(
     <div className="ide-root studio-desk" data-layout={mode} data-wrap={wrap ? 'on' : 'off'} data-testid="studio-ide" data-phone={phone ? '1' : '0'} style={{ '--ide-side-w': `${sideW / 16}rem`, '--ide-preview-w': `${previewW / 16}rem`, '--ide-bottom-h': `${bottomH / 16}rem` }}>
       <header className="ide-top">
         <Link to="/" className="ide-logo" aria-label="Covex home"><CovexLogo size={phone ? 22 : 26} /></Link>
         <div className="ide-crumb">
-          <Link to="/studio?pick=1" className="ide-studio" title="All your covenants and drafts">Studio</Link>
-          <span className="ide-crumb-sep" aria-hidden="true" />
-          <span className="ide-crumb-name">{meta.name || plainName(name) || 'Covenant'}</span>
-          {originText ? <span className="ide-origin" data-testid="ide-origin" title={isDraft ? 'Designed before funding. The first coin is funded when you deploy.' : entry?.claimed ? 'Made elsewhere and claimed in Build with your key.' : 'Compiled and funded in Build.'}>{originText}</span> : null}
+          <Link to="/studio?pick=1" className="ide-studio" title="All your funded covenants">Studio</Link>
+          <span className="ide-crumb-name" title={meta.name || name}>{meta.name || plainName(name) || 'Covenant'}</span>
+          {originText ? <span className="ide-origin" data-testid="ide-origin" title={root ? "Open output verified on Kaspa" : "Editing is available while Studio checks the current output."}>{originText}</span> : null}
           <span className="ide-save-slot"><span className={`ide-save is-${saveState}`} role="status">{saveLabel}</span></span>
         </div>
         {!phone ? (
@@ -1980,7 +2002,7 @@ function Workspace({ cid, remix, reviewRules }) {
         {/* Not an account login: one signed Covex Wallet message keeps this workspace and its versions on Covex for that wallet. */}
         {!session && !phone ? <button type="button" className="ide-hbtn is-text" disabled={sessionBusy} onClick={signIn} aria-label="Save to Covex with Covex Wallet" title="Keep this workspace and its versions on Covex for your wallet. One signed message in Covex Wallet, no transaction. Until then it is saved in this browser."><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5" /><path d="M12 12v8" /><path d="m9 15 3-3 3 3" /></svg><span>{sessionBusy ? 'Waiting' : 'Save to Covex'}</span></button> : null}
         <div className="ide-wallet"><WalletButton /></div>
-        <button type="button" className="ide-hbtn is-primary" aria-label="Deploy to Covex" onClick={() => go('publish')}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V5" /><path d="m7 10 5-5 5 5" /><path d="M5 19h14" /></svg><span>Deploy</span></button>
+        <button type="button" className="ide-hbtn is-primary" aria-label="Publish event" onClick={() => go('publish')}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V5" /><path d="m7 10 5-5 5 5" /><path d="M5 19h14" /></svg><span>Publish</span></button>
       </header>
       <IdeNotice />
       {saveState === 'error' ? (
@@ -2052,6 +2074,7 @@ function Workspace({ cid, remix, reviewRules }) {
             </div>
           ) : null}
           <span className="ide-st is-strong" title={'Contract ' + name}>{meta.name || plainName(name) || 'Covenant'}{facts ? `, ${facts.size.toLocaleString('en-US')} byte script` : ''}</span>
+          <span className="ide-st" role="status">{saveLabel}</span>
           <span className="ide-st desk-cursor">{canvasOpen ? 'Design canvas' : active ? `${langOf(active)}, line ${cursor.line}, column ${cursor.col}` : 'No file open'}</span>
           <span className="ide-grow" />
           <button type="button" className={`ide-st ide-st-btn${errors ? ' is-err' : problems.length ? ' is-warn' : ''}`} onClick={() => showPanel('problems')}>{problems.length ? `${problems.length} ${problems.length === 1 ? 'problem' : 'problems'}` : 'No problems'}</button>
@@ -2059,7 +2082,7 @@ function Workspace({ cid, remix, reviewRules }) {
           <span className="ide-st is-wide" title="Page size and the limit">{bytesText(Object.values(files).reduce((n, f) => n + (f.bytes ? f.bytes.length : (f.text || '').length), 0))} of {bytesText(LIMITS.total)}</span>
           <button type="button" className="ide-st ide-st-btn is-wide" onClick={toggleFmtSave}>{fmtSave ? 'Format on save' : 'Format on save off'}</button>
           <span className="ide-st" title="Kaspa DAA score of the newest block">{tip ? `DAA ${Number(tip.daa).toLocaleString('en-US')}` : 'DAA reading'}</span>
-          <span className="ide-st is-mint">{kasText(tvl)} locked</span>
+          {tvl !== null ? <span className="ide-st is-mint">{kasText(tvl)} at address</span> : null}
           <span className="ide-st">{me && covexWallet ? 'Covex Wallet' : me ? 'Not Covex Wallet' : 'No wallet'}</span>
         </footer>
       ) : null}
@@ -2069,27 +2092,8 @@ function Workspace({ cid, remix, reviewRules }) {
 
 
       {toast ? <div className="ide-toast" role="status">{toast}</div> : null}
-      {modalAsk ? createPortal(<AskSheet ask={modalAsk} onAnswer={(yes) => { modalAsk.resolve(yes); setModalAsk(null); }} />, document.body) : null}
-      {leaveAsk ? createPortal(<LeaveSheet ask={leaveAsk} onAnswer={(yes) => { leaveAsk.resolve(yes ? openOutside(leaveAsk.url) : false); setLeaveAsk(null); }} />, document.body) : null}
-      {fundAsk ? (
-        <div className="ide-palette-back ide-fund-back" role="dialog" aria-modal="true" aria-labelledby="ide-fund-title">
-          <div className="ide-fund-sheet" data-testid="ide-fund-sheet">
-            <div className="ide-sheet-head"><h2 id="ide-fund-title" className="ide-h3 ide-grow">Fund the first coin</h2><button type="button" className="ide-icon-btn ide-sheet-x" aria-label="Close" title="Close (Esc)" onClick={() => { fundAsk.resolve(false); setFundAsk(null); }}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
-            {remix && <p className="ide-fine">You are funding an independent copy. {remix.sameRules ? 'The original spending rules and recipients are unchanged. ' : ''}Check the script address before signing.</p>}
-            {remix && <code style={{ overflowWrap: 'anywhere' }}>{remix.facts.address}</code>}
-            <ul className="ide-list">{fundAsk.summary.rows.map((r) => <li key={r.n}><span className="ide-mint">{kasText(r.sompi)}</span><span className="ide-fine">to {r.to}</span></li>)}</ul>
-            <div className="ide-kv">
-              <span className="ide-k">From your wallet</span><span className="ide-v">{kasText(fundAsk.summary.fromWallet)}</span>
-              <span className="ide-k">Network fee</span><span className="ide-v">{kasText(fundAsk.summary.networkFee)}</span>
-            </div>
-            <p className="ide-fine">After this, Covex Wallet asks once more to sign the publish.</p>
-            <div className="ide-row">
-              <button type="button" className="ide-btn" onClick={() => { fundAsk.resolve(false); setFundAsk(null); }}>Decline</button>
-              <button type="button" className="ide-btn ide-btn-mint" onClick={() => { fundAsk.resolve(true); setFundAsk(null); }}>Continue to your wallet</button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {modalAsk ? createPortal(<AskSheet ask={modalAsk} onAnswer={(yes) => modalAsk.answer(yes)} />, document.body) : null}
+      {leaveAsk ? createPortal(<LeaveSheet ask={leaveAsk} onAnswer={(yes) => leaveAsk.answer(yes, () => openOutside(leaveAsk.url))} />, document.body) : null}
     </div>,
     document.body,
   );

@@ -3,14 +3,14 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { flowSteps } from '../StudioPublish.jsx';
 
-// Deploy to Covex is a short step flow: a stepper, one hint per step, long rules behind
+// Publish update is a short step flow: a stepper, one hint per step, long rules behind
 // Details, optional parts folded, a Deploy button with a one line reason.
 const src = readFileSync(join(process.cwd(), 'src/pages/StudioPublish.jsx'), 'utf8');
 const css = readFileSync(join(process.cwd(), 'src/pages/studioPublish.css'), 'utf8');
 
-describe('Deploy to Covex layout', () => {
+describe('Publish update layout', () => {
   it('has five main steps with plain labels', () => {
-    expect(flowSteps().map((s) => s.label)).toEqual(['Covenant', 'Coins', 'Interface', 'About', 'Deploy']);
+    expect(flowSteps().map((s) => s.label)).toEqual(['Covenant', 'Coins', 'Interface', 'About', 'Publish']);
   });
   it('shows a stepper instead of a numbered nav, with the numbers drawn by CSS', () => {
     expect(src).toContain('<Stepper items={stepItems} />');
@@ -29,9 +29,9 @@ describe('Deploy to Covex layout', () => {
     expect(src).toContain("{'{{pot}}'}");
   });
   it('keeps every field and the SVG card image path', () => {
-    for (const s of ['aria-label="Choose a card image"', 'image/svg+xml', 'aria-label="Choose a folder"', 'aria-label="Upload a .zip"', 'aria-label="Steps anyone can run, as a JSON list"', 'Show its open coins as instances people can join', 'Event name', 'One line about it', 'Fund with your wallet', 'I funded it already']) expect(src).toContain(s);
+    for (const s of ['aria-label="Choose a card image"', 'image/svg+xml', 'aria-label="Choose a folder"', 'aria-label="Upload a .zip"', 'aria-label="Steps anyone can run, as a JSON list"', 'Show its open coins as instances people can join', 'Event name', 'One line about it', 'Verify and link output', 'Output index', 'Transaction ID', 'Covenant ID, empty for a plain script']) expect(src).toContain(s);
   });
-  it('disables Deploy until the checks pass and says why in one line', () => {
+  it('disables Publish until the checks pass and says why in one line', () => {
     expect(src).toContain('disabled={busy === \'deploy\' || !allReady || !checks?.ok}');
     expect(src).toContain('Still needed: ');
     expect(src).toContain('Run the checks, then publish.');

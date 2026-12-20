@@ -142,7 +142,7 @@ export const SDK = [
     { name: 'Covex.pages.on(fn)', ret: 'stop()', info: 'fn({ page, params }) whenever route values change.' },
   ] },
   { group: 'Event history', items: [
-    { name: 'Covex.history.list(options)', ret: '{ items, next, total, state }', info: 'Every transaction of this event, newest first. Options: limit up to 200, before, address, kind (start, move, end).' },
+    { name: 'Covex.history.list(options)', ret: '{ items, next, total, state }', info: 'Indexed transactions, newest first. A null fee or sompi value is unknown. Rows with amounts_complete false are excluded from totals. Filter by before, address or kind (start, move, end). Limit 200.' },
     { name: 'Covex.history.all(options, max)', ret: '{ items, state }', info: 'The same through every page, up to max (1000 by default).' },
     { name: 'Covex.history.stats()', ret: '{ stats }', info: 'Transactions, players, KAS deposited and received, first and last time, last 90 days.' },
     { name: 'Covex.history.leaderboard(options)', ret: '{ rows }', info: 'Addresses ranked by received, deposited, moves or spent. Options: by, limit, since, until.' },

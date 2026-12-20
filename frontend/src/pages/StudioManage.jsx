@@ -9,15 +9,16 @@
 //    it back, with one Covex Wallet message signature. No funds move. The server allows the hide only
 //    while nobody else has put KAS into the event. Its page and Details stay up at its own link so
 //    every coin can still settle, refund and claim.
-import { SpendFeedback, useSpendApproval } from '../components/SpendApproval.jsx';
+import { useSpendApproval } from '../lib/useSpendApproval.js';
+import { SpendFeedback } from '../components/SpendApproval.jsx';
 import { boundedApproval } from '../lib/signingRequest.js';
 import { submitCovenantSpend } from '../lib/submitCovenantSpend.js';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext';
 import { ChainId } from '../components/ChainId.jsx';
 import { apiUrl } from '../lib/apiBase.js';
-import { listProjects, getProject, getInstances, getInstancesFull, getCoin, hideCheck, setOnExplore, coverUrl } from '../lib/platform/api.js';
+import { listProjects, getProject, getInstancesFull, getCoin, hideCheck, setOnExplore, coverUrl } from '../lib/platform/api.js';
 import { childSompi } from '../lib/platform/childCoins.js';
 import { contractOf, planInput, planOutput, typeText } from '../lib/platform/covenantKit.js';
 import { kasToSompi, lockOf, argsFrom, makeQueue, fetchJson, utcDate, listState, defaultExit, checkBody, CHECK_ONLY_NOTE } from '../lib/platform/manageHelpers.js';
@@ -97,21 +98,51 @@ function EmptyState({ title, text, children }) {
   );
 }
 
+// A refresh from a completed spend can overtake an earlier dashboard read.
+// Stop scheduling work for superseded reads. Never treat a failed read as zero.
+function useCoinRead(read) {
+  const request = useRef(0);
+  const [snapshot, setSnapshot] = useState(null);
+  const load = useCallback(async () => {
+    const version = ++request.current;
+    const current = () => version === request.current;
+    try {
+      const result = await read(current);
+      if (current()) setSnapshot(result);
+    } catch {
+      if (current()) setSnapshot({ rows: [], incomplete: true });
+    }
+  }, [read]);
+  useEffect(() => {
+    load();
+    return () => { request.current++; };
+  }, [load]);
+  return [snapshot, load];
+}
+
+function ReadWarning({ load }) {
+  return <p role="alert" className="me-text">Some coins could not be checked. The list may be incomplete.{' '}
+    <button type="button" className="me-btn me-btn-ghost" onClick={load}>Retry coin check</button>
+  </p>;
+}
+
 /** Every coin of a project that is unspent right now, with its contract and redeem. */
-async function liveCoins(project) {
-  const inst = await queue(() => getInstances(project.id)).catch(() => []);
+async function liveCoins(project, inst, current) {
   const ids = [...new Set([...(inst || []).map((i) => i.covenant_id), ...((project.record?.roots || []).map((r) => r.covenant_id))].filter(Boolean))];
   const rows = [];
+  let incomplete = ids.length > 60;
   for (const cid of ids.slice(0, 60)) {
-    const r = await queue(() => getCoin(cid)).catch(() => null);
+    if (!current()) break;
+    const r = await queue(() => getCoin(cid)).catch(() => { incomplete = true; return null; });
     const c = r?.coin;
-    if (!c?.address || !c?.redeem_hex) continue;
-    const utxos = await queue(() => fetchJson(apiUrl(`/address/${encodeURIComponent(c.address)}/utxos`), { headers: { accept: 'application/json' }, cache: 'no-store' })).catch(() => []);
-    const hit = (Array.isArray(utxos) ? utxos : []).find((u) => String(u?.outpoint?.transactionId) === c.txid && Number(u?.outpoint?.index ?? 0) === Number(c.index || 0));
+    if (!c?.address || !c?.redeem_hex || !current()) continue;
+    const utxos = await queue(() => fetchJson(apiUrl(`/address/${encodeURIComponent(c.address)}/utxos`), { headers: { accept: 'application/json' }, cache: 'no-store' })).catch(() => null);
+    if (!Array.isArray(utxos)) { incomplete = true; continue; }
+    const hit = utxos.find((u) => String(u?.outpoint?.transactionId) === c.txid && Number(u?.outpoint?.index ?? 0) === Number(c.index || 0));
     if (!hit) continue;
     rows.push({ covenant_id: cid, contract: c.contract, txid: c.txid, index: Number(c.index || 0), value: String(hit.utxoEntry?.amount ?? c.value ?? 0), daa_score: String(hit.utxoEntry?.blockDaaScore ?? 0), redeem_hex: c.redeem_hex, address: c.address });
   }
-  return rows;
+  return { rows, incomplete };
 }
 
 export function SpendForm({ project, coin, me, wallet, onDone, contract: given = null }) {
@@ -122,7 +153,7 @@ export function SpendForm({ project, coin, me, wallet, onDone, contract: given =
   const [form, setForm] = useState({});
   const [budget, setBudget] = useState('40');
   const [outs, setOuts] = useState(() => [{ to: 'me', kas: BigInt(coin.value) > 2000000n ? kas(BigInt(coin.value) - 2000000n).split(' ')[0] : '' }]);
-  const state = useSpendApproval([me.address, wallet.activeWalletId, wallet.appNetwork, coin.txid, coin.index].join('/'));
+  const state = useSpendApproval([me.address, wallet.activeWalletId, wallet.appNetwork, wallet.networkMismatch?.wallet, coin.txid, coin.index].join('/'), wallet);
   const e = contract.entries[entry];
 
   const build = useCallback(() => {
@@ -232,7 +263,7 @@ function ExploreControl({ project, me, wallet, onChange, holdsKas }) {
     return () => { live = false; };
   }, [mine, hidden, key, project.id, project.listed_now, holdsKas]);
   const check = checked && checked.key === key ? checked : null;
-  const state = useSpendApproval([me.address, key, wallet.activeWalletId].join('/'));
+  const state = useSpendApproval([me.address, key, wallet.activeWalletId, wallet.appNetwork, wallet.networkMismatch?.wallet].join('/'), wallet);
   if (!mine) return null;
   const sign = wallet?.signClaimMessage || wallet?.signMessage;
   const act = onExplore => state.run(onExplore ? 'show' : 'hide', async ({ signal, wait, fetchImpl, commit }) => {
@@ -242,7 +273,7 @@ function ExploreControl({ project, me, wallet, onChange, holdsKas }) {
       commit('Saving listing changes');
       return sig;
     };
-    const p = await wait('Requesting listing change', () => setOnExplore({ project, onExplore, address: me.address, signMessage }, { fetchImpl }), 210000);
+    const p = await wait('Requesting listing change', () => setOnExplore({ project, onExplore, address: me.address, signMessage, isCurrent: () => !signal.aborted }, { fetchImpl, signal }), 210000);
     onChange(p);
     return { message: onExplore ? 'Back on Explore.' : 'Taken off Explore. Its page still opens at its own link.' };
   });
@@ -269,25 +300,28 @@ function ExploreControl({ project, me, wallet, onChange, holdsKas }) {
 }
 
 function EventBlock({ id, first, me, wallet }) {
-  const [project, setProject] = useState(first || null);
-  const [coins, setCoins] = useState(null);
-  const [locked, setLocked] = useState(null); // null reading, false not read
   const [open, setOpen] = useState('');
-  const load = useCallback(async () => {
-    const p = first && !project ? first : await queue(() => getProject(id));
-    setProject(p);
-    // Value locked is read the way the Explore card reads it: the event's unspent coins plus its
-    // unspent child coins (ticket stubs, entry deposits). A failed read shows no number.
-    queue(() => getInstancesFull(p.id)).then((got) => {
-      let n = 0n;
-      for (const i of got?.instances || []) if (i && i.unspent !== false) { try { n += BigInt(i.value ?? 0); } catch { /* skip */ } }
-      setLocked(n + childSompi(got));
-    }).catch(() => setLocked(false));
-    setCoins(await liveCoins(p));
-  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { load().catch(() => setCoins([])); }, [load]);
-  if (!project) return <li className="me-event me-reading">Reading the event</li>;
-  const state = listState(project, coins === null ? null : coins.length > 0);
+  const read = useCallback(async current => {
+    const p = await queue(() => getProject(id));
+    if (!current()) return;
+    if (!p || p.id !== id) throw new Error('Could not match this event.');
+    // Read the same snapshot for locked value and spendable coins.
+    const got = await queue(() => getInstancesFull(p.id));
+    if (!current()) return;
+    let n = 0n;
+    for (const i of got.instances) {
+      if (i && i.unspent !== false) n += BigInt(i.value);
+    }
+    const available = await liveCoins(p, got.instances, current);
+    return { ...available, project: p, locked: n + childSompi(got) };
+  }, [id]);
+  const [snapshot, load] = useCoinRead(read);
+  const project = snapshot?.project || first;
+  const coins = snapshot?.rows;
+  const locked = !snapshot ? null : snapshot.locked ?? false;
+  const holdsKas = coins?.length || locked > 0n ? true : !snapshot || snapshot.incomplete ? null : false;
+  if (!project) return <li className="me-event me-reading">{snapshot?.incomplete ? <ReadWarning load={load} /> : 'Reading the event'}</li>;
+  const state = listState(project, holdsKas);
   return (
     <li className="me-event" data-testid="manage-event">
       <div className="me-event-head">
@@ -308,8 +342,11 @@ function EventBlock({ id, first, me, wallet }) {
         <div className="dk-fact"><dt>Published</dt><dd>{utcDate(project.created_at) || 'Not known'}</dd></div>
         {Number(project.revision) > 1 && project.updated_at ? <div className="dk-fact"><dt>Last update</dt><dd>{utcDate(project.updated_at)}</dd></div> : null}
       </dl>
-      <ExploreControl project={project} me={me} wallet={wallet} holdsKas={coins === null ? null : coins.length > 0} onChange={() => queue(() => getProject(project.id)).then((p) => p && setProject(p)).catch(() => {})} />
-      {coins === null ? <p className="dk-line">Reading its coins on Kaspa</p> : coins.length === 0 ? <p className="dk-line">No coin of this event holds KAS right now.</p> : (
+      <ExploreControl project={project} me={me} wallet={wallet} holdsKas={holdsKas} onChange={load} />
+      {snapshot?.incomplete && <ReadWarning load={load} />}
+      {!coins ? <p className="dk-line">Reading its coins on Kaspa</p> : coins.length === 0 ? !snapshot.incomplete && (
+        <p className="dk-line">{holdsKas ? 'This event holds KAS, but no coin is available to withdraw here.' : 'No coin of this event holds KAS right now.'}</p>
+      ) : (
         <ul className="dk-mine">
           {coins.map((c) => (
             <li key={c.covenant_id}>
@@ -330,31 +367,37 @@ function EventBlock({ id, first, me, wallet }) {
 
 /** Coins this wallet opened at a Covex table (chess openings) that nobody joined, spendable by the table's own entries. */
 function OtherOpenCoins({ me, wallet }) {
-  const [rows, setRows] = useState(null);
   const [open, setOpen] = useState('');
-  const load = useCallback(async () => {
+  const read = useCallback(async current => {
     const body = await queue(() => fetchJson(apiUrl('/events/templates'), { headers: { accept: 'application/json' }, cache: 'no-store' }));
+    if (!Array.isArray(body?.templates)) throw new Error('Could not read the open tables.');
     const mine = openedByMe(body, me.xonly);
+    let incomplete = false;
     const out = [];
     const families = {};
     for (const m of mine) {
+      if (!current()) break;
       if (!families[m.template_hash]) {
         const f = await queue(() => fetchJson(apiUrl(`/chess/table/${m.template_hash}`), { headers: { accept: 'application/json' }, cache: 'no-store' })).catch(() => null);
         families[m.template_hash] = f?.family?.open ? tableContract(f.family.open) : null;
       }
-      if (!families[m.template_hash]) continue;
-      const utxos = await queue(() => fetchJson(apiUrl(`/address/${encodeURIComponent(m.coin.address)}/utxos`), { headers: { accept: 'application/json' }, cache: 'no-store' })).catch(() => []);
-      const hit = (Array.isArray(utxos) ? utxos : []).find((u) => String(u?.outpoint?.transactionId) === m.coin.tx_id && Number(u?.outpoint?.index ?? 0) === Number(m.coin.index || 0));
+      if (!families[m.template_hash] || !current()) { incomplete = true; continue; }
+      const utxos = await queue(() => fetchJson(apiUrl(`/address/${encodeURIComponent(m.coin.address)}/utxos`), { headers: { accept: 'application/json' }, cache: 'no-store' })).catch(() => null);
+      if (!Array.isArray(utxos)) { incomplete = true; continue; }
+      const hit = utxos.find((u) => String(u?.outpoint?.transactionId) === m.coin.tx_id && Number(u?.outpoint?.index ?? 0) === Number(m.coin.index || 0));
       if (!hit) continue;
       out.push({ ...m, contract: families[m.template_hash], coin: openingCoin(m, hit) });
     }
-    setRows(out);
+    return { rows:out, incomplete };
   }, [me.xonly]);
-  useEffect(() => { load().catch(() => setRows([])); }, [load]);
-  if (rows === null) return <p className="me-text me-reading">Reading the open coins of this wallet</p>;
+  const [snapshot, load] = useCoinRead(read);
+  if (!snapshot) return <p className="me-text me-reading">Reading the open coins of this wallet</p>;
+  const { rows, incomplete } = snapshot;
+  if (rows.length === 0 && incomplete) return <ReadWarning load={load} />;
   if (rows.length === 0) return <EmptyState title="No open table coin of this wallet is waiting." text="A coin shows here when this wallet opens a game at a Covex table and nobody joins it." />;
   return (
     <ul className="dk-mine me-coins" data-testid="manage-open-coins">
+      {incomplete && <li><ReadWarning load={load} /></li>}
       {rows.map((r) => (
         <li key={r.covenant_id}>
           <dl className="dk-facts">
@@ -374,11 +417,14 @@ function OtherOpenCoins({ me, wallet }) {
 export default function StudioManage() {
   const wallet = useWallet();
   const address = wallet?.address || '';
+  return <ManagedEvents key={address} address={address} wallet={wallet} />;
+}
+
+function ManagedEvents({ address, wallet }) {
   const me = useMemo(() => ({ address, xonly: address ? xonlyOfAddress(address) : '' }), [address]);
   const [list, setList] = useState(null);
   useEffect(() => {
     let alive = true;
-    setList(null);
     if (!address) return;
     queue(() => listProjects({ owner: address })).then((ps) => {
       if (alive) setList([...ps].sort((a, b) => Number(b.created_at || 0) - Number(a.created_at || 0)));

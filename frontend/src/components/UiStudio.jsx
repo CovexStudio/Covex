@@ -1,7 +1,6 @@
-// UiStudio.jsx. Step 2 of Build: design the UI and website of the covenant
-// that just compiled. Left: content, style, per action copy, sections and the JSON spec. Right: the
-// live page, drawn by the same renderer /studio/s/<id> uses. Actions and fields come from the
-// compiled code; this step only changes how the page reads and looks, never the covenant.
+// Shared editor for the claimed site and each Logic project state.
+// Only the application's presentation changes here.
+import TextGroupControls from './TextGroupControls.jsx';
 import { useEffect, useMemo, useState, useRef } from 'react';
 import { previewModel } from '../lib/claim/previewModel.js';
 import { controlOf, readoutFace } from '../lib/claim/callForm.js';
@@ -9,12 +8,12 @@ import { fieldLabel, typeLabel } from '../lib/claim/claimModel.js';
 import DesignedSite from '../sites/DesignedSite.jsx';
 import {
   BACKDROPS, BUTTONS, FONTS, LAYOUTS, SECTION_TYPES, SURFACES,
-  arrangeActions, cleanText, defaultDesign, parseSiteConfig, pagePalette, presetOf, readStudioDesign, saveStudioDesign, siteConfigOf,
+  arrangeActions, cleanText, defaultDesign, parseSiteConfig, pagePalette, presetOf, studioDesignFor, initialConfig, saveStudioDesign, siteConfigOf,
 } from '../lib/siteDesign.js';
 import './uiStudio.css';
 import './designDesk.css';
 import DesignPreview from './DesignPreview.jsx';
-import { duplicateSection, canMoveAction, insertable } from '../lib/designEditing.js';
+import { duplicateSection, canMoveAction, insertable, combineText, splitText, insertLayer } from '../lib/designEditing.js';
 import { DesignLayers, Divider } from './DesignLayers.jsx';
 import { PanelLeft, PanelRight, Redo2, Undo2, Maximize, Minimize } from 'lucide-react';
 
@@ -34,11 +33,6 @@ function Seg({ label, value, options, onChange, testid }) {
   );
 }
 const T = (v, max) => cleanText(v, max);
-
-/** A fresh spec for a compiled covenant: its name and its actions, all shown. */
-export function initialConfig(view) {
-  return siteConfigOf({ name: view?.name || 'Covenant', subtitle: '', description: '', design: defaultDesign() });
-}
 
 function PreviewBody({ a, d }) {
   const hints = d?.fields || {};
@@ -61,22 +55,25 @@ function PreviewBody({ a, d }) {
   );
 }
 
-export default function UiStudio({ compiled, source = '', onBack, onNext, logic }) {
+export default function UiStudio({ compiled, source = '', onBack, onNext, logic, sourcePage }) {
   const result = compiled?.result?.success && !compiled?.stale ? compiled.result : null;
   const compilerView = useMemo(() => (result ? previewModel({ source, result }) : null), [result, source]);
+  const designProject = logic || sourcePage;
   const view = logic?.model || compilerView;
   const scriptHex = String(result?.script_hex || '').toLowerCase();
   const [local, setLocal] = useState(() => {
     if (logic) return null;
-    const saved = readStudioDesign();
-    if (saved && (scriptHex ? saved.script_hex === scriptHex : saved.source && saved.source === source)) return saved.config;
-    return initialConfig(view);
+    if (sourcePage) return sourcePage.config||initialConfig(view);
+    return studioDesignFor({redeem_hex:scriptHex, source:scriptHex?'':source}) || initialConfig(view);
   });
   const config = logic ? logic.config : local;
   const [saved, markSaved] = useState(null);
   const [undo, setUndo] = useState([]);
   const [redo, setRedo] = useState([]);
-  const write = logic ? logic.update : setLocal;
+  const write = logic ? logic.update : value => {
+    setLocal(value);
+    sourcePage?.update(value);
+  };
   const setConfig = change => {
     const next = typeof change === 'function' ? change(config) : change;
     setUndo(list => [...list.slice(-39), config]);
@@ -93,6 +90,9 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
     if (tab === 'json') setJsonText(JSON.stringify(stack.at(-1), null, 2));
   }
   const [tab, setTab] = useState('content');
+  const [clipboard, setClipboard] = useState(null);
+  const copied = designProject?.copyLayer ? designProject.layer : clipboard;
+  const [copyMessage, setCopyMessage] = useState('');
   const [styleSource,chooseStyle]=useState('');
   const [viewport, setViewport] = useState('fit');
   const [layers, showLayers] = useState(()=>typeof window!=='object'||window.innerWidth>=1100);
@@ -103,7 +103,13 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
   const [expanded, setExpanded] = useState(false);
   const [jsonText, setJsonText] = useState('');
   const [jsonMsg, setJsonMsg] = useState({ error: '', ok: '' });
-  useEffect(() => { if (!logic && view?.ok) markSaved(saveStudioDesign({ config: siteConfigOf(config), script_hex: scriptHex, source, contract: view?.spec?.contract || '' })); }, [logic, config, scriptHex, source, view?.ok, view?.spec?.contract]);
+  useEffect(() => {
+    if (logic || sourcePage || !view?.ok) return;
+    const ok = saveStudioDesign({config:siteConfigOf(config), script_hex:scriptHex, source});
+    let current=true;
+    queueMicrotask(() => { if(current)markSaved(ok); });
+    return () => {current=false;};
+  }, [logic, sourcePage, config, scriptHex, source, view?.ok]);
   function setPanel(id){
     if(id==='json'&&tab!=='json')setJsonText(JSON.stringify(siteConfigOf(config),null,2));
     setTab(id);
@@ -177,16 +183,34 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
     const sections=duplicateSection(d.sections,i);
     if(sections!==d.sections){setD({sections});inspect(i+1);}
   }
+  function copySection(section) {
+    (designProject?.copyLayer || setClipboard)(section);
+    setCopyMessage(designProject ? 'Copied. Paste in this state or another state.' : 'Copied to the layer library.');
+  }
+  function pasteSection() {
+    const sections = insertLayer(d.sections, copied);
+    if (sections === d.sections) return;
+    setD({sections});
+    setCopyMessage('');
+    inspect(d.sections.length);
+  }
   const addSec = (type) => {
     if(d.sections.length>=12)return;
     const base = { type, on: true, title: (SECTION_TYPES.find(([id]) => id === type) || [])[1] || '' };
-    if (type === 'steps' || type === 'faq') base.items = [{ title: '', body: '' }];
-    else base.body = '';
+    if (type === 'columns' || type === 'tabs') {
+      base.title = '';
+      base.items = [{title:'',body:''},{title:'',body:''}];
+      if(type==='columns')base.count=2;
+    }
+    else if (type==='schedule') {base.deadline='';base.title='';}
+    else if (type === 'steps' || type === 'faq') base.items = [{ title: '', body: '' }];
+    else if (type === 'notice' || type === 'info') base.body = '';
+    else base.title = '';
     setD({ sections: [...d.sections, base] });inspect(d.sections.length);
   };
   const preset = presetOf(d.style.preset);
   const accent = d.style.accent || preset.accent;
-  const sourceStyle=logic?.styles?.find(x=>x.id===styleSource)||logic?.styles?.[0];
+  const sourceStyle=designProject?.styles?.find(x=>x.id===styleSource)||designProject?.styles?.[0];
   const readouts = view.model.readouts.map((r) => ({ ...r, label: (config.readout_labels || {})[r.name] || readoutFace(r.name, r.type, r.value).label || r.label }));
   const bytes = view.facts ? Math.floor(view.facts.redeemHex.length / 2) : 0;
 
@@ -194,10 +218,12 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
     <DesignedSite
       preview
       viewport={viewport}
+      previewRedeem={view.facts?.redeemHex}
+      previewStage={designProject?.stage || 'Before funding'}
       site={config}
       design={d}
       kicker={`${view.spec?.contract || view.name} on Kaspa`}
-      chips={[{ label: 'Preview', value: logic?.stage || 'Before funding' }]}
+      chips={[{ label: 'Preview', value: designProject?.stage || 'Before funding' }]}
       statsNode={readouts.length ? <div className="cx-reads">{readouts.map((r) => <div key={r.name} className="cx-read"><span className="cx-read-k">{r.label}</span><span className="cx-read-v">{String(r.value).length > 24 ? `${String(r.value).slice(0, 10)}...${String(r.value).slice(-8)}` : String(r.value)}</span></div>)}</div> : null}
       actions={actions}
       emptyActions={logic && !actions.length ? 'No confirmed action mapping. Inspect the script in Logic.' : undefined}
@@ -228,14 +254,14 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
           {!expanded&&<button type="button" className="uis-mini" aria-pressed={properties} onClick={()=>showProperties(!properties)}><PanelRight size={15}/>Properties</button>}
           <button type="button" className="uis-mini" aria-label="Undo design" title="Undo design" disabled={!undo.length} onClick={() => history(true)}><Undo2 size={16}/></button>
           <button type="button" className="uis-mini" aria-label="Redo design" title="Redo design" disabled={!redo.length} onClick={() => history(false)}><Redo2 size={16}/></button>
-          {logic ? <button type="button" aria-label={expanded?'Edit design':'Preview'} title={expanded?'Edit design':'Preview'} className="uis-mini uis-full" onClick={() => setExpanded(!expanded)}>{expanded ? <><Minimize size={15}/>Edit design</> : <><Maximize size={15}/>Preview</>}</button> : <>
+          {designProject ? <button type="button" aria-label={expanded?'Edit design':'Preview'} title={expanded?'Edit design':'Preview'} className="uis-mini uis-full" onClick={() => setExpanded(!expanded)}>{expanded ? <><Minimize size={15}/>Edit design</> : <><Maximize size={15}/>Preview</>}</button> : <>
             <button type="button" className="uis-btn uis-btn-ghost" data-testid="ui-studio-back" onClick={onBack}>Back to code</button>
             <button type="button" className="uis-btn" data-testid="ui-studio-next" onClick={onNext}>Review deployment</button>
           </>}
         </div>
       </div>
       <div className="uis-grid">
-        {layers&&!expanded&&<DesignLayers sections={d.sections} add={addSec} move={moveSec} toggle={setSec} select={inspect} current={selected}/>}
+        {layers&&!expanded&&<DesignLayers sections={d.sections} add={addSec} move={moveSec} toggle={setSec} select={inspect} current={selected} pasted={copied} paste={pasteSection}/>}
         {properties&&!expanded&&<Divider width={width} resize={resize}/>}
         <div className="uis-controls" data-testid="ui-studio-controls">
           <div className="uis-tabs" role="tablist" aria-label="Design sections" onKeyDown={e=>{
@@ -274,7 +300,7 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
                   <label className="uis-label" htmlFor="uis-source-style">Reuse style from</label>
                   <div className="uis-style-copy">
                     <select id="uis-source-style" className="uis-in" value={sourceStyle.id} onChange={e=>chooseStyle(e.target.value)}>
-                      {logic.styles.map(({id,label})=><option key={id} value={id}>{label}</option>)}
+                      {designProject.styles.map(({id,label})=><option key={id} value={id}>{label}</option>)}
                     </select>
                     <button className="uis-mini" type="button" onClick={()=>setD({style:{...sourceStyle.style}})}>Copy style</button>
                   </div>
@@ -300,9 +326,19 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
                 <Seg label="Typography" value={d.style.font} options={FONTS} onChange={(v) => setStyle({ font: v })} testid="uis-font" />
                 {!d.style.background&&<Seg label="Live DAG backdrop" value={d.style.backdrop} options={BACKDROPS} onChange={(v) => setStyle({ backdrop: v })} testid="uis-backdrop" />}
                 <Seg label="Heading alignment" value={d.style.align||''} options={[[ '', 'Auto' ],['start','Left'],['center','Center'],['end','Right']]} onChange={align=>setStyle({align})} testid="uis-align"/>
+                <Seg label="Text alignment" value={d.style.textAlign||'start'} options={[['start','Start'],['center','Center'],['end','End']]} onChange={textAlign=>setStyle({textAlign})}/>
+                <Field label="Heading weight">
+                  <select className="uis-in" value={d.style.weight||''} onChange={e=>setStyle({weight:Number(e.target.value)||undefined})}>
+                    <option value="">Default</option>
+                    {Object.entries({400:'Regular',500:'Medium',600:'Semibold',700:'Bold',800:'Extra bold'}).map(([v,n])=>
+                      <option key={v} value={v}>{n} · {v}</option>)}
+                  </select>
+                </Field>
                 <Seg label="Entrance" value={d.style.motion||''} options={[['','None'],['fade','Fade'],['rise','Rise']]} onChange={motion=>setStyle({motion})} testid="uis-motion"/>
                 {[
                   ['titleSize','Heading',22,96,48], ['phoneSize','Mobile heading',20,56,30],
+                  ['bodySize','Body text',14,21,15], ['measure','Page width',480,1440,860],
+                  ['phoneInset','Mobile padding',8,28,14],
                   ['gap','Section gap',8,64,22], ['inset','Panel padding',8,48,22], ['corners','Panel radius',0,32,18],
                 ].map(([key,title,min,max,base])=><div key={key} className="uis-dimension">
                   <label>{title}<input type="range" min={min} max={max} value={d.style[key]??base} onChange={e=>setStyle({[key]:Number(e.target.value)})}/></label>
@@ -358,6 +394,10 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
             ) : null}
             {tab === 'sections' ? (
               <>
+                {copied && <div className="uis-row">
+                  <button type="button" className="uis-mini" disabled={d.sections.length>=12} onClick={pasteSection}>Paste layer</button>
+                  <span className="uis-hint" role="status">{d.sections.length>=12?'Remove a layer to make space.':copyMessage}</span>
+                </div>}
                 {Number.isInteger(selected)&&d.sections[selected]?
                   <div className="uis-layer-nav"><button type="button" className="uis-mini" onClick={()=>select('sections')}>All sections</button>
                     <span>Layer {selected+1} of {d.sections.length}</span></div>:
@@ -369,14 +409,26 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
                       <span className="uis-card-tools">
                         <button type="button" className="uis-mini" aria-label="Move section up" disabled={!i} onClick={() => moveSec(i, -1)}>Up</button>
                         <button type="button" className="uis-mini" aria-label="Move section down" disabled={i===d.sections.length-1} onClick={() => moveSec(i, 1)}>Down</button>
+                        {ADDABLE.includes(s.type)&&<button type="button" className="uis-mini" onClick={()=>copySection(s)}>Copy layer</button>}
                         {ADDABLE.includes(s.type)&&<button type="button" className="uis-mini" disabled={d.sections.length>=12} onClick={()=>duplicate(i)}>Duplicate</button>}
                         {s.type !== 'actions' ? <button type="button" className="uis-mini" onClick={() => {select('sections');setD({ sections: d.sections.filter((_, k) => k !== i) });}}>Remove</button> : null}
                       </span>
                     </div>
                     {s.on ? (
                       <>
-                        {s.type !== 'source' ? <Field label="Heading"><input className="uis-in" maxLength={80} value={s.title} onChange={(e) => setSec(i, { title: T(e.target.value, 80) })} /></Field> : null}
+                        {s.type !== 'source' ? <Field label={['outputs','script','record'].includes(s.type)?'Creator note':'Heading'}><input className="uis-in" maxLength={80} value={s.title} onChange={(e) => setSec(i, { title: T(e.target.value, 80) })} /></Field> : null}
+                        {s.type==='info' && combineText(d.sections,i)!==d.sections && <button type="button" className="uis-mini"
+                          onClick={()=>{setD({sections:combineText(d.sections,i)});inspect(i);}}>Group with next text layer</button>}
+                        {['tabs','columns'].includes(s.type) && <TextGroupControls section={s} change={patch=>setSec(i,patch)}
+                          split={splitText(d.sections,i)===d.sections?null:()=>{setD({sections:splitText(d.sections,i)});inspect(i);}}/>}
+                        {s.type==='schedule' && <Field label="Scheduled time in UTC" hint="Visitors see this time in their own time zone and in UTC. This clock cannot unlock funds.">
+                          <input className="uis-in" type="datetime-local" step="60" aria-label="Scheduled time in UTC"
+                            value={(s.deadline||'').slice(0,16)} onChange={e=>setSec(i,{deadline:e.target.value?e.target.value+'Z':''})}/>
+                        </Field>}
                         {s.type==='info'&&!s.body?.trim()&&<p className="uis-hint">Add text to show this section in the preview.</p>}
+                        {s.type==='outputs'&&<p className="uis-hint">A claimed page can show the exact KAS amount and outpoints at its checked address. No balance is simulated here.</p>}
+                        {s.type==='script'&&<p className="uis-hint">Preview the local script hash. On a claimed page, Covex checks the redeem script against the reported address.</p>}
+                        {s.type==='record'&&<p className="uis-hint">Shows one output recorded when the page was claimed. It cannot establish the current balance or confirm settlement.</p>}
                         {logic&&s.type==='stats'&&<p className="uis-hint">Shows the selected preview state. A live balance needs a verified output.</p>}
                         {logic&&s.type==='actions'&&<button type="button" className="uis-mini" onClick={()=>inspect('actions')}>Inspect action bindings</button>}
                         {s.type === 'stats' && readouts.length ? readouts.map((r) => (
@@ -426,15 +478,15 @@ export default function UiStudio({ compiled, source = '', onBack, onNext, logic 
             ) : null}
           </div>
         </div>
-        <DesignPreview viewport={viewport} setViewport={setViewport} stage={logic?.stage}
+        <DesignPreview viewport={viewport} setViewport={setViewport} stage={designProject?.stage}
           expanded={expanded} expand={()=>setExpanded(x=>!x)} selectCanvas={selectCanvas}>
           {preview}
         </DesignPreview>
       </div>
       {!logic && <div className="uis-foot">
         <button type="button" className="uis-btn uis-btn-ghost" onClick={onBack}>Back to code</button>
-        <span className="uis-note">{saved === false ? 'Storage unavailable. Copy the JSON before leaving.' : 'After funding, claim the covenant to review and publish its interface.'}</span>
-        <button type="button" className="uis-btn" data-testid="ui-studio-next-foot" onClick={onNext}>Review deployment</button>
+        <span className="uis-note">{sourcePage ? 'This design stays with the current source file in this tab.' : saved === false ? 'Storage unavailable. Copy the JSON before leaving.' : 'After funding, claim the covenant to review and publish its interface.'}</span>
+        {onNext&&<button type="button" className="uis-btn" data-testid="ui-studio-next-foot" onClick={onNext}>Review deployment</button>}
       </div>}
     </section>
   );

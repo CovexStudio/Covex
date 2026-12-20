@@ -3,8 +3,9 @@
 // distribute, smart guides and rulers (Figma, Penpot), breakpoint sized boards (Framer, Webflow), a full
 // properties panel and keyboard shortcuts. Every change is written as the creator's own plain HTML, CSS
 // and cover.svg. Boards start empty.
+import { flushSync } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CANVAS_FILE, HTML_START, HTML_END, CSS_START, CSS_END, BOARD_SIZES, FONT_STACKS, readCanvas, writeCanvas, newItem, align, distribute, snap, reorder, duplicate, group, ungroup, withGroups, boundsOf, canvasHtml, canvasCss, canvasSvg, putBlock, removeBlock } from './ideCanvas.js';
+import { CANVAS_FILE, HTML_START, HTML_END, CSS_START, CSS_END, BOARD_SIZES, FONT_STACKS, readCanvas, writeCanvas, newItem, libraryItem, align, distribute, snap, reorder, duplicate, group, ungroup, withGroups, boundsOf, canvasHtml, canvasCss, canvasSvg, putBlock, removeBlock } from './ideCanvas.js';
 import { familyFromFile } from './fontConvert.js';
 import { SHAPES, BLENDS, FILTERS, LOOKS, ANIMS, EASE_NAMES, animRule, animTiming, measure, snapTo, moveLayers, rangeIds, readKit, saveKit, emptyKit, KIT_MAX, LOGO_MAX_BYTES, safeName, filterCss, boxShadowCss, shapeCss, textFxCss } from './ideCanvasFx.js';
 import { exportSvg, svgToPng, download, b64, mimeOf } from './ideCanvasExport.js';
@@ -111,6 +112,29 @@ function Slider({ label, value, min, max, step = 1, unit = '', onChange, onDone 
 }
 const TOOLS = [['select', 'Select (V)', 'v'], ['text', 'Text (T)', 't'], ['rect', 'Rectangle (R)', 'r'], ['ellipse', 'Ellipse (O)', 'o'], ['line', 'Line (L)', 'l']];
 
+function PanelHandle({ label, value, onChange, min, max, right }) {
+  const pointer = useRef(null);
+  const resize = (width) => onChange(Math.min(max, Math.max(min, width)));
+  const direction = right ? -1 : 1;
+  return <div className={'cvs-panel-handle' + (right ? ' is-right' : '')} role="separator" aria-orientation="vertical"
+    aria-label={label} tabIndex={0} aria-valuenow={value} aria-valuemin={min} aria-valuemax={max}
+    onKeyDown={e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      resize(value + direction * (e.key === 'ArrowRight' ? 12 : -12));
+    }}
+    onPointerDown={e => {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      pointer.current = { x: e.clientX, value };
+    }}
+    onPointerMove={e => {
+      const start = pointer.current;
+      if (start && e.currentTarget.hasPointerCapture(e.pointerId)) resize(start.value + direction * (e.clientX - start.x));
+    }}
+    onLostPointerCapture={() => { pointer.current = null; }}
+  />;
+}
+
 export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets, openFile, onSaveAsset, creator }) {
   const fileText = files?.[CANVAS_FILE]?.text;
   const { doc: fileDoc, problem } = useMemo(() => readCanvas(fileText), [fileText]);
@@ -130,7 +154,11 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
   // On a phone, picking something opens its settings under the board; the board stays on top.
   useEffect(() => { if (phone && anySel && !multi) setPane('props'); }, [phone, anySel, multi]);
   const [zoom, setZoom] = useState('fit');
-  const [rulers, setRulers] = useState(true);
+  const [rulers, setRulers] = useState(!phone);
+  const [pan, setPan] = useState(false);
+  const [focusBoard, setFocusBoard] = useState(false);
+  const [libraryWidth, setLibraryWidth] = useState(218);
+  const [propertiesWidth, setPropertiesWidth] = useState(282);
   const [snapOn, setSnapOn] = useState(true);
   const [guides, setGuides] = useState({ x: null, y: null });
   const [marquee, setMarquee] = useState(null);
@@ -147,9 +175,20 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
   const [renaming, setRenaming] = useState(null);
   const [drag, setDrag] = useState(null);
   const anchor = useRef('');
-  const [kit, setKitState] = useState(() => (typeof localStorage === 'undefined' ? emptyKit() : readKit(localStorage, creator)));
-  useEffect(() => { if (typeof localStorage !== 'undefined') setKitState(readKit(localStorage, creator)); }, [creator]);
-  const setKit = (k) => { const why = typeof localStorage === 'undefined' ? '' : saveKit(localStorage, creator, k); if (why) { setToast?.(why); return false; } setKitState(readKit(localStorage, creator)); return true; };
+  const [kit, setKitState] = useState(() => {
+    try { return readKit(localStorage, creator); } catch { return emptyKit(); }
+  });
+  useEffect(() => {
+    try { setKitState(readKit(localStorage, creator)); } catch { setKitState(emptyKit()); }
+  }, [creator]);
+  const setKit = (k) => {
+    try {
+      const why = saveKit(localStorage, creator, k);
+      if (why) { setToast?.(why); return false; }
+      setKitState(readKit(localStorage, creator));
+      return true;
+    } catch { setToast?.('Enable browser storage to save your kit.'); return false; }
+  };
   const [busy, setBusy] = useState('');
   const [pngScale, setPngScale] = useState(2);
   const stageRef = useRef(null);
@@ -327,6 +366,10 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
   };
   const onMove = (e) => {
     const a = act.current; if (!a || e.pointerId !== a.pointer) return;
+    if (a.kind === 'pan') {
+      stageRef.current.scrollTo(a.left + a.x - e.clientX, a.top + a.y - e.clientY);
+      return;
+    }
     const p = toBoard(e); let dx = p.x - a.p.x; let dy = p.y - a.p.y;
     if (a.kind === 'move') {
       const B = boundsOf(a.start);
@@ -384,8 +427,8 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
     if (draft) commit(draft);
   };
 
-  const placeAtCenter = (type) => {
-    const it = newItem(type, board);
+  const placeItem = (type, auto = false) => {
+    const it = auto ? libraryItem(type, board) : newItem(type, board);
     if (setItems([...board.items, it])) {
       setSel([it.id]); setTool('select');
       stageRef.current?.focus({ preventScroll: true });
@@ -413,6 +456,7 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
   const onKey = (e) => {
     if (e.defaultPrevented || e.isComposing || e.target.closest('input,textarea,select,[contenteditable="true"]')) return;
     const k = e.key.toLowerCase();
+    if (k === 'escape' && focusBoard && !act.current) { setFocusBoard(false); e.preventDefault(); e.stopPropagation(); return; }
     if (act.current) {
       if (k === 'escape') { e.preventDefault(); cancelGesture(); }
       return;
@@ -421,7 +465,7 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
     const historyKey = isMod(e) && (k === 'z' || k === 'y');
     if (!inStage && !historyKey && !e.target.closest('.cvs-layer-name')) return;
     if (inStage && k === 'enter' && tool !== 'select' && !isMod(e)) {
-      e.preventDefault(); placeAtCenter(tool); return;
+      e.preventDefault(); placeItem(tool); return;
     }
     if (k === 'alt') { if (sel.length) { e.preventDefault(); setAltDown(true); } return; }
     if (isMod(e) && k === 'x') { if (sel.length) { e.preventDefault(); clip.current = chosen.map((i) => ({ ...i })); setItems(board.items.filter((i) => !sel.includes(i.id) || i.locked)); setSel([]); } return; }
@@ -527,7 +571,14 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
 
   const stageView = (
     <div className="cvs-stage-wrap" style={{ '--board-aspect': board.h / board.w }}>
-      <div ref={stageRef} className={'cvs-stage' + (tool !== 'select' ? ' is-drawing' : '')} tabIndex={0} aria-label="Canvas. Arrows move, Alt and arrows resize, Delete removes. V T R O L choose a tool. Enter places a layer." onKeyUp={(e) => { if (e.key === 'Alt') setAltDown(false); }} onBlur={() => setAltDown(false)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={(e) => { if (e.pointerId === act.current?.pointer) cancelGesture(); }} onLostPointerCapture={(e) => { if (e.pointerId === act.current?.pointer) cancelGesture(); }}>
+      <div ref={stageRef} className={'cvs-stage' + (pan ? ' is-panning' : tool !== 'select' ? ' is-drawing' : '')}
+        onPointerDownCapture={e => {
+          if ((!pan && e.button !== 1) || act.current) return;
+          e.preventDefault();
+          e.stopPropagation();
+          e.currentTarget.focus({ preventScroll: true });
+          startGesture(e, { kind: 'pan', x: e.clientX, y: e.clientY, left: e.currentTarget.scrollLeft, top: e.currentTarget.scrollTop });
+        }} tabIndex={0} aria-label="Canvas. Arrows move, Alt and arrows resize, Delete removes. V T R O L choose a tool. Enter places a layer." onKeyUp={(e) => { if (e.key === 'Alt') setAltDown(false); }} onBlur={() => setAltDown(false)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={(e) => { if (e.pointerId === act.current?.pointer) cancelGesture(); }} onLostPointerCapture={(e) => { if (e.pointerId === act.current?.pointer) cancelGesture(); }}>
         <div className="cvs-scroll" style={{ padding: pad + 'px ' + gut + 'px ' + gut + 'px ' + pad + 'px' }}>
           <div className="cvs-board-box" style={{ width: board.w * scale, height: board.h * scale }}>
             {rulers ? <div className="cvs-ruler is-x" aria-hidden="true">{ticks(board.w).map((t) => <span key={t} style={{ left: t * scale }}>{t}</span>)}</div> : null}
@@ -606,7 +657,7 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
         <h3>Add to board</h3>
         <div>
           {TOOLS.slice(1).map(([kind, title]) => (
-            <button type="button" key={kind} onClick={() => placeAtCenter(kind)}>
+            <button type="button" key={kind} onClick={() => placeItem(kind, true)}>
               {I[kind]}<span>{title.split(' (')[0]}</span>
             </button>
           ))}
@@ -659,6 +710,9 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
   const fontVal = one?.type === 'text' ? (fonts.find((f) => f[1] === one.font)?.[1] || one.font) : '';
   const f0 = one || chosen[0] || null;
   const patchLive = (patch) => setItems(board.items.map((i) => (sel.includes(i.id) && !i.locked ? { ...i, ...(typeof patch === 'function' ? patch(i) : patch) } : i)), true);
+  // A mobile browser can dispatch blur and the next button click together.
+  // Finish the text edit before the click reads the current history guard.
+  const finishText = () => { if (draft) flushSync(() => commit(draft)); };
   const done = () => { if (draft) commit(draft); };
   const animOf = (i) => ({ k: '', dir: 'up', dur: 0.8, delay: 0, ease: 'smooth', rep: 'once', hold: 2, dist: 6, ...(i?.anim || {}) });
   const setAnim = (patch, live) => (live ? patchLive : patchSel)((i) => ({ anim: { ...animOf(i), ...patch } }));
@@ -772,7 +826,7 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
         ) : null}
         {one?.type === 'text' && !one.locked ? (
           <label className="desk-layer-text"><span>Text</span>
-            <textarea className="cvs-text" rows={3} value={one.text} aria-label="Text" onChange={(e) => setItems(board.items.map((i) => (i.id === one.id ? { ...i, text: e.target.value } : i)), true)} onBlur={() => { if (draft) commit(draft); }} />
+            <textarea className="cvs-text" rows={3} value={one.text} aria-label="Text" onChange={(e) => setItems(board.items.map((i) => (i.id === one.id ? { ...i, text: e.target.value } : i)), true)} onBlur={finishText} />
           </label>
         ) : null}
         {one && !one.locked ? (
@@ -1061,14 +1115,14 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
     </div>
   );
   return (
-    <div className={'cvs-root' + (phone ? ' is-phone' : '')} data-testid="ide-canvas" onKeyDown={onKey}>
+    <div className={'cvs-root' + (phone ? ' is-phone' : '')} data-testid="ide-canvas" data-focus={focusBoard} onKeyDown={onKey}>
       <div className="cvs-bar" role="toolbar" aria-label="Canvas tools">
         {!phone ? <button type="button" className="desk-inspector" aria-pressed={libraryOpen}
           onClick={() => setLibraryOpen(!libraryOpen)}>{I.layers}Library</button> : null}
         <Seg label="Board" value={boardKey} onChange={(key) => switchBoard(key)} options={[['page', 'Page'], ['cover', 'Cover']]} />
         <span className="cvs-sep" />
         <div className="cvs-tools">
-          {TOOLS.map(([k, l]) => <button key={k} type="button" className={'cvs-tool' + (tool === k ? ' is-on' : '')} aria-pressed={tool === k} aria-label={l} title={l} onClick={() => { setTool(k); setPickMedia(''); stageRef.current?.focus({ preventScroll: true }); }} data-testid={'cvs-tool-' + k}>{I[k]}</button>)}
+          {TOOLS.map(([k, l]) => <button key={k} type="button" className={'cvs-tool' + (!pan && tool === k ? ' is-on' : '')} aria-pressed={!pan && tool === k} aria-label={l} title={l} onClick={() => { setPan(false); setTool(k); setPickMedia(''); stageRef.current?.focus({ preventScroll: true }); }} data-testid={'cvs-tool-' + k}>{I[k]}</button>)}
           <button type="button" className={'cvs-tool' + (pickMedia === 'image' ? ' is-on' : '')} aria-label="Image" title="Image from assets" onClick={() => setPickMedia(pickMedia === 'image' ? '' : 'image')}>{I.image}</button>
           {boardKey === 'page' ? <button type="button" className={'cvs-tool' + (pickMedia === 'video' ? ' is-on' : '')} aria-label="Video" title="Video from assets" onClick={() => setPickMedia(pickMedia === 'video' ? '' : 'video')}>{I.video}</button> : null}
         </div>
@@ -1079,6 +1133,10 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
         {phone ? <button type="button" className="cvs-btn cvs-view" aria-expanded={viewOpen}
           onClick={() => setViewOpen(!viewOpen)}>View <span aria-hidden="true">{viewOpen ? '−' : '+'}</span></button> : null}
         {!phone || viewOpen ? <div className="cvs-view-options">
+        <button type="button" className="desk-inspector" aria-pressed={pan} title="Drag to pan the zoomed board"
+          onClick={() => { setPan(!pan); setTool('select'); setPickMedia(''); }}>Pan</button>
+        <button type="button" className="desk-inspector" aria-pressed={focusBoard} title="Expand the design workspace. Escape to exit."
+          onClick={() => setFocusBoard(!focusBoard)}>{focusBoard ? 'Exit full screen' : 'Full screen'}</button>
         <button type="button" className={'cvs-tool is-play' + (play ? ' is-on' : '')} aria-pressed={!!play} aria-label={play ? 'Stop motion' : 'Play motion'} title={(play ? 'Stop' : 'Play') + ' motion (P)'} disabled={!moving.length && !play} onClick={() => setPlay(play ? 0 : Date.now())} data-testid="cvs-play">{play ? I.stop : I.play}</button>
         <span className="cvs-sep" />
         <div className="cvs-toggles" role="group" aria-label="Guides">
@@ -1097,7 +1155,7 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
       {tool !== 'select' && !pickMedia ? (
         <div className="cvs-draw-help">
           <span>{phone ? 'Tap or drag to draw' : 'Drag to draw or press Enter to place at center'}</span>
-          <button type="button" className="cvs-btn" onClick={() => placeAtCenter(tool)}>Place at center</button>
+          <button type="button" className="cvs-btn" onClick={() => placeItem(tool)}>Place at center</button>
         </div>
       ) : null}
       {pickMedia ? (
@@ -1110,9 +1168,12 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
         </div>
       ) : null}
 
-      <div className="cvs-body" data-library={libraryOpen} data-properties={propertiesOpen}>
+      <div className="cvs-body" data-library={libraryOpen} data-properties={propertiesOpen}
+        style={{ '--library-width': libraryWidth + 'px', '--props-width': propertiesWidth + 'px' }}>
         {phone || !libraryOpen ? null : layers}
         {stageView}
+        {!phone && libraryOpen && <PanelHandle label="Resize library" value={libraryWidth} onChange={setLibraryWidth} min={188} max={320} />}
+        {!phone && propertiesOpen && <PanelHandle label="Resize properties" value={propertiesWidth} onChange={setPropertiesWidth} min={252} max={380} right />}
         {phone ? (
           <div className="cvs-pane-tabs" role="tablist" aria-label="Panel under the board">
             <button type="button" role="tab" aria-selected={pane === 'layers'} className={pane === 'layers' ? 'is-on' : ''} onClick={() => setPane('layers')}>Layers{board.items.length ? <span className="cvs-pane-n">{board.items.length}</span> : null}</button>

@@ -1,9 +1,5 @@
-// StudioPublish.jsx: Deploy to Covex, the one way an event gets on Covex.
-// One straight flow: start from code compiled in Build (or a covenant claimed there),
-// fund or name its coins, attach its UI and site (the creator's own files), add the details, test, then a
-// single Deploy to Covex signature that binds the covenant, the UI and site and the details.
-// Covex assigns the event's address from its id and places it on Explore by tier and locked KAS;
-// nothing here chooses a path, a slot or a position. Pure tools: no starting code, no presets.
+// Only existing published projects enter this form. Funding stays in Build.
+// An update requests a publication signature and keeps the existing project ID.
 import { useCallback, useEffect, useState, useMemo, useRef } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext';
@@ -14,16 +10,17 @@ import StudioCardDesigner, { cardForRecord } from './StudioCardDesigner.jsx';
 import { cardProblem, draftCard } from '../lib/platform/cardStyle.js';
 import { checkBundle, readFolder, readFiles, readZipReport } from '../lib/platform/bundle.js';
 import { sha256Hex } from '../lib/platform/codec.js';
-import { kas } from '../lib/platform/txSign.js';
+import { verifyUpdateLink } from './studio-ide/publicationRoot.js';
 import { kindToJson, kindFromJson, slugProblem } from '../lib/platform/kindJson.js';
 import { companionProblem } from '../lib/platform/companions.js';
-import { compileFacts, kasToSompi, buildRecord, parseSteps, importContract, importRoot, eventToFlow, plainVaultName, argHex } from '../lib/platform/workbench.js';
+import { compileFacts, buildRecord, parseSteps, importContract, importRoot, eventToFlow, plainVaultName, argHex } from '../lib/platform/workbench.js';
 import { eventPath } from '../lib/platform/creatorEvents.js';
 import { feedsToAttesters, attestersToFeeds, feedsProblem } from '../lib/platform/oracleFeed.js';
 import StudioOracleFeeds from './StudioOracleFeeds.jsx';
 import { readBuildForDeploy, readDeployDraft, startBuildEdit, clearBuildEdit } from '../lib/claim/publishHandoff.js';
 import { writeSandboxDraft } from '../lib/editorDraft';
 import { getClaim } from '../lib/claim/claimApi.js';
+import { ownerHistory, publicationHints } from '../lib/platform/publicationHints.js';
 import { xonlyOfAddress } from '../lib/claim/claimModel.js';
 import { renderCover, renderCoverSvg, sampleCoverValues, svgCoverProblem, svgViewBox, loadSvgCover, isSvgCover, SVG_COVER_TYPE } from '../lib/platform/movingCover.js';
 import VectorCover from '../lib/platform/VectorCover.jsx';
@@ -36,8 +33,6 @@ import { runOverlapCheck } from '../lib/platform/overlapCheck.js';
 import { checkCoverText } from '../lib/platform/coverTextCheck.js';
 import { loadCardCode } from '../lib/platform/cardFrame.js';
 import AddContract from './AddContract.jsx';
-import { fundRootCoin, placeholderRoot } from '../lib/platform/fundRoot.js';
-
 /** The steps of the one flow, in order. Claiming a covenant made elsewhere happens in Build.
  *  Oracle feeds, the card image and the other extras sit in the Optional area, not in this list. */
 export function flowSteps() {
@@ -46,7 +41,7 @@ export function flowSteps() {
     { id: 'coins', label: 'Coins' },
     { id: 'ui', label: 'Interface' },
     { id: 'details', label: 'About' },
-    { id: 'deploy', label: 'Deploy' },
+    { id: 'deploy', label: 'Publish' },
   ];
 }
 
@@ -102,15 +97,15 @@ async function openCoin(cid) {
 
 /** What to bring in: Build's handoff in this tab, or an older claimed site by its hash. */
 async function importSource(params, wsKey = '') {
+  if (params.has('update')) return null;
   if (wsKey) {
     const m = readMine(wsKey);
     if (!m) throw new Error('This covenant is not saved in this browser. Open it from My covenants, or claim it in Build.');
     return { source: m.source, constructor_args: m.constructor_args, contract: m.contract, artifact: m.artifact, covenant_id: m.covenant_id, fallback: m.txid ? { tx_id: m.txid, index: m.index || 0, redeem_hex: m.artifact?.script_hex || '' } : null };
   }
   if (params.get('from') === 'build') {
-    if (params.get('update')) return null; // an edit from Build goes back into the stored event
     const h = readBuildForDeploy();
-    if (!h) throw new Error('Nothing from Build in this tab. Open Build, compile the covenant, then Continue to deploy.');
+    if (!h) throw new Error('Open the funded covenant in Studio to publish its interface.');
     return { source: h.source, constructor_args: h.constructor_args, contract: h.contract, artifact: h.artifact || null, covenant_id: h.covenant_id, fallback: h.coin?.tx_id ? { tx_id: h.coin.tx_id, index: h.coin.index || 0, redeem_hex: h.coin.redeem_hex || h.redeem_hex } : h.genesis_tx_id ? { tx_id: h.genesis_tx_id, index: 0, redeem_hex: h.redeem_hex } : null };
   }
   const hash = String(params.get('claim') || '').toLowerCase();
@@ -225,13 +220,13 @@ function CompiledCard({ c, mains = [], onEdit, onRemove, onRole }) {
 /** The overlap warning under "Run the checks": plain lines, page and width, never a block. */
 function OverlapWarning({ overlap }) {
   if (overlap.state === 'running') return <p className="ps-fine" role="status" data-overlap="running">Looking for overlapping or cut-off parts at seven screen widths.</p>;
-  if (overlap.state === 'failed') return <p className="ps-fine" role="status" data-overlap="failed">The overlap check could not run. You can still deploy.</p>;
+  if (overlap.state === 'failed') return <p className="ps-fine" role="status" data-overlap="failed">The overlap check could not run. You can still publish.</p>;
   const lines = overlap.lines || [];
   return (
     <div className="sp-warn" role="status" data-overlap={lines.length ? 'found' : 'clear'}>
       {lines.length ? (
         <>
-          <p className="sp-warn-head">{lines.length === 1 ? '1 thing to look at before you deploy.' : `${lines.length} things to look at before you deploy.`} This is a warning. You can still deploy.</p>
+          <p className="sp-warn-head">{lines.length === 1 ? '1 thing to look at before you publish.' : `${lines.length} things to look at before you publish.`} This is a warning. You can still publish.</p>
           <ul className="sp-warn-list">{lines.map((l) => <li key={l}>{l}</li>)}</ul>
         </>
       ) : <p className="sp-warn-head">No overlapping, sideways overflow or cut-off text found at 320, 375, 390, 430, 440, 768 and 1280 px wide{overlap.pages?.length ? ` (${overlap.pages.length === 1 ? overlap.pages[0] : `${overlap.pages.length} pages`})` : ''}.</p>}
@@ -244,6 +239,13 @@ export default function StudioPublish() {
   const wallet = useWallet();
   const me = wallet.address || '';
   const meX = xonlyOfAddress(me);
+  const scope = [me,wallet.activeWalletId,wallet.appNetwork,wallet.networkMismatch?.wallet].join('/');
+  const active = useRef(null);
+  useEffect(() => {
+    const session = {scope};
+    active.current = session;
+    return () => { active.current = null; };
+  },[scope]);
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const { cid: wsParam = '' } = useParams();
@@ -252,16 +254,16 @@ export default function StudioPublish() {
   const [projectId, setProjectId] = useState('');
   const [contracts, setContracts] = useState([blankContract()]);
   const [roots, setRoots] = useState([]);
-  const [planned, setPlanned] = useState([]);
-  const [rootForm, setRootForm] = useState({ contract: '', kas: '', manual: false, txid: '', index: '0', covenant_id: '' });
+  const [rootForm, setRootForm] = useState({ contract: '', txid: '', index: '0', covenant_id: '' });
   const [kind, setKind] = useState({ enabled: false, slug: '', title: '', instance: '', action: '', fields: [], phaseField: '', open: '', live: '', done: '' });
   const [meta, setMeta] = useState({ name: '', summary: '', feeVault: '', steps: '', attesters: [] });
   const [feeds, setFeeds] = useState([]);
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
-  const [review, setReview] = useState(null);
-  const [mine, setMine] = useState([]);
+  const [loadedOwner,setLoadedOwner] = useState('');
+  const [history,setHistory] = useState(null);
+  const [generation,refreshMine] = useState(0);
   const [site, setSite] = useState({ files: null, entry: 'index.html', problems: [], progress: '' });
   const [cover, setCover] = useState(null);
   // /t61u: the creator's card design (null: Covex draws the card) and custom card code.
@@ -272,21 +274,30 @@ export default function StudioPublish() {
   const [checks, setChecks] = useState(null);
   const [deployed, setDeployed] = useState(null);
 
-  const refreshMine = useCallback(() => {
-    if (!me) { setMine([]); return; }
-    listProjects({ owner: me }).then(setMine).catch(() => setMine([]));
-  }, [me]);
-  useEffect(() => { refreshMine(); }, [refreshMine]);
+  // Tie the owner's list to this account and request. A late reply from the
+  // previous account must never appear under Your events or block a new draft.
+  const historyRequest=useMemo(()=>({address:me,generation}),[me,generation]);
+  useEffect(()=>{
+    if(!historyRequest.address)return;
+    let active=true;
+    listProjects({owner:historyRequest.address}).then(rows=>{
+      if(active)setHistory({request:historyRequest,rows:ownerHistory(rows,historyRequest.address)});
+    }).catch(()=>{if(active)setHistory({request:historyRequest,failed:true});});
+    return ()=>{active=false;};
+  },[historyRequest]);
+  const current=history?.request===historyRequest?history:null;
+  const mine=current?.rows||[];
+  const hints=useMemo(()=>publicationHints({
+    address:me,rows:current?.rows,name:meta.name,projectId,loadedOwner,roots,
+  }),[me,current,meta.name,projectId,loadedOwner,roots]);
 
   const compiled = contracts.filter((c) => c.facts && c.name);
-  const names = compiled.map((c) => c.name);
   const followed = compiled.filter((c) => !c.companionOf).map((c) => c.name);
   const mains = contracts.filter((c) => c.name && !c.companionOf).map((c) => c.name);
   const companionIssue = companionProblem(contracts.filter((c) => c.name));
   const allCompiled = contracts.length > 0 && contracts.every((c) => c.facts && c.name);
-  // contracts that can be a plain script fee vault: main contracts with no
-  // covenant root and no coin planned at deploy.
-  const plainVaults = compiled.filter((c) => !c.companionOf && !roots.some((r) => r.contract === c.name && r.covenant_id) && !planned.some((p) => p.contract === c.name));
+  // A main contract without a bound root can serve as a plain script fee vault.
+  const plainVaults = compiled.filter((c) => !c.companionOf && !roots.some((r) => r.contract === c.name && r.covenant_id));
   const plainVault = compiled.find((c) => c.name === plainVaultName(meta.feeVault)) || null;
   const plainVaultHash = String(plainVault?.facts?.spk || '').toLowerCase().slice(4, 68);
   const plainVaultPinnedBy = plainVault && plainVaultHash ? compiled.filter((c) => c !== plainVault && (c.ctorArgs || []).some((a) => argHex(a) === plainVaultHash)).map((c) => c.name) : [];
@@ -303,7 +314,7 @@ export default function StudioPublish() {
     let note = 'The source and constructor values are in. ';
     if (!src.covenant_id && !src.fallback) {
       if (typeof document !== 'undefined') setTimeout(() => document.getElementById('sp-coins')?.scrollIntoView({ block: 'start' }), 60);
-      return 'Your compiled contract is in from Build. Fund its first coin below.';
+      return 'Fund the covenant in Build before linking its output.';
     }
     try {
       const coin = src.covenant_id ? (await openCoin(src.covenant_id)) || src.fallback : src.fallback;
@@ -326,7 +337,7 @@ export default function StudioPublish() {
     if (cid && !companionOf) {
       const coin = await openCoin(cid);
       if (!coin) throw new Error('No open coin has that covenant id.');
-      root = importRoot(facts, name, coin, cid);
+      root = await verifyUpdateLink(facts, name, coin.tx_id || coin.txid, coin.index, cid);
     }
     setContracts((cs) => [...cs.filter((c) => c.source.trim() || c.facts), { name, source, values: {}, json: JSON.stringify(args), useJson: true, facts, ctorArgs: args, error: '', ...(companionOf ? { companionOf } : {}) }]);
     if (root) setRoots((rs) => [...rs, root]);
@@ -357,6 +368,7 @@ export default function StudioPublish() {
       setBusy('load');
       const full = await getProject(p.id);
       const flow = eventToFlow(full);
+      if (flow.id !== p.id || !flow.roots.length) throw Error('This event has no verified funding record. Check its source and funding in Build.');
       const draft = params.get('from') === 'build' ? readDeployDraft() : null;
       let edited = '';
       if (draft?.edit?.eventId === flow.id && flow.contracts[draft.edit.index]) {
@@ -373,11 +385,12 @@ export default function StudioPublish() {
       setKind(flow.kind || { enabled: false, slug: '', title: '', instance: '', action: '', fields: [], phaseField: '', open: '', live: '', done: '' });
       setRootForm((f) => ({ ...f, contract: flow.roots[0]?.contract || flow.contracts[0]?.name || '' }));
       setProjectId(flow.id);
+      setLoadedOwner(full.owner_xonly||'');
       setKept({ ui: full.record?.ui?.files ? { entry: full.record.ui.entry || 'index.html', files: full.record.ui.files } : null, cover: full.record?.cover?.sha256 && full.cover?.review === 'passed' ? { sha256: full.record.cover.sha256, type: full.record.cover.type, size: full.record.cover.size } : null, coverSrc: coverUrl(full), video: full.record?.card?.video || '', videoSrc: coverVideoUrl(full), cardCode: full.record?.card?.code && full.card_code?.review === 'passed' ? { sha256: full.record.card.code.sha256, size: full.record.card.code.size, url: cardCodeUrl(full) } : null });
       setCover(null);
       setCard(full.record?.card ? draftCard(full.record) : null);
       setCardCode(null);
-      setImported(`Updating ${flow.meta.name || 'your event'}. Its contracts, coins and details are loaded. Its interface and card image stay as they are unless you pick new ones. Test, then deploy again under the same event id.${edited}`);
+      setImported(`Updating ${flow.meta.name || 'your event'}. Its contracts, coins and details are loaded. Its interface and card image stay as they are unless you pick new ones. Run the checks, then publish under the same event ID.${edited}`);
       const compiledRows = await Promise.all(flow.contracts.map(async (c) => {
         try { return { ...c, facts: compileFacts(await postCompile(c.source, c.ctorArgs)) }; } catch (e) { return { ...c, error: String(e.message || e).slice(0, 400) }; }
       }));
@@ -404,42 +417,22 @@ export default function StudioPublish() {
     navigate('/sandbox');
   };
 
-  const ask = (summary) => new Promise((resolve) => setReview({ summary, project: meta.name || 'Your event', resolve }));
-
-  const fundRoot = async () => {
+  const addManualRoot = async () => {
+    if (busy) return;
     setErr(''); setMsg('');
-    if (!me || !meX) { openWallet(); setErr('Connect your wallet first.'); return; }
-    const idx = contracts.findIndex((c) => c.name === rootForm.contract);
-    const c = contracts[idx];
-    if (!c?.facts) { setErr('Pick a compiled contract.'); return; }
+    const contract = compiled.find(c => !c.companionOf && c.name === rootForm.contract);
+    const txid = rootForm.txid.trim();
+    const index = /^[0-9]{1,5}$/.test(rootForm.index) ? Number(rootForm.index) : NaN;
     try {
-      setBusy('root');
-      const root = await fundRootCoin({ facts: c.facts, contract: c.name, contractIndex: idx, sompi: kasToSompi(rootForm.kas), me, meX, wallet, ask, project: meta.name || c.name });
-      setRoots((rs) => [...rs, root]);
-      setMsg(`Coin funded. Transaction ${root.txid.slice(0, 12)}…`);
+      setBusy('link');
+      if (roots.some(r => r.txid === txid && r.index === index)) throw Error('This output is already linked.');
+      const root = await verifyUpdateLink(contract?.facts, rootForm.contract, txid, index, rootForm.covenant_id.trim());
+      setRoots(rs => [...rs, root]);
+      setChecks(null);
+      setMsg('Output verified and linked to this update.');
     } catch (e) {
       setErr(String(e.message || e).slice(0, 400));
     } finally { setBusy(''); }
-  };
-
-  // buildform G6: a coin can wait until Deploy to Covex. The site, card, steps and checks are all
-  // done first; the deploy funds these coins from the wallet and then signs the publish.
-  const planRoot = () => {
-    setErr('');
-    const c = contracts.find((x) => x.name === rootForm.contract);
-    if (!c?.facts) { setErr('Pick a compiled contract.'); return; }
-    try { if (kasToSompi(rootForm.kas) < 20000000n) throw new Error('A root coin holds at least 0.2 KAS.'); } catch (e) { setErr(String(e.message || e)); return; }
-    setPlanned((ps) => [...ps.filter((p) => p.contract !== c.name), { contract: c.name, kas: String(rootForm.kas) }]);
-    setChecks(null);
-    setMsg(`${c.name} gets its first coin of ${rootForm.kas} KAS when you deploy.`);
-  };
-
-  const addManualRoot = () => {
-    const cid = rootForm.covenant_id.trim();
-    const ok = /^[0-9a-f]{64}$/.test(rootForm.txid.trim()) && (cid === '' || /^[0-9a-f]{64}$/.test(cid)) && /^[0-9]{1,5}$/.test(rootForm.index);
-    if (!ok || !names.includes(rootForm.contract)) { setErr('A coin needs a compiled contract, a transaction id, an output index and, for a covenant coin, its covenant id.'); return; }
-    setRoots((rs) => [...rs, { contract: rootForm.contract, txid: rootForm.txid.trim(), index: Number(rootForm.index), covenant_id: cid }]);
-    setErr('');
   };
 
   const pickSite = async (fileList, how = 'folder') => {
@@ -486,11 +479,11 @@ export default function StudioPublish() {
   const setK = (patch) => setKind((k) => ({ ...k, ...patch }));
   const instFields = (contracts.find((c) => c.name === kind.instance)?.facts?.fields || []).map((f) => f.name);
 
-  const record = (extraRoots = []) => {
+  const record = () => {
     const steps = parseSteps(meta.steps, compiled);
     const k = kind.enabled ? { ...kind, slug: kind.slug || autoSlug(kind.title || meta.name) } : kind;
     if (kind.enabled && !kind.slug) setKind(k);
-    return buildRecord({ ...meta, attesters: feedsToAttesters(feeds), steps, contracts: compiled.map((c) => ({ name: c.name, source: c.source, ctorArgs: c.ctorArgs, companionOf: c.companionOf || '' })), roots: [...roots, ...extraRoots], kind: k, ui: site.files ? uiManifest(site.entry, site.files) : (kept?.ui || null), cover: cover && !cover.problem && cover.sha256 ? cover : (cover?.removed ? null : (kept?.cover || null)), card: cardForRecord(card, cardCode && !cardCode.problem && cardCode.sha256 ? cardCode : (cardCode ? null : kept?.cardCode || null)) });
+    return buildRecord({ ...meta, attesters: feedsToAttesters(feeds), steps, contracts: compiled.map((c) => ({ name: c.name, source: c.source, ctorArgs: c.ctorArgs, companionOf: c.companionOf || '' })), roots, kind: k, ui: site.files ? uiManifest(site.entry, site.files) : (kept?.ui || null), cover: cover && !cover.problem && cover.sha256 ? cover : (cover?.removed ? null : (kept?.cover || null)), card: cardForRecord(card, cardCode && !cardCode.problem && cardCode.sha256 ? cardCode : (cardCode ? null : kept?.cardCode || null)) });
   };
 
   const uiReady = site.files ? site.problems.length === 0 : !!kept?.ui;
@@ -499,7 +492,7 @@ export default function StudioPublish() {
   const cardOk = !card || (!cardProblem(cardForRecord(card, cardCodeNow || { sha256: '0'.repeat(64), size: 1 })) && (card.mode !== 'code' || !!cardCodeNow));
   const localChecks = [
     { ok: allCompiled, text: 'Every contract compiles on the pinned compiler.', short: 'a contract that compiles' },
-    { ok: roots.length > 0 || planned.length > 0, text: planned.length && !roots.length ? 'The event gets its first coin when you deploy.' : 'The event has at least one coin.', short: 'a coin, now or when you deploy' },
+    { ok: roots.length > 0 && roots.every(r => followed.includes(r.contract)), text: 'Every linked output belongs to a compiled main contract.', short: 'a funded output linked to a main contract' },
     { ok: !companionIssue, text: companionIssue || 'Every companion contract belongs to a main contract, or there are none.', short: 'companions that belong to a main contract' },
     { ok: uiReady, text: 'The interface files pass the checks.', short: 'event files that pass the checks' },
     { ok: !!meta.name.trim(), text: 'The event has a name.', short: 'an event name' },
@@ -507,9 +500,9 @@ export default function StudioPublish() {
     { ok: coverOk, text: 'The card image fits the rules, or there is none.', short: 'a card image that fits the rules' },
     { ok: cardOk, text: 'The card design fits the rules, or Covex draws the card.', short: 'a card design that fits the rules' },
   ];
-  const allReady = localChecks.every((c) => c.ok);
+  const allReady = !hints.conflict && localChecks.every((c) => c.ok);
   const missing = localChecks.filter((c) => !c.ok).map((c) => c.short);
-  const reason = deployed?.id ? '' : missing.length ? `Still needed: ${missing.join(', ')}.` : !checks?.ok ? 'Run the checks, then publish.' : '';
+  const reason = deployed?.id || hints.conflict ? '' : missing.length ? `Still needed: ${missing.join(', ')}.` : !checks?.ok ? 'Run the checks, then publish.' : '';
 
   const overlapRun = useRef(0);
   const checkOverlap = async (mine) => {
@@ -531,8 +524,6 @@ export default function StudioPublish() {
     if (overlapRun.current === mine) setChecks((c) => (c && c.overlap ? { ...c, overlap } : c));
   };
 
-  // buildform G14: every check that needs no key runs without a wallet and before any coin exists.
-  // The shape check uses a stand-in for coins that are funded at deploy; it is never published.
   const runChecks = async () => {
     setErr(''); setMsg('');
     const failed = localChecks.filter((c) => !c.ok);
@@ -541,16 +532,18 @@ export default function StudioPublish() {
       setBusy('test');
       const mine = (overlapRun.current += 1);
       let shape = { ok: false, text: '' };
-      if (allCompiled && meta.name.trim() && (roots.length || planned.length)) {
-        const stand = roots.length ? [] : planned.map((p) => placeholderRoot(p.contract));
-        const d = await recordDigest(record(stand));
+      let checkedRecord;
+      if (allCompiled && meta.name.trim() && roots.length) {
+        const proposed = record();
+        checkedRecord = JSON.stringify(proposed);
+        const d = await recordDigest(proposed);
         shape = { ok: !!d?.digest, text: d?.digest ? 'Covex read everything and accepts its shape.' : 'Covex did not accept it.' };
       } else {
         shape = { ok: false, text: 'Covex checks the whole shape once the contracts compile, the event has a name and a coin is set.' };
       }
       const ok = failed.length === 0 && shape.ok;
       const text = ok ? shape.text : failed.length ? `${failed.length} ${failed.length === 1 ? 'thing is' : 'things are'} still needed. Each check is listed here.` : shape.text;
-      setChecks({ ok, text, list: failed.length ? list : null, overlap: { state: 'running' } });
+      setChecks({ ok, text, checkedRecord, list: failed.length ? list : null, overlap: { state: 'running' } });
       checkOverlap(mine);
     } catch (e) {
       setChecks({ ok: false, text: String(e.message || e).slice(0, 300), list });
@@ -559,35 +552,32 @@ export default function StudioPublish() {
 
   const deploy = async () => {
     setErr(''); setMsg('');
+    if(hints.conflict){setErr(hints.conflict);return;}
     if (!me) { openWallet(); setErr('Connect your wallet first.'); return; }
     try {
+      const session = active.current;
+      const isCurrent = () => session && session === active.current && session.scope === scope;
+      if (!isCurrent() || !meX || loadedOwner !== meX) throw Error('Connect the wallet that published this event.');
       setBusy('deploy');
-      // buildform G6: coins planned for deploy are funded first, then the publish is signed.
-      let fresh = [];
-      for (const p of planned) {
-        const idx = contracts.findIndex((c) => c.name === p.contract);
-        const c = contracts[idx];
-        if (!c?.facts) throw new Error(`${p.contract} is not compiled.`);
-        setMsg(`Funding the first coin of ${p.contract}.`);
-        const root = await fundRootCoin({ facts: c.facts, contract: c.name, contractIndex: idx, sompi: kasToSompi(p.kas), me, meX, wallet, ask, project: meta.name || c.name });
-        fresh = [...fresh, root];
-        setRoots((rs) => [...rs, root]);
-        setPlanned((ps) => ps.filter((x) => x.contract !== p.contract));
+      if (!projectId || projectId !== updateParam || !allReady || !checks?.ok || busy) throw Error('Check this event before publishing the update.');
+      const rec = record();
+      if (checks.checkedRecord !== JSON.stringify(rec)) {
+        setChecks(null);
+        throw Error('The update changed. Run the checks again before publishing.');
       }
-      if (fresh.length) setMsg('Coins funded. Now sign the publish in your wallet.');
-      const rec = record(fresh);
-      const out = await deployEvent({ record: rec, projectId: projectId || null, address: me, signMessage: wallet.signMessage, uiFiles: site.files, cover: cover && !cover.problem && cover.bytes ? { type: cover.type, bytes: cover.bytes } : null, cardCode: card?.mode === 'code' && cardCode && !cardCode.problem && cardCode.bytes ? { bytes: cardCode.bytes } : null, onProgress: (a, b) => setSite((s) => ({ ...s, progress: `${Math.round((100 * a) / Math.max(1, b))} percent sent` })) });
+      const out = await deployEvent({ isCurrent, record: rec, projectId, address: me, signMessage: wallet.signMessage, uiFiles: site.files, cover: cover && !cover.problem && cover.bytes ? { type: cover.type, bytes: cover.bytes } : null, cardCode: card?.mode === 'code' && cardCode && !cardCode.problem && cardCode.bytes ? { bytes: cardCode.bytes } : null, onProgress: (a, b) => setSite((s) => ({ ...s, progress: `${Math.round((100 * a) / Math.max(1, b))} percent sent` })) });
       setDeployed(out);
       setProjectId(out?.id || projectId);
+      if(out?.id)setLoadedOwner(meX);
       const ui = out?.ui?.review;
       setMsg(ui === 'passed' ? 'Published. It is live on Covex and joins Explore by tier and locked KAS.' : ui === 'flagged' ? `Published, but the interface review flagged it: ${(out.ui.flags || []).join('; ')}. It stays off Explore until a publish with an interface that passes.` : 'Published. The interface is still arriving.');
-      refreshMine();
+      refreshMine(n=>n+1);
     } catch (e) {
       setErr(String(e.message || e).slice(0, 400));
     } finally { setBusy(''); }
   };
 
-  const flow = workspace ? flowSteps().filter((x) => x.id !== 'covenant' && x.id !== 'coins').map((x) => (x.id === 'deploy' ? { ...x, label: 'Deploy' } : x)) : flowSteps();
+  const flow = workspace ? flowSteps().filter((x) => x.id !== 'covenant' && x.id !== 'coins') : flowSteps();
   const doneMap = { covenant: allCompiled, coins: roots.length > 0, ui: uiReady, details: !!meta.name.trim(), deploy: !!deployed?.id };
   const firstOpen = flow.findIndex((s) => !doneMap[s.id]);
   const stepItems = flow.map((s, i) => ({ ...s, state: doneMap[s.id] ? 'done' : i === firstOpen ? 'now' : 'next' }));
@@ -607,16 +597,23 @@ export default function StudioPublish() {
     if (!site.files && path === kept?.video && kept.videoSrc) return kept.videoSrc;
     return '';
   }, [site.files, kept, projectId]);
+  // Legacy updates must resolve an existing funded event before displaying
+  // any designer controls. A query parameter alone is not a workspace.
+  if (!projectId || projectId !== updateParam) return <main className="sp-page">
+    <h1>Update event</h1>
+    <p role={err ? 'alert' : 'status'}>{err || 'Loading the published event…'}</p>
+    <Link to="/studio/manage">My events</Link>
+  </main>;
   const coverStatus = cover?.problem ? 'Needs a fix' : cover?.preview ? 'Added' : !cover && kept?.cover ? 'Kept' : 'None';
 
   return (
     <main className="sp-page" data-flow-mode={workspace ? 'workspace' : projectId ? 'update' : 'new'} data-event-id={projectId || undefined}>
       <div className="sp-wrap">
-        <h1 className="sp-h1" data-title-plain>{workspace ? 'Studio' : projectId ? 'Update your event' : 'Put your event on Covex'}</h1>
-        <p className="sp-lead">{workspace ? `Build the interface for ${contracts[0]?.name || 'this covenant'}. Deploy it to Covex when it is ready.` : projectId ? 'Change its interface and details, then publish again under the same id.' : 'Add its interface, card and details and run the checks. Its first coin can be funded when you deploy, in the same publish.'}</p>
+        <h1 className="sp-h1" data-title-plain>Update your event</h1>
+        <p className="sp-lead">Edit the interface and details, then publish under the same event ID.</p>
         {projectId ? <p className="sp-hint">Updating event {projectId.slice(0, 12)}…{!workspace && firstCid ? <> <Link className="dk-link" to={`/studio/w/${firstCid}`} data-testid="sp-open-ide">Edit its interface in the Studio editor</Link></> : null}</p> : null}
         <Stepper items={stepItems} />
-        {!me ? <div className="sp-connect"><span>{workspace ? 'Connect your wallet to publish.' : 'Connect your wallet to fund coins and sign.'}</span><button type="button" className="cs-btn cs-btn-sm" onClick={openWallet}>Connect wallet</button></div> : null}
+        {!me ? <div className="sp-connect"><span>Connect the original creator wallet to publish.</span><button type="button" className="cs-btn cs-btn-sm" onClick={openWallet}>Connect wallet</button></div> : null}
         {imported && !workspace ? <p className="sp-note">{imported}</p> : null}
 
         {workspace ? (
@@ -658,8 +655,7 @@ export default function StudioPublish() {
             </div>
           </Step>
 
-          <Step id="coins" title="Coins" hint="Fund a coin now, add one you funded already, or fund it when you deploy." help="An event needs at least one coin of your contracts. A plain script coin needs your claim first, from Build.">
-            {(
+          <Step id="coins" title="Coins" hint="Link an existing output or keep the current coins." help="Use Build to fund a new covenant. Linking an output here does not move funds.">
             <div className="sp-card">
               <div className="sp-row sp-wrap-row">
                 <label className="sp-field"><span>Contract</span>
@@ -668,39 +664,17 @@ export default function StudioPublish() {
                     {followed.map((x) => <option key={x} value={x}>{x}</option>)}
                   </select>
                 </label>
-                <label className="sp-check"><input type="checkbox" checked={rootForm.manual} onChange={(e) => setRootForm({ ...rootForm, manual: e.target.checked })} /> I funded it already</label>
-              </div>
-              {rootForm.manual ? (
-                <>
-                  <label className="sp-field"><span>Transaction id</span><input className="sp-input" value={rootForm.txid} onChange={(e) => setRootForm({ ...rootForm, txid: e.target.value.toLowerCase() })} spellCheck={false} /></label>
+                  <label className="sp-field"><span>Transaction ID</span><input className="sp-input" value={rootForm.txid} onChange={(e) => setRootForm({ ...rootForm, txid: e.target.value.toLowerCase() })} spellCheck={false} /></label>
                   <label className="sp-field"><span>Output index</span><input className="sp-input" value={rootForm.index} onChange={(e) => setRootForm({ ...rootForm, index: e.target.value })} inputMode="numeric" /></label>
-                  <label className="sp-field"><span>Covenant id, empty for a plain script</span><input className="sp-input" value={rootForm.covenant_id} onChange={(e) => setRootForm({ ...rootForm, covenant_id: e.target.value.toLowerCase() })} spellCheck={false} /></label>
-                  <button type="button" className="cs-btn cs-btn-sm" onClick={addManualRoot}>Add coin</button>
-                </>
-              ) : (
-                <div className="sp-row sp-wrap-row">
-                  <label className="sp-field"><span>Amount in KAS</span><input className="sp-input" value={rootForm.kas} onChange={(e) => setRootForm({ ...rootForm, kas: e.target.value })} inputMode="decimal" placeholder="0.2 or more" /></label>
-                  <button type="button" className="cs-btn cs-btn-sm" disabled={busy === 'root' || !rootForm.contract} onClick={fundRoot}>{busy === 'root' ? 'Waiting for the wallet' : 'Fund with your wallet'}</button>
-                  <button type="button" className="cs-btn cs-btn-ghost cs-btn-sm" data-testid="sp-plan-root" disabled={!rootForm.contract || !rootForm.kas} onClick={planRoot}>Fund it when I deploy</button>
-                </div>
-              )}
+                  <label className="sp-field"><span>Covenant ID, empty for a plain script</span><input className="sp-input" value={rootForm.covenant_id} onChange={(e) => setRootForm({ ...rootForm, covenant_id: e.target.value.toLowerCase() })} spellCheck={false} /></label>
+                  <button type="button" className="cs-btn cs-btn-sm" disabled={!!busy} onClick={addManualRoot}>{busy === 'link' ? 'Verifying output…' : 'Verify and link output'}</button>
+              </div>
             </div>
-          )}
-          {planned.length ? (
-            <ul className="ps-list" data-testid="sp-planned">
-              {planned.map((p) => (
-                <li key={p.contract} className="ps-item">
-                  <div className="sp-row"><span className="ps-item-name">{p.contract}</span><button type="button" className="cs-btn cs-btn-ghost cs-btn-sm" onClick={() => { setPlanned((ps) => ps.filter((x) => x.contract !== p.contract)); setChecks(null); }}>Remove</button></div>
-                  <p className="ps-fine">Its first coin of {p.kas} KAS is funded from your wallet when you deploy, just before the publish signature.</p>
-                </li>
-              ))}
-            </ul>
-          ) : null}
           {roots.length ? (
             <ul className="ps-list">
               {roots.map((r, k) => (
                 <li key={`${r.txid}:${r.index}`} className="ps-item">
-                  <div className="sp-row"><span className="ps-item-name">{r.contract}</span><button type="button" className="cs-btn cs-btn-ghost cs-btn-sm" onClick={() => setRoots((rs) => rs.filter((_, j) => j !== k))}>Remove</button></div>
+                  <div className="sp-row"><span className="ps-item-name">{r.contract}</span><button type="button" className="cs-btn cs-btn-ghost cs-btn-sm" onClick={() => { setRoots((rs) => rs.filter((_, j) => j !== k)); setChecks(null); }}>Remove</button></div>
                   {r.covenant_id ? <ChainId value={r.covenant_id} label="Covenant id" /> : <ChainId value={r.txid} kind="tx" label="Plain script coin" />}
                   {r.state_hex ? <p className="ps-fine">This coin holds a later state than the compiled one.</p> : null}
                 </li>
@@ -710,7 +684,7 @@ export default function StudioPublish() {
           </Step>
           </>)}
 
-          <Step id="ui" title="Interface" hint="Your index.html with its scripts, styles and images." help="It is the event's interactive part, shown in a sealed frame on the event page. It talks to Kaspa only through the Covex toolkit at /site-sdk/v1.js, and it goes up with the deploy under the same signature. Pick the whole folder, all its files at once, or one .zip of the folder. A zip is unpacked in your browser.">
+          <Step id="ui" title="Interface" hint="Your index.html with its scripts, styles and images." help="It is the event's interactive part, shown in a sealed frame on the event page. It talks to Kaspa only through the Covex toolkit at /site-sdk/v1.js, and its files are covered by the same signature. Pick the whole folder, all its files at once, or one .zip of the folder. A zip is unpacked in your browser.">
             <div className="sp-card">
             <div className="sp-row sp-wrap-row sp-pick">
               <label className="sp-file">
@@ -843,8 +817,22 @@ export default function StudioPublish() {
             </div>
           </section>
 
-          <Step id="deploy" title="Deploy to Covex" hint={planned.length ? 'Your wallet funds the planned coins, then one signature covers the covenant, the interface and the details.' : 'One wallet signature covers the covenant, the interface and the details.'} help="The event files and card image follow at once and must match what you signed.">
+          <Step id="deploy" title="Publish update" hint="One wallet message signature authorizes this update. No funds move." help="The uploaded event files and card image must match what you signed.">
             <ConnectedAccount />
+            <p className="ps-fine">Your creator address, contract source, interface and event details become public. Remove private data and use only material you can publish.{hasCover||site.files||cardCode?' Check permission and credit requirements for images, code and other assets.':''}</p>
+            {me&&!current&&<p className="ps-fine" role="status">Reading this account’s event history…</p>}
+            {current?.failed&&<p className="ps-fine" role="status">Event history unavailable. Check your previous publications before updating.</p>}
+            {hints.conflict&&<p className="sp-err" role="alert" id="sp-conflict">{hints.conflict}</p>}
+            {hints.total>0&&<div className="sp-warn" role="status" data-testid="sp-history-matches">
+              <p className="sp-warn-head">Related events in this account’s history</p>
+              <ul className="sp-warn-list">
+                {hints.matches.map(match=><li key={match.id}>
+                  <a className="dk-link" target="_blank" rel="noopener noreferrer" href={eventPath(match.id)} title={match.id}>Review {match.id.slice(0,8)}…{match.id.slice(-6)}</a>
+                  {' · '+match.reasons.join(', ')}
+                </li>)}
+              </ul>
+              <p className="ps-fine">{hints.total>hints.matches.length?'Showing '+hints.matches.length+' of '+hints.total+' matches. ':''}A similar name or shared coin alone does not prove a duplicate or a spendable balance.</p>
+            </div>}
             {reason && !checks?.list ? <p className="sp-reason" id="sp-reason">{reason}</p> : null}
             {checks ? <p className={checks.ok ? 'sp-ok' : 'sp-err'} role="status">{checks.text}</p> : null}
             {checks?.list ? (
@@ -852,11 +840,10 @@ export default function StudioPublish() {
                 {checks.list.map((c) => <p key={c.text} className={`sp-check-row ${c.ok ? 'is-ok' : 'is-no'}`}>{c.text}</p>)}
               </div>
             ) : null}
-            {planned.length ? <p className="ps-fine" data-testid="sp-fund-at-deploy">Deploy asks your wallet twice: first to fund {planned.map((p) => `${p.contract} with ${p.kas} KAS`).join(' and ')}, then to sign the publish.</p> : null}
             {checks?.overlap ? <OverlapWarning overlap={checks.overlap} /> : null}
             <div className="sp-actions">
               <button type="button" className="cs-btn cs-btn-ghost" data-testid="sp-run-checks" disabled={busy === 'test'} onClick={runChecks}>{busy === 'test' ? 'Checking' : 'Run the checks'}</button>
-              <button type="button" className="cs-btn" aria-describedby={reason && !checks?.list ? 'sp-reason' : undefined} disabled={busy === 'deploy' || !allReady || !checks?.ok} onClick={deploy}>{busy === 'deploy' ? (site.progress || 'Waiting for the wallet') : 'Deploy to Covex'}</button>
+              <button type="button" className="cs-btn" aria-describedby={hints.conflict?'sp-conflict':reason && !checks?.list ? 'sp-reason' : undefined} disabled={busy === 'deploy' || !allReady || !checks?.ok} onClick={deploy}>{busy === 'deploy' ? (site.progress || 'Waiting for the wallet') : 'Publish update'}</button>
             </div>
             {deployed?.id ? (
             <div className="sp-row sp-wrap-row">
@@ -873,10 +860,10 @@ export default function StudioPublish() {
               {mine.map((p) => (
                 <li key={p.id} className="ps-item sp-proj">
                   <div className="ps-item-name">{p.record?.name}</div>
-                  <div className="ps-fine">Revision {p.revision}. UI {p.ui?.review === 'passed' ? 'live' : p.ui?.review === 'flagged' ? 'flagged by review' : 'not attached yet'}.</div>
+                  <div className="ps-fine">Revision {p.revision}. UI {p.ui?.review === 'passed' ? 'review passed' : p.ui?.review === 'flagged' ? 'flagged by review' : 'review pending or unavailable'}.</div>
                   <div className="sp-row">
                     <Link className="cs-btn cs-btn-ghost cs-btn-sm" to={eventPath(p.id)}>Open</Link>
-                    <button type="button" className="cs-btn cs-btn-ghost cs-btn-sm" disabled={busy === 'load'} onClick={() => loadEvent(p)}>{busy === 'load' ? 'Loading' : 'Update'}</button>
+                    <button type="button" className="cs-btn cs-btn-ghost cs-btn-sm" disabled={busy === 'load'} onClick={() => navigate('/studio/publish?update=' + p.id)}>{busy === 'load' ? 'Loading' : 'Update'}</button>
                   </div>
                 </li>
               ))}
@@ -887,19 +874,6 @@ export default function StudioPublish() {
         {msg ? <p className="sp-ok" role="status">{msg}</p> : null}
         {err ? <p className="sp-err" role="alert">{err}</p> : null}
       </div>
-      {review ? (
-        <div className="ps-sheet-back" role="dialog" aria-modal="true" aria-labelledby="sp-review-title">
-          <div className="ps-sheet">
-            <h2 id="sp-review-title" className="ps-sheet-title">Fund a coin</h2>
-            <ul className="ps-rows">{review.summary.rows.map((r) => <li key={r.n} className="ps-row"><span className="ps-row-amt">{kas(r.sompi)}</span><span className="ps-row-to">to {r.to}</span></li>)}</ul>
-            <dl className="ps-totals"><div><dt>From your wallet</dt><dd>{kas(review.summary.fromWallet)}</dd></div><div><dt>Network fee</dt><dd>{kas(review.summary.networkFee)}</dd></div></dl>
-            <div className="ps-sheet-actions">
-              <button type="button" className="cs-btn cs-btn-ghost" onClick={() => { review.resolve(false); setReview(null); }}>Decline</button>
-              <button type="button" className="cs-btn" onClick={() => { review.resolve(true); setReview(null); }}>Continue to your wallet</button>
-            </div>
-          </div>
-        </div>
-      ) : null}
     </main>
   );
 }

@@ -3,6 +3,8 @@
 // what is published. It only reads the strict spec from lib/siteDesign.js: plain text, fixed
 // choices and checked colours. No HTML or script from the spec ever reaches the page.
 import { arrangeActions, designVars, normalizeDesign, pagePalette } from '../lib/siteDesign.js';
+import ContentGroup from './ContentGroup.jsx';
+import DesignEvidence from './DesignEvidence.jsx';
 import './covenantSite.css';
 import '../pages/claimCovenant.css';
 import './claimedCraft.css';
@@ -35,9 +37,16 @@ function DsAction({ a, d, open, renderActionBody }) {
 
 function Section({ s, ctx }) {
   const title = s.title ? <h2 className="ds-h2" data-title-plain="1">{s.title}</h2> : null;
+  if (['columns', 'tabs', 'schedule'].includes(s.type)) {
+    return <ContentGroup section={s} heading={title} preview={ctx.preview} index={ctx.design.sections.indexOf(s)}/>;
+  }
   if (s.type === 'notice') {
     if (!s.body && !s.title) return null;
     return <div className={`ds-notice ds-notice-${s.tone || 'info'}`} role="note" data-design-layer={ctx.preview?ctx.design.sections.indexOf(s):undefined} data-testid="ds-notice">{s.title ? <strong>{s.title}</strong> : null}{s.body ? <span>{s.body}</span> : null}</div>;
+  }
+  if (['outputs','script','record'].includes(s.type)) {
+    return <DesignEvidence type={s.type} title={s.title} preview={ctx.preview} evidence={ctx.evidence}
+      stage={ctx.previewStage} redeem={ctx.previewRedeem} index={ctx.design.sections.indexOf(s)}/>;
   }
   if (s.type === 'stats') {
     return (
@@ -88,26 +97,29 @@ function Section({ s, ctx }) {
 
 const SIDE = new Set(['faq', 'info', 'source']);
 
-export default function DesignedSite({ site = {}, design: rawDesign, kicker = '', chips = [], statsNode = null, actions = [], renderActionBody = null, detailsNode = null, preview = false, viewport = 'desktop', top = null, below = null, emptyActions = '', openFirst = true }) {
+export default function DesignedSite({ site = {}, design: rawDesign, kicker = '', chips = [], statsNode = null, actions = [], renderActionBody = null, detailsNode = null, preview = false, evidence = null, previewStage, previewRedeem, viewport = 'desktop', top = null, below = null, emptyActions = '', openFirst = true }) {
   const design = normalizeDesign(rawDesign);
   const st = design.style;
   const preset = pagePalette(st);
   const vars = designVars(design);
   const veilAlpha = st.background ? 1 : preset.light ? Math.max(0.9, Number(vars['--ds-veil'])) : Number(vars['--ds-veil']);
   const style = { ...vars, '--ds-veil-bg': hexToRgba(preset.bg, veilAlpha), '--ds-veil-top': hexToRgba(preset.bg, Math.min(1, veilAlpha + 0.18)) };
-  for (const key of ['titleSize','phoneSize','gap','corners','inset']) {
+  for (const key of ['titleSize','phoneSize','gap','corners','inset','bodySize','phoneInset','measure']) {
     if (st[key]!=null) style['--studio-'+key] = st[key]+'px';
   }
+  if (st.weight) style['--studio-weight']=st.weight;
   const on = design.sections.filter((s) => s.on);
   const notices = on.filter((s) => s.type === 'notice');
   const rest = on.filter((s) => s.type !== 'notice');
   const split = st.layout === 'split';
   const main = split ? rest.filter((s) => !SIDE.has(s.type)) : rest;
   const side = split ? rest.filter((s) => SIDE.has(s.type)) : [];
-  const ctx = { preview, chips, statsNode, actions, renderActionBody, detailsNode, design, emptyActions, openFirst };
+  const ctx = { preview, evidence, previewStage, previewRedeem, chips, statsNode, actions, renderActionBody, detailsNode, design, emptyActions, openFirst };
   const name = site.name || 'Covenant';
   return (
     <div
+      data-measure={st.measure} data-weight={st.weight} data-copy={st.bodySize}
+      data-text-align={st.textAlign} data-phone-inset={st.phoneInset}
       data-align={st.align} data-motion={st.motion}
       data-spacing={st.gap!=null||st.corners!=null||st.inset!=null?'custom':undefined}
       data-heading={st.titleSize!=null||st.phoneSize!=null?'custom':undefined}

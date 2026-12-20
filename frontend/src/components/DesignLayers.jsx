@@ -1,8 +1,9 @@
 import { useRef } from 'react';
-import { CircleHelp, Eye, EyeOff, FileText, GripVertical, Heading, Layers, ListOrdered, Megaphone, Plus } from 'lucide-react';
+import { Coins, Fingerprint, History, Columns3, Clock3, PanelsTopLeft, CircleHelp, Eye, EyeOff, FileText, GripVertical, Heading, Layers, ListOrdered, Megaphone, Plus } from 'lucide-react';
 import { SECTION_TYPES } from '../lib/siteDesign.js';
 
-const parts = {info:FileText, steps:ListOrdered, faq:CircleHelp, notice:Megaphone};
+const parts = {info:FileText, steps:ListOrdered, faq:CircleHelp, notice:Megaphone, columns:Columns3, tabs:PanelsTopLeft, schedule:Clock3};
+const evidence = {outputs:Coins, script:Fingerprint, record:History};
 const title = type => SECTION_TYPES.find(([id]) => id === type)?.[1] || type;
 
 export function Divider({width, resize}) {
@@ -25,7 +26,7 @@ export function Divider({width, resize}) {
     }}/>
 }
 
-export function DesignLayers({sections, add, move, toggle, select, current}) {
+export function DesignLayers({sections, add, move, toggle, select, current, pasted, paste}) {
   const dragged = useRef(null);
   return <div className="uis-layers" role="group" aria-label="Page layers">
     <strong>Layers</strong>
@@ -49,7 +50,12 @@ export function DesignLayers({sections, add, move, toggle, select, current}) {
       <button type="button" aria-label={(s.on?'Hide ':'Show ')+title(s.type)+' layer '+(i+1)} onClick={()=>toggle(i,{on:!s.on})}>{s.on?<Eye/>:<EyeOff/>}</button>
     </div>)}
     <strong>Insert</strong>
+    {pasted && <button type="button" onClick={paste} disabled={sections.length >= 12}>
+      <Plus/>Paste {title(pasted.type)}</button>}
     {Object.entries(parts).map(([id,Icon])=><button type="button" key={id} disabled={sections.length>=12}
+      onClick={()=>add(id)}><Icon/>{title(id)}<Plus/></button>)}
+    <strong>Claim data</strong>
+    {Object.entries(evidence).map(([id,Icon])=><button type="button" key={id} disabled={sections.length>=12}
       onClick={()=>add(id)}><Icon/>{title(id)}<Plus/></button>)}
     {sections.length>=12&&<p className="uis-hint">Remove a section to add another.</p>}
     <button type="button" onClick={()=>select('style')}><Layers/>Page style</button>

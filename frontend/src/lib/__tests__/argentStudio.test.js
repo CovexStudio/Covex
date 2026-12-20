@@ -111,7 +111,7 @@ describe('hooks and agent documents', () => {
       expect(panel).toContain(hook);
     }
     const sandbox = read('pages/Sandbox.jsx');
-    expect(sandbox).toContain('CompilerToggle');
+    expect(sandbox).toContain('Source languages');
     expect(sandbox).toContain('ArgentPanel');
     expect(read('components/SilverTerminal.jsx')).toContain('autoCompileKey');
   });

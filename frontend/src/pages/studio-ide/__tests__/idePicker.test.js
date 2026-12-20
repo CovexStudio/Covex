@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { pickerRows, pickerId, walletRows } from '../IdePicker.jsx';
+import { pickerRows, pickerId, walletRows } from '../projectRows.js';
 
 const A = 'a'.repeat(64); const B = 'b'.repeat(64); const C = 'c'.repeat(64);
 describe('studio picker rows', () => {

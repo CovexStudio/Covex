@@ -113,3 +113,41 @@ html body .ds-site.ds-site a.ds-link-quiet { color: var(--ds-muted) !important; 
 }
 @keyframes ds-caption-fade{from{opacity:.4}}
 @keyframes ds-caption-rise{from{opacity:.6;transform:translateY(5px)}}
+
+/* The page may be inside the editor or another section of a split layout.
+   Use the available content width, including in a scaled preview. */
+.ds-site[data-measure] .ds-wrap { max-width:var(--studio-measure); }
+.ds-site[data-weight] .ds-title { font-weight:var(--studio-weight); }
+.ds-site[data-text-align=start] :is(.ds-prose,.ds-notice .ds-muted) { text-align:start; }
+.ds-site[data-text-align=center] :is(.ds-prose,.ds-notice .ds-muted) { text-align:center; }
+.ds-site[data-text-align=end] :is(.ds-prose,.ds-notice .ds-muted) { text-align:end; }
+.ds-site[data-copy] :is(.ds-prose,.ds-lede,.ds-group-copy,.ds-q p,.ds-step .ds-muted) { font-size:var(--studio-bodySize); }
+.ds-site .ds-group { container-type:inline-size; min-width:0; overflow-wrap:anywhere; }
+.ds-site .ds-columns { display:grid; grid-template-columns:repeat(var(--column-count),minmax(0,1fr)); gap:clamp(14px,4cqi,32px); }
+.ds-site .ds-columns>div { min-width:0; }
+.ds-site .ds-columns h3 { margin:0 0 6px; color:var(--ds-text); font:inherit; font-size:1.07em; font-weight:650; line-height:1.3; }
+.ds-site .ds-group-copy { margin:0; white-space:pre-line; color:var(--ds-text); font-size:15px; line-height:1.6; }
+.ds-site .ds-group-copy[hidden] { display:none; }
+.ds-site .ds-group-tabs { display:flex; flex-wrap:wrap; gap:0 22px; border-bottom:1px solid color-mix(in srgb,var(--ds-text) 17%,transparent); margin-bottom:16px; }
+.ds-site .ds-group-tabs button { font:inherit; font-size:15px; font-weight:550; color:var(--ds-muted); padding:8px 0; min-height:44px; text-align:start; overflow-wrap:anywhere; background:transparent; min-width:0; border:none; border-bottom:2px solid transparent; cursor:pointer; }
+.ds-site .ds-group-tabs button[aria-selected=true] { border-color:currentColor; color:var(--ds-text); }
+.ds-site .ds-group-tabs button:is(:hover,:focus-visible) { color:var(--ds-text); }
+.ds-site .ds-group :is(button,[tabindex]):focus-visible { outline:2px solid currentColor; outline-offset:3px; }
+.ds-site .ds-schedule { display:grid; gap:6px; font-size:15px; color:var(--ds-text); font-variant-numeric:tabular-nums; }
+.ds-site .ds-schedule strong { font-size:clamp(19px,4.2cqi,32px); line-height:1.25; letter-spacing:-.02em; }
+.ds-site .ds-schedule span { color:var(--ds-muted); font-size:14px; }
+@container (max-width:760px) {
+  .ds-site .ds-columns { grid-template-columns:repeat(min(3,var(--column-count)),minmax(0,1fr)); }
+}
+@container (max-width:555px) {
+  .ds-site .ds-columns { grid-template-columns:repeat(min(2,var(--column-count)),minmax(0,1fr)); }
+}
+@container (max-width:420px) {
+  .ds-site .ds-columns { grid-template-columns:repeat(var(--compact-count),minmax(0,1fr)); }
+}
+@container (max-width:275px) {
+  .ds-site .ds-columns { grid-template-columns:minmax(0,1fr); }
+}
+@container (max-width:520px) {
+  .ds-site.ds-site[data-phone-inset] .ds-panel { padding:min(var(--studio-phoneInset),9cqi) !important; }
+}

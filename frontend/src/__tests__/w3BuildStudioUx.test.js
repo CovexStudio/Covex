@@ -28,15 +28,13 @@ describe('Build step in the URL', () => {
     expect(searchWithStep('?rule=oracle&step=rules', 'fund')).toBe('?rule=oracle&step=fund');
     expect(searchWithStep('?s=abc', 'rules')).toBe('?s=abc&step=rules');
   });
-  it('Sandbox reads and writes ?step and reports the active context without a numbered sequence', () => {
+  it('opens the terminal and gates review and simulation on a fresh compile', () => {
     const src = read('../pages/Sandbox.jsx');
-    expect(src).toContain('stepFromSearch(location.search)');
-    expect(src).toContain('searchWithStep(window.location.search, buildStage)');
-    const progress = read('../components/BuildProgress.jsx');
-    expect(progress).toContain('data-active={STEPS[state.active].id}');
-    expect(progress).not.toContain('HexStepTrack');
-    expect(src).toContain("source={showingArgent && !argentLowered ? agSource : code}");
-    expect(src).toContain("opcode={lane === 'script' && !showingArgent} compiled={compiled}");
+    expect(src).toContain("const activeStage = ready ? buildStage : 'script'");
+    expect(src).toContain('compiled.compiledFor===code');
+    expect(src).toContain("disabled={id!=='script'&&!ready}");
+    expect(src).toContain('aria-pressed={id===activeStage}');
+    expect(src).not.toMatch(/<BuildProgress|<UiStudio|<HexStepTrack/);
   });
   it('Clear can be undone, and the editor and Compile carry test ids', () => {
     const t = read('../components/SilverTerminal.jsx');
@@ -46,16 +44,12 @@ describe('Build step in the URL', () => {
     expect(t).toContain('data-testid="build-compile"');
     expect(t).toContain('data-testid="build-editor-input"');
   });
-  it('/build opens Build with the same query', () => {
+  it('preserves the query and fragment of an old link without bouncing back', () => {
     const app = read('../App.jsx');
-    expect(app).toContain('<Route path="/build" element={<BuildAlias />} />');
-    const alias = read('../components/BuildAlias.jsx');
-    expect(alias).toContain("pathname: '/sandbox', search, hash");
-    const shell = read('../../public/build/index.html');
-    expect(shell).toContain('<script src="/build-redirect.js"></script>');
-    expect(shell).not.toMatch(/<script>[^<]/);
-    expect(shell).not.toContain('<style>');
-    expect(read('../../public/build-redirect.js')).toContain("location.replace('/sandbox' + location.search + location.hash)");
+    expect(app).toContain('<Route path="/build" element={<StudioLanding build />} />');
+    expect(app).toContain('<Route path="/sandbox" element={<BuildAlias />} />');
+    expect(read('../components/BuildAlias.jsx')).toContain("pathname: '/build', search, hash }} replace");
+    expect(read('../../index.html')).not.toContain('build-redirect');
   });
 });
 

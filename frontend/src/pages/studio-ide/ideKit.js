@@ -96,8 +96,23 @@ const big = (v) => (typeof v === 'bigint' ? v : BigInt(String(v ?? 0)));
 const plain = (v) => (typeof v === 'bigint' ? v.toString() : v);
 export async function coin(id = COVENANT_ID) {
   const r = await covex().chain.coin(id);
-  const c = r && r.redeem_hex ? r : r && r.coin ? r.coin : r;
-  return c && (c.redeem_hex || c.redeemHex) ? c : null;
+  const c = r?.coin;
+  if (!c?.redeem_hex || c.covenant_id !== id) return null;
+  if (c.simulated === true) return c;
+  if (r.unspent !== true || !c.address || !Number.isSafeInteger(c.index) ||
+      !/^[0-9a-f]{64}$/.test(c.txid)) return null;
+  const src = CONTRACT.scriptHex;
+  const start = CONTRACT.stateOffset * 2;
+  const end = start + CONTRACT.stateLen * 2;
+  const redeem = c.redeem_hex;
+  if (!src || src.length !== redeem.length || src.slice(0, start) !== redeem.slice(0, start) ||
+      src.slice(end) !== redeem.slice(end)) return null;
+  const outputs = await covex().chain.utxos(c.address);
+  const hits = outputs.filter(o => o.txid === c.txid && o.index === c.index);
+  const row = hits[0];
+  if (hits.length !== 1 || row.covenant_id !== id || row.script !== p2shLock(redeem) ||
+      !/^[1-9][0-9]*$/.test(row.amount) || !/^[1-9][0-9]*$/.test(row.daa)) return null;
+  return { ...c, value: row.amount, value_sompi: row.amount, daa_score: row.daa };
 }
 export async function state(id = COVENANT_ID) {
   const c = await coin(id);
@@ -107,7 +122,7 @@ export function kas(sompi) {
   const v = big(sompi);
   const whole = v / 100000000n;
   const frac = (v % 100000000n).toString().padStart(8, '0').replace(/0+$/, '');
-  return whole.toLocaleString('en-US') + (frac ? '.' + frac.slice(0, 4) : '') + ' KAS';
+  return whole.toLocaleString('en-US') + (frac ? '.' + frac : '') + ' KAS';
 }
 export function show(v) {
   if (v === null || v === undefined) return '';
@@ -119,10 +134,19 @@ export function show(v) {
 export function watch(fn, id = COVENANT_ID) {
   let last = null;
   let alive = true;
-  const read = () => Promise.all([coin(id), state(id)]).then(([c, s]) => {
-    const key = JSON.stringify([c && (c.txid || c.tx_id), s], (k, v) => plain(v));
-    if (alive && key !== last) { last = key; fn(s, c); }
-  }).catch(() => {});
+  let revision = 0;
+  const read = async () => {
+    const current = ++revision;
+    let c = null;
+    let s = null;
+    try {
+      c = await coin(id);
+      if (c) s = stateOfRedeem(CONTRACT, c.redeem_hex);
+    } catch { c = null; }
+    if (!alive || current !== revision) return;
+    const key = JSON.stringify([c?.txid, c?.index, c?.value, c?.simulated, s], (k, v) => plain(v));
+    if (key !== last) { last = key; fn(s, c); }
+  };
   read();
   let stop = () => {};
   try { stop = covex().live.on('coin', read) || stop; } catch (e) { void e; }
@@ -131,7 +155,12 @@ export function watch(fn, id = COVENANT_ID) {
 }
 export async function plan(entry, args = {}, opts = {}) {
   const c = await coin(opts.covenantId || COVENANT_ID);
-  if (!c) throw new Error('There is no coin to spend yet.');
+  if (!c) throw new Error('A current unspent output could not be verified. Refresh the page.');
+  if (c.simulated) throw new Error('Simulated outputs cannot request a signature.');
+  if (opts.expected && (opts.expected.txid !== c.txid || opts.expected.index !== c.index ||
+      opts.expected.redeem_hex !== c.redeem_hex || opts.expected.simulated)) {
+    throw new Error('This output changed. Refresh and review the current state.');
+  }
   const input = planInput(CONTRACT, c, entry, args, { budget: opts.budget ?? 10, signer: opts.signer || '' });
   const value = big(c.value_sompi ?? c.value ?? c.amount ?? 0);
   const fee = big(opts.feeSompi ?? 300000);
@@ -158,7 +187,7 @@ export async function call(entry, args = {}, opts = {}) {
 
 export function contractJson(contract) {
   if (!contract) return null;
-  return { name: contract.name, entries: contract.entries, fields: contract.fields, stateOffset: contract.stateOffset, stateLen: contract.stateLen };
+  return { name: contract.name, scriptHex: contract.scriptHex, entries: contract.entries, fields: contract.fields, stateOffset: contract.stateOffset, stateLen: contract.stateLen };
 }
 
 export function kitSource({ contract, covenantId = '' }) {

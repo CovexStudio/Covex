@@ -1,3 +1,5 @@
+import { exactKasFromSompi, lockedSompiFromKas } from '../deployQuote.js';
+import { safeUint } from '../exactUint.js';
 // Three locks a person can fund from their own wallet. Each spec is the object
 // prepare-deploy already accepts, and each one can be rebuilt in the browser
 // before the wallet signs (intendedDeployRedeemHex).
@@ -55,7 +57,7 @@ export const MAKERS = Object.freeze([
 const makerIds = new Set(MAKERS.map((maker) => maker.id));
 
 export function parseDays(value) {
-  const days = Number(value);
+  const days = safeUint(value);
   if (!Number.isInteger(days) || days < 1 || days > 365) {
     throw new Error('The window is 1 to 365 whole days.');
   }
@@ -63,12 +65,16 @@ export function parseDays(value) {
 }
 
 export function parseStake(value) {
-  const text = String(value ?? '').trim();
-  if (!/^\d+(\.\d{1,8})?$/.test(text)) throw new Error('Amount is in KAS, with at most 8 decimal places.');
-  const [whole, frac = ''] = text.split('.');
-  const sompi = BigInt(whole) * 100000000n + BigInt((frac + '00000000').slice(0, 8));
+  const sompi = lockedSompiFromKas(typeof value === 'number' ? String(value) : value);
+  if (sompi == null) throw new Error('Amount is in KAS, with at most 8 decimal places.');
   if (sompi < 100000000n) throw new Error('Amount at least 1 KAS.');
-  return Number(sompi) / 1e8;
+  // Legacy display API. New plans use fundingAmount and exact integer sompi.
+  const text = exactKasFromSompi(sompi);
+  const kas = Number(text);
+  if (sompi > BigInt(Number.MAX_SAFE_INTEGER) || lockedSompiFromKas(String(kas)) !== sompi || kas.toFixed(8) !== text) {
+    throw new Error('Amount cannot preserve exact sompi in this numeric field.');
+  }
+  return kas;
 }
 
 function partyKey(input, network, label) {
@@ -119,10 +125,12 @@ export function buildMakerRedeem({
 } = {}) {
   if (!makerIds.has(maker)) throw new Error('Choose a lock first.');
   const owner = partyKey(ownerXonly, network, 'Your wallet');
-  const absDaa = Math.floor(Number(absoluteLockDaa));
+  const absDaa = safeUint(absoluteLockDaa);
+  if (absDaa === null) throw new Error('Use a whole decimal DAA score for the deadline.');
   const lockDaa = Number.isSafeInteger(absDaa) && absDaa > 0
     ? absDaa
-    : lockDaaFromDays(Number(tipDaa), parseDays(days));
+    : lockDaaFromDays(safeUint(tipDaa), parseDays(days));
+  if (!Number.isSafeInteger(lockDaa)) throw new Error('The lock DAA is outside the supported range.');
   if (maker === 'vault') {
     return { redeem: { kind: 'timelock', lock_daa: lockDaa }, lockDaa, owner };
   }
@@ -178,8 +186,10 @@ export function buildMakerRedeem({
     if (hashYes === hashNo) throw new Error('The two outcome hashes must differ.');
     const yes = partyKey(yesKey || owner, network, 'YES key');
     const no = partyKey(noKey || owner, network, 'NO key');
-    const minSeq = Number(refundBlocks) > 0
-      ? Math.floor(Number(refundBlocks))
+    const blocks = safeUint(refundBlocks);
+    if (blocks === null) throw new Error('Use whole blocks for the refund delay.');
+    const minSeq = blocks > 0
+      ? blocks
       : parseDays(days) * DAA_PER_DAY;
     if (!Number.isSafeInteger(minSeq) || minSeq < 1) {
       throw new Error('The silent-attestor refund needs a positive block count.');

@@ -10,7 +10,9 @@ const edit = { title: 'Review <now>', message: '$& or </section><script>1</scrip
 describe('Studio screen authoring', () => {
   it('previews every lifecycle without running scripts or modifying project files', () => {
     const files = { 'index.html': { text: html } };
-    expect(Object.keys(SCENES)).toEqual(['draft', 'waiting', 'active', 'settling', 'completed', 'expired', 'refund']);
+    expect(Object.keys(SCENES)).toEqual(['draft', 'pending', 'upcoming', 'waiting', 'active',
+      'signature', 'oracle', 'settling', 'completed', 'claimable', 'claimed', 'expired',
+      'refund', 'refunded', 'cancelled', 'error']);
     for (const screen of Object.keys(SCENES)) {
       const doc = staticLook(files, screen);
       expect(doc).toContain('data-covex-screen="' + screen + '"');

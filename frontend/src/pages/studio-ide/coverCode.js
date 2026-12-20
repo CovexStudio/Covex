@@ -11,7 +11,7 @@ const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'i
 export function b64(bytes) {
   let s = '';
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-  return typeof btoa === 'function' ? btoa(s) : Buffer.from(s, 'binary').toString('base64');
+  return btoa(s);
 }
 
 function fileBytes(f) {
