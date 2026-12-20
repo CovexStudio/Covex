@@ -1,10 +1,12 @@
+import './recover.css';
+import { holdingKas } from '../lib/explorerResponse.js';
 import { useState, useEffect, useMemo } from 'react';
 import {
   ShieldCheck, Copy, Check, ExternalLink, Search,
   Upload, AlertTriangle, ArrowLeft, Coins, Loader2, Send, Download, Snowflake, Users,
 } from '../lib/routeIcons.js';
 import { explorerAddressUrl, explorerTxUrl } from '../lib/explorer';
-import { hasPublicApi, fetchAddressBalanceSompi, fetchAddressUtxos, sompiToKas, wrpcNodesFor } from '../lib/kaspaPublicApi';
+import { hasPublicApi, fetchAddressBalanceSompi, fetchAddressUtxos, wrpcNodesFor } from '../lib/kaspaPublicApi';
 import { isMainnet } from '../lib/network';
 import { useWallet } from '../components/WalletContext';
 import { Button } from '../components/ui/Button';
@@ -190,13 +192,18 @@ function CopyRow({ label, value }) {
     <div>
       <div className="text-[10px] uppercase tracking-wider text-gray-500 light:text-slate-600 mb-1">{label}</div>
       <button
-        onClick={() => navigator.clipboard?.writeText(String(value)).then(() => { setDone(true); setTimeout(() => setDone(false), 1400); })}
+        onClick={async () => {
+          try { await navigator.clipboard.writeText(String(value)); setDone('Copied'); }
+          catch { setDone('Copy unavailable. Select the text and copy it manually.'); }
+          setTimeout(() => setDone(''), 3500);
+        }}
         className="group w-full inline-flex items-start gap-2 rounded-xl border border-white/10 light:border-slate-200 bg-black/30 light:bg-slate-50 px-3 py-2 text-left transition-colors hover:border-kaspa-green/40"
-        title="Copy"
+        title="Copy" aria-label={`Copy ${label}`}
       >
         <span className="flex-1 text-[11px] font-mono text-gray-300 light:text-slate-700 break-all leading-snug">{value}</span>
-        {done ? <Check size={13} className="text-kaspa-green shrink-0 mt-0.5" /> : <Copy size={13} className="text-gray-500 group-hover:text-kaspa-green shrink-0 mt-0.5" />}
+        {done === 'Copied' ? <Check size={13} className="text-kaspa-green shrink-0 mt-0.5" /> : <Copy size={13} className="text-gray-500 group-hover:text-kaspa-green shrink-0 mt-0.5" />}
       </button>
+      {done && <p role="status">{done}</p>}
     </div>
   );
 }
@@ -1131,7 +1138,7 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
               <span className="font-mono text-[11px] text-gray-300 light:text-slate-700 break-all min-w-0">{String(firstUtxo.txid || '').slice(0, 20)}…:{firstUtxo.index}</span>
               <span className="shrink-0 tabular-nums text-[12px] font-bold text-kaspa-green">
                 {utxoAmount
-                  ? `${sompiToKas(utxoAmount.toString()).toLocaleString(undefined, { maximumFractionDigits: 8 })} KAS`
+                  ? `${holdingKas(utxoAmount)} KAS`
                   : 'amount unreadable'}
               </span>
             </div>
@@ -1161,7 +1168,7 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
           ? CONTINUATION_RECOVERY_CLOSED[kind]
           : bakedFee != null
           ? `Output value is the coin minus the fee baked into the script (${bakedFee.toString()} sompi). A different fee or, for a refreshing lock, a different address is rejected by the script.`
-          : `Output value is derived as the UTXO amount minus the network fee (${Number(DEFAULT_FEE_SOMPI)} sompi to start; if the node's relay policy rejects that as too low, the spend is rebuilt and re-signed with exactly the fee the node demands, within a hard ceiling). The signature commits the output, so it cannot be redirected.`}
+          : `Output value is derived as the UTXO amount minus the network fee (${Number(DEFAULT_FEE_SOMPI)} sompi to start; if the node's relay policy rejects that as too low, review the revised fee before signing again). The signature commits the output, so it cannot be redirected.`}
         </p>
       </div>
 
@@ -1332,23 +1339,11 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
         </div>
       )}
 
-      {/* Cold/offline tool. The cold tool is a STANDALONE static page (served outside the SPA),
-          so use a real anchor, not a router Link. It is one self-contained HTML file: once saved
-          it runs offline from your own disk against any Kaspa node, with no Covex frontend or
-          backend in the loop. It is served by Covex today (no mirror outside Covex infrastructure
-          is published yet), so a local copy is the guarantee: save it now. */}
       <div className="pt-1 space-y-2">
-        <a href="/tools/cold-recovery/" target="_blank" rel="noreferrer" className="flex items-center justify-center gap-1.5 py-2 rounded-xl border border-white/10 light:border-slate-200 bg-white/[0.03] light:bg-slate-50 text-[12px] font-semibold text-gray-300 light:text-slate-600 hover:border-kaspa-green/30 hover:text-kaspa-green transition-colors">
-          <Snowflake size={13} className="shrink-0" /> Fully offline? Use the standalone cold-recovery tool
+        <a href="/tools/cold-recovery/" target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 rounded-xl bg-white/[0.06] text-kaspa-green">
+          <Snowflake size={16} aria-hidden="true" /> Open the cold-recovery tool
         </a>
-        <a
-          href="/tools/cold-recovery/"
-          target="_blank"
-          rel="noreferrer"
-          className="flex items-start sm:items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-kaspa-green/30 light:border-kaspa-green/40 bg-kaspa-green/[0.06] text-[12px] font-semibold text-kaspa-green hover:bg-kaspa-green/[0.12] transition-colors text-left sm:text-center"
-        >
-          <ExternalLink size={13} className="shrink-0 mt-0.5 sm:mt-0" /> Save the recovery tool to your own disk now - one self-contained file that keeps working offline even if Covex is permanently down
-        </a>
+        <p>Save the HTML and family project companion together. Verify both files before opening the local copy offline.</p>
       </div>
     </div>
   );
@@ -1416,7 +1411,7 @@ export default function Recover() {
           fetchAddressBalanceSompi(kit.address, kit.network, ac.signal),
           fetchAddressUtxos(kit.address, kit.network, ac.signal).catch(() => null),
         ]);
-        setBal({ loading: false, kas: sompiToKas(sompi), error: null, available: true, utxos });
+        setBal({ loading: false, kas: holdingKas(sompi), error: null, available: true, utxos });
       } catch (e) {
         if (e.name !== 'AbortError') setBal({ loading: false, kas: null, error: 'Could not reach a Kaspa node for this network right now.', available: true, utxos: null });
       }
@@ -1494,12 +1489,12 @@ export default function Recover() {
   const hint = KIND_HINTS[kind] || KIND_HINTS.unknown;
 
   return (
-    <div className="relative mx-auto max-w-5xl px-5 pb-24 sm:px-8">
+    <div className="recover-page relative mx-auto max-w-5xl px-5 pb-24 sm:px-8">
       <div className="relative z-10">
-        <header className="max-w-4xl pt-10 sm:pt-14">
-          <h1 className="h-display text-balance text-white light:text-slate-900">Recover funds from a <span className="text-kaspa-green light:text-teal-700">covenant</span></h1>
-          <p className="lede mt-5 max-w-2xl">Look up the funding transaction or load your saved kit. Never paste a private key here.</p>
-          <details className="cx-recover-scope mt-5 max-w-2xl text-[15px] leading-relaxed text-[#c5cad3] light:text-slate-700">
+        <header className="max-w-4xl pt-6 sm:pt-10">
+          <h1 className="font-semibold text-white light:text-slate-900">Recover funds from a <span className="text-kaspa-green light:text-teal-700">covenant</span></h1>
+          <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-[#c9ced6]">Look up the funding transaction or load your saved kit. Never paste a private key here.</p>
+          <details className="cx-recover-scope mt-1 max-w-2xl text-[15px] leading-relaxed text-[#c5cad3] light:text-slate-700">
             <summary className="cursor-pointer py-3 font-semibold">Supported locks and signing</summary>
             <p>Locks can require your key, a hash, a time lock, output age or several keys. Other supported paths include a sealed payment, a two-key channel, a dead man&apos;s switch, a time-decaying lock, a conditional outcome, a ticket refund, pay one key and two-key escrow.</p>
             <p className="mt-3">This page cannot spend a pay list or a refreshing lock.</p>
@@ -1509,8 +1504,8 @@ export default function Recover() {
         </header>
 
         {!kit ? (
-          <div className="mt-8 space-y-10">
-            <section aria-label="Find your covenant" className="grid gap-8 lg:grid-cols-2 lg:gap-12">
+          <div className="mt-4 space-y-8">
+            <section aria-label="Find your covenant" className="grid gap-4 lg:grid-cols-2 lg:gap-10">
               {/* Lookup by tx id (works while the API is reachable).
                   min-w-0 on both columns is load-bearing, not decoration: a grid item's
                   min-width is auto, so the textarea's intrinsic size (cols defaults to 20)
@@ -1541,7 +1536,7 @@ export default function Recover() {
                   </Button>
                 </div>
                 {lookupError && (
-                  <div className="mt-2 rounded-xl border border-white/[0.08] bg-[#10131a] p-3 text-[12px] text-[#f7f8fa] flex items-start gap-2 leading-relaxed">
+                  <div role="alert" className="mt-2 rounded-xl border border-white/[0.08] bg-[#10131a] p-3 text-[12px] text-[#f7f8fa] flex items-start gap-2 leading-relaxed">
                     <AlertTriangle size={14} className="shrink-0 mt-0.5" /> {lookupError}
                   </div>
                 )}
@@ -1557,13 +1552,13 @@ export default function Recover() {
                 <textarea
                   value={raw}
                   onChange={(e) => setRaw(e.target.value)}
-                  id="recovery-kit"
+                  id="recovery-kit" autoComplete="off" spellCheck={false}
                   placeholder="Recovery kit JSON"
                   rows={5}
                   className="w-full flex-1 min-h-[112px] rounded-xl border border-white/10 light:border-slate-300 bg-black/40 light:bg-slate-50 px-3 py-2.5 text-[11px] font-mono text-white light:text-slate-800 placeholder:text-gray-500 outline-none focus:border-kaspa-green/40 resize-y"
                 />
                 {kitError && (
-                  <div className="mt-2 rounded-xl border border-white/[0.08] bg-[#10131a] p-3 text-[12px] text-[#f7f8fa] flex items-start gap-2 leading-relaxed">
+                  <div role="alert" className="mt-2 rounded-xl border border-white/[0.08] bg-[#10131a] p-3 text-[12px] text-[#f7f8fa] flex items-start gap-2 leading-relaxed">
                     <AlertTriangle size={14} className="shrink-0 mt-0.5" /> {kitError}
                   </div>
                 )}
@@ -1605,7 +1600,7 @@ export default function Recover() {
                 {kit.oracle_pubkey && <CopyRow label="Bound resolver x-only pubkey" value={kit.oracle_pubkey} />}
                 {!kit.redeem_script_hex && (
                   <div className="rounded-xl border border-white/[0.08] bg-[#10131a] p-2.5 text-[11px] text-[#f7f8fa] leading-relaxed">
-                    This kit has no redeem script (the covenant was created elsewhere and not claimed on Covex). You need the original redeem script from whoever built it to spend the funds.
+                    This kit has no redeem script. Obtain the original script from its creator or your saved records and verify it against the funding output.
                   </div>
                 )}
                 <div className="flex flex-wrap gap-3 pt-1">
@@ -1638,12 +1633,12 @@ export default function Recover() {
                   {bal.kas != null && (
                     <div>
                       <div className="num-display text-kaspa-green break-words">
-                        {bal.kas.toLocaleString(undefined, { maximumFractionDigits: 4 })} <span className="text-sm font-bold">KAS</span>
+                        {bal.kas} <span className="text-sm font-bold">KAS</span>
                       </div>
                       <div className="body-xs text-gray-400 light:text-slate-600 mt-2">
                         {bal.kas > 0
-                          ? 'Confirmed locked at this address, ready to redeem with the script + your key.'
-                          : 'This address holds 0 KAS now - the covenant appears already settled (or not yet funded).'}
+                          ? 'This address has a balance. Verify the funding output and satisfy its spending conditions.'
+                          : 'The node reports no balance at this address. Verify the network and funding transaction.'}
                       </div>
                     </div>
                   )}
@@ -1658,7 +1653,7 @@ export default function Recover() {
                               {String(u.txid || '').slice(0, 16)}…:{u.index}
                             </span>
                             <span className="shrink-0 tabular-nums text-gray-200 light:text-slate-700">
-                              {u.amountSompi == null ? 'amount unreadable' : `${sompiToKas(u.amountSompi).toLocaleString(undefined, { maximumFractionDigits: 4 })} KAS`}
+                              {u.amountSompi == null ? 'amount unreadable' : `${holdingKas(u.amountSompi)} KAS`}
                               {u.daaScore != null ? <span className="text-gray-500">, DAA {u.daaScore.toLocaleString()}</span> : null}
                             </span>
                           </div>
@@ -1667,7 +1662,7 @@ export default function Recover() {
                       </div>
                       {bal.utxos.length > 1 && (
                         <p className="text-[11px] text-[#f7f8fa]/90 mt-2 leading-relaxed">
-                          One claim spends ONE coin: the first in this list. The rest stay locked and claimable, so repeat the claim below once per coin.
+                          This claim spends the first coin only. Check the remaining outputs and their spending conditions separately.
                         </p>
                       )}
                     </div>

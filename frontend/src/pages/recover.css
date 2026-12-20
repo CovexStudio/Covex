@@ -1,0 +1,14 @@
+.recover-page {overflow-wrap:anywhere;}
+.recover-page header h1 {font-size:clamp(26px,4vw,32px);line-height:1.2;letter-spacing:-.04em;}
+.recover-page :is(button,summary,input:not([type=checkbox]),select,a.flex,a.inline-flex) {min-height:44px;}
+.recover-page label:has(input[type=file]) {min-height:44px;position:relative;font-size:14px;}
+.recover-page label input[type=file] {display:block;position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;}
+.recover-page label:has(input[type=file]):focus-within,.recover-page :is(input,textarea,button,summary,a):focus-visible {outline:2px solid #49eacb;outline-offset:2px;}
+.recover-page :is(input,textarea,select,button) {max-width:100%;}
+.recover-page [aria-label="Find your covenant"] .label-xs {font:550 14px/1.5 Inter,system-ui,sans-serif;letter-spacing:normal;text-transform:none;}
+.recover-page [aria-label="Find your covenant"] label[for=recovery-transaction] {display:flex;min-height:44px;align-items:center;}
+.recover-page [aria-label="Find your covenant"] #recovery-kit {font-size:14px;}
+.recover-page :is(.num-display,.tabular-nums) {overflow-wrap:anywhere;max-width:100%;font-variant-numeric:tabular-nums;}
+@media(max-width:640px){
+ .recover-page :is(input,textarea,select),.recover-page [aria-label="Find your covenant"] #recovery-kit {font-size:16px;}
+}

@@ -198,19 +198,6 @@ html.dark main.learn-page:not(:has(.opx-root)) td { padding: 10px 12px; box-shad
 .lx-toggle[aria-pressed="true"] .lx-switch { background: var(--lx-mint); }
 .lx-toggle[aria-pressed="true"] .lx-switch > span { transform: translateX(14px); background: #04120f; }
 
-.lx-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; background: var(--lx-ink-3); }
-.lx-dot-all { background: linear-gradient(135deg, var(--lx-mint), var(--lx-violet)); }
-.lx-dot-constants, .lx-dot-pushes { background: #94a3b8; }
-.lx-dot-flow { background: var(--lx-amber); }
-.lx-dot-stack { background: #7dd3fc; }
-.lx-dot-bytes { background: #c4b5fd; }
-.lx-dot-bitwise { background: #f0abfc; }
-.lx-dot-arithmetic { background: #fcd34d; }
-.lx-dot-crypto { background: var(--lx-mint); }
-.lx-dot-time { background: #fdba74; }
-.lx-dot-tx { background: var(--lx-cyan); }
-.lx-dot-covenant { background: var(--lx-violet); }
-.lx-dot-rejected { background: var(--lx-rose); }
 
 .lx-directory-main { margin-top: 28px; min-width: 0; }
 @media (min-width: 1024px) { .lx-directory-main { margin-top: 0; } }
@@ -297,9 +284,11 @@ html.dark main.learn-page:not(:has(.opx-root)) td { padding: 10px 12px; box-shad
 
 /* code */
 .lx-code { min-width: 0; border-radius: 14px; overflow: hidden; background: rgba(2, 5, 8, 0.72); box-shadow: inset 0 0 0 1px var(--lx-line); }
-.lx-code-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 38px; padding: 0 8px 0 14px; box-shadow: inset 0 -1px 0 var(--lx-line); background: rgba(255, 255, 255, 0.025); }
+.lx-code-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 0 8px 0 14px; box-shadow: inset 0 -1px 0 var(--lx-line); background: rgba(255, 255, 255, 0.025); }
 .lx-code-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 11.5px; color: var(--lx-ink-3) !important; }
-.lx-code-copy { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; min-width: 44px; padding: 0 10px; border-radius: 8px; font-size: 12px; color: var(--lx-ink-2) !important; cursor: pointer; }
+.lx-code-copy { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; min-width: 44px; padding: 0 10px; border-radius: 8px; font-size: 12px; color: var(--lx-ink-2) !important; cursor: pointer; }
+.lx-code .lx-code-head > button.lx-code-copy { margin: 0 !important; flex-shrink: 0; white-space: nowrap; }
+.lx-code .lx-code-copy:focus-visible { outline: 2px solid var(--lx-mint); outline-offset: -3px; }
 .lx-code-copy:hover { color: var(--lx-mint) !important; background: rgba(73, 234, 203, 0.08); }
 .lx-code-body { margin: 0; padding: 14px 16px; overflow-x: auto; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.7; color: #e6edf3 !important; white-space: pre; tab-size: 2; }
 .lx-tok-keyword { color: #ff8fb1 !important; }

@@ -7,3 +7,24 @@
 .cosign-page .cs-btn.cs-btn-ghost { background: transparent; color: #e6e8ed; border-color: rgba(255, 255, 255, 0.28); }
 .cosign-page .cs-btn.cs-btn-ghost:hover { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.5); }
 .cosign-page .cs-btn:disabled, .cosign-page .cs-btn:disabled:hover { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.10); color: #5c606a; cursor: not-allowed; }
+
+.cosign-page { overflow-wrap:anywhere; }
+.cosign-page header h1 { font-size:clamp(26px,4vw,32px);line-height:1.15;letter-spacing:-.04em; }
+.cosign-page .cosign-entry { margin-block:24px; }
+.cosign-page .cosign-open {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+.cosign-page .cosign-open .cs-btn {padding-inline:6px;min-width:0;}
+.cosign-page .cosign-connect {display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:12px;color:#c9ced6;font-size:14px;}
+.cosign-page .cosign-connect .cs-btn {border:0;color:#49eacb;padding-inline:0;}
+.cosign-page .cs-btn:disabled,.cosign-page .cs-btn:disabled:hover { color:#a0a9b5; }
+.cosign-page :is(summary,input:not([hidden]),select) {min-height:44px;}
+.cosign-page :is(input,textarea,select,summary,a):focus-visible {outline:2px solid #49eacb;outline-offset:2px;}
+.cosign-page section[aria-label] {min-width:0;}
+.cosign-page section[aria-label] .grid {grid-template-columns:minmax(0,1fr);}
+@media(max-width:600px){
+ .cosign-page :is(input,textarea,select) {font-size:16px;}
+ .cosign-page section[aria-label]:not(.cosign-entry) {padding:14px;}
+ .cosign-page section[aria-label=Actions] .cs-btn {width:100%;}
+}
+.cosign-page .cosign-connect button.cs-btn.cs-btn-ghost {border:0!important;padding:0 6px;min-height:44px;}
+.cosign-page .cosign-open button.cs-btn:disabled {opacity:1;background:#15191c;color:#aab8c5;}
+.cosign-page a[download]+p code {display:inline-block;max-width:100%;word-break:normal;}

@@ -35,3 +35,11 @@
  .sp-arg>:nth-child(2) {grid-area:2/1/3/3}
  .sp-work :is(.sp-line button,.sp-file){padding-inline:10px}
 }
+.sp-work :is(a,summary) {min-height:44px;line-height:1.45;padding-block:10px}
+.sp-work a {display:inline-flex;align-items:center}
+.sp-work :is(a,summary,button,input,textarea,select):focus-visible {outline:2px solid #55ebce;outline-offset:2px}
+@media (max-width:780px) {
+  .sp-work .sp-line.sp-choices {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+  .sp-work .sp-choices :is(button,.sp-file) {padding:8px 4px;line-height:1.3;text-align:center;min-width:0}
+  .sp-work .sp-choices .sp-file input {height:100%}
+}

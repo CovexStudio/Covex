@@ -202,14 +202,14 @@ export default function Spend() {
   const offline=appNetwork!=='mainnet'||networkMismatch;
   return <main className="sp-work">
     <div className="sp-line"><h1>Spend a <strong>covenant</strong></h1>
-      {!prepared&&<Link to="/build">Back to Create</Link>}</div>
+      {!prepared&&<Link to="/build">Back to Build</Link>}</div>
     {offline?<p role="alert">Switch Covex and your wallet to mainnet to use Spend.</p>:prepared?
       <Review prepared={prepared} wallet={wallet} edit={()=>review(null)}/>:
       <>
         <div className="sp-line sp-choices">
           <button disabled={busy} aria-pressed={!advanced} onClick={()=>{mode(false);warn('');}}>Find an output</button>
           <button disabled={busy} aria-pressed={advanced} onClick={()=>{mode(true);warn('');}}>Ordered plan</button>
-          <label className="sp-file">Import file<input type="file" accept={sourceAccept+',.pskt,application/json'} onChange={e=>{open(e.target.files?.[0]);e.target.value='';}}/></label>
+          <label className="sp-file">Import file<input type="file" accept={sourceAccept+',.pskt,.pskb,application/json'} onChange={e=>{open(e.target.files?.[0]);e.target.value='';}}/></label>
         </div>
         {advanced?<section className="sp-panel">
           <label>Native v1 transaction plan or Co-sign file<textarea spellCheck={false} autoComplete="off" rows={14} placeholder="Paste an ordered JSON plan" value={raw} onChange={e=>write(e.target.value)}/></label>

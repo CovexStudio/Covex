@@ -219,10 +219,10 @@ export default function Whitepaper() {
               </P>
               <Sequence steps={LIFE} caption="From source to live event. Kaspa holds the coin at every step after funding. Covex never holds a key." />
               <P>
-                Covex assigns the event its address. There is no standalone page and no
-                chosen location. Explore orders events by tier, then by locked KAS, under
-                one rule the server enforces for everyone. An event whose covenant holds
-                no KAS leaves Explore, and only events published through Studio are listed.
+                Explore lists eligible published projects. Active placement determines the tier.
+                Within each tier, the interface orders listings by locked KAS, then by project
+                creation time, newest first. Exact ties keep their original index order.
+                Listing visibility does not establish whether an output is spendable.
               </P>
             </section>
 

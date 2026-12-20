@@ -31,6 +31,20 @@ export async function verifySpend({page,engine,shot,settle,widths,address}) {
         return context.measureText(input.placeholder).width>input.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
       }).map(input=>input.placeholder));
       assert.deepEqual(cutHints,[],engine+' '+label+' '+width+' clipped hint');
+      if(label==='empty' && width<=780) {
+        const choices=await work.locator('.sp-choices > *').evaluateAll(nodes=>nodes.map(el=>{
+          const {x,y,width,height}=el.getBoundingClientRect();
+          return {x,y,width,height};
+        }));
+        assert.equal(choices.length,3);
+        assert(choices.every(b=>b.height>=44 && b.height===choices[0].height && b.y===choices[0].y
+          && Math.abs(b.width-choices[0].width)<1),engine+' balanced Spend actions at '+width);
+        const resume=work.getByRole('link',{name:'Resume a signed or partial spend'});
+        await resume.evaluate(el=>el.scrollIntoView({block:'center'}));
+        await resume.click({trial:true});
+        assert((await resume.boundingBox()).height>=44);
+        await work.evaluate(el=>el.closest('.ide-picker-stage').scrollTo(0,0));
+      }
       if([320,390,1440].includes(width))await shot('spend-'+label+'-'+width);
     }
   }
@@ -69,6 +83,10 @@ export async function verifySpend({page,engine,shot,settle,widths,address}) {
   stale=false;
   await button('Continue to Co-sign').click();
   await page.getByRole('region',{name:'What this spend does'}).waitFor();
+  await page.getByRole('heading',{name:'Review this spend'}).waitFor();
+  assert(await page.getByRole('region',{name:'What this spend does'}).getByText(/Spend ID/).isVisible());
+  assert.equal(await page.locator('.cosign-page a[download]').count(),1);
+  await shot('cosign-review');
   assert.equal(new URL(page.url()).pathname,'/cosign');
   assert.equal(new URL(page.url()).hash,'');
   assert.equal(await page.evaluate(tx=>JSON.stringify([history.state,sessionStorage,localStorage]).includes(tx),txid),false);

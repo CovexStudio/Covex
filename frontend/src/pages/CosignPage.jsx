@@ -285,13 +285,11 @@ export default function CosignPage() {
   return (
     <div className="relative pb-24 cosign-page">
       <div className="mx-auto w-full max-w-3xl px-5 sm:px-8">
-        <header className="pt-10 sm:pt-14">
-          <p className="mb-4 text-[11px] font-bold uppercase tracking-[0.22em] text-kaspa-green">Co-signed spend</p>
-          <h1 className="h-display text-white">A spend more than one person signs</h1>
-          <p className="mt-4 text-[16px] leading-[1.7] text-[#c9ced6]">
-            Each person adds their own signature in Covex Wallet and passes the link or file on. Compare the spend ID and check which inputs and outputs each signature covers.
+        <header className="pt-6 sm:pt-10">
+          <h1 className="font-semibold text-white">Co-sign a spend</h1>
+          <p className="mt-3 text-[15px] leading-relaxed text-[#c9ced6]">
+            Compare the spend ID and check which inputs and outputs each signature covers. Each signer uses Covex Wallet and passes on the link or file.
           </p>
-          <RecoveryDownload partial />
         </header>
 
         {!r && waiting && waiting.length ? (
@@ -313,20 +311,21 @@ export default function CosignPage() {
         ) : null}
 
         {!r ? (
-          <section className="mt-8 rounded-xl border border-white/10 bg-white/[0.03] p-5">
-            <h2 className="text-lg font-semibold text-white">Open a spend</h2>
-            <p className="mt-2 text-[15px] text-[#c9ced6]">Paste the link or code you were sent, or open the file.{!wallet?.address ? ' Connect Covex Wallet to see spends waiting for you.' : ''}</p>
-            {!wallet?.address ? <div className="mt-3"><button type="button" className="cs-btn" onClick={openWallet}>Connect Covex Wallet</button></div> : null}
-            <textarea aria-label="Link or code" className="mt-3 w-full rounded-lg border border-white/15 bg-black/40 p-3 font-mono text-[13px] text-white" rows={3} value={paste} onChange={(e) => setPaste(e.target.value)} />
-            <div className="mt-3 flex flex-wrap gap-2">
+          <section className="cosign-entry" aria-label="Open a spend">
+            <label htmlFor="cosign-code" className="font-semibold text-white">Paste a link or code</label>
+            <textarea id="cosign-code" aria-label="Link or code" autoComplete="off" spellCheck={false} className="mt-3 w-full rounded-lg border border-white/15 bg-black/40 p-3 font-mono text-[13px] text-white" rows={3} value={paste} onChange={(e) => setPaste(e.target.value)} />
+            <div className="mt-3 cosign-open">
               <button type="button" className="cs-btn" disabled={!!busy || !paste.trim()} onClick={() => load(paste)}>Open</button>
               <button type="button" className="cs-btn cs-btn-ghost" disabled={!!busy} onClick={() => fileRef.current?.click()}>Open a file</button>
             </div>
+            {!wallet?.address && <p className="cosign-connect"><button type="button" className="cs-btn cs-btn-ghost" onClick={openWallet}>Connect Covex Wallet</button> to see pending spends.</p>}
           </section>
         ) : (
           <>
             {r.dropped?.length ? <p role="alert">This copy contained signatures that did not verify. They were excluded. Ask the signers for a corrected copy.</p> : null}
             <section className="mt-8 rounded-xl border border-white/10 bg-white/[0.03] p-5" aria-label="What this spend does">
+              <h2 className="text-lg font-semibold text-white">Review this spend</h2>
+              <p className="mt-2 text-sm text-[#c9ced6]">Spend ID <code className="break-all">{r.id}</code></p>
               {r.u.meta?.project ? <p className="text-[13px] uppercase tracking-[0.14em] text-[#8b919a]">{r.u.meta.project}</p> : null}
               {r.u.meta?.note ? <p className="mt-2 text-[16px] text-white"><span className="text-[#8b919a]">Purpose: </span>{r.u.meta.note}</p> : null}
               <div className="mt-3 grid gap-2">
@@ -392,14 +391,15 @@ export default function CosignPage() {
               {!flow.txid && <><label className="mt-4 block text-[13px] text-[#8b919a]" htmlFor="cosign-link">Link to pass on</label>
               <input id="cosign-link" readOnly className="mt-1 w-full rounded-lg border border-white/15 bg-black/40 p-2 font-mono text-[12px] text-white" value={status?.slot?.link || status?.link || ''} onFocus={(e) => e.target.select()} /></>}
               {!flow.txid && <FileExchange key={r.id} read={r} connected={xonly} busy={!!busy} onExport={doAction} onImport={onFile} />}
-              <p className="mt-3 text-[13px] text-[#8b919a] break-all">Spend id {r.id}</p>
+
             </section>
           </>
         )}
         <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={onFile} />
         {loading && <p role="status">Reading and verifying the spend</p>}
         {note ? <p className="mt-4 text-[15px] text-kaspa-green" role="status">{note}</p> : null}
-        {error ? <p className="mt-4 text-[15px] text-[#ff8a7a]" role="alert">{error}</p> : null}
+        {error ? <p className="mt-4 text-[15px] text-[#ff8a7a]" role="alert">{error}{!r && ' Check the full link or open the original Co-sign file.'}</p> : null}
+        <RecoveryDownload partial />
       </div>
     </div>
   );

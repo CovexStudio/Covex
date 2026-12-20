@@ -109,17 +109,17 @@ export default function Readme() {
           <section>
             <H2 id="explore">How Explore is ordered</H2>
             <p className={P}>
-              Explore shows eligible public listings. Hidden and unlisted events may still hold KAS. Events on a paid tier come first, MAX, then PRO, then Builder, then Free, and within each tier the event with more KAS locked ranks higher. The same rule applies to everyone and is enforced by the server. Tier prices are on <Link to="/pricing" className={A}>Pricing</Link>.
+              Explore shows eligible public listings in tier order, from MAX to PRO, Builder and Free. Within each tier, more locked KAS ranks higher. Ties go to the newer project, then follow the order returned by the index. Search and saved items keep that order. Tier prices are on <Link to="/pricing" className={A}>Pricing</Link>.
             </p>
             <p className={P}>
-              A listing is a view of indexed data. If a card disappears, check the last known output and any successor on Kaspa. A change in visibility cannot spend a coin.
+              Hidden and unlisted events may still hold KAS. A listing is a view of indexed data. If a card disappears, check the last known output and any successor on Kaspa. A change in visibility cannot spend a coin.
             </p>
           </section>
 
           <section>
             <H2 id="playing">Taking part in an event</H2>
             <p className={P}>
-              Connect Covex Wallet to join. Before anything is signed, the wallet shows in plain words what the spend does, where the KAS goes and the network fee. Some games give you a move key kept in your browser, so each move is signed in the page without a wallet prompt. A move key can only sign coins of that event, never your wallet coins.
+              To join with Covex Wallet, review the action, recipients, amounts and network fee before signing. Some games give you a move key kept in your browser, so each move is signed in the page without a wallet prompt. A move key can only sign coins of that event, never your wallet coins.
             </p>
             <p className={P}>
               Some covenants let anyone submit a transaction to close a round after its deadline. Check the required inputs and fees before submitting.

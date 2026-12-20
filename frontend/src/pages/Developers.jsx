@@ -138,15 +138,20 @@ export default function Developers() {
 
   useEffect(() => {
     const status = endpointById('GET /status');
-    if (status) run(status, {}, source);
+    let mounted = true;
+    queueMicrotask(() => {
+      if (mounted && status) run(status, {}, source);
+    });
     return () => {
-      if (abortRef.current) abortRef.current.abort();
+      mounted = false;
+      abortRef.current?.abort();
     };
     // First paint only: prove the console talks to the live indexer.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function choose(id) {
+    abortRef.current?.abort();
     const next = endpointById(id) || API_ENDPOINTS[0];
     setSelectedId(id);
     setResult(null);
@@ -180,9 +185,9 @@ export default function Developers() {
           >
             Open schema
           </a>
-          <span className="inline-flex min-h-11 items-center gap-3 font-mono text-[13px] text-[#c5cad3]">
-            {LIVE_API_ORIGIN}
-            <CopyButton value={LIVE_API_ORIGIN} label="Copy API origin" className="min-w-11 min-h-11" />
+          <span className="inline-flex min-w-0 max-w-full min-h-11 items-center gap-3 font-mono text-[13px] text-[#c5cad3]">
+            <span className="min-w-0 [overflow-wrap:anywhere]">{LIVE_API_ORIGIN}</span>
+            <CopyButton value={LIVE_API_ORIGIN} label="Copy API origin" className="shrink-0 min-w-11 min-h-11" />
           </span>
           {health?.commit ? (
             <span className="inline-flex min-h-11 items-center font-mono text-[13px] text-[#8b919a]">
@@ -198,9 +203,8 @@ export default function Developers() {
           <div className="dev-agent-card">
             <div className="dev-agent-head">
               <div>
-                <p className="dev-agent-kicker">Build path</p>
                 <h2 className="dev-agent-title">How a covenant is built</h2>
-                <p className="dev-agent-lede">Compile, test the entry, then publish from Studio. Every spend is signed by a person in Covex Wallet. Covex never receives a key.</p>
+                <p className="dev-agent-lede">Compile, test and fund in Build. After the node accepts funding, design and publish in Studio. Review each wallet request before approving it.</p>
               </div>
             </div>
             <ol className="dev-agent-steps">
@@ -216,14 +220,14 @@ export default function Developers() {
                 </li>
               ))}
             </ol>
-            <p className="dev-agent-sub">Rules worth reading first</p>
+            <p className="dev-agent-sub">Spending checks</p>
             <ul className="dev-agent-rules">
               {AGENT_RULES.map((rule) => <li key={rule}>{rule}</li>)}
             </ul>
             <p className="dev-agent-sub">SilverScript v1.0.2</p>
             <p className="dev-agent-text" data-testid="developers-silverlatest-note">{SILVERLATEST_NOTE}</p>
             <p className="dev-agent-sub">Argent, a test environment</p>
-            <p className="dev-agent-text" data-testid="developers-argent-note">{ARGENT_NOTE} Try it in <Link to="/sandbox?compiler=argent">Build</Link>.</p>
+            <p className="dev-agent-text" data-testid="developers-argent-note">{ARGENT_NOTE} Try it in <Link to="/build?compiler=argent" className="inline-flex min-h-11 items-center">Build with Argent</Link>.</p>
             <p className="dev-agent-sub">Event interfaces</p>
             <p className="dev-agent-text" data-testid="developers-site-design-note">{SITE_DESIGN_NOTE}</p>
           </div>
@@ -237,6 +241,7 @@ export default function Developers() {
                   type="search"
                   value={filter}
                   onChange={(event) => setFilter(event.target.value)}
+                  aria-label="Filter paths"
                   placeholder="Filter paths"
                   className="api-filter-input"
                 />
