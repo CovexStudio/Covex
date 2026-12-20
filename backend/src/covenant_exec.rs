@@ -170,21 +170,20 @@ fn sompi_from_json<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<
     }
 }
 
-fn output_script(output: &CovenantOutputIn, fallback: &str) -> Result<String, String> {
-    if let Some(pubkey) = output.pubkey_hex.as_deref() {
-        let key = clean_hex(pubkey);
-        let bytes = hex::decode(&key).map_err(|_| "A pubkey is not hex.".to_string())?;
-        if bytes.len() != 32 {
-            return Err("A plain-key output needs a 32-byte public key.".to_string());
+// The legacy VM wraps every output in P2SH. A key script inside that
+// wrapper has different spending conditions from a plain key payment.
+fn output_script(output: &CovenantOutputIn, fallback: &str, binding: Option<&str>) -> Result<String, String> {
+    if output.pubkey_hex.is_some() {
+        return Err("This simulator only builds script-hash outputs. Use a transaction scenario for a plain payment.".into());
+    }
+    if let Some(id) = &output.covenant_id {
+        let id = clean_hex(id);
+        if id.len() != 64 || binding != Some(id.as_str()) {
+            return Err("This simulator cannot reproduce the requested output binding.".into());
         }
-        let mut script = Vec::with_capacity(34);
-        script.push(0x20);
-        script.extend_from_slice(&bytes);
-        script.push(0xac);
-        return Ok(hex_of(&script));
     }
     let script = clean_hex(output.redeem_hex.as_deref().unwrap_or(fallback));
-    if hex::decode(&script).is_err() {
+    if script.is_empty() || hex::decode(&script).is_err() {
         return Err("An output redeem is not hex.".to_string());
     }
     Ok(script)
@@ -411,21 +410,21 @@ fn supplied_witness(req: &CovenantExecRequest, entry: &str, source: &str) -> Val
     if version > 1 {
         return refusal("Transaction version must be 0 or 1. Version 1 commits the covenant id.");
     }
+    let covenant_id = match resolve_covenant_id(req.covenant_id.as_deref()) {
+        Ok(id) => id,
+        Err(reason) => return refusal(&reason),
+    };
     let mut pairs: Vec<(u64, String)> = Vec::new();
     if outputs.is_empty() {
         pairs.push((input_amount, redeem.clone()));
     } else {
         for output in outputs {
-            match output_script(output, &redeem) {
+            match output_script(output, &redeem, Some(&covenant_id)) {
                 Ok(script) => pairs.push((output.amount, script)),
                 Err(err) => return refusal(&err),
             }
         }
     }
-    let covenant_id = match resolve_covenant_id(req.covenant_id.as_deref()) {
-        Ok(id) => id,
-        Err(reason) => return refusal(&reason),
-    };
     let mut args = vec![redeem.clone(), covenant_id.clone(), le64(input_amount), le64(lock_time), le16(version)];
     if witness.is_empty() {
         for (amount, script) in &pairs {
@@ -1063,13 +1062,15 @@ fn multi_input_spend(req: &CovenantExecRequest, entry: &str, source: &str) -> Va
     if outputs.len() > 8 {
         return refusal("The witness or the output list is too large.");
     }
+    let Some(sum) = legs.iter().try_fold(0u64, |sum, leg| sum.checked_add(leg.amount)) else {
+        return refusal("The input total exceeds the supported sompi range.");
+    };
     let mut pairs: Vec<(u64, String)> = Vec::new();
     if outputs.is_empty() {
-        let sum: u64 = legs.iter().map(|leg| leg.amount).sum();
         pairs.push((sum, redeem.clone()));
     } else {
         for output in outputs {
-            match output_script(output, &redeem) {
+            match output_script(output, &redeem, (legs.len() == 1).then_some(default_id.as_str())) {
                 Ok(script) => pairs.push((output.amount, script)),
                 Err(err) => return refusal(&err),
             }
@@ -1379,6 +1380,19 @@ mod tests {
     };
 
     #[test]
+    fn legacy_outputs_never_substitute_a_key_or_binding() {
+        let id = "11".repeat(32);
+        let mut out = CovenantOutputIn { amount: 1, redeem_hex: None, covenant_id: Some(id.clone()), pubkey_hex: None };
+        assert_eq!(super::output_script(&out, "51", Some(&id)).unwrap(), "51");
+        assert!(super::output_script(&out, "51", Some(&"22".repeat(32))).is_err());
+        assert!(super::output_script(&out, "51", None).is_err());
+        out.pubkey_hex = Some("33".repeat(32));
+        assert!(super::output_script(&out, "51", Some(&id)).is_err());
+        out.covenant_id = None;
+        assert!(super::output_script(&out, "51", None).is_err());
+    }
+
+    #[test]
     fn compiler_busy_does_not_submit() {
         let body = compiler_busy_refusal();
         assert_eq!(body["engineAccepted"], false);
@@ -1613,6 +1627,7 @@ mod tests {
         assert!(paired["reason"].as_str().unwrap().contains("only the touch entry or the see entry"), "{paired}");
     }
 
+    #[test]
     fn ping_accepts_under_a_caller_covenant_id_without_submitting() {
         let source = "pragma silverscript ^0.1.0;\n\ncontract AgentProbe() {\n    entry ping() {\n        require(true);\n    }\n}\n";
         let mut request = req("ping", source);

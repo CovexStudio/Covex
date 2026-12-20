@@ -1,6 +1,9 @@
 //! Synthetic transactions for a local design. No database, wallet or RPC access.
 //! All outpoints are invented here. No caller-supplied previous transaction IDs.
+mod bound;
+mod diagnostic;
 mod multi;
+mod planned;
 use crate::covenant_builder as builder;
 use axum::{http::StatusCode, Json};
 use kaspa_consensus_core::{subnets::SubnetworkId, tx::*};
@@ -17,6 +20,7 @@ pub struct Scenario {
     output: String,
     value: String,
     sigops: u8,
+    inspect: Option<u8>,
 }
 
 fn number(n: &str) -> Result<u64, &'static str> {
@@ -27,7 +31,8 @@ fn number(n: &str) -> Result<u64, &'static str> {
         .map_err(|_| "The value must fit in an unsigned 64-bit integer.")
 }
 fn prepare(req: Scenario) -> Result<SignableTransaction, &'static str> {
-    if req.items.len() > 64
+    if req.inspect.is_some_and(|index| index != 0)
+        || req.items.len() > 64
         || req.redeem.is_empty()
         || req.redeem.len() > 20000
         || req.output.is_empty()
@@ -47,10 +52,14 @@ fn prepare(req: Scenario) -> Result<SignableTransaction, &'static str> {
             return Err("Use shorter simulation inputs.");
         }
         let bytes = hex::decode(item).map_err(|_| "Use even-length hex witness items.")?;
-        builder::push_data_raw(&mut witness, &bytes).map_err(|_| "Unsupported witness item.")?;
+        // Match the transaction runner, not the SDK 0.15 empty/00 alias.
+        multi::push(&mut witness, &bytes);
     }
-    let signature_script =
-        builder::p2sh_sigscript(redeem, witness).map_err(|_| "Invalid P2SH script.")?;
+    if witness.len() > 12000 {
+        return Err("Use shorter simulation inputs.");
+    }
+    multi::push(&mut witness, &redeem);
+    let signature_script = witness;
     let value = number(&req.value)?;
     if value == 0 || value > 100_000_000 {
         return Err("The simulation input is one KAS. Choose a positive output up to one KAS.");
@@ -98,14 +107,19 @@ fn unavailable() -> (StatusCode, Json<Value>) {
 #[serde(untagged)]
 pub enum Request {
     Single(Scenario),
+    Planned(planned::Exit),
+    Bound(bound::Spend),
     Transaction(multi::Batch),
 }
 
 pub async fn simulate(Json(request): Json<Request>) -> (StatusCode, Json<Value>) {
     let req = match request {
+        Request::Bound(req) => return bound::simulate(req).await,
+        Request::Planned(exit) => return planned::simulate(exit).await,
         Request::Transaction(batch) => return multi::simulate(batch).await,
         Request::Single(req) => req,
     };
+    let inspect = req.inspect.map(|_| req.redeem.clone());
     let tx = match prepare(req) {
         Ok(tx) => tx,
         Err(message) => {
@@ -115,7 +129,7 @@ pub async fn simulate(Json(request): Json<Request>) -> (StatusCode, Json<Value>)
             )
         }
     };
-    multi::single(tx).await
+    multi::single(tx, inspect).await
 }
 
 #[cfg(test)]
@@ -130,6 +144,7 @@ mod tests {
             output: "51".into(),
             value: "99900000".into(),
             sigops: 1,
+            inspect: None,
         }
     }
     #[test]

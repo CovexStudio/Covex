@@ -19,6 +19,8 @@ use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
 use crate::db::Db;
+mod catalog;
+pub(crate) use catalog::public_card;
 
 pub const MAX_EVENTS: usize = 200;
 
@@ -96,7 +98,7 @@ async fn covers_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Query
 }
 
 pub fn routes() -> Router {
-    Router::new().route("/explore/bundle", get(bundle_handler)).route("/explore/covers", get(covers_handler))
+    catalog::routes().route("/explore/bundle", get(bundle_handler)).route("/explore/covers", get(covers_handler))
 }
 
 #[cfg(test)]

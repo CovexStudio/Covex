@@ -149,8 +149,8 @@ pub fn listing_of(kind: &str) -> Option<Listing> {
     listing_from(k.pointer("/fee/listing")?)
 }
 
-/// Every listing Covex knows (event kinds and chess tables), for the vault page and builders.
-pub fn all_listings() -> Vec<(String, Listing)> {
+/// Built-in event kinds and chess tables, including historical vaults.
+pub(crate) fn registry_listings() -> Vec<(String, Listing)> {
     let mut out = vec![];
     if let Some(v) = registry_json() {
         for k in v.get("kinds").and_then(Value::as_array).cloned().unwrap_or_default() {
@@ -176,6 +176,12 @@ pub fn all_listings() -> Vec<(String, Listing)> {
             }
         }
     }
+    out
+}
+
+/// Every listing Covex knows, for the vault page and builders.
+pub fn all_listings() -> Vec<(String, Listing)> {
+    let mut out = registry_listings();
     for (k, v) in crate::event_listings::third_party() {
         if let Some(l) = listing_from(&v) {
             out.push((k, l));

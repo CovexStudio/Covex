@@ -45,6 +45,7 @@ pub fn outside_money(owner_address: &str, items: &[Value]) -> Vec<Outside> {
     let owner = owner_address.trim();
     let mut out = vec![];
     for e in items {
+        if crate::site_history::incomplete_amounts(e) { continue; }
         let txid = e["txid"].as_str().unwrap_or("").to_string();
         let mut ev_in: i128 = 0;
         let mut ev_out: i128 = 0;
@@ -98,6 +99,9 @@ pub fn outside_money(owner_address: &str, items: &[Value]) -> Vec<Outside> {
 pub fn coverage(items: &[Value], coin_rows: &[Value], indexing: bool) -> Result<(), String> {
     if indexing {
         return Err("Covex is still reading this event's history on Kaspa. Try again in a minute.".into());
+    }
+    if items.iter().any(crate::site_history::incomplete_amounts) {
+        return Err("Some transaction amounts are unavailable. Covex cannot verify who funded this event.".into());
     }
     if !items.iter().any(|e| e["kind"].as_str() == Some("start")) {
         return Err("The transaction that first funded this event is not in its history yet. Try again in a minute.".into());
@@ -190,6 +194,12 @@ mod tests {
             "inputs": ins.iter().map(|(a, v, e)| json!({"address": a, "sompi": v.to_string(), "event": e})).collect::<Vec<_>>(),
             "outputs": outs.iter().enumerate().map(|(i, (a, v, e))| json!({"index": i, "address": a, "sompi": v.to_string(), "event": e})).collect::<Vec<_>>(),
         })
+    }
+
+    #[test]
+    fn missing_amount_evidence_cannot_authorize_hiding() {
+        let history = vec![json!({"kind":"start", "txid":"a".repeat(64), "amounts_complete":false})];
+        assert!(coverage(&history, &[], false).unwrap_err().contains("amounts"));
     }
 
     #[test]

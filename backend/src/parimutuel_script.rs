@@ -1,9 +1,9 @@
 //! Parimutuel bid redeem: one UTXO per bettor, same frozen participant list in every bid.
 //!
 //! Settle (no winner signature): `<preimage> OP_TRUE`. The chain checks blake2b(preimage) is
-//! exactly one of the two committed hashes, that every baked bid is an input at its baked
-//! stake, and that outputs pay the parimutuel split (plus the baked fee). A relayer can
-//! broadcast. Refund: owner signature after CSV if the market never settles.
+//! exactly one of the two committed hashes, the ordered input amounts and the split
+//! (including the fee). The program does not bind input outpoints to roster tickets.
+//! Automatic settlement stays closed. Refunds require the owner signature and CSV.
 
 use crate::covenant_builder::{
     push_p2pk_spk, BResult, OP_EQUAL_VERIFY_BYTE, OP_NUM_EQUAL_VERIFY, OP_TX_INPUT_AMOUNT,
@@ -92,7 +92,20 @@ pub fn validate_params(p: &ParimutuelParams) -> Result<(), String> {
     if p.fee_bps > 1_000 {
         return Err("fee_bps cannot exceed 10 percent".into());
     }
+    checked_stakes_sum(&p.yes)?
+        .checked_add(checked_stakes_sum(&p.no)?)
+        .ok_or("total stakes exceed the amount range")?;
     Ok(())
+}
+
+pub(crate) fn checked_stakes_sum(legs: &[Leg]) -> BResult<u64> {
+    legs.iter().try_fold(0_u64, |sum, leg| {
+        if leg.stake == 0 || i64::try_from(leg.stake).is_err() {
+            return Err("each stake must be a positive script amount".into());
+        }
+        sum.checked_add(leg.stake)
+            .ok_or_else(|| "side stakes exceed the amount range".to_string())
+    })
 }
 
 pub fn payouts(
@@ -101,17 +114,19 @@ pub fn payouts(
     fee_bps: u16,
     tx_fee: u64,
 ) -> Result<(Vec<u64>, u64), String> {
-    if winners.iter().any(|w| w.stake == 0) {
-        return Err("each winner stake must be positive".into());
-    }
-    let win_total: u128 = winners.iter().map(|w| w.stake as u128).sum();
+    let win_total = checked_stakes_sum(winners)?;
     if win_total == 0 {
         return Err("no winning stake".into());
     }
-    let pot = win_total.saturating_add(losers_total as u128);
-    let fee = pot.saturating_mul(fee_bps as u128) / 10_000;
-    let tx = tx_fee as u128;
-    if fee.saturating_add(tx) >= pot {
+    if fee_bps > 1_000 {
+        return Err("fee_bps cannot exceed 10 percent".into());
+    }
+    // Bound the pot before multiplying. Every product below then fits u128,
+    // including the largest representable pot times an individual stake.
+    let pot = u128::from(win_total.checked_add(losers_total).ok_or("pot overflow")?);
+    let fee = pot * u128::from(fee_bps) / 10_000;
+    let tx = u128::from(tx_fee);
+    if fee + tx >= pot {
         return Err("fee exceeds the pot".into());
     }
     let dist = pot - fee - tx;
@@ -120,13 +135,15 @@ pub fn payouts(
     let mut allocated = 0u128;
     for (i, w) in winners.iter().enumerate() {
         let a = if i + 1 == winners.len() {
-            dist.saturating_sub(allocated)
+            dist.checked_sub(allocated)
+                .ok_or("payout total exceeds the pot")?
         } else {
-            dist.saturating_mul(w.stake as u128) / win_total
+            dist * u128::from(w.stake) / u128::from(win_total)
         };
         let a64 = u64::try_from(a).map_err(|_| "payout overflow".to_string())?;
+        i64::try_from(a64).map_err(|_| "payout exceeds the script amount range")?;
         amounts.push(a64);
-        allocated = allocated.saturating_add(a);
+        allocated += a;
     }
     Ok((amounts, fee_u64))
 }
@@ -139,7 +156,7 @@ fn emit_input_bindings(out: &mut Vec<u8>, p: &ParimutuelParams) -> BResult<()> {
     for (i, leg) in (0_i64..).zip(p.yes.iter().chain(p.no.iter())) {
         push_i64(out, i)?;
         out.push(OP_TX_INPUT_AMOUNT);
-        push_i64(out, leg.stake as i64)?;
+        push_i64(out, i64::try_from(leg.stake).map_err(|_| "stake overflow")?)?;
         out.push(OP_NUM_EQUAL_VERIFY);
     }
     Ok(())
@@ -147,11 +164,9 @@ fn emit_input_bindings(out: &mut Vec<u8>, p: &ParimutuelParams) -> BResult<()> {
 
 fn emit_output_payouts(out: &mut Vec<u8>, p: &ParimutuelParams, yes_won: bool) -> BResult<()> {
     let (winners, losers_total) = if yes_won {
-        let lose: u64 = p.no.iter().map(|l| l.stake).sum();
-        (&p.yes, lose)
+        (&p.yes, checked_stakes_sum(&p.no)?)
     } else {
-        let lose: u64 = p.yes.iter().map(|l| l.stake).sum();
-        (&p.no, lose)
+        (&p.no, checked_stakes_sum(&p.yes)?)
     };
     let (amounts, fee) = payouts(winners, losers_total, p.fee_bps, p.tx_fee_sompi)
         .map_err(|e| format!("payouts: {e}"))?;
@@ -162,7 +177,7 @@ fn emit_output_payouts(out: &mut Vec<u8>, p: &ParimutuelParams, yes_won: bool) -
     for (idx, (leg, amt)) in winners.iter().zip(amounts.iter()).enumerate() {
         push_i64(out, idx as i64)?;
         out.push(OP_TX_OUTPUT_AMOUNT);
-        push_i64(out, *amt as i64)?;
+        push_i64(out, i64::try_from(*amt).map_err(|_| "amount overflow")?)?;
         out.push(OP_NUM_EQUAL_VERIFY);
         push_i64(out, idx as i64)?;
         out.push(OP_TX_OUTPUT_SPK);
@@ -173,7 +188,7 @@ fn emit_output_payouts(out: &mut Vec<u8>, p: &ParimutuelParams, yes_won: bool) -
         let idx = winners.len() as i64;
         push_i64(out, idx)?;
         out.push(OP_TX_OUTPUT_AMOUNT);
-        push_i64(out, fee as i64)?;
+        push_i64(out, i64::try_from(fee).map_err(|_| "fee overflow")?)?;
         out.push(OP_NUM_EQUAL_VERIFY);
         push_i64(out, idx)?;
         out.push(OP_TX_OUTPUT_SPK);
@@ -260,6 +275,49 @@ mod tests {
     }
 
     #[test]
+    fn large_legs_and_pot_are_checked_before_script_encoding() {
+        let half = Leg {
+            xonly: pk(1),
+            stake: i64::MAX as u64,
+        };
+        let pair = [half.clone(), half.clone()];
+        let (amounts, fee) = payouts(&pair, 1, 0, 1).unwrap();
+        assert_eq!(amounts, vec![half.stake, half.stake]);
+        assert_eq!(fee, 0);
+        assert!(payouts(&pair, 2, 0, 1).is_err());
+        assert!(payouts(&pair[..1], 2, 0, 1).is_err());
+        assert!(checked_stakes_sum(&[half.clone(), half.clone(), half]).is_err());
+        for stake in [0, (i64::MAX as u64) + 1, u64::MAX] {
+            let leg = Leg {
+                xonly: pk(2),
+                stake,
+            };
+            assert!(checked_stakes_sum(&[leg]).is_err());
+        }
+        assert!(payouts(&pair, 1, 1_001, 1).is_err());
+    }
+
+    #[test]
+    fn payout_conserves_integer_sompi_across_unbalanced_rosters() {
+        for n in 1..MAX_LEGS {
+            let winners: Vec<_> = (0..n)
+                .map(|i| Leg {
+                    xonly: pk(i as u8),
+                    stake: 50_000_000 + i as u64 * 701_345_159,
+                })
+                .collect();
+            for losers in [50_000_000, 135_678_999, 9_876_543_210] {
+                for bps in [0, 1, 200, 1_000] {
+                    let (amounts, fee) = payouts(&winners, losers, bps, 1_000_000).unwrap();
+                    let pot = checked_stakes_sum(&winners).unwrap() + losers;
+                    assert_eq!(fee, pot * u64::from(bps) / 10_000);
+                    assert_eq!(amounts.iter().sum::<u64>() + fee + 1_000_000, pot);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn equal_50kas_winners_do_not_saturate() {
         let winners = vec![
             Leg {
@@ -278,6 +336,7 @@ mod tests {
         assert_eq!(amts[0] + amts[1] + fee + 1_000_000, 20_000_000_000);
     }
 
+    #[test]
     fn redeem_has_hashlocks_and_introspection_and_no_winner_checksig_on_settle() {
         let p = ParimutuelParams {
             owner: pk(1),
@@ -299,10 +358,21 @@ mod tests {
             min_sequence: 100,
         };
         let r = redeem_parimutuel_bid(&p).unwrap();
-        assert!(r.contains(&OpBlake2b));
-        assert!(r.contains(&OP_TX_OUTPUT_SPK));
-        assert!(r.contains(&OP_TX_INPUT_AMOUNT));
-        let checksig_count = r.iter().filter(|b| **b == OpCheckSig).count();
-        assert_eq!(checksig_count, 1, "only the CSV refund uses CheckSig");
+        // The pushed destination scripts themselves end in CheckSig (0xac).
+        // Inspect only instruction boundaries of this redeem, including both branches.
+        let decoded = crate::disassembler::disassemble(&r, true);
+        assert!(decoded.error.is_none(), "{:?}", decoded.error);
+        let ops: Vec<_> = decoded.tokens.iter().map(|t| t.opcode).collect();
+        assert!(ops.contains(&OpBlake2b));
+        assert!(ops.contains(&OP_TX_OUTPUT_SPK));
+        assert!(ops.contains(&OP_TX_INPUT_AMOUNT));
+        let refund = ops.iter().rposition(|op| *op == OpElse).unwrap();
+        assert!(!ops[..refund].contains(&OpCheckSig));
+        assert_eq!(ops.iter().filter(|op| **op == OpCheckSig).count(), 1);
+        assert!(ops.ends_with(&[OpCheckSig, OpEndIf]));
+        assert!(
+            r.iter().filter(|b| **b == OpCheckSig).count() > 1,
+            "exercise embedded payee scripts"
+        );
     }
 }

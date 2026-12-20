@@ -94,9 +94,10 @@ fn load_hist(st: &mut State, pid: &str) {
     if let Some(f) = file_of(pid) {
         if let Ok(text) = std::fs::read_to_string(f) {
             for line in text.lines() {
-                if let Ok(v) = serde_json::from_str::<Value>(line) {
+                if let Ok(mut v) = serde_json::from_str::<Value>(line) {
                     if let Some(t) = v["txid"].as_str() {
                         if h.seen.insert(t.to_string()) {
+                            restore_amounts(&mut v);
                             h.items.push(v);
                         }
                     }
@@ -264,7 +265,10 @@ async fn resolve(client: &reqwest::Client, job: &Job) -> Result<(), String> {
     let daa = daa_of(client, &base, &block).await;
     let cids = event_cids(&job.pid);
     let (entry, back) = build_entry(&p, &doc, daa, &cids);
-    let Some(entry) = entry else { return Err("final: unreadable transaction".into()) };
+    let Some(entry) = entry else { return Err("unreadable transaction".into()) };
+    if incomplete_amounts(&entry) && job.tries < 2 {
+        return Err("waiting for resolved outpoints".into());
+    }
     let mut st = state().lock().unwrap();
     load_hist(&mut st, &job.pid);
     let h = st.hist.get_mut(&job.pid).unwrap();
@@ -294,15 +298,71 @@ fn event_cids(pid: &str) -> HashSet<String> {
     crate::platform::event_coin_rows(pid).iter().filter_map(|c| c["covenant_id"].as_str().map(|s| s.to_ascii_lowercase())).collect()
 }
 
-fn sompi(v: &Value) -> u64 {
-    v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok())).unwrap_or(0)
+fn exact_amount(v: &Value) -> Option<u64> {
+    if let Some(n) = v.as_u64() {
+        return Some(n);
+    }
+    let text = v.as_str()?;
+    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
+}
+
+fn resolved_amount(input: &Value) -> Option<u64> {
+    let light = &input["previous_outpoint_amount"];
+    let full = &input["previous_outpoint"]["amount"];
+    match (light.is_null(), full.is_null()) {
+        (true, _) => exact_amount(full),
+        (_, true) => exact_amount(light),
+        _ => exact_amount(light).filter(|n| Some(*n) == exact_amount(full)),
+    }
+}
+
+// The complete REST response has one row per index. Historical rows omitted
+// input positions, but retained output indices. Never fill gaps with zero.
+fn exact_fee(inputs: &[Value], outputs: &[Value]) -> Option<u64> {
+    let sum = |rows: &[Value]| {
+        rows.iter().try_fold(0u64, |total, row| total.checked_add(exact_amount(&row["sompi"])?))
+    };
+    if inputs.is_empty() || outputs.is_empty() || outputs.iter().enumerate()
+        .any(|(i, row)| row["index"].as_u64() != Some(i as u64)) {
+        return None;
+    }
+    sum(inputs)?.checked_sub(sum(outputs)?)
+}
+
+fn restore_amounts(row: &mut Value) {
+    // Older versions collapsed missing fields to the string "0". The journal
+    // is append-only. Reject ambiguous amounts in memory without rewriting it.
+    let old = row.get("amounts_complete").is_none();
+    if old {
+        for kind in ["inputs", "outputs"] {
+            if let Some(rows) = row.get_mut(kind).and_then(Value::as_array_mut) {
+                for item in rows.iter_mut().filter(|v| v.is_object()) {
+                    if !matches!(exact_amount(&item["sompi"]), Some(1..)) {
+                        item["sompi"] = Value::Null;
+                    }
+                }
+            }
+        }
+    }
+    let fee = row["inputs"].as_array().zip(row["outputs"].as_array())
+        .and_then(|(inputs,outputs)| exact_fee(inputs, outputs))
+        .filter(|n| (old || row["amounts_complete"] == true) && Some(*n) == exact_amount(&row["fee"]));
+    row["amounts_complete"] = json!(fee.is_some());
+    row["fee"] = json!(fee.map(|n| n.to_string()));
+}
+
+pub fn incomplete_amounts(entry: &Value) -> bool {
+    entry["amounts_complete"] == false
 }
 
 /// One REST transaction document to an entry, and the earlier transactions to read next.
 /// `cids` are the covenant ids the event is known by.
 pub fn build_entry(p: &Value, doc: &Value, daa: Option<String>, cids: &HashSet<String>) -> (Option<Value>, Vec<String>) {
     let txid = doc["transaction_id"].as_str().unwrap_or("").to_ascii_lowercase();
-    if txid.len() != 64 {
+    if txid.len() != 64 || !txid.bytes().all(|b| b.is_ascii_hexdigit()) {
         return (None, vec![]);
     }
     let time = doc["accepting_block_time"].as_u64().or_else(|| doc["block_time"].as_u64()).unwrap_or(0);
@@ -312,7 +372,18 @@ pub fn build_entry(p: &Value, doc: &Value, daa: Option<String>, cids: &HashSet<S
     let mut back = vec![];
     let mut event_in = false;
     let mut inputs = vec![];
-    for i in &ins {
+    let indexed = ins.iter().any(|i| i.get("index").is_some());
+    let mut indexed_inputs_ok = true;
+    let mut prevouts = HashSet::new();
+    for (pos,i) in ins.iter().enumerate() {
+        if indexed && exact_amount(&i["index"]) != Some(pos as u64) {
+            indexed_inputs_ok = false;
+        }
+        if let (Some(hash), Some(index)) = (i["previous_outpoint_hash"].as_str(), exact_amount(&i["previous_outpoint_index"])) {
+            if !prevouts.insert((hash.to_ascii_lowercase(), index)) {
+                indexed_inputs_ok = false;
+            }
+        }
         let ev = is_event_cid(&i["covenant_id"]);
         if ev {
             event_in = true;
@@ -322,42 +393,49 @@ pub fn build_entry(p: &Value, doc: &Value, daa: Option<String>, cids: &HashSet<S
         }
         inputs.push(json!({
             "address": i["previous_outpoint_address"],
-            "sompi": sompi(&i["previous_outpoint_amount"]).to_string(),
+            "sompi": resolved_amount(i).map(|amount| amount.to_string()),
+            "previous_outpoint_hash": i["previous_outpoint_hash"],
+            "previous_outpoint_index": exact_amount(&i["previous_outpoint_index"]).and_then(|n| u32::try_from(n).ok()),
             "covenant_id": i["covenant_id"],
             "event": ev,
         }));
     }
     // Contract and state of the event coins this transaction made, when it can be read.
-    let view = crate::chain_discovery::TxView {
-        tx_id: txid.clone(),
-        inputs: vec![],
-        outputs: outs.iter().map(|o| (sompi(&o["amount"]), hex::decode(o["script_public_key"].as_str().unwrap_or("")).unwrap_or_default())).collect(),
-        payload: hex::decode(doc["payload"].as_str().unwrap_or("")).unwrap_or_default(),
-    };
-    let lineage: HashMap<u32, (String, Vec<u8>)> = crate::platform::lineage_outputs(p, &view).into_iter().map(|(i, c, st, _rd, _v)| (i, (c, st))).collect();
+    let populated: Option<Vec<_>> = outs.iter().enumerate().map(|(index,o)| {
+        if exact_amount(&o["index"])? != index as u64 { return None; }
+        Some((exact_amount(&o["amount"])?, hex::decode(o["script_public_key"].as_str()?).ok()?))
+    }).collect();
+    let lineage: HashMap<u32, (String, Vec<u8>)> = populated.map(|outputs| {
+        let view = crate::chain_discovery::TxView {
+            tx_id: txid.clone(),
+            inputs: vec![],
+            outputs,
+            payload: hex::decode(doc["payload"].as_str().unwrap_or("")).unwrap_or_default(),
+        };
+        crate::platform::lineage_outputs(p, &view).into_iter().map(|(i,c,st,_rd,_v)| (i,(c,st))).collect()
+    }).unwrap_or_default();
     let mut outputs = vec![];
     let mut event_out = false;
     for o in &outs {
-        let idx = o["index"].as_u64().unwrap_or(0) as u32;
-        let cid_ok = is_event_cid(&o["covenant_id"]) || (event_in && o["covenant_id"].is_string()) || lineage.contains_key(&idx);
+        let idx = exact_amount(&o["index"]).and_then(|n| u32::try_from(n).ok());
+        let cid_ok = is_event_cid(&o["covenant_id"]) || (event_in && o["covenant_id"].is_string()) || idx.is_some_and(|n| lineage.contains_key(&n));
         if cid_ok {
             event_out = true;
         }
-        let mut row = json!({ "index": idx, "address": o["script_public_key_address"], "sompi": sompi(&o["amount"]).to_string(), "covenant_id": o["covenant_id"], "event": cid_ok });
-        if let Some((name, st)) = lineage.get(&idx) {
+        let mut row = json!({ "index": idx, "address": o["script_public_key_address"], "sompi": exact_amount(&o["amount"]).map(|amount| amount.to_string()), "covenant_id": o["covenant_id"], "event": cid_ok });
+        if let Some((name, st)) = idx.and_then(|n| lineage.get(&n)) {
             row["contract"] = json!(name);
             row["state_hex"] = json!(hex::encode(st));
         }
         outputs.push(row);
     }
     let kind = if !event_in { "start" } else if !event_out { "end" } else { "move" };
-    let in_total: u64 = ins.iter().map(|i| sompi(&i["previous_outpoint_amount"])).sum();
-    let out_total: u64 = outs.iter().map(|o| sompi(&o["amount"])).sum();
+    let fee = if indexed_inputs_ok { exact_fee(&inputs, &outputs) } else { None };
     let payload_len = doc["payload"].as_str().map(|s| s.len() / 2).unwrap_or(0);
     let entry = json!({
         "txid": txid, "time": time, "daa": daa, "kind": kind,
         "inputs": inputs, "outputs": outputs,
-        "fee": in_total.saturating_sub(out_total).to_string(), "payload_len": payload_len,
+        "fee": fee.map(|n| n.to_string()), "amounts_complete": fee.is_some(), "payload_len": payload_len,
     });
     (Some(entry), back)
 }
@@ -366,6 +444,7 @@ pub fn build_entry(p: &Value, doc: &Value, daa: Option<String>, cids: &HashSet<S
 
 /// Per address facts of one entry: (address, net received, deposit share, was actor).
 pub fn flows(e: &Value) -> Vec<(String, i128, u128, bool)> {
+    if incomplete_amounts(e) { return vec![]; }
     let mut put: BTreeMap<String, i128> = BTreeMap::new();
     let mut got: BTreeMap<String, i128> = BTreeMap::new();
     let mut ev_in: i128 = 0;
@@ -493,6 +572,7 @@ pub fn stats(items: &[Value]) -> Value {
     let per_day: Vec<Value> = days.iter().rev().take(90).collect::<Vec<_>>().into_iter().rev().map(|(k, v)| json!({ "day": k, "txs": v.0, "deposited": v.1.to_string(), "received": v.2.to_string() })).collect();
     json!({
         "txs": items.len(), "players": addrs.len(),
+        "excluded_amounts": items.iter().filter(|e| incomplete_amounts(e)).count(),
         "deposited": deposited.to_string(), "received": received.to_string(),
         "first_time": first.map(|e| e["time"].clone()), "first_daa": first.map(|e| e["daa"].clone()),
         "last_time": last.map(|e| e["time"].clone()), "last_daa": last.map(|e| e["daa"].clone()),
@@ -550,7 +630,8 @@ fn status_of(id: &str) -> Value {
     let st = state().lock().unwrap();
     let h = st.hist.get(id);
     let waiting = st.queued.iter().filter(|(p, _)| p == id).count();
-    json!({ "indexed": h.map(|h| h.items.len()).unwrap_or(0), "indexing": waiting > 0, "waiting": waiting, "capped": h.map(|h| h.capped).unwrap_or(false), "source": "api.kaspa.org and the Covex block walk" })
+    let excluded = h.map(|h| h.items.iter().filter(|e| incomplete_amounts(e)).count()).unwrap_or(0);
+    json!({ "excluded_amounts": excluded, "indexed": h.map(|h| h.items.len()).unwrap_or(0), "indexing": waiting > 0, "waiting": waiting, "capped": h.map(|h| h.capped).unwrap_or(false), "source": "api.kaspa.org and the Covex block walk" })
 }
 
 /// The event's history entries for the child coin count (child_coins.rs), and
@@ -756,6 +837,89 @@ mod tests {
         let (e2, back2) = build_entry(&p, &doc2, None, &cids);
         assert_eq!(e2.unwrap()["kind"], "end");
         assert_eq!(back2, vec!["ab".repeat(32)]);
+    }
+
+    fn observed(amount: Value) -> Value {
+        json!({
+            "transaction_id": "d0".repeat(32), "is_accepted": true,
+            "inputs": [{"index": 0, "previous_outpoint_hash": "e1".repeat(32), "previous_outpoint_index": 1,
+                "previous_outpoint_amount": amount, "previous_outpoint_address": "alice"}],
+            "outputs": [{"index": 0, "amount": "9007199254740993", "script_public_key": "aa",
+                "script_public_key_address": "bob"}],
+        })
+    }
+
+    fn from_observation(doc: &Value) -> Value {
+        build_entry(&json!({}), doc, None, &HashSet::new()).0.unwrap()
+    }
+
+    #[test]
+    fn exact_fees_include_zero_and_keep_large_integer_precision() {
+        let mut doc = observed(json!("9007199254740993"));
+        let mut receipt = from_observation(&doc);
+        assert_eq!(receipt["fee"], "0");
+        assert_eq!(receipt["amounts_complete"], true);
+        restore_amounts(&mut receipt);
+        assert_eq!(receipt["fee"], "0");
+        doc["inputs"][0]["previous_outpoint_amount"] = Value::Null;
+        doc["inputs"][0]["previous_outpoint"] = json!({"amount":9007199254741000u64});
+        let receipt = from_observation(&doc);
+        assert_eq!(receipt["fee"], "7");
+        assert_eq!(receipt["inputs"][0]["previous_outpoint_index"], 1);
+        assert_eq!(receipt["inputs"][0]["sompi"], "9007199254741000");
+        assert_eq!(receipt["outputs"][0]["sompi"], "9007199254740993");
+    }
+
+    #[test]
+    fn unavailable_or_inconsistent_amounts_cannot_invent_a_fee_deposit_or_payout() {
+        let mut invalid = vec![Value::Null, json!(-5), json!(4.5), json!(0), json!("+5"),
+            json!("18446744073709551616"), json!(""), json!("nine")]
+            .into_iter().map(observed).collect::<Vec<_>>();
+        let mut conflict = observed(json!(9007199254740997u64));
+        conflict["inputs"][0]["previous_outpoint"] = json!({"amount":"9007199254740998"});
+        invalid.push(conflict);
+        for index in [Value::Null, json!(1), json!(4294967296u64)] {
+            let mut gap = observed(json!(9007199254740997u64));
+            gap["outputs"][0]["index"] = index;
+            invalid.push(gap);
+        }
+        let mut missing = observed(json!(9007199254740997u64));
+        missing["outputs"][0]["amount"] = Value::Null;
+        invalid.push(missing);
+        let mut duplicate = observed(json!(9007199254740997u64));
+        let input = duplicate["inputs"][0].clone();
+        duplicate["inputs"].as_array_mut().unwrap().push(input);
+        duplicate["inputs"][1]["index"] = json!(1);
+        invalid.push(duplicate.clone());
+        duplicate["inputs"][1]["previous_outpoint_index"] = json!(2);
+        duplicate["inputs"][1]["previous_outpoint_amount"] = json!(u64::MAX);
+        invalid.push(duplicate);
+        for row in invalid {
+            let mut receipt = from_observation(&row);
+            assert!(receipt["fee"].is_null());
+            assert!(incomplete_amounts(&receipt));
+            restore_amounts(&mut receipt);
+            assert!(incomplete_amounts(&receipt));
+            assert!(flows(&receipt).is_empty());
+            assert!(leaderboard(&[receipt.clone()], "received", 0, u64::MAX, 10).is_empty());
+            let totals = stats(&[receipt]);
+            assert_eq!(totals["excluded_amounts"], 1);
+            assert_eq!(totals["received"], "0");
+            assert_eq!(totals["deposited"], "0");
+        }
+    }
+
+    #[test]
+    fn historical_ambiguous_zero_and_mismatched_fees_are_unavailable() {
+        let mut row = json!({"inputs":[{"sompi":"0"}],"outputs":[{"index":0,"sompi":"50"}],"fee":"0"});
+        restore_amounts(&mut row);
+        assert!(row["inputs"][0]["sompi"].is_null());
+        assert!(row["fee"].is_null() && incomplete_amounts(&row));
+        for (fee, complete) in [("0",false),("1",true)] {
+            let mut row = json!({"inputs":[{"sompi":"51"}],"outputs":[{"index":0,"sompi":"50"}],"fee":fee});
+            restore_amounts(&mut row);
+            assert_eq!(incomplete_amounts(&row),!complete);
+        }
     }
 
     #[test]

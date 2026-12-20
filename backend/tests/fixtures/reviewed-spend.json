@@ -1,0 +1,27 @@
+{
+  "transaction": {
+    "gas": "0",
+    "inputs": [
+      {
+        "previousOutpoint": {
+          "index": 0,
+          "transactionId": "0123456789abcdef1122334455667788990011223344556677889900aabbccdd"
+        },
+        "sequence": "0"
+      }
+    ],
+    "lockTime": "0",
+    "outputs": [
+      {
+        "amount": "99990000",
+        "scriptPublicKey": {
+          "scriptPublicKey": "201278ab2e28a4eadaa05c9adac5a1cb76b37eb69c56cb24b657d3fb51d3d76a70ac",
+          "version": 0
+        }
+      }
+    ],
+    "payload": "636f7665782d703273682d7370656e64",
+    "version": 0
+  },
+  "txid": "3884c8e74e5e1fc697177c44b33111b2f81411e68c5bc13b77a32987ad92e444"
+}

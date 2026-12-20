@@ -1,0 +1,41 @@
+{
+  "transaction": {
+    "version": 0,
+    "lockTime": "0",
+    "gas": "0",
+    "payload": "aa200f21f0a6b27cd98b8b8cb81645751b690a78001033a0586d6c179f04ea983ed4204f355bdcb7cc0af728ef3cceb9615d90684bb5b2ca5f859ab0f0b704075871aaac",
+    "inputs": [
+      {
+        "previousOutpoint": {
+          "transactionId": "0123456789abcdef1122334455667788990011223344556677889900aabbccdd",
+          "index": 0
+        },
+        "sequence": "0"
+      },
+      {
+        "previousOutpoint": {
+          "transactionId": "fedcba9876543210aabbccddeeff00112233445566778899aabbccddeeff0011",
+          "index": 7
+        },
+        "sequence": "0"
+      }
+    ],
+    "outputs": [
+      {
+        "amount": "500000000",
+        "scriptPublicKey": {
+          "scriptPublicKey": "aa200f21f0a6b27cd98b8b8cb81645751b690a78001033a0586d6c179f04ea983ed487",
+          "version": 0
+        }
+      },
+      {
+        "amount": "149990000",
+        "scriptPublicKey": {
+          "scriptPublicKey": "204f355bdcb7cc0af728ef3cceb9615d90684bb5b2ca5f859ab0f0b704075871aaac",
+          "version": 0
+        }
+      }
+    ]
+  },
+  "txid": "9a3ccb133f2be2343cb263bb9f333d26822474f5aaefa6e232dac45bc32b5a04"
+}

@@ -30,8 +30,12 @@ fn platform_dir() -> String {
     std::env::var("COVEX_PLATFORM_DIR").unwrap_or_else(|_| PLATFORM_DIR_DEFAULT.to_string())
 }
 
-fn load_platform(name: &str) -> BTreeMap<String, Value> {
-    (*crate::scale_cache::store(&format!("{}/{name}.json", platform_dir()))).clone()
+fn load_platform(name: &str) -> Arc<BTreeMap<String, Value>> {
+    load_from(&platform_dir(), name)
+}
+
+fn load_from(dir: &str, name: &str) -> Arc<BTreeMap<String, Value>> {
+    crate::scale_cache::store(&format!("{dir}/{name}.json"))
 }
 
 /// hash of a store file, for cache keys.
@@ -326,6 +330,10 @@ async fn fresh_answer(db: Db, client: Arc<KaspaRpcClient>) -> Value {
             "success": true,
             "rule": "a fully spent covenant shows no cover and no event anywhere; a page that is not a Studio publish is removed once its coin is spent",
             "complete": failed == 0,
+            // spent_non_studio expressly excludes all signed Studio project
+            // and coin ids. A failed unrelated lookup must not certify those
+            // pages or prevent a complete Studio-only search.
+            "studio_complete": st.failed == 0,
             "failed_reads": failed,
             "kept_from_last_complete": st.kept + other_kept,
             "last_complete_at": memory::last_complete_at(),
@@ -512,6 +520,28 @@ pub fn routes() -> Router {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unchanged_exclusion_store_reuses_one_snapshot_until_replaced() {
+        let dir = std::env::temp_dir().join(format!("exclusions-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("projects.json");
+        std::fs::write(&path, br#"{"entry":{"revision":1}}"#).unwrap();
+        let read = || super::load_from(dir.to_str().unwrap(), "projects");
+        let before = read();
+        for _ in 0..32 {
+            assert!(std::sync::Arc::ptr_eq(&before, &read()));
+        }
+        let tmp = dir.join("replacement.json");
+        std::fs::write(&tmp, br#"{"entry":{"revision":2}}"#).unwrap();
+        std::fs::rename(tmp, &path).unwrap();
+        let after = read();
+        assert!(!std::sync::Arc::ptr_eq(&before, &after));
+        assert_eq!(before["entry"]["revision"], 1);
+        assert_eq!(after["entry"]["revision"], 2);
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
 
     #[test]
     fn notes_are_plain_english_without_dashes() {

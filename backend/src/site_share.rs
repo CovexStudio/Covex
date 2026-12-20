@@ -8,8 +8,8 @@
 //! nginx sends link unfurlers that ask for /covenant/<rest> to /og/covenant/<rest>, so an event link
 //! made for sharing is https://covex.studio/covenant/e/<event id>. People who follow it land on the
 //! event page. The card is made from the event's cover: the whole cover is shown, never cropped, on
-//! a dimmed copy of itself, with the event name and the KAS locked in a bar under it. An event with
-//! no still image cover (code or video covers) gets a plain card with its name, summary and KAS.
+//! a dimmed copy of itself. Any amount shown is a point-in-time read of tracked outputs only.
+//! Events without a reviewed still image use a plain card.
 //! SVG covers are drawn as they first look, with their {{tokens}} filled from the event.
 //!
 //! The words in the preview are kept in one place (TEXT_*) so the copy stream can own them.
@@ -17,7 +17,7 @@
 //! cover: only data in the cover itself is drawn, so a cover cannot pull in a local file.
 
 use axum::{
-    extract::{Path, RawQuery},
+    extract::Path,
     http::{header, HeaderValue, StatusCode},
     response::{Html, IntoResponse, Response},
     routing::get,
@@ -27,20 +27,21 @@ use kaspa_wrpc_client::KaspaRpcClient;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use crate::db::Db;
 
 /// Preview words, written by the copy stream. {name} {locked} {summary} are filled in.
 pub const TEXT_TITLE: &str = "{name} on Covex";
-pub const TEXT_DESC_WITH_SUMMARY: &str = "{summary} {locked} locked on Kaspa under the event's own covenant.";
-pub const TEXT_DESC_PLAIN: &str = "A live event on Kaspa with {locked} locked under its own covenant. Read the rules and take part on Covex.";
-pub const TEXT_CARD_TAGLINE: &str = "Live covenant event on Kaspa";
+pub const TEXT_DESC_WITH_SUMMARY: &str = "{summary} {locked} locked in tracked outputs at preview time.";
+pub const TEXT_DESC_PLAIN: &str = "{locked} locked in tracked outputs at preview time. Review this event on Covex.";
+pub const TEXT_CARD_TAGLINE: &str = "Kaspa covenant event";
 pub const TEXT_NOT_FOUND_TITLE: &str = "Covex event";
-pub const TEXT_NOT_FOUND_DESC: &str = "This event is not on Covex right now. Events leave Covex when their covenant is spent.";
+pub const TEXT_NOT_FOUND_DESC: &str = "A public preview is unavailable for this event.";
 
 const FONT_BOLD: &[u8] = include_bytes!("../assets/og/LiberationSans-Bold.ttf");
 const FONT_REGULAR: &[u8] = include_bytes!("../assets/og/LiberationSans-Regular.ttf");
-const FACTS_TTL: Duration = Duration::from_secs(20);
-const CARD_CACHE_MAX: usize = 300;
+const CARD_CACHE_MAX: usize = 128;
+const CARD_CACHE_BYTES: usize = 32 * 1024 * 1024;
 const MAX_COVER_BYTES: usize = 12 * 1024 * 1024;
 
 #[derive(Clone)]
@@ -48,16 +49,12 @@ pub struct Facts {
     pub id: String,
     pub name: String,
     pub summary: String,
-    pub locked: u64,
-    pub open: usize,
+    pub tracked: Option<(u64, usize)>,
+    pub version: u64,
     pub cover: Option<(String, Arc<Vec<u8>>)>,
     pub cover_sha: String,
 }
 
-fn facts_cache() -> &'static Mutex<HashMap<String, (Instant, Facts)>> {
-    static C: OnceLock<Mutex<HashMap<String, (Instant, Facts)>>> = OnceLock::new();
-    C.get_or_init(|| Mutex::new(HashMap::new()))
-}
 fn card_cache() -> &'static Mutex<HashMap<String, Arc<Vec<u8>>>> {
     static C: OnceLock<Mutex<HashMap<String, Arc<Vec<u8>>>>> = OnceLock::new();
     C.get_or_init(|| Mutex::new(HashMap::new()))
@@ -85,15 +82,15 @@ pub fn xml_escape(s: &str) -> String {
 pub fn kas_label(sompi: u64) -> String {
     let whole = sompi / 100_000_000;
     let frac = sompi % 100_000_000;
-    if whole >= 1000 || frac == 0 {
+    if frac == 0 {
         return format!("{whole} KAS");
     }
-    let two = format!("{:02}", frac / 1_000_000);
-    let t = two.trim_end_matches('0');
-    if t.is_empty() { format!("{whole} KAS") } else { format!("{whole}.{t} KAS") }
+    let digits = format!("{frac:08}");
+    format!("{whole}.{} KAS", digits.trim_end_matches('0'))
 }
 
 pub fn clip(s: &str, n: usize) -> String {
+    let s: String = s.chars().filter(|x| !matches!(x, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')).collect();
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
     if s.chars().count() <= n {
         s
@@ -104,7 +101,7 @@ pub fn clip(s: &str, n: usize) -> String {
 }
 
 fn fill(t: &str, name: &str, locked: &str, summary: &str) -> String {
-    t.replace("{name}", name).replace("{locked}", locked).replace("{summary}", summary)
+    t.replace("{locked}", locked).replace("{summary}", summary).replace("{name}", name)
 }
 
 pub fn b64(b: &[u8]) -> String {
@@ -131,8 +128,8 @@ pub fn fill_cover_tokens(svg: &str, f: &Facts) -> String {
             Some(j) if j <= 40 && after[..j].bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.') => {
                 let v = match &after[..j] {
                     "name" => xml_escape(&f.name),
-                    "locked" => kas_label(f.locked),
-                    "open" | "live" | "coins" => f.open.to_string(),
+                    "locked" => f.tracked.map(|(n,_)| kas_label(n)).unwrap_or_else(|| "Unavailable".into()),
+                    "open" | "live" | "coins" => f.tracked.map(|(_,n)| n.to_string()).unwrap_or_else(|| "Unavailable".into()),
                     _ => String::new(),
                 };
                 out.push_str(&v);
@@ -176,8 +173,9 @@ fn wrap(s: &str, per_line: usize, lines: usize) -> Vec<String> {
 
 /// The share card as SVG text, 1200x630.
 pub fn card_svg(f: &Facts) -> String {
-    let name = xml_escape(&clip(&f.name, 40));
-    let locked = xml_escape(&kas_label(f.locked));
+    let name = xml_escape(&clip(&f.name, 30));
+    let locked = f.tracked.map(|(n,_)| format!("{} tracked", kas_label(n)))
+        .unwrap_or_else(|| format!("Website v{}", f.version));
     let head = r##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="630" viewBox="0 0 1200 630">"##;
     let font = r##"font-family="Liberation Sans""##;
     if let Some((mime, bytes)) = &f.cover {
@@ -197,7 +195,7 @@ pub fn card_svg(f: &Facts) -> String {
 <rect y="540" width="1200" height="90" fill="#0a1018"/>
 <rect y="540" width="1200" height="2" fill="#49EACB" fill-opacity="0.35"/>
 <text x="40" y="598" {font} font-size="34" font-weight="700" fill="#ffffff">{name}</text>
-<text x="1160" y="598" text-anchor="end" {font} font-size="30" font-weight="700" fill="#49EACB">{locked} locked</text>
+<text x="1160" y="598" text-anchor="end" {font} font-size="30" font-weight="700" fill="#49EACB">{locked}</text>
 </svg>"##
         );
     }
@@ -220,7 +218,7 @@ pub fn card_svg(f: &Facts) -> String {
 <text x="72" y="96" {font} font-size="36" font-weight="700" letter-spacing="8" fill="#E8F6F3">COVEX</text>
 <text x="72" y="140" {font} font-size="24" fill="#5f7a8a">{tag}</text>
 {title}
-<text x="72" y="{ly}" {font} font-size="56" font-weight="700" fill="#49EACB">{locked} locked</text>
+<text x="72" y="{ly}" {font} font-size="56" font-weight="700" fill="#49EACB">{locked}</text>
 {summary}
 </svg>"##,
         tag = xml_escape(TEXT_CARD_TAGLINE),
@@ -262,48 +260,58 @@ pub fn render_svg(svg: &str) -> Option<Vec<u8>> {
     pm.encode_png().ok()
 }
 
-fn cover_of(p: &Value) -> Option<(String, Arc<Vec<u8>>, String)> {
-    if p["cover"]["review"].as_str() != Some("passed") {
-        return None;
-    }
-    let (sha, t, id) = (p["cover"]["sha256"].as_str()?, p["cover"]["type"].as_str()?, p["id"].as_str()?);
-    let mime = crate::platform::COVER_TYPES.iter().find(|x| **x == t).copied()?;
-    let ext = match mime { "image/png" => "png", "image/jpeg" => "jpg", "image/svg+xml" => "svg", "image/gif" => "gif", _ => "webp" };
-    if !crate::platform::is_hex64(sha) || !crate::platform::is_hex64(id) {
-        return None;
-    }
-    let b = std::fs::read(format!("{}/covers/{id}/{sha}.{ext}", crate::platform::data_dir())).ok()?;
-    (b.len() <= MAX_COVER_BYTES).then(|| (mime.to_string(), Arc::new(b), sha.to_string()))
+fn cover_of(id: &str, sha: &str, mime: String) -> Option<(String, Arc<Vec<u8>>)> {
+    let ext = match mime.as_str() {
+        "image/png" => "png", "image/jpeg" => "jpg", "image/svg+xml" => "svg",
+        "image/gif" => "gif", "image/webp" => "webp", _ => return None,
+    };
+    if !valid_id(sha) || !valid_id(id) { return None; }
+    let path = format!("{}/covers/{id}/{sha}.{ext}", crate::platform::data_dir());
+    if std::fs::metadata(&path).ok()?.len() > MAX_COVER_BYTES as u64 { return None; }
+    let bytes = std::fs::read(path).ok()?;
+    (bytes.len() <= MAX_COVER_BYTES && crate::platform::sha256_hex(&bytes) == sha)
+        .then(|| (mime, Arc::new(bytes)))
 }
 
-pub async fn facts(client: &Arc<KaspaRpcClient>, id: &str) -> Option<Facts> {
-    if let Some((at, f)) = facts_cache().lock().unwrap().get(id) {
-        if at.elapsed() < FACTS_TTL {
-            return Some(f.clone());
-        }
+fn fields(p: &Value) -> Facts {
+    let cover = &p["cover"];
+    let sha = cover["sha256"].as_str().filter(|s| cover["review"] == "passed" && valid_id(s));
+    Facts {
+        id: p["id"].as_str().unwrap_or_default().into(),
+        name: clip(&crate::platform::clean_text(&p["record"]["name"], 80), 80),
+        summary: clip(&crate::platform::clean_text(&p["record"]["summary"], 300), 300),
+        version: p["ui"]["version"].as_u64().unwrap_or_default(),
+        tracked: None,
+        cover_sha: sha.unwrap_or_default().into(),
+        cover: None,
     }
-    let p = crate::platform::project_json(id)?;
-    if !crate::platform::listed_base(&p) {
-        return None;
+}
+
+// Read fresh visibility before consulting the PNG cache. A hidden event can
+// remain reachable at its direct URL without syndicating its title or cover.
+async fn facts(db: Db, client: Arc<KaspaRpcClient>, id: &str) -> Result<(Facts,String), StatusCode> {
+    let (mut f, mime, rows) = crate::explore_bundle::public_card(db.clone(), client.clone(), id, |p, coins| {
+        let rows: Vec<_> = coins.into_iter().flat_map(|m| m.values())
+            .filter(|c| c["project_id"].as_str() == Some(id))
+            .take(201)
+            .map(|c| serde_json::json!({"txid":c["txid"], "index":c["index"], "address":c["address"]}))
+            .collect();
+        (fields(p), p["cover"]["type"].as_str().unwrap_or_default().to_owned(), rows)
+    }).await?;
+    if f.name.is_empty() { return Err(StatusCode::NOT_FOUND); }
+    if !rows.is_empty() {
+        let chain = crate::platform::NodeReader(client.clone());
+        f.tracked = tokio::time::timeout(Duration::from_millis(1200), crate::platform::locked_of(&chain, &rows)).await.ok().flatten();
+        if !current(db, client, &f).await { return Err(StatusCode::SERVICE_UNAVAILABLE); }
     }
-    let chain = crate::platform::NodeReader(client.clone());
-    let (locked, open) = crate::platform::locked_of(&chain, id).await;
-    let cover = cover_of(&p);
-    let f = Facts {
-        id: id.to_string(),
-        name: crate::platform::clean_text(&p["record"]["name"], 80),
-        summary: crate::platform::clean_text(&p["record"]["summary"], 300),
-        locked,
-        open,
-        cover_sha: cover.as_ref().map(|c| c.2.clone()).unwrap_or_default(),
-        cover: cover.map(|c| (c.0, c.1)),
-    };
-    let mut c = facts_cache().lock().unwrap();
-    if c.len() > 2000 {
-        c.clear();
-    }
-    c.insert(id.to_string(), (Instant::now(), f.clone()));
-    Some(f)
+    Ok((f,mime))
+}
+
+async fn current(db: Db, client: Arc<KaspaRpcClient>, f: &Facts) -> bool {
+    crate::explore_bundle::public_card(db, client, &f.id, |p,_| {
+        let check = fields(p);
+        check.version == f.version && check.cover_sha == f.cover_sha && check.name == f.name && check.summary == f.summary
+    }).await.unwrap_or(false)
 }
 
 pub fn preview_text(f: Option<&Facts>) -> (String, String) {
@@ -311,7 +319,11 @@ pub fn preview_text(f: Option<&Facts>) -> (String, String) {
         None => (TEXT_NOT_FOUND_TITLE.to_string(), TEXT_NOT_FOUND_DESC.to_string()),
         Some(f) => {
             let name = clip(&f.name, 70);
-            let locked = kas_label(f.locked);
+            let Some((amount,_)) = f.tracked else {
+                let d = if f.summary.is_empty() { "Review this published Kaspa event on Covex.".to_owned() } else { clip(&f.summary, 180) };
+                return (fill(TEXT_TITLE, &name, "", ""), d);
+            };
+            let locked = kas_label(amount);
             let summary = clip(&f.summary, 160);
             let desc = if summary.is_empty() { fill(TEXT_DESC_PLAIN, &name, &locked, "") } else { fill(TEXT_DESC_WITH_SUMMARY, &name, &locked, &summary) };
             (fill(TEXT_TITLE, &name, &locked, &summary), desc)
@@ -326,67 +338,69 @@ fn valid_id(id: &str) -> bool {
 /// The key a share card is cached and cache busted by: it changes when the name, the cover or
 /// the KAS locked changes.
 pub fn card_key(f: &Facts) -> String {
-    let h = crate::platform::sha256_hex(format!("{}|{}|{}|{}|{}", f.id, f.name, f.summary, f.cover_sha, f.locked / 1_000_000).as_bytes());
-    h[..16].to_string()
+    let bytes = serde_json::to_vec(&(&f.id, &f.name, &f.summary, &f.cover_sha, f.tracked, f.version)).expect("card values");
+    crate::platform::sha256_hex(&bytes)[..24].to_string()
 }
 
-/// The page and route values a shared link carries (`page` and `p.<name>`), kept only when they are
-/// plain and already percent encoded, so they can go into the canonical address as they are.
-pub fn clean_share_query(raw: &str) -> String {
-    let mut out: Vec<String> = vec![];
-    for pair in raw.split('&').take(40) {
-        let Some((k, v)) = pair.split_once('=') else { continue };
-        let key_ok = k == "page" || (k.len() > 2 && k.len() <= 42 && k.starts_with("p.") && k[2..].bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'));
-        let val_ok = v.len() <= 600 && v.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'~' | b'%' | b'+' | b'-' | b'/'));
-        if key_ok && val_ok && out.len() < 17 {
-            out.push(format!("{k}={v}"));
-        }
-    }
-    if out.is_empty() { String::new() } else { format!("?{}", out.join("&")) }
+// Crawler response only. The SPA keeps navigation parameters for people.
+// Exactly the event and optional covenant ids are allowed into social URLs.
+async fn page_handler_one(Extension(db): Extension<Db>, Extension(client): Extension<Arc<KaspaRpcClient>>, Path(id): Path<String>) -> Response {
+    page_inner(db, client, id, None).await
 }
 
-async fn page_handler_one(Extension(client): Extension<Arc<KaspaRpcClient>>, Path(id): Path<String>, RawQuery(raw): RawQuery) -> Response {
-    page_inner(&client, id, None, raw).await
+async fn page_handler_two(Extension(db): Extension<Db>, Extension(client): Extension<Arc<KaspaRpcClient>>, Path((id, cid)): Path<(String, String)>) -> Response {
+    page_inner(db, client, id, Some(cid)).await
 }
 
-async fn page_handler_two(Extension(client): Extension<Arc<KaspaRpcClient>>, Path((id, cid)): Path<(String, String)>, RawQuery(raw): RawQuery) -> Response {
-    page_inner(&client, id, Some(cid), raw).await
-}
-
-async fn page_inner(client: &Arc<KaspaRpcClient>, id: String, cid: Option<String>, raw: Option<String>) -> Response {
-    let id = id.to_ascii_lowercase();
-    let cid = cid.map(|c| c.to_ascii_lowercase()).filter(|c| valid_id(c));
-    let f = if valid_id(&id) { facts(client, &id).await } else { None };
-    let rel = match &cid { Some(c) => format!("studio/c/{id}/{c}"), None => format!("studio/c/{id}") };
-    let canonical = format!("{}{}", crate::site_config::public_url(&rel), clean_share_query(raw.as_deref().unwrap_or("")));
-    let image = match &f {
-        Some(f) => crate::site_config::public_url(&format!("api/og-event/{id}/card.png?v={}", card_key(f))),
-        None => crate::site_config::public_url("og-cover.png"),
-    };
-    let (title, desc) = preview_text(f.as_ref());
-    let (t, d) = (xml_escape(&title), xml_escape(&desc));
-    let url = xml_escape(&canonical);
-    let html = format!(
-        "<!doctype html>\n<html lang=\"en\"><head>\n<meta charset=\"utf-8\"/>\n<title>{t}</title>\n<meta name=\"description\" content=\"{d}\"/>\n<link rel=\"canonical\" href=\"{url}\"/>\n<meta property=\"og:type\" content=\"website\"/>\n<meta property=\"og:site_name\" content=\"Covex\"/>\n<meta property=\"og:title\" content=\"{t}\"/>\n<meta property=\"og:description\" content=\"{d}\"/>\n<meta property=\"og:url\" content=\"{url}\"/>\n<meta property=\"og:image\" content=\"{image}\"/>\n<meta property=\"og:image:type\" content=\"image/png\"/>\n<meta property=\"og:image:width\" content=\"1200\"/>\n<meta property=\"og:image:height\" content=\"630\"/>\n<meta property=\"og:image:alt\" content=\"{t}\"/>\n<meta name=\"twitter:card\" content=\"summary_large_image\"/>\n<meta name=\"twitter:title\" content=\"{t}\"/>\n<meta name=\"twitter:description\" content=\"{d}\"/>\n<meta name=\"twitter:image\" content=\"{image}\"/>\n<meta http-equiv=\"refresh\" content=\"0; url={url}\"/>\n</head><body>\n<p><a href=\"{url}\">{t}</a></p>\n<script>location.replace({js});</script>\n</body></html>",
-        js = serde_json::to_string(&canonical).unwrap_or_else(|_| "\"/\"".into()),
-    );
-    let mut r = Html(html).into_response();
-    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=60"));
+fn private_response(code: StatusCode) -> Response {
+    let mut r = code.into_response();
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    r.headers_mut().insert("x-robots-tag", HeaderValue::from_static("noindex, nofollow"));
     r
 }
 
-async fn image_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Path((id, _file)): Path<(String, String)>) -> Response {
-    let id = id.to_ascii_lowercase();
-    let fallback = || axum::response::Redirect::temporary(&crate::site_config::public_url("og-cover.png")).into_response();
-    if !valid_id(&id) {
-        return fallback();
+async fn page_inner(db: Db, client: Arc<KaspaRpcClient>, id: String, cid: Option<String>) -> Response {
+    if !valid_id(&id) || cid.as_deref().is_some_and(|c| !valid_id(c)) { return private_response(StatusCode::NOT_FOUND); }
+    match facts(db, client, &id.to_ascii_lowercase()).await {
+        Ok((f,_)) => preview_page(&f, cid.as_deref()),
+        Err(code) => private_response(code),
     }
-    let Some(f) = facts(&client, &id).await else { return fallback() };
+}
+
+fn preview_page(f: &Facts, cid: Option<&str>) -> Response {
+    if !valid_id(&f.id) || cid.is_some_and(|c| !valid_id(c)) { return private_response(StatusCode::NOT_FOUND); }
+    let id = &f.id;
+    let rel = match cid { Some(c) => format!("studio/c/{id}/{}", c.to_ascii_lowercase()), None => format!("studio/c/{id}") };
+    let canonical = crate::site_config::public_url(&rel);
+    let image = xml_escape(&crate::site_config::public_url(&format!("api/og-event/{id}/card.png?v={}", card_key(f))));
+    let (title, desc) = preview_text(Some(f));
+    let (t, d) = (xml_escape(&title), xml_escape(&desc));
+    let url = xml_escape(&canonical);
+    let html = format!(
+        "<!doctype html>\n<html lang=\"en\"><head>\n<meta charset=\"utf-8\"/>\n<meta name=\"referrer\" content=\"no-referrer\"/>\n<title>{t}</title>\n<meta name=\"description\" content=\"{d}\"/>\n<link rel=\"canonical\" href=\"{url}\"/>\n<meta property=\"og:type\" content=\"website\"/>\n<meta property=\"og:site_name\" content=\"Covex\"/>\n<meta property=\"og:title\" content=\"{t}\"/>\n<meta property=\"og:description\" content=\"{d}\"/>\n<meta property=\"og:url\" content=\"{url}\"/>\n<meta property=\"og:image\" content=\"{image}\"/>\n<meta property=\"og:image:type\" content=\"image/png\"/>\n<meta property=\"og:image:width\" content=\"1200\"/>\n<meta property=\"og:image:height\" content=\"630\"/>\n<meta property=\"og:image:alt\" content=\"{t}\"/>\n<meta name=\"twitter:card\" content=\"summary_large_image\"/>\n<meta name=\"twitter:title\" content=\"{t}\"/>\n<meta name=\"twitter:description\" content=\"{d}\"/>\n<meta name=\"twitter:image\" content=\"{image}\"/>\n<meta http-equiv=\"refresh\" content=\"0; url={url}\"/>\n</head><body>\n<p><a href=\"{url}\">{t}</a></p>\n</body></html>",
+    );
+    let mut r = Html(html).into_response();
+    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    r.headers_mut().insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    r
+}
+
+async fn image_handler(Extension(db): Extension<Db>, Extension(client): Extension<Arc<KaspaRpcClient>>, Path((id, file)): Path<(String, String)>) -> Response {
+    if !valid_id(&id) || file != "card.png" { return private_response(StatusCode::NOT_FOUND); }
+    let (mut f, mime) = match facts(db.clone(), client.clone(), &id.to_ascii_lowercase()).await {
+        Ok(result) => result,
+        Err(code) => return private_response(code),
+    };
+    let fallback = || private_response(StatusCode::SERVICE_UNAVAILABLE);
     let key = card_key(&f);
     if let Some(b) = card_cache().lock().unwrap().get(&key).cloned() {
         return png(b);
     }
-    let Ok(_slot) = render_slots().acquire().await else { return fallback() };
+    let Ok(_slot) = render_slots().try_acquire() else { return fallback() };
+    if !f.cover_sha.is_empty() {
+        let (id, sha) = (f.id.clone(), f.cover_sha.clone());
+        f.cover = tokio::task::spawn_blocking(move || cover_of(&id, &sha, mime)).await.ok().flatten();
+    }
     let f2 = f.clone();
     let mut bytes = tokio::task::spawn_blocking(move || render_svg(&card_svg(&f2))).await.ok().flatten();
     if bytes.is_none() && f.cover.is_some() {
@@ -397,8 +411,9 @@ async fn image_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Path((
     }
     let Some(bytes) = bytes else { return fallback() };
     let b = Arc::new(bytes);
+    if !current(db, client, &f).await { return fallback(); }
     let mut c = card_cache().lock().unwrap();
-    if c.len() >= CARD_CACHE_MAX {
+    if c.len() >= CARD_CACHE_MAX || c.values().map(|b| b.len()).sum::<usize>() + b.len() > CARD_CACHE_BYTES {
         c.clear();
     }
     c.insert(key, b.clone());
@@ -409,7 +424,7 @@ fn png(b: Arc<Vec<u8>>) -> Response {
     let mut r = (StatusCode::OK, (*b).clone()).into_response();
     let h = r.headers_mut();
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static("image/png"));
-    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=300"));
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     h.insert("cross-origin-resource-policy", HeaderValue::from_static("cross-origin"));
     r
@@ -424,7 +439,7 @@ mod tests {
     use super::*;
 
     fn facts_of(name: &str, cover: Option<(&str, Vec<u8>)>) -> Facts {
-        Facts { id: "a".repeat(64), name: name.into(), summary: "Open a match with a deposit and a move key.".into(), locked: 150_000_000, open: 2, cover_sha: "s".into(), cover: cover.map(|(m, b)| (m.to_string(), Arc::new(b))) }
+        Facts { id: "a".repeat(64), name: name.into(), summary: "Open a match with a deposit and a move key.".into(), tracked: Some((150_000_000, 2)), version: 1, cover_sha: "s".into(), cover: cover.map(|(m, b)| (m.to_string(), Arc::new(b))) }
     }
 
     #[test]
@@ -493,12 +508,40 @@ mod tests {
         assert!(render_svg(&svg).is_some());
     }
 
+    #[tokio::test]
+    async fn preview_metadata_uses_only_valid_ids_and_escaped_public_text() {
+        let mut f = facts_of("Reader \"<title>\u{202e}", None);
+        let cid = "BC".repeat(32);
+        let r = preview_page(&f, Some(&cid));
+        assert_eq!(r.headers()["cache-control"],"no-store");
+        let body = axum::body::to_bytes(r.into_body(),8192).await.unwrap();
+        let html = std::str::from_utf8(&body).unwrap();
+        assert!(html.contains(&format!("studio/c/{}/{}",f.id,cid.to_ascii_lowercase())));
+        assert!(html.contains("Reader &quot;&lt;title&gt; on Covex"));
+        assert!(!html.contains("<script") && !html.contains('\u{202e}'));
+        assert!(html.contains("name=\"referrer\" content=\"no-referrer\""));
+        assert_eq!(preview_page(&f,Some("not-an-id")).status(),404);
+        f.id = "invalid".into();
+        let hidden = preview_page(&f,None);
+        assert_eq!(hidden.status(),404);
+        assert_eq!(hidden.headers()["x-robots-tag"], "noindex, nofollow");
+        assert!(axum::body::to_bytes(hidden.into_body(),4096).await.unwrap().is_empty());
+    }
+
     #[test]
-    fn a_shared_link_keeps_only_plain_page_and_route_values() {
-        assert_eq!(clean_share_query("page=rules&p.level=3&p.tab=a%20b"), "?page=rules&p.level=3&p.tab=a%20b");
-        assert_eq!(clean_share_query("utm=1&p.x=<script>&p.y=ok"), "?p.y=ok");
-        assert_eq!(clean_share_query("p.bad key=1&p..=2&p.=3"), "");
-        assert_eq!(clean_share_query(""), "");
-        assert_eq!(clean_share_query("p.q=\"onload"), "");
+    fn preview_omits_unknown_totals_and_keeps_each_sompi() {
+        let mut f = facts_of("Example", None);
+        let old = card_key(&f);
+        f.tracked = Some((150_000_001,2));
+        assert_ne!(old,card_key(&f));
+        assert_eq!(kas_label(1),"0.00000001 KAS");
+        assert_eq!(kas_label(100_000_000_001),"1000.00000001 KAS");
+        f.tracked = None;
+        assert!(!preview_text(Some(&f)).1.contains("locked"));
+        assert!(!card_svg(&f).contains("0 KAS"));
+        assert_eq!(fill_cover_tokens("{{locked}} / {{open}}",&f),"Unavailable / Unavailable");
+        let key = card_key(&f);
+        f.version += 1;
+        assert_ne!(key,card_key(&f));
     }
 }

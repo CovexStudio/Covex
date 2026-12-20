@@ -1,6 +1,6 @@
 //! Bounded P2SH v0 replay. The native engine executes one input at a time
 //! against an identical populated transaction. This is not a mempool check.
-use super::{builder, number, unavailable};
+use super::{builder, diagnostic, number, unavailable};
 use crate::{broadcast, toccata_oracle::replay_blob};
 use axum::{http::StatusCode, Json};
 use kaspa_consensus_core::{constants::STORAGE_MASS_PARAMETER, subnets::SubnetworkId, tx::*};
@@ -22,6 +22,7 @@ pub struct Batch {
     context: String,
     transaction: Spend,
     parent: Option<Parent>,
+    inspect: Option<u8>,
 }
 
 #[derive(Deserialize)]
@@ -79,7 +80,7 @@ fn amount(n: &str) -> Result<u64, &'static str> {
 
 // Match the pinned engine's canonical pushes. The older SDK treats a
 // single 00 byte like an empty item, which can change the script result.
-fn push(stack: &mut Vec<u8>, bytes: &[u8]) {
+pub(super) fn push(stack: &mut Vec<u8>, bytes: &[u8]) {
     match bytes {
         [] => stack.push(0),
         [1..=16] => stack.push(0x50 + bytes[0]),
@@ -222,9 +223,17 @@ fn plan(batch: Batch) -> Result<Plan, &'static str> {
 
 // Neither simulator starts Cargo or inherits the backend
 // environment. A single deadline covers all processes, including parent checks.
-async fn check(engine: &str, wire: Vec<u8>) -> Option<bool> {
+async fn check(engine: &str, wire: Vec<u8>) -> Option<diagnostic::Outcome> {
+    check_wire(std::path::Path::new(engine), "replay", wire).await
+}
+
+pub(super) async fn check_wire(
+    engine: &std::path::Path,
+    mode: &'static str,
+    wire: Vec<u8>,
+) -> Option<diagnostic::Outcome> {
     let mut child = Command::new(engine)
-        .arg("replay")
+        .arg(mode)
         .arg(hex::encode(wire))
         .env_clear()
         .stdin(Stdio::null())
@@ -240,18 +249,7 @@ async fn check(engine: &str, wire: Vec<u8>) -> Option<bool> {
         return None;
     }
     let msg = std::str::from_utf8(&bytes).ok()?.trim();
-    match status.ok()?.code()? {
-        0 if msg.is_empty() => Some(true),
-        1 if !msg.is_empty()
-            && !msg.starts_with("replay ")
-            && !msg.starts_with("hex length")
-            && !msg.starts_with("unknown mode")
-            && !msg.contains("panicked") =>
-        {
-            Some(false)
-        }
-        _ => None,
-    }
+    diagnostic::outcome(status.ok()?.code()?, msg)
 }
 
 fn invalid(message: &str) -> Response {
@@ -264,7 +262,11 @@ fn invalid(message: &str) -> Response {
 async fn evaluate(plan: Plan, engine: &str) -> Option<Response> {
     if let Some(parent) = plan.parent.as_ref() {
         for i in 0..parent.tx.inputs.len() {
-            if !check(engine, replay_blob(parent, i).ok()?).await? {
+            if check(engine, replay_blob(parent, i).ok()?)
+                .await?
+                .error
+                .is_some()
+            {
                 return Some(invalid(
                     "The reference engine rejected a parent input. No follow-up was run.",
                 ));
@@ -276,9 +278,9 @@ async fn evaluate(plan: Plan, engine: &str) -> Option<Response> {
     let mut results = Vec::new();
     let mut accepted = true;
     for i in 0..tx.inputs.len() {
-        let ok = check(engine, replay_blob(populated, i).ok()?).await?;
-        accepted &= ok;
-        results.push(json!({"index":i,"result":if ok{"accepted"}else{"rejected"}}));
+        let outcome = check(engine, replay_blob(populated, i).ok()?).await?;
+        accepted &= outcome.error.is_none();
+        results.push(json!({"index":i,"result":outcome.result(),"vm_error":outcome.error}));
     }
     let units =
         |spk: &ScriptPublicKey, v: u64| (broadcast::utxo_plurality(spk.script().len(), false), v);
@@ -317,26 +319,40 @@ async fn evaluate(plan: Plan, engine: &str) -> Option<Response> {
 }
 
 pub(super) async fn simulate(batch: Batch) -> Response {
+    let inspect = match batch.inspect {
+        None => None,
+        Some(i) => match batch.transaction.inputs.get(i as usize) {
+            Some(input) => Some((i as usize, input.redeem.clone())),
+            None => return invalid("Select an existing input to inspect."),
+        },
+    };
     let plan = match plan(batch) {
         Ok(p) => p,
         Err(e) => return invalid(e),
     };
-    run(plan, false).await
+    run(plan, false, inspect).await
 }
 
-pub(super) async fn single(tx: SignableTransaction) -> Response {
-    run(Plan { tx, parent: None }, true).await
+pub(super) async fn single(tx: SignableTransaction, inspect: Option<String>) -> Response {
+    run(
+        Plan { tx, parent: None },
+        true,
+        inspect.map(|code| (0, code)),
+    )
+    .await
 }
 
 async fn execute(plan: Plan, engine: &str, single: bool) -> Option<Response> {
     if !single {
         return evaluate(plan, engine).await;
     }
-    let accepted = check(engine, replay_blob(&plan.tx, 0).ok()?).await?;
+    let wire = replay_blob(&plan.tx, 0).ok()?;
+    let trace = hex::encode(Sha256::digest(&wire));
+    let outcome = check(engine, wire).await?;
     Some((
         StatusCode::OK,
         Json(json!({
-            "result":if accepted{"accepted"}else{"rejected"},
+            "result":outcome.result(),"vm_error":outcome.error,"trace":trace,
             "context":"p2sh-v0-synthetic",
             "broadcast":false
         })),
@@ -350,7 +366,7 @@ fn deferred(reason: &str, message: &str) -> Response {
     )
 }
 
-async fn run(plan: Plan, single: bool) -> Response {
+async fn run(plan: Plan, single: bool, inspect: Option<(usize, String)>) -> Response {
     let Ok(engine) = std::env::var("COVEX_TOCCATA_EXEC") else {
         return unavailable();
     };
@@ -365,7 +381,23 @@ async fn run(plan: Plan, single: bool) -> Response {
         }
         Err(crate::CompileSlotError::Unavailable) => return unavailable(),
     };
-    bounded(plan, engine, single, DEADLINE).await
+    let requested =
+        inspect.and_then(|(index, code)| Some((index, code, replay_blob(&plan.tx, index).ok()?)));
+    let (status, Json(mut body)) = bounded(plan, engine, single, DEADLINE).await;
+    // The ordinary verdict must be complete before inspection. The optional
+    // helper gets its own deadline while the queue permit is still held.
+    if status == StatusCode::OK {
+        if let Some((index, code, wire)) = requested {
+            let primary = if single {
+                &body
+            } else {
+                &body["inputs"][index]
+            };
+            let report = diagnostic::inspect(&wire, &code, index, primary).await;
+            body["inspection"] = report;
+        }
+    }
+    (status, Json(body))
 }
 
 async fn bounded(plan: Plan, engine: &str, single: bool, limit: Duration) -> Response {

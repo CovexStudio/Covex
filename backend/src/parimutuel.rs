@@ -9,8 +9,9 @@
 use crate::covenant_builder::{blake2b256, client_for_network, prefix_for_network};
 use crate::db::Db;
 use crate::parimutuel_script::{
-    payouts, redeem_parimutuel_bid, settle_satisfier, sort_legs, validate_params, Leg,
-    ParimutuelParams, DEFAULT_CSV_DAA, DEFAULT_FEE_BPS, DEFAULT_TX_FEE_SOMPI, MAX_LEGS,
+    checked_stakes_sum, payouts, redeem_parimutuel_bid, settle_satisfier, sort_legs,
+    validate_params, Leg, ParimutuelParams, DEFAULT_CSV_DAA, DEFAULT_FEE_BPS, DEFAULT_TX_FEE_SOMPI,
+    MAX_LEGS,
 };
 use axum::extract::{Extension, Path, Query};
 use axum::routing::{get, post};
@@ -2481,15 +2482,14 @@ fn params_from_market(
                     stake: x
                         .get("stake_sompi")
                         .and_then(Value::as_u64)
-                        .or_else(|| {
-                            x.get("stake_sompi")
-                                .and_then(Value::as_i64)
-                                .map(|n| n as u64)
-                        })
-                        .unwrap_or(0),
+                        .ok_or("invalid frozen stake")?,
                 })
             })
             .collect()
+    };
+    let setting = |key: &str, fallback| match m.get(key) {
+        None => Ok(fallback),
+        Some(value) => value.as_u64().ok_or_else(|| format!("invalid {key}")),
     };
     let p = ParimutuelParams {
         owner,
@@ -2505,22 +2505,14 @@ fn params_from_market(
         )?,
         yes: parse_side("yes")?,
         no: parse_side("no")?,
-        fee_bps: m
-            .get("fee_bps")
-            .and_then(Value::as_i64)
-            .unwrap_or(DEFAULT_FEE_BPS as i64) as u16,
-        tx_fee_sompi: m
-            .get("tx_fee_sompi")
-            .and_then(Value::as_i64)
-            .unwrap_or(DEFAULT_TX_FEE_SOMPI as i64) as u64,
+        fee_bps: u16::try_from(setting("fee_bps", u64::from(DEFAULT_FEE_BPS))?)
+            .map_err(|_| "fee_bps exceeds the supported range")?,
+        tx_fee_sompi: setting("tx_fee_sompi", DEFAULT_TX_FEE_SOMPI)?,
         fee_pk: decode32(
             m.get("fee_xonly").and_then(Value::as_str).unwrap_or(""),
             "fee_xonly",
         )?,
-        min_sequence: m
-            .get("csv_daa")
-            .and_then(Value::as_i64)
-            .unwrap_or(DEFAULT_CSV_DAA as i64) as u64,
+        min_sequence: setting("csv_daa", DEFAULT_CSV_DAA)?,
     };
     validate_params(&p)?;
     Ok(p)
@@ -3406,9 +3398,9 @@ fn build_settlement_plan(market: &Value, side: u8, secret: &str) -> Result<Settl
 
     let winners = if side == 0 { &params.yes } else { &params.no };
     let lose_total = if side == 0 {
-        params.no.iter().map(|leg| leg.stake).sum()
+        checked_stakes_sum(&params.no)?
     } else {
-        params.yes.iter().map(|leg| leg.stake).sum()
+        checked_stakes_sum(&params.yes)?
     };
     let (amounts, fee) = payouts(winners, lose_total, params.fee_bps, params.tx_fee_sompi)?;
     let mut outputs = Vec::new();
@@ -4502,6 +4494,39 @@ pub fn spawn_relayer(db: Db, indexed_node: Arc<KaspaRpcClient>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stored_ticket_terms_cannot_wrap_or_silently_change_defaults() {
+        let market = json!({
+            "participants": {
+                "yes": [{ "xonly_hex": "01".repeat(32), "stake_sompi": 100_000_000 }],
+                "no": [{ "xonly_hex": "02".repeat(32), "stake_sompi": 200_000_000 }]
+            },
+            "hash_a": "aa".repeat(32), "hash_b": "bb".repeat(32),
+            "fee_xonly": "03".repeat(32)
+        });
+        let parse = |m: &Value| params_from_market(m, [1; 32], 0, 100_000_000);
+        let original = redeem_parimutuel_bid(&parse(&market).unwrap()).unwrap();
+        let mut explicit = market.clone();
+        explicit["fee_bps"] = json!(DEFAULT_FEE_BPS);
+        explicit["tx_fee_sompi"] = json!(DEFAULT_TX_FEE_SOMPI);
+        explicit["csv_daa"] = json!(DEFAULT_CSV_DAA);
+        assert_eq!(redeem_parimutuel_bid(&parse(&explicit).unwrap()).unwrap(), original);
+        for (key, wrong) in [
+            ("fee_bps", json!(65_736)),
+            ("csv_daa", json!(-1)),
+            ("tx_fee_sompi", json!(-1)),
+            ("fee_bps", json!(null)),
+            ("csv_daa", json!("42")),
+        ] {
+            let mut bad = market.clone();
+            bad[key] = wrong;
+            assert!(parse(&bad).is_err(), "{key}");
+        }
+        let mut bad = market;
+        bad["participants"]["no"][0]["stake_sompi"] = json!(-1);
+        assert!(parse(&bad).is_err());
+    }
 
     #[test]
     fn relayer_warning_throttle_logs_once_then_on_change_or_after_an_hour() {

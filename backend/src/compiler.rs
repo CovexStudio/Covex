@@ -952,42 +952,57 @@ pub fn is_silverscript_source(source: &str) -> bool {
     // Use this view for classification only. The compiler receives the
     // original text, keeping byte offsets, strings and diagnostics intact.
     let visible = declaration_text(source);
-    Regex::new(r"(?m)^\s*(?:pragma\s+silverscript\b|contract\s+\w+\s*\()")
-        .unwrap()
+    static HEADER: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    HEADER
+        .get_or_init(|| {
+            Regex::new(r"(?m)^\s*(?:pragma\s*silverscript\b|contract(?:\s+\w+|[A-Za-z]\w*)\s*\()")
+                .unwrap()
+        })
         .is_match(&visible)
 }
 
+// Preserve byte offsets and line boundaries in the inspection copy, even
+// inside UTF-8 comments. The original source goes to silverc unchanged.
 fn declaration_text(source: &str) -> std::borrow::Cow<'_, str> {
-    static COMMENTS: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
-    COMMENTS
-        .get_or_init(|| Regex::new(r"(?s)/\*.*?\*/|//[^\n]*|;;[^\n]*").unwrap())
-        .replace_all(source, " ")
+    static HIDDEN: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    HIDDEN
+        .get_or_init(|| {
+            Regex::new(r#"(?s)/\*.*?(?:\*/|\z)|//[^\n]*|;;[^\n]*|"(?:\\.|[^"\\])*(?:"|\z)"#)
+                .unwrap()
+        })
+        .replace_all(source, |m: &regex::Captures<'_>| {
+            m[0].bytes()
+                .map(|b| if b == b'\n' { '\n' } else { ' ' })
+                .collect::<String>()
+        })
 }
 
-/// How many constructor parameters the contract declares.
-///
-/// silverc fails with "constructor argument count mismatch" when the count and
-/// the supplied `--constructor-args` disagree, and that message names neither
-/// number. Counting here lets the caller be told which contract needs how many,
-/// before the compiler is spawned.
-fn silverscript_constructor_arity(source: &str) -> usize {
+/// Constructor parameter count and byte offset of the opening parenthesis.
+/// The pragma terminator and a line break are both legal boundaries. The
+/// compiler also permits adjacent keyword and identifier tokens. Only check
+/// complete headers. Delegate incomplete syntax and any unknown forms to
+/// silverc to preserve its parse error rather than inventing a zero count.
+fn silverscript_constructor_arity(source: &str) -> Option<(usize, usize)> {
+    static DECLARATION: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
     let visible = declaration_text(source);
-    let decl = match Regex::new(r"(?ms)^\s*contract\s+\w+\s*\((.*?)\)\s*\{")
-        .ok()
-        .and_then(|re| re.captures(&visible))
-        .and_then(|c| c.get(1).map(|m| m.as_str().to_string()))
-    {
-        Some(d) => d,
-        None => return 0,
+    let captures = DECLARATION
+        .get_or_init(|| {
+            Regex::new(r"(?m)(?:^|;)\s*contract\s*[A-Za-z][A-Za-z0-9_]*\s*\(([^(){}]*)\)\s*\{")
+                .unwrap()
+        })
+        .captures(&visible)?;
+    let params = captures.get(1)?;
+    let list = params.as_str().trim();
+    let arity = if list.is_empty() {
+        0
+    } else {
+        let list = list.strip_suffix(',').unwrap_or(list);
+        if list.split(',').any(|p| p.trim().is_empty()) {
+            return None;
+        }
+        list.split(',').count()
     };
-    // Comments inside the parameter list are legal and must not be counted.
-    let without_line_comments = Regex::new(r"(?m)//[^\n]*")
-        .map(|re| re.replace_all(&decl, "").to_string())
-        .unwrap_or(decl);
-    without_line_comments
-        .split(',')
-        .filter(|p| !p.trim().is_empty())
-        .count()
+    Some((arity, params.start() - 1))
 }
 
 /// Strip the server's temporary paths out of a compiler diagnostic.
@@ -1102,15 +1117,19 @@ fn compile_verbatim(
     silverc_bin: Option<String>,
     request: &limits::RequestLease,
 ) -> Result<CompiledOutput> {
-    let arity = silverscript_constructor_arity(source);
     let supplied = constructor_args
         .and_then(|v| v.as_array().map(|a| a.len()))
         .unwrap_or(0);
-    if arity != supplied {
+    if let Some((arity, open)) =
+        silverscript_constructor_arity(source).filter(|(count, _)| *count != supplied)
+    {
+        let before = &source[..open];
+        let line = before.bytes().filter(|b| *b == b'\n').count() + 1;
+        let column = before.rsplit('\n').next().unwrap_or("").chars().count() + 1;
         // Reported through the diagnostic channel because it is the caller's
         // problem to fix and naming both numbers is the whole point.
         bail!(
-            "COMPILE_FAILED_DIAG:this contract declares {arity} constructor parameter(s) but {supplied} were supplied. Pass them as constructor_args, in silverc's form: [{{\"kind\":\"int\",\"data\":7}}]"
+            "COMPILE_FAILED_DIAG:--> {line}:{column}\nThis contract declares {arity} constructor parameter(s) but {supplied} were supplied. Pass them as constructor_args, in silverc's form: [{{\"kind\":\"int\",\"data\":7}}]"
         );
     }
 
@@ -2182,6 +2201,10 @@ Covenant BlackjackCovenant {
         assert!(is_silverscript_source(&no_pragma));
     }
 
+    fn declared_arity(source: &str) -> usize {
+        silverscript_constructor_arity(source).expect("complete header").0
+    }
+
     #[test]
     fn inline_source_and_constants_never_fall_back_to_dsl() {
         let compact = fixture("@CONTRACT@ Short() { int constant LIMIT = 7; @ENTRY@ pay(int n) { require(n <= LIMIT); } }");
@@ -2191,7 +2214,7 @@ Covenant BlackjackCovenant {
         )));
         let commented = fixture("/* @CONTRACT@ Ignored(int bad) {} */ @CONTRACT@ Actual(int x, /* y, z */ int t) { @ENTRY@ pay() {} }");
         assert!(is_silverscript_source(&commented));
-        assert_eq!(silverscript_constructor_arity(&commented), 2);
+        assert_eq!(declared_arity(&commented), 2);
         let dsl = fixture(";; @CONTRACT@ Fake() { @ENTRY@ fake() {} }\n") + DSL_SOURCE;
         assert!(!is_silverscript_source(&dsl));
         assert!(parse_dsl(&dsl).is_ok());
@@ -2228,27 +2251,95 @@ Covenant BlackjackCovenant {
 
     #[test]
     fn counts_declared_constructor_parameters() {
-        assert_eq!(silverscript_constructor_arity(&minimal_silverscript()), 0);
+        assert_eq!(declared_arity(&minimal_silverscript()), 0);
         assert_eq!(
-            silverscript_constructor_arity(&fixture(
+            declared_arity(&fixture(
                 "@CONTRACT@ C(int a) {\n @ENTRY@ e() { require(a > 0); }\n}"
             )),
             1
         );
         assert_eq!(
-            silverscript_constructor_arity(
+            declared_arity(
                 &fixture("@CONTRACT@ C(\n  pubkey a,\n  byte[32] b,\n  int c,\n) {\n @ENTRY@ e() { require(c > 0); }\n}")
             ),
             3,
             "a trailing comma must not count as a fourth parameter"
         );
         assert_eq!(
-            silverscript_constructor_arity(
+            declared_arity(
                 &fixture("@CONTRACT@ C(\n  pubkey a, // the seat\n  int b\n) {\n @ENTRY@ e() { require(b > 0); }\n}")
             ),
             2,
             "a comment inside the parameter list must not be counted"
         );
+    }
+
+    #[test]
+    fn constructor_headers_keep_their_source_location() {
+        let input = fixture(concat!(
+            "/* @CONTRACT@ Fake(int x, int y) {} */\r\n",
+            "pragma silverscript ^0.1.0; /* a,\r\n",
+            "界 */\t@CONTRACT@ C(int a, /* ignored, ) */ // ignored,\r\n",
+            " int b, ) { @ENTRY@ go() {} }"
+        ));
+        let (arity, open) = silverscript_constructor_arity(&input).unwrap();
+        assert_eq!(arity, 2);
+        assert!(input[open..].starts_with("(int a"));
+        assert_eq!(input.len(), declaration_text(&input).len());
+        for supplied in [0, 1, 3] {
+            let args = serde_json::Value::Array(vec![serde_json::json!({}); supplied]);
+            let error = compile_source(&input, Some(&args)).unwrap_err().to_string();
+            assert!(error.starts_with("COMPILE_FAILED_DIAG:--> 3:16\n"), "{error}");
+            assert!(error.contains("declares 2 constructor"));
+            assert!(error.contains(&format!("but {supplied} were supplied")));
+        }
+        let shadow = fixture("\"text\\\"; @CONTRACT@ Fake(int a) {} \" // @CONTRACT@ Fake() {}");
+        assert!(silverscript_constructor_arity(&shadow).is_none());
+        assert!(!is_silverscript_source(&shadow));
+        for malformed in [
+            "@CONTRACT@ C(int n, { @ENTRY@ go() {} }",
+            "@CONTRACT@ C(int n,,int m) {}",
+            "/* @CONTRACT@ Hidden(int n) {}",
+        ] {
+            assert!(silverscript_constructor_arity(&fixture(malformed)).is_none());
+        }
+    }
+
+    #[test]
+    fn compact_constructor_matches_pinned_compiler() {
+        let args = serde_json::json!([{"kind":"int","data":7,"value":7}]);
+        let mut reference = None;
+        for head in [
+            "pragma silverscript ^0.1.0; @CONTRACT@ Event(int initial)",
+            "pragma silverscript ^0.1.0;@CONTRACT@ Event(int initial)",
+            "pragma silverscript ^0.1.0;/* x, */ @CONTRACT@/**/Event(int/**/initial,)",
+            "/* ignored */ @CONTRACT@\u{c}Event\t( /* not a parameter, */ int initial, // x,\n)",
+            "@CONTRACT@Event(int initial)",
+        ] {
+            let input = fixture(&format!(
+                "{head} {{ int value = initial; @ENTRY@ claim(int answer) {{ require(answer == value); }} }}"
+            ));
+            assert!(is_silverscript_source(&input));
+            assert_eq!(declared_arity(&input), 1);
+            let error = compile_source(&input, None).unwrap_err().to_string();
+            assert!(error.contains("declares 1 constructor parameter(s) but 0 were supplied"));
+            if silverc_available() {
+                let out = compile_source(&input, Some(&args)).expect("legal constructor form");
+                assert_eq!(out.language, LANGUAGE_SILVERSCRIPT);
+                assert_eq!(out.contract_name, "Event");
+                assert!(!out.bytecode.is_empty());
+                assert_eq!(reference.get_or_insert_with(|| out.bytecode.clone()), &out.bytecode);
+            }
+        }
+        if silverc_available() {
+            let broken = fixture(concat!(
+                "pragma silverscript ^0.1.0; @CONTRACT@ Event(int initial, ",
+                "{ int value = initial; @ENTRY@ claim(int answer) { require(answer == value); } }"
+            ));
+            let error = compile_source(&broken, Some(&args)).unwrap_err().to_string();
+            assert!(error.contains("--> 1:57"), "{error}");
+            assert!(!error.contains("declares 0 constructor"));
+        }
     }
 
     #[test]

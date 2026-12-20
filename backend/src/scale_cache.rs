@@ -22,8 +22,36 @@ pub const UTXO_TTL: Duration = Duration::from_millis(1500);
 pub const ANSWER_TTL: Duration = Duration::from_secs(4);
 const MAX_KEYS: usize = 4096;
 
-/// (transaction id lowercase, output index, amount in sompi)
-pub type Utxos = Vec<(String, u32, u64)>;
+/// One node observation, shared between game tables and project details.
+/// Keep timing tied to the exact outpoint. Callers must never substitute
+/// timing from a different payment at the same address.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ObservedUtxo {
+    pub tx_id: String,
+    pub index: u32,
+    pub amount: u64,
+    pub block_daa_score: u64,
+    pub p2sh_hash: Option<[u8; 32]>,
+}
+impl From<kaspa_rpc_core::RpcUtxosByAddressesEntry> for ObservedUtxo {
+    fn from(entry: kaspa_rpc_core::RpcUtxosByAddressesEntry) -> Self {
+        let spk = &entry.utxo_entry.script_public_key;
+        let script = spk.script();
+        let p2sh_hash = match script {
+            [0xaa, 0x20, hash @ .., 0x87] if spk.version() == 0 => hash.try_into().ok(),
+            _ => None,
+        };
+        Self {
+            tx_id: entry.outpoint.transaction_id.to_string().to_ascii_lowercase(),
+            index: entry.outpoint.index,
+            amount: entry.utxo_entry.amount,
+            block_daa_score: entry.utxo_entry.block_daa_score,
+            p2sh_hash,
+        }
+    }
+}
+
+pub type Utxos = Arc<[ObservedUtxo]>;
 type Cell<T> = Arc<tokio::sync::OnceCell<Result<(Instant, u64, T), String>>>;
 
 /// Bumped on every platform store write (a new coin hint, a publish): every cached read made
@@ -53,8 +81,19 @@ where
 {
     let cell = {
         let mut m = map.lock().unwrap_or_else(|e| e.into_inner());
-        if m.len() > MAX_KEYS {
-            m.retain(|_, c| fresh(c, ttl));
+        if m.len() >= MAX_KEYS && !m.contains_key(key) {
+            // Drop expired or abandoned reads first. A cancelled initializer
+            // can leave an empty OnceCell with no callers.
+            m.retain(|_, cell| Arc::strong_count(cell) > 1 || (cell.get().is_some() && fresh(cell, ttl)));
+            if m.len() >= MAX_KEYS {
+                let oldest = m.iter().filter(|(_, c)| Arc::strong_count(c) == 1)
+                    .filter_map(|(k, c)| Some((k, c.get()?.as_ref().ok()?.0)))
+                    .min_by_key(|(_, at)| *at).map(|(k, _)| k.clone());
+                let Some(expired) = oldest else {
+                    return Err("The shared read queue is full. Retry shortly.".into());
+                };
+                m.remove(&expired);
+            }
         }
         match m.get(key) {
             Some(c) if fresh(c, ttl) => c.clone(),
@@ -84,7 +123,13 @@ where
     F: FnOnce() -> Fut,
     Fut: Future<Output = Result<Utxos, String>>,
 {
-    shared(utxo_map(), address, UTXO_TTL, fetch).await
+    static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(32);
+    shared(utxo_map(), address, UTXO_TTL, || async {
+        let _slot = tokio::time::timeout(Duration::from_secs(2), SLOTS.acquire()).await
+            .map_err(|_| "The node read queue is busy. Retry shortly.".to_string())?
+            .map_err(|_| "The node reader is shutting down.".to_string())?;
+        fetch().await
+    }).await
 }
 
 fn answer_map() -> &'static CellMap<Value> {
@@ -153,14 +198,14 @@ mod tests {
             all.push(tokio::spawn(utxos("kaspa:scale-test-a", || async {
                 READS.fetch_add(1, Ordering::SeqCst);
                 tokio::time::sleep(Duration::from_millis(50)).await;
-                Ok(vec![("ab".to_string(), 0u32, 5u64)])
+                Ok(Arc::from([ObservedUtxo { tx_id: "ab".into(), index: 0, amount: 5, block_daa_score: 9, p2sh_hash: None }]))
             })));
         }
         let mut got = Vec::new();
         for h in all {
             got.push(h.await.unwrap());
         }
-        assert!(got.iter().all(|g| g.as_ref().unwrap() == &vec![("ab".to_string(), 0u32, 5u64)]));
+        assert!(got.iter().all(|g| g.as_ref().unwrap().as_ref() == [ObservedUtxo { tx_id: "ab".into(), index: 0, amount: 5, block_daa_score: 9, p2sh_hash: None }]));
         assert_eq!(READS.load(Ordering::SeqCst), 1, "300 requests at once made one node read");
     }
 
@@ -169,7 +214,7 @@ mod tests {
         static READS: AtomicUsize = AtomicUsize::new(0);
         let r1 = utxos("kaspa:scale-test-b", || async { READS.fetch_add(1, Ordering::SeqCst); Err("node down".to_string()) }).await;
         assert!(r1.is_err());
-        let r2 = utxos("kaspa:scale-test-b", || async { READS.fetch_add(1, Ordering::SeqCst); Ok(vec![]) }).await;
+        let r2 = utxos("kaspa:scale-test-b", || async { READS.fetch_add(1, Ordering::SeqCst); Ok(Arc::from([])) }).await;
         assert!(r2.is_ok());
         assert_eq!(READS.load(Ordering::SeqCst), 2, "the read after a failure asks the node again");
     }
@@ -186,7 +231,7 @@ mod tests {
     #[tokio::test]
     async fn crowd_a_store_write_makes_the_next_read_fresh() {
         static READS: AtomicUsize = AtomicUsize::new(0);
-        let f = || async { READS.fetch_add(1, Ordering::SeqCst); Ok(vec![]) };
+        let f = || async { READS.fetch_add(1, Ordering::SeqCst); Ok(Arc::from([])) };
         utxos("kaspa:scale-test-d", f).await.unwrap();
         utxos("kaspa:scale-test-d", f).await.unwrap();
         assert_eq!(READS.load(Ordering::SeqCst), 1);
