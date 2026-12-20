@@ -1,115 +1,142 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, ChevronRight, CodeXml, FileText, Search } from 'lucide-react';
+import { useState, useMemo, useRef } from 'react';
+import { Check, Copy, Ellipsis, Plus, Search, X } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useWallet } from '../../components/WalletContext';
-import { listProjects } from '../../lib/platform/api.js';
-import { listMine } from '../../lib/platform/myCovenants.js';
-import { listDrafts } from '../../lib/platform/studioDrafts.js';
-import { recentSources, sourcePath } from '../../lib/sourceProject.js';
+import { useStudioProjects } from '../../components/studioProjectContext.js';
 import { buildClaimPath } from '../../lib/claim/publishHandoff.js';
-import { pickerId, pickerRows, walletRows } from './projectRows.js';
-import { listWorkspaces, readSession } from './ideApi.js';
+import { eventPath } from '../../lib/platform/creatorEvents.js';
+import { pickerId } from './projectRows.js';
+import { useObservedRead } from '../../components/useObservedRead.js';
+import { useCallback } from 'react';
+import { readWorkspaceCoin } from './ideChain.js';
+import { kas } from './projectRows.js';
+import ProjectPreview from './ProjectPreview.jsx';
 
-const short = h => `${h.slice(0, 8)}…${h.slice(-6)}`;
-const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-const when = ms => ms && Number.isFinite(new Date(ms).getTime()) ? dateFormat.format(ms) : '';
+const size=12;
+const dateFormat = new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'long',year:'numeric'});
+const short = id=>id.slice(0,8)+'…'+id.slice(-6);
 
-export default function IdePicker() {
-  const navigate = useNavigate();
-  const [raw, setRaw] = useState('');
-  const [filter, setFilter] = useState('');
-  const [err, setErr] = useState('');
-  const [refresh, retry] = useState(0);
-  const wallet = useWallet();
-  const me = String(wallet?.address || '').trim();
-  const network = wallet?.appNetwork;
-  const [applicationError, warn] = useState('');
-  const recentFiles = useMemo(()=>recentSources(network), [network]);
-  const [applications, setRecent] = useState(null);
-  const recent = applications?.network === network && applications ? applications.files : [];
-  useEffect(() => {
-    let live = true;
-    import('../../lib/studioBundle.js').then(({ recentApplications }) => {
-      if (live) setRecent({ network, files: recentApplications(network) });
-    }).catch(() => { if (live) warn('Saved applications could not be opened. Reload to try again.'); });
-    return () => { live = false; };
-  },[network]);
-  const [remote, setRemote] = useState(null);
-  useEffect(() => {
-    let live = true;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
-    const session = readSession(me);
-    const lookups = [
-      session ? listWorkspaces(session.token, controller.signal) : [],
-      me ? listProjects({ owner: me }, { fetchImpl: (url, opts) => fetch(url, { ...opts, signal: controller.signal }) }) : [],
-    ];
-    Promise.allSettled(lookups).then(results => {
-      clearTimeout(timer);
-      if (!live) return;
-      const [saved, published] = results.map(r => Array.isArray(r.value) ? r.value : []);
-      const status = results.some(r => r.status === 'rejected') ? 'error' : 'done';
-      setRemote({ me, network, refresh, status, rows: [...saved, ...walletRows(published, me)] });
-    });
-    return () => { live = false; clearTimeout(timer); controller.abort(); };
-  }, [me, network, refresh]);
-  const current = remote?.me === me && remote.network === network && remote.refresh === refresh ? remote : null;
-  const rows = useMemo(() => pickerRows(listMine(), listDrafts(), current?.rows || []), [current]);
-  const status = current?.status || 'loading';
-  const query = filter.trim().toLowerCase();
-  const sources = recentFiles.filter(r => [r.name, r.language, 'source'].some(t => t.toLowerCase().includes(query)));
-  const designs = recent.filter(r => [r.name, 'application'].some(t => t.toLowerCase().includes(query)));
-  const hasProjects = Boolean(rows.length || recentFiles.length || recent.length);
-  const matches = rows.filter(r => [r.name, r.kind, r.id].some(t => t.toLowerCase().includes(query)));
-  const open = e => {
-    e.preventDefault();
-    const id = pickerId(raw);
-    if (!id) { setErr('Enter the complete 64-character hexadecimal ID from your deploy result or My covenants.'); return; }
-    navigate('/studio/w/' + id);
-  };
+function Covenant({row,owner,single}) {
+  const [expanded,toggle]=useState(false);
+  const read=useCallback(signal=>readWorkspaceCoin(row.id,row.address,false,signal),[row.id,row.address]);
+  const observed=useObservedRead(read,(single || row.kind==="Pending confirmation" || expanded) && row.local && row.address ? row.id : false,15000,30000);
+  const reading=observed?.status==='ok'?observed.value:null;
+  const current=reading?.coin;
+  const match=reading?.coins?.find(c=>c.txid===row.txid && c.index===row.index && (c.covenant_id || '')===(row.tx?'':row.id) &&
+    (!row.lock || c.script==='aa20'+row.lock+'87') && c.daa);
+  const bound=current?.observed && current.covenant_id===row.id && current.daa_score;
+  const amount=bound?kas(current.value_sompi):match?kas(match.amount):'';
+  const stage=amount && row.kind==='Pending confirmation'?'Funded':current?.unspent===false && !match?'Recorded output spent':row.kind;
+  const [copied,result]=useState('');
+  const label=row.tx?'Transaction ID':'Covenant ID';
+  const date=new Date(row.created);
+  async function copy(){
+    try { await navigator.clipboard.writeText(row.id);result('Copied'); }
+    catch { result('Select and copy the full ID');toggle(true); }
+  }
+  return <li className="studio-project">
+    <ProjectPreview key={row.event || row.id} row={row} owner={owner}/>
+    <div className="project-info">
+      <div className="project-stage"><span>{stage}</span>
+        {!row.compiled && <button aria-expanded={expanded} onClick={()=>toggle(!expanded)} aria-label={'Details for '+row.name}><Ellipsis size={19}/></button>}
+      </div>
+      <h2 dir="auto">{row.name}</h2>
+      {row.amount && <p className="initial-amount">{row.amount}<small>{row.kind==='Claimed'?'At claim':'At funding'}</small></p>}
+      {amount && amount!==row.amount && <p className="project-date">Current output · {amount}</p>}
+      {Number.isFinite(date.getTime()) && date.getTime()>0 &&
+        <p className="project-date">{row.compiled?'Compiled':row.local?'Saved':row.event?'Published':'Created'} <time dateTime={date.toISOString()}>{dateFormat.format(date)}</time></p>}
+      {!row.compiled && <div className="project-identity">
+        <code title={row.id}>{short(row.id)}</code>
+        <button type="button" aria-label={'Copy '+label.toLowerCase()} onClick={copy}>{copied==='Copied'?<Check size={16}/>:<Copy size={16}/>}</button>
+        <span role="status">{copied}</span>
+      </div>}
+      {expanded && <div className="project-detail">{label}<code>{row.id}</code>
+        {row.local && row.kind!=='Spent' && <Link to="/build?mode=spend">Inspect a spend</Link>}
+        <Link to="/studio/my-covenants">Inspect saved covenants</Link>
+        {row.event && <Link to="/studio/manage">Manage events</Link>}
+      </div>}
+      <div className="project-actions">
+        <Link className="open-work" to={row.to || '/studio/w/'+row.id}>
+          {row.compiled?'Continue in Build':row.event?'Edit interface':row.kind==='Spent'?'View workspace':'Open in Studio'}
+        </Link>
+        {row.event && <Link to={eventPath(row.event,row.id)}>View event</Link>}
+      </div>
+    </div>
+  </li>;
+}
 
-  return (
-    <section className="studio-start funded-picker" data-recent="true" aria-labelledby="ide-picker-title" data-testid="ide-picker">
-      <h1 id="ide-picker-title">Studio</h1>
-      <p>Open a funded covenant to design and publish its page.</p>
-      {applicationError && <p role="alert">{applicationError}</p>}
-      <section className="start-projects" aria-labelledby="project-list-title">
-          <h2 id="project-list-title">Workspaces</h2>
-          {hasProjects && (
-            <label className="start-search"><Search size={17} aria-hidden /><input type="search" value={filter} onChange={e => setFilter(e.target.value)} aria-label="Find a workspace" placeholder="Search by name, status or ID" /></label>
-          )}
-          {(sources.length>0 || designs.length>0) && <details className="saved-drafts"><summary>Continue in Build ({sources.length + designs.length})</summary>
-          {sources.map(({id, name, language}) => <Link key={id} className="start-link" to={sourcePath(id)} title={language}><CodeXml size={16}/>{name}</Link>)}
-          {designs.map(({id, name}) => <Link key={id} className="start-link" to={'/design?view=logic&project=' + id}><FileText size={16}/>{name}</Link>)}
-          </details>}
-          <div role="status">
-            {status === 'loading' && <p>Checking saved workspaces…</p>}
-            {status === 'error' && <p>Some workspaces could not load. <button onClick={() => retry(n => n + 1)}>Retry</button></p>}
-            {status === 'done' && !hasProjects && <p>No workspaces found. <Link to="/build">Create a covenant in Build</Link></p>}
-            {hasProjects && !matches.length && !designs.length && !sources.length && <p>No matching workspaces. <button onClick={() => setFilter('')}>Clear search</button></p>}
-          </div>
-          {matches.length > 0 && <ul aria-label="Your covenants and drafts">
-            {matches.map(r => (
-              <li key={r.id}>
-                <Link to={'/studio/w/' + r.id} className="start-project">
-                  <FileText size={18} aria-hidden />
-                  <span><strong>{r.name}</strong><small>{[r.kind, r.detail, when(r.at)].filter(Boolean).join(' · ')}</small><code title={r.id}>{short(r.id)}</code></span>
-                  <ChevronRight size={17} aria-hidden />
-                </Link>
-              </li>
-            ))}
-          </ul>}
-          <details className="open-project-id"><summary>Open by covenant ID</summary><form onSubmit={open}>
-            <label className="sr-only" htmlFor="ide-picker-id">Open by covenant ID</label>
-            <div className="start-input">
-              <input id="ide-picker-id" value={raw} onChange={e => { setRaw(e.target.value); setErr(''); }} placeholder="64 hex characters" spellCheck={false} autoComplete="off" autoCapitalize="none" aria-invalid={!!err} aria-describedby={err ? 'ide-picker-err' : undefined} />
-              <button type="submit">Open</button>
-            </div>
-            {err && <p id="ide-picker-err" role="alert">{err}</p>}
-          </form></details>
-          <Link className="start-link" to={buildClaimPath()}>Claim a covenant built elsewhere <ArrowRight size={15} aria-hidden /></Link>
-        </section>
-          <Link className="start-link" to="/studio/my-covenants">My covenants <ArrowRight size={15}/></Link>
-    </section>
-  );
+function ProjectAccess() {
+  const dialog=useRef(null);
+  const [err,error]=useState('');
+  const navigate=useNavigate();
+  return <>
+    <button className="studio-access" onClick={()=>dialog.current.showModal()}><Plus size={17} aria-hidden/>Add covenant</button>
+    <dialog className="project-dialog" aria-label="Add covenant" ref={dialog}>
+      <div><h2>Open a covenant</h2><button aria-label="Close" onClick={()=>dialog.current.close()}><X size={19}/></button></div>
+      <form onSubmit={e=>{
+        e.preventDefault();
+        const id=pickerId(new FormData(e.target).get('id'));
+        if(!id){error('Enter a complete 64-character hexadecimal covenant ID.');return;}
+        dialog.current.close();
+        navigate('/studio/w/'+id);
+      }}>
+        <label htmlFor="ide-picker-id">Covenant ID</label>
+        <div><input id="ide-picker-id" name="id" spellCheck={false} autoComplete="off" autoCapitalize="none" aria-invalid={!!err} placeholder="64 hex characters" onChange={()=>error('')}/>
+        <button className="open-work" type="submit">Open</button></div>
+        {err && <p role="alert">{err}</p>}
+      </form>
+      <Link to={buildClaimPath()}>Claim a covenant built elsewhere</Link>
+      <Link to="/studio/my-covenants">My covenants</Link>
+      <Link to="/build">Create in Build</Link>
+    </dialog>
+  </>;
+}
+
+function Collection({owner,rows,status,retry}) {
+  const [term,search]=useState('');
+  const [kind,filter]=useState('');
+  const [sort,order]=useState('at');
+  const [page,go]=useState(0);
+  const kinds=[...new Set(rows.map(r=>r.kind))];
+  const activeKind=kinds.includes(kind)?kind:'';
+  const matches=useMemo(()=>{
+    const query=term.toLowerCase().trim();
+    return rows.filter(r=>rows.length===1 || ((!activeKind||r.kind===activeKind)&&
+      [r.name,r.id,r.kind].some(s=>s.toLowerCase().includes(query))))
+      .sort((a,b)=>(b[sort]||b.at||0)-(a[sort]||a.at||0)||a.id.localeCompare(b.id));
+  },[rows,term,activeKind,sort]);
+  const last=Math.max(0,Math.ceil(matches.length/size)-1);
+  const index=Math.min(page,last);
+  const turn=n=>{go(n);document.querySelector('.library-title h1')?.focus();};
+  return <section className="studio-library" aria-labelledby="ide-picker-title" data-testid="ide-picker">
+    <div className="library-title"><h1 id="ide-picker-title" tabIndex={-1}>Studio</h1><ProjectAccess/></div>
+    {rows.length>1 && <div className="library-tools">
+      <label><Search size={17} aria-hidden/><input type="search" value={term} onChange={e=>{search(e.target.value);go(0);}} aria-label="Find a workspace" placeholder="Search projects"/></label>
+      {kinds.length>1 && <select value={activeKind} aria-label="Project status" onChange={e=>{filter(e.target.value);go(0);}}>
+        <option value="">All statuses</option>{kinds.map(k=><option key={k}>{k}</option>)}</select>}
+      <select aria-label="Sort projects" value={sort} onChange={e=>{order(e.target.value);go(0);}}>
+        <option value="at">Recent activity</option><option value="created">Newest first</option></select>
+    </div>}
+    <div role="status">
+      {status==='checking' && !rows.length && <p>Checking your projects…</p>}
+      {status==='error' && <p>Some projects could not be refreshed. <button onClick={retry}>Retry</button></p>}
+      {!!rows.length && !matches.length && <p>No matching projects. <button onClick={()=>{search('');filter('');}}>Clear filters</button></p>}
+    </div>
+    {!rows.length && status!=='checking' && <div className="library-empty">
+      <h2>{owner?'Start with a covenant':'Connect your wallet to open your projects'}</h2>
+      <p>Compile in Build. After funding, design and publish here.</p>
+      <Link to="/build" className="open-work">Open Build</Link>
+    </div>}
+    {!!matches.length && <ul aria-label="Your projects" className={rows.length===1?'project-list single':'project-list'}>
+      {matches.slice(index*size,index*size+size).map(r=><Covenant owner={owner} single={rows.length===1} row={r} key={r.id}/>)}
+    </ul>}
+    {last>0 && <nav aria-label="Project pages"><button disabled={index===0} onClick={()=>turn(index-1)}>Previous</button>
+      <span>{index+1} of {last+1}</span><button disabled={index===last} onClick={()=>turn(index+1)}>Next</button></nav>}
+  </section>;
+}
+
+export default function IdePicker(){
+  const {address,appNetwork,networkMismatch}=useWallet();
+  const projects=useStudioProjects();
+  return <Collection key={[address,appNetwork,networkMismatch].join('/')} owner={address} {...projects}/>;
 }

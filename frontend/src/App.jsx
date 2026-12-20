@@ -1,3 +1,5 @@
+import { useStudioProjects } from './components/studioProjectContext.js';
+import { StudioProjectsProvider } from './components/StudioProjects.jsx';
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Link, NavLink, Navigate, useLocation, useParams } from 'react-router-dom';
 import ShortSiteRedirect from './sites/ShortSiteRedirect.jsx';
@@ -382,6 +384,7 @@ function AppChrome() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [drawerLearnOpen, setDrawerLearnOpen] = useState(false);
   const location = useLocation();
+  const {eligible} = useStudioProjects();
   const navSec = navSection(location.pathname); // one table lights the nav item
   const { hosted, settled, pageChrome } = useHostedSiteChrome();
   const studioWork = (/\/studio(\/|$)/.test(location.pathname) && !location.pathname.startsWith('/studio/c/')) || location.pathname === '/build' || location.pathname === '/sandbox' || location.pathname.startsWith('/sandbox');
@@ -397,7 +400,6 @@ function AppChrome() {
   const ideMode = /^\/studio\/w\/[0-9a-fA-F]{64}\/?$/.test(location.pathname);
   const siteMode = !pageChrome && (hosted
     || embed
-    || ideMode
     || (covenantPublicSitePath(location.pathname) && !settled)
     || isEventRoute(location.pathname));
 
@@ -509,7 +511,7 @@ function AppChrome() {
               until focused, that jumps keyboard / screen-reader users straight to <main> past the
               fixed nav. */}
           <a
-            href="#main-content"
+            href={ideMode || ['/build','/studio'].includes(location.pathname) ? '#workspace-main' : '#main-content'}
             className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-4 focus:py-2.5 focus:rounded-xl focus:bg-kaspa-green focus:text-black focus:font-bold focus:text-sm focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-white/40"
           >
             Skip to content
@@ -534,7 +536,7 @@ function AppChrome() {
                 <div className="flex items-center gap-1">
                   <NavLink to="/explore" className={() => NL({ isActive: navSec === 'explore' })} aria-current={navSec === 'explore' ? 'page' : undefined}>Explore</NavLink>
                   <NavLink to="/build" className={() => NL({ isActive: navSec === 'build' })} aria-current={navSec === 'build' ? 'page' : undefined} title="Write, test and fund a covenant" aria-label="Build covenants">Build</NavLink>
-                  <NavLink to="/studio" className={() => NL({ isActive: navSec === 'studio' })} aria-current={navSec === 'studio' ? 'page' : undefined} title="Design and publish a funded covenant interface">Studio</NavLink>
+                  {eligible && <NavLink to="/studio" className={() => NL({ isActive: navSec === 'studio' })} aria-current={navSec === 'studio' ? 'page' : undefined} title="Design and publish a funded covenant interface">Studio</NavLink>}
                   <NavLink to="/pricing" className={() => NL({ isActive: navSec === 'pricing' })} aria-current={navSec === 'pricing' ? 'page' : undefined}>Pricing</NavLink>
                   <LearnMenu />
                 </div>
@@ -569,7 +571,7 @@ function AppChrome() {
                   <div className="cx-drawer-main">
                     <NavLink to="/explore" className={() => NL_MOBILE({ isActive: navSec === 'explore' })} aria-current={navSec === 'explore' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)}>Explore</NavLink>
                     <NavLink to="/build" className={() => NL_MOBILE({ isActive: navSec === 'build' })} aria-current={navSec === 'build' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)} title="Write, test and fund a covenant" aria-label="Build covenants">Build</NavLink>
-                    <NavLink to="/studio" className={() => NL_MOBILE({ isActive: navSec === 'studio' })} aria-current={navSec === 'studio' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)} title="Design and publish a funded covenant interface">Studio</NavLink>
+                  {eligible && <NavLink to="/studio" className={() => NL_MOBILE({ isActive: navSec === 'studio' })} aria-current={navSec === 'studio' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)} title="Design and publish a funded covenant interface">Studio</NavLink>}
                     <NavLink to="/pricing" className={() => NL_MOBILE({ isActive: navSec === 'pricing' })} aria-current={navSec === 'pricing' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)}>Pricing</NavLink>
                   </div>
                   <button
@@ -772,7 +774,7 @@ function AppChrome() {
                   ['Use Covex', [
                     ['Explore', '/'],
                     ['Build', '/build'],
-                    ['Studio', '/studio'],
+                    ...(eligible ? [['Studio', '/studio']] : []),
                     ['Pricing', '/pricing'],
                     ['Recover funds', '/recover'],
                     ['Offline tool', '/tool'],
@@ -869,7 +871,7 @@ export default function App() {
           <HostedSiteChromeProvider>
             <RouteMeta />
             <ShellOrWelcome>
-              <AppChrome />
+              <StudioProjectsProvider><AppChrome /></StudioProjectsProvider>
             </ShellOrWelcome>
           </HostedSiteChromeProvider>
         </BrowserRouter>

@@ -57,6 +57,14 @@ const wrapAll = (node, initialEntries = ['/']) =>
 //                 export no renderable component (reason documented per entry).
 const COVERAGE = [
   {
+    file: 'components/StudioProjects.jsx',
+    mode: 'ssr',
+    note: 'disconnected Studio eligibility with the site router and wallet',
+    load: async () => ({...await import('../components/StudioProjects.jsx'), ...await import('../components/studioProjectContext.js')}),
+    element: (m) => wrapAll(e(m.StudioProjectsProvider,null,e(()=>e('span',null,m.useStudioProjects().eligible?'shown':'hidden')))),
+    check: (html) => expect(html).toContain('hidden'),
+  },
+  {
     file: 'components/LocalLockReview.jsx', mode: 'ssr',
     note: 'local signing review displays exact rows and explicit refusal',
     load: () => import('../components/LocalLockReview.jsx'),

@@ -191,8 +191,17 @@
 /* The phone tool switcher scrolls sideways: its edges fade so a half shown name reads as more to scroll. */
 .ide-root .ide-seg-scroll { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%); padding-inline: 12px; scroll-padding-inline: 12px; }
 /* Studio covers the window: the site shell under it is hidden and out of tab order. */
-html.covex-ide-open .site-header, html.covex-ide-open .site-footer, html.covex-ide-open [data-welcome-notice] { visibility: hidden !important; }
+html.covex-ide-open .site-footer, html.covex-ide-open [data-welcome-notice] { visibility: hidden !important; }
 .ide-notice { flex: none; display: flex; align-items: center; gap: 10px; margin: 0 8px 8px; padding: 7px 8px 7px 14px; border: 1px solid rgba(255,255,255,.08); border-radius: 10px; background: #0d1217; }
 .ide-notice-text { margin: 0; flex: 1 1 auto; min-width: 0; font-size: var(--t-xs); line-height: 1.45; color: var(--ide-dim); }
 .ide-notice-text a { color: #cfe9e2; text-decoration: underline; text-underline-offset: 2px; }
 .ide-notice-x { flex: none; }
+
+html.covex-ide-open {overflow:hidden}
+html.covex-ide-open .site-header {z-index:49}
+html.covex-ide-open .ide-root {top:64px}
+html.covex-ide-open:has(#build-desk[data-expanded=true], .cvs-root[data-focus=true]) .site-header {visibility:hidden}
+html.covex-ide-open:has(#build-desk[data-expanded=true], .cvs-root[data-focus=true]) .ide-root {top:0}
+html.covex-ide-open:has(#build-desk[data-expanded=true]) .ide-root :is(.bd-heading,.ide-notice) {display:none}
+html.covex-ide-open .ide-root .ide-notice {border:none;background:transparent}
+.ide-root.studio-desk .ide-top .ide-studio {font:600 14px/1.3 Inter,system-ui,sans-serif;letter-spacing:normal;color:var(--ide-mint)}

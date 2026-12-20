@@ -1,5 +1,7 @@
 # Covex Studio projects
 
+The Studio library follows the connected account and network. A compiled project can return to Build for funding. An accepted matching output can open the editor. Use **Add covenant** for an external claim. [Inspecting an output](spend.md) grants no publication permission. In Data, `chain.output` exposes the unique observed output when available and `chain.activity` supplies activity. Neither feed authorizes a spend.
+
 [Open Build](https://covex.studio/build) · [Family vault example](examples/family-vault.application.json) · [Rule reference](logic-studio.md) · [Kaspa capability matrix](kaspa-capability-matrix.md)
 
 Develop the covenant in Build. Compile it, test successful and rejected spends, then review funding. Once the configured node accepts the funding transaction and its output is identified, Covex opens Studio automatically. Design the interface there, preview it and publish separately when the checks pass.

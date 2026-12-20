@@ -2,6 +2,39 @@
 
 Scope as of December 18, 2026 is the observed mainnet node running [Rusty Kaspa v2.1.0](https://github.com/kaspanet/rusty-kaspa/releases/tag/v2.1.0). The node reported synchronized mainnet with UTXO indexing and a virtual DAA score above 621,944,000. Covex reported mainnet covenant support enabled. The [v2.0.1 mainnet activation parameters](https://github.com/kaspanet/rusty-kaspa/blob/v2.0.1/consensus/core/src/config/params.rs) place Crescendo at DAA 110,165,000 and Toccata at 474,165,565. The [v2.1.0 parameters](https://github.com/kaspanet/rusty-kaspa/blob/v2.1.0/consensus/core/src/config/params.rs) apply the post-Toccata limits. No future activation or other network is inferred.
 
+## Machine-readable reference
+
+[Download the 256-row JSON matrix](opcode-capabilities.json). The schema is `covex.opcode-capabilities.v1`. Index `instructions` by unsigned byte. Each row links to the native implementation and records the SDK name separately. `sdkP2sh` checks only serialization of the one-byte commitment. A null activation indicates an instruction with no successful execution when reached. Base has no fork threshold in this table.
+
+- Stack inputs and outputs are ordered bottom to top. Empty text means no change on that side. Null means no successful execution. See the behavior for alternate-stack effects. Global limits and per-row constraints both apply.
+- `compiler.fixtures` lists measured instruction emission. The historical Build and Studio names identify fixture collections. `compiler.lessons` links to [compiled positive and negative spend examples](../frontend/src/lib/opcodeLessonsData.js) by ID, version and byte offset. An empty list means no matching example in this corpus. `compileOnly` names a separate emission test.
+- `assembly` is editor admission. `raw`, `simulation`, `construction`, `deployment`, `spending`, `wallet`, `relay` and `recovery` describe separate conditions. A valid script hash alone establishes none of the later steps.
+- `evidence.accept` and `evidence.reject` are complete redeem hex for the native fixtures below. Check `mode` before treating a passing script as evidence of executing an instruction. `rejectedWith` comes from the reference VM.
+
+## Import and inspect exact bytes
+
+In Build, use **Import** for public redeem bytes (`.bin`, 1–10,000 bytes), hexadecimal text (`.hex`, optional leading `0x`, whitespace between whole bytes) or assembly (`.asm`). For example, `4d 01 00 ff 75 51` retains the two-byte length, including the zero high byte. Reducing the push to `01 ff` changes the lock. A binary file opens as lowercase hex. **File → Download active file** exports that text. A source project retains the network and witness types. Keep private keys and secret witnesses out of every import.
+
+An all-hex buffer with an even number of digits is interpreted as bytes. For assembly made entirely of numbers, add a comment such as `1 2 # assembly`. Import refuses ambiguous decimal-only or prefixed assembly that could otherwise be read as hex. Pasting `1 2` without the marker means byte `12`. Check the disassembly before compiling.
+
+Use **Editor tools → Disassembly** to select an instruction by byte offset. **Inspect at cursor** shows the complete encoded instruction, including the push prefix and operand. Unsupported bytes remain visible in complete hex scripts. Malformed lengths, unsupported instructions and scripts over the editor limit prevent a valid artifact. The editor never fills in a missing byte during import. The [automated round trips](../frontend/src/lib/opcodeMatrix.test.js) check all 256 instruction values, refused instructions, non-minimal encodings and binary data.
+
+## Capability boundaries
+
+Statuses apply to the operation in the first column. No status in this table certifies a whole financial lifecycle.
+
+| Operation | Status | Limitation and dependency | What would extend coverage |
+|---|---|---|---|
+| Import, inspect, export and reopen complete public scripts in isolation | SUPPORTED AND VERIFIED END TO END | [File and byte tests](../frontend/src/lib/opcodeMatrix.test.js) check binary-to-hex preservation and source JSON. The editor caps redeem bytes at 10,000. | Covex can raise application limits only after checking storage, signing, recovery and consensus bounds together. |
+| Assembly and artifact construction | SUPPORTED WITH DOCUMENTED CONDITIONS | 210 admitted values include five traps. A reached trap fails. See the [editor checks](../frontend/src/lib/kaspaScript.js). | Covex can improve path analysis. Only a consensus change could make a reached trap succeed. |
+| Six highlighted compiler examples | COMPILER ONLY | Emission lacks the proof, signature or selected-block inputs needed by the demonstrated program. See [lesson tests](../frontend/src/lib/opcodeLessons.test.js). | Supply real fixture contexts and positive and negative executions in the isolated harness. |
+| Synthetic v0 spends and v1 authorization fixtures | SIMULATION ONLY | [Native probes](../scripts/check-phase1-opcodes.py) use fixed UTXOs and synthetic context. They establish no mempool or confirmation result. | Covex can add more transaction shapes. Relay needs an independent node policy check. |
+| General proof and selected-chain replay in the editor | SUPPORTED BY KASPA BUT NOT YET BY COVEX | The pinned engine supports proof verification and block lookup. The editor lacks a general proof workflow and selected-chain accessor. | Add bounded proof fixtures and a trusted selected-chain context provider. External block availability still matters. |
+| Executing disabled, illegal or unassigned instructions | UNSUPPORTED BY CONSENSUS | The native source and negative probes reject execution. The 38 unassigned values may be skipped by the engine, but the editor refuses them even there. | Successful execution would require consensus changes. Covex can independently revisit skipped-branch admission with explicit safety checks. |
+| Per-byte live deployment, spend and independent recovery | NOT VERIFIED | An opcode does not specify a witness, transaction, authorization, relay policy or recovery package. [Funding review](../frontend/src/lib/genesisWorkspace.js) verifies the artifact separately. | Verify each complete workflow with isolated wallets, matching spends, rejection cases and independent recovery artifacts. |
+
+No reviewed activation in the current snapshot needs the label **UNAVAILABLE ON THE ACTIVE NETWORK**. Future forks and other networks require separate checks.
+
 ## Read the table
 
 The table covers all 256 byte values. Follow an instruction name to its exact implementation. The Atlas admits 210 encodings. Of these, 205 have a successful execution path in an appropriate context and five are deliberate failure instructions. A successful script must also consume the correct witness, respect its budget and finish with one true stack item. See [the execution loop](https://github.com/kaspanet/rusty-kaspa/blob/v2.1.0/crypto/txscript/src/lib.rs#L617-L746).
@@ -11,7 +44,7 @@ The table covers all 256 byte values. Follow an instruction name to its exact im
 | Base | 154 | Existing instruction. The raw editor can represent it and P2SH can commit to the bytes. |
 | Crescendo | 7 | KIP-10 transaction inspection. Requires a transaction input context. |
 | Toccata | 44 | Restored or newly active instructions. Several require covenant bindings, transaction context, a proof or selected block data. |
-| Trap | 5 | The script fails if the instruction is reached. The editor preserves the fragment. Funding rejects an unconditional trap. |
+| Trap | 5 | The script fails if the instruction is reached. The editor preserves the fragment. An unconditional trap leaves no successful spend. |
 | Disabled | 6 | The engine rejects the instruction even in a skipped branch. |
 | Illegal | 2 | Always illegal, including in skipped branches. |
 | Unassigned | 38 | Invalid when executed. Covex rejects these instructions even in skipped branches. All byte values are legal as pushed data. |
@@ -64,7 +97,7 @@ The generator compares the complete checked-in [lesson dataset](../frontend/src/
 
 ## Authoring and spending boundaries
 
-- **Raw scripts and recovery.** Every complete instruction and refused byte has an export/import and tamper test. The version-one public project format preserves opaque bytes without granting execution rights. Witness values are excluded. The raw editor allows a trap only in a conditional block, and reaching it fails. A P2SH commitment alone does not unlock a spend or enable raw funding.
+- **Raw scripts and recovery.** Every complete instruction and refused byte has an export/import and tamper test. The version-one public project format preserves opaque bytes without granting execution rights. Witness values are excluded. The editor preserves trap instructions. A successful path must avoid them. Raw funding requires separate transaction review and explicit wallet approval.
 - **Wallet.** Only a recognized spending plan can request explicit input approval. A byte does not authorize signing. The reference harness checks Schnorr and ECDSA signatures on synthetic transactions, including one-of-one multisig. This gives no ECDSA wallet guarantee. Third-party digest signatures, preimages and proofs must be supplied separately. See [covenant support](covenant-support.md).
 - **Simulation.** [Studio transaction replay](scenario-transactions.md) uses synthetic v0 P2SH inputs and outputs. Binding-sensitive examples require a separate native v1 fixture with an authorized successor. Selected-block commitments need a selected, retained block in lookup range and the native accessor. Studio supplies neither the accessor nor proof verification. Script acceptance cannot establish relay, maturity or confirmation.
 - **Proof context.** The [Groth16 verifier](https://github.com/kaspanet/rusty-kaspa/blob/v2.1.0/crypto/txscript/src/zk_precompiles/groth16/mod.rs) expects public inputs pushed in reverse order, the count, compressed proof, compressed verification key and one-byte tag `20` hex. The [R0 verifier](https://github.com/kaspanet/rusty-kaspa/blob/v2.1.0/crypto/txscript/src/zk_precompiles/risc0/mod.rs) expects claim, control index, control digests, seal, journal, image ID, control ID, hash function and tag `21` hex. Both require sufficient script units. The [upstream P2SH and mutation fixtures](https://github.com/kaspanet/rusty-kaspa/blob/v2.1.0/crypto/txscript/src/zk_precompiles/tests/mod.rs) exercise valid proofs and corrupted bindings. The ordinary opcode probe skips this instruction.
@@ -101,7 +134,7 @@ cp scripts/check-phase1-v210.rs "$KASPA_SRC/crypto/txscript/tests/covex_matrix.r
 (cd "$KASPA_SRC" && cargo test --locked -p kaspa-txscript --lib --test covex_matrix)
 ```
 
-The Python checker pins the opcode source by SHA-256, compares all names with the shared Atlas and reads the same stack descriptions used in the UI. After reviewing intended changes, `node scripts/phase1-opcode-fixtures.mjs --write` refreshes the source index and `python3 scripts/check-phase1-opcodes.py "$OPS" --write` refreshes the marked table and [explorer vectors](../frontend/src/lib/opcodeProbeIndex.js). A changed opcode file needs a fresh review of its semantics and limits.
+The Python checker pins the opcode source by SHA-256, compares all names with the shared Atlas and reads the same stack descriptions used in the UI. After reviewing intended changes, `node scripts/phase1-opcode-fixtures.mjs --write` refreshes the source index and `python3 scripts/check-phase1-opcodes.py "$OPS" --write` refreshes the marked table, the [JSON matrix](opcode-capabilities.json) and [explorer vectors](../frontend/src/lib/opcodeProbeIndex.js). A changed opcode file needs a fresh review of its semantics and limits.
 
 Each engine ran 256 accepting and 256 rejecting P2SH probes. The [v2.1 integration harness](../scripts/check-phase1-v210.rs) also checks a selected block fixture and fresh Schnorr and ECDSA stack signatures against original and changed messages. For the six transaction signature instructions it uses disposable identities and a real signature, then changes the signed output by one sompi. Each change must reject. Introspection probes check returned amounts, versioned script bytes, slice bounds, indexes and other fields. Five hash probes check exact digests against independent implementations. The 155 upstream library tests include the proof verifiers, signature validation and context checks. The production compiler cleared 97 Build rule checks, 19 Studio examples and eight sample families with both valid and invalid spends. These measurements concern offline fixtures. They do not prove relay or mainnet settlement.
 

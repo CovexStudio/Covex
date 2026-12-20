@@ -28,7 +28,7 @@ describe('no status dots, bullets or bars before labels', () => {
     expect(pricing).toContain('pricing-feature');
     expect(pricing).not.toMatch(/<Check size=\{14\}/);
     expect(read('pages/Sandbox.jsx')).not.toContain('className="build-kicker');
-    expect(read('pages/studio-ide/StudioLanding.jsx')).toContain('<h1 className="bd-heading">Build<span> a <strong>covenant</strong>');
+    expect(read('pages/studio-ide/StudioLanding.jsx')).toContain('<h1 className="bd-heading">Build a <strong>covenant</strong>');
   });
 });
 

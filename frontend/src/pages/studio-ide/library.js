@@ -1,0 +1,62 @@
+import { mainnetAddress, walletOnMainnet } from '../../lib/personalDisplay.js';
+import { listMine } from '../../lib/platform/myCovenants.js';
+import { listProjects } from '../../lib/platform/api.js';
+import { associatedSources } from '../../lib/studioAssociation.js';
+import { readSession, listWorkspaces } from './ideApi.js';
+import { fundedIdentity } from './fundedWorkspace.js';
+import { pickerId, walletRows, kas } from './projectRows.js';
+import { plainName } from './projectName.js';
+
+export function connectedOwner({ address, appNetwork, network, networkMismatch }) {
+  return !networkMismatch && walletOnMainnet(appNetwork) && (!network || walletOnMainnet(network)) &&
+    mainnetAddress(address) ? address : '';
+}
+
+export function projectLibrary(owner, mine, workspaces, published, network='mainnet') {
+  if (!owner) return [];
+  const visible = mine.filter(c=>c?.owner===owner && fundedIdentity(c));
+  const byId = new Map();
+  for (const c of visible) {
+    const id = fundedIdentity(c);
+    const pending = c.submission==='accepted';
+    const kind = c.spent===true || c.unspent===false ? 'Spent' : pending ? 'Pending confirmation' : c.claimed ? 'Claimed' : 'Funded';
+    byId.set(id,{id,kind,amount:kas(c.sompi),tx:!c.covenant_id,at:c.saved_at,created:c.saved_at,
+      name:c.project_name && c.project_name!=='Untitled' ? c.project_name : plainName(c.contract) || 'Covenant',local:true,address:c.address,txid:c.txid,index:c.index,lock:c.script_hash});
+  }
+  for (const w of workspaces) {
+    const id=pickerId(w?.cid);
+    if (!id || (w.owner && w.owner!==owner) || (w.network && w.network!==network)) continue;
+    const local=byId.get(id);
+    byId.set(id,{kind:'Saved workspace',created:w.created*1000,...local,id,
+      name:String(w.name || local?.name || w.title || plainName(w.contract) || 'Workspace'),
+      at:Math.max(Number(w.updated)*1000||0,local?.at||0)});
+  }
+  for (const p of published) {
+    const event=pickerId(p?.id);
+    if (!event || (p.network && p.network!==network) || (p.record?.network && p.record.network!==network)) continue;
+    for (const {id,name,at} of walletRows([p],owner)) {
+      const current=byId.get(id);
+      if (current?.event && current.eventAt>=at) continue;
+      byId.set(id,{created:p.created_at*1000,...current,id,event,eventAt:at,name:String(name),
+        kind:current?.kind==='Spent'?'Spent':'Published',at:Math.max(at,current?.at||0)});
+    }
+  }
+  return [...byId.values(),...associatedSources(owner,network,visible)];
+}
+
+export function localRows(owner,network,remote) {
+  return projectLibrary(owner,listMine(),remote.saved,remote.published,network);
+}
+export async function remoteRows(owner,signal) {
+  const session=readSession(owner);
+  const [cloud,events]=await Promise.allSettled([
+    session ? listWorkspaces(session.token,signal) : [],
+    listProjects({owner},{signal}),
+  ]);
+  const same=session && session.token===readSession(owner)?.token;
+  return {
+    saved:same && Array.isArray(cloud.value) ? cloud.value : [],
+    published:Array.isArray(events.value)?events.value:[],
+    error:!Array.isArray(cloud.value)||!Array.isArray(events.value)
+  };
+}

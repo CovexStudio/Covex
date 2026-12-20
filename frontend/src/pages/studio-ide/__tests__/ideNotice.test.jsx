@@ -15,9 +15,11 @@ describe('Studio terms notice', () => {
       expect(html).not.toMatch(/[\u2013\u2014]/);
     }
   });
-  it('hides the site shell only while Studio is open', () => {
+  it('keeps the normal navigation and hides only the duplicate notice and footer outside focus', () => {
     const css = readFileSync(new URL('../ideCraft.css', import.meta.url), 'utf8');
-    expect(css).toMatch(/html\.covex-ide-open \.site-header, html\.covex-ide-open \.site-footer, html\.covex-ide-open \[data-welcome-notice\] \{ visibility: hidden !important; \}/);
+    expect(css).toContain('html.covex-ide-open .site-footer, html.covex-ide-open [data-welcome-notice] { visibility: hidden !important; }');
+    expect(css).toContain(':has(#build-desk[data-expanded=true], .cvs-root[data-focus=true]) .site-header {visibility:hidden}');
+    expect(css).not.toContain('html.covex-ide-open .site-header,');
     const src = readFileSync(new URL('../IdeNotice.jsx', import.meta.url), 'utf8');
     expect(src).toMatch(/classList\.remove\('covex-ide-open'\)/);
   });

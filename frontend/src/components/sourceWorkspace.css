@@ -14,14 +14,12 @@
   --bd-edge:clamp(16px,3vw,72px);
   background:linear-gradient(180deg,#0711154a,#060b1052 60%,#07101666);
 }
-.ide-root.ide-build .ide-top {
-  padding:0 var(--bd-edge);min-height:62px;gap:16px;
-  background:#080d11ad;border-bottom:1px solid #b5e3fc1c;
+.ide-root.ide-build .bd-heading {
+  margin:0;padding:10px var(--bd-edge) 3px;color:#f2f6fa;
+  font:570 clamp(22px,1.8vw,30px)/1.2 Inter,system-ui,sans-serif;letter-spacing:-.046em;
 }
-.ide-build .bd-heading {
-  border-inline-start:1px solid #c9e6f02e;padding-inline-start:20px;margin:0;
-  color:#f2f6fa;font:600 22px/1.2 Inter,system-ui,sans-serif;letter-spacing:-.045em;
-  white-space:nowrap;
+@media(max-width:700px),(max-height:680px){
+  .ide-root.ide-build .bd-heading{position:absolute;clip-path:inset(50%);height:1px;overflow:hidden}
 }
 .ide-build .bd-heading strong {color:#49eacb;font-weight:inherit;}
 .ide-root.ide-build .ide-notice {
@@ -179,7 +177,7 @@
   #build-desk .bd-footer button:last-child svg {display:none;}
 }
 @media(max-width:359px){
-  .ide-root.ide-build .bd-heading span {display:none;}
+
   #build-desk .bd-bar .cxb-actions>button {padding-inline:3px;}
 }
 .source-edit-tools {display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;background:var(--desk-surface,#11161b);border-bottom:1px solid var(--desk-rule,#293239);font-size:14px;}
@@ -187,3 +185,15 @@
 .source-edit-tools button {min-height:40px;padding-inline:8px;overflow-wrap:anywhere;max-width:100%;color:var(--desk-accent,#49eacb);}
 .source-edit-tools button:disabled {opacity:.55;}
 .source-edit-tools button:hover {background:var(--desk-hover,#192129);}
+html.covex-ide-open.covex-source-focus .site-header {display:none}
+html.covex-ide-open.covex-source-focus .ide-root {top:0}
+#build-desk .build-spend-link {display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding-inline:10px;font-size:14px;font-weight:560;color:var(--desk-accent);border-radius:8px}
+#build-desk .build-spend-link:hover {background:#49eacb12}
+@media(max-width:600px){#build-desk .build-spend-link{font-size:13px;padding-inline:5px}}
+@media(max-width:600px){
+ #build-desk .bd-bar .cxb-actions .build-spend-link {font-size:13px;padding:4px;color:var(--desk-accent)}
+ #build-desk .bd-bar .cxb-actions .bd-expand {min-width:32px}
+}
+@media(max-width:360px){
+ #build-desk .bd-bar .cxb-actions>button:not(.bd-expand),#build-desk .bd-bar .cxb-actions .bd-file summary {padding-inline:2px;letter-spacing:-.02em}
+}

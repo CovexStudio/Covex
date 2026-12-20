@@ -49,7 +49,7 @@ import { COVER_FILE, BLANK_COVER } from './coverCode.js';
 import { companionsOf } from '../../lib/platform/companions.js';
 import './ide.css';
 import ConnectedAccount from '../../components/ConnectedAccount.jsx';
-import CovexLogo from '../../components/CovexLogo';
+
 const IdeSettle = lazy(() => import('./IdeSettle.jsx'));
 const IdeCrowd = lazy(() => import('./IdeCrowd.jsx'));
 // design stream: editor-side tools.
@@ -237,7 +237,15 @@ export default function StudioIDE() {
   const { cid: rawCid = '' } = useParams();
   const cid = /^[0-9a-f]{64}$/.test(String(rawCid).toLowerCase()) ? String(rawCid).toLowerCase() : '';
   useIdeOpen();
-  return <WorkspaceGate key={cid} cid={cid} />;
+  const {address,appNetwork,networkMismatch} = useWallet();
+  const local = readMine(cid);
+  if (networkMismatch || (appNetwork && appNetwork !== 'mainnet') || (local?.owner && address !== local.owner)) {
+    return createPortal(<div className="ide-root remix-review"><main id="workspace-main" tabIndex={-1} className="studio-restore">
+      <h1>Studio</h1><p role="status">Connect the account and network used for this covenant.</p>
+      <Link to="/studio">Back to Studio</Link>
+    </main></div>, document.body);
+  }
+  return <WorkspaceGate key={[cid,address,appNetwork].join('/')} cid={cid} />;
 }
 
 function WorkspaceGate({ cid }) {
@@ -262,7 +270,7 @@ function Workspace({ cid }) {
   const [liveLookup, setLiveLookup] = useState(() => cid && !entry ? 'pending' : 'done');
   const remix = Boolean(entry?.draft_id && isRemix(entry.draft_id));
   const navigate = useNavigate();
-  const editable = !!fundedIdentity(entry) && (!entry.owner || !me || me === entry.owner);
+  const editable = !!fundedIdentity(entry) && (!entry.owner || me === entry.owner);
 
   useEffect(() => {
     if (entry?.submission && me && me === entry.owner && wallet.appNetwork === 'mainnet' && !wallet.networkMismatch) clearHandoff(entry);
@@ -481,7 +489,7 @@ function Workspace({ cid }) {
     let live = true;
     (async () => {
       try {
-        const list = await listProjects().catch(() => []);
+        const list = await listProjects(me ? {owner:me} : {}).catch(() => []);
         const hit = list.find((p) => p.id === cid) || list.find((p) => (p.record?.roots || []).some((r) => r.covenant_id === cid));
         if (!hit) return;
         const full = await getProject(hit.id).catch(() => null);
@@ -1165,7 +1173,7 @@ function Workspace({ cid }) {
   useLayoutEffect(() => { activePublication.current = publicationScope; }, [publicationScope]);
   const others = useMemo(() => {
     const have = new Set([cid, ...((existing?.record?.roots || []).map((r) => r.covenant_id)), ...extra.map((x) => x.cid)]);
-    return listMine().filter((c) => c.covenant_id && !have.has(c.covenant_id) && c.source && (!me || !c.owner || c.owner === me));
+    return listMine().filter((c) => c.covenant_id && !have.has(c.covenant_id) && c.source && (!c.owner || c.owner === me));
   }, [cid, existing, extra, me]);
   const addOther = async (c) => {
     setExtraBusy(c.covenant_id);
@@ -1972,9 +1980,9 @@ function Workspace({ cid }) {
     chainRead?.status === 'unavailable' ? 'Check unavailable' :
     entry.submission === 'accepted' ? 'Awaiting indexing' : 'Checking funding';
   return createPortal(
-    <div className="ide-root studio-desk" data-layout={mode} data-wrap={wrap ? 'on' : 'off'} data-testid="studio-ide" data-phone={phone ? '1' : '0'} style={{ '--ide-side-w': `${sideW / 16}rem`, '--ide-preview-w': `${previewW / 16}rem`, '--ide-bottom-h': `${bottomH / 16}rem` }}>
+    <div id="workspace-main" tabIndex={-1} className="ide-root studio-desk" data-layout={mode} data-wrap={wrap ? 'on' : 'off'} data-testid="studio-ide" data-phone={phone ? '1' : '0'} style={{ '--ide-side-w': `${sideW / 16}rem`, '--ide-preview-w': `${previewW / 16}rem`, '--ide-bottom-h': `${bottomH / 16}rem` }}>
       <header className="ide-top">
-        <Link to="/" className="ide-logo" aria-label="Covex home"><CovexLogo size={phone ? 22 : 26} /></Link>
+
         <div className="ide-crumb">
           <Link to="/studio?pick=1" className="ide-studio" title="All your funded covenants">Studio</Link>
           <span className="ide-crumb-name" title={meta.name || name}>{meta.name || plainName(name) || 'Covenant'}</span>
@@ -2001,7 +2009,7 @@ function Workspace({ cid }) {
         ) : null}
         {/* Not an account login: one signed Covex Wallet message keeps this workspace and its versions on Covex for that wallet. */}
         {!session && !phone ? <button type="button" className="ide-hbtn is-text" disabled={sessionBusy} onClick={signIn} aria-label="Save to Covex with Covex Wallet" title="Keep this workspace and its versions on Covex for your wallet. One signed message in Covex Wallet, no transaction. Until then it is saved in this browser."><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5" /><path d="M12 12v8" /><path d="m9 15 3-3 3 3" /></svg><span>{sessionBusy ? 'Waiting' : 'Save to Covex'}</span></button> : null}
-        <div className="ide-wallet"><WalletButton /></div>
+
         <button type="button" className="ide-hbtn is-primary" aria-label="Publish event" onClick={() => go('publish')}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V5" /><path d="m7 10 5-5 5 5" /><path d="M5 19h14" /></svg><span>Publish</span></button>
       </header>
       <IdeNotice />

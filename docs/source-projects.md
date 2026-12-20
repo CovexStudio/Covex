@@ -9,6 +9,7 @@ Choose **Import** to open a local file in a new draft. You can also start a sour
 | `.sil` | SilverScript | Review the source and supply any public constructor arguments before compiling. |
 | `.arg`, `.argent` | Argent | Inspect the generated SilverScript. The Argent compiler remains experimental. |
 | `.asm` | Raw script | Use Kaspa assembly or redeem bytes. Complete every data push. |
+| `.bin` | Raw script | Import exact binary redeem bytes up to 10,000 bytes. Use Disassembly for the instruction offsets. |
 | `.hex` | Raw script | Supply whole hexadecimal bytes, with an optional leading `0x`. |
 | `.source.json` | Declared language | Open one file with any preserved legacy page data and public witness types. |
 

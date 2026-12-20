@@ -1,3 +1,4 @@
+import { sourceVisible } from '../lib/studioAssociation.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Upload, Download } from '../lib/routeIcons.js';
 import { Link, useNavigate } from 'react-router-dom';
@@ -14,10 +15,35 @@ function download(name, text) {
   setTimeout(()=>URL.revokeObjectURL(url), 30000);
 }
 
-export default function SourceFiles({network, language, name, rename, source, page, states, witness, report, blocked}) {
+export default function SourceFiles({owner,network, language, name, rename, source, page, states, witness, report, blocked}) {
   const file=useRef(null);
   const menu=useRef(null);
   const [history,list]=useState([]);
+  const [recent,setRecent]=useState(null);
+  const [examples,show]=useState(null);
+  const [pending,loading]=useState(false);
+  const applications=recent && recent.network===network ? recent.files : [];
+  function refresh() {
+    list(recentSources(network).filter(row=>sourceVisible(owner,network,row.id)));
+    import('../lib/studioBundle.js').then(({recentApplications})=>{
+      if(current.current?.network===network) setRecent({network,files:recentApplications(network)});
+    }).catch(()=>{if(current.current?.network===network) report('Unable to list saved Logic projects. Reopen File to retry.');});
+  }
+  async function browse() {
+    loading(true);
+    try {
+      const [{default:Panel},{exampleFile}]=await Promise.all([import('./SourceExamples.jsx'),import('../lib/sourceExamples.js')]);
+      if(current.current?.network===network && menu.current?.open) {
+        menu.current.open=false;
+        show({Panel,exampleFile,network});
+      }
+    } catch { if(current.current) report('Examples could not be opened. Try again.'); }
+    finally { if(current.current)loading(false); }
+  }
+  function closeExamples() {
+    show(null);
+    menu.current?.querySelector('summary')?.focus();
+  }
   useEffect(()=>{
     const close=e=>{
       if(!menu.current?.open)return;
@@ -67,7 +93,7 @@ export default function SourceFiles({network, language, name, rename, source, pa
     } catch(error) {report(error.message);}
   }
   if(rename)return <>
-    <details className="bd-file" ref={menu} onToggle={e=>{if(e.currentTarget.open)list(recentSources(network));}}>
+    <details className="bd-file" ref={menu} onToggle={e=>{if(e.currentTarget.open)refresh();}}>
       <summary>File</summary>
       <div className="bd-menu">
         <label>Project name
@@ -77,6 +103,7 @@ export default function SourceFiles({network, language, name, rename, source, pa
         <button type="button" disabled={blocked||reading} onClick={()=>{
           try{navigate(newSourceDraft(network));}catch(e){report(e.message);}
         }}>New source project</button>
+        <button type="button" disabled={pending||blocked||reading} onClick={browse}>{pending?'Opening…':'Examples'}</button>
         <button type="button" disabled={!source.trim()} onClick={()=>save(false)}>Download active file</button>
         <button type="button" onClick={async()=>{
           try {
@@ -85,12 +112,19 @@ export default function SourceFiles({network, language, name, rename, source, pa
           }catch{report('Allow clipboard access to copy developer instructions.');}
           menu.current.open=false;
         }}>Copy developer instructions</button>
-        {history.length>0&&<><small>Recent in this tab</small>
+        {(history.length>0 || applications.length>0)&&<><small>Recent in this tab</small>
+          {applications.map(r=><Link key={'logic-'+r.id} to={'/design?view=logic&project='+r.id} onClick={()=>{menu.current.open=false;}}>
+            <span>{r.name}</span><small>Logic</small></Link>)}
           {history.map(r=><Link key={r.id} to={sourcePath(r.id)} onClick={()=>{menu.current.open=false;}}>
             <span>{r.name}</span><small>{r.language}</small></Link>)}</>}
         <small>Export includes the current file{page?' and saved page data':''}. Keep private material out of your source.</small>
       </div>
     </details>
+    {examples?.network===network && examples && <examples.Panel network={network} close={closeExamples}
+      blocked={blocked||reading} download={download} open={item=>{
+        try {navigate(newSourceDraft(network,examples.exampleFile(item,network)));}
+        catch(error) {closeExamples();report(error.message);}
+      }}/>}
     <button type="button" disabled={blocked||reading} onClick={()=>file.current.click()}>
       <Upload size={15} aria-hidden="true"/>{reading?'Reading…':'Import'}</button>
     <input type="file" ref={file} hidden accept={sourceAccept} aria-label="Open a public source file" onChange={open}/>

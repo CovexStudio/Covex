@@ -1,3 +1,4 @@
+import { rememberCompile, refreshAssociated } from '../lib/studioAssociation.js';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './buildPolish.css';
 import { Link, useLocation } from 'react-router-dom';
@@ -539,7 +540,7 @@ export default function Sandbox({sourceProject=null}) {
   // payer is shown a plain Build page with no acknowledgement that anything was
   // paid. It used to be mounted only inside the creator-only Terminal tab of a
   // covenant detail page, which no post-payment redirect goes anywhere near.
-  const { address, appNetwork } = useWallet();
+  const { address, appNetwork, networkMismatch } = useWallet();
   const location = useLocation();
   const claimFirst = location.hash === '#claim' || new URLSearchParams(location.search).has('claim');
   const [buildStage, setBuildStage] = useState('script');
@@ -547,6 +548,32 @@ export default function Sandbox({sourceProject=null}) {
   const [message,tell] = useState('');
   const [reference,showReference] = useState(true);
   const [wide,full] = useState(false);
+  const previousView=useRef(null);
+  useLayoutEffect(()=>{
+    if (!wide) return;
+    document.documentElement.classList.add('covex-source-focus');
+    return ()=>document.documentElement.classList.remove('covex-source-focus');
+  },[wide]);
+  const changeFocus=()=>{
+    if(!wide) {
+      const stage=document.querySelector('.ide-picker-stage');
+      const field=Array.from(work.current?.querySelectorAll('textarea:not([disabled])') || []).find(el=>el.offsetHeight);
+      previousView.current={top:stage?.scrollTop,field,x:field?.scrollLeft,y:field?.scrollTop};
+    }
+    full(!wide);
+  };
+  useLayoutEffect(()=>{
+    if(wide || !previousView.current)return;
+    const last=previousView.current;
+    previousView.current=null;
+    const stage=document.querySelector('.ide-picker-stage');
+    if(stage)stage.scrollTop=last.top;
+    if(last.field?.isConnected && last.field.offsetHeight){
+      last.field.focus({preventScroll:true});
+      last.field.scrollLeft=last.x;
+      last.field.scrollTop=last.y;
+    }
+  },[wide]);
   const [width,resize] = useState(340);
   const drawer = useRef(null);
   const work = useRef(null);
@@ -559,8 +586,8 @@ export default function Sandbox({sourceProject=null}) {
     update();
     media.addEventListener('change',update);
     const escape=e=>{
-      if(e.key==='Escape' && !drawer.current?.open && !document.querySelector('dialog[open]')) {
-        if(tools.current?.open){ tools.current.open=false; tools.current.querySelector('summary')?.focus(); }
+      if(e.key==='Escape' && !e.defaultPrevented && !drawer.current?.open && !document.querySelector('dialog[open],[role="dialog"][aria-modal="true"]')) {
+        if(tools.current?.open && tools.current.contains(e.target)){ tools.current.open=false; tools.current.querySelector('summary')?.focus(); }
         else full(false);
       }
     };
@@ -642,10 +669,11 @@ export default function Sandbox({sourceProject=null}) {
         buffers:{silverscript:silverCode,argent:agSource,script:rawCode},
       });
     } catch (reason) { error=reason.message; }
+    refreshAssociated(address,appNetwork,sourceProject.id);
     let current=true;
     queueMicrotask(()=>{if(current)setSaveError(error);});
     return ()=>{current=false;};
-  },[activeFile,agSource,appNetwork,pages,rawCode,silverCode,sourceName,sourceProject,states,witness]);
+  },[address,activeFile,agSource,appNetwork,pages,rawCode,silverCode,sourceName,sourceProject,states,witness]);
   useEffect(() => {
     if(sourceProject) return;
     let failed = false;
@@ -892,6 +920,11 @@ export default function Sandbox({sourceProject=null}) {
     if (oracleOn) editSource(writeOracle(resolvers, q));
   };
   const ready = Boolean(showResult && compiled.compiledFor===code && compiled.result.script_hex);
+  useEffect(()=>{
+    const initiated=compiled.initiatedBy;
+    if (ready && !networkMismatch && initiated?.address===address && initiated?.appNetwork===appNetwork)
+      rememberCompile(address,appNetwork,sourceProject?.id,compiled.result,activeFile,activeFile==='argent'?agSource:code);
+  },[ready,compiled.result,compiled.initiatedBy,address,appNetwork,networkMismatch,sourceProject,activeFile,agSource,code]);
   const activeStage = ready ? buildStage : 'script';
   const editing = activeStage==='script';
   useEditorViewport(work, editing, wide, activeFile);
@@ -930,13 +963,14 @@ export default function Sandbox({sourceProject=null}) {
               }}>{title}</button>)}
         </div>
         <div className="cxb-actions">
-          <SourceFiles network={appNetwork} language={activeFile} name={sourceName} rename={setSourceName}
+          <Link className="build-spend-link" to="/build?mode=spend">Spend</Link>
+          <SourceFiles key={address} owner={address} network={appNetwork} language={activeFile} name={sourceName} rename={setSourceName}
             source={showingArgent?agSource:code} page={pages[activeFile]} states={states[activeFile]}
             witness={activeFile==='script'?witness:undefined} blocked={Boolean(saveError||storageFull)} report={tell}/>
           {editing&&<button type="button" className="bd-op-toggle" aria-expanded={small?undefined:reference}
             onClick={()=>{if(small)drawer.current?.showModal();else showReference(!reference);}}><PanelRight size={16} aria-hidden="true"/>Opcodes</button>}
-          <button type="button" title={wide?'Exit full screen':'Full screen'} aria-label={wide?'Exit full screen':'Full screen'} aria-pressed={wide}
-            onClick={()=>full(!wide)} className="bd-expand">
+          <button type="button" title={wide?'Exit focus mode (Escape)':'Expand workspace'} aria-label={wide?'Exit full screen':'Full screen'} aria-pressed={wide}
+            onClick={changeFocus} className="bd-expand">
             <svg width="17" height="17" stroke="currentColor" fill="none" strokeWidth="1.7" viewBox="0 0 20 20" aria-hidden="true">
               <path d={wide?'M2 7h5V2m6 0v5h5m0 6h-5v5M7 18v-5H2':'M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5'}/>
             </svg>

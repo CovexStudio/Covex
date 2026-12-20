@@ -1,8 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import WalletButton from '../../components/WalletButton';
-import CovexLogo from '../../components/CovexLogo';
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+
 import IdeNotice, { useIdeOpen } from './IdeNotice.jsx';
 import IdePicker from './IdePicker.jsx';
 import { useWallet } from '../../components/WalletContext';
@@ -11,7 +10,9 @@ import './ideCraft.css';
 import './ideHeader.css';
 import './idePhoneFix.css';
 import './ideStart.css';
+import './library.css';
 
+const Spend = lazy(() => import('../Spend.jsx'));
 const SourceDesk = lazy(() => import('../SourceDesk.jsx'));
 const DraftFunding = lazy(() => import('./StudioIDE.jsx').then(m => ({ default: m.DraftFunding })));
 
@@ -39,21 +40,14 @@ export default function StudioLanding({build = false}) {
     return <Navigate replace to={{pathname:'/design',search:params.toString(),hash}}/>;
   }
 
+  const spend = build && params.get('mode')==='spend';
   return createPortal(
     <div className={build ? "ide-root ide-picker-root ide-build" : "ide-root ide-picker-root"} data-testid="studio-ide">
-      <header className="ide-top">
-        <Link to="/" className="ide-logo" aria-label="Covex home"><CovexLogo size={26} /></Link>
-        {build ? <h1 className="bd-heading">Build<span> a <strong>covenant</strong></span></h1> : <>
-          <span className="ide-studio is-static">Studio</span>
-          <Link className="workspace-switch" to="/build">Build</Link>
-        </>}
-        <span className="ide-grow" />
-        <div className="ide-wallet"><WalletButton /></div>
-      </header>
+      {build && !spend && <h1 className="bd-heading">Build a <strong>covenant</strong></h1>}
       <IdeNotice />
-      <div className="ide-picker-stage">
+      <div id="workspace-main" tabIndex={-1} className="ide-picker-stage">
         <Suspense fallback={<div role="status">Opening workspace…</div>}>
-          {build && params.has('draft') ? <DraftFunding/> : build ? <SourceDesk id={params.get('file')}/> : <IdePicker/>}
+          {spend ? <Spend key={JSON.stringify([address,appNetwork,!!networkMismatch])}/> : build && params.has('draft') ? <DraftFunding/> : build ? <SourceDesk id={params.get('file')}/> : <IdePicker/>}
         </Suspense>
       </div>
     </div>,

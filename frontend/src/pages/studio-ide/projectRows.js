@@ -7,9 +7,10 @@ export function pickerId(value) {
   return HEX64.test(id) ? id : '';
 }
 
-function kas(sompi) {
+export function kas(sompi) {
   if (!/^\d{1,20}$/.test(String(sompi)) || (typeof sompi === 'number' && !Number.isSafeInteger(sompi))) return '';
   const n = BigInt(sompi);
+  if (n>18446744073709551615n) return "";
   const fraction = String(n % 100000000n).padStart(8, '0').replace(/0+$/, '');
   return (n / 100000000n).toLocaleString('en-US') + (fraction ? '.' + fraction : '') + ' KAS';
 }

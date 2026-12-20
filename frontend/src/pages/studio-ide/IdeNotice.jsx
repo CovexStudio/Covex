@@ -1,10 +1,8 @@
-// IdeNotice.jsx (design stream). Studio covers the whole window, so the site's header, footer and
-// terms notice are hidden while it is open (they sat under it and were unreachable). The same terms
-// sentence shows here instead, in the workspace's own top rows, until it is dismissed or accepted.
+// Use the in-workspace terms notice so it remains reachable above the editor.
 import { useEffect, useState } from 'react';
 import { WELCOME_DOCUMENTS, readWelcomeAcceptance, welcomeNoticeDismissed, dismissWelcomeNotice } from '../../lib/welcomeConsent.js';
 
-/** Marks the page while Studio is open so the site shell under it is hidden and out of tab order. */
+/** Marks the page while Studio is open so the footer under it is hidden and out of tab order. */
 export function useIdeOpen() {
   useEffect(() => {
     const root = document.documentElement;

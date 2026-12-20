@@ -32,13 +32,14 @@ function distinct(records) {
   for (const row of records.sort(byUpdate)) if (!unique.has(row.id)) unique.set(row.id,row);
   return [...unique.values()];
 }
-export function localCovenants(host=globalThis) {
+export function localCovenants(host=globalThis, owner) {
   try {
     const raw = host.localStorage.getItem('covex:my-covenants');
     const data = raw === null ? [] : JSON.parse(raw);
     if (!Array.isArray(data)) return null;
     const records = [];
     for (const c of data) {
+      if (owner!==undefined && c?.owner && c.owner!==owner) continue;
       const id = text(c?.covenant_id || c?.txid).toLowerCase();
       if (!HEX64.test(id)) return null;
       const txid = text(c.txid).toLowerCase();

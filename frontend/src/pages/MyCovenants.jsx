@@ -21,7 +21,7 @@ export default function MyCovenants() {
 
 function Library({ address,network }) {
   const display=usePersonalDisplay();
-  const [list,setList] = useState(localCovenants);
+  const [list,setList] = useState(()=>localCovenants(globalThis,address));
   const [term,search] = useState('');
   const [attempt,retry] = useState(0);
   const [saved,setSaved] = useState({state:'loading',rows:[]});
@@ -53,20 +53,20 @@ function Library({ address,network }) {
 
   useEffect(() => {
     const update = event => {
-      if (!event.key || event.key==='covex:my-covenants') setList(localCovenants());
+      if (!event.key || event.key==='covex:my-covenants') setList(localCovenants(globalThis,address));
       if (!event.key || event.key==='covex:studio-session') reload();
     };
     window.addEventListener('storage', update);
     return () => window.removeEventListener('storage', update);
-  },[reload]);
+  },[address,reload]);
 
   const {localRows,remoteRows} = findCovenants(list||[], saved.rows, term);
   const scripts = savedScripts(localRows);
   function remove(row) {
     if (!window.confirm('Remove this entry from this browser? Keep a separate copy of the script and recovery information first. This cannot spend funds or remove the covenant from Kaspa.')) return;
-    if (!localCovenants()) { setNotice('Could not read browser storage. Nothing removed.'); return; }
+    if (!localCovenants(globalThis,address)) { setNotice('Could not read browser storage. Nothing removed.'); return; }
     forgetMine(keyOf(row));
-    const remaining = localCovenants();
+    const remaining = localCovenants(globalThis,address);
     setList(remaining);
     setNotice(!remaining || remaining.some(r => keyOf(r) === keyOf(row)) ? 'Could not update browser storage.' : 'Removed from this browser.');
   }
@@ -90,7 +90,7 @@ function Library({ address,network }) {
       <button type="button" className="cv-text-action" onClick={()=>search('')}>Clear search</button>
     </div>}
     {list===null&&<p role="alert">Browser records unavailable. Check storage access before making changes.</p>}
-    {!!list?.length&&<p className="cv-source">Browser records may span several wallets. Recorded amounts are historical.</p>}
+    {!!list?.length&&<p className="cv-source">Recorded amounts are historical. Older browser records may have no linked account.</p>}
     {network&&scripts.length>0&&<SavedScriptBalances key={scripts.join(',')} addresses={scripts} network={network} display={display}/>}
     {notice && <p role="status">{notice}</p>}
     {!!localRows.length && <section>
