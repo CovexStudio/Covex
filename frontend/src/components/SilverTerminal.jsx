@@ -1,3 +1,5 @@
+import TerminalSource, { TerminalInk } from './TerminalSource.jsx';
+import { scriptDiagnostic } from '../lib/rawSearch.js';
 import { useSourceEdits } from './SourceEditTools.jsx';
 import SecretCommit from './SecretCommit.jsx';
 import CtorValueField from './CtorValueField.jsx';
@@ -32,7 +34,6 @@ import {
   isDialectRejection,
   diagnosticLine,
   lineRange,
-  highlightSegments,
   inputKindFor,
   hintFor,
   encodeArg,
@@ -60,7 +61,7 @@ import { kaspaScriptArtifact } from '../lib/kaspaScript.js';
 import { acceptScriptDeploy } from '../lib/scriptDeploy.js';
 import ScriptDeployRecord from './ScriptDeployRecord.jsx';
 import { opcodeSuffix } from '../lib/opcodeChoices.js';
-import { highlightKaspaScript, resolveKaspaScript } from '../lib/opcodeScript.js';
+import { resolveKaspaScript } from '../lib/opcodeScript.js';
 import OpcodeCatalog from './OpcodeCatalog';
 import { witnessReport } from '../lib/scriptWitness.js';
 import { useWallet } from './WalletContext';
@@ -441,11 +442,6 @@ export default function SilverTerminal({
   // keystroke must not force a render.
   const tabIndentsRef = useRef(true);
 
-  const segments = useMemo(
-    () => (lane === 'script' ? highlightKaspaScript(code) : highlightSegments(code)),
-    [code, lane],
-  );
-
   // The signature the source declares right now. Recomputed as you type, so the
   // panel appears the moment a constructor parameter is written and disappears
   // the moment it is deleted: no Refresh button to forget to press.
@@ -776,7 +772,7 @@ export default function SilverTerminal({
   const stale = Boolean(draftIssue) || (compiledFor !== null && (code !== compiledFor || changedArgs));
   const error = stale ? null : state.error;
   const diagnostic = stale ? null : state.diagnostic;
-  const badLine = diagnosticLine(diagnostic);
+  const badLine = lane === 'script' ? scriptDiagnostic(code, error)?.line ?? null : diagnosticLine(diagnostic);
   const scriptDeploy = useMemo(() => {
     if (!result?.script_hex) return null;
     if (result.language !== 'script' && result.language !== 'silverscript') return null;
@@ -1287,24 +1283,14 @@ export default function SilverTerminal({
             scroll box, sticky on the left, so they cannot drift from the code.
             On the opcode lane the full list sits beside this shell. */}
         <div ref={scrollRef} id="silver-lowered-code" hidden={loweredMode && !drawerOpen} className="silver-scroll min-w-0 w-full max-w-full overflow-auto">
-          <div className="flex min-w-min">
-          {code.includes('\n') && (
-            <pre className="silver-code cx-source-lines" aria-hidden="true">{Array.from({ length: code.split('\n').length }, (_, i) => i + 1).join('\n')}</pre>
-          )}
-          <div className="relative min-w-0 flex-1">
-              {/* A FLOOR, NOT A FIXED HEIGHT. The scroll cap lives in #build-editor,
-                  tall on a desktop and short only on a 667px-class phone, so Compile
-                  stays on that first screen. */}
+          <TerminalSource source={code} field={taRef} language={lane} errorLine={badLine}>
               <pre aria-hidden="true" className="silver-code silver-editor-floor">
-                {code
-                  ? segments.map((s, i) => (s.cls ? <span key={i} className={s.cls}>{s.text}</span> : <span key={i}>{s.text}</span>))
-                  : (
-                    <>
-                      <span className="silver-prompt-caret" aria-hidden="true" />
-                      <span className="silver-empty-hint">{lane === 'script' ? 'Type opcodes such as OP_CHECKSIG, or paste redeem hex.' : 'Write or paste SilverScript here…'}</span>
-                    </>
-                  )}
-                {'\n'}
+                {code ? <TerminalInk source={code} language={lane} /> : (
+                  <>
+                    <span className="silver-prompt-caret" aria-hidden="true" />
+                    <span className="silver-empty-hint">{lane === 'script' ? 'Assembly or redeem hex…' : 'Write or paste code…'}</span>
+                  </>
+                )}
               </pre>
               <textarea
                 ref={taRef}
@@ -1324,8 +1310,7 @@ export default function SilverTerminal({
                 placeholder={lane === 'script' ? 'OP_CHECKSIG, or paste redeem hex.' : 'Write the script here.'}
                 className="silver-code absolute inset-0 w-full h-full resize-none overflow-hidden bg-transparent text-transparent placeholder:text-transparent outline-none caret-kaspa-green selection:bg-kaspa-green/25"
               />
-          </div>
-          </div>
+          </TerminalSource>
         </div>
 
         {!loweredMode && lane === 'silver' && (

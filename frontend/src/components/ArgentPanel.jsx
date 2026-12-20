@@ -1,3 +1,5 @@
+import TerminalSource, { TerminalInk } from './TerminalSource.jsx';
+import { diagnosticLine } from '../lib/silverContract.js';
 import { useSourceEdits } from './SourceEditTools.jsx';
 // Argent converts one actor at a time into SilverScript. An answer belongs
 // only to the exact editor request that started it, even after a retry.
@@ -246,24 +248,35 @@ export default function ArgentPanel({ active = true, source = '', onSource, onLo
         </TerminalBar>
         {edits.bar}
 
-        <div className="argent-scroll">
-          {blank ? <span className="silver-prompt-caret argent-caret" data-testid="argent-caret" aria-hidden="true" /> : null}
-          <textarea
-            ref={taRef}
-            id="argent-source"
-            className="argent-editor"
-            data-testid="argent-editor"
-            aria-label="Argent source"
-            aria-describedby="argent-hint"
-            spellCheck={false}
-            autoCapitalize="off"
-            autoCorrect="off"
-            wrap="off"
-            value={source}
-            onChange={(e) => { setCleared(''); changeSource(e.target.value); }}
-            onKeyDown={onKeyDown}
-            onFocus={() => { tabIndents.current = true; }}
-          />
+        <div className="argent-scroll silver-scroll">
+          <TerminalSource source={source} field={taRef} language="argent" errorLine={diagnosticLine(diagnostic)}>
+            <pre aria-hidden="true" className="silver-code silver-editor-floor">
+              {source ? <TerminalInk source={source} language="argent" /> : (
+                <>
+                  <span className="silver-prompt-caret argent-caret" data-testid="argent-caret" aria-hidden="true" />
+                  <span className="silver-empty-hint">Write or paste code…</span>
+                </>
+              )}
+            </pre>
+            <textarea
+              ref={taRef}
+              id="argent-source"
+              className="silver-code argent-editor"
+              data-testid="argent-editor"
+              aria-label="Argent source"
+              aria-describedby="argent-hint"
+              aria-invalid={!!error}
+              aria-errormessage={error ? 'argent-error' : undefined}
+              spellCheck={false}
+              autoCapitalize="off"
+              autoCorrect="off"
+              wrap="off"
+              value={source}
+              onChange={(e) => { setCleared(''); changeSource(e.target.value); }}
+              onKeyDown={onKeyDown}
+              onFocus={() => { tabIndents.current = true; }}
+            />
+          </TerminalSource>
         </div>
 
         <div className="argent-foot" role="status" aria-live="polite">
@@ -283,7 +296,7 @@ export default function ArgentPanel({ active = true, source = '', onSource, onLo
         </div>
 
         {error ? (
-          <div className="argent-error" role="alert" data-testid="argent-error">
+          <div id="argent-error" className="argent-error" role="alert" data-testid="argent-error">
             <p className="argent-error-text">{error}</p>
             {diagnostic ? <pre className="argent-error-diag" data-testid="argent-error-diagnostic">{diagnostic}</pre> : null}
           </div>

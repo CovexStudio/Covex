@@ -348,10 +348,10 @@ export function resolveKaspaScript(source) {
   return { ok: true, hex: bytesToHex(concatBytes(parts)) };
 }
 
-const SCRIPT_TOKEN = /\/\/[^\n]*|#[^\n]*|"[^"\n]*"|'[^'\n]*'|<[^>\n]*>|0x[0-9a-fA-F]+|-?\d+|[A-Za-z_][\w]*/g;
+const SCRIPT_TOKEN = /\/\/[^\n]*|#[^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|<[^>\n]*>|0[xX][0-9a-fA-F]+|-?\d+|[A-Za-z_][\w]*/g;
 
 /** Colour a Kaspa script without dropping a character. */
-export function highlightKaspaScript(source) {
+export function highlightKaspaScript(source, { families = false } = {}) {
   const text = String(source || '');
   const out = [];
   let last = 0;
@@ -364,6 +364,16 @@ export function highlightKaspaScript(source) {
     if (word.startsWith('//') || word.startsWith('#')) cls = 'sv-comment';
     else if (word.startsWith('"') || word.startsWith("'") || word.startsWith('<') || /^0x/i.test(word)) cls = 'sv-string';
     else if (/^-?\d+$/.test(word)) cls = 'sv-number';
+    else if (families) {
+      const row = BY_NAME.get(word.toLowerCase());
+      if (!row) cls = 'sv-variable';
+      else {
+        const family = opcodeFamily(row.byte);
+        if (family === 'Constants') cls = 'sv-constant';
+        else if (family === 'Signatures' || family === 'Transaction') cls = 'sv-builtin';
+        else if (family === 'Numbers' || family === 'Logic') cls = 'sv-function';
+      }
+    }
     out.push({ text: word, cls });
     last = match.index + word.length;
   }

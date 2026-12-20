@@ -1,0 +1,194 @@
+/* One set of metrics for the native input, syntax and margin. Keep the
+   editor isolated from older, page-wide !important form / type rules. */
+@layer terminal {
+  .silver-scroll:has(> .terminal-source) {
+    --paper: #0a1014;
+    --margin: #0c1318;
+    --current: #102127;
+    --active-number: #78dbcd;
+    --error: #321f26;
+    --error-number: #ff9a9f;
+    --text: #d3dde6;
+    --row: 24px;
+    --size: 15px;
+    --pad-x: 18px;
+    --pad-y: 16px;
+    --number-pad: 14px;
+    overflow: auto !important;
+    overflow-anchor: none;
+    scrollbar-width: thin !important;
+    scrollbar-color: #3c4b56 var(--paper) !important;
+    background: var(--paper) !important;
+    color-scheme: dark;
+  }
+
+  .terminal-source {
+    position: relative;
+    display: flex;
+    width: max-content;
+    min-width: 100% !important;
+    background: var(--paper) !important;
+    min-height: 100%;
+  }
+  .terminal-page { position: relative; flex: auto; }
+  .terminal-source .silver-code {
+    display: block;
+    box-sizing: border-box;
+    margin: 0 !important;
+    padding: var(--pad-y) var(--pad-x) !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    font: 400 var(--size)/var(--row) 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace !important;
+    font-kerning: none !important;
+    font-variant-ligatures: none !important;
+    font-feature-settings: 'calt' 0, 'liga' 0 !important;
+    letter-spacing: normal !important;
+    tab-size: 2 !important;
+    white-space: pre !important;
+    overflow-wrap: normal !important;
+    word-break: normal !important;
+    text-align: left !important;
+    text-indent: 0 !important;
+    font-synthesis: none;
+  }
+
+  .terminal-page pre.silver-code {
+    position: relative;
+    isolation: isolate;
+    min-height: 0 !important;
+    background: transparent !important;
+    color: var(--text) !important;
+    overflow: visible !important;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  /* Keep the native caret and selection. Extra inline space allows the
+     caret to sit just to the right of the longest line without scrolling
+     the textarea independently from its mirror. */
+  .terminal-page textarea.silver-code {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    width: 100%;
+    padding-inline-end: calc(var(--pad-x) - 2px) !important;
+    overflow: hidden !important;
+    resize: none;
+    color: transparent !important;
+    -webkit-text-fill-color: transparent !important;
+    background: transparent !important;
+    caret-color: #49eacb !important;
+    caret-shape: bar !important;
+    outline: none !important;
+    box-shadow: none !important;
+  }
+  .terminal-page textarea::placeholder { color: transparent !important; }
+  .terminal-page textarea::selection { color: transparent !important; background: #64bfff42 !important; }
+  .terminal-source .silver-prompt-caret {
+    position: absolute;
+    top: calc(var(--pad-y) + (var(--row) - 1.3em) / 2);
+    left: var(--pad-x);
+    font-size: inherit !important;
+  }
+  .terminal-source .silver-empty-hint {
+    position: absolute;
+    top: var(--pad-y);
+    inset-inline: calc(var(--pad-x) + 6px) var(--pad-x);
+    white-space: normal !important;
+    color: #8fa0ad !important;
+    font: inherit !important;
+  }
+
+  .terminal-source .cx-source-lines {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    flex: none;
+    user-select: none;
+    pointer-events: none;
+    background: var(--margin) !important;
+    color: #81919f !important;
+    font-size: calc(var(--size) - 2px) !important;
+    text-align: right !important;
+    padding-inline: 0 !important;
+    min-width: calc(2ch + 2 * var(--number-pad)) !important;
+    border-right: 1px solid #202a31 !important;
+  }
+  .terminal-numbers {
+    display: block;
+    position: relative;
+    padding-inline: var(--number-pad);
+    font: inherit !important;
+    color: inherit !important;
+  }
+
+  /* Position both markers from the actual typeset height. Multiplying a
+     declared fractional line-height accumulates rounding errors under zoom. */
+  .terminal-page pre::before,
+  .terminal-numbers::before,
+  .terminal-source[data-error-line] :is(.terminal-page pre, .terminal-numbers)::after {
+    --marker: var(--current-row, 0);
+    --inset: var(--pad-y);
+    content: '';
+    position: absolute;
+    top: calc(var(--inset) + var(--marker) * (100% - 2 * var(--inset)) / var(--rows));
+    inset-inline: 0;
+    height: var(--row);
+    background: var(--current);
+    pointer-events: none;
+  }
+  .terminal-page pre::before,
+  .terminal-page pre::after { z-index: -1; }
+  .terminal-numbers::before {
+    --inset: 0px;
+    content: attr(data-line);
+    color: var(--active-number);
+    padding-right: var(--number-pad);
+    box-shadow: inset 2px 0 #49eacb;
+  }
+  .terminal-source[data-error-line] :is(.terminal-page pre, .terminal-numbers)::after {
+    --marker: var(--problem-row);
+    background: var(--error);
+  }
+  .terminal-source[data-error-line] pre .terminal-numbers::after {
+    --inset: 0px;
+    content: attr(data-error-line);
+    color: var(--error-number);
+    padding-right: var(--number-pad);
+    box-shadow: inset 2px 0 var(--error-number);
+  }
+  .terminal-source[data-error-line] .terminal-page pre::after {
+    box-shadow: inset 0 -1px #ff758057;
+  }
+
+  .terminal-source [data-syntax] { font: inherit !important; color: var(--text) !important; }
+  .terminal-source [data-syntax="sv-keyword"]  { color: #c6a9f8 !important; }
+  .terminal-source [data-syntax="sv-function"] { color: #71dacb !important; }
+  .terminal-source [data-syntax="sv-builtin"]  { color: #8fd7ec !important; }
+  .terminal-source [data-syntax="sv-type"]     { color: #91bffd !important; }
+  .terminal-source [data-syntax="sv-param"]    { color: #ecc899 !important; }
+  .terminal-source [data-syntax="sv-constant"] { color: #ffb083 !important; }
+  .terminal-source [data-syntax="sv-number"]   { color: #f3b3cd !important; }
+  .terminal-source [data-syntax="sv-string"]   { color: #acdba7 !important; }
+  .terminal-source [data-syntax="sv-comment"]  { color: #869caa !important; }
+  .terminal-source [data-syntax="sv-operator"] { color: #9fb3c1 !important; }
+
+  @media (max-width: 639px) {
+    .silver-scroll:has(> .terminal-source) {
+      --pad-x: 10px;
+      --pad-y: 12px;
+      --number-pad: 9px;
+      --size: 14px;
+      --row: 23px;
+    }
+  }
+  @media (pointer: coarse) and (max-width: 1024px) {
+    .silver-scroll:has(> .terminal-source) { --size: 16px; --row: 25px; }
+  }
+  @media (min-width: 1700px) {
+    .silver-scroll:has(> .terminal-source) { --size: 16px; --row: 26px; }
+  }
+  @media (min-width: 2400px) {
+    .silver-scroll:has(> .terminal-source) { --size: 18px; --row: 29px; }
+  }
+}

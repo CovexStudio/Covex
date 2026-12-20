@@ -291,27 +291,25 @@ export function lineRange(source, line) {
 
 // ── colouring the source ──────────────────────────────────────────────────
 
-// Every token below is one the compiler actually recognises. The introspection
-// and type names were read off silverc's own "expected one of tokens" list
-// (2026-09-11), not from documentation, so this highlights the language that is
-// installed rather than the language a tutorial describes. The two binaries
-// differ here and BOTH spellings are listed on purpose: the installed compiler
-// takes `this.age` and `tx.locktime`, v1 renames them to `this.ageDaa` and
-// `tx.daa` and adds the `temporal` type. Colouring a word the connected compiler
-// happens not to accept is harmless; failing to colour one is a worse guess.
-const KEYWORDS = [
+// These are lexical cues only. Compiler acceptance and network support are
+// determined elsewhere. Structural roles are derived from the display tokens,
+// never by scanning user text inside a comment or quoted literal.
+const KEYWORDS = new Set([
   'pragma', 'contract', 'entry', 'function', 'require', 'if', 'else', 'return',
-  'struct', 'constant', 'new', 'true', 'false',
-];
+  'struct', 'constant', 'new',
+]);
+const ARGENT = new Set(['app', 'fn', 'state', 'actor', 'owns', 'consumes', 'emits', 'become', 'none']);
 const TYPES = ['int', 'bool', 'string', 'byte', 'pubkey', 'sig', 'datasig', 'temporal'];
+const TYPE_DECL = new Set(['contract', 'struct', 'app', 'state', 'actor']);
+const CALL_DECL = new Set(['entry', 'function', 'fn']);
 
 const TOKEN = new RegExp(
   [
-    '(?<comment>\\/\\*[\\s\\S]*?\\*\\/|\\/\\/[^\\n]*|;;[^\\n]*)',
+    '(?<comment>\\/\\*[\\s\\S]*?(?:\\*\\/|$)|\\/\\/[^\\n]*|;;[^\\n]*)',
     '(?<string>"(?:[^"\\\\\\n]|\\\\.)*"|\'(?:[^\'\\\\\\n]|\\\\.)*\')',
     '(?<builtin>\\b(?:this|tx)\\.[A-Za-z_][\\w.]*|\\bOp[A-Z]\\w*)',
-    '(?<number>\\b\\d[\\d_]*\\b)',
-    `(?<word>\\b(?:${[...KEYWORDS, ...TYPES].join('|')})\\b)`,
+    '(?<number>\\b(?:0[xX][\\da-fA-F_]+|\\d[\\d_]*)\\b)',
+    '(?<operator>[+*%=<>!&|^~?:-]+|/|[(){}\\[\\],;])',
     '(?<ident>\\b[A-Za-z_]\\w*\\b)',
   ].join('|'),
   'g'
@@ -333,9 +331,15 @@ const CLASS_FOR = {
  * checks, because a highlighter that silently drops a character moves every
  * following line and puts the caret in the wrong place.
  */
-export function highlightSegments(source) {
+export function highlightSegments(source, language = 'silver') {
   const text = String(source || '');
   const out = [];
+  const types = new Set(TYPES);
+  const params = new Set();
+  const constructorParams = new Set();
+  const constants = new Set();
+  let signature = '';
+  let previous, before;
   let last = 0;
   let m;
   TOKEN.lastIndex = 0;
@@ -347,8 +351,36 @@ export function highlightSegments(source) {
     else if (groups.string) cls = CLASS_FOR.string;
     else if (groups.builtin) cls = CLASS_FOR.builtin;
     else if (groups.number) cls = CLASS_FOR.number;
-    else if (groups.word) cls = TYPES.includes(m[0]) ? 'sv-type' : 'sv-keyword';
-    out.push({ text: m[0], cls });
+    else if (groups.operator) cls = 'sv-operator';
+    const word = m[0];
+    if (groups.ident) {
+      if (KEYWORDS.has(word) || (language === 'argent' && ARGENT.has(word))) cls = 'sv-keyword';
+      else if (previous?.cls === 'sv-keyword' && TYPE_DECL.has(previous.text)) {
+        types.add(word);
+        cls = 'sv-type';
+      } else if (types.has(word)) cls = 'sv-type';
+      else if (CALL_DECL.has(previous?.text) || /^\s*\(/.test(text.slice(TOKEN.lastIndex))) cls = 'sv-function';
+      else if (signature && (previous?.cls === 'sv-type' || previous?.text === ']')) {
+        (signature === 'contract' ? constructorParams : params).add(word);
+        cls = 'sv-param';
+      } else if (params.has(word) || constructorParams.has(word)) cls = 'sv-param';
+      else if (word === 'true' || word === 'false' || constants.has(word)
+          || previous?.text === 'constant' || before?.text === 'constant' || /^[A-Z][A-Z_0-9]+$/.test(word)) {
+        constants.add(word);
+        cls = 'sv-constant';
+      } else cls = 'sv-variable';
+    }
+    const token = {text: word, cls};
+    out.push(token);
+    if (!groups.comment) {
+      if (word === '(' && (CALL_DECL.has(before?.text) || before?.text === 'contract')) {
+        signature = before.text;
+        params.clear();
+        if (signature === 'contract') constructorParams.clear();
+      } else if (word === ')') signature = '';
+      before = previous;
+      previous = token;
+    }
     last = m.index + m[0].length;
   }
   if (last < text.length) out.push({ text: text.slice(last), cls: null });
