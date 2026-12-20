@@ -226,22 +226,29 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       await page.keyboard.press('Escape');
       await button('Full screen').waitFor();
       await page.locator('.bd-tools > summary').click();
-      await button('DAA calculator').click();
-      await page.locator('#daa-current').fill('12345');
-      await checkLayout('calculator');
-      const interval = page.locator('#daa-seconds');
-      await hit(interval);
-      assert(await interval.evaluate(field => {
-        const unit = document.getElementById('daa-seconds-unit');
-        const text = document.createRange();
-        text.selectNodeContents(unit);
-        const box = unit.getBoundingClientRect();
-        return text.getClientRects().length === 1 && field.getBoundingClientRect().right < box.left &&
-          box.right <= innerWidth && field.clientWidth >= 100;
-      }), 'Seconds must stay on one line beside the numeric field');
-      await capture('daa-'+width);
-      await button('DAA calculator').click();
+      const utility=page.getByRole('link',{name:'DAA converter'});
+      await hit(utility);
+      assert.equal(await utility.getAttribute('href'),'/tools/daa/');
       assert.equal(await page.locator('#daa-current').count(),0);
+      await page.locator('.bd-tools > summary').click();
+      if(width<900) await button('Opcodes').click();
+      const search=page.locator('.opcode-search input');
+      await search.fill('0xb1');
+      await button('Inspect OpCheckSequenceVerify (0xb1)').click();
+      const author=page.locator('.op-author');
+      await author.getByLabel('Age from funding').selectOption('duration');
+      await author.getByLabel('Duration',{exact:true}).fill('2');
+      await author.getByLabel('Unit').selectOption('seconds');
+      await hit(author.getByLabel('Duration',{exact:true}));
+      await hit(author.getByLabel('Unit'));
+      const duration=await author.locator('.oa-duration').boundingBox();
+      assert(duration.x>=0 && duration.x+duration.width<=width);
+      assert(await author.locator('.oa-duration').evaluate(el=>el.scrollWidth===el.clientWidth));
+      await checkLayout('converter');
+      await capture('daa-'+width);
+      await author.getByRole('button',{name:'Cancel'}).click();
+      if(width<900) await button('Close').click();
+      assert.equal(await input.inputValue(),draft);
       await page.getByTestId('build-clear').click();
     }
     for (const width of [390, 1440]) {

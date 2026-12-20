@@ -450,7 +450,6 @@ function CompilingOpcodeDirectory({ rows }) {
         <section key={group.id} className="lx-group" aria-labelledby={`grp-${group.id}`} data-group={group.id}>
           <header className="lx-group-head">
             <h3 id={`grp-${group.id}`} className="lx-group-title">
-              <span className={`lx-dot lx-dot-${group.id}`} aria-hidden="true" />
               {group.label}
               <span className="lx-group-count">{group.rows.length}</span>
             </h3>
@@ -524,7 +523,6 @@ function CompilingOpcodeDirectory({ rows }) {
                 onClick={() => setActiveClass(f.id)}
                 className="lx-filter"
               >
-                <span className={`lx-dot lx-dot-${f.id}`} aria-hidden="true" />
                 <span className="lx-filter-label">{f.label}</span>
                 <span className="lx-filter-count">{f.count}</span>
               </button>

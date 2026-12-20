@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="referrer" content="no-referrer" />
 <title>Covex</title>
-<meta name="description" content="Convert a moment in time into the Kaspa DAA score a covenant can lock to, and back. Offline, single file, no frameworks." />
+<meta name="description" content="Estimate a Kaspa DAA score from a time or the time from a DAA score." />
 <style>
   /* One file, no build step, no network needed. Same tokens as the Covex site
      (styles/covex-ds.css): mint accent, glass cards, 2px mint focus ring. */
@@ -38,7 +38,6 @@
   }
   .back:hover { color: var(--brand); background: rgba(73, 234, 203, 0.08); }
   .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: var(--brand); margin: 0 0 12px; }
-  .eyebrow::before { content: ""; width: 18px; height: 2px; border-radius: 2px; background: currentColor; }
   h1 { font-size: clamp(2rem, 6vw, 3.25rem); line-height: 1.02; margin: 0 0 12px; letter-spacing: -0.035em; font-weight: 800; }
   h1 span { background: linear-gradient(90deg, var(--brand), var(--cyan)); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .sub { color: var(--ink-2); margin: 0 0 28px; max-width: 36rem; font-size: 16px; }
@@ -53,20 +52,20 @@
   input, select {
     width: 100%; height: 48px; padding: 0 14px; border-radius: 12px;
     border: 0; box-shadow: inset 0 0 0 1px var(--border-strong); background: var(--surface-2); color: var(--ink);
-    font: 14px/1 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font: 16px/1 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     transition: box-shadow .16s var(--ease);
   }
   input:focus, select:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
   button {
     min-height: 44px; padding: 0 16px; border-radius: 999px; cursor: pointer;
     border: 0; box-shadow: inset 0 0 0 1px var(--border-strong); background: var(--surface-2); color: var(--ink-2);
-    font: 600 13px/1 inherit; transition: color .16s var(--ease), background-color .16s var(--ease), box-shadow .16s var(--ease);
+    font-family: inherit; font-size: 14px; font-weight: 600; line-height: 1.25; transition: color .16s var(--ease), background-color .16s var(--ease), box-shadow .16s var(--ease);
   }
   button:hover { box-shadow: inset 0 0 0 1px rgba(73, 234, 203, .55); color: var(--brand-ink); }
   button:focus-visible, a:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
   button.on { box-shadow: inset 0 0 0 1px var(--brand); background: rgba(73, 234, 203, .12); color: var(--brand-ink); }
-  .tabs { display: inline-flex; gap: 4px; padding: 4px; margin: 18px 0; border-radius: 999px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); }
-  .tabs button { box-shadow: none; background: none; min-height: 38px; }
+  .tabs { display: inline-flex; max-width: 100%; gap: 4px; padding: 4px; margin: 18px 0; border-radius: 999px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); }
+  .tabs button { box-shadow: none; background: none; min-width: 44px; padding-inline: 12px; }
   .tabs button.on { background: var(--brand); color: #04120e; box-shadow: none; }
   .out {
     margin-top: 6px; border-radius: 16px; padding: 18px;
@@ -99,18 +98,17 @@
   <p class="eyebrow">DAA tool</p>
   <h1>Kaspa Time to <span>DAA Score</span></h1>
   <p class="sub">
-    Convert a moment in time into the DAA score a covenant can lock to, and back again.
-    Works offline: this is one file with no dependencies.
+    Estimate a DAA score from a time, or a time from a score. If the live score is unavailable, enter it manually.
   </p>
 
   <div class="card">
     <label for="cur">Current DAA score</label>
     <input id="cur" inputmode="numeric" placeholder="e.g. 511896661" />
     <p class="hint" id="curHint">
-      Any node answers this: call <span class="mono">getBlockDagInfo</span> and read its virtual DAA score.
+      Read the virtual DAA score from your node with <span class="mono">getBlockDagInfo</span>.
     </p>
 
-    <div class="tabs" role="tablist">
+    <div class="tabs" role="tablist" aria-label="Conversion mode">
       <button id="tab-rel" class="on" role="tab">In</button>
       <button id="tab-abs" role="tab">At</button>
       <button id="tab-rev" role="tab">DAA to time</button>
@@ -137,7 +135,7 @@
       <p class="hint">When this score is expected to arrive.</p>
     </div>
 
-    <div class="out" id="out" style="margin-top:16px"></div>
+    <div class="out" id="out" aria-live="polite" style="margin-top:16px"></div>
   </div>
 
   <div class="card docs">
@@ -155,16 +153,14 @@
 
     <h2>The 500,000,000,000 rule</h2>
     <p>
-      One locktime field carries both meanings. Below 500,000,000,000 it is read as a DAA score; at or
-      above, as a Unix timestamp in milliseconds. Keep a DAA lock under the threshold, and never paste
-      a millisecond timestamp into a field that wanted a score.
+      A transaction lock time below 500,000,000,000 is a DAA score. At or above that threshold it
+      represents a Unix timestamp in milliseconds. Keep a DAA lock below the threshold.
     </p>
 
     <h2>The alternatives</h2>
     <p>
-      SilverScript can also compare against transaction time or a relative age. Relative age is the
-      right tool for "N blocks after this was funded"; an absolute DAA score is the right tool for
-      "this exact future point", which is what a deposit window needs.
+      Use a relative lock for a delay measured from an output’s creation. Use an absolute DAA
+      score when all participants must meet the same threshold.
     </p>
 
     <h2>Against a live node</h2>

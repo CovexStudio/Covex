@@ -12,7 +12,6 @@ import SilverReference from '../components/SilverReference';
 import { compiledReceiverBound } from '../lib/receiverBinding';
 import { saveBuildCompile } from '../lib/studioEntries.js';
 import { saveSourceDraft,sourceLanguages } from '../lib/sourceProject.js';
-import DaaCalculator from '../components/DaaCalculator';
 import PendingPaymentNotice from '../components/PendingPaymentNotice';
 import './buildDesk.css';
 import { useWallet } from '../components/WalletContext';
@@ -51,7 +50,7 @@ import { opcodeCoverage } from '../lib/opcodeCoverage.js';
 
 // The DSL parser recognises the mode and first key line only. Keep these notes
 // separate from the opcode inventory and commit them as one regular source edit.
-function OraclePanel({ source, language, apply }) {
+function OraclePanel({ source, language, apply, observe }) {
   const mode = declaredResolution(source);
   const supported = language === 'silverscript' && (!source.trim() || hasCovenantBlock(source)) && mode !== 'custom';
   const [active, enable] = useState(true);
@@ -65,9 +64,10 @@ function OraclePanel({ source, language, apply }) {
     <details className="opcode-oracle">
       <summary><KeyRound size={16} aria-hidden="true"/>Add Oracle<ChevronRight size={14} aria-hidden="true"/></summary>
       <div>
+        {observe && !supported && <button type="button" onClick={observe}>Verify a signed outcome</button>}
         <p>Covex DSL preview only. These source comments add no signature checks to the compiled script.</p>
         {!supported ? <p>{mode === 'custom' ? 'Edit the custom resolution directly in your source.'
-          : 'Use a single Covex DSL Covenant block in the SilverScript tab. For other languages, write an explicit signature check.'}</p> : <>
+          : observe?'Use a signed message for an on-chain check.':'For other languages, write an explicit signature check.'}</p> : <>
           {!source.trim() && <p>Applying starts a minimal DSL draft with a sample payout.</p>}
           {mode && <label>Keep declaration
             <button type="button" role="switch" aria-label="Keep oracle declaration" aria-checked={active}
@@ -86,6 +86,9 @@ function OraclePanel({ source, language, apply }) {
             </label>}
             {invalidCount && <p role="alert">Use a whole number from 1 to {keys.length}.</p>}
           </>}
+          {!invalid && <details><summary>Preview source</summary>
+            <pre tabIndex={0}>{setResolution(source,active ? 'oracle' : null,{keys,threshold})}</pre>
+          </details>}
           <button type="button" disabled={invalid} onClick={e => {
             const next = setResolution(source, active ? 'oracle' : null, { keys, threshold });
             e.currentTarget.closest('details').open = false;
@@ -783,19 +786,6 @@ export default function Sandbox({sourceProject=null}) {
     setBuildStage('script');
     requestAnimationFrame(() => document.getElementById('build-editor')?.scrollIntoView({ block: 'start' }));
   }, []);
-  // The DAA calculator and the language reference are both closed to start: the
-  // page a visitor lands on is one editor, exactly as the directive requires.
-  const [showDaa, setShowDaa] = useState(false);
-  // The Deploy panel's DAA field is in the OTHER column and this tool starts collapsed, so a
-  // sentence pointing at it was simply false. A ref is what lets that field put the tool on
-  // screen instead of claiming a position this panel does not hold.
-  const daaRef = useRef(null);
-  const openDaa = () => {
-    setShowDaa(true);
-    requestAnimationFrame(() => {
-      daaRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    });
-  };
   const zkComment = sourceHasProofCheck(code);
   const clearZkComment = () => {
     if (!zkComment) return;
@@ -868,7 +858,17 @@ export default function Sandbox({sourceProject=null}) {
           onClick={()=>openBuildStage(id)}><Icon size={16} aria-hidden="true"/>{text}</button>)}
     </nav>
   );
-  const catalog = <OpcodeCatalog oracle={<OraclePanel key={activeFile + ':' + (code.match(/^[ \t]*;; (?:── Resolution|Key|Threshold):.*$/gm) || []).join('\n')} source={code} language={activeFile}
+  const catalog = <OpcodeCatalog author={editing && activeFile==='silverscript' ? {
+    source:code, network:appNetwork, project:sourceProject?.id,
+    cursor:()=>navigationRef.current?.cursor(),
+    apply:(next,before)=>{
+      if (before!==code) return false;
+      drawer.current?.close();
+      const ok=navigationRef.current?.updateSource(next,before);
+      if (!ok) tell('Source changed. Review it before inserting the condition.');
+      return ok;
+    },
+  }:null} oracle={observe=><OraclePanel observe={observe} key={activeFile + ':' + (code.match(/^[ \t]*;; (?:── Resolution|Key|Threshold):.*$/gm) || []).join('\n')} source={code} language={activeFile}
     apply={next => {
       drawer.current?.close();
       if (!navigationRef.current?.updateSource(next)) tell('The source has changed. Check the declaration and try again.');
@@ -1021,14 +1021,14 @@ export default function Sandbox({sourceProject=null}) {
         </div>}
       </div>
       {!inlineNavigation && workspaceNavigation}
-      <details className="bd-tools" ref={tools} onToggle={e=>{if (!e.currentTarget.open) setShowDaa(false);}}>
+      <details className="bd-tools" ref={tools}>
         <summary>Developer tools<ChevronDown size={14} aria-hidden="true"/>
           {editing&&<CursorPosition key={activeFile} work={work}/>}
         </summary>
         <div className="bd-extra">
           <Link to="/design">Script projects</Link>
+          <a href="/tools/daa/" target="_blank" rel="noopener noreferrer">DAA converter</a>
           <Link to="/developers" data-testid="studio-for-agents" aria-label="Developers: the public API"><BookOpen size={16} aria-hidden="true" />API</Link>
-          <button type="button" aria-expanded={showDaa} onClick={showDaa ? () => setShowDaa(false) : openDaa}>DAA calculator</button>
           <button type="button" onClick={async()=>{
             try {
               await navigator.clipboard.writeText('Create public UTF-8 SilverScript (.sil), Argent (.arg) or raw Kaspa script (.asm or .hex), at most 100 KB. For a portable project use covex.source.v1 and preserve its network and exact source. Compute the integrity digest using the published encoder. Include no keys, private witnesses or credentials. Provide positive and rejecting simulations. https://github.com/CovexStudio/Covex/blob/main/docs/source-projects.md');
@@ -1036,7 +1036,6 @@ export default function Sandbox({sourceProject=null}) {
             } catch {tell('Allow clipboard access to copy developer instructions.');}
           }}>Copy developer instructions</button>
         </div>
-        {showDaa && <section ref={daaRef} className="bd-daa" aria-label="Convert a moment to a DAA score"><DaaCalculator /></section>}
         {!claimFirst && <div className="build-claim-slot" data-slot="cc-claim">
           <BuildClaim compiled={compiled} source={code} onLoad={loadClaimed} />
         </div>}

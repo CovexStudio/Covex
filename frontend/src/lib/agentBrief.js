@@ -7,46 +7,50 @@ export const AGENT_API_BASE = `${SITE_ORIGIN}/api`;
 export const AGENT_STEPS = Object.freeze([
   Object.freeze({
     id: 'compile', n: 1, method: 'POST', path: '/compile', title: 'Compile',
-    text: 'Send the SilverScript and one constructor_args entry per parameter. You get the script, its address, the entries and the state layout, or a line and column for the error.',
+    text: 'Send the SilverScript source and one constructor_args value per parameter. Check the returned script and address. Save the compiler version and arguments with the source.',
   }),
   Object.freeze({
     id: 'test', n: 2, method: 'POST', path: '/covenant/exec', title: 'Test an entry',
-    text: 'Run one entry of the compiled covenant on the Kaspa engine with a witness and outputs. Nothing is broadcast. The answer says whether the engine accepts it.',
+    text: 'For simulation, use test data and omit node_url and outpoint_hex. Try a valid witness and a failing one. An engine result does not guarantee network acceptance.',
   }),
   Object.freeze({
-    id: 'studio', n: 3, method: 'WEB', path: '/sandbox', title: 'Publish through Studio',
-    text: 'A person opens Build in a browser, compiles the same source, builds the event interface in Studio, and publishes it with one Covex Wallet signature. Covex has no API that publishes an event.',
+    id: 'fund', n: 3, method: 'WEB', path: '/build', title: 'Review and fund',
+    text: 'Compile the same source with the same settings. Save the recovery files. Check the network, lock, amount, fee and change before approving funding in your wallet.',
   }),
   Object.freeze({
-    id: 'read', n: 4, method: 'GET', path: '/covenants/{covenant_id}', title: 'Read an event',
-    text: 'Read a covenant, its coin and its state. GET /covenants lists every live event; GET /openapi.json has every read path.',
+    id: 'studio', n: 4, method: 'WEB', path: '/studio', title: 'Design and publish',
+    text: 'Studio opens after the node accepts funding. Design and preview the page. Once the funding output is verified, review the public files and sign the publication record separately.',
   }),
   Object.freeze({
-    id: 'relay', n: 5, method: 'POST', path: '/broadcast', title: 'Relay a signed spend',
-    text: 'Relay a transaction a person already signed in Covex Wallet to the Covex node. Send it with check_only true first, then again without check_only. The server holds no key and signs nothing.',
+    id: 'read', n: 5, method: 'GET', path: '/platform/projects/{project_id}', title: 'Read an event',
+    text: 'Use the published project ID to read its record. Check the relevant output on Kaspa before relying on its balance or preparing a spend.',
+  }),
+  Object.freeze({
+    id: 'relay', n: 6, method: 'POST', path: '/covenant/broadcast', title: 'Check a covenant spend',
+    text: 'Set check_only to true to check the completed transaction without submitting it. Omitting that flag can submit the transaction. Submit only after explicit approval. If the result is uncertain, check the transaction ID before any retry.',
   }),
 ]);
 
 export const AGENT_RULES = Object.freeze([
-  'Introspection output scripts are 36 bytes: a 2 byte version prefix plus the 34 byte script. Use byte[36] and new ScriptPubKeyP2PK(pubkey).',
-  'tx.daa >= N only passes when the transaction lockTime is at least N.',
-  'Test every entry before anyone funds a covenant, and send every relay with check_only true first. A bad script can lock funds for good.',
-  'Event text must not contain en or em dashes.',
-  'Deadlines are DAA scores. Show a DAA score plus the estimated UTC time.',
+  'A standard P2PK output in script introspection uses 36 bytes including the two-byte version. Other scripts can have different lengths.',
+  'Check the transaction lockTime and input sequences when testing a timelock.',
+  'Only /covenant/broadcast supports this check_only preflight. Never use /broadcast for testing. It can submit a signed transaction.',
+  'Test each spending path before funding. A missing recovery path can lock funds permanently.',
+  'For deadlines set by DAA score, show the score and label any UTC conversion as an estimate.',
 ]);
 
 export const SILVERLATEST_NOTE = 'SilverScript v1.0.2 (compiler silverscript-latest): POST /compile with {"compiler":"silverscript-latest","source":"<SilverScript>","constructor_args":[...]}. It compiles with the newer SilverScript v1.0.2 compiler installed beside the pinned one. Leave compiler out, or send "silverscript", to keep the pinned compiler that source verification of earlier covenants uses. The answer names the compiler in compiler, compiler_id, compiler_release and compiler_sha256.';
 
 export const ARGENT_NOTE = 'Argent (a test environment that might not be fully finished yet): POST /compile with {"compiler":"argent","source":"<.ag source>"}. argentc writes SilverScript for each actor and the pinned silverc compiles the one you pick. Use the silverscript_source in the answer for every later step.';
 
-export const SITE_DESIGN_NOTE = 'Event interfaces are built in Studio from your own HTML, CSS, script and media, with the toolkit at /site-sdk/v1.js. Studio offers tools only, never ready made designs. Every toolkit call and limit is listed in the Studio toolkit panel.';
+export const SITE_DESIGN_NOTE = 'After funding, create the event interface in Studio with HTML, CSS, script and media. Use /site-sdk/v1.js for supported interactions. The interface cannot change the spending rules of the funded output.';
 
 /** Plain text of the build path. */
 export function agentBrief() {
   const lines = [
     'Covex Studio build path',
     '',
-    'Write, compile, and test a SilverScript covenant and its event interface, then publish it through Covex Studio with Covex Wallet.',
+    'Write or import a covenant, compile it, test it and review funding in Build. After funding, design, preview and publish the interface in Studio.',
     `API base: ${AGENT_API_BASE}`,
     '',
     'Steps',
@@ -60,7 +64,7 @@ export function agentBrief() {
     '',
     SITE_DESIGN_NOTE,
     '',
-    'Never ask for a private key or recovery words. Only the person signs, in Covex Wallet. Test before anything is funded.',
+    'Never ask for a private key or recovery words. Get explicit approval before signing or submitting any transaction.',
   ];
   return lines.join('\n');
 }

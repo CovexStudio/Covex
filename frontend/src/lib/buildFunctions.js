@@ -449,17 +449,17 @@ export const BUILD_FUNCTIONS = Object.freeze([
     detail: 'This way out opens after the covenant has aged by the DAA score you type. About 864000 is one day.',
     contractName: 'Wait',
     entryName: 'withdraw',
-    fields: [{ id: 'age', label: 'Age in DAA', default: '864000', kind: 'int', min: 1, max: 2000000000, help: 'About 864000 is one day at 10 blocks per second.' }],
+    fields: [{ id: 'age', label: 'Age in DAA', default: '864000', kind: 'int', min: 1, max: 4294967295, help: 'About 864000 is one day at 10 blocks per second.' }],
     lines: ['require(this.ageDaa >= {{age}});'],
   },
   {
     id: 'deadline',
     group: 'time',
     label: 'Spend at a DAA score',
-    detail: 'This way out opens at the DAA score you type. The calculator under this panel turns a moment into that number.',
+    detail: 'This way out opens at the DAA score you type. Use OpCheckLockTimeVerify to estimate a score.',
     contractName: 'Deadline',
     entryName: 'withdraw',
-    fields: [{ id: 'score', label: 'DAA score', default: '520000000', kind: 'int', min: 1, max: 900000000000, help: 'The calculator under Fund turns a moment into this number. 864000 DAA is about one day.' }],
+    fields: [{ id: 'score', label: 'DAA score', default: '520000000', kind: 'int', min: 1, max: 499999999999, help: 'Use an absolute score below 500000000000.' }],
     lines: ['require(tx.daa >= {{score}});'],
   },
   {
@@ -517,7 +517,7 @@ export const BUILD_FUNCTIONS = Object.freeze([
     detail: 'A number baked into the script. The spend cannot pass a larger amount.',
     contractName: 'Limit',
     entryName: 'spend',
-    fields: [{ id: 'limit', label: 'Limit', default: '1000', kind: 'int', min: 0, max: 9000000000000000 }],
+    fields: [{ id: 'limit', label: 'Limit', default: '1000', kind: 'int', min: 0, max: 4999999999990000 }],
     prelude: '    int constant LIMIT = {{limit}};\n\n',
     params: [{ type: 'int', name: 'amount' }],
     lines: ['require(amount <= LIMIT);'],
@@ -531,8 +531,8 @@ export const BUILD_FUNCTIONS = Object.freeze([
     entryName: 'spend',
     params: [{ type: 'int', name: 'n' }],
     fields: [
-      { id: 'low', label: 'Greater than', default: '0', kind: 'int', min: 0, max: 9000000000000000 },
-      { id: 'high', label: 'Less than', default: '10', kind: 'int', min: 1, max: 9000000000000000 },
+      { id: 'low', label: 'Greater than', default: '0', kind: 'int', min: 0, max: 4999999999990000 },
+      { id: 'high', label: 'Less than', default: '10', kind: 'int', min: 1, max: 4999999999990000 },
     ],
     lines: ['require(n > {{low}} && n < {{high}});'],
   },
@@ -815,7 +815,7 @@ export const BUILD_FUNCTIONS = Object.freeze([
     detail: 'A second spend path that opens at a DAA score.',
     contractName: 'Paths',
     entryName: 'later',
-    fields: [{ id: 'score', label: 'Opens at DAA', default: '520000000', kind: 'int', min: 1, max: 900000000000, help: '864000 DAA is about one day at 10 blocks per second.' }],
+    fields: [{ id: 'score', label: 'Opens at DAA', default: '520000000', kind: 'int', min: 1, max: 499999999999, help: '864000 DAA is about one day at 10 blocks per second.' }],
     lines: ['require(tx.daa >= {{score}});'],
   },
   {
@@ -826,7 +826,7 @@ export const BUILD_FUNCTIONS = Object.freeze([
     detail: 'A second spend path that opens after this many DAA.',
     contractName: 'Aged',
     entryName: 'aged',
-    fields: [{ id: 'age', label: 'Age in DAA', default: '864000', kind: 'int', min: 1, max: 2000000000, help: 'About 864000 is one day.' }],
+    fields: [{ id: 'age', label: 'Age in DAA', default: '864000', kind: 'int', min: 1, max: 4294967295, help: 'About 864000 is one day.' }],
     lines: ['require(this.ageDaa >= {{age}});'],
   },
   {
@@ -1264,7 +1264,7 @@ function renderEntry(fn, entryName = fn.entryName) {
   return `    entry ${entryName}(${params}) {\n${lines}\n    }`;
 }
 
-function renderContract(fn) {
+export function renderContract(fn) {
   const ctor = (fn.ctor || []).map((p) => `${p.type} ${p.name}`).join(', ');
   const pre = fn.prelude || '';
   return `${PRAGMA}contract ${fn.contractName}(${ctor}) {\n${pre}${renderEntry(fn)}\n}\n`;
@@ -1485,7 +1485,7 @@ function substitute(text, values) {
   ));
 }
 
-function fillFunction(fn, input) {
+export function fillFunction(fn, input) {
   const resolved = resolveBuildValues(fn, input);
   if (!resolved.ok) return resolved;
   const next = {

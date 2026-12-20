@@ -257,7 +257,7 @@ export default function ArgentPanel({ active = true, source = '', onSource, onLo
               {source ? <TerminalInk source={source} language="argent" /> : (
                 <>
                   <span className="silver-prompt-caret argent-caret" data-testid="argent-caret" aria-hidden="true" />
-                  <span className="silver-empty-hint">Write or paste code…</span>
+                  <span className="silver-empty-hint">Write or paste code</span>
                 </>
               )}
             </pre>

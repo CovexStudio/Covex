@@ -67,8 +67,9 @@ describe('the Build page still starts as one empty editor', () => {
     //...but none of its snippet bodies are on the page yet
     expect(pageHtml).not.toContain('The shape of a covenant');
     expect(pageHtml).not.toContain('Every snippet here compiles');
-    // the calculator is named but not mounted
-    expect(SANDBOX_SRC).toContain('Convert a moment to a DAA score');
+    // Conversion is available within a supported opcode only.
+    expect(SANDBOX_SRC).toContain('OpcodeCatalog author=');
+    expect(SANDBOX_SRC).not.toContain('DaaCalculator');
     expect(pageHtml).not.toContain('Convert a moment to a DAA score');
     expect(pageHtml).not.toContain('Enter a moment to convert');
     // and an empty buffer declares no contract, so no Parameters panel

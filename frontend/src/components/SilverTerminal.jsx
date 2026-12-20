@@ -410,7 +410,9 @@ export default function SilverTerminal({
   const scrollRef = useRef(null);
   const edits = useSourceEdits(taRef,code,onCodeChange,lane);
   useImperativeHandle(navigationRef, () => ({
-    updateSource(next) {
+    cursor() { return taRef.current?.selectionStart ?? null; },
+    updateSource(next, expected = code) {
+      if (expected !== code) return false;
       const field = taRef.current;
       const before = code.replace(/\r\n?/g, '\n');
       if (!field || field.value !== before || loweredMode || lane !== 'silver') return false;
@@ -1319,7 +1321,7 @@ export default function SilverTerminal({
                 {code ? <TerminalInk source={code} language={lane} /> : (
                   <>
                     <span className="silver-prompt-caret" aria-hidden="true" />
-                    <span className="silver-empty-hint">{lane === 'script' ? 'Assembly or redeem hex…' : 'Write or paste code…'}</span>
+                    <span className="silver-empty-hint">{lane === 'script' ? 'Assembly or redeem hex' : 'Write or paste code'}</span>
                   </>
                 )}
               </pre>

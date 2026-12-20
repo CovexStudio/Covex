@@ -130,7 +130,7 @@ contract Vault() {
   },
   {
     title: 'Not before a date',
-    note: 'An absolute deadline, as a DAA score. The calculator below the editor converts a moment into the number to put here.',
+    note: 'Use OpCheckLockTimeVerify to estimate a future DAA score. Replace the example before relying on it.',
     code: `contract Deadline() {
     entry withdraw() {
         require(tx.daa >= 487234567);
