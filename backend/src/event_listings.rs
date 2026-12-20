@@ -33,11 +33,42 @@ fn fail(msg: impl Into<String>) -> Reply {
 
 // ── Third party listings (cache of app.event_listings) ─────────────────────────
 
-static THIRD: RwLock<Vec<(String, Value)>> = RwLock::new(Vec::new());
+// A startup snapshot and a local commit cannot publish their cache views
+// out of order. Neither the compiler nor a node read holds this mutex.
+static WRITES: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static CATALOG: RwLock<Catalog> = RwLock::new(Catalog {
+    rows: Vec::new(), sources: std::collections::BTreeMap::new(),
+});
+
+struct Catalog {
+    rows: Vec<(String, Value)>,
+    sources: std::collections::BTreeMap<String, String>,
+}
+
+impl Catalog {
+    fn committed(&mut self, kind: &str, lid: &str, listing: &Value, sha: String) {
+        if let Some(row) = self.rows.iter_mut().find(|(_, v)| v["listing_id_hex"] == lid) {
+            *row = (kind.into(), listing.clone());
+        } else {
+            self.rows.push((kind.into(), listing.clone()));
+        }
+        self.sources.insert(lid.into(), sha);
+    }
+
+    fn extend_matches(&self, out: &mut Vec<Listing>, kind: &str, matches: impl Fn(&Value) -> bool) {
+        // Original creator checks need every house of this kind, even
+        // when a lookup targets another creator's listing or vault.
+        for (k, row) in &self.rows {
+            if k == kind && (row["house"] == true || matches(row)) {
+                if let Some(listing) = listing_from(row) { out.push(listing); }
+            }
+        }
+    }
+}
 
 /// Third party listings as (kind, listing json in the registry fee.listing shape).
 pub fn third_party() -> Vec<(String, Value)> {
-    THIRD.read().map(|g| g.clone()).unwrap_or_default()
+    CATALOG.read().unwrap_or_else(|e| e.into_inner()).rows.clone()
 }
 
 const DDL: &str = "CREATE TABLE IF NOT EXISTS app.event_listings (
@@ -71,29 +102,28 @@ async fn ensure(db: &Db) -> Result<(), String> {
     READY.get_or_try_init(|| async { sqlx::raw_sql(DDL).execute(db).await.map(|_| ()).map_err(|e| e.to_string()) }).await.map(|_| ())
 }
 
-/// Load the third party listings into the cache (startup and after each publish).
+/// Restore all third-party listings at startup. Commits update just their own row.
 pub async fn load(db: &Db) -> Result<usize, String> {
     ensure(db).await?;
-    let rows: Vec<(String, String)> = sqlx::query_as("SELECT kind, listing_json FROM app.event_listings ORDER BY created_at")
+    let _writer = WRITES.lock().await;
+    let rows: Vec<(String, String)> = sqlx::query_as("SELECT kind, listing_json FROM app.event_listings ORDER BY created_at, listing_id")
         .fetch_all(db).await.map_err(|e| e.to_string())?;
     let v: Vec<(String, Value)> = rows.into_iter().filter_map(|(k, j)| serde_json::from_str(&j).ok().map(|x| (k, x))).collect();
     let n = v.len();
-    if let Ok(mut g) = THIRD.write() { *g = v; }
     let src: Vec<(String, String)> = sqlx::query_as("SELECT listing_id, source_sha256 FROM app.event_listing_sources")
         .fetch_all(db).await.map_err(|e| e.to_string())?;
-    if let Ok(mut g) = SOURCES.write() { *g = src; }
+    *CATALOG.write().unwrap_or_else(|e| e.into_inner()) = Catalog { rows: v, sources: src.into_iter().collect() };
     Ok(n)
 }
 
 // ── source gate: a third party event lists only after the creator's
 // SilverScript source, compiled on the pinned silverc with the listing's constructor values, gives
 // exactly the script its listing coin is locked to on Kaspa. Source and proof are stored and served.
-static SOURCES: RwLock<Vec<(String, String)>> = RwLock::new(Vec::new());
 pub const MAX_SOURCE: usize = 64 * 1024;
 
 /// sha256 of the verified source of a listing, when one is stored.
 pub fn source_sha_of(lid: &str) -> Option<String> {
-    SOURCES.read().ok().and_then(|g| g.iter().find(|(l, _)| l == lid).map(|x| x.1.clone()))
+    CATALOG.read().unwrap_or_else(|e| e.into_inner()).sources.get(lid).cloned()
 }
 
 /// Compile the submitted source with the open listing constructor values on the pinned silverc.
@@ -111,13 +141,63 @@ pub fn compile_submitted(source: &str, owner: &str, lid: &str, fee: i64) -> Resu
     hex::decode(out.script_hex).map_err(|_| "compiler output".into())
 }
 
-async fn store_source(db: &Db, lid: &str, source: &str, spk: &[u8], proof: &str) -> Result<String, String> {
-    ensure(db).await?;
+// Only the explicit verified-source endpoint may update an existing
+// source. Retrying registration must not overwrite its original proof.
+async fn store_source(
+    conn: &mut sqlx::PgConnection, lid: &str, source: &str, spk: &[u8], proof: &str, replace: bool,
+) -> Result<Option<String>, sqlx::Error> {
     let sha = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(source.as_bytes()));
-    sqlx::query("INSERT INTO app.event_listing_sources (listing_id, source, source_sha256, compiler_sha256, script_public_key_hex, proof) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (listing_id) DO UPDATE SET source=EXCLUDED.source, source_sha256=EXCLUDED.source_sha256, compiler_sha256=EXCLUDED.compiler_sha256, script_public_key_hex=EXCLUDED.script_public_key_hex, proof=EXCLUDED.proof, verified_at=now()")
-        .bind(lid).bind(source).bind(&sha).bind(crate::event_templates::PIN).bind(hex::encode(spk)).bind(proof)
-        .execute(db).await.map_err(|e| e.to_string())?;
-    Ok(sha)
+    let script = hex::encode(spk);
+    let written = sqlx::query(
+        "INSERT INTO app.event_listing_sources (listing_id, source, source_sha256, compiler_sha256, script_public_key_hex, proof)
+         VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (listing_id) DO UPDATE SET
+         source=EXCLUDED.source, source_sha256=EXCLUDED.source_sha256, compiler_sha256=EXCLUDED.compiler_sha256,
+         script_public_key_hex=EXCLUDED.script_public_key_hex, proof=EXCLUDED.proof, verified_at=now() WHERE $7")
+        .bind(lid).bind(source).bind(&sha).bind(crate::event_templates::PIN).bind(&script).bind(proof).bind(replace)
+        .execute(&mut *conn).await?;
+    if written.rows_affected() == 0 {
+        let matches: bool = sqlx::query_scalar(
+            "SELECT source_sha256=$2 AND script_public_key_hex=$3 FROM app.event_listing_sources WHERE listing_id=$1")
+            .bind(lid).bind(&sha).bind(script).fetch_one(conn).await?;
+        if !matches { return Ok(None); }
+    }
+    Ok(Some(sha))
+}
+
+async fn commit_listing(
+    db: &Db, req: &RegisterIn, value: &Value, submitted: &str, spk: &[u8], proof: &str,
+) -> Result<bool, sqlx::Error> {
+    let (Some(lid), Some(cid), Some(owner), Some(genesis)) = (
+        value["listing_id_hex"].as_str(), value["listing_cid_hex"].as_str(),
+        value["owner_pk_hex"].as_str(), value["listing_genesis"]["transaction_id"].as_str(),
+    ) else { return Ok(false); };
+    let _writer = WRITES.lock().await;
+    let mut tx = db.begin().await?;
+    let result = sqlx::query(
+        "INSERT INTO app.event_listings (listing_id, kind, owner_pk, fee_bps, listing_cid, genesis_tx_id, listing_json)
+         VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING")
+        .bind(lid).bind(&req.kind).bind(owner).bind(req.fee_bps as i32).bind(cid).bind(genesis)
+        .bind(value.to_string()).execute(&mut *tx).await?;
+    if result.rows_affected() == 0 {
+        // Check the winning row, including lock scripts and title, before
+        // accepting a retry. Either unique key can have caused the conflict.
+        let prior: Option<String> = sqlx::query_scalar(
+            "SELECT listing_json FROM app.event_listings WHERE listing_id=$1 AND kind=$2 AND owner_pk=$3
+             AND fee_bps=$4 AND listing_cid=$5 AND genesis_tx_id=$6 FOR UPDATE")
+            .bind(lid).bind(&req.kind).bind(owner).bind(req.fee_bps as i32).bind(cid).bind(genesis)
+            .fetch_optional(&mut *tx).await?;
+        if prior.as_deref().and_then(|v| serde_json::from_str::<Value>(v).ok()).as_ref() != Some(value) {
+            tx.rollback().await?;
+            return Ok(false);
+        }
+    }
+    let Some(sha) = store_source(&mut tx, lid, submitted, spk, proof, false).await? else {
+        tx.rollback().await?;
+        return Ok(false);
+    };
+    tx.commit().await?;
+    CATALOG.write().unwrap_or_else(|e| e.into_inner()).committed(&req.kind, lid, value, sha);
+    Ok(true)
 }
 
 // ── Compile ────────────────────────────────────────────────────────────────────
@@ -346,27 +426,37 @@ pub async fn spawn_proven(db: &Db, chain: &dyn ChessChain, l: &Listing, genesis_
         .bind(genesis_tx).bind(cid).fetch_optional(db).await.ok().flatten().is_some()
 }
 
+// Resolve a targeted lookup without decoding every unrelated vault or
+// loading two different owner snapshots for the same decision.
+fn candidates(kind: &str, matches: impl Fn(&Value) -> bool) -> Vec<Listing> {
+    let mut rows: Vec<_> = crate::covex_games::registry_listings().into_iter()
+        .filter(|(k, _)| k == kind).map(|(_, l)| l).collect();
+    CATALOG.read().unwrap_or_else(|e| e.into_inner()).extend_matches(&mut rows, kind, matches);
+    rows
+}
+
 /// The listing a game state pays (its fee vault hash), among every listing of the kind.
 pub fn listing_by_vault(kind_key: &str, vault_hash: &str) -> Option<Listing> {
     let h = vault_hash.to_ascii_lowercase();
-    let orig = original_owners(kind_key);
-    all_listings().into_iter().find(|(k, l)| k == kind_key && hex::encode(l.vault.hash) == h && original_ok(&orig, l, true)).map(|x| x.1)
+    let rows = candidates(kind_key, |v| v["vault_hash_hex"] == h);
+    let owners = owner_keys(&rows);
+    rows.into_iter().find(|l| hex::encode(l.vault.hash) == h && original_ok(&owners, l, true))
 }
 
-/// Owner rule: every fee of an existing event goes to its original creator's
-/// fee vault. A kind with a house listing is an existing event: nobody republishes it with a
-/// vault of their own, and no game of it may name another creator's listing or vault.
+/// A kind with a house listing pays fees only to its original creator's vault.
 pub fn has_house(kind_key: &str) -> bool {
-    all_listings().iter().any(|(k, l)| k == kind_key && l.house)
+    candidates(kind_key, |_| false).iter().any(|l| l.house)
 }
-/// The original creator keys of a kind: the owners of its house listing plus the house fee keys.
-/// Empty when the kind has no house listing (a new Studio covenant: anyone may publish it).
+
+/// A new kind with no house listing has no reserved owner.
 pub fn original_owners(kind_key: &str) -> Vec<String> {
-    let all = all_listings();
-    let mut o: Vec<String> = all.iter().filter(|(k, l)| k == kind_key && l.house).map(|(_, l)| l.owner_pk_hex.to_ascii_lowercase()).collect();
-    if o.is_empty() { return o; }
-    o.extend(crate::covex_games::HOUSE_FEE_OWNERS.iter().map(|k| k.to_string()));
-    o
+    owner_keys(&candidates(kind_key, |_| false))
+}
+
+fn owner_keys(rows: &[Listing]) -> Vec<String> {
+    let mut keys: Vec<String> = rows.iter().filter(|l| l.house).map(|l| l.owner_pk_hex.to_ascii_lowercase()).collect();
+    if !keys.is_empty() { keys.extend(crate::covex_games::HOUSE_FEE_OWNERS.iter().map(|k| k.to_string())); }
+    keys
 }
 /// A listing may carry games of a kind when the kind has no original creator yet, or the listing
 /// belongs to that original creator (house listing, a legacy vault, or an original creator key).
@@ -377,13 +467,13 @@ pub const REPUBLISH_REFUSED: &str = "This event already exists, and every game o
 
 /// The listing a create names (house listing of the kind when none is named).
 pub fn listing_for(kind_key: &str, lid: Option<&str>) -> Option<Listing> {
-    let all = all_listings();
     match lid.map(|s| s.trim().to_ascii_lowercase()).filter(|s| !s.is_empty()) {
         Some(id) => {
-            let orig = original_owners(kind_key);
-            all.into_iter().find(|(k, l)| k == kind_key && l.listing_id_hex == id && !l.legacy && original_ok(&orig, l, false)).map(|x| x.1)
+            let rows = candidates(kind_key, |v| v["listing_id_hex"] == id);
+            let owners = owner_keys(&rows);
+            rows.into_iter().find(|l| l.listing_id_hex == id && !l.legacy && original_ok(&owners, l, false))
         }
-        None => all.into_iter().find(|(k, l)| k == kind_key && l.house && !l.legacy).map(|x| x.1),
+        None => candidates(kind_key, |_| false).into_iter().find(|l| l.house && !l.legacy),
     }
 }
 
@@ -393,6 +483,7 @@ pub fn listing_for(kind_key: &str, lid: Option<&str>) -> Option<Listing> {
 pub struct ListQ { #[serde(default)] pub kind: Option<String>, #[serde(default)] pub owner: Option<String> }
 
 fn listing_json(k: &str, l: &Listing, status: &str) -> Value {
+    let source_sha = source_sha_of(&l.listing_id_hex);
     json!({
         "kind": k, "listing_id_hex": l.listing_id_hex, "owner_pk_hex": l.owner_pk_hex, "fee_bps": l.fee_bps, "house": l.house,
         "title": l.title, "listing_cid_hex": l.listing_cid, "status": status,
@@ -401,7 +492,7 @@ fn listing_json(k: &str, l: &Listing, status: &str) -> Value {
         "listing_address": l.listing_open_redeem_hex.as_ref().map(|r| ct::p2sh_address(&hex::decode(r).unwrap_or_default())),
         "listing_closed_address": l.listing_closed_redeem_hex.as_ref().map(|r| ct::p2sh_address(&hex::decode(r).unwrap_or_default())),
         "on_chain_close": l.listing_cid.is_some(), "legacy": l.legacy,
-        "source_sha256": source_sha_of(&l.listing_id_hex), "source_verified": l.house || source_sha_of(&l.listing_id_hex).is_some(),
+        "source_sha256": source_sha, "source_verified": l.house || source_sha.is_some(),
         "source_url": (!l.house).then(|| format!("/api/events/listing/{}/source", l.listing_id_hex)),
     })
 }
@@ -594,8 +685,10 @@ pub struct RegisterIn {
 }
 
 /// Build the listing json (registry fee.listing shape) for a listing coin that exists on chain.
-pub fn listing_value(kind: &str, owner: &str, lid: &str, fee: i64, cid: &str, genesis: (&str, u32), house: bool, title: Option<&str>) -> Result<Value, String> {
-    let (l0, l1, le) = compile_listing(owner, lid, fee)?;
+fn listing_value(
+    kind: &str, owner: &str, lid: &str, fee: i64, cid: &str, genesis: (&str, u32),
+    house: bool, title: Option<&str>, (l0, l1, le): (Vec<u8>, Vec<u8>, Value),
+) -> Result<Value, String> {
     let closed = crate::compiler::blake2b256_hex(&l1);
     let (v, ve) = compile_vault(owner, lid, fee, cid, &closed)?;
     let vh = crate::compiler::blake2b256_hex(&v);
@@ -609,6 +702,10 @@ pub fn listing_value(kind: &str, owner: &str, lid: &str, fee: i64, cid: &str, ge
 }
 
 async fn publish_register(Extension(db): Extension<Db>, Extension(client): Extension<Arc<KaspaRpcClient>>, Json(req): Json<RegisterIn>) -> Reply {
+    register_listing(db, &NodeChain(client), req).await
+}
+
+pub(crate) async fn register_listing(db: Db, chain: &dyn ChessChain, req: RegisterIn) -> Reply {
     { let o = original_owners(&req.kind); if !o.is_empty() && !o.contains(&req.owner_pk_hex.trim().to_ascii_lowercase()) { return fail(REPUBLISH_REFUSED); } }
     if !publishable(&req.kind) { return fail("This kind cannot be published as an event."); }
     if !(PUBLISH_FEE_RANGE.0..=PUBLISH_FEE_RANGE.1).contains(&req.fee_bps) { return fail("The event fee is 1% to 2%."); }
@@ -617,7 +714,7 @@ async fn publish_register(Extension(db): Extension<Db>, Extension(client): Exten
     let title = req.title.as_deref().map(|t| t.trim().chars().filter(|c| !c.is_control()).take(80).collect::<String>()).filter(|t| !t.is_empty());
     let (o2, l2, f2) = (owner.clone(), lid.clone(), req.fee_bps);
     let comp = tokio::task::spawn_blocking(move || compile_listing(&o2, &l2, f2)).await.unwrap_or_else(|_| Err("compile task failed".into()));
-    let (l0, _, _) = match comp { Ok(x) => x, Err(e) => return fail(e) };
+    let (l0, l1, entries) = match comp { Ok(x) => x, Err(e) => return fail(e) };
     // source gate: the submitted source must compile to the script the coin is locked to.
     let submitted = req.source.clone().unwrap_or_default();
     let (s2, o3, l3, f3) = (submitted.clone(), owner.clone(), lid.clone(), req.fee_bps);
@@ -626,23 +723,24 @@ async fn publish_register(Extension(db): Extension<Db>, Extension(client): Exten
         return fail(format!("Source not verified: it compiles to lock {} but an event listing coin with these values is locked to {}. Nothing was listed.", hex::encode(p2sh_spk(&sub_redeem)), hex::encode(p2sh_spk(&l0))));
     }
     let expect_cid = covenant_genesis_id(&ftx, req.funding_outpoint_index, &[(0, LISTING_VALUE, p2sh_spk(&l0))]);
-    let chain = NodeChain(client);
     // The coin on Kaspa must be locked to blake2b(compiled submitted source).
-    let (addr, cid) = match ct::check_coin(&chain, &sub_redeem, &gtx, 0, LISTING_VALUE).await { Ok(x) => x, Err((_, e)) => return fail(format!("Source not verified on chain: {e}")) };
+    let (addr, cid) = match ct::check_coin(chain, &sub_redeem, &gtx, 0, LISTING_VALUE).await { Ok(x) => x, Err((_, e)) => return fail(format!("Source not verified on chain: {e}")) };
     let proof = format!("compiled on silverc {} to lock {} and found unspent at {} in {}:0 with covenant id {}", crate::event_templates::PIN, hex::encode(p2sh_spk(&sub_redeem)), addr, gtx, cid);
     if cid != expect_cid { return fail("That listing coin carries another covenant id than its genesis would give."); }
     let (k2, o2, l2, c2, g2, t2) = (req.kind.clone(), owner.clone(), lid.clone(), cid.clone(), gtx.clone(), title.clone());
-    let lv = match tokio::task::spawn_blocking(move || listing_value(&k2, &o2, &l2, req.fee_bps, &c2, (&g2, 0), false, t2.as_deref())).await.unwrap_or_else(|_| Err("compile task failed".into())) {
+    let lv = match tokio::task::spawn_blocking(move || listing_value(&k2, &o2, &l2, req.fee_bps, &c2, (&g2, 0), false, t2.as_deref(), (l0, l1, entries))).await.unwrap_or_else(|_| Err("compile task failed".into())) {
         Ok(v) => v, Err(e) => return fail(e),
     };
-    if let Err(e) = ensure(&db).await { return fail(format!("Listing storage is unavailable: {e}")); }
-    let res = sqlx::query("INSERT INTO app.event_listings (listing_id, kind, owner_pk, fee_bps, listing_cid, genesis_tx_id, listing_json) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING")
-        .bind(&lid).bind(&req.kind).bind(&owner).bind(req.fee_bps as i32).bind(&cid).bind(&gtx).bind(lv.to_string()).execute(&db).await;
-    if let Err(e) = res { return fail(format!("Listing storage is unavailable: {e}")); }
-    if cid == expect_cid {
-        if let Err(e) = store_source(&db, &lid, &submitted, &p2sh_spk(&sub_redeem), &proof).await { return fail(format!("Source storage is unavailable: {e}")); }
+    if ensure(&db).await.is_err() { return fail("Listing storage is unavailable."); }
+    match commit_listing(&db, &req, &lv, &submitted, &p2sh_spk(&sub_redeem), &proof).await {
+        Ok(true) => {}
+        Ok(false) => return (StatusCode::CONFLICT, Json(json!({
+            "success": false, "error": "A different listing or source is already registered for this coin. Refresh its details."
+        }))),
+        Err(_) => return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({
+            "success": false, "error": "Could not confirm listing storage. Check its ID before retrying."
+        }))),
     }
-    let _ = load(&db).await;
     let l = listing_from(&lv);
     (StatusCode::OK, Json(json!({"success": true, "listing": l.as_ref().map(|l| listing_json(&req.kind, l, "open")), "listing_id_hex": lid, "listing_cid_hex": cid})))
 }
@@ -729,9 +827,15 @@ async fn source_post(Extension(db): Extension<Db>, axum::extract::Path(lid): axu
     if p2sh_spk(&red) != want { return fail(format!("Source not verified: it compiles to lock {} but this event's listing coin is locked to {}.", hex::encode(p2sh_spk(&red)), hex::encode(&want))); }
     let gen = l.listing_cid.clone().unwrap_or_default();
     let proof = format!("compiled on silverc {} to lock {}, the lock of this event's listing coin (covenant id {}) proven on Kaspa at registration", crate::event_templates::PIN, hex::encode(&want), gen);
-    match store_source(&db, &lid, &req.source, &want, &proof).await {
-        Ok(sha) => { let _ = load(&db).await; (StatusCode::OK, Json(json!({"success": true, "verified": true, "source_sha256": sha, "proof": proof}))) }
-        Err(e) => fail(format!("Source storage is unavailable: {e}")),
+    if ensure(&db).await.is_err() { return fail("Source storage is unavailable."); }
+    let _writer = WRITES.lock().await;
+    let Ok(mut conn) = db.acquire().await else { return fail("Source storage is unavailable."); };
+    match store_source(&mut conn, &lid, &req.source, &want, &proof, true).await {
+        Ok(Some(sha)) => {
+            CATALOG.write().unwrap_or_else(|e| e.into_inner()).sources.insert(lid, sha.clone());
+            (StatusCode::OK, Json(json!({"success": true, "verified": true, "source_sha256": sha, "proof": proof})))
+        }
+        _ => fail("Source storage is unavailable."),
     }
 }
 
@@ -750,6 +854,47 @@ pub fn _unused(_: Map<String, Value>) {}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn targeted_lookup_includes_the_house_and_preserves_owner_restrictions() {
+        let mut catalog = Catalog { rows: vec![], sources: Default::default() };
+        let row = |id: &str, house: bool| json!({
+            "vault_redeem_hex":"51", "vault_hash_hex":crate::compiler::blake2b256_hex(&[0x51]),
+            "fee_bps":150, "owner_pk_hex":id, "house":house, "listing_id_hex":id
+        });
+        for (kind, id, house) in [("game","a",true), ("game","b",false), ("other","c",true), ("game","d",false)] {
+            catalog.committed(kind, id, &row(id, house), "sha".into());
+        }
+        catalog.committed("game", "b", &row("b", false), "verified".into());
+        assert_eq!(catalog.rows.len(), 4);
+        assert_eq!(catalog.sources["b"], "verified");
+        let mut found = vec![];
+        catalog.extend_matches(&mut found, "game", |v| v["listing_id_hex"] == "b");
+        assert_eq!(found.len(), 2);
+        let owners = owner_keys(&found);
+        assert!(original_ok(&owners, &found[0], false));
+        assert!(!original_ok(&owners, &found[1], false));
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn incompatible_source_rolls_back_the_listing(db: sqlx::PgPool) {
+        sqlx::query("CREATE SCHEMA IF NOT EXISTS app").execute(&db).await.unwrap();
+        sqlx::raw_sql(DDL).execute(&db).await.unwrap();
+        sqlx::query("INSERT INTO app.event_listing_sources VALUES ('fixture', 'old', 'prior', 'compiler', '51', 'original', now())")
+            .execute(&db).await.unwrap();
+        let req = RegisterIn {
+            kind:"synthetic".into(), fee_bps:150, owner_pk_hex:"owner".into(), listing_id_hex:"fixture".into(),
+            genesis_tx_id:"genesis".into(), funding_outpoint_hex:String::new(), funding_outpoint_index:0,
+            title:None, source:None,
+        };
+        let value = json!({"listing_id_hex":"fixture","listing_cid_hex":"cid","owner_pk_hex":"owner",
+            "listing_genesis":{"transaction_id":"genesis"}});
+        assert!(!commit_listing(&db, &req, &value, "different", &[0x51], "new proof").await.unwrap());
+        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM app.event_listings").fetch_one(&db).await.unwrap();
+        let proof: String = sqlx::query_scalar("SELECT proof FROM app.event_listing_sources").fetch_one(&db).await.unwrap();
+        assert_eq!(count, 0);
+        assert_eq!(proof, "original");
+    }
+
     /// The house tic_match listing genesis Kaspa mainnet accepted (tx c0963a92...).
     #[test]
     fn event_listings_genesis_cid_matches_mainnet() {

@@ -589,10 +589,10 @@ impl ChessChain for NodeChain {
                 let rows = tokio::time::timeout(Duration::from_secs(10), node.utxos(addr))
                     .await
                     .map_err(|_| "The Kaspa node timed out.".to_string())??;
-                Ok(rows.into_iter().map(|e| (e.outpoint.transaction_id.to_string().to_ascii_lowercase(), e.outpoint.index, e.utxo_entry.amount)).collect())
+                Ok(rows.into_iter().map(crate::scale_cache::ObservedUtxo::from).collect())
             })
             .await?;
-            Ok(rows.into_iter().map(|(tx_id, index, amount)| Utxo { tx_id, index, amount }).collect())
+            Ok(rows.iter().map(|u| Utxo { tx_id: u.tx_id.clone(), index: u.index, amount: u.amount }).collect())
         })
     }
     fn covenant_ids<'a>(&'a self, address: &'a str) -> BoxFut<'a, Option<HashMap<(String, u32), String>>> {

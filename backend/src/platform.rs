@@ -214,24 +214,30 @@ pub trait PlatformChain: Send + Sync {
 
 pub struct NodeReader(pub Arc<KaspaRpcClient>);
 
+impl NodeReader {
+    async fn observe(&self, address: &str) -> Result<crate::scale_cache::Utxos, String> {
+        // one node read per address per 1.5 s, shared by every request (scale_cache.rs).
+        crate::scale_cache::utxos(address, || async {
+            use kaspa_rpc_core::api::rpc::RpcApi;
+            let addr = Address::try_from(address).map_err(|e| e.to_string())?;
+            if !self.0.is_connected() {
+                return Err("The Kaspa node is not connected.".to_string());
+            }
+            let rows = tokio::time::timeout(Duration::from_secs(10), self.0.get_utxos_by_addresses(vec![addr]))
+                .await
+                .map_err(|_| "The Kaspa node timed out.".to_string())?
+                .map_err(|e| e.to_string())?;
+            Ok(rows.into_iter().map(crate::scale_cache::ObservedUtxo::from).collect())
+        })
+        .await
+    }
+}
+
 impl PlatformChain for NodeReader {
     fn utxos<'a>(&'a self, address: &'a str) -> BoxFut<'a, Result<Vec<Coin>, String>> {
         Box::pin(async move {
-            // one node read per address per 1.5 s, shared by every request (scale_cache.rs).
-            let rows = crate::scale_cache::utxos(address, || async {
-                use kaspa_rpc_core::api::rpc::RpcApi;
-                let addr = Address::try_from(address).map_err(|e| e.to_string())?;
-                if !self.0.is_connected() {
-                    return Err("The Kaspa node is not connected.".to_string());
-                }
-                let rows = tokio::time::timeout(Duration::from_secs(10), self.0.get_utxos_by_addresses(vec![addr]))
-                    .await
-                    .map_err(|_| "The Kaspa node timed out.".to_string())?
-                    .map_err(|e| e.to_string())?;
-                Ok(rows.into_iter().map(|e| (e.outpoint.transaction_id.to_string().to_ascii_lowercase(), e.outpoint.index, e.utxo_entry.amount)).collect())
-            })
-            .await?;
-            Ok(rows.into_iter().map(|(tx_id, index, amount)| Coin { tx_id, index, amount }).collect())
+            let observations = self.observe(address).await?;
+            Ok(observations.iter().map(|u| Coin { tx_id: u.tx_id.clone(), index: u.index, amount: u.amount }).collect())
         })
     }
     fn covenant_ids<'a>(&'a self, address: &'a str) -> BoxFut<'a, Option<HashMap<(String, u32), String>>> {
@@ -661,23 +667,36 @@ fn hex_or_state(a: &str) -> bool {
 
 /// Shape of the declared steps. Entry facts are checked after compiling (check_steps).
 pub fn normalize_steps(raw: &Value, names: &std::collections::HashSet<String>) -> Result<Vec<Value>, String> {
-    let list = raw.as_array().cloned().unwrap_or_default();
+    if !raw.is_null() && !raw.is_array() {
+        return Err("Supply steps as an array.".into());
+    }
+    let list = raw.as_array().map(Vec::as_slice).unwrap_or_default();
     if list.len() > MAX_STEPS {
         return Err(format!("A project declares at most {MAX_STEPS} steps."));
     }
     let mut out = vec![];
-    for r in &list {
+    for r in list {
         let contract = r["contract"].as_str().unwrap_or("").to_string();
         let entry = r["entry"].as_str().unwrap_or("").to_string();
         if !names.contains(&contract) || !name_ok(&entry) {
             return Err("Each step names one of the project contracts and one of its entries.".into());
         }
-        let args: Vec<String> = r["args"].as_array().cloned().unwrap_or_default().iter().take(16).map(|a| a.as_str().unwrap_or("").to_string()).collect();
+        // Never shorten a spending rule. Even one dropped condition or output changes its meaning.
+        for (field, limit) in [("args", 16), ("when", 8), ("outputs", 8)] {
+            if let Some(items) = r.get(field) {
+                if !matches!(items.as_array(), Some(v) if v.len() <= limit) {
+                    return Err(format!("Step {entry} needs an array of at most {limit} items for {field}."));
+                }
+            }
+        }
+        let args = r["args"].as_array().into_iter().flatten()
+            .map(|a| a.as_str().map(String::from).ok_or("Step arguments must be text."))
+            .collect::<Result<Vec<_>, _>>()?;
         if args.iter().any(|a| !(expr_ok(a) || hex_or_state(a))) {
             return Err(format!("A value for {entry} is not a rule expression or hex."));
         }
         let mut when = vec![];
-        for w in r["when"].as_array().cloned().unwrap_or_default().iter().take(8) {
+        for w in r["when"].as_array().into_iter().flatten() {
             let (l, op, rt) = (w["left"].as_str().unwrap_or(""), w["op"].as_str().unwrap_or(""), w["right"].as_str().unwrap_or(""));
             if !expr_ok(l) || !expr_ok(rt) || !STEP_OPS.contains(&op) {
                 return Err("A step condition compares two rule expressions with ==, !=, >=, <=, > or <.".into());
@@ -688,7 +707,7 @@ pub fn normalize_steps(raw: &Value, names: &std::collections::HashSet<String>) -
             return Err("A step needs at least one condition.".into());
         }
         let mut outputs = vec![];
-        for o in r["outputs"].as_array().cloned().unwrap_or_default().iter().take(8) {
+        for o in r["outputs"].as_array().into_iter().flatten() {
             let to = o["to"].as_str().unwrap_or("");
             let to_ok = to == "self"
                 || to.strip_prefix("state.").map(name_ok).unwrap_or(false)
@@ -701,7 +720,12 @@ pub fn normalize_steps(raw: &Value, names: &std::collections::HashSet<String>) -
             let mut row = json!({ "to": to, "value": value });
             if to == "self" {
                 let mut st = serde_json::Map::new();
-                for (k, v) in o["state"].as_object().cloned().unwrap_or_default().into_iter().take(32) {
+                if let Some(state) = o.get("state") {
+                    if !matches!(state.as_object(), Some(d) if d.len() <= 32) {
+                        return Err("An output updates at most 32 named state fields.".into());
+                    }
+                }
+                for (k, v) in o["state"].as_object().cloned().unwrap_or_default() {
                     let v = v.as_str().unwrap_or("").to_string();
                     if !name_ok(&k) || !expr_ok(&v) {
                         return Err("A step's new state sets named fields to rule expressions.".into());
@@ -710,18 +734,28 @@ pub fn normalize_steps(raw: &Value, names: &std::collections::HashSet<String>) -
                 }
                 row["state"] = Value::Object(st);
             }
+            if to != "self" && o.get("state").is_some_and(|s| !s.as_object().is_some_and(|v| v.is_empty())) {
+                return Err("Only a successor output can update state.".into());
+            }
             outputs.push(row);
         }
         if outputs.is_empty() {
             return Err("A step needs at least one output.".into());
         }
         let budget = r["budget"].as_u64().unwrap_or(0);
-        let fee = r["fee"].as_str().map(String::from).or_else(|| r["fee"].as_u64().map(|v| v.to_string())).unwrap_or_else(|| "0".into());
+        let fee = match r.get("fee") {
+            None => "0".to_string(),
+            Some(value) => value.as_str().map(String::from).or_else(|| value.as_u64().map(|v| v.to_string()))
+                .ok_or("A step fee must be a whole number of sompi.")?,
+        };
         if !(1..=2000).contains(&budget) || fee.is_empty() || fee.len() > 12 || !fee.bytes().all(|c| c.is_ascii_digit()) {
             return Err("A step needs a compute budget from 1 to 2000 and a whole sompi fee.".into());
         }
         let label = { let l = clean_text(&r["label"], 40); if l.is_empty() { entry.clone() } else { l } };
         let mut row = json!({ "label": label, "contract": contract, "entry": entry, "args": args, "when": when, "outputs": outputs, "budget": budget, "fee": fee });
+        if r.get("lock_time").is_some_and(|lt| !lt.is_string()) {
+            return Err("Supply the step lock time as a rule expression.".into());
+        }
         if let Some(lt) = r["lock_time"].as_str().filter(|s| !s.is_empty()) {
             if !expr_ok(lt) {
                 return Err("A step lock time is a rule expression.".into());
@@ -742,7 +776,7 @@ pub fn check_steps(rec: &Value, compiled: &Value) -> Result<(), String> {
             return Err(format!("{c} has no entry {e}."));
         }
         let params = ent["params"].as_array().cloned().unwrap_or_default();
-        if params.iter().any(|p| matches!(p["type"]["kind"].as_str(), Some("sig") | Some("datasig"))) {
+        if params.iter().any(|p| matches!(p["type"]["kind"].as_str(), Some("sig") | Some("datasig") | Some("pubkey_sig"))) {
             return Err(format!("{e} needs a signature, so it cannot be a step anyone runs."));
         }
         if params.len() != s["args"].as_array().map(|a| a.len()).unwrap_or(0) {
@@ -1200,6 +1234,17 @@ pub fn next_cover(prev: &Value, rec: &Value) -> Value {
     json!({ "sha256": sha, "type": rec["cover"]["type"], "size": rec["cover"]["size"], "review": "pending" })
 }
 
+// A spent root can be retained during an interface update. A coin index
+// alone is not evidence that a different project verified this exact lock.
+fn retained_root(project: &Value, owner: &str, r: &Value, compiled: &Value) -> bool {
+    let contract = r["contract"].as_str().unwrap_or("");
+    let script = compiled["script_hex"].as_str().unwrap_or("");
+    !script.is_empty()
+        && project["owner_xonly"].as_str() == Some(owner)
+        && project["record"]["roots"].as_array().is_some_and(|roots| roots.contains(r))
+        && project["compiled"][contract]["script_hex"].as_str() == Some(script)
+}
+
 pub async fn publish(chain: &dyn PlatformChain, b: PublishBody) -> Response {
     let rec = match normalize_record(&b.record) {
         Ok(r) => r,
@@ -1222,11 +1267,11 @@ pub async fn publish(chain: &dyn PlatformChain, b: PublishBody) -> Response {
         return bad(StatusCode::BAD_REQUEST, "bad_step", e);
     }
     // Roots: each must be a coin of its contract's compiled script with the stated covenant id.
-    // A root that already moved on is accepted when this server has seen it (a hint) before.
-    let coins = load("coins");
+    let projects = load_arc("projects");
+    let previous = b.project_id.as_ref().and_then(|_| projects.get(&target));
     let claims = load_claims();
     let mut state_roots: Vec<Value> = vec![];
-    let mut adopt: Vec<String> = vec![];
+    let mut retained = false;
     for r in rec["roots"].as_array().cloned().unwrap_or_default() {
         let c = &compiled[r["contract"].as_str().unwrap_or("")];
         let (txid, idx, cid) = (r["txid"].as_str().unwrap_or(""), r["index"].as_u64().unwrap_or(0) as u32, r["covenant_id"].as_str().unwrap_or(""));
@@ -1237,18 +1282,14 @@ pub async fn publish(chain: &dyn PlatformChain, b: PublishBody) -> Response {
                 None => return bad(StatusCode::BAD_REQUEST, "root_state", format!("The state given for root {}:{} does not fit {}.", &txid[..12.min(txid.len())], idx, r["contract"].as_str().unwrap_or(""))),
             }
         };
-        let addr = match &redeem { Some(rd) => p2sh_address(rd), None => c["address"].as_str().unwrap_or("").to_string() };
         let script_hash = match &redeem { Some(rd) => hex::encode(blake2b32(rd)), None => c["script_hash"].as_str().unwrap_or("").to_string() };
         if let Err(e) = root_claim_ok(&claims, &owner, &script_hash, cid) {
             return bad(StatusCode::FORBIDDEN, "root_claim", e);
         }
-        let seen = !cid.is_empty() && coins.get(cid).map(|k| k["genesis_txid"].as_str() == Some(txid) || (k["txid"].as_str() == Some(txid) && k["index"].as_u64() == Some(idx as u64))).unwrap_or(false);
-        if seen {
-            // Already followed (it may have moved on since): it is taken into this event below.
-            adopt.push(cid.to_string());
+        if previous.is_some_and(|p| retained_root(p, &owner, &r, c)) {
+            retained = true;
             continue;
         }
-        let _ = (&addr, &script_hash);
         match verify_root(chain, c, &r).await {
             Ok(Some(row)) => state_roots.push(row),
             Ok(None) => return bad(StatusCode::CONFLICT, "root_not_found", format!("The root coin {}:{} is not unspent at the address of {} with these constructor values{}.", &txid[..12.min(txid.len())], idx, r["contract"].as_str().unwrap_or(""), if redeem.is_some() { " and this state" } else { "" })),
@@ -1262,6 +1303,9 @@ pub async fn publish(chain: &dyn PlatformChain, b: PublishBody) -> Response {
         Some(p) => {
             let p = hex_clean(p);
             let Some(prev) = map.get(&p) else { return bad(StatusCode::NOT_FOUND, "no_project", "No project with this id.") };
+            if retained && previous.is_none_or(|old| old["revision"] != prev["revision"] || old["digest"] != prev["digest"]) {
+                return bad(StatusCode::CONFLICT, "stale_project", "This event changed during review. Reload its current version.");
+            }
             if prev["owner_xonly"].as_str() != Some(owner.as_str()) {
                 return bad(StatusCode::FORBIDDEN, "not_owner", "Only the wallet that published this project can change it.");
             }
@@ -1307,11 +1351,10 @@ pub async fn publish(chain: &dyn PlatformChain, b: PublishBody) -> Response {
     if let Err(e) = save("projects", &map, &json!({"at": now(), "event": "project", "id": id, "rev": rev, "by": owner, "digest": digest})) {
         return bad(StatusCode::INTERNAL_SERVER_ERROR, "store", e);
     }
-    // every root of the deploy is followed from now on, also one funded long before
-    // the deploy, and a root this server already follows is taken into this event with its lineage.
-    if !state_roots.is_empty() || !adopt.is_empty() {
+    // Retaining a previously verified root never reassigns its descendants.
+    if !state_roots.is_empty() {
         let mut coins = load("coins");
-        if put_roots(&mut coins, state_roots, &adopt, &id, &owner, &map) {
+        if put_roots(&mut coins, state_roots, &[], &id, &owner, &map) {
             let _ = save("coins", &coins, &json!({"at": now(), "event": "state_roots", "id": id}));
         }
     }
@@ -1416,7 +1459,8 @@ pub fn creator_hidden_now(p: &Value) -> bool {
     }
     let pid = p["id"].as_str().unwrap_or("");
     let items = crate::site_history::entries_snapshot(pid);
-    crate::creator_hide::outside_money(p["owner_address"].as_str().unwrap_or(""), &items).is_empty()
+    !items.iter().any(crate::site_history::incomplete_amounts)
+        && crate::creator_hide::outside_money(p["owner_address"].as_str().unwrap_or(""), &items).is_empty()
 }
 
 async fn publish_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Json(b): Json<PublishBody>) -> Response {
@@ -2281,21 +2325,36 @@ fn bundle_not_found(path: &str, framed: bool) -> Response {
 fn embed_response(p: &Value) -> Response {
     if !listed_now(p) { return plain_not_found(); }
     let record = &p["record"];
+    // Keep the original JSON shape. Project fields may only become text,
+    // never arbitrary nested values from a damaged record.
     let contracts: Vec<_> = record["contracts"].as_array().into_iter()
-        .flatten().map(|c| json!({"name": c["name"]})).collect();
+        .flatten().take(MAX_CONTRACTS).map(|c| json!({"name": c["name"].as_str()})).collect();
     let roots: Vec<_> = record["roots"].as_array().into_iter()
-        .flatten().map(|c| json!({"contract": c["contract"]})).collect();
-    ([(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"), (header::CACHE_CONTROL, "no-store")],
-        Json(json!({ "ok": true, "project": {
-            "id":p["id"], "listed_now":true,
-            "record":{"name":record["name"],"summary":record["summary"],"contracts":contracts,"roots":roots},
-            "ui":{"version":p["ui"]["version"],"review":"passed"}
-        }}))).into_response()
+        .flatten().take(MAX_ROOTS).map(|c| json!({"contract": c["contract"].as_str()})).collect();
+    Json(json!({ "ok": true, "version":1, "project": {
+        "id":p["id"], "listed_now":true,
+        "record":{"name":clean_text(&record["name"],120),"summary":clean_text(&record["summary"],320),
+                  "contracts":contracts,"roots":roots},
+        "ui":{"version":p["ui"]["version"],"review":"passed"}
+    }})).into_response()
 }
 
-async fn embed_handler(Path(id): Path<String>) -> Response {
-    if !is_hex64(&id) { return plain_not_found(); }
-    load_arc("projects").get(&id).map(embed_response).unwrap_or_else(plain_not_found)
+fn card_headers(mut r: Response) -> Response {
+    let h = r.headers_mut();
+    h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    h.insert("x-robots-tag", HeaderValue::from_static("noindex, nofollow"));
+    h.insert("cross-origin-resource-policy", HeaderValue::from_static("cross-origin"));
+    r
+}
+
+async fn embed_handler(
+    Extension(db): Extension<crate::db::Db>,
+    Extension(client): Extension<Arc<KaspaRpcClient>>,
+    Path(id): Path<String>,
+) -> Response {
+    let result = crate::explore_bundle::public_card(db, client, &id.to_ascii_lowercase(), |p, _| embed_response(p)).await;
+    card_headers(result.unwrap_or_else(|code| code.into_response()))
 }
 
 // A read-only view of the current published site. Keep executable HTML on the
@@ -3109,15 +3168,19 @@ pub async fn verify_root(chain: &dyn PlatformChain, c: &Value, r: &Value) -> Res
     let addr = if given.is_empty() { c["address"].as_str().map(String::from).unwrap_or_else(|| p2sh_address(&redeem)) } else { p2sh_address(&redeem) };
     let utxos = chain.utxos(&addr).await.map_err(|e| (StatusCode::SERVICE_UNAVAILABLE, "node", e))?;
     let Some(u) = utxos.iter().find(|u| u.tx_id == txid && u.index == idx) else { return Ok(None) };
-    if let Some(ids) = chain.covenant_ids(&addr).await {
-        let on_chain = ids.get(&(txid.to_string(), idx)).map(|x| x.as_str());
-        if cid.is_empty() {
-            if on_chain.is_some() {
-                return Err((StatusCode::CONFLICT, "root_cid", "This coin is a covenant coin. Give its covenant id.".into()));
-            }
-        } else if on_chain != Some(cid) {
-            return Err((StatusCode::CONFLICT, "root_cid", "The root coin's covenant id on Kaspa is not the one given.".into()));
-        }
+    // A missing binding feed proves neither a plain coin nor the claimed
+    // covenant. Keep old projects readable, but never index a new root on
+    // the basis of its submitted ID alone.
+    let ids = chain.covenant_ids(&addr).await.ok_or_else(|| (
+        StatusCode::SERVICE_UNAVAILABLE, "root_binding_unavailable",
+        "Cannot verify the root coin's covenant binding right now. Retry when the node is available.".to_string(),
+    ))?;
+    let on_chain = ids.get(&(txid.to_string(), idx)).map(String::as_str);
+    if cid.is_empty() && on_chain.is_some() {
+        return Err((StatusCode::CONFLICT, "root_cid", "This coin is a covenant coin. Give its covenant id.".into()));
+    }
+    if !cid.is_empty() && on_chain != Some(cid) {
+        return Err((StatusCode::CONFLICT, "root_cid", "The root coin's covenant id on Kaspa is not the one given.".into()));
     }
     let state_hex = if given.is_empty() { compiled_state_hex(c) } else { given.to_string() };
     let mut row = json!({ "covenant_id": cid, "txid": txid, "index": idx, "value": u.amount, "address": addr, "contract": r["contract"], "state_hex": state_hex, "redeem_hex": hex::encode(&redeem), "parent_covenant_id": null, "seen_at": now(), "genesis_txid": txid, "history": [{ "txid": txid, "index": idx, "seen_at": now() }] });
@@ -3243,27 +3306,21 @@ pub async fn reindex_roots(chain: &dyn PlatformChain, p: &Value) -> usize {
         g.insert(pid.clone(), now());
     }
     let mut rows = vec![];
-    let mut adopt = vec![];
-    let coins = load("coins");
     for r in &missing {
-        let cid = r["covenant_id"].as_str().unwrap_or("");
-        if !cid.is_empty() && coins.contains_key(cid) {
-            adopt.push(cid.to_string());
-            continue;
-        }
         let Some(c) = p["compiled"].get(r["contract"].as_str().unwrap_or("")) else { continue };
         if let Ok(Some(row)) = verify_root(chain, c, r).await {
             rows.push(row);
         }
     }
-    if rows.is_empty() && adopt.is_empty() {
+    if rows.is_empty() {
         return 0;
     }
-    let n = rows.len() + adopt.len();
+    let n = rows.len();
     let _g = lock().lock().await;
     let mut coins = load("coins");
     let projects = load("projects");
-    if put_roots(&mut coins, rows, &adopt, &pid, &owner, &projects) {
+    if projects.get(&pid) != Some(p) { return 0; }
+    if put_roots(&mut coins, rows, &[], &pid, &owner, &projects) {
         let _ = save("coins", &coins, &json!({"at": now(), "event": "reindex_roots", "id": pid, "n": n}));
         return n;
     }
@@ -3446,6 +3503,14 @@ pub struct HintOut {
     state_hex: String,
 }
 
+// A participant may retry after losing an HTTP response. Only the exact
+// same indexed observation is idempotent. The node checks still run first.
+fn same_hint(previous: &Value, observed: &Value) -> bool {
+    ["project_id", "contract", "covenant_id", "txid", "index", "value", "state_hex",
+     "redeem_hex", "address", "parent_covenant_id"]
+        .iter().all(|field| previous[*field] == observed[*field])
+}
+
 pub async fn hint(chain: &dyn PlatformChain, b: HintBody) -> Response {
     let pid = hex_clean(&b.project_id);
     let txid = hex_clean(&b.txid);
@@ -3496,22 +3561,30 @@ pub async fn hint(chain: &dyn PlatformChain, b: HintBody) -> Response {
         }));
     }
     let _g = lock().lock().await;
-    let mut coins = load("coins");
-    for a in &accepted {
+    let mut coins = load_arc("coins");
+    let mut inserted = 0;
+    for a in &mut accepted {
         let cid = a["covenant_id"].as_str().unwrap_or("").to_string();
+        let prev = coins.get(&cid);
+        if let Some(existing) = prev.filter(|p| same_hint(p, a)) {
+            a["seen_at"] = existing["seen_at"].clone();
+            continue;
+        }
         let mut row = a.clone();
-        let prev = coins.get(&cid).cloned();
-        row["genesis_txid"] = prev.as_ref().and_then(|x| x.get("genesis_txid").cloned()).unwrap_or(json!(txid));
-        let mut hist = prev.as_ref().and_then(|x| x["history"].as_array().cloned()).unwrap_or_default();
+        row["genesis_txid"] = prev.and_then(|x| x.get("genesis_txid").cloned()).unwrap_or(json!(txid));
+        let mut hist = prev.and_then(|x| x["history"].as_array().cloned()).unwrap_or_default();
         hist.push(json!({ "txid": txid, "index": a["index"], "seen_at": now() }));
         if hist.len() > 64 {
             hist.drain(..hist.len() - 64);
         }
         row["history"] = json!(hist);
-        coins.insert(cid, row);
+        Arc::make_mut(&mut coins).insert(cid, row);
+        inserted += 1;
     }
-    if let Err(e) = save("coins", &coins, &json!({"at": now(), "event": "hint", "project": pid, "txid": txid, "n": accepted.len()})) {
-        return bad(StatusCode::INTERNAL_SERVER_ERROR, "store", e);
+    if inserted != 0 {
+        if let Err(e) = save("coins", &coins, &json!({"at": now(), "event": "hint", "project": pid, "txid": txid, "n": inserted})) {
+            return bad(StatusCode::INTERNAL_SERVER_ERROR, "store", e);
+        }
     }
     Json(json!({ "ok": true, "coins": accepted })).into_response()
 }
@@ -3533,28 +3606,31 @@ async fn coin_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Path(ci
     Json(json!({ "ok": true, "coin": c, "unspent": live })).into_response()
 }
 
-/// KAS locked in an event right now and how many of its coins are open, read from the node
-/// (the same reading the instances route does, without the rows). Used by share cards.
-pub async fn locked_of(chain: &dyn PlatformChain, pid: &str) -> (u64, usize) {
-    let mut rows: Vec<Value> = load_arc("coins").values().filter(|c| c["project_id"].as_str() == Some(pid)).cloned().collect();
-    rows.sort_by_key(|c| std::cmp::Reverse(c["seen_at"].as_i64().unwrap_or(0)));
-    rows.truncate(200);
-    let mut by_addr: HashMap<String, Vec<Coin>> = HashMap::new();
+/// A preview may describe tracked outpoints only. Never combine this node
+/// observation with a last-known child balance from a different observation.
+pub(crate) async fn locked_of(chain: &dyn PlatformChain, rows: &[Value]) -> Option<(u64, usize)> {
+    if rows.is_empty() || rows.len() > 200 { return None; }
+    let mut seen = std::collections::HashSet::new();
+    let mut by_addr: HashMap<&str, Vec<Coin>> = HashMap::new();
     let (mut sum, mut open) = (0u64, 0usize);
-    for c in &rows {
-        let a = c["address"].as_str().unwrap_or("").to_string();
-        if !by_addr.contains_key(&a) {
-            let u = chain.utxos(&a).await.unwrap_or_default();
-            by_addr.insert(a.clone(), u);
+    for c in rows {
+        let a = c["address"].as_str()?.trim();
+        let tx = c["txid"].as_str()?.to_ascii_lowercase();
+        let index = u32::try_from(c["index"].as_u64()?).ok()?;
+        if a.is_empty() || !is_hex64(&tx) || !seen.insert((tx.clone(), index)) { return None; }
+        if !by_addr.contains_key(a) {
+            if by_addr.len() >= 16 { return None; }
+            by_addr.insert(a, chain.utxos(a).await.ok()?);
         }
-        if let Some(u) = by_addr.get(&a).and_then(|u| u.iter().find(|x| Some(x.tx_id.as_str()) == c["txid"].as_str() && Some(x.index as u64) == c["index"].as_u64())) {
-            sum = sum.saturating_add(u.amount);
+        let mut matches = by_addr.get(a)?.iter().filter(|x| x.tx_id.eq_ignore_ascii_case(&tx) && x.index == index);
+        if let Some(u) = matches.next() {
+            if matches.next().is_some() { return None; }
+            sum = sum.checked_add(u.amount)?;
             open += 1;
         }
     }
-    // The share card's locked figure also counts the event's unspent child coins,
-    // from the last good answer of the instances route (no extra chain read here).
-    (sum.saturating_add(crate::child_coins::cached_sompi(pid)), open)
+    // A zero here cannot establish the absence of other (child) outputs.
+    (sum > 0).then_some((sum, open))
 }
 
 /// the last answer the node gave for each followed coin ("txid:index"), so a
@@ -3584,6 +3660,33 @@ async fn instances_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Pa
 }
 
 /// The instances answer as a value (for the Explore batch).
+/// None means contradictory or unavailable data. Null means the node
+/// actually returned a list without this outpoint. Never infer a score from
+/// the age of the address, project, or a previous coin in the same covenant.
+fn observed_instance(c: &Value, rows: &[crate::scale_cache::ObservedUtxo]) -> Option<Value> {
+    let txid = c["txid"].as_str().filter(|s| is_hex64(s))?;
+    let index = u32::try_from(c["index"].as_u64()?).ok()?;
+    let mut matches = rows.iter().filter(|u| u.index == index && u.tx_id.eq_ignore_ascii_case(txid));
+    let Some(coin) = matches.next() else { return Some(Value::Null) };
+    let expected = c["value"].as_u64().or_else(|| c["value"].as_str()?.parse().ok())?;
+    if matches.next().is_some() || coin.amount != expected || coin.amount == 0 { return None; }
+    let lock = coin.p2sh_hash?;
+    if Address::new(Prefix::Mainnet, Version::ScriptHash, &lock).to_string() != c["address"].as_str()? {
+        return None;
+    }
+    let daa = match coin.block_daa_score {
+        0 | u64::MAX => None,
+        n => Some(n.to_string()),
+    };
+    Some(json!({
+        "txid": coin.tx_id,
+        "index": coin.index,
+        "value_sompi": coin.amount.to_string(),
+        "block_daa_score": daa,
+        "script_public_key_hex": format!("aa20{}87", hex::encode(lock))
+    }))
+}
+
 pub async fn instances_value(client: Arc<KaspaRpcClient>, id: String, want: Option<String>) -> Result<Value, Response> {
     let id = hex_clean(&id);
     let Some(p) = find_project(&load_arc("projects"), &id) else { return Err(bad(StatusCode::NOT_FOUND, "no_project", "No project with this id.")) };
@@ -3592,54 +3695,75 @@ pub async fn instances_value(client: Arc<KaspaRpcClient>, id: String, want: Opti
     // locked KAS of every coin; the event's own counts filter by its instance contract themselves).
     let chain = NodeReader(client);
     reindex_roots(&chain, &p).await;
-    let mut rows: Vec<Value> = load_arc("coins").values().filter(|c| c["project_id"].as_str() == Some(pid.as_str())).filter(|c| want.as_deref().map(|w| c["contract"].as_str() == Some(w)).unwrap_or(true)).cloned().collect();
-    rows.sort_by_key(|c| std::cmp::Reverse(c["seen_at"].as_i64().unwrap_or(0)));
-    rows.truncate(200);
-    // One node read per address, at most 200. a failed node read is not "spent".
-    // The coin gets its last good answer from this process (unspent_from "last_good"), or null when
-    // there is none, and the answer says node_read false, so Explore never shows 0 KAS for a coin
-    // the node simply could not be asked about.
-    let mut by_addr: HashMap<String, Option<Vec<Coin>>> = HashMap::new();
-    let mut failed = 0usize;
-    for c in &rows {
-        let a = c["address"].as_str().unwrap_or("").to_string();
-        if !by_addr.contains_key(&a) {
-            let u = if a.is_empty() {
-                Some(Vec::new())
-            } else {
-                match chain.utxos(&a).await {
-                    Ok(u) => Some(u),
-                    Err(_) => {
-                        failed += 1;
-                        None
-                    }
+
+    let store = load_arc("coins");
+    let mut matching: Vec<_> = store.values()
+        .filter(|c| c["project_id"].as_str() == Some(pid.as_str()))
+        .filter(|c| want.as_deref().map(|w| c["contract"].as_str() == Some(w)).unwrap_or(true))
+        .collect();
+    matching.sort_by_key(|c| std::cmp::Reverse(c["seen_at"].as_i64().unwrap_or(0)));
+    let truncated = matching.len() > 200;
+    // Keep heavyweight history and redeem scripts out of the list and the working set.
+    let rows: Vec<Value> = matching.into_iter().take(200).map(|coin| {
+        let mut row = serde_json::Map::new();
+        if let Some(fields) = coin.as_object() {
+            for (name, value) in fields {
+                if !matches!(name.as_str(), "redeem_hex" | "history" | "observation" | "unspent_from" | "unspent") {
+                    row.insert(name.clone(), value.clone());
                 }
-            };
-            by_addr.insert(a, u);
+            }
+        }
+        Value::Object(row)
+    }).collect();
+    drop(store);
+    // Single flight per address. No detached work survives the request. The
+    // overall deadline also bounds the time a busy node can delay this list.
+    let mut by_addr = HashMap::new();
+    let addresses: std::collections::BTreeSet<_> = rows.iter().filter_map(|c| {
+        c["address"].as_str().filter(|v| !v.is_empty()).map(String::from)
+    }).collect();
+    let mut jobs = tokio::task::JoinSet::new();
+    let mut remaining = addresses.into_iter();
+    let limit = tokio::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        while jobs.len() < 4 {
+            let Some(address) = remaining.next() else { break };
+            let reader = NodeReader(chain.0.clone());
+            jobs.spawn(async move {
+                let found = reader.observe(&address).await.ok();
+                (address, found)
+            });
+        }
+        match tokio::time::timeout_at(limit, jobs.join_next()).await {
+            Ok(Some(Ok((address, Some(found))))) => { by_addr.insert(address, found); }
+            Ok(Some(_)) => continue,
+            Ok(None) | Err(_) => break,
         }
     }
+    drop(jobs);
+    let mut failed = 0usize;
     let out: Vec<Value> = rows
         .into_iter()
         .map(|mut c| {
-            let a = c["address"].as_str().unwrap_or("").to_string();
-            let key = format!("{}:{}", c["txid"].as_str().unwrap_or("").to_ascii_lowercase(), c["index"].as_u64().unwrap_or(0));
-            match by_addr.get(&a).and_then(|u| u.as_ref()) {
-                Some(u) => {
-                    let live = u.iter().any(|x| Some(x.tx_id.as_str()) == c["txid"].as_str() && Some(x.index as u64) == c["index"].as_u64());
-                    last_unspent_set(&key, live);
-                    c["unspent"] = json!(live);
+            let live = c["address"].as_str().and_then(|a| by_addr.get(a));
+            let outpoint = c["txid"].as_str().filter(|txid| is_hex64(txid)).zip(c["index"].as_u64());
+            let key = outpoint.map(|(txid, index)| format!("{}:{}", txid.to_ascii_lowercase(), index));
+            match live.and_then(|rows| observed_instance(&c, rows)) {
+                Some(observation) => {
+                    let held = !observation.is_null();
+                    if let Some(k) = &key { last_unspent_set(k, held); }
+                    c["unspent"] = json!(held);
+                    if held { c["observation"] = observation; }
                 }
-                None => match last_unspent_get(&key) {
-                    Some(live) => {
-                        c["unspent"] = json!(live);
+                None => {
+                    failed += 1;
+                    if let Some(known) = key.as_deref().and_then(last_unspent_get) {
+                        c["unspent"] = json!(known);
                         c["unspent_from"] = json!("last_good");
+                    } else {
+                        c["unspent"] = Value::Null;
                     }
-                    None => c["unspent"] = Value::Null,
-                },
-            }
-            if let Some(o) = c.as_object_mut() {
-                o.remove("redeem_hex");
-                o.remove("history");
+                }
             }
             c
         })
@@ -3649,6 +3773,7 @@ pub async fn instances_value(client: Arc<KaspaRpcClient>, id: String, want: Opti
     // coins Covex does not follow on their own. A separate field, never instance rows, so reads
     // filtered by contract (gameplay) are byte for byte as before and skip this work.
     let mut body = json!({ "ok": true, "project": pid, "instances": out });
+    if truncated { body["truncated"] = json!(true); }
     if failed > 0 {
         body["node_read"] = json!(false);
         body["failed_reads"] = json!(failed);
@@ -3695,17 +3820,21 @@ pub fn routes() -> Router {
 
 #[cfg(test)]
 mod tests {
+    mod event_capacity { include!("event_capacity.rs"); }
     #[tokio::test]
     async fn embed_only_exposes_public_summary_for_listed_events() {
         let id = "11".repeat(32);
         let mut p = t273_signed_project([4u8;32], &id, &"22".repeat(32), false);
         p["record"] = serde_json::json!({"name":"Example","contracts":[{"name":"Sample","source":"omitted"}]});
         p["ui"] = serde_json::json!({"review":"passed","version":1});
-        let r = super::embed_response(&p);
+        let r = super::card_headers(super::embed_response(&p));
         assert_eq!(r.status(),200);
         assert_eq!(r.headers()["access-control-allow-origin"],"*");
+        assert_eq!(r.headers()["cache-control"],"no-store");
+        assert_eq!(r.headers()["x-robots-tag"],"noindex, nofollow");
         let b = axum::body::to_bytes(r.into_body(),4096).await.unwrap();
         let v:serde_json::Value = serde_json::from_slice(&b).unwrap();
+        assert_eq!(v["version"],1);
         assert_eq!(v["project"]["record"]["contracts"][0],serde_json::json!({"name":"Sample"}));
         assert!(v["project"].get("signature").is_none());
         p["ui"]["review"] = serde_json::json!("flagged");
@@ -4248,6 +4377,21 @@ mod tests {
     }
 
     #[test]
+    fn a_retained_root_requires_the_same_owner_outpoint_state_and_script() {
+        let root = json!({"contract":"A","txid":"ab".repeat(32),"index":2,"covenant_id":"cd".repeat(32),"state_hex":"11"});
+        let c = json!({"script_hex":"51"});
+        let p = json!({"owner_xonly":"me","compiled":{"A":c},"record":{"roots":[root]}});
+        assert!(retained_root(&p, "me", &root, &c));
+        assert!(!retained_root(&p, "other", &root, &c));
+        assert!(!retained_root(&p, "me", &root, &json!({"script_hex":"52"})));
+        for (field, value) in [("index", json!(1)), ("state_hex", json!("22")), ("covenant_id", json!(""))] {
+            let mut changed = root.clone();
+            changed[field] = value;
+            assert!(!retained_root(&p, "me", &changed, &c));
+        }
+    }
+
+    #[test]
     fn claimed_roots_belong_to_their_claimer_and_plain_roots_need_a_claim() {
         // A public schnorr address (any one works for the rule).
         let mine = "kaspa:qrmft2yka0q9h2ajvf3u9q4mhrtjds89gx86wu5c6uyhwv29uh9wkx3aekhwm";
@@ -4383,6 +4527,58 @@ mod tests {
         assert!(normalize_record(&bad1).is_err());
         let mut plain = base.clone(); plain["roots"][0].as_object_mut().unwrap().remove("state_hex");
         assert!(normalize_record(&plain).unwrap()["roots"][0].get("state_hex").is_none());
+    }
+
+    #[test]
+    fn observed_instance_uses_only_exact_output_and_never_uses_an_invalid_score() {
+        let lock = [20; 32];
+        let txid = "f1".repeat(32);
+        let c = json!({"address": Address::new(Prefix::Mainnet, Version::ScriptHash, &lock).to_string(),
+            "txid":txid, "index":2, "value":9_007_199_254_740_993_u64});
+        let mut original = crate::scale_cache::ObservedUtxo {
+            tx_id: txid, index: 2, amount: 9_007_199_254_740_993, block_daa_score: 700, p2sh_hash: Some(lock)
+        };
+        let other = crate::scale_cache::ObservedUtxo { index: 1, block_daa_score: 50, ..original.clone() };
+        let result = observed_instance(&c, &[other.clone(), original.clone()]).unwrap();
+        assert_eq!(result["block_daa_score"], "700");
+        assert_eq!(result["value_sompi"], "9007199254740993");
+        assert_eq!(result["script_public_key_hex"], format!("aa20{}87", hex::encode(lock)));
+        assert_eq!(observed_instance(&c, &[other]), Some(Value::Null));
+        assert!(observed_instance(&c, &[original.clone(), original.clone()]).is_none());
+        for score in [0, u64::MAX] {
+            original.block_daa_score = score;
+            assert!(observed_instance(&c, &[original.clone()]).unwrap()["block_daa_score"].is_null());
+        }
+        original.amount += 1;
+        assert!(observed_instance(&c, &[original.clone()]).is_none());
+        original.amount -= 1;
+        original.p2sh_hash = Some([21; 32]);
+        assert!(observed_instance(&c, &[original]).is_none());
+    }
+
+    #[test]
+    fn steps_never_drop_conditions_values_or_outputs() {
+        let names = ["Box".to_string()].into_iter().collect();
+        let base = json!({"contract":"Box","entry":"expire","when":[{"left":"tip_daa","op":">","right":"coin_daa"}],
+            "outputs":[{"to":"self","value":"value - fee","state":{"count":"1"}}],"budget":30,"fee":"1000"});
+        for (key, value) in [
+            ("args", json!(vec!["1"; 17])), ("args", json!([null])),
+            ("when", json!(vec![base["when"][0].clone(); 9])),
+            ("outputs", json!(vec![base["outputs"][0].clone(); 9])),
+            ("fee", json!(-1)), ("fee", json!(null)), ("lock_time", json!(1)),
+        ] {
+            let mut item = base.clone();
+            item[key] = value;
+            assert!(normalize_steps(&json!([item]), &names).is_err(), "{key}");
+        }
+        let mut item = base;
+        for i in 0..31 {
+            item["outputs"][0]["state"][format!("v{i}")] = json!("2");
+        }
+        let full = normalize_steps(&json!([item]), &names).unwrap();
+        assert_eq!(full[0]["outputs"][0]["state"].as_object().unwrap().len(), 32);
+        item["outputs"][0]["state"]["extra"] = json!("2");
+        assert!(normalize_steps(&json!([item]), &names).is_err());
     }
 
     #[test]
@@ -4593,6 +4789,30 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn preview_tracked_outpoints_are_exact_or_unavailable() {
+        let tx_id = "22".repeat(32);
+        let row = |index:u64| json!({"address":"example","txid":tx_id,"index":index});
+        let coin = |index, amount| Coin {tx_id:tx_id.clone(), index, amount};
+        let fake = |coins| Fake(coins,HashMap::new());
+        let chain = fake(vec![coin(1,1),coin(2,200_000_000)]);
+        assert_eq!(locked_of(&chain,&[row(1),row(2)]).await,Some((200_000_001,2)));
+        assert_eq!(locked_of(&chain,&[row(1),row(1)]).await,None);
+        assert_eq!(locked_of(&chain,&[row(3)]).await,None);
+        assert_eq!(locked_of(&chain,&[row(1),row(u64::MAX)]).await,None);
+        assert_eq!(locked_of(&chain,&vec![row(1);201]).await,None);
+        assert_eq!(locked_of(&fake(vec![coin(1,1),coin(1,2)]),&[row(1)]).await,None);
+        assert_eq!(locked_of(&fake(vec![coin(1,1),coin(2,u64::MAX)]),&[row(1),row(2)]).await,None);
+        struct Offline;
+        impl PlatformChain for Offline {
+            fn utxos<'a>(&'a self, _: &'a str) -> BoxFut<'a, Result<Vec<Coin>, String>> {
+                Box::pin(async {Err("offline".into())})
+            }
+            fn covenant_ids<'a>(&'a self, _: &'a str) -> BoxFut<'a, Option<HashMap<(String,u32),String>>> {unreachable!()}
+        }
+        assert_eq!(locked_of(&Offline,&[row(1)]).await,None);
+    }
+
     fn idx_contract() -> Value {
         // prefix 6b, one state byte 07, suffix 51: compiled script 6b0751
         json!({ "script_hex": "6b0751", "script_hash": "", "state_len": 1, "code_prefix_hex": "6b", "code_suffix_hex": "51", "address": "kaspa:root-address" })
@@ -4603,6 +4823,25 @@ mod tests {
         assert_eq!(compiled_state_hex(&idx_contract()), "07");
         assert_eq!(compiled_state_hex(&json!({ "script_hex": "51", "state_len": 0 })), "");
         assert_eq!(compiled_state_hex(&json!({ "script_hex": "51", "state_len": 1, "code_prefix_hex": "6b6b", "code_suffix_hex": "51" })), "");
+    }
+
+    #[tokio::test]
+    async fn a_root_needs_a_successful_binding_read_even_when_claimed_plain() {
+        struct NoBindings;
+        impl PlatformChain for NoBindings {
+            fn utxos<'a>(&'a self, _: &'a str) -> BoxFut<'a, Result<Vec<Coin>, String>> {
+                Box::pin(async { Ok(vec![Coin { tx_id: "a1".repeat(32), index: 0, amount: 50_000_000 }]) })
+            }
+            fn covenant_ids<'a>(&'a self, _: &'a str) -> BoxFut<'a, Option<HashMap<(String, u32), String>>> {
+                Box::pin(async { None })
+            }
+        }
+        for cid in [String::new(), "ab".repeat(32)] {
+            let r = json!({"contract":"A", "txid":"a1".repeat(32), "index":0, "covenant_id":cid});
+            let (code, reason, _) = verify_root(&NoBindings, &idx_contract(), &r).await.unwrap_err();
+            assert_eq!(code, StatusCode::SERVICE_UNAVAILABLE);
+            assert_eq!(reason, "root_binding_unavailable");
+        }
     }
 
     #[tokio::test]
@@ -4765,6 +5004,17 @@ mod tests {
         let ok = hint(&fake, HintBody { project_id: pid.clone(), txid: tx.clone(), outputs: vec![HintOut { index: 0, contract: "A".into(), state_hex: "07".into() }], payload_hex: None, parent_covenant_id: None }).await;
         assert_eq!(ok.status(), StatusCode::OK);
         assert_eq!(load("coins")["ee".repeat(32).as_str()]["state_hex"], "07");
+        let before = std::fs::read(d.join("events.jsonl")).unwrap();
+        let repeated = || HintBody { project_id: pid.clone(), txid: tx.clone(), outputs: vec![
+            HintOut { index: 0, contract: "A".into(), state_hex: "07".into() }
+        ], payload_hex: None, parent_covenant_id: None };
+        let (a, b) = tokio::join!(hint(&fake, repeated()), hint(&fake, repeated()));
+        assert_eq!((a.status(), b.status()), (StatusCode::OK, StatusCode::OK));
+        assert_eq!(std::fs::read(d.join("events.jsonl")).unwrap(), before);
+        assert_eq!(load("coins")["ee".repeat(32).as_str()]["history"].as_array().unwrap().len(), 1);
+        // A replay still has to pass the node check after a spend or reorg.
+        let gone = Fake(Vec::new(), HashMap::new());
+        assert_eq!(hint(&gone, repeated()).await.status(), StatusCode::CONFLICT);
         let miss = hint(&fake, HintBody { project_id: pid.clone(), txid: tx.clone(), outputs: vec![HintOut { index: 1, contract: "A".into(), state_hex: "07".into() }], payload_hex: None, parent_covenant_id: None }).await;
         assert_eq!(miss.status(), StatusCode::CONFLICT);
         let mut pl = b"CVX1\x01".to_vec();
@@ -4926,7 +5176,7 @@ mod tests {
         let mut coins = BTreeMap::new();
         coins.insert("c1".repeat(32), json!({ "project_id": pid, "txid": start, "index": 0, "address": "kaspa:pcoin", "history": [{ "txid": start, "index": 0 }] }));
         save("coins", &coins, &json!({})).unwrap();
-        let mut lines = vec![json!({ "txid": start, "time": 1, "kind": "start",
+        let mut lines = vec![json!({ "txid": start, "time": 1, "kind": "start", "fee": "1000000",
             "inputs": [{ "address": owner_addr, "sompi": "1000000000", "event": false }],
             "outputs": [{ "index": 0, "address": "kaspa:pcoin", "sompi": "300000000", "event": true }, { "index": 1, "address": owner_addr, "sompi": "699000000", "event": false }] })];
         lines.extend(extra);
@@ -4980,7 +5230,7 @@ mod tests {
     #[tokio::test]
     async fn t372_hide_is_refused_once_somebody_else_put_kas_in() {
         let pid = "72".repeat(32);
-        let join = json!({ "txid": "72".to_string() + &"1".repeat(62), "time": 2, "kind": "move",
+        let join = json!({ "txid": "72".to_string() + &"1".repeat(62), "time": 2, "kind": "move", "fee": "1000000",
             "inputs": [{ "address": "kaspa:pcoin", "sompi": "300000000", "event": true }, { "address": "kaspa:qplayer", "sompi": "400000000", "event": false }],
             "outputs": [{ "index": 0, "address": "kaspa:pcoin2", "sompi": "600000000", "event": true }, { "index": 1, "address": "kaspa:qplayer", "sompi": "99000000", "event": false }] });
         let (d, digest, _owner, start) = t371_setup(&pid, [23u8; 32], vec![join]);
@@ -4990,6 +5240,20 @@ mod tests {
         let t = body_text(r).await;
         assert!(t.contains("others_paid_in"), "{t}");
         assert!(load("projects")[pid.as_str()]["creator_hidden"].is_null());
+        assert!(listed_now(&load("projects")[pid.as_str()]));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn t372_incomplete_history_cannot_hide_a_contribution() {
+        let pid = "7e".repeat(32);
+        let join = json!({ "txid": "7e".to_string() + &"1".repeat(62), "time": 2, "kind": "move",
+            "inputs": [{ "address": "kaspa:qplayer", "sompi": "400000000", "event": false }],
+            "outputs": [{ "index": 0, "address": "kaspa:pstub", "sompi": "300000000", "event": true }] });
+        let (d, digest, _owner, start) = t371_setup(&pid, [26u8; 32], vec![join]);
+        let fake = Fake(vec![Coin { tx_id: start, index: 0, amount: 300_000_000 }], HashMap::new());
+        let reply = creator_visibility(&fake, &pid, t371_body([26u8; 32], "hide", &pid, &digest), false).await;
+        assert_eq!(reply.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert!(listed_now(&load("projects")[pid.as_str()]));
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -5009,7 +5273,7 @@ mod tests {
     #[test]
     fn t372_a_hidden_event_comes_back_when_somebody_else_pays_in_later() {
         let pid = "74".repeat(32);
-        let join = json!({ "txid": "74".to_string() + &"1".repeat(62), "time": 2, "kind": "move",
+        let join = json!({ "txid": "74".to_string() + &"1".repeat(62), "time": 2, "kind": "move", "fee": "100000000",
             "inputs": [{ "address": "kaspa:qplayer", "sompi": "400000000", "event": false }],
             "outputs": [{ "index": 0, "address": "kaspa:pstub", "sompi": "300000000", "event": true }] });
         let (d, _digest, _owner, _start) = t371_setup(&pid, [25u8; 32], vec![join]);

@@ -1607,7 +1607,7 @@ pub const SCRIPT_UNITS_PER_BUDGET_UNIT: u64 = 10_000;
 pub const FREE_SCRIPT_UNITS_PER_INPUT: u64 = 9_999;
 const MAX_MULTISIG_KEYS: u64 = 20;
 
-fn parse_ops(script: &[u8]) -> Option<Vec<(u8, &[u8])>> {
+pub(crate) fn parse_ops(script: &[u8]) -> Option<Vec<(u8, &[u8])>> {
     let mut ops = Vec::new();
     let mut i = 0usize;
     while i < script.len() {
