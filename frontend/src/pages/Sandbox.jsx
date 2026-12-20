@@ -611,8 +611,14 @@ export default function Sandbox({sourceProject=null}) {
   const openBuildStage = (stage) => {
     tell('');
     mark(stage==='logic' && lane==='script' ? navigationRef.current?.selected() : null);
+    const from = document.activeElement;
+    const desk = work.current;
     setBuildStage(stage);
     requestAnimationFrame(()=>{
+      // Don't move the caret or scroll after the user has already moved on.
+      if (!desk || desk !== work.current || !desk.isConnected) return;
+      const active = document.activeElement;
+      if (active && active !== from && active !== document.body) return;
       if(stage==='test'){
         const panel=document.querySelector('[data-testid="test-bench-fold"]');
         if(panel)panel.open=true;

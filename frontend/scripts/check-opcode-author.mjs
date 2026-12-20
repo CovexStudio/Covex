@@ -59,6 +59,17 @@ for (const engine of (process.env.ENGINES||'chromium firefox webkit').split(' ')
    await page.goto(origin+'/build');
    await editor.waitFor();
    await page.evaluate(()=>document.fonts.ready);
+   if(width>=900){
+     // A subsequent focus decision takes priority over Code navigation,
+     // even if the browser has not painted the stage transition yet.
+     const retained=await search.evaluate(async el=>{
+       document.querySelector('.bd-footer button').click();
+       el.focus();
+       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+       return document.activeElement===el;
+     });
+     assert(retained,'Code must not take focus back from opcode search');
+   }
    await open('OpCheckLockTimeVerify','0xb0');
    await author.getByLabel('Set by').selectOption('duration');
    await author.getByLabel('Duration',{exact:true}).fill('2');
