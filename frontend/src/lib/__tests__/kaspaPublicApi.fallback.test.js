@@ -153,6 +153,33 @@ describe('fetchAddressUtxos - the same order, the same shape from both sources',
 });
 
 describe('fetchAddressBalancesSompi - the batch read is same-origin only', () => {
+  const ref = 'covenant_ref:' + '12'.repeat(32);
+
+  it('keeps indexed references unknown without poisoning an adjacent real balance', async () => {
+    const addresses = ['kaspa:first', 'kaspa:second'];
+    const url = sameOriginBalancesUrl(addresses);
+    const fetchImpl = fakeFetch({ [url]: okJson({
+      network: 'mainnet',
+      balances: [
+        { address: addresses[0], balance: 0 }, { address: addresses[1], balance: 1 },
+        { address: ref, balance: 0 }, { address: 'kaspa:unrelated', balance: 9 },
+      ],
+    }) });
+    const result = await fetchAddressBalancesSompi(
+      [ref, addresses[0], addresses[1], ref, addresses[0]], 'mainnet-1', undefined, { fetchImpl },
+    );
+    expect(fetchImpl.calls).toEqual([url]);
+    expect(result).toEqual({ 'kaspa:first': 0, 'kaspa:second': 1 });
+    expect(result[ref]).toBeUndefined();
+  });
+
+  it('never sends standalone indexer references or treats them as a spend', async () => {
+    const fetchImpl = fakeFetch({});
+    await expect(fetchAddressBalancesSompi([ref], 'mainnet', undefined, { fetchImpl })).resolves.toEqual({});
+    await expect(fetchAddressBalancesSompi([ref], 'testnet', undefined, { fetchImpl })).rejects.toThrow(/network/);
+    expect(fetchImpl.calls).toEqual([]);
+  });
+
   it('asks in chunks of at most 50 and returns only the addresses the node answered for', async () => {
     const addrs = Array.from({ length: 120 }, (_, i) => `kaspa:addr${i}`);
     const plan = {};
