@@ -74,7 +74,7 @@ for (const engine of (process.env.BROWSERS||'chromium').split(' ')) {
   let before;
   if(editorGate){
     try{
-      await page.getByText('Opening paths.json…',{exact:true}).waitFor();
+      await page.getByText('Opening paths.json',{exact:true}).waitFor();
       // WebKit waits for all resources, including the deliberately held
       // editor, before resolving document.fonts.ready. Wait two paints here.
       await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
