@@ -179,7 +179,12 @@ for (const name of (process.argv.length > 2 ? process.argv.slice(2) : ['chromium
         assert.equal(await page.getByText(/no coin holds KAS/).count(),0);
         assert.equal(await page.evaluate(() => window.readCount),2);
         await page.evaluate(() => window.renderSession({ address:'' }));
-        await page.getByText('No wallet connected. Studio signs with Covex Wallet.').waitFor();
+        const account = page.getByTestId('connected-account');
+        await account.getByRole('button',{name:'Connect Covex Wallet',exact:true}).waitFor();
+        assert.equal(await account.getAttribute('data-state'),'none');
+        assert.equal(await page.getByRole('button',{name:/Connect Covex Wallet/i}).count(),1);
+        assert.equal(await page.getByTestId('connected-account-key').count(),0);
+        assert.equal(await page.getByTestId('connected-account-switch').count(),0);
         assert.equal(await page.getByTestId('manage-event').count(),0);
         assert.equal(await page.evaluate(() => window.signatures),0);
         assert.deepEqual(issues,[]);
