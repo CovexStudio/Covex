@@ -257,7 +257,35 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       await input.press('Home');
       await page.waitForFunction(()=>document.querySelector('.bd-position')?.textContent==='Ln 2, Col 1');
       await page.waitForFunction(()=>document.querySelector('.bd-footer').getBoundingClientRect().bottom<=innerHeight+1);
-      await capture('owner-'+width);
+      // A sticky workspace bar used to cover constructor guidance even when all
+      // controls and the page itself passed horizontal overflow checks.
+      const beforeFocus = await page.locator('.ide-root').evaluate(el=>el.offsetTop);
+      for (const expanded of [false, true]) {
+        if (expanded) await button('Full screen').click();
+        const actions = page.locator('.bd-footer');
+        await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+        assert.equal(await actions.count(), 1);
+        assert(await actions.evaluate(nav => {
+          const box = nav.getBoundingClientRect();
+          const source = document.querySelector('.silver-shell').getBoundingClientRect();
+          const notes = document.querySelector('.editor-notes').getBoundingClientRect();
+          return source.bottom <= box.top && box.bottom <= notes.top && box.bottom <= innerHeight+1;
+        }), 'Workspace controls must fit between the source and constructor guidance at '+width);
+        await capture((expanded?'focus-owner-':'owner-')+width);
+        await hit(page.getByTestId('ctor-owner'));
+        if (expanded) {
+          await page.evaluate(()=>{
+            window.restoredTop = null;
+            window.addEventListener('keydown', () => requestAnimationFrame(()=>{
+              const root = document.querySelector('.ide-root');
+              if (root.querySelector('[data-expanded=false]#build-desk')) window.restoredTop = root.offsetTop;
+            }), {once:true});
+          });
+          await page.keyboard.press('Escape');
+          await page.waitForFunction(()=>window.restoredTop !== null);
+          assert.equal(await page.evaluate(()=>window.restoredTop), beforeFocus, 'First frame must restore header space');
+        }
+      }
       testCompile = true;
       const owner = page.getByTestId('ctor-owner');
       // Hold a valid reply until after a new revision succeeds. The test

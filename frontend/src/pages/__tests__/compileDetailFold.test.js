@@ -11,7 +11,7 @@ describe('Compile detail fold', () => {
     expect(SANDBOX).toContain("id!=='script'&&!ready");
     const start = SANDBOX.indexOf("activeStage==='output'");
     expect(start).toBeGreaterThan(-1);
-    const end = SANDBOX.indexOf('<nav className="bd-footer"',start);
+    const end = SANDBOX.indexOf('<details className="bd-tools"',start);
     expect(end).toBeGreaterThan(start);
     const panel = SANDBOX.slice(start,end);
     expect(panel).toContain('previewOnly ?');

@@ -40,15 +40,9 @@
 #build-desk .bd-footer {
   margin-block:10px 0;padding:6px;background:#0e151c;border:1px solid #233039;border-radius:12px;
 }
-/* Keep the actions reachable above constructor fields and diagnostics. */
-@media(min-height:600px){
-  #build-desk.source-ide[data-work-view=script] .bd-footer {
-    position:sticky;bottom:max(5px,env(safe-area-inset-bottom));z-index:5;
-    box-shadow:0 6px 0 #070c10;
-  }
-  #build-desk.source-ide .bd-terminal {scroll-margin-bottom:70px;}
-  #build-desk.source-ide :is(input,textarea,button) {scroll-margin-block:8px 76px;}
-}
+#build-desk .silver-stage > .bd-footer {flex:none;}
+#build-desk .bd-footer + .silver-rail:not(:has(>p.sr-only:only-child)) {margin-top:10px;}
+#build-desk.source-ide :is(input,textarea,button) {scroll-margin-block:8px;}
 #build-desk .bd-footer button[aria-pressed=true] {color:var(--desk-accent);background:#142c2d;}
 #build-desk .bd-footer button:last-child {margin-inline-start:auto;border:1px solid #34404a;padding-inline:16px;}
 #build-desk .bd-footer button:last-child:enabled {color:#091a18;background:#49eacb;border-color:#49eacb;font-weight:650;}
@@ -193,6 +187,9 @@
 .source-edit-tools button {min-height:40px;padding-inline:8px;overflow-wrap:anywhere;max-width:100%;color:var(--desk-accent,#49eacb);}
 .source-edit-tools button:disabled {opacity:.55;}
 .source-edit-tools button:hover {background:var(--desk-hover,#192129);}
+/* Even a 1µs reduced-motion transition can leave the previous top inset
+   in WebKit for one frame when measuring the restored workspace. */
+html.covex-ide-open .ide-root.ide-build {transition-property:none!important}
 html.covex-ide-open.covex-source-focus .site-header {display:none}
 html.covex-ide-open.covex-source-focus .ide-root {top:0}
 #build-desk .build-spend-link {display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding-inline:10px;font-size:14px;font-weight:560;color:var(--desk-accent);border-radius:8px}

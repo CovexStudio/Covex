@@ -488,7 +488,9 @@ function useEditorViewport(work, editing, wide, language) {
       // must never resize the editor when a compile response arrives.
       const keys = terminal.querySelector('.desk-edit-keys')?.offsetHeight || 0;
       const overhead = Math.ceil(field.getBoundingClientRect().top - terminal.getBoundingClientRect().top) + keys + 1;
-      const height = Math.max(136, Math.floor(available - fixed - overhead - 8));
+      const actions = terminal.querySelector('.bd-footer');
+      const actionHeight = actions ? actions.offsetHeight + parseFloat(getComputedStyle(actions).marginTop) : 0;
+      const height = Math.max(136, Math.floor(available - fixed - overhead - actionHeight - 8));
       desk.style.setProperty('--bd-height', height + 'px');
       desk.style.setProperty('--bd-reference-height', (height + overhead) + 'px');
     };
@@ -855,6 +857,17 @@ export default function Sandbox({sourceProject=null}) {
   useEditorViewport(work, editing, wide, activeFile);
   const project={id:sourceProject?.id,name:sourceName,active:activeFile,pages,states,witness,
     buffers:{silverscript:silverCode,argent:agSource,script:rawCode}};
+  // Keep the actions in the document flow directly below the editor. A sticky
+  // footer here would sit on top of constructor fields and diagnostics.
+  const inlineNavigation = editing && (!showingArgent || argentLowered);
+  const workspaceNavigation = (
+    <nav className="bd-footer" aria-label="Build workspace">
+      {Object.entries(workspaceViews).map(([id,[text,Icon]])=>
+        <button type="button" key={id} disabled={(id!=='script'&&!ready)||(id==='fund'&&previewOnly)} aria-pressed={id===activeStage}
+          title={id==='fund'&&previewOnly?'Covex DSL is preview only':id!=='script'&&!ready?'Compile the current source first':undefined}
+          onClick={()=>openBuildStage(id)}><Icon size={16} aria-hidden="true"/>{text}</button>)}
+    </nav>
+  );
   const catalog = <OpcodeCatalog oracle={<OraclePanel key={activeFile + ':' + (code.match(/^[ \t]*;; (?:── Resolution|Key|Threshold):.*$/gm) || []).join('\n')} source={code} language={activeFile}
     apply={next => {
       drawer.current?.close();
@@ -948,6 +961,7 @@ export default function Sandbox({sourceProject=null}) {
               exampleKey={exampleKey}
               autoCompileKey={autoCompileKey}
               loweredMode={compilerMode === 'argent'}
+              workspaceNavigation={inlineNavigation ? workspaceNavigation : null}
               barLead={null}
             />
           </div>
@@ -1006,12 +1020,7 @@ export default function Sandbox({sourceProject=null}) {
           </>}
         </div>}
       </div>
-      <nav className="bd-footer" aria-label="Build workspace">
-        {Object.entries(workspaceViews).map(([id,[text,Icon]])=>
-          <button type="button" key={id} disabled={(id!=='script'&&!ready)||(id==='fund'&&previewOnly)} aria-pressed={id===activeStage}
-            title={id==='fund'&&previewOnly?'Covex DSL is preview only':id!=='script'&&!ready?'Compile the current source first':undefined}
-            onClick={()=>openBuildStage(id)}><Icon size={16} aria-hidden="true"/>{text}</button>)}
-      </nav>
+      {!inlineNavigation && workspaceNavigation}
       <details className="bd-tools" ref={tools} onToggle={e=>{if (!e.currentTarget.open) setShowDaa(false);}}>
         <summary>Developer tools<ChevronDown size={14} aria-hidden="true"/>
           {editing&&<CursorPosition key={activeFile} work={work}/>}

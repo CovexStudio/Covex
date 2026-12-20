@@ -313,6 +313,7 @@ export default function SilverTerminal({
   autoCompileKey = 0,
   loweredMode = false,
   barLead = null,
+  workspaceNavigation = null,
   blankTools = null,
   draftIssue = '',
   isolated = false,
@@ -1393,6 +1394,7 @@ export default function SilverTerminal({
         })()}
 
       </div>
+      {workspaceNavigation}
       <div className="silver-rail">
         {lane === 'script' || params.length > 0 || unparsed || (code.trim() && !argsReady) || isContinuationSource(code) ? notes : <p id="compile-reason" className="sr-only" data-compile-compiler="silverc" />}
         {!opcodeRef && lane === 'script' ? <OpcodeCatalog onPick={insertOpcode} /> : null}
