@@ -64,20 +64,21 @@ function words(name) {
 /**
  * @param {object} a
  * @param {object} a.tx            the wallet-shaped transaction (txSign.walletRequest txJsonString, parsed)
- * @param {number} a.planInputs    how many inputs are covenant coins (the rest are funding coins)
+ * @param {number} a.planInputs    number of contract inputs
+ * @param {number[]} [a.contractInputs] exact positions for interleaved transactions
  * @param {Array}  [a.slots]       signature slots { input, signer, sighash, scheme, signed }
  * @param {object} [a.project]     the event (for contract names and state)
  * @param {string} [a.walletXonly] this person's key, to say "your wallet"
  * @param {string} [a.entry]       the rule the site names, used only when the script cannot be read
  * @param {Array}  [a.outRedeems]  redeem scripts of outputs where known (to show the new state)
  */
-export function spendStory({ tx, planInputs, slots = [], counts = [], project = null, walletXonly = '', entry = '', outRedeems = [] }) {
+export function spendStory({ tx, planInputs, contractInputs, slots = [], counts = [], project = null, walletXonly = '', entry = '', outRedeems = [] }) {
   const me = low(walletXonly);
   const inputs = tx.inputs.map((inp, i) => {
     const spk = low(String(inp.utxo?.scriptPublicKey || '').slice(4));
     const address = addressFromScriptHex(spk);
     const amount = BigInt(inp.utxo?.amount ?? 0);
-    if (i >= planInputs || !P2SH.test(spk)) {
+    if (!(contractInputs ? contractInputs.includes(i) : i < planInputs) || !P2SH.test(spk)) {
       const k = P2PK.exec(spk);
       const yours = !!k && k[1] === me;
       return { i, kind: 'wallet', yours, address, amount };

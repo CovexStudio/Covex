@@ -6,7 +6,7 @@ export PYTHON="$(command -v "${PYTHON:-python3}")"
 export NODE_BIN="$(realpath "${KASPAD:?Select the verified Kaspad 2.1 executable}")"
 proto="${KASPA_SOURCE:?Select the matching Rusty Kaspa source checkout}/rpc/grpc/core/proto"
 test -f "$proto/messages.proto"
-modes=(--confirmed --rapid)
+modes=(--interleaved --witness --confirmed --rapid)
 if [[ -n "${SILVERC_PATH:-}" || -n "${ARGENTC_PATH:-}" ]]; then
   export SILVERC_PATH="$(realpath "${SILVERC_PATH:?Set both compiler paths}")"
   export ARGENTC_PATH="$(realpath "${ARGENTC_PATH:?Set both compiler paths}")"

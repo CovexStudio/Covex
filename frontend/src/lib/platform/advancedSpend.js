@@ -60,6 +60,40 @@ function checkFields(plan) {
   }
 }
 
+// input_order lists indices in the concatenation of inputs and fee_inputs.
+// The public plan always names authorizing inputs by their FINAL position.
+// Project those back to the existing planner's order for genesis construction.
+function orderedInputs(plan, fees) {
+  const order = plan.input_order;
+  if (order === undefined) return { plan };
+  const count = plan.inputs.length + fees.length;
+  if (!fees.length || !Array.isArray(order) || order.length !== count || new Set(order).size !== count ||
+      order.some(n => !Number.isInteger(n) || n < 0 || n >= count)) {
+    throw new Error('input_order needs each contract and explicit fee input index exactly once.');
+  }
+  const positions = Array(count);
+  order.forEach((old, i) => { positions[old] = i; });
+  const outputs = plan.outputs.map((out, n) => {
+    const binding = out.covenant;
+    if (binding?.authorizing_input == null) return out;
+    const i = safeUint(binding.authorizing_input);
+    if (i === null || i >= count || order[i] >= plan.inputs.length) {
+      throw new Error('Output ' + (n + 1) + ' must reference a contract at its final input position.');
+    }
+    return { ...out, covenant:{ ...binding, authorizing_input:order[i] } };
+  });
+  return { plan:{ ...plan, outputs }, order, positions };
+}
+
+function applyOrder(unsigned, { order, positions }) {
+  const contracts = order.flatMap((source, i) => source < unsigned.plan_inputs ? [i] : []);
+  if (contracts.some((i, k) => i !== k)) unsigned.contract_inputs = contracts;
+  for (const group of [unsigned.slots, unsigned.need]) {
+    for (const item of group) item.input = positions[item.input];
+    group.sort((a,b) => a.input - b.input);
+  }
+}
+
 function reviewed(read, xonly, keyless = null) {
   if (read.dropped.length) throw new Error('The saved copy has invalid signatures. Reopen the original file.');
   const body = keyless || (read.complete ? cosignBody(read, { checkOnly:true }) : null);
@@ -88,7 +122,7 @@ export function prepareCosignPlan({ plan, xonly = '', address = '', coins = [] }
     }
     return reviewed(readPartial(plan), xonly);
   }
-  if (!fields(plan, ['entry','tx_version','network','inputs','outputs','fee_inputs','funding_sighash','payload_hex','lock_time']) ||
+  if (!fields(plan, ['entry','tx_version','network','inputs','outputs','fee_inputs','input_order','funding_sighash','payload_hex','lock_time']) ||
       (plan.tx_version !== undefined && plan.tx_version !== 1) ||
       (plan.network !== undefined && plan.network !== 'mainnet') || !Array.isArray(plan.inputs) || !plan.inputs.length) {
     throw new Error('Use an ordered native mainnet v1 plan with at least one P2SH input, or a full Co-sign file.');
@@ -99,7 +133,8 @@ export function prepareCosignPlan({ plan, xonly = '', address = '', coins = [] }
   }
   const fees = explicit ? plan.fee_inputs.map(explicitCoin) : [];
   checkFields(plan);
-  const normalized = withCosignWitnesses(plan);
+  const layout = orderedInputs(plan, fees);
+  const normalized = withCosignWitnesses(layout.plan);
   for (const [index,input] of normalized.inputs.entries()) {
     if (input?.script_public_key_hex !== undefined &&
         input.script_public_key_hex !== p2shSpkHex(hexToBytes(input.redeem_hex))) {
@@ -125,7 +160,7 @@ export function prepareCosignPlan({ plan, xonly = '', address = '', coins = [] }
     const body = broadcastBody(checked, request, null, { checkOnly:true });
     return reviewed(read, xonly, body);
   }
-  const request = walletRequest(checked, funding, signingKey);
+  const request = walletRequest(checked, funding, signingKey, { inputOrder:layout.order });
   const automatic = !explicit && funding.coins.length > 0;
   const initial = buildPartial({ plan:checked, request, funding,
     madeBy:automatic ? xonly : '', walletAddress:automatic ? address : '', now:0 });
@@ -137,12 +172,13 @@ export function prepareCosignPlan({ plan, xonly = '', address = '', coins = [] }
   const unsigned = JSON.parse(initial.unsigned);
   fees.forEach((coin, i) => {
     const n = checked.inputs.length + i;
-    const input = unsigned.tx.inputs[n];
+    const input = unsigned.tx.inputs[layout.positions?.[n] ?? n];
     input.sequence = coin.sequence;
     input.computeBudget = coin.budget;
     input.utxo.scriptPublicKey = '0000' + coin.lock;
     unsigned.slots.find(s => s.input === n).signer = coin.signer;
   });
+  if (layout.order) applyOrder(unsigned, layout);
   const text = canonical(unsigned);
   return reviewed(readPartial({ ...initial, unsigned:text, id:partialId(text) }), xonly);
 }

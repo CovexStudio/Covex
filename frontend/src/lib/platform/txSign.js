@@ -57,7 +57,7 @@ export function cleanPlan(raw, walletXonly, { sessionKeys = new Set(), cosign = 
     const txid = low(op.transaction_id);
     if (!HEX32.test(txid)) throw new Error(`Input ${i + 1} needs the coin's transaction id.`);
     const index = safeUint(op.index);
-    if (!Number.isInteger(index) || index < 0 || index > 0xffff) throw new Error(`Input ${i + 1} output index is not valid.`);
+    if (!Number.isInteger(index) || index < 0 || index > 0xffffffff) throw new Error(`Input ${i + 1} output index is not valid.`);
     const point = `${txid}:${index}`;
     if (spent.has(point)) throw new Error(`Input ${i + 1} repeats a covenant coin. Each coin can only be spent once.`);
     spent.add(point);
@@ -246,7 +246,7 @@ export function keylessRequest(plan, funding, walletXonly) {
   return unsignedRequest(plan, funding, walletXonly);
 }
 
-function unsignedRequest(plan, funding, walletXonly, { project = '', note = '' } = {}) {
+function unsignedRequest(plan, funding, walletXonly, { project = '', note = '', inputOrder } = {}) {
   const me = low(walletXonly);
   if (!HEX32.test(me)) throw new Error('The wallet key is not 32 bytes of hex.');
   const inputs = plan.inputs.map((inp) => ({
@@ -306,15 +306,32 @@ function unsignedRequest(plan, funding, walletXonly, { project = '', note = '' }
   });
   const fundingType = sighashOf(plan.funding_sighash);
   funding.coins.forEach((_, k) => {
-    requireFundingOutput(first + k, fundingType, outputs.length);
     signInputs.push({ index: first + k, sighashType: fundingType });
   });
+  let ordered = inputs;
+  if (inputOrder !== undefined) {
+    if (!Array.isArray(inputOrder) || inputOrder.length !== inputs.length || new Set(inputOrder).size !== inputs.length ||
+        inputOrder.some(i => !Number.isInteger(i) || i < 0 || i >= inputs.length)) {
+      throw new Error('Invalid transaction input order.');
+    }
+    ordered = inputOrder.map(i => inputs[i]);
+    for (const o of outputs) {
+      if (o.covenant) o.covenant.authorizingInput = inputOrder.indexOf(o.covenant.authorizingInput);
+    }
+    for (const entry of signInputs) entry.index = inputOrder.indexOf(entry.index);
+    signInputs.sort((a,b) => a.index - b.index);
+  }
+  // SINGLE coverage is positional. Validate against the same final order the
+  // signer will review, including when a fee input comes before a contract.
+  for (const entry of signInputs) {
+    if (!entry.p2sh) requireFundingOutput(entry.index, entry.sighashType, outputs.length);
+  }
   const bound = outputs.find((o) => o.covenant);
-  const tx = { version: 1, inputs, outputs, subnetworkId: NATIVE_SUBNETWORK, lockTime: plan.lock_time, gas: '0', payload: plan.payload_hex };
+  const tx = { version: 1, inputs:ordered, outputs, subnetworkId: NATIVE_SUBNETWORK, lockTime: plan.lock_time, gas: '0', payload: plan.payload_hex };
   return {
     txJsonString: JSON.stringify(tx),
     genesisId,
-    genesisIds: Object.fromEntries(ids),
+    genesisIds: Object.fromEntries(inputOrder ? [...ids].map(([i,id]) => [inputOrder.indexOf(i), id]) : ids),
     needsWallet: signInputs.length > 0,
     options: { signInputs, covexReview: { entry: plan.entry || 'creator page step', game: String(project || ''), ...(bound ? { covenantId: bound.covenant.covenantId } : {}), ...(note ? { args: [{ name: 'Purpose', type: 'text', value: String(note) }] } : {}) } },
   };

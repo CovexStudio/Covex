@@ -17,7 +17,7 @@ import { xonlyOfAddress } from '../lib/claim/claimModel.js';
 import { openPartial, partialSummary, signMine, statusOf, storyOf } from '../lib/platform/cosign.js';
 import { cosignBody, inspectCosign, remainingRequest, signingCoverage, verifyCosignCoins } from '../lib/platform/cosignReview.js';
 import { exchangeAccounts, exchangeSlots, signingRequestFile, signatureReplyFile, importSignatureReply } from '../lib/platform/cosignExchange.js';
-import { mergePartials, slotIsFor, fileText, fileName } from '../lib/platform/partialSpend.js';
+import { isContractInput, mergePartials, slotIsFor, fileText, fileName } from '../lib/platform/partialSpend.js';
 import { putPending, listPending, closePending } from '../lib/platform/pendingSlot.js';
 import { addressFromScriptHex } from '../wallet/core/txReview.js';
 import { sighashWords } from '../wallet/core/sighash.js';
@@ -337,12 +337,12 @@ export default function CosignPage() {
                 <summary className="cursor-pointer py-3 text-white">Inputs, locks and mass</summary>
                 <p>These details come from the spend file. Covex checks the original coins against the node when you continue.</p>
                 {status.details.inputs.map((coin, i) => <div key={coin.point} className="mt-3 grid gap-1">
-                  <strong className="text-white">{i < r.u.plan_inputs ? 'Contract' : 'Wallet'} input {i+1} · {kas(coin.value)}</strong>
+                  <strong className="text-white">{coin.contract ? 'Contract' : 'Wallet'} input {i+1} · {kas(coin.value)}</strong>
                   <code className="break-all">{coin.point}</code>
                   <span className="break-all">{coin.address}</span>
                   {coin.covenant && <span className="break-all">Covenant ID · {coin.covenant}</span>}
                   <span>Sequence {r.u.tx.inputs[i].sequence} · Budget {coin.compute_budget}</span>
-                  {i < r.u.plan_inputs && <details><summary className="cursor-pointer py-2">Arguments and redeem script</summary>
+                  {coin.contract && <details><summary className="cursor-pointer py-2">Arguments and redeem script</summary>
                     <code className="block break-all">{coin.signature_script_hex}</code>
                   </details>}
                 </div>)}
@@ -365,7 +365,7 @@ export default function CosignPage() {
                         {xonly && slotIsFor(s, xonly) ? 'You' : short(keyAddress(s.signer))}
                       </span>
                       <span className="text-[13px] text-[#c9ced6]">
-                        {s.input >= r.u.plan_inputs ? `wallet input ${s.input + 1}` : `coin ${s.input + 1}, ${s.param}`}{words ? `, ${words.toLowerCase()}` : ''}{s.scheme === 'ecdsa' ? ', ECDSA' : ''}
+                        {!isContractInput(r.u, s.input) ? `wallet input ${s.input + 1}` : `coin ${s.input + 1}, ${s.param}`}{words ? `, ${words.toLowerCase()}` : ''}{s.scheme === 'ecdsa' ? ', ECDSA' : ''}
                         {s.signed ? ', signed' : s.optional ? ', optional' : ', waiting'}
                       </span>
                     </div>

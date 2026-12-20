@@ -100,6 +100,13 @@ export function verifySlotSig(u, slot, sigHex, parsed) {
   } catch { return false; }
 }
 
+// Legacy files place every contract first. Interleaved copies commit the
+// exact sorted contract positions in the unsigned document. Never infer them
+// from signer labels or assume all ordinary coins belong to one fee payer.
+export function isContractInput(u, index) {
+  return u.contract_inputs === undefined ? index < u.plan_inputs : u.contract_inputs.includes(index);
+}
+
 function checkUnsigned(u) {
   if (!u || typeof u !== 'object' || u.v !== PARTIAL_VERSION) throw new Error('This is not a Covex partly signed spend.');
   if (u.network !== 'mainnet') throw new Error('This spend is not for Kaspa mainnet.');
@@ -107,6 +114,14 @@ function checkUnsigned(u) {
   const n = parsed.inputs.length;
   const pi = Number(u.plan_inputs);
   if (!Number.isInteger(pi) || pi < 0 || pi > n) throw new Error('The spend names more covenant coins than it has.');
+  if (u.contract_inputs !== undefined) {
+    const positions = u.contract_inputs;
+    if (!Array.isArray(positions) || positions.length !== pi || !pi || pi >= n ||
+        positions.some((i, k) => !Number.isInteger(i) || i < 0 || i >= n || (k && i <= positions[k - 1])) ||
+        positions.every((i, k) => i === k)) {
+      throw new Error('The interleaved contract input positions are invalid.');
+    }
+  }
   if (!Array.isArray(u.slots) || !u.slots.length || u.slots.length > 200) throw new Error('The spend has no signature slots.');
   const covered = new Set();
   u.slots.forEach((s, k) => {
@@ -116,7 +131,7 @@ function checkUnsigned(u) {
     if (s.scheme !== 'schnorr' && s.scheme !== 'ecdsa') throw new Error(`Signature ${k + 1} has an unknown scheme.`);
     if (s.scheme === 'schnorr' ? !HEX32.test(s.signer) : !/^0[23][0-9a-f]{64}$/.test(s.signer)) throw new Error(`Signature ${k + 1} names no valid key.`);
     const script = hexToBytes(low(u.tx.inputs[s.input].signatureScript || ''));
-    if (s.input < pi) {
+    if (isContractInput(u, s.input)) {
       const at = s.offset;
       if (!Number.isInteger(at) || at < 1 || at + 65 > script.length || script[at - 1] !== 0x41 || script.slice(at, at + 65).some((b) => b !== 0)) {
         throw new Error(`Signature ${k + 1} does not point at an empty signature place in its coin.`);
@@ -132,12 +147,12 @@ function checkUnsigned(u) {
       requireFundingOutput(s.input, s.sighash, parsed.outputs.length);
     }
   });
-  for (let i = pi; i < n; i += 1) if (!covered.has(`f${i}`)) throw new Error(`Funding coin ${i + 1} has no signer.`);
+  for (let i = 0; i < n; i += 1) if (!isContractInput(u, i) && !covered.has(`f${i}`)) throw new Error(`Funding coin ${i + 1} has no signer.`);
   const need = Array.isArray(u.need) ? u.need : [];
   const seen = new Set();
   for (const q of need) {
     const on = u.slots.filter((s) => s.input === q?.input);
-    if (!q || !Number.isInteger(q.input) || q.input >= pi || seen.has(q.input) || !Number.isInteger(q.min) || q.min < 1 || q.min > on.length) throw new Error('The spend has a signature count that does not fit its coins.');
+    if (!q || !Number.isInteger(q.input) || !isContractInput(u, q.input) || seen.has(q.input) || !Number.isInteger(q.min) || q.min < 1 || q.min > on.length) throw new Error('The spend has a signature count that does not fit its coins.');
     if (on.filter((s) => s.optional !== true).length > q.min) throw new Error('The spend has a signature count that does not fit its coins.');
     seen.add(q.input);
   }
@@ -226,9 +241,7 @@ export function requestFor(r, xonly, { covexReview = {} } = {}) {
     want.set(s.input, { kind, sighashType: s.sighash, scheme: s.scheme });
   }
   if (!want.size) return null;
-  // Audit W-05: coins below plan_inputs are covenant coins (p2sh locks); funding coins after them are plain key coins.
-  const planInputs = Number(r.u?.plan_inputs ?? 0);
-  const signInputs = [...want.entries()].sort((x, y) => x[0] - y[0]).map(([index, w]) => ({ index, sighashType: w.sighashType, ...(w.scheme !== 'schnorr' ? { scheme: w.scheme } : {}), ...(index < planInputs ? { p2sh: true } : {}) }));
+  const signInputs = [...want.entries()].sort((x, y) => x[0] - y[0]).map(([index, w]) => ({ index, sighashType: w.sighashType, ...(w.scheme !== 'schnorr' ? { scheme: w.scheme } : {}), ...(isContractInput(r.u, index) ? { p2sh: true } : {}) }));
   return { txJsonString: JSON.stringify(r.u.tx), options: { signInputs, covexReview } };
 }
 
@@ -261,7 +274,7 @@ export function finalBody(r, { checkOnly = false } = {}) {
   const pi = r.u.plan_inputs;
   const inputs = tx.inputs.map((inp, i) => {
     let script;
-    if (i < pi) {
+    if (isContractInput(r.u, i)) {
       const bytes = hexToBytes(low(inp.signatureScript));
       for (const s of r.slots.filter((x) => x.input === i)) {
         const sg = r.sigs[String(s.n)];
@@ -278,7 +291,7 @@ export function finalBody(r, { checkOnly = false } = {}) {
   const outputs = tx.outputs.map((o) => ({ amount: String(o.value), scriptPublicKey: { version: 0, scriptPublicKey: o.scriptPublicKey.slice(4) }, ...(o.covenant ? { covenant: { authorizingInput: o.covenant.authorizingInput, covenantId: o.covenant.covenantId } } : {}) }));
   const body = { network: 'mainnet', ...(checkOnly ? { check_only: true } : {}), transaction: { version: 1, inputs, outputs, lockTime: Number(tx.lockTime), subnetworkId: NATIVE_SUBNETWORK, payload: tx.payload } };
   const src = r.u.meta?.source_address;
-  if (src && inputs.length > pi) body.source_addresses = inputs.map((_, i) => (i < pi ? '' : src));
+  if (src && inputs.length > pi) body.source_addresses = inputs.map((_, i) => (isContractInput(r.u, i) ? '' : src));
   return body;
 }
 

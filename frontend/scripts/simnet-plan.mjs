@@ -63,12 +63,43 @@ function continuationCases() {
     {script_public_key_hex:p2pkSpkHex(pub(2)),value_sompi:'4020000000'}]});
   const split=add({inputs:[{...input(genesis,0,'977000000',redeem),covenant_id:id}],
     outputs:outputs.map(o=>({...o,covenant:binding(0)})),lock_time:'100'});
+  const order=seed.interleaved ? [0,2,1] : [0,1,2];
   add({
     inputs:outputs.map((o,i)=>({...input(split,i,o.value_sompi,o.redeem_hex),covenant_id:id,unlocking_args:[{signer:pub(i)}]})),
     fee_inputs:[{previous_outpoint:{transaction_id:genesis,index:1},value_sompi:'4020000000',signer:pub(2),compute_budget:11,sequence:'0'}],
-    outputs:[...outputs.map((o,i)=>({...o,covenant:binding(i)})),{script_public_key_hex:p2pkSpkHex(pub(2)),value_sompi:'4017000000'}],lock_time:'110',
+    ...(seed.interleaved ? {input_order:order,payload_hex:'0001aaff'} : {}),
+    outputs:[...outputs.map((o,i)=>({...o,covenant:binding(order.indexOf(i))})),{script_public_key_hex:p2pkSpkHex(pub(2)),value_sompi:'4017000000'}],lock_time:'110',
   },[0,2,1]);
+  if (seed.interleaved) {
+    const tx=txs[2].tx;
+    assert.deepEqual(tx.inputs.map(i=>i.previousOutpoint.transactionId),[split,genesis,split]);
+    assert.equal(tx.outputs[1].covenant.authorizingInput,2);
+    assert.equal(tx.payload,'0001aaff');
+  }
   return {id,txs};
+}
+
+function publicWitnessCases() {
+  // Public synthetic data only. Relative DAA delay 3, then SHA256 equality.
+  const phrase='cafebeef';
+  const redeem='53b1a820'+bytesToHex(sha256(hexToBytes(phrase)))+'87';
+  const funding=add({inputs:[input(seed.txid,seed.index,seed.value,'51')],outputs:[
+    {script_public_key_hex:script(redeem),value_sompi:'3000000000'},
+    {script_public_key_hex:p2pkSpkHex(pub(2)),value_sompi:'1997000000'},
+  ]});
+  function spend(sequence) {
+    add({
+      inputs:[{...input(funding,0,'3000000000',redeem),sequence,unlocking_args:[phrase]}],
+      fee_inputs:[{previous_outpoint:{transaction_id:funding,index:1},value_sompi:'1997000000',signer:pub(2)}],
+      input_order:[1,0],
+      outputs:[{script_public_key_hex:p2pkSpkHex(pub(1)),value_sompi:'4994000000'}],
+    },[2]);
+    assert.equal(txs.at(-1).tx.inputs[0].previousOutpoint.index,1);
+  }
+  spend('2');
+  const early=txs.pop();
+  spend('3');
+  return {txs,early};
 }
 
 function compiledCases() {
@@ -129,4 +160,4 @@ function compiledCases() {
   return {txs,negative};
 }
 
-console.log(JSON.stringify(seed.compile ? compiledCases() : continuationCases()));
+console.log(JSON.stringify(seed.compile ? compiledCases() : seed.witness ? publicWitnessCases() : continuationCases()));

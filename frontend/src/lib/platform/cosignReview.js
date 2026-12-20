@@ -2,7 +2,7 @@
 // not establish that the referenced coins exist, or describe the right locks.
 import { p2shSpkHex, p2pkSpkHex } from './codec.js';
 import { readPushes } from './covenantKit.js';
-import { canonical, finalBody, keyX, readPartial, requestFor, toPortable } from './partialSpend.js';
+import { canonical, finalBody, isContractInput, keyX, readPartial, requestFor, toPortable } from './partialSpend.js';
 import { exactTiming, kas, MAX_INPUTS, MAX_OUTPUTS, MAX_FUNDING_COINS, MIN_CHANGE_SOMPI, NATIVE_SUBNETWORK } from './txSign.js';
 import { estimateSpendFee, FEE_SOMPI_PER_GRAM, genesisCovenantId, relayMass } from '../gamePlay.js';
 import { MAX_STORAGE_MASS, storageMass } from '../storageMass.js';
@@ -133,7 +133,8 @@ export function inspectCosign(r, final = null) {
     const prev = lock(c.scriptPublicKey, what);
     requireRule(!c.address || c.address === prev.address, `${what} has a different address from its lock.`);
     const slots = r.slots.filter(s => s.input === i);
-    if (i < contracts) {
+    const contract = isContractInput(r.u, i);
+    if (contract) {
       checkWitness(input, slots, what);
       const delegated = new Set(slots.filter(s => s.by === 'session').map(s => keyX(s.signer)));
       requireRule(!slots.some(s => s.by === 'key' && delegated.has(keyX(s.signer))),
@@ -146,10 +147,10 @@ export function inspectCosign(r, final = null) {
         slots[0].scheme === 'schnorr' && p2pkSpkHex(slots[0].signer) === prev.scriptHex,
         `${what} needs a plain wallet coin owned by its signer.`);
     }
-    const witness = i < contracts ? input.signatureScript : '00'.repeat(66);
+    const witness = contract ? input.signatureScript : '00'.repeat(66);
     const signed = final ? final.inputs[i].signatureScript : witness;
     requireRule(signed.length === witness.length, `${what} changed size after signing. Rebuild the spend.`);
-    return { ...prev, txid:input.transactionId, index:input.index, point, value:amount(c.amount, what), daa:c.blockDaaScore,
+    return { ...prev, contract, txid:input.transactionId, index:input.index, point, value:amount(c.amount, what), daa:c.blockDaaScore,
       covenant:c.covenantId ?? null, signature_script_hex:signed, compute_budget:input.computeBudget };
   });
   const outputs = tx.outputs.map((output, n) => {
@@ -187,7 +188,7 @@ export function cosignBody(r, options) {
   // A note or source-address hint from an imported file is not proof of ownership.
   delete body.source_addresses;
   if (read.u.plan_inputs < inputs.length) {
-    body.source_addresses = inputs.map((c, i) => i < read.u.plan_inputs ? '' : c.address);
+    body.source_addresses = inputs.map(c => c.contract ? '' : c.address);
   }
   return body;
 }

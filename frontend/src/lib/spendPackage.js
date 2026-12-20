@@ -73,7 +73,7 @@ export function readJson(input) {
   return value;
 }
 
-function publicData(value, depth = 0) {
+export function publicData(value, depth = 0) {
   check(depth < 24, 'The record is nested too deeply.');
   if (typeof value === 'string') {
     check(

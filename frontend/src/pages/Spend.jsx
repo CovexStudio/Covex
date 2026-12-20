@@ -12,7 +12,9 @@ import { prepareCosignPlan } from '../lib/platform/advancedSpend.js';
 import { verifyCosignCoins } from '../lib/platform/cosignReview.js';
 import { fileText } from '../lib/platform/partialSpend.js';
 import { submitCovenantSpend } from '../lib/submitCovenantSpend.js';
-import { parseSpendPackage, serializeSpendPackage, readJson as textPlan } from '../lib/spendPackage.js';
+import { serializeSpendPackage } from '../lib/spendPackage.js';
+import { compileSpendSource, readSpendFile, readSpendPlan as textPlan } from '../lib/platform/spendImport.js';
+import { sourceAccept } from '../lib/sourceProject.js';
 import { transferSpend, spendScope } from '../lib/spendTransfer.js';
 import './spend.css';
 
@@ -24,10 +26,10 @@ function displayBytes(hex) {
   if (!listing) return 'Cannot decode these bytes.';
   return listingText(listing)+(listing.cut?'\nIncomplete push. Inspect the original bytes.':'');
 }
-function download(text) {
+function download(text, name='covex.spend.v1.json') {
   const link=document.createElement('a');
   link.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));
-  link.download='covex.spend.v1.json';
+  link.download=name;
   link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),10000);
 }
@@ -98,17 +100,25 @@ function Review({prepared,wallet,edit}) {
   return <section className="sp-panel sp-review">
     <h2>Review spend</h2>
     <p>Mainnet · v1 · {shape.mass} estimated relay mass · {String(shape.storage)} storage mass</p>
-    <h3>Inputs</h3>
-    {shape.inputs.map(c=><div key={c.point}><strong>{kas(c.value)}</strong><code>{c.point}</code>
-      <code>{c.address}</code>{c.covenant && <code>Covenant {c.covenant}</code>}</div>)}
+    <h3>Inputs in signing order</h3>
+    {shape.inputs.map((c,i)=><div key={c.point}><strong>{i+1}. {c.contract?'Contract':'Wallet'} · {kas(c.value)}</strong>
+      <code>{c.point}</code><code>{c.address}</code>
+      <p>Sequence {read.u.tx.inputs[i].sequence} · Budget {c.compute_budget}</p>
+      {c.covenant && <code>Covenant {c.covenant}</code>}</div>)}
     <h3>Outputs in order</h3>
     {shape.outputs.map((c,i)=><div key={i}><strong>{kas(c.value)} · {summary.rows[i].to}</strong><code>{c.address}</code>
       {c.covenant && <code>Authorized by input {c.covenant.authorizingInput+1} · {c.covenant.covenantId}</code>}</div>)}
     <p>Fee <strong>{kas(shape.fee)}</strong> · No automatic change</p>
+    <p>Lock time {read.u.tx.lockTime} · Payload {read.u.tx.payload.length / 2} bytes</p>
+    {summary.fromWallet>0n&&<p>Inputs from your wallet <strong>{kas(summary.fromWallet)}</strong>. Check which outputs return to you.</p>}
+    {summary.coverage.map(line=><p key={line}>{line}</p>)}
     <details><summary>Exact fields and signature slots</summary><pre>{json({transaction:body?.transaction||read.u.tx,slots:read.slots})}</pre></details>
     <p>{read.complete?'Witness supplied. An engine check sends all transaction bytes to Covex. Use only public data.':'Signatures required. Co-sign checks each input again before wallet approval.'}</p>
     <div className="sp-line">
       <button disabled={disabled} onClick={edit}>Back to inputs</button>
+      <button disabled={disabled} onClick={()=>prepared.partial ?
+        download(fileText(read),'covex-cosign.json') : download(json(body),'covex-check-only.json')}>
+        {prepared.partial?'Save Co-sign file':'Save check-only body'}</button>
       {prepared.kind==='cosign' ? <button className="sp-primary" disabled={disabled} onClick={()=>proceed('sign')}>Continue to Co-sign</button> :
         <button className="sp-primary" disabled={disabled} onClick={()=>proceed(checked?'send':'check')}>{checked?'Review submission':'Check with engine'}</button>}
     </div>
@@ -122,12 +132,14 @@ export default function Spend() {
   const [reference,ref]=useState(''),[redeem,script]=useState(''),[record,save]=useState(null);
   const [coins,list]=useState([]),[coin,select]=useState(null),[form,set]=useState(defaults);
   const [advanced,mode]=useState(false),[raw,write]=useState(''),[prepared,review]=useState(null);
+  const [source,showSource]=useState(null), [args,setArgs]=useState('[]'), [actor,setActor]=useState('');
   const [error,warn]=useState(''),[busy,wait]=useState(false);
   const active=useRef(null);
   const owned=address&&!networkMismatch?listMine().filter(c=>c.owner===address&&(!c.network||c.network===appNetwork)&&c.txid):[];
   useEffect(()=>()=>active.current?.abort(),[]);
   const reset=()=>{
     active.current?.abort();wait(false);warn('');select(null);list([]);save(null);set(defaults);
+    showSource(null);setArgs('[]');setActor('');
   };
   function choose(c) {
     select(c);
@@ -154,14 +166,28 @@ export default function Spend() {
   }
   async function open(file) {
     if(!file)return;
-    warn('');
+    active.current?.abort();
+    const controller=new AbortController();
+    active.current=controller;
+    warn('');wait(true);
     try{
-      if(file.size>524288)throw new Error('Choose a file up to 512 KiB.');
-      const text=await file.text(),data=textPlan(text);
-      if(data?.covex_partial || Array.isArray(data?.inputs)){
-        reset();write(text);mode(true);
-      }else applyRecord(parseSpendPackage(text));
-    }catch(e){warn(e.message);}
+      const imported=await readSpendFile(file);
+      if(controller.signal.aborted)return;
+      if(imported.text){reset();write(imported.text);mode(true);}
+      else if(imported.source){reset();showSource(imported.source);mode(false);}
+      else applyRecord(imported.record);
+    }catch(e){if(!controller.signal.aborted)warn(e.message);}
+    finally{if(active.current===controller)wait(false);}
+  }
+  async function compile(){
+    const controller=new AbortController();
+    active.current?.abort();active.current=controller;
+    wait(true);warn('');
+    try {
+      const item=await compileSpendSource(source,args,actor,{signal:controller.signal});
+      if(!controller.signal.aborted)applyRecord(item);
+    }catch(e){if(!controller.signal.aborted)warn(e.message);}
+    finally{if(active.current===controller)wait(false);}
   }
   function action(fn){warn('');try{fn();}catch(e){warn(e.message);}}
   function prepare(plan){
@@ -181,15 +207,25 @@ export default function Spend() {
       <Review prepared={prepared} wallet={wallet} edit={()=>review(null)}/>:
       <>
         <div className="sp-line sp-choices">
-          <button aria-pressed={!advanced} onClick={()=>{mode(false);warn('');}}>Find an output</button>
-          <button aria-pressed={advanced} onClick={()=>{mode(true);warn('');}}>Ordered plan</button>
-          <label className="sp-file">Import JSON<input type="file" accept=".json,application/json" onChange={e=>{open(e.target.files?.[0]);e.target.value='';}}/></label>
+          <button disabled={busy} aria-pressed={!advanced} onClick={()=>{mode(false);warn('');}}>Find an output</button>
+          <button disabled={busy} aria-pressed={advanced} onClick={()=>{mode(true);warn('');}}>Ordered plan</button>
+          <label className="sp-file">Import file<input type="file" accept={sourceAccept+',.pskt,application/json'} onChange={e=>{open(e.target.files?.[0]);e.target.value='';}}/></label>
         </div>
         {advanced?<section className="sp-panel">
           <label>Native v1 transaction plan or Co-sign file<textarea spellCheck={false} autoComplete="off" rows={14} placeholder="Paste an ordered JSON plan" value={raw} onChange={e=>write(e.target.value)}/></label>
           <p>Include every output and any change. Enter only public witness data. Keep private keys, recovery phrases and private preimages offline.</p>
+          <p>Use input_order to place fee inputs among contracts. Reference the final input positions in output bindings.</p>
           <div className="sp-line"><a href="https://github.com/CovexStudio/Covex/blob/main/docs/spend.md" target="_blank" rel="noreferrer">Plan format</a>
-            <button className="sp-primary" onClick={()=>action(()=>prepare(textPlan(raw)))}>Review transaction</button></div>
+            <button disabled={!raw.trim()||busy} onClick={()=>action(()=>{textPlan(raw);download(raw,'covex-plan.json');})}>Save original JSON</button>
+            <button disabled={busy} className="sp-primary" onClick={()=>action(()=>prepare(textPlan(raw)))}>Review transaction</button></div>
+        </section>:source?<section className="sp-panel">
+          <h2>{source.language==='argent'?'Argent':'SilverScript'} source</h2>
+          <pre>{source.source}</pre>
+          {source.language==='argent'&&<label>Actor<input autoComplete="off" disabled={busy} value={actor} onChange={e=>setActor(e.target.value)}/></label>}
+          <label>Public constructor arguments in JSON<textarea disabled={busy} autoComplete="off" rows={3} value={args} onChange={e=>setArgs(e.target.value)} /></label>
+          <p>Compiling sends this source and its public arguments to Covex. Check the resulting redeem against the original output before spending.</p>
+          <div className="sp-line"><button onClick={reset}>Cancel</button>
+            <button disabled={busy} className="sp-primary" onClick={compile}>{busy?'Compiling…':'Compile public source'}</button></div>
         </section>:
         <div className="sp-layout">
           <section className="sp-panel">
@@ -199,7 +235,7 @@ export default function Spend() {
             }}><option value="">Choose a funded output</option>{owned.map((c,i)=><option value={i} key={point(c)}>{c.project_name||c.contract||middleTruncate(c.txid)}</option>)}</select></label>}
             <label>Public reference<input autoComplete="off" value={reference} aria-describedby="sp-reference-help" placeholder="txid:index" onChange={e=>{reset();ref(e.target.value);}}/></label>
             <label>Redeem script in hex<textarea autoComplete="off" spellCheck={false} value={redeem} rows={3} onChange={e=>{reset();script(e.target.value);}}/></label>
-            <p id="sp-reference-help">Use a covenant ID, txid:index, script address or redeem script. An outpoint alone may need a public index lookup. Import grants no publishing rights.</p>
+            <p id="sp-reference-help">Use a covenant ID, txid:index, script address or redeem script. An outpoint alone may need a public index lookup. Import a public source, assembly, hex, binary or recovery file to inspect it here.</p>
             <button disabled={busy} className="sp-primary" onClick={find}>{busy?'Checking node…':'Find unspent outputs'}</button>
             {redeem&&<details><summary>Inspect script locally</summary><pre>{displayBytes(redeem.trim())}</pre></details>}
             {record&&<details><summary>Imported public metadata · unverified</summary><pre>{json(record)}</pre></details>}

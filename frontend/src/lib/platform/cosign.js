@@ -72,7 +72,7 @@ export function partialSummary(r, xonly) {
 }
 
 export function storyOf(r, { project = null, xonly = '' } = {}) {
-  return spendStory({ tx: r.u.tx, planInputs: r.u.plan_inputs, slots: r.slots, counts: r.counts, project, walletXonly: xonly, entry: r.u.meta?.entry || '' });
+  return spendStory({ tx: r.u.tx, planInputs: r.u.plan_inputs, contractInputs: r.u.contract_inputs, slots: r.slots, counts: r.counts, project, walletXonly: xonly, entry: r.u.meta?.entry || '' });
 }
 
 /** What a site (or the /cosign page) gets back: the share code, link and where it stands. */

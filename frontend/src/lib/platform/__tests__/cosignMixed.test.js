@@ -531,3 +531,73 @@ it('keeps native PSKT conversion disabled while the pinned SDK drops budgets and
     expect(roundtrip.outputs[1].covenant).toBeUndefined();
   } finally { tx.free(); }
 });
+
+function interleaved(order) {
+  const plan = successorPlan();
+  plan.input_order = order;
+  plan.payload_hex = '0001aaff';
+  plan.outputs.forEach((o, n) => { o.covenant.authorizing_input = order.indexOf(n); });
+  return plan;
+}
+
+it.each([[0,2,1,3],[2,0,3,1],[2,3,1,0]].map(order => [order]))(
+  'preserves exact input positions %j from the external plan through offline exchange and finalization', order => {
+    const plan = interleaved(order);
+    const { read, shape, partial } = prepareCosignPlan({ plan });
+    const fee = [2,3].map(n => order.indexOf(n));
+    expect(shape.inputs.map(i => i.contract)).toEqual(order.map(n => n < 2));
+    expect(read.u.tx.inputs.map(i => i.sequence)).toEqual(order.map(n => ['18','18','1','2'][n]));
+    expect(read.u.tx.outputs.map(o => o.covenant.authorizingInput)).toEqual([order.indexOf(0),order.indexOf(1)]);
+    const evidence = {
+      network:'mainnet', spendId:read.id, payloadHex:plan.payload_hex,
+      coins:[...plan.inputs,...plan.fee_inputs].map((c,n) => ({
+        txid:c.previous_outpoint.transaction_id, index:c.previous_outpoint.index,
+        amountSompi:c.value_sompi, version:0, scriptHex:n < 2 ? c.script_public_key_hex : p2pkLock(c.signer),
+        isCoinbase:false, covenantId:c.covenant_id ?? null,
+      })),
+    };
+    const file = JSON.stringify(partial);
+    expect(() => reviewPartial(file, JSON.stringify({ ...evidence, payloadHex:'00' }))).toThrow(/payload/);
+    let offline = reviewPartial(file, JSON.stringify(evidence));
+    expect(offline.inputs.map(c => c.contract)).toEqual(shape.inputs.map(c => c.contract));
+    expect(offline.mass).toBe(String(shape.mass));
+    let online = read;
+    for (const [source,role] of ['seller','erin','payer','buyer'].entries()) {
+      const request = offline.request(pub(role));
+      expect(request).toEqual(signingRequestFile(online, pub(role)));
+      expect(request.options.signInputs).toEqual([{ index:order.indexOf(source), sighashType:1,
+        ...(source < 2 ? { p2sh:true } : {}) }]);
+      const { signatures } = signPsktWithKey({ ...request, privateKey:identity(role) });
+      const reply = JSON.stringify({ id:read.id, signatures });
+      offline = offline.merge(reply);
+      online = importSignatureReply(online,pub(role),reply);
+    }
+    const body = offline.checkBody();
+    expect(body.source_addresses[fee[0]]).toBe(address('payer'));
+    expect(body.source_addresses[fee[1]]).toBe(address('buyer'));
+    expect(body.transaction.payload).toBe('0001aaff');
+    expect(body).toEqual(cosignBody(online,{ checkOnly:true }));
+    if (existsSync(replay)) for (const i of order) expect(runInput(body.transaction,read.u.tx.inputs,i)).toBe(true);
+  });
+
+it('refuses ambiguous permutations, misplaced fee slots and changed authorizations', () => {
+  const plan = interleaved([2,0,3,1]);
+  for (const input_order of [[2,0,3,3],[2,0,3],[2,0,3,7],[2,0,3,'1']]) {
+    expect(() => prepareCosignPlan({ plan:{ ...plan, input_order } })).toThrow(/exactly once/);
+  }
+  const { partial } = prepareCosignPlan({ plan });
+  for (const map of [undefined, [0,1],[0,2],[1,1],[3,1],[1,4],[1]]) {
+    const unsigned = canonical({ ...JSON.parse(partial.unsigned), contract_inputs:map });
+    expect(() => prepareCosignPlan({ plan:{ ...partial, unsigned, id:partialId(unsigned) } })).toThrow();
+  }
+  plan.outputs[0].covenant.authorizing_input = 0;
+  expect(() => prepareCosignPlan({ plan })).toThrow(/final input position/);
+});
+
+it('requires SINGLE coverage at the final position, even for an interleaved funding coin', () => {
+  const layout = interleaved([2,3,0,1]);
+  layout.funding_sighash = 4;
+  const { request } = prepareCosignPlan({ plan:layout, xonly:pub('payer') });
+  expect(request.options.signInputs).toEqual([{ index:0, sighashType:4 }]);
+  expect(() => prepareCosignPlan({ plan:{ ...interleaved([2,0,3,1]), funding_sighash:4 } })).toThrow(/position 3/);
+});

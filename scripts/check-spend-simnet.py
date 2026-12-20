@@ -25,7 +25,8 @@ import os
 mine(1015)
 coin=min(coins(addr),key=lambda c:c.utxoEntry.blockDaaScore)
 assert coin.utxoEntry.blockDaaScore+1000<call('GetServerInfo').virtualDaaScore
-fixture=dict(compile='--compiled' in sys.argv,network='simnet',value=str(coin.utxoEntry.amount),txid=coin.outpoint.transactionId,index=coin.outpoint.index)
+fixture=dict(compile='--compiled' in sys.argv,interleaved='--interleaved' in sys.argv,witness='--witness' in sys.argv,
+             network='simnet',value=str(coin.utxoEntry.amount),txid=coin.outpoint.transactionId,index=coin.outpoint.index)
 print('mature',fixture)
 result=json.loads(subprocess.check_output(['node','--no-warnings','--loader','../conformance/lib/loader.mjs','scripts/simnet-plan.mjs'],cwd=os.environ['FRONTEND'],input=json.dumps(fixture),text=True))
 def convert(row):
@@ -48,7 +49,14 @@ compiled=fixture['compile']
 for n,row in enumerate(result['txs']):
  tx=convert(row)
  if n==1:
-  if compiled:
+  if fixture['witness']:
+   rejected(convert(result['early']),'Unsatisfied lock time')
+   tx.inputs[1].signatureScript='04cafebeee'+tx.inputs[1].signatureScript[10:]
+   rejected(tx,'false')
+   tx=convert(row)
+   tx.inputs[1].previousOutpoint.CopyFrom(tx.inputs[0].previousOutpoint)
+   rejected(tx,'duplicate')
+  elif compiled:
    tx.inputs[0].signatureScript='00'+tx.inputs[0].signatureScript
    rejected(tx,'unexpected items')
    rejected(convert(result['negative']),'verification failed')
@@ -69,7 +77,7 @@ for n,row in enumerate(result['txs']):
   assert entry.covenant_id==(result['id'] if output.HasField('covenant') else '')
  print('outputs verified',len(tx.outputs))
 consumed=[(0,i) for i in range(len(result['txs'][0]['outputs']))]
-if not compiled:consumed.extend([(1,0),(1,1)])
+if not compiled and not fixture['witness']:consumed.extend([(1,0),(1,1)])
 for n,index in consumed:
  row=result['txs'][n]
  assert not any(c.outpoint.transactionId==row['txid'] and c.outpoint.index==index for c in coins(row['outputs'][index]))
