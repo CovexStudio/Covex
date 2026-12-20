@@ -197,7 +197,7 @@ export function Agreement({project,network,room,setRoom,load,download}){
       <button disabled={busy||!!incoming} onClick={()=>file.current.click()}>Import agreement</button>
       <input hidden ref={file} aria-label="Agreement file" type="file" accept=".json,application/json" onChange={read}/>
     </div>
-    {task==='file'&&<p role="status">Reading agreement…</p>}
+    {task==='file'&&<p role="status">Reading agreement</p>}
     {msg&&<p role="status">{msg}</p>}
     {edited&&<p className="ls-warn">Local edits. Existing approvals cover only the active version. Return to it or propose a new version.</p>}
     {incoming&&<Incoming room={room} entry={incoming} apply={accept}
@@ -208,7 +208,7 @@ export function Agreement({project,network,room,setRoom,load,download}){
       <Version entry={room}/>
       <p>{done?'All approvals verified. Check the proposed lock and fee before funding.':'Funding in this review is paused. Resolve any edits and collect every signer’s approval.'}</p>
       {!edited&&!incoming&&(!canSign?<p>Connect a participating Covex Wallet on this network to approve.</p>:
-        !room.proofs.some(a=>a.key===key)&&<button disabled={busy} onClick={approve}>{task==='wallet'?'Waiting for wallet approval…':'Review agreement in wallet'}</button>)}
+        !room.proofs.some(a=>a.key===key)&&<button disabled={busy} onClick={approve}>{task==='wallet'?'Waiting for wallet approval':'Review agreement in wallet'}</button>)}
       {task==='wallet'&&<button onClick={()=>{job.current?.abort();note('Review cancelled.');}}>Cancel approval</button>}
       <p>Only send the active version to intended recipients. Files include the public project, participant keys and signatures. Keep secrets out of project text.</p>
       <div className="ls-tools">

@@ -752,7 +752,7 @@ function MarketDetail({ id }) {
       setBusy('');
     }
   };
-  if (!m || m.ok === false) return <div className="max-w-3xl mx-auto px-4 py-10 text-gray-400">{m?.error || detailRefreshError || 'Loading…'}</div>;
+  if (!m || m.ok === false) return <div className="max-w-3xl mx-auto px-4 py-10 text-gray-400">{m?.error || detailRefreshError || 'Loading'}</div>;
   const pools = verifiedMarketPools(m);
   const { yesN, noN } = pools || {};
   const settleUrl = explorerTx(m.settle_tx_id);
@@ -918,10 +918,10 @@ function MarketDetail({ id }) {
                 <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#f7f8fa]">KAS</span>
               </label>
               <button type="button" disabled={busy === 'join' || busy === 'lock'} onClick={() => takeSide(0, stake)} className="min-h-12 flex-1 rounded-xl bg-[#49EACB] px-4 py-3 text-sm font-bold text-black disabled:opacity-60">
-                {busy === 'join' && side === 0 ? 'Waiting for wallet…' : 'Take Yes'}
+                {busy === 'join' && side === 0 ? 'Waiting for wallet' : 'Take Yes'}
               </button>
               <button type="button" disabled={busy === 'join' || busy === 'lock'} onClick={() => takeSide(1, stake)} className="min-h-12 flex-1 rounded-xl border border-white/20 px-4 py-3 text-sm font-bold text-[#f7f8fa] disabled:opacity-60">
-                {busy === 'join' && side === 1 ? 'Waiting for wallet…' : 'Take No'}
+                {busy === 'join' && side === 1 ? 'Waiting for wallet' : 'Take No'}
               </button>
             </div>
           ) : null}
@@ -932,7 +932,7 @@ function MarketDetail({ id }) {
             <div className="mt-4 flex flex-col gap-2 sm:flex-row">
               {bids.filter((b) => b.state === 'intent' && xonly && String(b.xonly_hex || '').toLowerCase() === xonly.toLowerCase()).map((b) => (
                 <button key={b.id} type="button" disabled={busy === 'lock'} onClick={() => takeSide(b.side, String(b.stake_sompi / 1e8))} className="min-h-12 rounded-xl bg-[#49EACB] px-4 py-3 text-sm font-bold text-black disabled:opacity-60">
-                  {busy === 'lock' ? 'Locking…' : `Send ${b.side === 0 ? 'Yes' : 'No'} with Covex Wallet`}
+                  {busy === 'lock' ? 'Locking' : `Send ${b.side === 0 ? 'Yes' : 'No'} with Covex Wallet`}
                 </button>
               ))}
             </div>
@@ -1003,7 +1003,7 @@ function MarketDetail({ id }) {
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={busy === 'join' || busy === 'lock'} onClick={() => takeSide(side, stake)} className="px-4 py-2 rounded-xl bg-[#49EACB] text-black text-sm font-bold disabled:opacity-60">
-              {busy === 'join' ? 'Waiting for wallet…' : 'Join'}
+              {busy === 'join' ? 'Waiting for wallet' : 'Join'}
             </button>
           </div>
           <p className="text-xs text-gray-500">Joining stays open until the market creator reviews and signs an exact ticket roster. Then each selected wallet locks its own ticket. Settlement runs after every selected ticket is locked and the named attestor reveals. Each wallet can hold one ticket per side, and each ticket must be at least 0.5 KAS.</p>
@@ -1034,7 +1034,7 @@ function MarketDetail({ id }) {
                 onClick={freezeRoster}
                 className="min-h-11 px-4 py-2 rounded-xl border border-[#49EACB]/40 bg-[#49EACB] text-black text-sm font-bold disabled:opacity-50"
               >
-                {busy === 'freeze' ? 'Waiting for wallet…' : `Review and freeze ${effectiveSelectedBidIds.length} ticket${effectiveSelectedBidIds.length === 1 ? '' : 's'}`}
+                {busy === 'freeze' ? 'Waiting for wallet' : `Review and freeze ${effectiveSelectedBidIds.length} ticket${effectiveSelectedBidIds.length === 1 ? '' : 's'}`}
               </button>
             </div>
           )}
@@ -1052,7 +1052,7 @@ function MarketDetail({ id }) {
           </p>
           {settlementBroadcastEnabled && MARKET_ACTIONS_OFFERED && (
             <button type="button" disabled={busy === 'settle' || lockedN < bids.length} onClick={settle} className="px-4 py-2 rounded-xl bg-[#49EACB] text-black text-sm font-bold disabled:opacity-50">
-              {busy === 'settle' ? 'Settling…' : 'Pay out now'}
+              {busy === 'settle' ? 'Settling' : 'Pay out now'}
             </button>
           )}
         </div>
@@ -1120,7 +1120,7 @@ function BidLock({ marketId, bid, address, signCovenantDeploy, prepareWalletWind
   return (
     <div className="mt-2">
       <button type="button" disabled={busy} onClick={lock} className="text-xs px-3 py-1.5 rounded-lg bg-[#49EACB] text-black font-bold disabled:opacity-60">
-        {busy ? 'Locking…' : 'Send this ticket'}
+        {busy ? 'Locking' : 'Send this ticket'}
       </button>
       {msg && <p className="text-[11px] text-red-400 mt-1 break-all">{msg}</p>}
     </div>
@@ -1174,7 +1174,7 @@ function BidRefund({ bid, address, signCovenantSpend, prepareWalletWindow, onDon
   return (
     <div className="mt-2">
       <button type="button" disabled={busy} onClick={refund} className="text-xs px-3 py-1.5 rounded-lg border border-white/20 text-white disabled:opacity-60">
-        {busy ? 'Refunding…' : 'Return after the delay'}
+        {busy ? 'Refunding' : 'Return after the delay'}
       </button>
       {busy && <button type="button" className="ml-2 min-h-11 text-sm underline" onClick={review.cancel}>Cancel</button>}
       {msg && <p role="alert" className="mt-2 break-words text-sm text-red-300">{msg}</p>}

@@ -215,7 +215,7 @@ export default function SourceFiles({owner,network, language, name, rename, sour
         <button type="button" disabled={!source.trim()} title={source.trim()?undefined:'Add source to download a file'} onClick={()=>{save(false);dismiss();}}>
           <FileDown/>Download active file<kbd aria-hidden="true">{modifier}S</kbd></button>
         <button type="button" disabled={pending||blocked||reading} title={unavailable} onClick={browse}>
-          <BookOpen/>{pending?'Opening…':'Examples'}<ChevronRight/></button>
+          <BookOpen/>{pending?'Opening':'Examples'}<ChevronRight/></button>
         {unavailable&&<small role="status">{unavailable}</small>}
         {!source.trim()&&<small>Add source to download a file.</small>}
         {(history.length>0 || applications.length>0)&&<><small className="bd-recent">Recent in this tab</small>
@@ -231,7 +231,7 @@ export default function SourceFiles({owner,network, language, name, rename, sour
         catch(error) {closeExamples();report(error.message);}
       }}/>}
     <button type="button" disabled={blocked||reading} onClick={()=>file.current.click()}>
-      <Upload size={15} aria-hidden="true"/>{reading?'Reading…':'Import'}</button>
+      <Upload size={15} aria-hidden="true"/>{reading?'Reading':'Import'}</button>
     <input type="file" ref={file} hidden accept={sourceAccept} aria-label="Open a public source file" onChange={open}/>
     <button type="button" disabled={!source.trim()} onClick={()=>save(true)} title={source.trim()?"Export the active file and any saved page data. Exclude private information.":"Add source before exporting"}><Download size={15} aria-hidden="true"/>Export</button>
   </>;
@@ -240,7 +240,7 @@ export default function SourceFiles({owner,network, language, name, rename, sour
       try { navigate(newSourceDraft(network)); } catch(error) { report(error.message); }
     }}>New source project</button>
     <button type="button" disabled={blocked||reading} onClick={()=>file.current.click()}>
-      {reading?'Reading file…':'Import source'}</button>
+      {reading?'Reading file':'Import source'}</button>
     <input type="file" ref={file} hidden accept={sourceAccept} aria-label="Open a public source file" onChange={open}/>
     {source.trim()&&<>
       <button type="button" onClick={()=>save(false)}>Download active file</button>

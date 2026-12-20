@@ -66,7 +66,7 @@ function PageChange({ eligible, id, signer, lock, signMessage, prepareWalletWind
       {stage !== 'done' && (eligible ? (
         <button type="button" className="mt-3 min-h-11 rounded-xl bg-[#49eacb] px-4 font-semibold text-[#07080c] disabled:opacity-70"
           disabled={stage === 'pending'} onClick={approve}>
-          {stage === 'pending' ? 'Waiting for page approval…' : 'Review page update'}
+          {stage === 'pending' ? 'Waiting for page approval' : 'Review page update'}
         </button>
       ) : <p className="mt-2">Reconnect the funding account on the same network to update this page.</p>)}
       {stage === 'pending' && <button type="button" className="ml-1 min-h-11 px-3 underline"

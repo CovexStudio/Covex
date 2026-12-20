@@ -13,7 +13,7 @@ const siteUrl = 'https://covex.studio';
 const walletUrl = 'https://wallet.covex.studio';
 const out = resolve(process.env.COVEX_REPORTS || '../../.phase1/browser-' + (live ? 'public' : 'local'));
 await fs.mkdir(out, { recursive: true, mode: 0o700 });
-const sizes = (process.env.WIDTHS || '320 360 375 390 393 412 430 768 820 1024 1280 1440 1920 2560').split(' ').map(Number);
+const sizes = (process.env.WIDTHS || '320 360 375 390 393 412 414 430 768 820 1024 1280 1440 1920 2560').split(' ').map(Number);
 const pages = (process.env.PATHS || '/ /wallet /explore /build /sandbox /design /studio /studio/manage /cosign /opcodes /pricing /about /developers /recover').split(' ');
 const engines = (process.env.ENGINES || 'chromium firefox webkit').split(' ');
 const report = [];
@@ -78,6 +78,22 @@ for (const name of engines) {
             assert.equal(new URL(page.url()).pathname.replace(/\/$/,''),'/build');
             assert(fit,'Build control or text outside its bounds at '+width+'px');
           }
+          // Local empty profiles have no published creator text or user code.
+          // Route metadata and CSS-generated separators must be checked rendered.
+          if (!live) assert.deepEqual(await page.evaluate(() => {
+            const bad = [];
+            const marks = /[•·●○◦⋅]|^(?:…|\.{3})$/u;
+            for (const el of document.querySelectorAll('body *')) {
+              if (el.closest('code,pre,textarea,script,style,svg,canvas,[contenteditable=true]') ||
+                  !el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') continue;
+              const direct = [...el.childNodes].filter(n => n.nodeType===3).map(n => n.textContent.trim());
+              if (direct.some(text => marks.test(text) || /^(Loading|Checking|Sending|Reading).*…$/.test(text)) ||
+                  ['::before','::after'].some(p => marks.test(getComputedStyle(el,p).content.replace(/"/g,''))) ||
+                  (el.matches('li') && ['disc','circle'].includes(getComputedStyle(el).listStyleType)))
+                bad.push(el.tagName+'.'+el.className.toString().slice(0,40));
+            }
+            return bad.slice(0,5);
+          }), [], 'Decorative marks or loading dots');
           const info=await page.evaluate(()=>({
             overflow:document.documentElement.scrollWidth-innerWidth,
             title:document.querySelector('h1')?.innerText?.slice(0,65),

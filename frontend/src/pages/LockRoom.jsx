@@ -492,7 +492,7 @@ function CurrentRoom({ kind = 'vault', covenant = null, embedded = false, pageId
           </div>
           <SealedBackup seal={seal} busy={!!busy || !!pendingSpend} address={address} connect={()=>run('connect')}/>
           <button type="button" disabled={!!busy || !!pendingSpend || !seal.ready} onClick={() => run('create')} className={`mt-5 ${mint}`}>
-            {busy === 'create' ? 'Preparing payment…' : seal.active ? 'Review sealed payment' : 'Create this lock'}
+            {busy === 'create' ? 'Preparing payment' : seal.active ? 'Review sealed payment' : 'Create this lock'}
           </button>
           {creating && held && <button type="button" className="min-h-11 px-3 underline" disabled={!!busy} onClick={()=>{startAnother(false);seal.clear();setStatus('');}}>Back to lock</button>}
           {busy === 'create' && <button type="button" className="min-h-11 px-3 underline" onClick={review.cancel}>Cancel request</button>}

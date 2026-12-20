@@ -66,7 +66,7 @@ export default function SavedScriptBalances({addresses,network,display}) {
       <p>Checking sends these public addresses together in a Covex API request URL. Server logs may link them.</p>
       <button type="button" className="cv-text-action" onClick={loading?cancel:check}>{loading?'Cancel check':'Check balances'}</button>
     </div>
-    {loading&&<p role="status">Checking script balances…</p>}
+    {loading&&<p role="status">Checking script balances</p>}
     {state.status==='failed'&&<p role="alert">Couldn’t verify script balances. Try again.</p>}
     {state.result&&<Snapshot display={display} result={state.result}/>}
   </details>;

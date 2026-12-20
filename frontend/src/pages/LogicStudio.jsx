@@ -500,7 +500,7 @@ function Project({network,source,explorer}){
     </>:pathsTab?<>
       <Suspense fallback={
         <div className="path-source" aria-busy="true">
-          <div className="path-toolbar" role="status">Opening paths.json…</div>
+          <div className="path-toolbar" role="status">Opening paths.json</div>
           <div className="path-buffer" aria-hidden="true"/>
           <div className="path-footer" aria-hidden="true"/>
         </div>
@@ -574,7 +574,7 @@ function Project({network,source,explorer}){
           {!outputRange(active).possible&&<small>These rules need a different input amount. Open Test → Transaction to choose one.</small>}
           {personal?<small>Only blank participant keys can use the simulation.</small>:advanced&&p.witness.length?
             <button onClick={showTest}>Review sample witnesses in Test</button>:
-          <button className="ls-primary" disabled={busy} onClick={simulate}><Play size={16}/>{busy?'Running…':'Run scenarios'}</button>}
+          <button className="ls-primary" disabled={busy} onClick={simulate}><Play size={16}/>{busy?'Running':'Run scenarios'}</button>}
           {busy&&<button onClick={stop}>Cancel</button>}
         </div>
         <div aria-live="polite">{results.map(r=><p key={r.label} className={r.unexpected?'ls-warn':''}>{r.label}, {r.result}{r.unexpected?' (unexpected result)':''}</p>)}</div>

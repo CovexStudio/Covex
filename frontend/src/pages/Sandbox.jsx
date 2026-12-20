@@ -990,14 +990,14 @@ export default function Sandbox({sourceProject=null}) {
           {small&&catalog}
         </dialog>
         {activeStage==='logic' && <div className="logic-studio">
-          <Suspense fallback={<p role="status">Reading instructions…</p>}>
+          <Suspense fallback={<p role="status">Reading instructions</p>}>
             <Inspector key={compiled.result.script_hex} hex={compiled.result.script_hex} network={appNetwork} selection={selection}
               source={activeFile==='script'?code:''} reveal={reveal}
               onCode={()=>openBuildStage('script')} onTest={()=>openBuildStage('test')}/>
           </Suspense>
         </div>}
         {ready && activeFile==='script' && <div hidden={!inlineTest} id="source-test">
-          <Suspense fallback={<p role="status">Opening simulation…</p>}>
+          <Suspense fallback={<p role="status">Opening simulation</p>}>
             <SourceWorkspace test={inlineTest} network={appNetwork} compiled={compiled} witness={witness}
               setWitness={setWitness} onCode={()=>openBuildStage('script')}/>
           </Suspense>

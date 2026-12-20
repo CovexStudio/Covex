@@ -18,7 +18,7 @@ export function ClaimFileInput({ onRead, disabled, hash, label='Open private cla
   }
   return <div>
     <label className={action+' inline-flex cursor-pointer items-center has-[:focus-visible]:outline has-[:focus-visible]:outline-kaspa-green'}>
-      {busy?'Checking locally…':label}
+      {busy?'Checking locally':label}
       <input type="file" accept=".json,application/json" className="sr-only" onChange={check} disabled={disabled||busy}/>
     </label>
     {issue && <p role="alert" className="mt-2 text-sm text-amber-200">{issue}</p>}

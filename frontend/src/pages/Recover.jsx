@@ -1532,7 +1532,7 @@ export default function Recover() {
                   {/* Wrapped, never bound bare: Button spreads props straight onto the
                       <button>, so binding the handler itself passes the click event as the id. */}
                   <Button size="sm" onClick={() => lookup()} disabled={!txid.trim() || looking} className="shrink-0">
-                    {looking ? 'Looking…' : 'Look up'}
+                    {looking ? 'Looking' : 'Look up'}
                   </Button>
                 </div>
                 {lookupError && (
@@ -1628,7 +1628,7 @@ export default function Recover() {
                     <span className="inline-flex items-center gap-2"><Coins size={13} className="text-kaspa-green shrink-0" /> Funds locked here</span>
                     <span className="sm:ml-auto normal-case tracking-normal text-[10px] text-gray-500">Read from the Covex node, or a public node if it is down</span>
                   </div>
-                  {bal.loading && <div className="flex items-center gap-2 text-sm text-gray-400"><Loader2 size={14} className="animate-spin text-kaspa-green shrink-0" /> Checking the DAG…</div>}
+                  {bal.loading && <div className="flex items-center gap-2 text-sm text-gray-400"><Loader2 size={14} className="animate-spin text-kaspa-green shrink-0" /> Checking the DAG</div>}
                   {bal.error && <div className="text-[12px] text-[#f7f8fa] leading-relaxed">{bal.error} You can still verify on the explorer above.</div>}
                   {bal.kas != null && (
                     <div>

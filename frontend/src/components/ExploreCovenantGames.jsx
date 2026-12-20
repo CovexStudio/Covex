@@ -233,7 +233,7 @@ function LegacyCreatePanel({ game, daa }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
-  if (game.key === 'chess') return <Suspense fallback={<p className="cg-fine">Loading the chess table…</p>}><ChessOpenPanel game={game} daa={daa} /></Suspense>;
+  if (game.key === 'chess') return <Suspense fallback={<p className="cg-fine">Loading the chess table</p>}><ChessOpenPanel game={game} daa={daa} /></Suspense>;
   if (game.key === 'chess-old') {
     return (
       <div className="cg-create">

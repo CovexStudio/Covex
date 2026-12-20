@@ -229,11 +229,11 @@ export default function CovenantMakers({ covenant, network: selected = 'mainnet'
       <SealedBackup seal={seal} busy={!!busy} address={address} connect={()=>run('connect')}/>
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={!!busy || !!fundClosed || !seal.ready} data-maker-fund={fundClosed ? 'closed' : undefined} onClick={() => run('create')} className="rounded-full bg-[#49eacb] px-4 py-2.5 text-sm font-bold text-[#04120e] disabled:cursor-not-allowed disabled:opacity-60">
-          {busy === 'create' ? 'Preparing payment…' : seal.active ? 'Review sealed payment' : 'Create this lock'}
+          {busy === 'create' ? 'Preparing payment' : seal.active ? 'Review sealed payment' : 'Create this lock'}
         </button>
         {thisAction && (
           <button type="button" disabled={!!busy || !!spendClosed || (needsParty && kind === 'deadman' && !counterparty)} data-maker-spend={spendClosed ? 'closed' : undefined} onClick={() => run('this')} className="rounded-full border border-white/15 px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40 light:text-slate-900">
-            {busy === 'this' ? 'Sending…' : thisAction}
+            {busy === 'this' ? 'Sending' : thisAction}
           </button>
         )}
       </div>

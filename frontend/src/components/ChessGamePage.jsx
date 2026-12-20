@@ -810,7 +810,7 @@ export function ChessGameView({ hash, gtx, data }) {
               {indexError ? <p className="cg-fine" role="alert">{indexError}</p> : null}
               <button type="button" className="cg-btn cg-btn-solid cg-btn-wide" disabled={runner.busy || indexing}
                 onClick={checkBoard} data-action="check-move">
-                {indexing ? 'Checking the index…' : progress === 'different' ? 'Use current board' : progress === 'parent' ? 'Check move' : 'Refresh board'}
+                {indexing ? 'Checking the index' : progress === 'different' ? 'Use current board' : progress === 'parent' ? 'Check move' : 'Refresh board'}
               </button>
             </div>
           ) : !waiting && !seated && status === 0 ? (

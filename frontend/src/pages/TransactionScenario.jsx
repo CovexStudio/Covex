@@ -15,7 +15,7 @@ const SuccessorTest=lazy(()=>import('./SuccessorTest.jsx').catch(()=>({
   default:()=> <small role="alert">Successor tools could not load. Save any public examples before reloading. Temporary test fields will clear.</small>
 })));
 function Successor(props){
-  return <Suspense fallback={<small role="status">Opening successor tools…</small>}>
+  return <Suspense fallback={<small role="status">Opening successor tools</small>}>
     <SuccessorTest {...props}/>
   </Suspense>;
 }
@@ -276,7 +276,7 @@ export default function TransactionScenario(ctx) {
     {needs&&<label className="ts-consent"><input type="checkbox" checked={consent} onChange={e=>{cancel();agree(e.target.checked);}}/>
       Send only public test bytes to the reference engine. I have checked every script and witness for private data.</label>}
     {issue&&<p role="alert">{issue}</p>}
-    {busy&&<div role="status">Running the native engine…</div>}
+    {busy&&<div role="status">Running the native engine</div>}
     {error&&<p role="alert">Replay unavailable. {error}</p>}
     {report&&<Report network={ctx.network} pub={fixture.pub} outputs={outputs} index={inputs[0].index} report={report} source={project.raw} view={view} parent={parent} follow={follow}/>}
     <div className="ts-columns">

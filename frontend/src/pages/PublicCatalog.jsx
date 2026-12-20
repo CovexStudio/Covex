@@ -72,7 +72,7 @@ export default function PublicCatalog({initial,removed,back,ShareFilters,display
     </div>
     {management}
     <div tabIndex={-1} ref={heading} className="ev-catalog-result">
-      {busy&&<p role="status">Checking published listings…</p>}
+      {busy&&<p role="status">Checking published listings</p>}
       {state.status==='failed'&&<p role="alert">{state.error}</p>}
       {page&&<>
         <p role="status">Page {display.count(page.previous.length+1)}, {display.count(rows.length)} {rows.length===1?'listing':'listings'} shown

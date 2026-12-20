@@ -50,7 +50,7 @@ function Exercise({item,network,open,download,blocked}) {
     </li>)}</ul>
     <p>Simulate sends only these public samples to the Covex reference engine. Each case uses a synthetic 1 KAS input and a temporary recipient. Fees and storage mass describe the sample transaction. No wallet or oracle is needed.</p>
     <div>
-      <button type="button" disabled={busy} onClick={simulate}>{busy?'Simulating…':'Simulate'}</button>
+      <button type="button" disabled={busy} onClick={simulate}>{busy?'Simulating':'Simulate'}</button>
       <button type="button" disabled={blocked||busy} onClick={()=>open(item)}>Open in editor</button>
     </div>
     <small>Opens a separate project. Your current draft stays in this tab.</small>

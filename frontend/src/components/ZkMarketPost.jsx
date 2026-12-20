@@ -93,7 +93,7 @@ export default function ZkMarketPost({ onPosted }) {
       </label>
       <Button type="button" disabled={busy} onClick={post} className="w-full min-h-[44px]">
         {busy ? <Loader2 size={14} className="animate-spin" /> : null}
-        {busy ? ' Sending…' : `Send ${Number(bounty) + MARKET_FEE_KAS || '?'} KAS and open the job`}
+        {busy ? ' Sending' : `Send ${Number(bounty) + MARKET_FEE_KAS || '?'} KAS and open the job`}
       </Button>
     </div>
   );

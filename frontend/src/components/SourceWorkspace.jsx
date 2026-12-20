@@ -53,7 +53,7 @@ function RawTest({active,network,script,witness,setWitness,onCode}) {
         {witness.length===32&&<small>This editor supports up to 32 items.</small>}
       </div>
     </details>
-    <Suspense fallback={<p role="status">Opening test bench…</p>}>
+    <Suspense fallback={<p role="status">Opening test bench</p>}>
       <div className="ls-test-dock">
         <ScenarioLab key={revision} active={active} {...target} network={network} items={items} fixture={fixture} index={0}
           pathRequest={0} dedicated onEdit={onCode}/>

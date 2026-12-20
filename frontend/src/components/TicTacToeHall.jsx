@@ -535,7 +535,7 @@ export function TttHallLobby() {
         </div>
       ) : !match ? (
         <div className="rounded-2xl border border-white/10 bg-[#0c0e14] p-4 sm:p-5">
-          <p className="text-sm text-[#c8c8cc]">Loading table…</p>
+          <p className="text-sm text-[#c8c8cc]">Loading table</p>
         </div>
       ) : (
         <div className="space-y-3 rounded-2xl border border-white/10 bg-[#0c0e14] p-4 sm:p-5">

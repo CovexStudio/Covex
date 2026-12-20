@@ -22,7 +22,7 @@ export default function MassPlayBar({
         <div className="min-w-0 flex-1">
           <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#86868b]">Locked</p>
           <p className="font-mono text-[18px] font-semibold tabular-nums text-[#f7f8fa]" data-live-locked="1">
-            {lockedKas == null ? '…' : `${Number(lockedKas).toLocaleString()} KAS`}
+            {lockedKas == null ? 'Pending' : `${Number(lockedKas).toLocaleString()} KAS`}
           </p>
           {Number.isFinite(tipDaa) && tipDaa > 0 ? (
             <p className="font-mono text-[12px] tabular-nums text-[#86868b]" data-live-daa="1">

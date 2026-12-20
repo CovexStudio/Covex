@@ -77,7 +77,7 @@ function CaseContext({view,row,project,result,onEdit}) {
 }
 
 function Result({result,active}) {
-  if (!result) return <span className="sb-pending">{active?'Testing…':'Not run'}</span>;
+  if (!result) return <span className="sb-pending">{active?'Testing':'Not run'}</span>;
   const verdict=result.verdict==='accepted'?'Accepted':'Rejected';
   return <span className={result.match===false?'ls-warn':'sl-verdict'}>
     {verdict}{result.match===false?' (unexpected)':result.match?' (as expected)':''}

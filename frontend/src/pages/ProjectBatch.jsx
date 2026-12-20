@@ -277,7 +277,7 @@ export default function ProjectBatch({project,branch,network,sponsor,download}){
       <button type="button" disabled={!!busy} onClick={reset}>Edit selection</button>
       {saved&&<p role="status">Download requested. Open the file in <Link to="/cosign">Co-sign</Link> for separate approvals and a final check. Share it privately. Nothing was signed or sent.</p>}
     </>}
-    {busy&&<><p role="status">{busy}…</p><button type="button" onClick={()=>job.current?.abort()}>Cancel check</button></>}
+    {busy&&<><p role="status">{busy}</p><button type="button" onClick={()=>job.current?.abort()}>Cancel check</button></>}
     {error&&<p role="alert">{error}</p>}
   </div>;
 }

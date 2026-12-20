@@ -203,7 +203,7 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
               Math.abs(a.top + a.height / 2 - b.top - b.height / 2) <= 1;
           }));
         } else {
-          assert.equal(await button.locator('.wallet-account-id').innerText(), address.slice(-8));
+          assert.deepEqual(await button.locator('.wallet-account-id span').allTextContents(),[address.slice(0,11),address.slice(-8)]);
           assert(txt.includes(address.slice(-8)));
         }
         assert.doesNotMatch(txt, /≈|Account|Address ending/i);
@@ -217,11 +217,13 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
         await menu.locator('.wallet-menu-amount').waitFor();
         await shot(width + '-panel');
         assert(await menu.evaluate((el) => el.clientWidth >= el.scrollWidth - 1));
-        const reveal = menu.getByRole('button', { name: /Show full address/ });
-        assert.equal(await reveal.innerText(), address.slice(-8));
-        await reveal.tap();
-        assert.equal(await menu.getByLabel('Full wallet address').inputValue(),address);
-        await menu.getByRole('button',{name:/Hide full address/}).tap();
+        const full=menu.getByLabel('Full wallet address');
+        assert.equal(await full.inputValue(),address);
+        assert(await full.isVisible());
+        await page.evaluate(()=>document.fonts.ready);
+        assert(await full.evaluate(e=>e.readOnly && e.scrollWidth<=e.clientWidth+1 && e.scrollHeight<=e.clientHeight+1));
+        await full.tap();
+        assert(await full.evaluate(e=>e.selectionStart===0 && e.selectionEnd===e.value.length));
         const close = menu.getByRole('button', { name: 'Close account menu' });
         assert(await close.isVisible());
         assert.equal(await button.getAttribute('aria-expanded'), 'true');
@@ -231,13 +233,8 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
         assert(Math.abs(card.y - anchor.y - anchor.height - 6) <= 1);
         assert(card.y + card.height <= page.viewportSize().height - 10);
         assert(Math.abs(card.x + card.width - Math.max(card.width + 12, anchor.x + anchor.width)) <= 2);
-        assert.equal(
-          await menu
-            .getByRole('button', { name: /Show full address/ })
-            .innerText()
-            .then((s) => s.includes(address)),
-          false,
-        );
+        assert.equal(await full.inputValue(),address);
+        assert.equal(await full.evaluate(e=>e.getBoundingClientRect().right<=e.nextElementSibling.getBoundingClientRect().left+1),true);
         assert.equal(await menu.locator('.wallet-report-label').count(), 0);
         const disconnect = menu.locator('.wallet-menu-disconnect');
         await disconnect.scrollIntoViewIfNeeded();

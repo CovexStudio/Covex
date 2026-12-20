@@ -203,7 +203,7 @@ function Actions({project,network,branch,wallet,download,agreement}){
       </>}
       {canSign&&!agreement&&!receipt&&<details onToggle={e=>openBatch(e.currentTarget.open)}>
         <summary>Combine project outputs</summary>
-        {batch&&!busy&&<Suspense fallback={<small role="status">Opening combined withdrawals…</small>}>
+        {batch&&!busy&&<Suspense fallback={<small role="status">Opening combined withdrawals</small>}>
           <ProjectBatch project={project} branch={branch} network={network} sponsor={address} download={download}/>
         </Suspense>}
       </details>}
@@ -340,7 +340,7 @@ function BlankTrial({project,network,pub}){
       <TrialPanel project={project} program={program} exact={exact} amount={amount}
         editAmount={editAmount} matches={matches} readOnly={false} testExits={testExits} trial={trial}/>
     </fieldset>
-    {busy&&<><p role="status">Testing withdrawals…</p>
+    {busy&&<><p role="status">Testing withdrawals</p>
       <button type="button" onClick={()=>job.current?.abort()}>Cancel test</button></>}
     {error&&<p role="alert">{error}</p>}
   </>;

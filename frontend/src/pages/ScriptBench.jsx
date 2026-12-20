@@ -81,7 +81,7 @@ function Library({ insert, disabled, current, match, onSearch }) {
     <div className="sb-title"><h4>Opcode library</h4><small>{results.length} of 256</small></div>
     <small>Stack effects read left to right with the top item on the right.</small>
     <div className="sb-fields">
-      <label>Find opcode<input ref={field} type="search" value={query} placeholder="OpDup, 0x76, hash…"
+      <label>Find opcode<input ref={field} type="search" value={query} placeholder="OpDup, 0x76, hash"
         onChange={e => { setSelected(null); onSearch(e.target.value); }}/></label>
       <label>Opcode category<select value={group} onChange={e => { setSelected(null); setGroup(e.target.value); }}>
         <option value="">All categories</option>

@@ -142,7 +142,7 @@ function OpenSteps({ project, reviews }) {
   return (
     <>
       <h5 className="ps-h3">Public actions</h5>
-      {!status ? <p role="status" className="ps-fine">Checking event outputs…</p> :
+      {!status ? <p role="status" className="ps-fine">Checking event outputs</p> :
         status.status !== 'ok' ? <p className="ps-fine" role="status">Current outputs or timing unavailable. <button type="button" className="ed-link" onClick={retry}>Check again</button></p> :
         !due.length ? <p className="ps-fine">No action is due right now.</p> : (
           <ul className="ps-list">

@@ -177,14 +177,18 @@ function EventLinkHelp() {
 
 function AccountAddress({ address }) {
   const [result, setResult] = useState('');
-  const [expanded, setExpanded] = useState(false);
   const input = useRef(null);
-  useEffect(() => {
-    if (expanded) {
-      input.current?.focus();
-      input.current?.select();
-    }
-  }, [expanded]);
+  useLayoutEffect(() => {
+    const field=input.current;
+    const size=()=>{
+      field.style.height='auto';
+      field.style.height=field.scrollHeight+'px';
+    };
+    size();
+    const observer=new ResizeObserver(size);
+    observer.observe(field.parentElement.parentElement);
+    return ()=>observer.disconnect();
+  },[address]);
   useEffect(() => {
     if (!result) return;
     const timer = setTimeout(() => setResult(''), 3500);
@@ -195,7 +199,6 @@ function AccountAddress({ address }) {
       await navigator.clipboard.writeText(address);
       setResult('Address copied');
     } catch {
-      setExpanded(true);
       input.current?.focus();
       input.current?.select();
       setResult('Copy the selected address manually.');
@@ -204,18 +207,14 @@ function AccountAddress({ address }) {
   const copied = result === 'Address copied';
   return <>
     <div className="wallet-menu-address">
-      <button type="button" className="wallet-address-toggle" dir="ltr"
-        aria-label={`${expanded ? 'Hide' : 'Show'} full address ending in ${address.slice(-8)}`}
-        aria-expanded={expanded} title={address} onClick={() => setExpanded(!expanded)}>
-        {expanded ? 'Hide address' : address.slice(-8)}
-      </button>
+      <textarea className="wallet-full-address" ref={input} aria-label="Full wallet address"
+        readOnly dir="ltr" rows={1} value={address} spellCheck={false}
+        onClick={e=>{if(e.currentTarget.selectionStart===e.currentTarget.selectionEnd)e.currentTarget.select();}} />
       <button type="button" className="wallet-copy" aria-label="Copy address" title="Copy address" onClick={copy}>
         {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
       </button>
       <span role="status" className={copied || !result ? 'sr-only' : undefined}>{result}</span>
     </div>
-    {expanded && <input className="wallet-full-address" ref={input} aria-label="Full wallet address"
-      readOnly dir="ltr" value={address} onClick={e => e.currentTarget.select()} />}
   </>;
 }
 
@@ -566,7 +565,9 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
               ? <img src={meta.logo} alt="" className="w-4 h-4 rounded shrink-0" />
               : null}
           <span className="wallet-account-data">
-            <span className="wallet-account-id" dir="ltr">{address.slice(-8)}</span>
+            <span className="wallet-account-id" dir="ltr" aria-hidden="true">
+              {address.length>22?<><span>{address.slice(0,address.indexOf(':')+6)}</span>{' '}<span>{address.slice(-8)}</span></>:address}
+            </span>
             <span className="wallet-account-value">
               {longEstimate && <span className="wallet-account-short">Estimated</span>}
               {amounts ? <span className={longEstimate ? 'wallet-account-full' : undefined}>

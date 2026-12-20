@@ -377,12 +377,34 @@ function useStampCreatorPlacements(addressKey, priority, setPlacementByAddress, 
   // A new page often contains all the previously displayed creators. Reuse
   // only recent successful placement reads in this mounted list.
   const seen = useRef(new Map());
+  const [restored, resume] = useState(0);
+  useEffect(() => {
+    const onShow = event => {
+      if (!event.persisted) return;
+      seen.current.clear();
+      resume(n => n + 1);
+    };
+    window.addEventListener('pageshow', onShow);
+    return () => window.removeEventListener('pageshow', onShow);
+  }, []);
   useEffect(() => {
     const now = Date.now();
     const addrs = addressKey ? addressKey.split('\n').filter((addr) => !seen.current.has(addr) || now - seen.current.get(addr) >= 8000) : [];
     if (!addrs.length) return undefined;
     const controller = new AbortController();
     let stopped = false;
+    // Cancel only the listing subscriber, including queued creator batches.
+    // Other consumers of a shared paid-status request retain their own signal.
+    const stop = () => {
+      stopped = true;
+      controller.abort();
+    };
+    const detach = () => {
+      window.removeEventListener('beforeunload', stop);
+      window.removeEventListener('pagehide', stop);
+    };
+    window.addEventListener('beforeunload', stop, {once:true});
+    window.addEventListener('pagehide', stop, {once:true});
     (async () => {
       const found = {};
       for (let i = 0; i < addrs.length; i += 5) {
@@ -421,12 +443,12 @@ function useStampCreatorPlacements(addressKey, priority, setPlacementByAddress, 
       })
       .catch((error) => {
         if (error?.name === 'AbortError') return;
-      });
+      }).finally(detach);
     return () => {
-      stopped = true;
-      controller.abort();
+      detach();
+      stop();
     };
-  }, [addressKey, priority, setPlacementByAddress, refresh]);
+  }, [addressKey, priority, setPlacementByAddress, refresh, restored]);
 }
 
 function puckBlocks(cfg) {
@@ -2015,7 +2037,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
             {searchLoading && (
               <div className="flex flex-col items-center justify-center py-16 text-gray-300 gap-3" role="status" aria-busy="true">
                 <Spinner size="lg" label="Searching" />
-                <p className="text-sm font-mono">Searching…</p>
+                <p className="text-sm font-mono">Searching</p>
               </div>
             )}
             {searchError && !searchLoading && searchCardHits.length === 0 && (

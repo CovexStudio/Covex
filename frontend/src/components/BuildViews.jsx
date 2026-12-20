@@ -43,7 +43,7 @@ export default function BuildViews({ compiled, stage, network, change, hasSource
     </WorkspaceBar>
     {message && <p className="cv-project-problem" role="status">{message}</p>}
     {stage === 'logic' && (hex ? <div className="logic-studio">
-      <Suspense fallback={<p role="status">Reading instructions…</p>}>
+      <Suspense fallback={<p role="status">Reading instructions</p>}>
         <Inspector key={hex} hex={hex} network={network} selection={selection}
           source={sourceFile?.language==='script'?sourceFile.source:''} reveal={reveal}
           onCode={()=>select('Code')} onTest={()=>select('Test')}/>

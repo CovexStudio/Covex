@@ -807,7 +807,7 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
       <section className="rounded-2xl border border-white/15 bg-[#12161e] light:border-slate-200 light:bg-white p-4 sm:p-5" data-deploy-quote="card">
         <h2 className="text-sm font-bold text-white light:text-slate-900 mb-2">Fee before you sign</h2>
         <p className="text-[12px] text-[#f7f8fa] light:text-slate-700 leading-relaxed mb-3">
-          {phase === 'broadcasting' ? 'Submitting the signed transaction…' : busy ? 'Checking wallet approval…' : 'The debit is the locked amount plus the network fee.'}
+          {phase === 'broadcasting' ? 'Submitting the signed transaction' : busy ? 'Checking wallet approval' : 'The debit is the locked amount plus the network fee.'}
         </p>
         <div className="space-y-1.5 font-mono text-[11px] text-[#f7f8fa] light:text-slate-700">
           <div className="break-all">{pendingSign.scope.net}, {pendingSign.intent.deployerAddress}</div>

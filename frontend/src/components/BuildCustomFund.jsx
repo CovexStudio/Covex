@@ -198,7 +198,7 @@ function FundingSession({ wallet, result, source, sourceProject, draftId, resume
   const confirm = () => perform(async ({ signal, current }) => {
     const { receipt } = run;
     const facts = compileFacts(result);
-    say('confirming', { msg:'Checking the first coin on the public Kaspa index…' });
+    say('confirming', { msg:'Checking the first coin on the public Kaspa index' });
     await boundedApproval(() => checkGenesis(receipt, facts.p2shHex), 15000, 'The index did not respond. Do not send it again.', signal);
     current();
     const workspace = acceptWorkspace({ receipt, hash:facts.p2shHex.slice(4, 68), owner:address, confirmed:true, legacySnapshot:snapshot() });

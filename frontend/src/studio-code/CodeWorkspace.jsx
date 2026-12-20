@@ -302,7 +302,7 @@ export default function CodeWorkspace({
               </button>
             ))}
           </div>
-          <Suspense fallback={<p className="cvx-code-problem">Loading the editor…</p>}>
+          <Suspense fallback={<p className="cvx-code-problem">Loading the editor</p>}>
             <CodeMirrorEditor
               path={active}
               value={code.files[active] ?? ''}

@@ -49,7 +49,7 @@ function SamplePicker({network,pub,index,onPick}) {
         <button type="button" onClick={()=>compile(text)}>Check program locally</button>
       </>}
     </div>
-    {reading&&<small role="status">Reading locally…</small>}
+    {reading&&<small role="status">Reading locally</small>}
     {error&&<small role="alert">{error}</small>}
   </>;
 }
