@@ -35,8 +35,8 @@ function renderClaimability(k) {
 }
 
 function syncControls() {
-  $('buildSign').disabled = !localSigner || !WASM || !kit || signing || kindClaim(kit.kind)?.offline === false;
-  $('lookupUtxo').disabled = !localSigner || !kit?.p2sh || signing;
+  $('buildSign').disabled = !localSigner || !WASM || !kit || signing || sending || kindClaim(kit.kind)?.offline === false;
+  $('lookupUtxo').disabled = !localSigner || !kit?.p2sh || signing || sending;
 }
 
 function discardKit() {

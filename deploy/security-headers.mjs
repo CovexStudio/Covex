@@ -134,7 +134,7 @@ export const SHELL_STYLE_HASHES = Object.freeze([
 export const TOOL_SCRIPT_HASHES = Object.freeze([
   'sha256-x/YJt6gTToqXp8xHzA5UhcFokh87xyt0+WcReGUcO6Q=',
   'sha256-tXXenAukvAPt8Q8ZRkRsnAyMx7APFGfn9oj+udk/Puk=',
-  'sha256-/2A5oNjzybxPeq5zdN6MKvwP13y6CIRA6RmpPYtdwQc=',
+  'sha256-cui0SPSH+37YmR4d1UqR3bbVf/Rq2QCGAULsvt9rJL8=',
   'sha256-FXc3xAOeaMBZEf4YWUq9zb2EGUbmmDmVwL+b88O3Js8=',
   'sha256-sNWdLxWIXNGkhUKrzvgiKWRWSPIDtavZwv4vpJV6SVM=',
 ]);

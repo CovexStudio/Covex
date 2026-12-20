@@ -66,6 +66,49 @@ export function currentTemplate(original) {
     signedTxJson = json;`);
   replace("    privEl.value = '';", "    privEl.value = '';\n    signing = false;\n    syncControls();");
   replace('function invalidateSignedTx() {', 'function invalidateSignedTx() {\n  ++review;');
+  replace('    <div id="buildOut"', '    <div id="submitOut" role="status" class="out" style="display:none"></div>\n    <div id="buildOut"');
+  const submission = readFileSync(new URL('./20261220.broadcast.inc', import.meta.url), 'utf8');
+  section('// Direct wRPC broadcast.', '// =====', submission + "\n");
+  section("$('broadcast').addEventListener", "$('exportTx').addEventListener", `$('broadcast').addEventListener('click', async () => {
+  if (!localSigner || sending || !signedTx || !kit) return;
+  const id = signedTx.id;
+  const coin = kit.network + '/' + $('fundTx').value.trim().toLowerCase() + ':' + Number($('fundIdx').value);
+  if (!/^[0-9a-f]{64}$/.test(id) || attempted.has(coin)) {
+    showOut($('submitOut'), 'Check the transaction and input independently before submitting.', 'err');
+    return;
+  }
+  sending = true;
+  $('broadcast').disabled = true;
+  syncControls();
+  const token = review;
+  try {
+    showOut($('submitOut'), 'Connecting to the selected network…');
+    await broadcast(signedTx, kit.network, token, id, coin);
+    if (token !== review && !attempted.has(coin)) showOut($('submitOut'), 'Inputs changed. Nothing was submitted.');
+  } finally {
+    sending = false;
+    syncControls();
+    $('broadcast').disabled = token !== review || attempted.has(coin);
+  }
+});
+
+`);
+  replace("  if (!localSigner || signing) return;", "  if (!localSigner || signing || sending) return;");
+  replace('    const amtSompi = BigInt(fundAmtRaw);', `    const amtSompi = BigInt(fundAmtRaw);
+    if (BigInt(fundIdxRaw) > 4294967295n || amtSompi > 18446744073709551615n)
+      throw Error('The previous output index or amount is outside its integer range.');
+    if (attempted.has(kit.network + '/' + fundTx.toLowerCase() + ':' + Number(fundIdxRaw)))
+      throw Error('This input was already submitted in this session. Check its transaction and confirmation status.');`);
+  replace('  const p2sh = payToScriptHashScript(redeem);', `  const p2sh = payToScriptHashScript(redeem);
+  const supplied = p.utxo.scriptPublicKey;
+  if (supplied != null) {
+    const expected = p2sh.version.toString(16).padStart(4, '0') + p2sh.script;
+    const value = typeof supplied === 'string' ? supplied
+      : supplied.version === p2sh.version && typeof supplied.script === 'string' ? expected.slice(0,4) + supplied.script : '';
+    if (value.toLowerCase() !== expected.toLowerCase() && value.toLowerCase() !== p2sh.script.toLowerCase())
+      throw Error('The supplied output script does not match the redeem script.');
+  }`);
+  replace('scriptPublicKey: p.utxo.scriptPublicKey || p2sh,', 'scriptPublicKey: p2sh,');
   section("    setBanner(true, 'Ready and offline.", '  } catch (e) {', `    setBanner(true, localSigner
       ? 'Local signer ready. Verify the recorded output and spending conditions independently.'
       : 'Public inspection only. Save and verify the files, then open the signer offline to use private data.');
