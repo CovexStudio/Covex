@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { scrollToTop, shouldResetScroll } from '../scrollToTop.js';
+import { scrollToTop, scrollToTopSettled, shouldResetScroll } from '../scrollToTop.js';
 
 // "RECOVER A COVENANT NOW" DID NOT GO TO THE TOP OF ANYTHING.
 //
@@ -110,4 +110,23 @@ describe('shouldResetScroll', () => {
   it('defaults to resetting when called with nothing', () => {
     expect(shouldResetScroll()).toBe(true);
   });
+});
+
+it('stops delayed route resets when the reader takes control of scrolling', () => {
+  for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart']) {
+    const w = Object.assign(new EventTarget(), fakeWin(), {
+      setTimeout: fn => fn,
+      clearTimeout: () => {},
+      requestAnimationFrame: fn => fn,
+    });
+    const pending = [];
+    w.setTimeout = w.requestAnimationFrame = fn => { pending.push(fn); return fn; };
+    w.clearTimeout = w.cancelAnimationFrame = fn => pending.splice(pending.indexOf(fn), 1);
+    const cleanup = scrollToTopSettled(w);
+    expect(pending.length).toBeGreaterThan(0);
+    w.dispatchEvent(new Event(type));
+    expect(pending).toEqual([]);
+    cleanup();
+    expect(w.calls).toEqual([[0, 0]]);
+  }
 });

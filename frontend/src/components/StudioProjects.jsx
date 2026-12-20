@@ -18,6 +18,7 @@ export function StudioProjectsProvider({children}) {
     let readLocal=()=>{};
     const local=()=>readLocal();
     const storage=e=>{ if(!e.key || ['covex:my-covenants','covex:studio-session'].includes(e.key)) retry(); };
+    const pause=()=>{clearTimeout(timer);controller?.abort();};
     const resume=()=>{if(!document.hidden)retry();};
     const cache='covex.studio.exists.'+scope;
     import('../pages/studio-ide/library.js').then(async api=>{
@@ -51,6 +52,7 @@ export function StudioProjectsProvider({children}) {
         return;
       }
       render('checking');
+      if (document.hidden) return;
       controller=new AbortController();
       timer=setTimeout(()=>controller.abort(),12000);
       remote=await api.remoteRows(owner,controller.signal);
@@ -63,9 +65,12 @@ export function StudioProjectsProvider({children}) {
     window.addEventListener('storage',storage);
     window.addEventListener('online',retry);
     window.addEventListener('covex:studio-projects',retry);
+    window.addEventListener('pagehide',pause);
     document.addEventListener('visibilitychange',resume);
     return ()=>{
-      active=false;clearTimeout(timer);controller?.abort();
+      active=false;
+      pause();
+      window.removeEventListener('pagehide',pause);
       window.removeEventListener('covex:source-updated',local);
       window.removeEventListener('storage',storage);
       window.removeEventListener('online',retry);

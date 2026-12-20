@@ -1,20 +1,7 @@
 // scrollToTop.js - land a navigation at the top of the page it goes to.
 //
-// WHY THIS FILE EXISTS. This app resets the scroll position on exactly nothing.
-// scrollToHash.js handles a URL fragment and says so in its own header; the
-// ordinary case has no handler at all, and react-router does not supply one. So a
-// client-side navigation keeps whatever offset the reader already had, and a link
-// at the BOTTOM of a page hands them the next route already scrolled a page-height
-// down, below its heading and its first step.
-//
-// The footer recovery card is precisely that link. It sits in the closing band of
-// every page, so "Recover a covenant now" opened /recover somewhere in its middle.
-// Worse, the card renders ON /recover too, where the click is a same-route
-// navigation that moves nothing whatsoever: the reader pressed the recovery button
-// on the worst day of their week and remained in the footer.
-//
-// Pure with respect to an injected window, so the behaviour is unit tested rather
-// than asserted about, matching scrollToHash.js beside it.
+// Route changes start at the top unless the URL targets a fragment or the
+// browser restores history. The first user action takes precedence over retries.
 
 /**
  * Jump to the top of the document.
@@ -65,7 +52,7 @@ export function scrollToTopSettled(win) {
   const w = win || (typeof window === 'undefined' ? null : window);
   if (!w || typeof w.scrollTo !== 'function') return () => {};
   const timers = [];
-  let rafs = [];
+  const rafs = [];
   scrollToTop(w);
   if (typeof w.requestAnimationFrame === 'function') {
     rafs.push(w.requestAnimationFrame(() => {
@@ -74,8 +61,14 @@ export function scrollToTopSettled(win) {
     }));
   }
   [60, 250].forEach((ms) => timers.push(w.setTimeout(() => scrollToTop(w), ms)));
-  return () => {
+  // A fast click on the homepage's events link must beat the 250 ms reset.
+  const inputs = ['pointerdown', 'keydown', 'wheel', 'touchstart'];
+  function cancel() {
+    for (const name of inputs) w.removeEventListener?.(name, cancel, true);
     timers.forEach((t) => w.clearTimeout(t));
     if (typeof w.cancelAnimationFrame === 'function') rafs.forEach((r) => w.cancelAnimationFrame(r));
-  };
+    timers.length = rafs.length = 0;
+  }
+  for (const name of inputs) w.addEventListener?.(name, cancel, { capture: true, passive: true });
+  return cancel;
 }
