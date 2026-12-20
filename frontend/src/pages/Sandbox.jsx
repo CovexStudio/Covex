@@ -1085,6 +1085,12 @@ export default function Sandbox({sourceProject=null}) {
           <Link to="/design">Script projects</Link>
           <Link to="/developers" data-testid="studio-for-agents" aria-label="Developers: the public API"><BookOpen size={16} aria-hidden="true" />API</Link>
           <button type="button" onClick={openDaa}>DAA calculator</button>
+          <button type="button" onClick={async()=>{
+            try {
+              await navigator.clipboard.writeText('Create public UTF-8 SilverScript (.sil), Argent (.arg) or raw Kaspa script (.asm or .hex), at most 100 KB. For a portable project use covex.source.v1 and preserve its network and exact source. Compute the integrity digest using the published encoder. Include no keys, private witnesses or credentials. Provide positive and rejecting simulations. https://github.com/CovexStudio/Covex/blob/main/docs/source-projects.md');
+              tell('Developer instructions copied.');
+            } catch {tell('Allow clipboard access to copy developer instructions.');}
+          }}>Copy developer instructions</button>
         </div>
         {!claimFirst && <div className="build-claim-slot" data-slot="cc-claim">
           <BuildClaim compiled={compiled} source={code} onLoad={loadClaimed} />

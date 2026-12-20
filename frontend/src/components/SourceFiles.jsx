@@ -1,9 +1,25 @@
 import { sourceVisible } from '../lib/studioAssociation.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Upload, Download } from '../lib/routeIcons.js';
+import { Upload, Download, FileCode, FileDown, BookOpen, ChevronRight, Plus } from '../lib/routeIcons.js';
 import { Link, useNavigate } from 'react-router-dom';
-import { recentSources, sourcePath, encodeSource, newSourceDraft, readSourceFile, sourceAccept, sourceDownload } from '../lib/sourceProject.js';
+import { recentSources, sourceLabel, sourcePath, encodeSource, newSourceDraft, readSourceFile, sourceAccept, sourceDownload } from '../lib/sourceProject.js';
 
+
+// Calculate against the trigger, including when the virtual keyboard or
+// zoom changes the visual viewport. Keep the menu in its scroll container.
+function placeMenu(root) {
+  const panel = root.querySelector('.bd-menu');
+  const box = root.getBoundingClientRect();
+  const view = window.visualViewport;
+  const left = (view?.offsetLeft || 0) + 10;
+  const right = left + (view?.width || window.innerWidth) - 20;
+  const bottom = (view?.offsetTop || 0) + (view?.height || window.innerHeight);
+  panel.style.maxWidth = Math.max(0, right - left) + 'px';
+  const width = panel.offsetWidth;
+  const x = box.left > window.innerWidth / 2 ? box.right - width : box.left;
+  panel.style.left = (Math.max(left, Math.min(x, right - width)) - box.left) + 'px';
+  panel.style.maxHeight = Math.max(104, bottom - box.bottom - 16) + 'px';
+}
 
 function download(name, text) {
   const blob=new Blob([text],{type:name.endsWith('.json')?'application/json':'text/plain;charset=utf-8'});
@@ -18,6 +34,64 @@ function download(name, text) {
 export default function SourceFiles({owner,network, language, name, rename, source, page, states, witness, report, blocked}) {
   const file=useRef(null);
   const menu=useRef(null);
+  const [draft,setDraft]=useState(null);
+  const [invalid,setInvalid]=useState('');
+  const [opened,setOpened]=useState(false);
+  const mac=typeof navigator!=='undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+  const modifier=mac?'⌘':'Ctrl+';
+  function dismiss() {
+    menu.current.open=false;
+    menu.current.querySelector('summary').focus({preventScroll:true});
+  }
+  function finishRename() {
+    if(draft===null)return true;
+    try {
+      const next=sourceLabel(draft);
+      if(!next)throw Error('Enter a project name.');
+      rename(next);
+      setDraft(null);
+      setInvalid('');
+      return true;
+    } catch (error) {
+      setInvalid(error.message);
+    }
+  }
+  function keys(event) {
+    if(event.nativeEvent.isComposing)return;
+    const root=menu.current;
+    if(event.key==='Escape' && root.open){
+      event.preventDefault();
+      event.stopPropagation();
+      setDraft(null);
+      setInvalid('');
+      // Blurring a text field normally commits its value.
+      if(event.target.tagName==='INPUT')event.target.dataset.cancel='true';
+      dismiss();
+      return;
+    }
+    const direction=event.key==='ArrowDown'?1:event.key==='ArrowUp'?-1:0;
+    if(!direction || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)return;
+    event.preventDefault();
+    root.open=true;
+    const items=[...root.querySelectorAll('input,button:enabled,a[href]')];
+    const index=items.indexOf(event.target);
+    items[index<0?(direction>0?0:items.length-1):(index+direction+items.length)%items.length].focus();
+  }
+  useLayoutEffect(()=>{
+    if(!opened)return;
+    const root=menu.current;
+    const place=()=>placeMenu(root);
+    const viewport=window.visualViewport;
+    place();
+    window.addEventListener('resize',place);
+    viewport?.addEventListener('resize',place);
+    viewport?.addEventListener('scroll',place);
+    return ()=>{
+      window.removeEventListener('resize',place);
+      viewport?.removeEventListener('resize',place);
+      viewport?.removeEventListener('scroll',place);
+    };
+  },[opened]);
   const [history,list]=useState([]);
   const [recent,setRecent]=useState(null);
   const [examples,show]=useState(null);
@@ -47,17 +121,14 @@ export default function SourceFiles({owner,network, language, name, rename, sour
   useEffect(()=>{
     const close=e=>{
       if(!menu.current?.open)return;
-      if(e.type==='keydown'){
-        if(e.key!=='Escape')return;
-        menu.current.querySelector('summary')?.focus();
-      }else if(menu.current.contains(e.target))return;
+      if(menu.current.contains(e.target))return;
       menu.current.open=false;
     };
-    document.addEventListener('keydown',close);
+
     document.addEventListener('pointerdown',close);
     document.addEventListener('focusin',close);
     return ()=>{
-      document.removeEventListener('keydown',close);
+
       document.removeEventListener('pointerdown',close);
       document.removeEventListener('focusin',close);
     };
@@ -92,32 +163,66 @@ export default function SourceFiles({owner,network, language, name, rename, sour
       report('');
     } catch(error) {report(error.message);}
   }
+  // Scope file commands to this workspace. Dialogs own their keystrokes.
+  useEffect(()=>{
+    if(!rename)return;
+    const desk=menu.current.closest('#build-desk');
+    const command=e=>{
+      if(e.defaultPrevented || e.isComposing || e.altKey || e.shiftKey ||
+        !(mac ? e.metaKey : e.ctrlKey) || e.target.closest('dialog,[role="dialog"]'))return;
+      const key=e.key.toLowerCase();
+      if(key!=='o' && key!=='s')return;
+      e.preventDefault();
+      if(e.repeat)return;
+      if(key==='s') {
+        if(source.trim())save(false);
+        else report('Add source before downloading a file.');
+      } else if(!blocked && !reading) file.current.click();
+      if(menu.current.open)dismiss();
+    };
+    desk?.addEventListener('keydown',command);
+    return ()=>desk?.removeEventListener('keydown',command);
+  });
+  const unavailable=blocked?'Download a copy before opening another project.':reading?'Wait for the file to open.':'';
   if(rename)return <>
-    <details className="bd-file" ref={menu} onToggle={e=>{if(e.currentTarget.open)refresh();}}>
+    <details className="bd-file" ref={menu} onKeyDown={keys} onToggle={e=>{
+      const active=e.currentTarget.open;
+      setOpened(active);
+      if(active){placeMenu(e.currentTarget);refresh();}
+      else {setDraft(null);setInvalid('');}
+    }}>
       <summary>File</summary>
-      <div className="bd-menu">
+      <div className="bd-menu" role="region" aria-label="Project files">
         <label>Project name
-          <input value={name} onChange={e=>rename(e.target.value)} aria-label="Source project name"
-            maxLength={80} onBlur={()=>{if(!name.trim())rename('Untitled');}}/>
+          <input value={draft??name} aria-invalid={Boolean(invalid)} onChange={e=>{setDraft(e.target.value);setInvalid('');}}
+            onKeyDown={e=>{
+              if(e.key==='Enter'&&!e.nativeEvent.isComposing){
+                e.preventDefault();
+                if(finishRename())dismiss();
+              }
+            }}
+            aria-label="Source project name" maxLength={80} onBlur={e=>{
+              if(e.target.dataset.cancel)delete e.target.dataset.cancel;
+              else finishRename();
+            }}/>
         </label>
-        <button type="button" disabled={blocked||reading} onClick={()=>{
-          try{navigate(newSourceDraft(network));}catch(e){report(e.message);}
-        }}>New source project</button>
-        <button type="button" disabled={pending||blocked||reading} onClick={browse}>{pending?'Opening…':'Examples'}</button>
-        <button type="button" disabled={!source.trim()} onClick={()=>save(false)}>Download active file</button>
-        <button type="button" onClick={async()=>{
-          try {
-            await navigator.clipboard.writeText('Create public UTF-8 SilverScript (.sil), Argent (.arg) or raw Kaspa script (.asm or .hex), at most 100 KB. For a portable project use covex.source.v1 and preserve its network and exact source. Compute the integrity digest using the published encoder. Include no keys, private witnesses or credentials. Provide positive and rejecting simulations. https://github.com/CovexStudio/Covex/blob/main/docs/source-projects.md');
-            report('Developer instructions copied.');
-          }catch{report('Allow clipboard access to copy developer instructions.');}
-          menu.current.open=false;
-        }}>Copy developer instructions</button>
-        {(history.length>0 || applications.length>0)&&<><small>Recent in this tab</small>
+        {invalid&&<small role="alert">{invalid}</small>}
+        <button type="button" disabled={blocked||reading} title={unavailable} onClick={()=>{
+          try{navigate(newSourceDraft(network));dismiss();}catch(e){report(e.message);}
+        }}><Plus/>New source project</button>
+        <button type="button" disabled={blocked||reading} title={unavailable} onClick={()=>{dismiss();file.current.click();}}>
+          <Upload/>Open file<kbd aria-hidden="true">{modifier}O</kbd></button>
+        <button type="button" disabled={!source.trim()} title={source.trim()?undefined:'Add source to download a file'} onClick={()=>{save(false);dismiss();}}>
+          <FileDown/>Download active file<kbd aria-hidden="true">{modifier}S</kbd></button>
+        <button type="button" disabled={pending||blocked||reading} title={unavailable} onClick={browse}>
+          <BookOpen/>{pending?'Opening…':'Examples'}<ChevronRight/></button>
+        {unavailable&&<small role="status">{unavailable}</small>}
+        {!source.trim()&&<small>Add source to download a file.</small>}
+        {(history.length>0 || applications.length>0)&&<><small className="bd-recent">Recent in this tab</small>
           {applications.map(r=><Link key={'logic-'+r.id} to={'/design?view=logic&project='+r.id} onClick={()=>{menu.current.open=false;}}>
-            <span>{r.name}</span><small>Logic</small></Link>)}
+            <FileCode/><span title={r.name}>{r.name}</span><small>Logic</small></Link>)}
           {history.map(r=><Link key={r.id} to={sourcePath(r.id)} onClick={()=>{menu.current.open=false;}}>
-            <span>{r.name}</span><small>{r.language}</small></Link>)}</>}
-        <small>Export includes the current file{page?' and saved page data':''}. Keep private material out of your source.</small>
+            <FileCode/><span title={r.name}>{r.name}</span><small>{r.language}</small></Link>)}</>}
       </div>
     </details>
     {examples?.network===network && examples && <examples.Panel network={network} close={closeExamples}
@@ -128,7 +233,7 @@ export default function SourceFiles({owner,network, language, name, rename, sour
     <button type="button" disabled={blocked||reading} onClick={()=>file.current.click()}>
       <Upload size={15} aria-hidden="true"/>{reading?'Reading…':'Import'}</button>
     <input type="file" ref={file} hidden accept={sourceAccept} aria-label="Open a public source file" onChange={open}/>
-    <button type="button" disabled={!source.trim()} onClick={()=>save(true)} title={source.trim()?undefined:"Add source before exporting"}><Download size={15} aria-hidden="true"/>Export</button>
+    <button type="button" disabled={!source.trim()} onClick={()=>save(true)} title={source.trim()?"Export the active file and any saved page data. Exclude private information.":"Add source before exporting"}><Download size={15} aria-hidden="true"/>Export</button>
   </>;
   return <>
     <button type="button" disabled={blocked||reading} onClick={()=>{

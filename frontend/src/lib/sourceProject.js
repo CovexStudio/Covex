@@ -14,7 +14,7 @@ const prefix = 'covex.source.workspace.v1.';
 const guard = (condition, message) => { if (!condition) throw Error(message); };
 const size = text => new TextEncoder().encode(text).length;
 const digest = text => bytesToHex(sha256(new TextEncoder().encode(text)));
-function label(value) {
+export function sourceLabel(value) {
   const name = String(value || '').trim();
   publicText(name);
   guard(!Array.from(name).some(c => c.codePointAt(0) < 32 || /[\u007f\u202a-\u202e\u2066-\u2069]/u.test(c)), 'Use a single-line project name without directional controls.');
@@ -31,7 +31,7 @@ export function sourceDownload({ name, source, language }) {
   // A local file must still be recoverable when autosave or JSON export fails.
   guard(languageOk(language),'Choose SilverScript, Argent or a raw script.');
   publicText(source);
-  const base = label(name).replace(/\.(sil|arg|argent|hex|asm|bin)$/i, '')
+  const base = sourceLabel(name).replace(/\.(sil|arg|argent|hex|asm|bin)$/i, '')
     .replace(/[^\p{L}\p{N}_. -]/gu, '_').replace(/^\.+/,'').trim() || 'covenant';
   const suffix = language === 'script' && wholeHex(source)
     ? '.hex' : {silverscript:'.sil',argent:'.arg',script:'.asm'}[language];
@@ -77,7 +77,7 @@ function checkedPages(base,states) {
 export function encodeSource({network, language, name, source, page, states, witness}) {
   guard(languageOk(language),'Choose SilverScript, Argent or a raw script.');
   const value={format:sourceFormat,network:networkId(network),language,
-    name:label(name)||sourceLanguages[language],source:validateBuffer(source)};
+    name:sourceLabel(name)||sourceLanguages[language],source:validateBuffer(source)};
   if (page!==undefined || states!==undefined) {
     const {base,...rest}=checkedPages(page,states===undefined?{}:states);
     value.page=base;
@@ -116,7 +116,7 @@ export async function readSourceFile(file, network) {
     guard(file.size > 0 && file.size <= EDITOR_REDEEM_LIMIT, 'Choose 1 to 10,000 bytes of public redeem script.');
     const bytes=new Uint8Array(await file.arrayBuffer());
     screenPrivateText(new TextDecoder().decode(bytes));
-    return {network:networkId(network),language:'script',name:label(file.name),source:bytesToHex(bytes)};
+    return {network:networkId(network),language:'script',name:sourceLabel(file.name),source:bytesToHex(bytes)};
   }
   let text;
   try { text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()); }
@@ -131,7 +131,7 @@ export async function readSourceFile(file, network) {
     const digits=text.trim().replace(/^0x/i,'').replace(/\s/g,'');
     guard(digits.length%2!==0, 'Ambiguous assembly. Add a # comment to mark assembly, or use .hex for exact redeem bytes.');
   }
-  return {network:networkId(network),language:types[suffix],name:label(file.name),source:validateBuffer(text)};
+  return {network:networkId(network),language:types[suffix],name:sourceLabel(file.name),source:validateBuffer(text)};
 }
 export function sourcePath(id) {
   guard(typeof id==='string' && /^[0-9a-f]{32}$/.test(id),'Invalid source project link.');
@@ -152,7 +152,7 @@ function cleanDraft(data) {
       if(Object.keys(rest).length) states[language]=rest;
     }
   }
-  return {name:label(data.name)||'Untitled source',active:data.active,buffers,pages,states,witness:checkedWitness(data.witness??[])};
+  return {name:sourceLabel(data.name)||'Untitled source',active:data.active,buffers,pages,states,witness:checkedWitness(data.witness??[])};
 }
 export function saveSourceDraft(network,id,data,storage) {
   const key=sourceKey(network,id);

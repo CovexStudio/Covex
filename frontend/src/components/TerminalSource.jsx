@@ -1,6 +1,7 @@
 import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import { highlightSegments } from '../lib/silverContract.js';
 import { highlightKaspaScript, isRawRedeemHex } from '../lib/opcodeScript.js';
+import { editorLineStarts, editorPosition } from '../lib/sourceCursor.js';
 import './terminalSource.css';
 
 // Never alter, execute or parse the text in the input. The final newline
@@ -20,7 +21,8 @@ export const TerminalInk = memo(function TerminalInk({ source, language }) {
 export default function TerminalSource({ field, language, source, errorLine, children }) {
   const frame = useRef(null);
   const margin = useRef(null);
-  const count = source.split(/\r\n?|\n/).length;
+  const starts = useMemo(() => editorLineStarts(source), [source]);
+  const count = starts.length;
   const numbers = useMemo(() => Array.from({ length: count }, (_, i) => i + 1).join('\n'), [count]);
   const problem = errorLine > 0 && errorLine <= count ? errorLine : undefined;
 
@@ -30,9 +32,7 @@ export default function TerminalSource({ field, language, source, errorLine, chi
     const labels = margin.current;
     function cursor() {
       const offset = input.selectionDirection === 'backward' ? input.selectionStart : input.selectionEnd;
-      const before = input.value.slice(0, offset);
-      const line = before.split('\n').length;
-      const column = offset - before.lastIndexOf('\n');
+      const {line, column} = editorPosition(starts, offset);
       root.style.setProperty('--current-row', line - 1);
       root.dataset.line = labels.dataset.line = line;
       root.dataset.column = column;
@@ -48,7 +48,7 @@ export default function TerminalSource({ field, language, source, errorLine, chi
       input.removeEventListener('select', cursor);
       input.removeEventListener('selectionchange', cursor);
     };
-  }, [field, language, source]);
+  }, [field, language, starts]);
 
   return <div ref={frame} className="terminal-source" data-language={language}
     data-error-line={problem} style={{'--rows': count, '--problem-row': problem ? problem - 1 : undefined}}>
