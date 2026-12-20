@@ -8,7 +8,8 @@ const SRC = readFileSync(fileURLToPath(new URL('../Sandbox.jsx', import.meta.url
 describe('Build workspace', () => {
   it('uses the editor dock instead of numbered steps and opens only a matching compile', () => {
     expect(SRC).toContain('aria-label="Build workspace"');
-    expect(SRC).toContain("script:'Code',output:'Output',logic:'Logic',test:'Simulate',fund:'Review & Fund'");
+    expect(SRC).toContain("script: ['Code', Code2], output: ['Output', Terminal], logic: ['Logic', GitBranch]");
+    expect(SRC).toContain("test: ['Simulate', Activity], fund: ['Review & Fund', Wallet]");
     expect(SRC).toContain('ready && activeStage');
     expect(SRC).toContain('<BuildCompileReview');
     expect(SRC).toContain('<BuildCustomFund compiled={compiled} source={code}');

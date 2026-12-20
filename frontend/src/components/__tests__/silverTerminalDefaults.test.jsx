@@ -46,7 +46,10 @@ const CHANCE_NOUN = new RegExp(`\\b${'po' + 't'}s?\\b`, 'i');
 
 describe('the Build page default state', () => {
   it('renders the editor and its add-on section, so this file grades something real', () => {
-    expect(pageHtml).toMatch(/<h1[^>]*>Build a covenant/);
+    // The single visible heading now belongs to StudioLanding. The browser
+    // suite checks its text, uniqueness and position above the workbench.
+    expect(pageHtml).not.toContain('<h1');
+    expect(pageHtml).toContain('aria-label="Build workspace"');
     expect(pageHtml).toContain('Add Oracle');
     expect(pageHtml).toContain('SilverScript');
     expect(pageHtml).toContain('Compile');

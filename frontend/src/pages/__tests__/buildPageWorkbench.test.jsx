@@ -41,7 +41,10 @@ describe('the Build page still starts as one empty editor', () => {
     expect(SANDBOX_SRC).not.toContain('The script keeps two percent for the founder.');
     expect(SANDBOX_SRC).not.toContain('A pay list of up to eight keys can be deployed.');
     expect(SANDBOX_SRC).not.toContain('A prediction roster');
-    expect(pageHtml).toMatch(/<h1[^>]*>Build a covenant/);
+    // The single visible heading now belongs to StudioLanding. The browser
+    // suite checks its text, uniqueness and position above the workbench.
+    expect(pageHtml).not.toContain('<h1');
+    expect(pageHtml).toContain('aria-label="Build workspace"');
     expect(pageHtml).not.toContain('aria-label="Insert a first rule"');
     expect(pageHtml).not.toContain('Start with a rule');
     expect(pageHtml).not.toContain('Design the interface first');

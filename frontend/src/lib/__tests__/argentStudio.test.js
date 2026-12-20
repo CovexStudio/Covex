@@ -83,11 +83,11 @@ describe('argent starters and copy', () => {
       expect(Object.keys(e.values).length).toBeGreaterThan(0);
     }
   });
-  it('the warning says test environment, might not be finished, and what you can do', () => {
+  it('the warning explains the test compiler and the order of review and funding', () => {
     expect(ARGENT_WARNING_TITLE).toMatch(/test environment/i);
-    expect(ARGENT_WARNING_TEXT).toMatch(/might not be fully finished yet/i);
+    expect(ARGENT_WARNING_TEXT).toMatch(/Compiler output can change.*review the generated SilverScript before funding/i);
     expect(ARGENT_WARNING_TEXT).toMatch(/compile/i);
-    expect(ARGENT_WARNING_TEXT).toMatch(/interface/i);
+    expect(ARGENT_WARNING_TEXT).toMatch(/interface in Studio after funding/i);
   });
   it('names both compilers', () => {
     expect(COMPILERS.map((c) => c.label)).toEqual(['SilverScript', 'Argent']);

@@ -68,7 +68,10 @@ describe('Studio interface chrome', () => {
   });
 
   it('keeps Build, Studio, and the lock page as three different jobs', () => {
-    expect(sandbox).toContain('className="desk-heading sr-only">Build a ');
+    const landing = readFileSync(new URL('../../pages/studio-ide/StudioLanding.jsx', import.meta.url), 'utf8');
+    expect(landing).toContain('build ? <h1 className="bd-heading">Build<span> a <strong>covenant</strong>');
+    expect(landing).not.toContain('to="/studio"');
+    expect(sandbox).not.toContain('<h1');
     expect(sandbox).toContain('aria-label="Source languages"');
     expect(editor).toContain('{gateName}');
     expect(studio).toContain('Navigate to={`/covenant/${bound}/studio`}');

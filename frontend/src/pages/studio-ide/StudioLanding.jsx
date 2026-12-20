@@ -40,11 +40,13 @@ export default function StudioLanding({build = false}) {
   }
 
   return createPortal(
-    <div className="ide-root ide-picker-root" data-testid="studio-ide">
+    <div className={build ? "ide-root ide-picker-root ide-build" : "ide-root ide-picker-root"} data-testid="studio-ide">
       <header className="ide-top">
         <Link to="/" className="ide-logo" aria-label="Covex home"><CovexLogo size={26} /></Link>
-        <span className="ide-studio is-static">{build ? 'Build' : 'Studio'}</span>
-        <Link className="workspace-switch" to={build ? '/studio' : '/build'}>{build ? 'Studio' : 'Build'}</Link>
+        {build ? <h1 className="bd-heading">Build<span> a <strong>covenant</strong></span></h1> : <>
+          <span className="ide-studio is-static">Studio</span>
+          <Link className="workspace-switch" to="/build">Build</Link>
+        </>}
         <span className="ide-grow" />
         <div className="ide-wallet"><WalletButton /></div>
       </header>

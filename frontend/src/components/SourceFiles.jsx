@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Upload, Download } from '../lib/routeIcons.js';
 import { Link, useNavigate } from 'react-router-dom';
 import { recentSources, sourcePath, encodeSource, newSourceDraft, readSourceFile, sourceAccept, sourceDownload } from '../lib/sourceProject.js';
 
@@ -91,9 +92,9 @@ export default function SourceFiles({network, language, name, rename, source, pa
       </div>
     </details>
     <button type="button" disabled={blocked||reading} onClick={()=>file.current.click()}>
-      {reading?'Reading…':'Import'}</button>
+      <Upload size={15} aria-hidden="true"/>{reading?'Reading…':'Import'}</button>
     <input type="file" ref={file} hidden accept={sourceAccept} aria-label="Open a public source file" onChange={open}/>
-    <button type="button" disabled={!source.trim()} onClick={()=>save(true)}>Export</button>
+    <button type="button" disabled={!source.trim()} onClick={()=>save(true)} title={source.trim()?undefined:"Add source before exporting"}><Download size={15} aria-hidden="true"/>Export</button>
   </>;
   return <>
     <button type="button" disabled={blocked||reading} onClick={()=>{

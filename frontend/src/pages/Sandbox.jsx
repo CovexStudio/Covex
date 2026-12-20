@@ -1,7 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './buildPolish.css';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowLeft, KeyRound, Users, Coins, Clock, GitBranch, Hash, Layers, Code2, BookOpen, ChevronRight, ChevronDown, Plus, Search, X } from '../lib/routeIcons.js';
+import { ArrowLeft, KeyRound, Terminal, Activity, PanelRight, Wallet, Wrench, Users, Coins, Clock, GitBranch, Hash, Layers, Code2, BookOpen, ChevronRight, ChevronDown, Plus, Search, X } from '../lib/routeIcons.js';
+import { SourceTitle } from '../components/TerminalBar.jsx';
 import SourceFiles from '../components/SourceFiles.jsx';
 import OpcodeCatalog from '../components/OpcodeCatalog.jsx';
 import '../components/sourceWorkspace.css';
@@ -464,6 +465,67 @@ function ExecutableOpcodeList({ query, onQuery, onPick, panelRef }) {
   );
 }
 
+const workspaceViews = {
+  script: ['Code', Code2], output: ['Output', Terminal], logic: ['Logic', GitBranch],
+  test: ['Simulate', Activity], fund: ['Review & Fund', Wallet],
+};
+
+// Measure the space outside the source viewport. The terms strip, touch keys,
+// search and inline diagnostics have different heights in each language.
+function useEditorViewport(work, editing, wide, language) {
+  useLayoutEffect(() => {
+    if (!editing || !work.current) return;
+    const container = work.current;
+    const desk = container.closest('#build-desk');
+    const stage = desk.parentElement;
+    const terminal = container.querySelector('.bd-terminal');
+    const viewport = window.visualViewport;
+    let pending;
+    const measure = () => {
+      const field = [...terminal.querySelectorAll('.silver-scroll, .argent-scroll')].find(el => el.offsetHeight);
+      if (!field) return;
+      const available = Math.min(wide ? window.innerHeight : (stage.clientHeight || window.innerHeight), (viewport?.height || window.innerHeight) - (wide ? 0 : stage.getBoundingClientRect().top));
+      const footer = desk.querySelector('.bd-tools > summary');
+      const fixed = footer.getBoundingClientRect().bottom - desk.getBoundingClientRect().top - container.offsetHeight;
+      // Results and constructor forms scroll below the source. Their content
+      // must never resize the editor when a compile response arrives.
+      const keys = terminal.querySelector('.desk-edit-keys')?.offsetHeight || 0;
+      const overhead = Math.ceil(field.getBoundingClientRect().top - terminal.getBoundingClientRect().top) + keys + 1;
+      const height = Math.max(136, Math.floor(available - fixed - overhead - 8));
+      desk.style.setProperty('--bd-height', height + 'px');
+      desk.style.setProperty('--bd-reference-height', (height + overhead) + 'px');
+    };
+    const schedule = () => { cancelAnimationFrame(pending); pending = requestAnimationFrame(measure); };
+    const observer = new ResizeObserver(schedule);
+    for (const el of [stage, desk, terminal]) observer.observe(el);
+    viewport?.addEventListener('resize', schedule);
+    measure();
+    return () => {
+      observer.disconnect();
+      viewport?.removeEventListener('resize', schedule);
+      cancelAnimationFrame(pending);
+    };
+  }, [work, editing, wide, language]);
+}
+
+function CursorPosition({work}) {
+  const position = useRef(null);
+  useLayoutEffect(() => {
+    const target = work.current;
+    if (!target) return;
+    function update({detail,target:source}) {
+      if (!source.offsetHeight) return;
+      position.current.textContent = `Ln ${detail.line}, Col ${detail.column}`;
+    }
+    for (const source of target.querySelectorAll('.terminal-source[data-line]')) {
+      update({detail:source.dataset,target:source});
+    }
+    target.addEventListener('covex:cursor', update);
+    return () => target.removeEventListener('covex:cursor', update);
+  }, [work]);
+  return <span ref={position} className="bd-position">Ln 1, Col 1</span>;
+}
+
 export default function Sandbox({sourceProject=null}) {
   const navigationRef=useRef(null);
   const [pages]=useState(()=>sourceProject?.pages || {});
@@ -832,6 +894,7 @@ export default function Sandbox({sourceProject=null}) {
   const ready = Boolean(showResult && compiled.compiledFor===code && compiled.result.script_hex);
   const activeStage = ready ? buildStage : 'script';
   const editing = activeStage==='script';
+  useEditorViewport(work, editing, wide, activeFile);
   const project={id:sourceProject?.id,name:sourceName,active:activeFile,pages,states,witness,
     buffers:{silverscript:silverCode,argent:agSource,script:rawCode}};
   const catalog = <OpcodeCatalog onPick={activeFile==='script' ? row=>{
@@ -853,7 +916,6 @@ export default function Sandbox({sourceProject=null}) {
     <div id="build-desk" data-inline-test={inlineTest} data-work-view={activeStage} data-expanded={wide}
       className="build-page max-w-[1440px] source-ide relative">
       <PendingPaymentNotice connectedAddress={address} />
-      <h1 className="desk-heading sr-only">Build a covenant</h1>
       <header className="bd-bar">
         <div role="group" aria-label="Source languages">
           {Object.entries(sourceLanguages).map(([id,title])=>
@@ -872,7 +934,7 @@ export default function Sandbox({sourceProject=null}) {
             source={showingArgent?agSource:code} page={pages[activeFile]} states={states[activeFile]}
             witness={activeFile==='script'?witness:undefined} blocked={Boolean(saveError||storageFull)} report={tell}/>
           {editing&&<button type="button" className="bd-op-toggle" aria-expanded={small?undefined:reference}
-            onClick={()=>{if(small)drawer.current?.showModal();else showReference(!reference);}}>Opcodes</button>}
+            onClick={()=>{if(small)drawer.current?.showModal();else showReference(!reference);}}><PanelRight size={16} aria-hidden="true"/>Opcodes</button>}
           <button type="button" title={wide?'Exit full screen':'Full screen'} aria-label={wide?'Exit full screen':'Full screen'} aria-pressed={wide}
             onClick={()=>full(!wide)} className="bd-expand">
             <svg width="17" height="17" stroke="currentColor" fill="none" strokeWidth="1.7" viewBox="0 0 20 20" aria-hidden="true">
@@ -886,6 +948,7 @@ export default function Sandbox({sourceProject=null}) {
       {claimFirst && <div data-claim-first="1"><BuildClaim compiled={compiled} source={code} onLoad={loadClaimed} first /></div>}
       <div ref={work} className="bd-work" data-reference={editing&&reference&&!small} style={{'--bd-width':width+'px'}}>
         <div className="bd-terminal" hidden={!editing}>
+          <SourceTitle.Provider value={sourceName}>
           <ArgentPanel
             active={compilerMode === 'argent'}
             source={agSource}
@@ -925,6 +988,7 @@ export default function Sandbox({sourceProject=null}) {
               barLead={null}
             />
           </div>
+          </SourceTitle.Provider>
           {storageFull && !showingArgent && lane === 'silver' && (
             <p role="alert" className="rule-warning">This draft could not be saved in full. Copy the source before leaving.</p>
           )}
@@ -974,13 +1038,15 @@ export default function Sandbox({sourceProject=null}) {
         </div>}
       </div>
       <nav className="bd-footer" aria-label="Build workspace">
-        {Object.entries({script:'Code',output:'Output',logic:'Logic',test:'Simulate',fund:'Review & Fund'}).map(([id,text])=>
+        {Object.entries(workspaceViews).map(([id,[text,Icon]])=>
           <button type="button" key={id} disabled={id!=='script'&&!ready} aria-pressed={id===activeStage}
             title={id!=='script'&&!ready?'Compile the current source first':undefined}
-            onClick={()=>openBuildStage(id)}>{text}</button>)}
+            onClick={()=>openBuildStage(id)}><Icon size={16} aria-hidden="true"/>{text}</button>)}
       </nav>
       <details className="bd-tools" ref={tools}>
-        <summary>Developer tools</summary>
+        <summary><Wrench size={14} aria-hidden="true"/>Developer tools<ChevronDown size={14} aria-hidden="true"/>
+          {editing&&<CursorPosition key={activeFile} work={work}/>}
+        </summary>
         <div className="bd-extra">
           <Link to="/design">Script projects</Link>
           <Link to="/developers" data-testid="studio-for-agents" aria-label="Developers: the public API"><BookOpen size={16} aria-hidden="true" />API</Link>

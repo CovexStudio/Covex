@@ -9,7 +9,7 @@ export const COMPILERS = Object.freeze([
 ]);
 
 export const ARGENT_WARNING_TITLE = 'Argent is a test environment';
-export const ARGENT_WARNING_TEXT = 'It might not be fully finished yet, so its compiler and output can change. You can still compile covenants and build an interface on them. Read the SilverScript before you fund anything.';
+export const ARGENT_WARNING_TEXT = 'Compiler output can change. When you compile covenants, review the generated SilverScript before funding. Design the interface in Studio after funding.';
 
 export const ARGENT_STORAGE_KEY = 'covex.studio.argent.source';
 

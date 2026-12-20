@@ -24,11 +24,11 @@ describe('Argent has no (Test) tag and one plain warning', () => {
     const files = [read('lib/argentStudio.js'), argent, sandbox, read('lib/agentBrief.js'), read('pages/Developers.jsx'), agentBrief()];
     for (const text of files) expect(text).not.toMatch(/\(Test\)/);
   });
-  it('the banner is short, plain, and says it might not be finished', () => {
+  it('the banner is short, plain, and explains the compiler risk and funding order', () => {
     expect(ARGENT_WARNING_TITLE).toBe('Argent is a test environment');
-    expect(ARGENT_WARNING_TEXT).toMatch(/might not be fully finished yet/);
+    expect(ARGENT_WARNING_TEXT).toMatch(/Compiler output can change/);
     expect(ARGENT_WARNING_TEXT).toMatch(/compile covenants/);
-    expect(ARGENT_WARNING_TEXT).toMatch(/interface/);
+    expect(ARGENT_WARNING_TEXT).toMatch(/interface in Studio after funding/);
     expect(ARGENT_WARNING_TEXT.length).toBeLessThan(260);
     expect(argent).toContain('data-testid="argent-test-warning"');
   });
