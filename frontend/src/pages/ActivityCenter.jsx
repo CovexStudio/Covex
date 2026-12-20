@@ -22,11 +22,11 @@ function WalletCard({account,part,display}) {
       <strong className="ac-amount"><ExactKas amount={part.data} display={display}/></strong>
       <p>Kaspa mainnet, checked <Stamp display={display} at={part.at}/></p>
     </>}
-    <details><summary>Wallet address</summary><code>{address}</code></details>
+    <details><summary>Wallet address ending in {address.slice(-8)}</summary><code>{address}</code></details>
     <Go to={'/address/'+encodeURIComponent(address)}>Open address portfolio</Go>
     <div className="ac-balances">
       <h3>Contract balances</h3>
-      <p>Check saved script addresses separately. A wallet balance doesn’t show which contract funds you can claim.</p>
+      <p>Check saved scripts separately. A balance alone does not establish a claim.</p>
       <Go to="/studio/my-covenants">My covenants</Go>
     </div>
   </section>;
@@ -35,7 +35,7 @@ function Drafts({drafts,display}) {
   const {studio,logic}=drafts;
   return <section className="ac-card ac-drafts">
     <h2><FileText size={19} aria-hidden="true"/>Local drafts</h2>
-    <p>Saved on this device. Drafts are shared across wallet connections.</p>
+    <p>Drafts in this browser are shared across wallet connections.</p>
     <div className="ac-line">
       <div><h3>Studio</h3><span>{studio===null?'Storage unavailable':display.count(studio)+' unfunded '+(studio===1?'draft':'drafts')}</span></div>
       <Go to="/studio?pick">Projects</Go>
@@ -102,11 +102,12 @@ function Recent({part,display}) {
   const rows=part?.data||[];
   const hits=activityMatches(rows,label,term,days,part?.at);
   const choices=[...new Set(rows.map(row=>row.label))];
+  if(label && !choices.includes(label)) choices.push(label);
   return <section className="ac-card">
     <h2><Activity size={19} aria-hidden="true"/>Recent contract activity</h2>
-    <p>Contracts created by this address. Time filters exclude undated records.</p>
+    <p>Contracts created by this address.{(rows.length>1 || days>0) && ' Time filters exclude undated records.'}</p>
     {part?.at&&<p>Last checked <Stamp display={display} at={part.at}/></p>}
-    {rows.length>0&&<div className="ac-filters">
+    {(rows.length>1 || term || label || days>0)&&<div className="ac-filters">
       <input value={term} type="search" autoComplete="off" maxLength={64} aria-label="Filter by contract ID"
         placeholder="Contract ID" onChange={e=>setTerm(e.target.value)}/>
       <select value={label} aria-label="Activity type" onChange={e=>setLabel(e.target.value)}>
@@ -134,9 +135,15 @@ function Recent({part,display}) {
   </section>;
 }
 
-function Snapshot({account,network,refresh,display}) {
-  const [drafts]=useState(()=>deviceDrafts(network));
+function Snapshot({account,network,display}) {
+  const [revision,setRevision]=useState(0);
+  const [drafts,setDrafts]=useState(()=>deviceDrafts(network));
   const [parts,setParts]=useState({});
+  const refresh=()=>{
+    setParts({});
+    setDrafts(deviceDrafts(network));
+    setRevision(n=>n+1);
+  };
   const connected=account.state==='connected';
   const kinds=useMemo(()=>account.signer?['balance','events','reviews']:['balance','events'],[account.signer]);
   const pending=connected&&kinds.some(k=>!parts[k]);
@@ -153,16 +160,15 @@ function Snapshot({account,network,refresh,display}) {
       );
     }
     return ()=>ctrl.abort();
-  },[account,kinds,connected]);
+  },[account,kinds,connected,revision]);
   return <div className="activity-center">
     <header>
       <h1>My activity</h1>
-      <button type="button" disabled={pending} onClick={refresh}>
+      {connected && <button type="button" disabled={pending} onClick={refresh}>
         <RefreshCw size={16} aria-hidden="true"/>{pending?'Checking':'Refresh'}
-      </button>
+      </button>}
     </header>
-    <PersonalDisplay display={display} section="activity"/>
-    <div className="ac-grid">
+    <div className={connected ? "ac-grid" : "ac-grid ac-guest"}>
       <div className="ac-stack">
         {connected?<WalletCard display={display} account={account} part={parts.balance}/>:null}
         <Drafts drafts={drafts} display={display}/>
@@ -172,22 +178,22 @@ function Snapshot({account,network,refresh,display}) {
           <section className="ac-card ac-welcome">
             <Wallet size={26} aria-hidden="true"/>
             <h2>{account.state==='disconnected'?'See your wallet activity':'Check your wallet connection'}</h2>
-            <p>{account.state==='disconnected'?'Connect to see your mainnet balance, co-signing requests and contract events. Opening this view never requests a signature.':
+            <p>{account.state==='disconnected'?'Connect to view your mainnet balance, co-signing requests and contract events. No signature is needed to view them.':
               'Reconnect with a valid Kaspa mainnet account and matching network to read activity.'}</p>
             {account.state==='disconnected'&&<button type="button" onClick={()=>window.dispatchEvent(new CustomEvent('covex:open-wallet-drawer'))}>Connect wallet</button>}
           </section>}
       </div>
     </div>
+    <PersonalDisplay display={display} section="activity"/>
   </div>;
 }
 
 export default function ActivityCenter() {
   const {address,appNetwork,activeWalletId,networkMismatch,network:walletNetwork}=useWallet();
   const display=usePersonalDisplay();
-  const [revision,setRevision]=useState(0);
   const mismatch=Boolean(networkMismatch);
   const account=useMemo(()=>activityAccount({address,appNetwork,walletNetwork,networkMismatch:mismatch}),[address,appNetwork,walletNetwork,mismatch]);
   // New identity, new component. Old results disappear before the next paint.
-  return <Snapshot key={[activeWalletId,address,appNetwork,account.state,revision].join('/')}
-    account={account} display={display} network={appNetwork} refresh={()=>setRevision(n=>n+1)}/>;
+  return <Snapshot key={[activeWalletId,address,appNetwork,account.state].join('/')}
+    account={account} display={display} network={appNetwork}/>;
 }

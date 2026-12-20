@@ -45,7 +45,7 @@ export function localCovenants(host=globalThis, owner) {
       const txid = text(c.txid).toLowerCase();
       records.push({id,covenant_id:id,contract:text(c.contract),address:text(c.address),
         updated:integer(c.saved_at), rev:0,txid:HEX64.test(txid)?txid:'',
-        claimed:c.claimed===true, amount:sompiValue(c.sompi)});
+        claimed:c.claimed===true, unlinked:!c.owner, amount:sompiValue(c.sompi)});
     }
     return distinct(records);
   } catch { return null; }
@@ -56,7 +56,7 @@ export function workspaceRows(rows) {
   const records = [];
   for (const w of rows) {
     const id = text(w?.cid || w?.covenant || w?.id).toLowerCase();
-    if (!HEX64.test(id)) continue;
+    if (!HEX64.test(id)) throw new Error('Invalid Studio project ID.');
     records.push({id,name:text(w.name)||text(w.title)||text(w.contract),contract:text(w.contract),
       rev:integer(w.rev),updated:integer(w.updated)});
   }

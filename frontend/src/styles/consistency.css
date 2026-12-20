@@ -25,10 +25,5 @@ html.light .cx-surface { background: #fff; border-color: #e2e8f0; box-shadow: 0 
 /* Page eyebrow and heading shared by text pages (same as Terms, Pricing and Build). */
 .cx-eyebrow { margin: 0 0 12px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.22em; color: var(--cx-accent); }
 html.light .cx-eyebrow { color: #0f766e; }
-/* My covenants: the page heading matches the other Studio pages and its rows sit on the shared surface. */
-.dk-page.cx-mine-page { padding-top: 40px; }
-.dk-page.cx-mine-page h1.dk-h1 { margin: 0 0 4px; font-size: clamp(2.5rem, 5vw, 4rem); font-weight: 800; line-height: 1.02; letter-spacing: -0.03em; }
-.dk-page.cx-mine-page .dk-wrap { max-width: 760px; }
-.dk-page.cx-mine-page .cx-surface { margin-top: 18px; display: grid; gap: 14px; }
-.dk-page.cx-mine-page .cx-surface .dk-lead, .dk-page.cx-mine-page .cx-surface .dk-line { margin: 0; }
-.dk-page.cx-mine-page .dk-card { padding: 0; background: transparent; border: 0; }
+
+.lx-code .lx-code-head > button.lx-code-copy:focus-visible {outline-offset:-3px!important}

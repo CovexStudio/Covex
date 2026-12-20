@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { activityMatches, readCreatorEvents, reviewSchedule } from './activityCenter.js';
+import { forgetMine } from './platform/myCovenants.js';
 import { checkSavedScripts, readScriptBalances, balancePayload, sompiValue, savedScripts,
   findCovenants, localCovenants, workspaceRows } from './savedCovenants.js';
 import { encodeKaspaAddress } from './multiparty/kaspaAddress.js';
@@ -90,4 +91,20 @@ it('schedules an opt-in warning only, removes expired requests and resumes in ex
   expect(reviewSchedule(rows,1,true)).toMatchObject({soon:1,next:100000});
   expect(reviewSchedule(rows,900000,true)).toEqual({rows:[rows[0]],soon:1,next:1000000});
   expect(reviewSchedule(rows,1000000,true)).toEqual({rows:[],soon:0,next:0});
+});
+
+it('keeps damaged responses distinct from empty accounts',()=>{
+  expect(()=>workspaceRows([{cid:'partial'}])).toThrow();
+  expect(()=>workspaceRows(null)).toThrow();
+  expect(workspaceRows([])).toEqual([]);
+});
+
+it('preserves same ID records in other accounts and refuses damaged storage on removal',()=>{
+  let raw=JSON.stringify([{covenant_id:a,owner:wallet},{covenant_id:a,owner:'other'}]);
+  const host={getItem:()=>raw,setItem:(_,v)=>{raw=v;}};
+  forgetMine(a,host,wallet);
+  expect(JSON.parse(raw)).toEqual([{covenant_id:a,owner:'other'}]);
+  raw='[{}]';
+  forgetMine(a,host,wallet);
+  expect(raw).toBe('[{}]');
 });

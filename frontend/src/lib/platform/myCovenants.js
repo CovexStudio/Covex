@@ -50,10 +50,15 @@ export function saveMine(entry, storage = local()) {
   try { storage.setItem(KEY, JSON.stringify([e, ...rest])); return true; } catch { return false; }
 }
 
-export function forgetMine(key, storage = local()) {
+export function forgetMine(key, storage = local(), owner) {
   if (!storage) return;
   const k = String(key || '').toLowerCase();
-  try { storage.setItem(KEY, JSON.stringify(listMine(storage).filter((c) => keyOf(c) !== k))); } catch { /* full */ }
+  try {
+    const rows = JSON.parse(storage.getItem(KEY) ?? '[]');
+    if (!Array.isArray(rows) || rows.some(c => !HEX64.test(keyOf(c)))) return;
+    storage.setItem(KEY, JSON.stringify(rows.filter(c => keyOf(c) !== k ||
+      (owner !== undefined && (c.owner || '') !== owner))));
+  } catch { /* leave malformed or inaccessible data alone */ }
 }
 
 export const studioPathOf = (c) => `/studio/w/${keyOf(c)}`;

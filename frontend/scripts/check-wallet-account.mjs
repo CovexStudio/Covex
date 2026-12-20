@@ -202,8 +202,12 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
             return logo.complete && logo.naturalWidth > 0 && a.width >= 12 && a.right < b.left &&
               Math.abs(a.top + a.height / 2 - b.top - b.height / 2) <= 1;
           }));
+        } else {
+          assert.equal(await button.locator('.wallet-account-id').innerText(), address.slice(-8));
+          assert(txt.includes(address.slice(-8)));
         }
-        assert.doesNotMatch(txt, /≈/);
+        assert.doesNotMatch(txt, /≈|Account|Address ending/i);
+        assert((await button.getAttribute('aria-description')).includes(address));
         assert.equal(
           await button.locator('.wallet-account-id').evaluate((e) => getComputedStyle(e).borderRightWidth),
           '0px',
@@ -213,6 +217,11 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
         await menu.locator('.wallet-menu-amount').waitFor();
         await shot(width + '-panel');
         assert(await menu.evaluate((el) => el.clientWidth >= el.scrollWidth - 1));
+        const reveal = menu.getByRole('button', { name: /Show full address/ });
+        assert.equal(await reveal.innerText(), address.slice(-8));
+        await reveal.tap();
+        assert.equal(await menu.getByLabel('Full wallet address').inputValue(),address);
+        await menu.getByRole('button',{name:/Hide full address/}).tap();
         const close = menu.getByRole('button', { name: 'Close account menu' });
         assert(await close.isVisible());
         assert.equal(await button.getAttribute('aria-expanded'), 'true');

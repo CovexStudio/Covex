@@ -118,7 +118,7 @@ function AddressHistory({ events, failed, display }) {
 export default function AddressPortfolio() {
   const { addr } = useParams();
   const { address, appNetwork, networkMismatch, network } = useWallet();
-  if (!onMainnet(appNetwork)||!mainnetAddress(addr)) return <main className="cv-portfolio">
+  if (!onMainnet(appNetwork)||!mainnetAddress(addr)) return <main className="cv-portfolio cv-public">
     <h1>Portfolio</h1>
     <p role="alert">This index requires a valid Kaspa mainnet address and the mainnet network.</p>
     <Link className="cv-text-action" to="/activity">My activity</Link>
@@ -150,7 +150,7 @@ function AddressView({ network, addr, own }) {
   const rows = data?.covenants || [];
   const matches = matchPortfolio(rows, search, state);
   const reset = () => { setSearch(''); setState(''); };
-  const changePage = index => { reset(); setData(null); setLoading(true); setLoadFailed(false); setPage(index); };
+  const changePage = index => { setData(null); setLoading(true); setLoadFailed(false); setPage(index); };
   const retryReads = () => {
     setLoading(true);
     setLoadFailed(false);
@@ -217,18 +217,17 @@ function AddressView({ network, addr, own }) {
   }, [addr, network]);
 
   return (
-    <main className="cv-portfolio">
+    <main className="cv-portfolio cv-public">
       <header className="cv-account-head">
-            <Link to="/explore" aria-label="Back to Explorer" title="Back to Explorer" className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-white/10 light:border-slate-200 text-gray-400 light:text-slate-500 hover:text-white light:hover:text-slate-900">
-        <ArrowLeft size={18} aria-hidden="true" />
-      </Link>
+        <Link to="/explore" aria-label="Back to Explorer" title="Back to Explorer" className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-white/10 light:border-slate-200 text-gray-400 light:text-slate-500 hover:text-white light:hover:text-slate-900">
+          <ArrowLeft size={18} aria-hidden="true" />
+        </Link>
         <h1 data-title-plain>{own ? 'My portfolio' : 'Portfolio'}</h1>
-        {own && <Link className="cv-text-action" to="/studio/my-covenants">My covenants</Link>}
       </header>
       <section className="cv-identity" aria-label="Public address">
         <div className="cv-address">
           <details>
-            <summary title={addr}>Address ending in {addr.slice(-8)}</summary>
+            <summary title={addr} dir="ltr" aria-label={`Full portfolio address ending in ${addr.slice(-8)}`}>{addr.slice(-8)}</summary>
             <code>{addr}</code>
           </details>
           <CopyButton value={addr} label="Copy address" size={16} />
@@ -245,26 +244,26 @@ function AddressView({ network, addr, own }) {
         <ProfileNames view={presentNamesView(names)} />
         <TierLine tier={tier} display={display} />
       </section>
-      <PersonalDisplay display={display}/>
       <section aria-labelledby="created-title">
         <div className="cv-list-header">
           <h2 data-title-plain id="created-title">Created covenants</h2>
           {data && !loading && <span>{display.count(data.total_covenants)} indexed</span>}
         </div>
-        {!!rows.length && !loading && <div className="cv-filter">
+        {data && (rows.length > 1 || search || state) && !loading && <div className="cv-filter">
           <input type="search" value={search} onChange={e => setSearch(e.target.value)}
             autoComplete="off" maxLength={128} aria-label="Search covenants on this page" placeholder={data.total_covenants > 100 ? 'Search this page' : 'Search by name, type or ID'} />
           <select aria-label="Filter by balance" value={state} onChange={e => setState(e.target.value)}>
             <option value="">All balances</option><option value="funded">Funded</option><option value="empty">Empty</option><option value="unverified">Not verified</option>
           </select>
         </div>}
-        {!!rows.length && !loading && <p className="pd-estimate">≈ Indexed KAS may be rounded. A contract balance does not establish a right to claim it.</p>}
+        {!!rows.length && !loading && <p className="pd-estimate">≈ Indexed balances are estimates. A balance does not establish a right to claim funds.</p>}
         {!!rows.length && !loading && (search||state) && <div className="cv-account-pager">
           <span role="status">{display.count(matches.length)} of {display.count(rows.length)} on this page</span>
           {matches.length>0&&<button type="button" className="cv-text-action" onClick={reset}>Clear filters</button>}
         </div>}
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div role="status" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <span className="sr-only">Reading the public portfolio</span>
           {[0, 1, 2].map((i) => (
             <div key={i} className="rounded-2xl border border-white/10 light:border-slate-200 p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
@@ -323,7 +322,9 @@ function AddressView({ network, addr, own }) {
         </nav>}
       </section>
       <AddressHistory display={display} events={history} failed={historyFailed} />
-      {historyFailed && <button className="cv-text-action" onClick={retryReads}>Retry activity</button>}
+      {historyFailed && !loadFailed && <button className="cv-text-action" onClick={retryReads}>Retry activity</button>}
+      {own && <Link className="cv-text-action" to="/studio/my-covenants">My covenants</Link>}
+      <PersonalDisplay display={display}/>
     </main>
   );
 }

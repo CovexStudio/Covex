@@ -1,4 +1,3 @@
-.cx-mine-page .cv-source {font-size:14px;max-width:70ch;padding-block:4px 12px}
 .cx-mine-page .cv-exact {white-space:nowrap;color:var(--cv-ink);font-variant-numeric:tabular-nums}
 .cx-mine-page .cv-script-check {
   background:var(--cv-base);padding:4px 18px;border:1px solid var(--cv-border);
@@ -40,3 +39,78 @@
 .cx-mine-page .cv-script-check:not([open])>summary::after,
 .cx-mine-page .cv-script-check details:not([open])>summary::after {transform:rotate(45deg);margin-top:-3px}
 .cx-mine-page .cv-record-main p {text-wrap:pretty}
+
+.cv-portfolio.cx-mine-page {
+  max-width:956px;
+  padding-top:clamp(20px,4vw,48px);
+  isolation:isolate;
+}
+.cx-mine-page::before {
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
+  background:linear-gradient(90deg,transparent,#05090def 7% 93%,transparent);
+  mask-image:linear-gradient(transparent,#000 50px 85%,transparent);
+}
+.light .cx-mine-page::before {background:#fff9}
+.cx-mine-page .mine-heading,.cx-mine-page .mine-build,.cx-mine-page .cv-primary {
+  display:flex;align-items:center;gap:10px;justify-content:center;
+}
+.cx-mine-page .mine-heading {justify-content:space-between;margin-bottom:20px;flex-wrap:wrap}
+.cv-portfolio.cx-mine-page .mine-heading h1.h-display {font-size:clamp(24px,4vw,32px);letter-spacing:-.04em}
+.cx-mine-page .mine-build {min-height:44px;font-size:15px;gap:6px;color:var(--cv-hit);font-weight:550}
+.cx-mine-page .mine-build span {font-size:21px;font-weight:400}
+.cx-mine-page .mine-list {list-style:none;display:grid;gap:12px}
+.mine-list + .mine-list {margin-top:12px}
+.cx-mine-page .mine-list .cv-record,.cx-mine-page .cv-empty {
+  background:radial-gradient(ellipse 280px 170px at 0% 50%,#1bdaba12,transparent),var(--cv-base);
+  padding:clamp(18px,3vw,30px);border:0;border-radius:18px;
+}
+.cx-mine-page .mine-list .cv-record {
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 24px;
+}
+.cx-mine-page .mine-mark {color:#81ffeb;align-self:start;grid-row:1/3}
+.cx-mine-page .mine-list .cv-record-main {grid-column:2;min-width:0}
+.cx-mine-page .cv-record-main h2 {font-size:clamp(21px,3vw,26px);font-weight:600;line-height:1.24;letter-spacing:-.035em}
+.cx-mine-page .cv-record-main p {margin-top:6px;font-size:15px}
+.cx-mine-page .cv-exact {white-space:normal;font-weight:550}
+.cx-mine-page .mine-list .cv-record .cv-primary {
+  grid-column:3;grid-row:1/3;margin:0;min-height:46px;align-self:center;
+}
+.cx-mine-page .cv-primary:hover {background:#84f7e0}
+.cx-mine-page .mine-list .cv-record details {grid-column:2/4;grid-row:2;min-width:0;justify-self:start}
+.cx-mine-page .mine-list .cv-record details[open] {grid-row:2;justify-self:stretch}
+.cx-mine-page .mine-list .cv-record:has(details[open]) .cv-primary {grid-row:1}
+.cx-mine-page .mine-list .cv-record details>summary {padding:0;font-weight:500;min-height:44px}
+.cx-mine-page .cv-record details>div {font-size:14px}
+.cx-mine-page .cv-empty {padding-block:36px}
+.cx-mine-page .cv-empty svg {margin:0 auto 15px;display:block}
+.cx-mine-page .cv-empty .cv-primary {width:fit-content;margin-inline:auto}
+.cx-mine-page .mine-tools,.cx-mine-page .mine-tools nav {display:flex;flex-wrap:wrap;gap:0 26px;align-items:baseline}
+.cx-mine-page .mine-tools {margin-top:14px;font-size:14px}
+.cx-mine-page .mine-tools nav {flex-basis:100%}
+.cx-mine-page .mine-tools nav a {display:flex;align-items:center;min-height:44px;font-weight:550}
+.cx-mine-page .mine-tools .pd-settings,.cx-mine-page .mine-tools .cv-script-check {
+  background:none;border:0;padding:0;margin:0;min-width:0;color:var(--cv-second);
+}
+.cx-mine-page .mine-tools details[open]:is(.pd-settings,.cv-script-check) {
+  flex:1 0 100%;background:var(--cv-base);padding:6px 16px 16px;border-radius:14px;
+}
+.cx-mine-page .mine-tools summary {font-weight:500}
+.cx-mine-page :is(.mine-tools a,summary,.mine-build):hover {color:var(--cv-hit);text-decoration:underline;text-underline-offset:4px}
+.cx-mine-page .cv-account-note {text-align:left;padding-block:12px 0!important}
+@media (max-width:640px) {
+  .cx-mine-page .mine-heading {margin-bottom:12px}
+  .cx-mine-page .mine-list .cv-record {grid-template-columns:auto minmax(0,1fr);gap:0 14px}
+  .cx-mine-page .mine-list .cv-record-main {grid-column:2}
+  .cx-mine-page .mine-mark {grid-row:1;width:52px;height:56px}
+  .cx-mine-page .mine-list .cv-record .cv-primary,
+  .cx-mine-page .mine-list .cv-record:has(details[open]) .cv-primary {grid-column:1/-1;grid-row:2;margin-top:18px}
+  .cx-mine-page .mine-list .cv-record details,
+  .cx-mine-page .mine-list .cv-record details[open] {grid-column:1/-1;grid-row:3;justify-self:stretch;margin-bottom:-9px}
+  .cx-mine-page .mine-list .cv-record details>summary {width:100%;justify-content:center}
+  .cx-mine-page .mine-tools,.cx-mine-page .mine-tools nav {
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px;
+  }
+  .cx-mine-page .mine-tools nav,.cx-mine-page .mine-tools>details[open] {grid-column:1/-1}
+  .cx-mine-page .mine-tools summary {gap:6px;text-wrap:balance}
+  .cx-mine-page .cv-record-main .pd-money {white-space:normal;overflow-wrap:anywhere}
+}

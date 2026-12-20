@@ -87,3 +87,19 @@ html .cv-portfolio.cx-mine-page .cv-text-action{color:var(--cv-hit)!important}
  .cv-portfolio .cv-record details[open]{grid-column:1/-1}
  .cv-portfolio .cv-record details>summary{padding:0 10px}
 }
+
+.cv-public.cv-portfolio h1 {font-size:clamp(24px,4vw,32px)}
+.cv-public .cv-contracts {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.cv-public .cv-contracts li {background:var(--cv-base);padding:0 16px; border-radius:14px; min-width:0}
+.cv-public .cv-contracts li > a {border-radius:8px}
+.cv-public .cv-contracts .cv-short-description {display:block;overflow:visible}
+.cv-public .cv-empty {background:var(--cv-base);border-radius:14px;padding:clamp(22px,3vw,34px) 12px}
+.cv-public [data-testid=address-history-row] {border-radius:12px;padding:14px;background:var(--cv-base);margin-bottom:8px}
+.cv-public [data-testid=address-history-row] a {min-height:44px;display:grid;align-items:center}
+.cv-public .cv-address button {min-height:44px}
+.cv-public .cv-list-header {margin:20px 0 12px}
+.cv-public .cv-filter :is(input,select) {min-height:44px}
+html body .cv-public .cv-contracts h3,html body .cv-public .cv-contracts p {min-width:0;overflow-wrap:anywhere!important;word-break:break-word}
+html body .cv-public .cv-address button {min-width:44px;margin:0!important}
+.cv-public .cv-address summary {font:500 14px/1.5 Inter,system-ui,sans-serif}
+.cv-public > .cv-text-action {margin-right:20px}

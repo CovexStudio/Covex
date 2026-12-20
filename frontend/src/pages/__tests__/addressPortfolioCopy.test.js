@@ -9,7 +9,8 @@ describe('address portfolio copy', () => {
     expect(SRC).toContain('No covenants yet.');
     expect(SRC).toContain('Build a covenant');
     expect(SRC).toContain('View on explorer');
-    expect(SRC).toContain('Address ending in {addr.slice(-8)}');
+    expect(SRC).toContain('>{addr.slice(-8)}</summary>');
+    expect(SRC).toContain('Full portfolio address ending in');
     expect(SRC).toContain('<code>{addr}</code>');
     expect(SRC).toContain('CopyButton value={addr} label="Copy address"');
     expect(SRC).toContain('dir="ltr">{c.tx_id}</code>');

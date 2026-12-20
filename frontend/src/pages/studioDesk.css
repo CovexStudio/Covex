@@ -3,9 +3,12 @@
 .logic-studio[data-mode] .ls-heading{min-height:56px;gap:0}
 .logic-studio[data-mode] .ls-title input{font-size:18px;letter-spacing:-.025em}
 .logic-studio[data-mode] .cv-views{margin:0;padding:0;gap:4px}
+.logic-studio[data-mode] :is(.ls-tools button,.ls-links a,.ls-library button,.ls-path-row button,.sb-bench button,.ts-lab button){min-width:44px;min-height:44px}
+.logic-studio[data-code][data-mode] .path-toolbar button{min-width:44px;min-height:44px}
+.logic-studio[data-mode] .ls-title :is(input,a){min-height:44px}
 .logic-studio[data-mode] .ls-modetools{margin:0;min-height:52px;padding-block:6px}
 .logic-studio[data-mode] .ls-modes,.logic-studio[data-mode] .ls-rail-tabs{display:flex;align-items:center;gap:3px;border:0;padding:0;background:transparent}
-.logic-studio[data-mode] :is(.ls-rail-tabs,.ls-modes) button{font-size:13px;min-height:34px;padding:6px 11px;background:transparent;border:none;color:var(--muted)}
+.logic-studio[data-mode] :is(.ls-rail-tabs,.ls-modes) button{font-size:13px;min-height:44px;padding:6px 11px;background:transparent;border:none;color:var(--muted)}
 .logic-studio[data-mode] .ls-rail-tabs button{flex:1}
 .logic-studio[data-mode] :is(.ls-rail-tabs,.ls-modes) button[aria-pressed=true]{color:var(--ink);background:color-mix(in srgb,var(--muted) 14%,transparent)}
 .logic-studio[data-mode] .ls-left,.logic-studio[data-mode] .ls-work aside{padding:16px}
@@ -51,7 +54,7 @@
 }
 @media(max-width:740px){
  .logic-studio[data-mode] .ls-title{flex-basis:100%}
- .logic-studio[data-mode] .ls-file-tools button{min-height:38px}
+ .logic-studio[data-mode] .ls-file-tools button{min-height:44px}
  .logic-studio[data-mode] .ls-open-rules{display:flex}
  .logic-studio[data-mode] .ls-modetools{gap:4px;padding-block:6px}
  .logic-studio[data-mode] .ls-links{flex-wrap:wrap}
@@ -92,16 +95,16 @@
 @media(max-width:740px){
  .logic-studio[data-mode] .ls-heading .ls-title{flex:1}
  .logic-studio[data-mode] .ls-heading{min-height:44px}
- .logic-studio[data-mode] .ls-more{display:flex;font-size:13px;min-height:40px;padding-inline:12px;border-color:transparent;background:none;color:var(--muted)}
+ .logic-studio[data-mode] .ls-more{display:flex;font-size:13px;min-height:44px;padding-inline:12px;border-color:transparent;background:none;color:var(--muted)}
  .logic-studio .ls-more:after{content:'';border:solid currentColor;border-width:0 1px 1px 0;height:6px;width:6px;transform:rotate(45deg);margin-top:-3px}
  .logic-studio[data-mode] .ls-file-tools[data-expanded=false]{display:none}
- .logic-studio[data-mode] .ls-file-tools{flex-basis:100%}
+ .logic-studio[data-mode] .ls-file-tools{flex-basis:100%;flex-wrap:wrap}
  .logic-studio[data-mode] .ls-modetools .ls-links:has(button:first-child){width:auto}
  .logic-studio[data-mode] .ls-modetools .ls-links:has(button:first-child) button{padding-inline:6px}
  .logic-studio[data-mode] .ls-modetools:has(.ls-links button:first-child) .ls-modes{flex:1}
  .logic-studio[data-mode] .ls-modetools:has(.ls-links button:first-child) .ls-modes button{padding:4px 5px}
  .logic-studio[data-mode] .ls-modetools:has(.ls-links button:first-child) .ls-modes svg{display:none}
- .logic-studio[data-mode] .ls-modetools :is(button,a){font-size:12px;min-height:38px}
+ .logic-studio[data-mode] .ls-modetools :is(button,a){font-size:12px;min-height:44px}
  .logic-studio[data-mode] .cv-state{gap:6px;display:grid;grid-template-columns:auto minmax(0,1fr)}
  .logic-studio[data-mode] .cv-state select{width:100%;padding-inline:6px}
  .logic-studio[data-mode] .cv-state small{font-size:12px;grid-column:1/-1}
@@ -114,4 +117,11 @@
  .ide-picker-root .studio-start .start-templates{gap:0 10px}
  .ide-picker-root .studio-start .start-templates a{font-size:12px;min-height:36px;padding:4px 0}
  .ide-picker-root .studio-start .start-actions a:last-child{min-height:38px}
+}
+@media(max-width:385px){
+ .logic-studio[data-mode] .ls-heading .ls-title{gap:4px}
+ .logic-studio[data-mode] .ls-heading .ls-title a svg{display:none}
+ .logic-studio[data-mode] .ls-heading .ls-title>svg{width:10px}
+ .logic-studio[data-mode] .ls-more{padding-inline:6px}
+ .logic-studio[data-mode] .ls-file-tools[data-expanded=true]{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));justify-items:center}
 }

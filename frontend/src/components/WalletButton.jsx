@@ -207,7 +207,7 @@ function AccountAddress({ address }) {
       <button type="button" className="wallet-address-toggle" dir="ltr"
         aria-label={`${expanded ? 'Hide' : 'Show'} full address ending in ${address.slice(-8)}`}
         aria-expanded={expanded} title={address} onClick={() => setExpanded(!expanded)}>
-        {expanded ? 'Hide address' : 'Address ending in ' + address.slice(-8)}
+        {expanded ? 'Hide address' : address.slice(-8)}
       </button>
       <button type="button" className="wallet-copy" aria-label="Copy address" title="Copy address" onClick={copy}>
         {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
@@ -566,7 +566,7 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
               ? <img src={meta.logo} alt="" className="w-4 h-4 rounded shrink-0" />
               : null}
           <span className="wallet-account-data">
-            <span className="wallet-account-id" dir="ltr">Account {address.slice(-7)}</span>
+            <span className="wallet-account-id" dir="ltr">{address.slice(-8)}</span>
             <span className="wallet-account-value">
               {longEstimate && <span className="wallet-account-short">Estimated</span>}
               {amounts ? <span className={longEstimate ? 'wallet-account-full' : undefined}>

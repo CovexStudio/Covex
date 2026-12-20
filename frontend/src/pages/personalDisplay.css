@@ -1,9 +1,9 @@
 :is(.cv-portfolio,.activity-center) .pd-settings {
-  margin:0 0 16px;
+  margin:14px 0;
   color:var(--cv-second,var(--ac-muted,#a5b1bd));
   font-size:14px;
   line-height:1.55;
-  border-block-end:1px solid var(--cv-border,var(--ac-border,#252a30));
+  min-width:0;
 }
 .pd-settings summary {cursor:pointer;min-height:44px;padding:10px 0;font-weight:550;width:fit-content}
 .activity-center .pd-settings summary {
@@ -48,3 +48,7 @@
 .ev-directory .pd-settings .pd-controls select {display:block}
 .ev-directory .pd-settings>div:last-child {border-top:1px solid var(--ed-edge)}
 .ev-directory .pd-settings[open] {border-block:1px solid var(--ed-edge)}
+
+:is(.cv-public,.activity-center) .pd-settings[open] {
+  background:var(--cv-base,var(--ac-surface));border-radius:14px;padding:6px 16px 16px;
+}

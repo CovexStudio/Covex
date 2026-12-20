@@ -16,7 +16,7 @@ import './myCovenants.css';
 export default function MyCovenants() {
   const { address, activeWalletId, appNetwork, networkMismatch, network:walletNetwork } = useWallet();
   const network = !networkMismatch && onMainnet(appNetwork) && (walletNetwork==null||walletOnMainnet(walletNetwork)) && (!address||mainnetAddress(address)) ? appNetwork : '';
-  return <Library network={network} key={[address, activeWalletId, appNetwork, networkMismatch, network].join('/')} address={network ? address : ''} />;
+  return <Library network={network} key={[address, activeWalletId, appNetwork, networkMismatch, network].join('/')} address={network ? address || '' : ''} />;
 }
 
 function Library({ address,network }) {
@@ -65,77 +65,110 @@ function Library({ address,network }) {
   function remove(row) {
     if (!window.confirm('Remove this entry from this browser? Keep a separate copy of the script and recovery information first. This cannot spend funds or remove the covenant from Kaspa.')) return;
     if (!localCovenants(globalThis,address)) { setNotice('Could not read browser storage. Nothing removed.'); return; }
-    forgetMine(keyOf(row));
+    forgetMine(keyOf(row), undefined, row.unlinked ? '' : address);
     const remaining = localCovenants(globalThis,address);
     setList(remaining);
     setNotice(!remaining || remaining.some(r => keyOf(r) === keyOf(row)) ? 'Could not update browser storage.' : 'Removed from this browser.');
   }
+  // Match local and remote IDs before deciding if search adds anything.
+  const count = new Set([...(list || []), ...saved.rows].map(row => row.id)).size;
+  const matches = localRows.length + remoteRows.length;
   return <main className="cv-portfolio cx-mine-page" data-testid="my-covenants">
-    <header className="cv-account-head">
+    <header className="mine-heading">
       <h1 className="h-display" data-title-plain>My covenants</h1>
-      <Link className="cv-text-action" to="/studio/manage">Manage events</Link>
+      {count > 0 && <Link className="mine-build" to="/build"><span aria-hidden="true">+</span> Build</Link>}
     </header>
-    <nav className="cv-account-links" aria-label="Covenant tools">
-      <Link to="/studio?pick=1">Studio projects</Link>
-      <Link to="/activity">My activity</Link>
-      {address && <Link to={'/address/' + encodeURIComponent(address)}>My portfolio</Link>}
-    </nav>
-    <PersonalDisplay display={display} section="mine"/>
-    {!!(list?.length || saved.rows.length) && <div className="cv-filter">
+    {(count > 1 || term) && <div className="cv-filter">
       <input type="search" maxLength={128} autoComplete="off" value={term} onChange={e => search(e.target.value)} aria-label="Find a covenant" placeholder="Search by name, address or ID" />
-      <Link className="cv-text-action" to="/sandbox">Build a covenant</Link>
-    </div>}
-    {term.trim()&&(localRows.length+remoteRows.length)>0&&<div className="cv-account-pager">
-      <span role="status">{display.count(localRows.length+remoteRows.length)} matching</span>
-      <button type="button" className="cv-text-action" onClick={()=>search('')}>Clear search</button>
+      {term.trim() && matches > 0 && <>
+        <span role="status">{display.count(matches)} matching</span>
+        <button type="button" className="cv-text-action" onClick={()=>search('')}>Clear search</button>
+      </>}
     </div>}
     {list===null&&<p role="alert">Browser records unavailable. Check storage access before making changes.</p>}
-    {!!list?.length&&<p className="cv-source">Recorded amounts are historical. Older browser records may have no linked account.</p>}
-    {network&&scripts.length>0&&<SavedScriptBalances key={scripts.join(',')} addresses={scripts} network={network} display={display}/>}
     {notice && <p role="status">{notice}</p>}
-    {!!localRows.length && <section>
-      <div className="cv-list-header"><h2 data-title-plain>In this browser</h2><span>{display.count(localRows.length)} saved</span></div>
-      <ul className="cv-contracts">
-        {localRows.map(c => <li key={keyOf(c)} className="cv-record">
-          <div className="cv-record-main">
-            <h3 data-title-plain>{c.contract || 'Covenant'}</h3>
-            <p>{c.claimed ? 'Imported' : 'Created here'}</p><p>{c.amount===null?'Recorded amount unavailable':
-              <>Recorded <span className="cv-exact"><ExactKas display={display} amount={c.amount}/></span></>}</p>
-            {c.workspace&&<p>Saved on Covex{c.workspace.name&&c.workspace.name!==c.contract?' as '+c.workspace.name:''}
-              {c.workspace.rev?<span className="cv-exact"> Revision {display.count(c.workspace.rev)}</span>:''}</p>}
-          </div>
-          <Link className="cv-text-action" to={studioPathOf(c)}>Open in Studio</Link>
-          <details>
-            <summary>Details</summary>
-            {display.date(c.updated)&&<div>Saved here <Stamp display={display} at={c.updated}/></div>}
-            {timestamp(c.workspace?.updated)&&<div>Updated on Covex <Stamp display={display} at={timestamp(c.workspace.updated)}/></div>}
-            <div>Studio ID <ChainId value={c.id}/></div>
-            {c.address && <div>Address <ChainId value={c.address} kind="address" /></div>}
-            {c.txid && <div>Transaction <ChainId value={c.txid} /> <a className="cv-text-action" href={explorerTxUrl(c.txid)} target="_blank" rel="noreferrer">Explorer</a></div>}
-            <button type="button" className="cv-remove" onClick={()=>remove(c)}>Remove from list</button>
-          </details>
-        </li>)}
-      </ul>
-    </section>}
-    {!!remoteRows.length && <section>
-      <div className="cv-list-header"><h2 data-title-plain>Saved on Covex</h2><span>{display.count(remoteRows.length)} {remoteRows.length===1?'project':'projects'}</span></div>
-      <ul className="cv-contracts" data-testid="my-covenants-saved">
-        {remoteRows.map(w => <li key={w.id} className="cv-record">
-          <div className="cv-record-main"><h3 data-title-plain>{w.name || w.contract || 'Project'}</h3>
-            {w.rev ? <p>Revision {display.count(w.rev)}</p> : null}<Stamp display={display} at={timestamp(w.updated)}/><ChainId value={w.id}/></div>
-          <Link className="cv-text-action" to={'/studio/w/' + w.id}>Open in Studio</Link>
-        </li>)}
-      </ul>
-    </section>}
+    {localRows.length > 0 && <ul className="mine-list" aria-label="Saved in this browser">
+      {localRows.map(c => <li key={keyOf(c)} className="cv-record">
+        <CovenantMark/>
+        <div className="cv-record-main">
+          <h2 data-title-plain>{c.contract || c.workspace?.name || 'Covenant'}</h2>
+          <p>{c.amount===null?'Recorded amount unavailable':
+            <>Recorded <span className="cv-exact"><ExactKas display={display} amount={c.amount}/></span></>}</p>
+          {c.unlinked && !c.workspace && <p>Browser record without a linked account</p>}
+        </div>
+        {network && <OpenProject to={studioPathOf(c)} verify={c.unlinked && !c.workspace}/>}
+        <details>
+          <summary>Details</summary>
+          <div>{c.claimed ? 'Imported' : 'Created here'}. Recorded amounts are historical.</div>
+          {display.date(c.updated)&&<div>Saved here <Stamp display={display} at={c.updated}/></div>}
+          {c.workspace&&<div>Saved on Covex{c.workspace.name&&c.workspace.name!==c.contract?' as '+c.workspace.name:''}
+            {c.workspace.rev?<span> (revision {display.count(c.workspace.rev)})</span>:''}</div>}
+          {timestamp(c.workspace?.updated)>0&&<div>Updated on Covex <Stamp display={display} at={timestamp(c.workspace.updated)}/></div>}
+          <div>Studio ID <ChainId value={c.id}/></div>
+          {c.address && <div>Address <ChainId value={c.address} kind="address" /></div>}
+          {c.txid && <div>Transaction <ChainId value={c.txid} /> <a className="cv-text-action" href={explorerTxUrl(c.txid)} target="_blank" rel="noreferrer">Explorer</a></div>}
+          <button type="button" className="cv-remove" onClick={()=>remove(c)}>Remove from list</button>
+        </details>
+      </li>)}
+    </ul>}
+    {remoteRows.length > 0 && <ul className="mine-list" aria-label="Saved on Covex" data-testid="my-covenants-saved">
+      {remoteRows.map(w => <li key={w.id} className="cv-record">
+        <CovenantMark/>
+        <div className="cv-record-main">
+          <h2 data-title-plain>{w.name || w.contract || 'Project'}</h2>
+          <p>Saved on Covex</p>
+        </div>
+        <OpenProject to={'/studio/w/' + w.id}/>
+        <details>
+          <summary>Details</summary>
+          {w.rev ? <div>Revision {display.count(w.rev)}</div> : null}
+          <div><Stamp display={display} at={timestamp(w.updated)}/></div>
+          <div>Studio ID <ChainId value={w.id}/></div>
+        </details>
+      </li>)}
+    </ul>}
     {saved.state === 'loading' && <p role="status">Checking saved projects</p>}
     {saved.state === 'error' && <p role="alert">Couldn’t load projects saved on Covex. <button className="cv-text-action" onClick={reload}>Retry</button></p>}
-    {list && !remoteRows.length && !localRows.length && ['signed-out','ready'].includes(saved.state) && (term.trim() ? <div className="cv-empty"><h3 data-title-plain>No matches</h3><button className="cv-text-action" onClick={()=>search('')}>Clear search</button></div>
+    {list && !matches && (saved.state === 'ready' || (saved.state === 'signed-out' && term.trim())) && (term.trim()
+      ? <div className="cv-empty"><h2 data-title-plain>No matches</h2><button className="cv-text-action" onClick={()=>search('')}>Clear search</button></div>
       : <div className="cv-empty">
+        <CovenantMark/>
         <h2 data-title-plain>No saved covenants here yet</h2>
-        <p>Build a covenant or claim one you created elsewhere. This list keeps your Studio links on this device.</p>
-        <Link className="cv-primary" to="/sandbox">Open Build</Link>
+        <p>Build a covenant or claim one you created elsewhere.</p>
+        <Link className="cv-primary" to="/build">Open Build</Link>
       </div>)}
     {saved.state === 'signed-out' && !network && <p className="cv-account-note">Select a matching Kaspa mainnet account to check balances and saved projects.</p>}
-    {saved.state === 'signed-out' && network && <p className="cv-account-note">Sign in to Studio with Covex Wallet to see projects saved on other devices.</p>}
+    {saved.state === 'signed-out' && network && <p className="cv-account-note">{address ? 'Sign in to Studio to see saved projects.' : 'Connect a wallet to see your saved projects.'}</p>}
+    <div className="mine-tools">
+      <nav aria-label="Covenant tools">
+        <Link to="/studio?pick=1">Studio projects</Link>
+        <Link to="/studio/manage">Manage events</Link>
+        <Link to="/activity">My activity</Link>
+        {address && <Link to={'/address/' + encodeURIComponent(address)}>My portfolio</Link>}
+      </nav>
+      {network&&scripts.length>0&&<SavedScriptBalances key={scripts.join(',')} addresses={scripts} network={network} display={display}/>}
+      <PersonalDisplay display={display} section="mine"/>
+    </div>
   </main>;
+}
+
+function OpenProject({to, verify}) {
+  return <Link className="cv-primary" to={to}>{verify ? 'Verify in Studio' : 'Open in Studio'}
+    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 10h14m-6-6 6 6-6 6"/>
+    </svg>
+  </Link>;
+}
+
+function CovenantMark() {
+  return <svg className="mine-mark" aria-hidden="true" width="76" height="76" viewBox="0 0 80 80" fill="none">
+    <g strokeLinejoin="round" stroke="currentColor">
+      <path d="M7 51 39 33 73 51 41 70Z" fill="#08786a" strokeOpacity=".43"/>
+      <path d="M7 40 39 22 73 40 41 59Z" fill="#139886" strokeOpacity=".6"/>
+      <path d="M7 29 39 11 73 29 41 48Z" fill="#4ddbc3"/>
+      <path d="m7 29 34 1 32-1-32 19Z" fill="#24b39e" stroke="none"/>
+      <path d="m7 29 32-18 2 19Z" fill="#9cf9e8" stroke="none"/>
+      <path d="M41 48v22M7 29v22m66-22v22" strokeOpacity=".35"/>
+    </g>
+  </svg>;
 }

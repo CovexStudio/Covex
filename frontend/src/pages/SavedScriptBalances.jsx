@@ -55,11 +55,11 @@ export default function SavedScriptBalances({addresses,network,display}) {
     setState({status:'idle'});
   }
   return <details className="cv-script-check" onToggle={e=>{if(!e.currentTarget.open) cancel();}}>
-    <summary>Script balances, {batch.length} {batch.length===1?'address':'addresses'}</summary>
+    <summary>Script balances</summary>
     <p>Each mainnet script address is counted once, including all its outputs. These balances don’t establish ownership or claimable amounts.</p>
     {addresses.length>batch.length&&<p>Only the first {MAX_BALANCES} distinct addresses are included. Narrow your search to check others.</p>}
     <details>
-      <summary>Review addresses</summary>
+      <summary>Review addresses ({batch.length})</summary>
       {batch.map(address=><code key={address}>{address}</code>)}
     </details>
     <div className="cv-script-consent">
