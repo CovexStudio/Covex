@@ -12,10 +12,14 @@ if (folder) await mkdir(folder, {recursive:true});
 const server = live ? null : await preview({build:{outDir:resolve(process.env.FRONTEND_DIST || 'dist')},
   preview:{host:'127.0.0.1',port:0,open:false}});
 const origin = live ? 'https://covex.studio' : 'http://127.0.0.1:'+server.httpServer.address().port;
+const owners=['kaspa:owner-1','kaspa:owner-2','kaspa:owner-3'];
 const projects = ['Zebra','Coral','Amber'].map((name, i) => ({
+  owner_address:owners[i],
   id: String(i+1).repeat(64), created_at: 1700000000 + i, record:{name,summary:name+' tournament',kind:{title:'Game'}},
 }));
-const sample = {projects,removed:{ids:[]},instances:Object.fromEntries(projects.map(p=>[p.id,{instances:[]}]))};
+const sample = {ok:true,projects,removed:{success:true,removed:[]},instances:Object.fromEntries(projects.map((p,i)=>[p.id,{
+  ok:true,project:p.id,instances:[{txid:p.id,index:0,value:String((i+1)*1e8),unspent:true}],
+}]))};
 
 try {
   for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' ')) {
@@ -32,6 +36,10 @@ try {
           const u = new URL(r.request().url());
           if (!['GET','HEAD','OPTIONS'].includes(r.request().method())) return r.abort();
           if (live) return r.continue();
+          if (u.pathname==='/api/paid-status') {
+            const active=owners.indexOf(u.searchParams.get('address'))===0;
+            return r.fulfill({json:active?{status:'active',highest_tier:'PRO',expires_at:Math.floor(Date.now()/1000)+3600}:{status:'free'}});
+          }
           if (u.pathname==='/api/explore/bundle') return r.fulfill({json:sample});
           if (u.pathname.startsWith('/api/')) return r.fulfill({json:{ok:true,covenants:[],ids:[],events:[],projects:[]}});
           if (u.origin!==origin || u.pathname.startsWith('/dag/')) return r.abort();
@@ -49,10 +57,19 @@ try {
           await page.waitForFunction(()=>window.scrollY===0);
           await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
         };
-        await page.goto(origin+'/explore',{waitUntil:'domcontentloaded'});
+        if (!live) await page.addInitScript(()=>{ if(window===window.top) localStorage.setItem('covex.explore.sort','name'); });
+        await page.goto(origin+(live?'/explore':'/explore?sort=oldest#events?scope=catalog&sort=name'),{waitUntil:'domcontentloaded'});
         const input = page.locator('#explorer-search');
         const cards = page.locator('.ev-dir-card');
-        const sort = page.getByLabel('Sort events');
+        const counter=page.locator('.ev-count[data-listed-count]');
+        const orderedNames=()=>cards.locator('h3').allTextContents();
+        await counter.waitFor();
+        assert.equal(await page.locator('.ev-directory select').count(),0);
+        assert.equal(await input.getAttribute('placeholder'),'Search covenants');
+        if(!live) {
+          assert.equal(await counter.innerText(),'3 covenants');
+          assert.deepEqual(await orderedNames(),['Zebra','Amber','Coral']);
+        }
         await cards.first().waitFor();
         assert.equal(await page.locator('.ev-directory input').count(),1);
         assert.equal(await page.locator('.ev-saved').count(),0);
@@ -71,22 +88,28 @@ try {
         await input.fill(id);
         await input.press('Enter');
         assert.equal(await cards.count(),1);
+        if(!live) assert.equal(await counter.innerText(),'1 of 3 covenants');
         await first.locator('.ev-bookmark').click();
         await page.getByLabel('Clear search').click();
         await page.locator('.ev-saved').click();
         assert.equal(await cards.count(),1);
         assert.equal(await first.locator('[data-event-id]').getAttribute('data-event-id'),id);
         await page.locator('.ev-saved').click();
-        await sort.selectOption('name');
-        assert.equal(await sort.inputValue(),'name');
-        if(!live) assert.equal(await first.locator('h3').innerText(),'Amber');
-        await sort.selectOption('recent');
-        if(!live) assert.equal(await first.locator('h3').innerText(),'Amber');
+        if(!live) {
+          await input.fill('tournament');
+          assert.deepEqual(await orderedNames(),['Zebra','Amber','Coral']);
+          assert.equal(await counter.innerText(),'3 of 3 covenants');
+          await input.fill('This cannot match any name here');
+          assert.equal(await counter.innerText(),'0 of 3 covenants');
+          assert.equal(await cards.count(),0);
+          await page.getByLabel('Clear search').click();
+          assert.deepEqual(await orderedNames(),['Zebra','Amber','Coral']);
+        }
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         const title=await first.locator('a[aria-label]').first().getAttribute('aria-label');
         const text=title.split(':')[0].trim();
         await input.fill(text);
-        await save('sorted');
+        await save('filtered');
         const details=first.locator('.cx-pact-details');
         const destination=new URL(await details.getAttribute('href'),origin);
         assert.equal(destination.origin,origin);
@@ -95,10 +118,12 @@ try {
         await page.goBack();
         await cards.first().waitFor();
         assert.equal(await input.inputValue(),text);
-        assert.equal(await sort.inputValue(),'recent');
+        assert.equal(await page.locator('.ev-directory select').count(),0);
         await explore();
         await page.locator('[data-community-hook]').click();
         await page.waitForFunction(()=>scrollY>100);
+        await page.waitForTimeout(360);
+        assert(await page.evaluate(()=>scrollY>100));
         await explore();
         if (width===1440 && await page.evaluate(()=>matchMedia('(hover:hover) and (pointer:fine)').matches)) {
           await page.getByTestId('kaspa-eater').waitFor();

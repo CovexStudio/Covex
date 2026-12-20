@@ -16,6 +16,7 @@ export function useEventDiscovery(enabled, source, listed) {
   const initial = useMemo(() => enabled ? savedEvents() : null, [enabled]);
   const [changed, setChanged] = useState(null);
   const saved = changed?.initial === initial ? changed.ids : initial;
+  const [shown,setShown] = useState(200);
   const [message,setMessage] = useState('');
   const previous = edited?.key === key ? edited : recent.get(key);
   const filters = previous?.hash === hash ? previous.values : eventFilters(enabled ? hash : '');
@@ -44,7 +45,9 @@ export function useEventDiscovery(enabled, source, listed) {
   const matches = selectEvents(entries,filters,saved);
   const visible = matches.filter(item=>!mutes.ids?.has(item.id));
   function edit(changes) {
-    const record = {key,hash,values:{...filters,...changes}};
+    const {query,creator,saved:onlySaved} = {...filters,...changes};
+    const record = {key,hash,values:{query,creator,saved:onlySaved}};
+    setShown(200);
     setEdited(record);
     recent.set(key,record);
     if (recent.size > 12) recent.delete(recent.keys().next().value);
@@ -62,5 +65,6 @@ export function useEventDiscovery(enabled, source, listed) {
   return {filters,edit,metadata,toggle,saved,message,total:entries.length,
     display,mutes,hiddenHere:matches.length-visible.length,
     savedHere:entries.filter(item => saved?.has(item.id)).length,
-    rows:visible.map(item => item.row)};
+    matches:visible.length, more:visible.length>shown, showMore:()=>setShown(n=>n+200),
+    rows:visible.slice(0,shown).map(item => item.row)};
 }

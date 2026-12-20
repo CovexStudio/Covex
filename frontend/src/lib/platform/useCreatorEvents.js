@@ -21,8 +21,14 @@ export function looksUnread(got) {
 // supplies. Older servers can cap the list without a total, so a full first
 // slice alone cannot prove there are no further listings.
 export function cardWindow(listed) {
-  const eligible = listed.filter(isListedStudioEvent);
-  return { projects: eligible.slice(0, 200), cardLimit: eligible.length >= 200, truncated: eligible.length > 200 };
+  const eligible = new Map();
+  for (const project of listed) {
+    if (isListedStudioEvent(project) && /^[a-f0-9]{64}$/.test(project.id) && !eligible.has(project.id)) {
+      eligible.set(project.id, project);
+    }
+  }
+  const all = [...eligible.values()];
+  return { projects: all.slice(0, 200), remaining: all.slice(200), cardLimit: all.length >= 200, truncated: all.length > 200 };
 }
 
 export function useCreatorEvents() {
@@ -119,12 +125,18 @@ export function useCreatorEvents() {
             }
           }
         }
-        const { projects, cardLimit, truncated } = cardWindow(listed);
+        const { projects, remaining } = cardWindow(listed);
         // cc92: the covers are read now, while the coin reads run and the grid waits,
         // so the cards open with their real covers instead of the Covex art.
         try { prefetchCovers(projects.map((p) => ({ url: coverUrl(p), svg: isSvgCover(p.cover) }))); } catch { /* cards read their own covers */ }
-        const read = await Promise.all(projects.map(async (p) => {
-          const { got, unread, fromCache, received } = await coinsOf(p.id, isRemovedPage(removed, [p.id]), okBundle ? bundle.instances[p.id] : null, request);
+        // The bundle lists every project, but only the first 200 have guaranteed
+        // coin and cover batches. Index the rest without starting an unbounded
+        // set of follow-up requests or assigning them a made-up balance.
+        const read = await Promise.all([...projects,...remaining].map(async (p,index) => {
+          const batched = okBundle ? bundle.instances[p.id] : null;
+          const { got, unread, fromCache, received } = index < projects.length
+            ? await coinsOf(p.id, isRemovedPage(removed, [p.id]), batched, request)
+            : { got:batched, unread:!batched, received:Date.now() };
           // The card counts the event's unspent child coins (ticket stubs, entry
           // deposits) the server reads from its node, so it shows all the KAS the covenant holds.
           const row = withChildSompi(creatorEventRow(p, (got && got.instances) || []), childSompi(got));
@@ -147,7 +159,7 @@ export function useCreatorEvents() {
           r.listNote = eventListNote(r, all, r.spent);
           r.replaced = !!r.listNote && /Replaced by a newer version/.test(r.listNote);
         }
-        if (alive && !controller.signal.aborted) setState({ rows, loading: false, failed: false, cardLimit, truncated });
+        if (alive && !controller.signal.aborted) setState({ rows, loading: false, failed: false });
       } catch {
         // failed: the list could not be read, so a count taken from it would be wrong.
         if (controller.signal.aborted) return;

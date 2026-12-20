@@ -15,8 +15,8 @@ const page=(start=1,count=40,more=true)=>({ok:true,version:1,network:'mainnet',
 
 it('carries only public filters in an opt-in link and never adds a cursor or saved state',()=>{
   const link=eventFilterLink({catalog:true,query:'Test & buy',creator,order:'name',cursor:next(41),private:'secret'});
-  expect(link).toBe('/explore#events?q=Test+%26+buy&scope=catalog&by='+encodeURIComponent(creator));
-  expect(eventFilters(link.slice(8))).toEqual({catalog:true,query:'Test & buy',creator,saved:false,order:'listed'});
+  expect(link).toBe('/explore#events?q=Test+%26+buy&by='+encodeURIComponent(creator));
+  expect(eventFilters(link.slice(8))).toEqual({query:'Test & buy',creator,saved:false});
   expect(eventFilterLink({catalog:true,saved:true})).toBeNull();
 });
 it('walks tied, explicitly ordered catalog pages beyond 200 with no duplicates',()=>{
@@ -79,8 +79,15 @@ it('bounds eager cover and coin reads after excluding unlisted projects and repo
     const input=[{id:'excluded',listed_now:false},...rows];
     const batch=cardWindow(input);
     expect(batch.projects).toEqual(rows.slice(0,200));
+    expect(batch.remaining).toEqual(rows.slice(200));
     expect(batch.cardLimit).toBe(n>=200);
     expect(batch.truncated).toBe(n>200);
     expect(input).toHaveLength(n+1);
   }
+});
+
+it('counts reviewed projects once, before the eager 200-card window',()=>{
+  const rows=Array.from({length:243},(_,i)=>({id:id(i)}));
+  const result=cardWindow([...rows,rows[180],null,{id:'bad'},{id:id(400),listed_now:false}]);
+  expect([...result.projects,...result.remaining]).toEqual(rows);
 });

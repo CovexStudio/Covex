@@ -323,13 +323,11 @@ function AppChrome() {
     setMobileMenuOpen(false);
     if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
     const same=location.pathname==='/'&&!location.search&&!location.hash;
-    if(same)event.preventDefault();
-    requestAnimationFrame(()=>{
-      if(window.location.pathname!=='/')return;
-      document.getElementById('main-content')?.focus({preventScroll:true});
-      const smooth=same&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      window.scrollTo({top:0,behavior:smooth?'smooth':'instant'});
-    });
+    if (!same) return; // RouteMeta handles the new page once, before interaction.
+    event.preventDefault();
+    document.getElementById('main-content')?.focus({preventScroll:true});
+    const smooth=!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({top:0,behavior:smooth?'smooth':'instant'});
   }
   const navSec = navSection(location.pathname); // one table lights the nav item
   const { hosted, settled, pageChrome } = useHostedSiteChrome();
@@ -418,6 +416,7 @@ function AppChrome() {
       warmRoute(next);
       const node = event.target && event.target.closest ? event.target.closest('a[href]') : null;
       if (node && node.closest('#mobile-nav-drawer')) setMobileMenuOpen(false);
+      if (next === '/' || next === '/explore') return;
       window.requestAnimationFrame(() => {
         if (barePath(window.location.pathname) !== next) return;
         try { window.scrollTo(0, 0); } catch { /* the page can stay where it is */ }
@@ -565,11 +564,11 @@ function AppChrome() {
             <MintTitles />
             {siteMode ? null : <LearnNav />}
             <RouteErrorBoundary>
-            <Suspense key={location.pathname} fallback={location.pathname === '/design' ? <div style={{minHeight:'90dvh',padding:'8vh 6vw'}} role="status">Loading covenant editor…</div> :
+            <Suspense key={location.pathname} fallback={location.pathname === '/design' ? <div style={{minHeight:'90dvh',padding:'8vh 6vw'}} role="status">Loading covenant editor</div> :
               ['/build', '/sandbox'].includes(location.pathname) ? (
                 <div id="build-desk" className="build-page max-w-[1440px] mx-auto px-4 sm:px-6 pt-6 pb-40" role="status">
                   <h1 className="desk-heading">Build a <span className="text-kaspa-green light:text-teal-700">covenant</span></h1>
-                  <span className="sr-only">Loading the covenant editor…</span>
+                  <span className="sr-only">Loading the covenant editor</span>
                   <div className="skeleton h-12 mt-3 rounded-xl" />
                   <div className="skeleton h-80 mt-4 rounded-xl" />
                 </div>

@@ -5,7 +5,6 @@ import {
   SERVER_CATEGORIES,
   ARTIFACT_CATEGORIES,
   isArtifactRow,
-  SORT_OPTIONS,
 } from '../explorerQuery.js';
 
 const base = { network: 'mainnet', limit: 60, offset: 0 };
@@ -79,9 +78,9 @@ describe('buildCovenantListParams', () => {
     }
   });
 
-  it('appends non-default sorts and omits the tier default', () => {
-    expect(params({ sort: 'tvl' }).get('sort')).toBe('tvl');
-    expect(params({ sort: 'oldest' }).get('sort')).toBe('oldest');
+  it('always leaves public placement to the server', () => {
+    expect(params({ sort: 'tvl' }).has('sort')).toBe(false);
+    expect(params({ sort: 'oldest' }).has('sort')).toBe(false);
     expect(params({ sort: 'newest' }).has('sort')).toBe(false);
     expect(params({ sort: 'tier' }).has('sort')).toBe(false);
     expect(params({}).has('sort')).toBe(false);
@@ -101,11 +100,10 @@ describe('buildCovenantListParams', () => {
     expect(params({}).has('state')).toBe(false);
   });
 
-  it('every SORT_OPTIONS value is a string the control can round-trip', () => {
-    for (const o of SORT_OPTIONS) {
-      expect(typeof o.value).toBe('string');
-      expect(typeof o.label).toBe('string');
+  it('discards all historical sort settings without losing real filters', () => {
+    for (const sort of ['name','recent','tvl','oldest','tier']) {
+      const current = {state:'funded',includeRaw:true,category:'P2SH Commitments'};
+      expect(params({...current,sort}).toString()).toBe(params(current).toString());
     }
-    expect(SORT_OPTIONS[0].value).toBe('tier');
   });
 });

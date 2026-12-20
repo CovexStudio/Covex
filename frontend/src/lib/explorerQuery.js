@@ -1,7 +1,7 @@
 // explorerQuery.js - pure assembly of the Explorer's /covenants list query.
 // No React, no fetches: the honesty-relevant routing decisions (which filter
 // uses the exact server-side category= filter vs a q= keyword search, when the
-// sort/state params are sent at all) live here so they are unit-testable in
+// state params are sent at all) live here so they are unit-testable in
 // isolation, matching the explorerResponse.js pattern.
 //
 // TAXONOMY (owner directive 2026-08-13): the filter list is covenant-first and
@@ -88,29 +88,13 @@ export function isPostToccataCovenant(c) {
 }
 export const isArtifactRow = (c) => ARTIFACT_CATEGORIES.includes((c && c.category) || '');
 
-// The sort control's options. 'tier' is the server default (today's exact
-// order: paid tier first, then TVL, then recency), so it is omitted from the
-// URL entirely and absent params keep yesterday's requests byte-identical.
-export const SORT_OPTIONS = [
-  { value: 'tier', label: 'Tier, then value' },
-  { value: 'tvl', label: 'Locked value' },
-  { value: 'oldest', label: 'Oldest in tier' },
-];
-const SORT_VALUES = new Set(SORT_OPTIONS.map((o) => o.value));
-
-// Build the /covenants query string (no leading '?'). Defaults reproduce the
-// pre-sort/state request exactly: only network/limit/offset (+ include_raw and
-// the category's q term) are emitted unless a non-default sort or the spent
-// state is explicitly selected. Unknown sort/state values are dropped here as
-// well (the backend whitelist would ignore them anyway; not sending them keeps
-// the URL honest about what is being asked).
+// The public list always uses the server order. Ignore legacy sort overrides.
 export function buildCovenantListParams({
   network,
   limit,
   offset,
   category = 'All',
   includeRaw = false,
-  sort = 'tier',
   state = 'active',
   covenantClass = 'all',
 } = {}) {
@@ -126,7 +110,6 @@ export function buildCovenantListParams({
   // genuine description) and hides bare opaque crawled P2SH commitments;
   // include_raw=1 is the explorer's "Show all" toggle.
   if (includeRaw) p.set('include_raw', '1');
-  if (SORT_VALUES.has(sort) && sort !== 'tier') p.set('sort', sort);
   // 'active' (the backend's archival default) emits nothing. Every other value
   // the backend whitelists is sent explicitly - including 'funded', the
   // chain-verified liveness view the Explorer now uses as its default state.

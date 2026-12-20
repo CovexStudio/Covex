@@ -5,12 +5,10 @@ import { decodeKaspaAddress } from './multiparty/kaspaAddress.js';
 const id64 = s => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
 const field = s => typeof s === 'string' ? s.slice(0, 2048) : '';
 const normalized = s => field(s).normalize('NFKC').toLowerCase().replace(/[_-]/g, ' ');
-const compare = (a,b) => a < b ? -1 : a > b ? 1 : 0;
-const sortMode = mode => ['name','recent'].includes(mode) ? mode : 'listed';
-const QUERY_LIMIT = 96;
+const QUERY_LIMIT = 512;
 const MAX_SAVED = 250;
 
-// An Explore filter carries only public text, order and an optional public
+// An Explore filter carries only public text and an optional public
 // creator. Bookmarks, the connected address and app query state stay private.
 export function mainnetCreator(value) {
   try {
@@ -21,17 +19,16 @@ export function mainnetCreator(value) {
   return '';
 }
 export function eventFilters(hash='') {
-  const params = new URLSearchParams(hash.startsWith('#events?') && hash.length <= 2048 ? hash.slice(8) : '');
-  return {query:(params.get('q') || '').slice(0, QUERY_LIMIT).replace(/[\r\n\t]/g,' '),
-    order:sortMode(params.get('sort')),creator:mainnetCreator(params.get('by')),saved:false,
-    ...(params.get('scope')==='catalog'?{catalog:true}:{})};
+  const params = new URLSearchParams(hash.startsWith('#events?') && hash.length <= 6144 ? hash.slice(8) : '');
+  const query = params.get('q') || '';
+  if (query.length > QUERY_LIMIT) return {query:'', creator:'', saved:false};
+  return {query:query.replace(/[\r\n\t]/g,' '),
+    creator:mainnetCreator(params.get('by')),saved:false};
 }
-export function eventFilterLink({query,order,creator,saved,catalog}) {
+export function eventFilterLink({query,creator,saved}) {
   if (saved) return null;
   const params = new URLSearchParams();
   if (field(query).trim()) params.set('q',query.trim().slice(0,QUERY_LIMIT));
-  if (catalog) params.set('scope','catalog');
-  else if (sortMode(order) !== 'listed') params.set('sort',order);
   if (mainnetCreator(creator)) params.set('by',creator);
   return '/explore' + (params.size ? '#events?' + params : '');
 }
@@ -49,22 +46,25 @@ export function indexEvents(rows) {
     if (!owners.has(owner)) owners.set(owner,mainnetCreator(owner));
     const creator = owners.get(owner);
     const name = field(rec?.name) || field(rec?.kind?.title);
-    const text = [name,rec?.summary,rec?.description,rec?.kind?.title,rec?.kind?.name,rec?.kind?.id,p.id,creator,
-      ...(Array.isArray(rec?.contracts)?rec.contracts:[]).flatMap(c=>[c?.covenant_id,c?.tx_id,c?.txid]),
-      ...(Array.isArray(row.instances)?row.instances:[]).flatMap(c=>[c?.covenant_id,c?.txid])]
+    const text = [name,rec?.summary,rec?.description,rec?.kind?.title,rec?.kind?.name,rec?.kind?.id,rec?.kind?.slug,p.id,creator,
+      ...[...(Array.isArray(rec?.contracts)?rec.contracts:[]),...(Array.isArray(rec?.roots)?rec.roots:[])]
+        .flatMap(c=>[c?.covenant_id,c?.tx_id,c?.txid,c?.address]),
+      ...(Array.isArray(row.instances)?row.instances:[]).flatMap(c=>[c?.covenant_id,c?.txid,c?.address])]
       .map(normalized).join(' ');
-    const created = Number.isSafeInteger(p.created_at) && p.created_at > 0 ? p.created_at : 0;
-    entries.push({row,creator,id:p.id,name:normalized(name),text,created});
+    entries.push({row,creator,id:p.id,text});
   }
   return entries;
 }
 export function selectEvents(index, filters, saved) {
   const tokens = normalized(filters.query).trim().split(/\s+/).filter(Boolean);
-  const hits = index.filter(x => (!filters.saved || saved?.has(x.id)) &&
+  return index.filter(x => (!filters.saved || saved?.has(x.id)) &&
     (!filters.creator || filters.creator === x.creator) && tokens.every(t => x.text.includes(t)));
-  if (filters.order === 'recent') hits.sort((a,b) => b.created - a.created || compare(a.id,b.id));
-  if (filters.order === 'name') hits.sort((a,b) => compare(a.name,b.name) || compare(a.id,b.id));
-  return hits;
+}
+
+// Count the complete public set before limiting the number of mounted cards.
+export function covenantCount(total, matches, filtered, count=String) {
+  const noun = total === 1 ? 'covenant' : 'covenants';
+  return (filtered ? count(matches)+' of ' : '') + count(total)+' '+noun;
 }
 
 export const SAVED_EVENTS = 'covex.saved-events.v1.mainnet';

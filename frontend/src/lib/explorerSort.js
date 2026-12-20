@@ -2,8 +2,9 @@
 // and creator-authored Studio metadata never confer placement priority.
 // Paid windows rank MAX, then PRO, then BUILDER, then everyone else.
 // A higher lock never lifts a lower tier. Inside a tier, on-chain TVL
-// descending, then newest. These weights match the backend tier_rank_for
-// values (MAX 100, PRO 50, BUILDER 10, else 0).
+// descending, then newest. Use the live creator window on Explore. The
+// archival covenant index gives BUILDER zero weight and cannot substitute
+// for the public placement order advertised on Pricing.
 
 export const PLACEMENT_RANK = Object.freeze({ MAX: 100, PRO: 50, BUILDER: 10 });
 export const ACTIVE_PLACEMENT_RANKS = Object.freeze([
@@ -42,17 +43,13 @@ export function lockedKas(covenant, tvlOf) {
 
 // Tier rank, then locked KAS, then newest. Two MAX rows use locked value
 // before timestamp, so a newer small lock does not pass an older larger one.
-export function sortExplorerCovenants(covenants, sortBy, tvlOf, nowSeconds = Math.floor(Date.now() / 1000)) {
+export function sortExplorerCovenants(covenants, _legacyOrder, tvlOf, nowSeconds = Math.floor(Date.now() / 1000)) {
   const rankOf = (c) => tierRankOf(c, nowSeconds);
   const timeOf = (c) => Number(c.timestamp) || 0;
   const amountOf = (c) => lockedKas(c, tvlOf);
   return [...covenants].sort((a, b) => {
     const rank = rankOf(a) - rankOf(b);
     if (rank) return rank;
-    if (sortBy === 'oldest') {
-      const time = timeOf(a) - timeOf(b);
-      if (time) return time;
-    }
     const tvl = amountOf(b) - amountOf(a);
     if (tvl) return tvl;
     const time = timeOf(b) - timeOf(a);

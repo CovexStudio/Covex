@@ -1,5 +1,5 @@
 import { tierKeyFor } from '../lib/tierPalette.js';
-import { DiscoveryCard, DiscoveryTools } from './DiscoveryTools.jsx';
+import { DiscoveryCard, DiscoveryTools, SavedFilter } from './DiscoveryTools.jsx';
 import { mainnetCreator } from '../lib/eventDiscovery.js';
 import { useEventDiscovery } from '../lib/useEventDiscovery.js';
 import CreatorEventCard from '../sites/CreatorEventCard.jsx'; // Studio events in the one events list
@@ -113,15 +113,6 @@ import { useWallet, getCurrentNetwork } from '../components/WalletContext';
  */
 // Two-ticket markets publish HTML on both sides. Explorer shows the YES page once.
 const EVENT_GRID = 'grid grid-cols-1 items-stretch gap-4 lg:gap-5 md:grid-cols-3';
-
-function isLiveKeywordQuery(raw) {
-  const q = String(raw || '').trim();
-  if (q.length < 2) return false;
-  if (q.startsWith('kaspa:') || q.startsWith('kaspatest:')) return false;
-  if (looksLikeCovenantId(q)) return false;
-  if (q.toLowerCase().endsWith('.kas') || q.toLowerCase().endsWith('.k')) return false;
-  return true;
-}
 
 const MARKET_PAIR_HIDDEN_TX = new Set([
   '026c8d708704f40ff5b02bb155d32d30433e07c49842c87ead26189628670679',
@@ -382,7 +373,7 @@ function fetchMainnetPaidStatus(addr, signal, priority = 1) {
   });
 }
 
-function useStampCreatorPlacements(addressKey, priority, setPlacementByAddress) {
+function useStampCreatorPlacements(addressKey, priority, setPlacementByAddress, refresh) {
   // A new page often contains all the previously displayed creators. Reuse
   // only recent successful placement reads in this mounted list.
   const seen = useRef(new Map());
@@ -435,7 +426,7 @@ function useStampCreatorPlacements(addressKey, priority, setPlacementByAddress) 
       stopped = true;
       controller.abort();
     };
-  }, [addressKey, priority, setPlacementByAddress]);
+  }, [addressKey, priority, setPlacementByAddress, refresh]);
 }
 
 function puckBlocks(cfg) {
@@ -956,13 +947,6 @@ export default function Explorer({ exploreOnly = false } = {}) {
   const [interactiveHasMore, setInteractiveHasMore] = useState(false);
   const [indexedHasMore, setIndexedHasMore] = useState(false);
 
-  // Server-side list controls. sortBy drives the whitelisted sort= param
-  // ('tier' = the server default = today's exact order, so it emits nothing).
-  // showSpentHistory switches the list to the server-indexed spent set
-  // (state=spent): 15k+ historical rows on mainnet, so it MUST paginate
-  // server-side; the live-balance spent-detection below stays exactly as is
-  // for the active view.
-  const [sortBy, setSortBy] = useState('tier');
   const [showSpentHistory, setShowSpentHistory] = useState(false);
   // Total for the CURRENT list view (active or spent history). Kept separate
   // from stats.total so the Network snapshot card never shows the spent count.
@@ -984,12 +968,6 @@ export default function Explorer({ exploreOnly = false } = {}) {
   const exploreEvents = useExploreEvents();
   const creatorEvents = useCreatorEvents();
   const removedPages = useRemovedPages();
-  // CLEAR MEANS CLEAR. This button appears only in the empty state, so every control
-  // that can PRODUCE that empty state has to be part of the reset or the button looks
-  // dead: it used to clear the category, the search and the panel, but left `sortBy`
-  // and the spent-history view alone. Sorting by Oldest is exactly what emptied the
-  // list (the oldest mainnet rows are all pre-Toccata and unservable), so a user hit
-  // Clear filters, watched nothing change, and was right to call it broken.
   const resetFilters = useCallback(() => {
     ++searchGeneration.current;
     searchRead.current?.abort();
@@ -999,7 +977,6 @@ export default function Explorer({ exploreOnly = false } = {}) {
     setSearchResults(null);
     setSearchError(null);
     setActiveTab('explore');
-    setSortBy('tier');          // the default order
     setShowSpentHistory(false); // back to the live view
     setIncludeRaw(false);
     setCovenantClass('all');
@@ -1042,10 +1019,9 @@ export default function Explorer({ exploreOnly = false } = {}) {
     offset: off,
     category: 'All',
     includeRaw,
-    sort: sortBy,
     state: showSpentHistory ? 'spent' : 'funded',
     covenantClass,
-  })}`), [kaspaNetwork, includeRaw, sortBy, showSpentHistory, covenantClass]);
+  })}`), [kaspaNetwork, includeRaw, showSpentHistory, covenantClass]);
 
   // A class-specific page of the same filters. The two holding-funds sections
   // each ask the server for their own partition so the 24 interactive covenants
@@ -1060,10 +1036,9 @@ export default function Explorer({ exploreOnly = false } = {}) {
     // type p2sh-commitment). Unpublished opaque commitments are still filtered
     // client-side. "Show all" remains the includeRaw toggle for indexed rows.
     includeRaw: includeRaw || klass === 'interactive',
-    sort: sortBy,
     state: 'funded',
     covenantClass: klass,
-  })}`), [kaspaNetwork, includeRaw, sortBy]);
+  })}`), [kaspaNetwork, includeRaw]);
 
   const pageReads = useRef(null);
   useEffect(() => {
@@ -1714,16 +1689,22 @@ export default function Explorer({ exploreOnly = false } = {}) {
   // PAGE_SIZE and typically the whole fetched batch, and the scroll sentinel appends the next.
   const activeCovenants = liveActive;
   const tvlOf = (c) => chainTvlKas(c);
+  // The account lookup, including owners absent from the raw covenant
+  // index, has its own expiry. Recheck when the tab resumes as well.
   const [placementNow, setPlacementNow] = useState(() => Math.floor(Date.now() / 1000));
   useEffect(() => {
-    const now = Math.floor(Date.now() / 1000);
-    const expiries = covenants.map((c) => c.placement_expires_at)
-      .filter((expiry) => Number.isSafeInteger(expiry) && expiry >= now);
+    const expiries = [...covenants, ...Object.values(placementByAddress)].map((c) => c?.placement_expires_at)
+      .filter((expiry) => Number.isSafeInteger(expiry) && expiry >= placementNow);
     if (!expiries.length) return undefined;
+    const wake = () => setPlacementNow(Math.floor(Date.now() / 1000));
     const delay = Math.min(2_147_483_647, (Math.min(...expiries) + 1) * 1000 - Date.now());
-    const timer = setTimeout(() => setPlacementNow(Math.floor(Date.now() / 1000)), Math.max(1, delay));
-    return () => clearTimeout(timer);
-  }, [covenants, placementNow]);
+    const timer = setTimeout(wake, Math.max(1, delay));
+    document.addEventListener('visibilitychange',wake);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange',wake);
+    };
+  }, [covenants, placementByAddress, placementNow]);
   const liveBalanceOf = (c) => {
     const rec = studioCatalog[bareTx(c && c.tx_id)];
     const lockAddr = rec?.theme?.live_lock?.address;
@@ -1741,7 +1722,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
   };
   const visibleCovenants = sortExplorerCovenants(
     activeCovenants.map((c) => applyCreatorPlacement(c, placementByAddress)),
-    sortBy,
+    'tier',
     tvlOf,
     placementNow,
   );
@@ -1770,7 +1751,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
   const listedEvents = uniqueExploreRows(
     sortPublicEvents(
       [...creatorEventRows],
-      (row) => Number(row.tvl_kas) || 0,
+      (row) => row.coinsUnread ? 0 : Number(row.tvl_kas) || 0,
       placementNow,
     ).map((item) => {
       if (item.kind !== 'covenant') return item;
@@ -1836,7 +1817,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
   // One lookup per creator across the two overlapping sets. Keep the
   // first list request ahead of all supplemental tier reads.
   const creatorKey = [...new Set([pageCreatorKey, listedCreatorKey].flatMap((key) => key ? key.split('\n') : []))].sort().join('\n');
-  useStampCreatorPlacements(creatorKey, 1, setPlacementByAddress);
+  useStampCreatorPlacements(creatorKey, 1, setPlacementByAddress, creatorEvents.rows);
 
   // Search is the kind filter. An empty browse is an empty index, not a kind
   // the visitor picked from a menu.
@@ -1853,7 +1834,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
   // server sent can render, say that instead of the server's number, and do not
   // offer a control whose handler cannot succeed.
   const allRowsFiltered = covenants.length > 0 && survivingCovenants.length === 0;
-  const placementCreators = pageCreatorKey ? pageCreatorKey.split('\n').filter(Boolean) : [];
+  const placementCreators = creatorKey ? creatorKey.split('\n').filter(Boolean) : [];
   const placementReady = placementCreators.every((addr) => Object.prototype.hasOwnProperty.call(placementByAddress, addr));
   // 2026-11-23 v4: every card appears at the same time, in
   // its latest form. Skeletons stay up until the list, every Studio page and the
@@ -1953,7 +1934,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
 
       <div id="explorer-results" tabIndex={-1} className="covex-explore-band relative z-10 w-full px-3 sm:px-6 lg:px-8 pb-14 scroll-mt-[4rem]">
         <DiscoveryTools directory={directory} ready={liveCountReady} failed={creatorEvents.failed}
-          home={!exploreOnly} lookup={!browseDirectory} removed={removedPages} cardLimit={creatorEvents.cardLimit}>
+          home={!exploreOnly} lookup={!browseDirectory}>
           <form
             onSubmit={e=>{
               e.preventDefault();
@@ -1961,14 +1942,14 @@ export default function Explorer({ exploreOnly = false } = {}) {
               if(!term)return;
               // Prefer matches in the already eligible list. A deliberate submit
               // can consult the address, covenant and name indexes separately.
-              if(directory.rows.length && (isLiveKeywordQuery(term)||looksLikeCovenantId(term)))return;
+              if(directory.rows.length || directory.filters.saved)return;
               setActiveTab('search');
               setSearchQuery(term);
               handleSearch(e,term);
             }}
             className="ev-search"
           >
-            <label htmlFor="explorer-search" className="sr-only">Search events by title, creator, address or ID</label>
+            <label htmlFor="explorer-search" className="sr-only">Search covenants by title, creator, address or ID</label>
             <div className="ev-search-shell" onClick={() => searchInputRef.current?.focus()}>
               <span className="shrink-0 text-[#c8c8cc]" aria-hidden="true">
                 {searchLoading
@@ -1980,8 +1961,8 @@ export default function Explorer({ exploreOnly = false } = {}) {
                 ref={searchInputRef}
                 type="search"
                 inputMode="search"
-                aria-label="Search events by title, creator, address or ID"
-                placeholder="Search events..."
+                aria-label="Search covenants by title, creator, address or ID"
+                placeholder="Search covenants"
                 value={directory.filters.query}
                 maxLength={512}
                 onChange={e=>{
@@ -1998,6 +1979,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
                 autoComplete="off"
                 enterKeyHint="search"
               />
+              {browseDirectory&&<SavedFilter directory={directory}/>}
               {directory.filters.query && <button type="button" aria-label="Clear search" onClick={()=>{
                 resetFilters();
                 directory.edit({query:''});
@@ -2121,7 +2103,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
         )}
 
         {/* EXPLORE TAB - all covenants, premium at top */}
-        {activeTab === 'explore' && !directory?.filters.catalog && (
+        {activeTab === 'explore' && (
           <>
             {listBusy && (
               <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 min-[56rem]:grid-cols-3 xl:grid-cols-4" role="status" aria-busy="true">
@@ -2175,7 +2157,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
                 </div>
               </div>
             )}
-            {!showSpentHistory && templatesError ? (
+            {!browseDirectory && !showSpentHistory && templatesError ? (
               <p role="status" className="mb-4 text-sm text-gray-400 light:text-slate-600">{templatesError}</p>
             ) : null}
 
@@ -2237,6 +2219,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
                             ) : (
                               <p className="text-sm text-white/70">No live events in this view.</p>
                             )}
+                            {browseDirectory&&directory.more&&<button type="button" className="ev-show-more" onClick={directory.showMore}>Show more covenants</button>}
                             <AutoLoadSentinel hasMore={interactiveHasMore} loading={loadingMore} onLoad={() => loadMoreSection('interactive')} countVisible={countExplorerCards} doneText="" />
                       </div>
                     ) : (

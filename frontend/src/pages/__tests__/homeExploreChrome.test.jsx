@@ -192,13 +192,13 @@ describe('Explore chrome', () => {
     expect(EXPLORER).not.toContain('All funding');
     expect(EXPLORER).toContain('id="explorer-search"');
     expect(controls).not.toContain('Search by any word');
-    expect(controls).toContain('aria-label="Search events by title, creator, address or ID"');
+    expect(controls).toContain('aria-label="Search covenants by title, creator, address or ID"');
     expect(controls).not.toContain('type="submit"'); // no visible Search word, Enter submits the form
     expect(controls).not.toContain('raffle, basketball');
     expect(controls).not.toContain('focus-within:ring');
     expect(controls).not.toContain('focus-visible:ring');
     expect(controls).toContain('type="search"');
-    expect(controls).toContain('placeholder="Search events..."');
+    expect(controls).toContain('placeholder="Search covenants"');
     expect(controls).not.toContain('tracking-wide text-white'); // no visible Search word
     expect(controls).not.toContain('text-white/70');
     expect(controls).not.toContain('disabled:opacity-40');
@@ -229,7 +229,9 @@ describe('Explore chrome', () => {
     expect(filterRow).toContain('ready={liveCountReady}');
     expect(filterRow.match(/id="explorer-search"/g)).toHaveLength(1);
     expect(filterRow).not.toMatch(/explorer-live-count|covex-mint-control|explorer-funding/);
-    expect(directory).toContain('aria-label="Sort events"');
+    expect(directory).not.toMatch(/<select|Sort events|Newest first|Name, A to Z/);
+    expect(directory).toContain('<Heading className="sr-only"');
+    expect(directory).toContain('covenantCount(total,matches,filtered,display.count)');
     expect(directory).toContain('data-listed-count={ready&&!failed?total:undefined}');
     expect(directory).not.toMatch(/Card estimate|Search all listings|How are listings ordered/);
     const css=read('pages/discoveryTools.css');

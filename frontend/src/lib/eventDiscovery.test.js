@@ -1,5 +1,5 @@
 import { expect,it } from 'vitest';
-import { eventFilterLink,eventFilters,indexEvents,selectEvents,savedEvents,saveEvent,SAVED_EVENTS } from './eventDiscovery.js';
+import { covenantCount,eventFilterLink,eventFilters,indexEvents,selectEvents,savedEvents,saveEvent,SAVED_EVENTS } from './eventDiscovery.js';
 import { encodeKaspaAddress } from './multiparty/kaspaAddress.js';
 
 const creator=encodeKaspaAddress(new Uint8Array(32).fill(1));
@@ -22,21 +22,33 @@ it('filters only listed public events by multiple terms, id and public creator, 
   expect(ids(rows,{query:'match',creator})).toEqual([id(4),id(3),id(1),id(8)]);
   expect(rows).toHaveLength(8);
 });
-it('preserves listing order by default and has deterministic ties for user-selected sorts',()=>{
-  expect(ids(sample,{})).toEqual([4,3,2,1].map(id));
-  expect(ids(sample,{order:'recent'})).toEqual([2,4,1,3].map(id));
-  expect(ids(sample,{order:'name'})).toEqual([2,1,3,4].map(id));
-  expect(ids([...sample].reverse(),{order:'name'})).toEqual(ids(sample,{order:'name'}));
+it('always preserves placement, including saved filters and old shared links',()=>{
+  for(const order of ['name','recent','oldest','tvl','listed']) {
+    expect(ids(sample,{order})).toEqual([4,3,2,1].map(id));
+    expect(ids([...sample].reverse(),{order})).toEqual([1,2,3,4].map(id));
+    expect(eventFilters('#events?scope=catalog&sort='+order+'&q=chess')).toEqual(filter({query:'chess'}));
+    expect(eventFilterLink({query:'chess',order})).toEqual('/explore#events?q=chess');
+    expect(ids(sample,{order,query:'league'})).toEqual([3,1].map(id));
+  }
+});
+it('counts all eligible projects independently of the visible window',()=>{
+  expect(covenantCount(0,0,false)).toBe('0 covenants');
+  expect(covenantCount(1,1,false)).toBe('1 covenant');
+  expect(covenantCount(11,3,true)).toBe('3 of 11 covenants');
+  expect(covenantCount(1,0,true)).toBe('0 of 1 covenant');
+  expect(covenantCount(243,243,false)).toBe('243 covenants');
+  expect(covenantCount(243,0,true)).toBe('0 of 243 covenants');
 });
 it('links only user-selected public filters in a fragment, excluding saved results, routes and private state',()=>{
-  const filters=filter({query:'日 & chess',creator,order:'name'});
+  const filters=filter({query:'日 & chess',creator});
   const link=eventFilterLink({...filters,account:other,token:'ignored'});
   expect(link.startsWith('/explore#events?')).toBe(true);
   expect(link).not.toContain('ignored');
   expect(eventFilters(link.slice(link.indexOf('#')))).toEqual(filters);
   expect(eventFilterLink({...filters,saved:true})).toBeNull();
   expect(eventFilters('#events?sort=price&by=bogus&saved=1')).toEqual(eventFilters());
-  expect(eventFilters('#events?q='+'a'.repeat(140)).query).toHaveLength(96);
+  expect(eventFilters('#events?q='+'a'.repeat(140)).query).toHaveLength(140);
+  expect(eventFilters(eventFilterLink({query:'試'.repeat(512)}).slice(8)).query).toBe('試'.repeat(512));
   expect(eventFilters('#events?q='+'a'.repeat(5000))).toEqual(eventFilters());
 });
 it('persists public ids only, respects other tabs and refuses untrusted or blocked storage',()=>{
@@ -60,7 +72,7 @@ it('reconciles an inserted and retired project across 10k synthetic rows without
   const first=ids(rows,options);
   const next=ids([row(10000,'Weekend',10001),rows[100],...rows.slice(1).reverse()],options);
   expect(first).toHaveLength(100);
-  expect(next).toEqual([id(10000),...first.slice(0,-1)]);
+  expect(next).toEqual([id(10000),id(100),...first.slice(2).reverse()]);
 });
 
 it('matches external covenant and transaction IDs from a listed instance only',()=>{
@@ -69,4 +81,12 @@ it('matches external covenant and transaction IDs from a listed instance only',(
     expect(ids([listed],{query})).toEqual([id(7)]);
     expect(ids([{...listed,spent:true}],{query})).toEqual([]);
   }
+});
+
+it('matches published root outpoints, creator addresses and full text with long search terms',()=>{
+  const prefix='x'.repeat(170);
+  const item=row(9,prefix+'Tail');
+  item.project.record.roots=[{covenant_id:id(71),txid:id(72),address:other}];
+  for(const query of [id(71),id(72),other,creator,prefix+'Tail']) expect(ids([item],{query})).toEqual([id(9)]);
+  expect(ids([item],{query:prefix+'X'})).toEqual([]);
 });

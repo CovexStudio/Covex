@@ -130,3 +130,13 @@ it('stops delayed route resets when the reader takes control of scrolling', () =
     expect(w.calls).toEqual([[0, 0]]);
   }
 });
+
+it('never schedules a delayed reset over the public directory or home jump',()=>{
+  for (const pathname of ['/','/explore']) {
+    const w=Object.assign(fakeWin(),{location:{pathname},
+      requestAnimationFrame(){throw Error('queued a frame');},
+      setTimeout(){throw Error('queued a timer');}});
+    scrollToTopSettled(w)();
+    expect(w.calls).toEqual([[0,0]]);
+  }
+});

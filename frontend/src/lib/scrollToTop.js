@@ -54,6 +54,9 @@ export function scrollToTopSettled(win) {
   const timers = [];
   const rafs = [];
   scrollToTop(w);
+  // Explore has a stable first screen. A retry can undo a jump to the
+  // directory, a keyboard focus move or browser-driven search scrolling.
+  if (w.location?.pathname === '/' || w.location?.pathname === '/explore') return () => {};
   if (typeof w.requestAnimationFrame === 'function') {
     rafs.push(w.requestAnimationFrame(() => {
       scrollToTop(w);

@@ -91,13 +91,13 @@ const COVERAGE = [
     note: 'directory exposes the full public search and precise result count',
     load: () => import('../pages/DiscoveryTools.jsx'),
     element: (m) => e(P.router.MemoryRouter, null, e(m.DiscoveryTools, {
-      ready: true, directory: { display:personalFormat({}), mutes:{ids:new Set()}, filters: { query: '', creator: '', order: 'listed', saved: false },
+      ready: true, directory: { display:personalFormat({}), mutes:{ids:new Set()}, filters: { query: '', creator: '', saved: false },
         rows: [], total: 0, saved: true, savedHere: 0 }, enforcementLabels: {},
     })),
     check: (html) => {
-      expect(html).toContain('Explore events');
-      expect(html).toContain('0 listed events');
-      expect(html).toContain('aria-label="Sort events"');
+      expect(html).toContain('Explore covenants');
+      expect(html).toContain('0 covenants');
+      expect(html).not.toContain('<select');
       expect(html).toContain('data-listed-count="0"');
       expect(html).not.toMatch(/Search all listings|Saved · 0|Regional display|Copy filter link/);
     },
@@ -965,6 +965,7 @@ describe('coverage completeness: every eager component module has a smoke entry'
       'components/ui/Badge.jsx',
       'components/ui/Input.tsx',
       'pages/Atlas.jsx',
+      'pages/PersonalDisplay.jsx', // shared by lazy portfolio, My Covenants and activity pages
       'pages/EnforcedDeploy.jsx',
       'pages/OpcodeCookbook.jsx',
       'components/StickyActionRail.jsx',

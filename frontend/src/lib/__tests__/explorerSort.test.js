@@ -76,3 +76,10 @@ describe('explorer rank', () => {
       .toEqual(['pro-small', 'builder-small', 'free-large']);
   });
 });
+
+it('refuses the old age override even when both coins have the same tier',()=>{
+  const rows=[row('old',100,1,1),row('new',100,2,2)];
+  for(const mode of ['oldest','name','recent','tvl']) {
+    expect(sortExplorerCovenants(rows,mode,c=>c.tvl_kas,now).map(c=>c.tx_id)).toEqual(['new','old']);
+  }
+});
