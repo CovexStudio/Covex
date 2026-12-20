@@ -187,8 +187,12 @@ describe('DagBackground - motion flag, path source, freeze in place', () => {
     expect(html).not.toContain('kgi.kaspad.net');
     const source = readFileSync(new URL('../DagBackground.jsx', import.meta.url), 'utf8');
     expect(source).toContain('covex-hide-kgi-logo');
-    expect(source).toContain('svg[viewBox="-4 -4 132 132"]');
-    expect(source).toContain('#kgi-root button,#kgi-root [role="group"]');
+    const sheet=readFileSync(new URL('../../../public/dag-frame.css',import.meta.url),'utf8');
+    expect(source).toContain('/dag-frame.css');
+    expect(source).not.toContain("doc.createElement('style')");
+    expect(sheet).toContain('canvas{background:#000!important}');
+    expect(sheet).toContain('svg[viewBox="-4 -4 132 132"]');
+    expect(sheet).toContain('#kgi-root button,#kgi-root [role="group"]');
     expect(source).toContain('heightContainer');
     expect(html).not.toContain('<iframe');
     expect(html).toContain('dag-sketch');

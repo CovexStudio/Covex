@@ -124,11 +124,6 @@ const makeLayer = (theme) => ({ id: ++_seq, theme, loaded: false });
 // with the Kaspa mark. Covex does not show that mark. The frame is this
 // origin, so the badge can be hidden after the document loads. The style
 // stays in the frame, and the mark never gets a click target.
-const KGI_BRAND_STYLE = 'a:has(svg[viewBox="-4 -4 132 132"]),button:has(svg[viewBox="-4 -4 132 132"]){display:none!important}';
-// Zoom pad, tracking disc, and the brand paper. A phone paints the frame at
-// full strength, so this chrome would sit on the DAG. Desktop crops it off.
-const KGI_CHROME_STYLE = '#kgi-root button,#kgi-root [role="group"],#kgi-root .MuiPaper-root{display:none!important}';
-
 // R4-G8: the visualizer measures its labels with getImageData. A frame that is
 // still zero-sized threw IndexSizeError on /pricing, /whitepaper and /atlas.
 // Inside this same-origin frame, a zero-sized read returns one blank pixel, a
@@ -187,9 +182,10 @@ function hideUpstreamBrand(iframe) {
     if (!doc) return;
     guardFrameCanvas(iframe.contentWindow);
     if (!doc.getElementById('covex-hide-kgi-logo')) {
-      const style = doc.createElement('style');
+      const style = doc.createElement('link');
       style.id = 'covex-hide-kgi-logo';
-      style.textContent = KGI_BRAND_STYLE + KGI_CHROME_STYLE;
+      style.rel = 'stylesheet';
+      style.href = new URL('/dag-frame.css', window.location.origin).href;
       (doc.head || doc.documentElement).appendChild(style);
     }
     armDagReadoutHide(iframe);
@@ -239,19 +235,13 @@ function armDagReadoutHide(iframe) {
 
 // The visualizer clears its canvas to #2b2b2b. CSS cannot reach that pixel.
 // Same-origin frames can retint a near-grey clear to black. Graph colours stay.
-const DAG_BLACK_STYLE = 'html,body,.full-view-wrapper,#kgi-root,canvas{background:#000!important}';
 
 function forceDagBlack(iframe) {
   try {
     const doc = iframe && iframe.contentDocument;
     const win = iframe && iframe.contentWindow;
     if (!doc || !win) return;
-    if (!doc.getElementById('covex-dag-black')) {
-      const style = doc.createElement('style');
-      style.id = 'covex-dag-black';
-      style.textContent = DAG_BLACK_STYLE;
-      (doc.head || doc.documentElement).appendChild(style);
-    }
+    doc.documentElement.classList.add("covex-dag-dark");
     // Wrap the prototype. Do not patch getContext and do not call it: a thrown
     // or early getContext makes the visualizer fall back to a grey 2d fill.
     const wrapProto = (Ctor) => {
