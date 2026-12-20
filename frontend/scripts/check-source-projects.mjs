@@ -39,8 +39,11 @@ for(const engine of (process.env.BROWSERS||'chromium').split(' ')){
       await get('build-editor-input').fill('contract Prior() {}');
       const fromMemory=(name,text)=>({name,mimeType:'text/plain',buffer:Buffer.from(text)});
       const source='contract Collect() {\n    entry take() { require(true); }\n}';
-      await upload.setInputFiles(fromMemory('Collect.sil',source));
+      // A history update may precede the keyed editor's replacement in React.
       const code=get('build-editor-input');
+      const prior=await code.elementHandle();
+      await upload.setInputFiles(fromMemory('Collect.sil',source));
+      await prior.waitForElementState('hidden');
       await code.waitFor();
       await page.waitForURL(/build\?file=[0-9a-f]{32}$/);
       const original=page.url();
@@ -150,7 +153,9 @@ for(const engine of (process.env.BROWSERS||'chromium').split(' ')){
       await error.waitFor();
       assert.match(await error.innerText(),/checksum/);
       assert.equal(await code.inputValue(),source);
+      const beforeCopy=await code.elementHandle();
       await open.setInputFiles(fromMemory('copy.json',saved));
+      await beforeCopy.waitForElementState('hidden');
       await page.waitForURL(u=>u.href!==original&&u.searchParams.has('file'));
       await code.waitFor();
       assert.equal(await code.inputValue(),source);
