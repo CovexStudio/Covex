@@ -233,10 +233,10 @@ export default function DaaCalculator() {
               min="0"
               value={relSeconds}
               onChange={(e) => setRelSeconds(e.target.value)}
-              className={`${inputCls} max-w-[9rem]`}
+              className={`${inputCls} min-w-0 max-w-[9rem] flex-1`}
               aria-describedby="daa-seconds-unit"
             />
-            <span id="daa-seconds-unit" className="text-[12px] text-[#c8c8cc]">seconds</span>
+            <span id="daa-seconds-unit" className="shrink-0 whitespace-nowrap text-[12px] text-[#c8c8cc]">seconds</span>
           </div>
         </div>
       ) : null}

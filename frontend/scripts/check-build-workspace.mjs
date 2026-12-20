@@ -229,6 +229,16 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       await button('DAA calculator').click();
       await page.locator('#daa-current').fill('12345');
       await checkLayout('calculator');
+      const interval = page.locator('#daa-seconds');
+      await hit(interval);
+      assert(await interval.evaluate(field => {
+        const unit = document.getElementById('daa-seconds-unit');
+        const text = document.createRange();
+        text.selectNodeContents(unit);
+        const box = unit.getBoundingClientRect();
+        return text.getClientRects().length === 1 && field.getBoundingClientRect().right < box.left &&
+          box.right <= innerWidth && field.clientWidth >= 100;
+      }), 'Seconds must stay on one line beside the numeric field');
       await capture('daa-'+width);
       await button('DAA calculator').click();
       assert.equal(await page.locator('#daa-current').count(),0);
