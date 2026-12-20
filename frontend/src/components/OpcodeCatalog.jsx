@@ -1,31 +1,61 @@
+import { lazy, Suspense, useId, useRef, useState } from 'react';
 import { matchOpcode, opcodeChoices, opcodeLibrary } from '../lib/opcodeChoices.js';
-import { lazy, Suspense, useRef, useState } from 'react';
-import { EXECUTABLE_OPCODES, OPCODE_FAMILIES } from '../lib/opcodeScript.js';
-import { Plus, Star } from '../lib/routeIcons.js';
+import { EXECUTABLE_OPCODES } from '../lib/opcodeScript.js';
+import {
+  Ban, ChevronRight, Fingerprint, GitBranch, Hash, Info, KeyRound, Layers,
+  Link2, Plus, Rows3, Scissors, Search, Star, ToggleLeft,
+} from '../lib/routeIcons.js';
 import './opcodeExamples.css';
+import './opcodeCatalog.css';
 
-const known = new Map(opcodeLibrary.map(op => [op.hex, op]));
-const families = [...OPCODE_FAMILIES, 'Inspection only'];
+const families = {
+  Constants: ['Constants & data', Hash],
+  Control: ['Control flow', GitBranch],
+  Stack: ['Stack', Layers],
+  Splice: ['Byte strings', Scissors],
+  Logic: ['Logic', ToggleLeft],
+  Numbers: ['Arithmetic', Plus],
+  Crypto: ['Hashes & proofs', Fingerprint],
+  Signatures: ['Signatures', KeyRound],
+  Transaction: ['Transaction', Rows3],
+  Covenants: ['Covenants', Link2],
+  'Inspection only': ['Inspection only', Ban],
+};
 
+// Group the mixed byte ranges by purpose without changing the engine table
+// or which complete fragments the editor can accept.
+function category({ byte, family, mode }) {
+  if (family === 'Inspection only') return family;
+  if (mode === 'covenant context') return 'Covenants';
+  if (mode === 'signed digest') return 'Signatures';
+  if (byte === 0xcd || byte === 0xce) return 'Numbers';
+  if ([0xa6, 0xa7, 0xa8, 0xaa, 0xd9, 0xda].includes(byte)) return 'Crypto';
+  return family;
+}
+const library = opcodeLibrary.map(row => ({ ...row, family: category(row) }));
+const known = new Map(library.map(op => [op.hex, op]));
 const OpcodeExamples = lazy(() => import('./OpcodeExamples.jsx').catch(() => ({
   default: () => <p role="alert">Examples could not load. Check your connection and reload the page.</p>,
 })));
 
-function OpcodeNotes({ row }) {
+function OpcodeNotes({ row, id }) {
   const [expanded, setExpanded] = useState(false);
   const { build, studio, argent } = row.fixtures;
   const compilers = [build.length && 'SilverScript', studio.length && 'Studio', argent.length && 'Argent'].filter(Boolean);
   return (
-    <div className="desk-opcode-notes">
+    <div className="desk-opcode-notes" id={id}>
       <strong>Byte {row.byte} · {row.gate} · {row.mode}</strong>
       <code>{row.stack}</code>
       <p>{row.text}</p>
       {row.constraints && <p>{row.constraints}</p>}
       {(!row.fragment || row.gate === 'Trap') && <p>{row.raw}</p>}
       {row.aliases.length > 0 && <p>Aliases · {row.aliases.join(', ')}</p>}
-      {compilers.length > 0 && <p>Seen in fixtures · {compilers.join(', ')}</p>}
-      <details className="op-lesson" onToggle={event => setExpanded(event.currentTarget.open)}>
-        <summary>Examples and limits</summary>
+      {compilers.length > 0 && <p>Seen in examples · {compilers.join(', ')}</p>}
+      <details className="op-lesson" onToggle={event => {
+        setExpanded(event.currentTarget.open);
+        if (event.currentTarget.open) reveal(event.currentTarget);
+      }}>
+        <summary><ChevronRight size={14} aria-hidden="true" />Examples and limits</summary>
         {expanded && <Suspense fallback={<p role="status">Loading examples…</p>}>
           <OpcodeExamples row={row} />
         </Suspense>}
@@ -40,17 +70,69 @@ function readChoices() {
   catch { return opcodeChoices(); }
 }
 
+// Keep the editor and surrounding page still while inspecting a long entry.
+function reveal(element) {
+  requestAnimationFrame(() => {
+    const list = element.closest('.opcode-results');
+    if (!list) return;
+    const r = element.getBoundingClientRect();
+    const box = list.getBoundingClientRect();
+    if (r.top < box.top || r.bottom > box.bottom) list.scrollTop += r.top - box.top;
+  });
+}
+
+function navigate(event) {
+  const { key, target } = event;
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
+  const search = target.matches('input[type=search]');
+  const current = target.closest('.opcode-family > summary, .desk-opcode');
+  if (!search && !current) return;
+  const panel = event.currentTarget;
+  const inspect = current?.querySelector('button[aria-expanded]');
+  if (!search && (key === 'ArrowRight' || key === 'ArrowLeft')) {
+    event.preventDefault();
+    const open = key === 'ArrowRight';
+    if (!inspect) current.parentElement.open = open;
+    else if (open !== (inspect.getAttribute('aria-expanded') === 'true')) {
+      inspect.focus();
+      inspect.click();
+    } else if (!open) current.closest('.opcode-family')?.querySelector('summary').focus();
+    return;
+  }
+  if (!(search ? ['ArrowDown','ArrowUp'] : ['ArrowDown','ArrowUp','Home','End']).includes(key)) return;
+  const controls = panel.querySelectorAll('.opcode-family > summary, .opcode-family[open] .desk-opcode, .opcode-results > .opcode-board .desk-opcode');
+  if (!controls.length) return;
+  event.preventDefault();
+  const i = Array.prototype.indexOf.call(controls, current);
+  let next = controls[key === 'Home' ? 0 : key === 'End' ? controls.length - 1 : i + (key === 'ArrowDown' ? 1 : -1)];
+  if (search) {
+    const first = panel.querySelector('.opcode-family[open] .desk-opcode');
+    next = key === 'ArrowDown' ? first || controls[0] : controls[controls.length - 1];
+  }
+  const to = next?.querySelector('button') || next;
+  if (to) to.focus();
+  else if (key === 'ArrowUp') panel.querySelector('input').focus();
+}
+
 /** Only catalog byte IDs are saved. A favorite never inserts an instruction. */
 export default function OpcodeCatalog({ onPick }) {
   const [query, setQuery] = useState('');
   const [view, setView] = useState('All');
   const [detail, setDetail] = useState('');
+  const [info, setInfo] = useState(false);
   const [choices, setChoices] = useState(readChoices);
-  const catalog = useRef(null);
+  const list = useRef(null);
+  const prefix = useId();
   const q = query.trim().toLowerCase();
-  const candidates = view === 'All' ? opcodeLibrary
+  const candidates = view === 'All' ? library
     : (view === 'Favorites' ? choices.favorites : choices.recent).map(hex => known.get(hex));
-  const rows = candidates.filter(row => String(row.byte) === q || matchOpcode(row, q));
+  const rows = candidates.filter(row => String(row.byte) === q || matchOpcode(row, q)
+    || families[row.family][0].toLowerCase().includes(q));
+  const reset = () => {
+    list.current.scrollTop = 0;
+    setDetail('');
+    setInfo(false);
+  };
   const save = changes => {
     const next = opcodeChoices({ ...choices, ...changes });
     setChoices(next);
@@ -61,32 +143,38 @@ export default function OpcodeCatalog({ onPick }) {
       {members.map(row => {
         const favorite = choices.favorites.includes(row.hex);
         const open = detail === row.hex;
+        const id = prefix + row.hex;
         return (
           <div key={row.hex} data-opcode-entry={row.hex}>
             <div className="desk-opcode">
-              <button type="button" aria-expanded={open} aria-label={`Inspect ${row.name} (0x${row.hex})`}
-                onClick={() => setDetail(open ? '' : row.hex)}>
+              <button type="button" aria-expanded={open} aria-controls={open ? id : undefined}
+                aria-label={`Inspect ${row.name} (0x${row.hex})`}
+                onClick={event => {
+                  setDetail(open ? '' : row.hex);
+                  if (!open) reveal(event.currentTarget.closest('[data-opcode-entry]'));
+                }}>
                 <span>{row.name}</span><span className="desk-byte">0x{row.hex}</span>
               </button>
               {row.fragment && <>
                 {onPick && (
-                <button type="button" className="desk-append" data-script-opcode={row.name}
-                  aria-label={`Append ${row.name}`} title={`Append ${row.name} (0x${row.hex})`}
-                  onClick={() => {
-                    if (onPick?.(row.fragment) === false) return;
-                    save({ recent: [row.hex, ...choices.recent] });
-                  }}>
-                  <Plus size={17} aria-hidden="true" />
-                </button>)}
+                  <button type="button" className="desk-append" data-script-opcode={row.name}
+                    aria-label={`Append ${row.name}`} title={`Append ${row.name} to the raw script`}
+                    onClick={() => {
+                      if (onPick(row.fragment) === false) return;
+                      save({ recent: [row.hex, ...choices.recent] });
+                    }}>
+                    <Plus size={16} aria-hidden="true" />
+                  </button>
+                )}
                 <button type="button" aria-label={`Favorite ${row.name}`} aria-pressed={favorite}
                   title={favorite ? 'Remove from favorites' : 'Add to favorites'}
                   onClick={() => save({ favorites: favorite ? choices.favorites.filter(hex => hex !== row.hex)
                     : [row.hex, ...choices.favorites] })}>
-                  <Star size={16} aria-hidden="true" fill={favorite ? 'currentColor' : 'none'} />
+                  <Star size={15} aria-hidden="true" fill={favorite ? 'currentColor' : 'none'} />
                 </button>
               </>}
             </div>
-            {open && <OpcodeNotes row={row} />}
+            {open && <OpcodeNotes row={row} id={id} />}
           </div>
         );
       })}
@@ -94,44 +182,61 @@ export default function OpcodeCatalog({ onPick }) {
   );
 
   return (
-    <aside ref={catalog} className="opcode-catalog" aria-label="Opcode library"
-      data-opcode-catalog="1" data-opcode-count={EXECUTABLE_OPCODES.length} data-reference-count={opcodeLibrary.length}>
+    <aside className="opcode-catalog" aria-label="Opcode library" onKeyDown={navigate}
+      data-opcode-catalog="1" data-opcode-count={EXECUTABLE_OPCODES.length} data-reference-count={library.length}>
       <div className="opcode-catalog-head">
-        <p className="opcode-catalog-lead">
-          <span className="opcode-catalog-title">{opcodeLibrary.length} opcode bytes.</span>{' '}
-          <span className="opcode-catalog-note">{EXECUTABLE_OPCODES.length} editable. Five always fail when reached. {opcodeLibrary.length - EXECUTABLE_OPCODES.length} for inspection only.</span>
-        </p>
-        <label>
-          <span className="sr-only">Find an opcode by name, family or byte</span>
-          <input type="search" value={query} placeholder="Find an opcode"
-            onChange={event => { setQuery(event.target.value); catalog.current.scrollTop = 0; }}
+        <h2 className="opcode-catalog-title">Opcodes</h2>
+        <button type="button" className="opcode-info" title="About opcodes"
+          aria-label="About opcodes" aria-expanded={info} aria-controls={prefix + 'info'}
+          onClick={() => { list.current.scrollTop = 0; setInfo(!info); }}>
+          <Info size={16} aria-hidden="true" />
+        </button>
+        <label className="opcode-search">
+          <Search size={16} aria-hidden="true" />
+          <span className="sr-only">Search opcodes by name, family or byte</span>
+          <input type="search" value={query} placeholder="Search opcodes"
+            onFocus={event => {
+              if (event.relatedTarget?.closest?.('.op-lesson')) list.current.scrollTop = 0;
+            }}
+            onChange={event => { setQuery(event.target.value); reset(); }}
             spellCheck={false} autoCapitalize="none" autoCorrect="off" />
         </label>
         <div className="desk-opcode-views" role="group" aria-label="Filter opcodes">
           {['All', 'Favorites', 'Recent'].map(name => (
             <button key={name} type="button" aria-pressed={view === name}
-              onClick={() => { setView(name); catalog.current.scrollTop = 0; }}>{name}</button>
+              onClick={() => { setView(name); reset(); }}>{name}</button>
           ))}
         </div>
       </div>
       <p className="sr-only" role="status">{rows.length} {rows.length === 1 ? 'instruction' : 'instructions'}</p>
-      {view === 'All' ? families.map(family => {
-        const members = rows.filter(row => row.family === family);
-        if (!members.length) return null;
-        return (
-          <details key={q ? `${family}:open` : family} className="opcode-family"
-            data-opcode-family={family} {...(q ? { open: true } : {})}>
-            <summary><span>{family}</span><span className="opcode-family-count">{members.length}</span></summary>
-            {board(members)}
-          </details>
-        );
-      }) : board(rows)}
-      {!rows.length && (
-        <p className="opcode-catalog-empty">
-          {q ? 'No matching opcode in this list.' : view === 'Favorites'
-            ? 'Use the star beside an opcode to save it here.' : 'Instructions you insert appear here.'}
-        </p>
-      )}
+      <div className="opcode-results" ref={list}>
+        <div hidden={!info} id={prefix + 'info'} className="opcode-guide">
+          <p>Of {library.length} bytes, {EXECUTABLE_OPCODES.length} can be appended in Raw script. Five always fail when reached. The other {library.length - EXECUTABLE_OPCODES.length} are for inspection only.</p>
+          <p>Use ↑ and ↓ to browse, → to expand and ← to collapse. Select a name to inspect its stack and examples.</p>
+        </div>
+        {view === 'All' ? Object.entries(families).map(([family, [title, Icon]]) => {
+          const members = rows.filter(row => row.family === family);
+          if (!members.length) return null;
+          return (
+            <details key={q ? `${family}:open` : family} className="opcode-family"
+              data-opcode-family={family} {...(q ? { open: true } : {})}>
+              <summary>
+                <Icon size={16} aria-hidden="true" />
+                <span>{title}</span>
+                <span className="opcode-family-count">{members.length}</span>
+                <ChevronRight className="opcode-arrow" size={14} aria-hidden="true" />
+              </summary>
+              {board(members)}
+            </details>
+          );
+        }) : board(rows)}
+        {!rows.length && (
+          <p className="opcode-catalog-empty">
+            {q ? 'No matching opcode in this list.' : view === 'Favorites'
+              ? 'Use the star beside an opcode to save it here.' : 'Instructions you append in Raw script appear here.'}
+          </p>
+        )}
+      </div>
     </aside>
   );
 }
