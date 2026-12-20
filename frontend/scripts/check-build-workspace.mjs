@@ -74,6 +74,16 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       assert.equal(await page.locator('#add-a-rule,[data-first-rule],[data-testid=uis-name]').count(),0);
       assert.equal(await page.locator('.ide-build h1').count(),1);
       assert.equal(await page.locator('.ide-build h1').textContent(),'Build a covenant');
+      const icon = page.locator('.bd-heading svg');
+      assert.deepEqual(await icon.evaluate(el=>[el.getAttribute('width'),el.getAttribute('height')]),['28','28']);
+      // The production stylesheet scales px to rem on TV-sized displays.
+      // Measure the rendered box so an additional SVG zoom cannot slip through.
+      const [w,h,root] = await icon.evaluate(el=>{
+        const box = el.getBoundingClientRect();
+        return [box.width,box.height,parseFloat(getComputedStyle(document.documentElement).fontSize)];
+      });
+      const size = (width <= 600 ? 28 : 34) * root / 16;
+      assert(Math.abs(w-size)<0.1 && Math.abs(h-size)<0.1, 'Heading icon must scale once at '+width+'px');
       assert.equal(await page.locator('.ide-top .workspace-switch').count(),0);
       assert.equal(await page.getByTestId('build-live-bytes').innerText(),'0 bytes');
       assert(await page.locator('nav.site-header').isVisible());

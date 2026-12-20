@@ -162,3 +162,28 @@ html body .ide-root .ide-nowrap-row > :is(button, a.ide-btn) { flex: 0 0 auto; }
 .ide-root.studio-desk[data-phone='1'] .ide-top {display:flex;flex-flow:row nowrap;align-items:center}
 .ide-root.studio-desk[data-phone='1'] .ide-top .ide-crumb {order:0;flex:1 1 0;max-width:none;min-width:0}
 .ide-root.studio-desk[data-phone='1'] .ide-top .ide-hbtn.is-primary {order:1;margin-left:auto}
+
+/* StudioLanding renders before the editor bundle. Reserve the heading at first paint. */
+/* Reuse the live or paused DAG underneath the workspace. */
+.ide-root.ide-build {
+  --bd-edge:clamp(16px,3vw,72px);
+  background:linear-gradient(180deg,#0711154a,#060b1052 60%,#07101666);
+}
+.ide-root.ide-build .bd-heading {
+  margin:0;padding:10px var(--bd-edge) 3px;color:#f2f6fa;
+  font:570 clamp(22px,1.8vw,30px)/1.2 Inter,system-ui,sans-serif;letter-spacing:-.046em;
+}
+.ide-root.ide-build .bd-heading svg {
+  display:block;width:34px;height:34px;color:#49eacb;margin:0 0 6px -2px;
+}
+@media(max-width:600px),(max-height:700px) {
+  .ide-root.ide-build .bd-heading svg {width:28px;height:28px;}
+}
+.ide-build .bd-heading strong {color:#49eacb;font-weight:inherit;}
+@media(max-width:899px){
+  .ide-root.ide-build {--bd-edge:14px;}
+}
+@media(max-width:639px){
+  .ide-root.ide-build {--bd-edge:10px;}
+  .ide-root.ide-build .bd-heading {font-size:21px;padding-block:4px;}
+}

@@ -44,7 +44,7 @@ export default function StudioLanding({build = false}) {
   return createPortal(
     <div className={build ? "ide-root ide-picker-root ide-build" : "ide-root ide-picker-root"} data-testid="studio-ide">
       {build && !spend && <h1 className="bd-heading">
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <svg aria-hidden="true" className="w-7 h-7" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <path d="m2 5 7 7-7 7m10 0h10"/>
         </svg>
         Build a <strong>covenant</strong>

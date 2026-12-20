@@ -154,7 +154,7 @@ function Collection({owner,network,rows,status,retry}) {
   const turn=n=>{go(n);document.querySelector('.library-title h1')?.focus();};
   return <section className="studio-library" aria-labelledby="ide-picker-title" data-testid="ide-picker">
     <div className="library-title"><h1 id="ide-picker-title" tabIndex={-1}>
-      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <svg aria-hidden="true" className="w-7 h-7" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         <rect x="3" y="3" width="18" height="18" rx="3"/>
         <path d="M3 9h18M10 9v12m4-8h3m-3 4h3"/>
       </svg>
