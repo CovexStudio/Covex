@@ -126,7 +126,7 @@ export const SHELL_STYLE_HASHES = Object.freeze([
 ]);
 
 /* The tool pages: the cold-recovery signer's module script (the embedded signer glue) and its
-   classic script, then the DAA converter and the standalone project recovery tool.
+   historical and December 20 classic scripts, then the DAA converter and the standalone project recovery tool.
    The last hash permits the download instructions on HTTPS. Only a top-level
    local file can open the project form. The signer's third block is a text/plain
    data carrier for the WebAssembly bytes and is never executed. These move when the vendored
@@ -134,6 +134,7 @@ export const SHELL_STYLE_HASHES = Object.freeze([
 export const TOOL_SCRIPT_HASHES = Object.freeze([
   'sha256-x/YJt6gTToqXp8xHzA5UhcFokh87xyt0+WcReGUcO6Q=',
   'sha256-tXXenAukvAPt8Q8ZRkRsnAyMx7APFGfn9oj+udk/Puk=',
+  'sha256-/2A5oNjzybxPeq5zdN6MKvwP13y6CIRA6RmpPYtdwQc=',
   'sha256-FXc3xAOeaMBZEf4YWUq9zb2EGUbmmDmVwL+b88O3Js8=',
   'sha256-sNWdLxWIXNGkhUKrzvgiKWRWSPIDtavZwv4vpJV6SVM=',
 ]);
@@ -143,7 +144,7 @@ export const TOOL_SCRIPT_HASHES = Object.freeze([
 export const TOOL_STYLE_HASHES = Object.freeze([
   'sha256-XFGbIQXdI+ELN1/rAbzYZHN0SJcqMJEUdKNUpKiPGXY=',
   'sha256-9p70SgfD3s+67vFl/0kXV6POTzVRj1XzVolyWzQxm3Y=',
-  'sha256-WsfnaFkE8QYMG8J+V8Sg+JPI1jY7J/xRrZ0PHX12uL0=',
+  'sha256-2DS/MV8GyqFEGJtU1NyjxUtsO7PvKkAlIFgMftHiRsY=',
   'sha256-E/c8OyHMSxTQ2Ft26ct87GAxX8047jkxqgGvVbOsUCQ=',
 ]);
 

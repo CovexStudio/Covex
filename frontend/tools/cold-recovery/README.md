@@ -1,66 +1,34 @@
-# Covex cold recovery (standalone, offline)
+# Covex standalone recovery
 
-This folder contains a single self-contained HTML tool that lets a covenant winner (or a
-refund-key holder) claim their funds with **no Covex frontend and no Covex backend** in
-the loop. After the build step inlines the signing library, the tool runs from `file://`
-on an offline machine. Your private key stays in the page, is never transmitted, and is
-cleared from the input after signing.
+The [December 20 release](https://github.com/CovexStudio/covex-recovery#verify-the-december-20-signer) displays imported labels as text, clears the active kit on edit or a failed parse, and permits signing only in a top-level local file. Hosted inspection is for public data. A local file still needs independent verification. Disconnect before opening private records.
 
-This document is honest about what the chain actually enforces. Read the claimability
-matrix before you trust any single sentence of marketing: some spend paths are fully
-self-claimable offline, and some still need the external resolver's signature and are not.
+The historical URL and its original files remain available. The [dated UI](20261220.mjs) derives from the existing template and [local controls](20261220.ui.inc). Both releases use the same signing library, claimability matrix and satisfier source. The local signer cannot bypass missing authorization, branch conditions or maturity.
+
+From `frontend/` with Node.js 22 and pinned dependencies installed, build and verify both releases.
+
+```sh
+npm run build:cold-tool
+node tools/cold-recovery/build-cold-tool.mjs --check
+```
+
+The check reads both generated pairs in `public/tools/cold-recovery/`, including the dated `20261220/` directory and its manifest. After the site build, run `node tools/cold-recovery/build-cold-tool.mjs --check dist/tools/cold-recovery`. Both commands stop on drift. Independently compare against the [historical](https://github.com/CovexStudio/covex-recovery/blob/main/SHA256SUMS) and [dated](https://github.com/CovexStudio/covex-recovery/blob/main/releases/cold-20261220/SHA256SUMS) references. The Logic and Co-sign ZIP is a different product.
 
 ## Files
 
-- `covex-cold-recovery.template.html` - the editable template. Contains the verified
-  pure-core satisfier logic inlined verbatim from
-  `frontend/src/lib/redeemer/covenantRedeemer.js` (whose satisfier bytes are CI-proven
-  byte-for-byte identical to the Rust `assemble_noncustodial_satisfier`), plus the full
-  UI. It has two placeholders for the wasm injection and shows "not ready" until built.
-- `build-cold-tool.mjs` - the build script. Reads `@onekeyfe/kaspa-wasm`'s wasm binary +
-  ESM glue from `node_modules`, base64-inlines both into the template, writes the final
-  `covex-cold-recovery.html` into the frontend's `public/` tree, and prints its SHA-256.
-- `frontend/public/tools/cold-recovery/index.html` - a small committed landing page. It is
-  what `/tools/cold-recovery/` resolves to; it links to the built tool and explains, honestly,
-  which spend paths are offline-claimable.
-- `frontend/public/tools/cold-recovery/covex-cold-recovery.html` - the BUILT artifact
-  (produced by the build script, ~15-20 MB with the wasm inlined). This is the file you save
-  and run offline. It is **gitignored and never committed**; build it yourself and verify the
-  hash.
+The site prebuild writes both signer pairs under `frontend/public/tools/cold-recovery/`. Vite copies them into the release. The landing page and footer select the dated signer. The historical URLs keep their original bytes.
 
-## How it gets built and served
+| Path under `/tools/cold-recovery/` | Role |
+| --- | --- |
+| `index.html` | Download options and verification instructions |
+| `20261220/covex-cold-recovery.html` | Current signer |
+| `20261220/family-project.js` | Companion for the family project reader |
+| `20261220/SHA256SUMS` | Checksums for this pair only |
+| `covex-cold-recovery.html`, `family-project.js` | Original release |
 
-The build is wired into the frontend's `prebuild` step, so it runs automatically on every
-`npm run build`:
-
-```jsonc
-// frontend/package.json
-"prebuild": "node scripts/check-sandbox.mjs && node tools/cold-recovery/build-cold-tool.mjs",
-```
-
-The script emits the artifact into `frontend/public/tools/cold-recovery/`, and Vite copies
-everything under `public/` into `dist/`, so the production build serves it at:
-
-```
-/tools/cold-recovery/                              -> index.html (landing page)
-/tools/cold-recovery/covex-cold-recovery.html      -> the tool itself
-```
-
-Those are the exact URLs the in-app links (Recover page, recovery-kit modal, mobile-connect
-help) point at. To build only the tool (without a full Vite build):
+To reproduce the new signer without npm or the website, start in `frontend/` with Node.js 22, a trusted checkout and the original release files. The [archive converter](from-archive.mjs) verifies the old and new checksums without executing the HTML. The destination directory must be new.
 
 ```sh
-cd frontend
-npm install                                  # if not already installed
-node tools/cold-recovery/build-cold-tool.mjs # or: npm run build:cold-tool
-```
-
-It prints something like:
-
-```
-Cold-recovery tool built.
-  output: .../frontend/public/tools/cold-recovery/covex-cold-recovery.html (NNNN KB)
-  SHA-256: <hex>
+node tools/cold-recovery/from-archive.mjs ../../covex-recovery ../../../cold-verified
 ```
 
 ### How the wasm is inlined (so the artifact needs no sibling.wasm fetch)
@@ -80,33 +48,11 @@ two substitutions:
    same-page object URL, not a network fetch. The resulting export namespace is assigned
    to `window.__KASPA_WASM__`.
 
-The result is one HTML file with zero external dependencies: no Covex, no CDN, no sibling
-`.wasm`.
+The signer requires no separate WASM file. Keep the adjacent companion for family project imports.
 
 ## Verify the tool before trusting it
 
-A cold-recovery tool that signs with your private key must be verified, not trusted on
-faith. After building (or after receiving a built copy), compute its SHA-256 and compare
-it against the value the build script printed (and the value published wherever you got
-it):
-
-- Linux / macOS: `sha256sum covex-cold-recovery.html` or `shasum -a 256 covex-cold-recovery.html`
-- Windows: `certutil -hashfile covex-cold-recovery.html SHA256`
-
-If the hash does not match, do not use the file. Rebuild it yourself from this template and
-a known-good `@onekeyfe/kaspa-wasm`. The pure-core satisfier logic in the template can also
-be diffed against `frontend/src/lib/redeemer/covenantRedeemer.js` - it is copied verbatim,
-and that source is CI-gated to byte-match the Rust.
-
-The file produced by this template with the wasm currently installed in the frontend is:
-
-```
-SHA-256: ced4a53bcbb2b8b3727cdbfece99f0a4485340abd3210166431f76d4c7d2fb13
-```
-
-Recompute that hash after any wasm or template change. A report-only style check can print
-a console note in the browser. That note does not block the signer. The enforcing script
-policy is the one that must allow the tool.
+Compare both complete files with the [dated manifest](https://github.com/CovexStudio/covex-recovery/blob/main/releases/cold-20261220/SHA256SUMS) from an independently trusted revision. Follow the [verification commands](https://github.com/CovexStudio/covex-recovery#save-and-verify). Stop if either check fails. Never change checksums to accept an unexpected build.
 
 ## What to save as your recovery kit
 
@@ -186,9 +132,9 @@ describe it as trustless.
 ## Step-by-step claim
 
 1. Build the tool (above) and verify its SHA-256.
-2. Move `covex-cold-recovery.html` to the machine where you will claim. It can be fully
+2. Move `covex-cold-recovery.html` and `family-project.js` to the machine where you will claim. It can be fully
    offline for the Build and Sign steps. Open it in a browser (`file://`).
-3. Wait for the banner to read "Ready and offline."
+3. Wait for **Local signer ready**.
 4. Paste your recovery kit JSON (or Load from file) and click Parse kit. The Claimability
    panel tells you whether your kit's path is offline-claimable.
 5. Enter the destination address (where the funds go), the fee in sompi, and select the

@@ -48,6 +48,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
+import { currentTemplate } from './20261220.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -154,7 +155,6 @@ const FAMILY_SRC = join(__dirname, 'family-project.js');
 // gitignored and never committed. The committed index.html sibling makes /tools/cold-recovery/
 // resolve and links to this file + the guide.
 const PUBLIC_DIR = resolve(__dirname, '..', '..', 'public', 'tools', 'cold-recovery');
-const OUT = join(PUBLIC_DIR, 'covex-cold-recovery.html');
 
 // Resolve the kaspa-wasm package dir. Prefer node's resolver (handles workspaces /
 // hoisted node_modules); fall back to a couple of known relative locations.
@@ -306,76 +306,79 @@ async function main() {
     '}',
   ].join('\n');
 
-  let html = readFileSync(TEMPLATE, 'utf8');
+  function assemble(html) {
+    // Substitute ONLY the exact injection slots (the script-tag bodies), not the bare
+    // placeholder text - the template also mentions the placeholders in a doc comment, and
+    // we must not rewrite those (nor any runtime guard). Match the full tag so the swap is
+    // unambiguous and idempotent. Use split/join so a literal $ in base64 is never treated
+    // as a String.replace replacement pattern.
+    const B64_SLOT = '<script id="kaspa-wasm-b64" type="text/plain">__KASPA_WASM_B64__</script>';
+    const GLUE_SLOT = '<script type="module">__KASPA_WASM_GLUE_MODULE__</script>';
+    // The claimability matrix slot: `const CLAIMABILITY = __CLAIMABILITY_MATRIX_JSON__;`. We
+    // swap only the placeholder TOKEN (not the bare token in the doc comment) by matching the
+    // exact assignment, so the build is unambiguous and idempotent.
+    const CLAIM_SLOT = 'const CLAIMABILITY = __CLAIMABILITY_MATRIX_JSON__;';
+    // The satisfier-source slot: a lone `// __SATISFIER_SOURCE__` placeholder line inside the
+    // tool's pure-core <script>. We replace it with the canonical span sliced from
+    // covenantRedeemer.js, so the tool's signing path is single-sourced and cannot hand-drift.
+    const SAT_SLOT = '// __SATISFIER_SOURCE__';
+    if (!html.includes(B64_SLOT)) throw new Error('template lost the wasm-b64 injection slot');
+    if (!html.includes(GLUE_SLOT)) throw new Error('template lost the glue-module injection slot');
+    if (!html.includes(CLAIM_SLOT)) throw new Error('template lost the claimability-matrix injection slot');
+    if (!html.includes(SAT_SLOT)) throw new Error('template lost the satisfier-source injection slot');
 
-  // Substitute ONLY the exact injection slots (the script-tag bodies), not the bare
-  // placeholder text - the template also mentions the placeholders in a doc comment, and
-  // we must not rewrite those (nor any runtime guard). Match the full tag so the swap is
-  // unambiguous and idempotent. Use split/join so a literal $ in base64 is never treated
-  // as a String.replace replacement pattern.
-  const B64_SLOT = '<script id="kaspa-wasm-b64" type="text/plain">__KASPA_WASM_B64__</script>';
-  const GLUE_SLOT = '<script type="module">__KASPA_WASM_GLUE_MODULE__</script>';
-  // The claimability matrix slot: `const CLAIMABILITY = __CLAIMABILITY_MATRIX_JSON__;`. We
-  // swap only the placeholder TOKEN (not the bare token in the doc comment) by matching the
-  // exact assignment, so the build is unambiguous and idempotent.
-  const CLAIM_SLOT = 'const CLAIMABILITY = __CLAIMABILITY_MATRIX_JSON__;';
-  // The satisfier-source slot: a lone `// __SATISFIER_SOURCE__` placeholder line inside the
-  // tool's pure-core <script>. We replace it with the canonical span sliced from
-  // covenantRedeemer.js, so the tool's signing path is single-sourced and cannot hand-drift.
-  const SAT_SLOT = '// __SATISFIER_SOURCE__';
-  if (!html.includes(B64_SLOT)) throw new Error('template lost the wasm-b64 injection slot');
-  if (!html.includes(GLUE_SLOT)) throw new Error('template lost the glue-module injection slot');
-  if (!html.includes(CLAIM_SLOT)) throw new Error('template lost the claimability-matrix injection slot');
-  if (!html.includes(SAT_SLOT)) throw new Error('template lost the satisfier-source injection slot');
+    html = html.split(B64_SLOT).join(
+      '<script id="kaspa-wasm-b64" type="text/plain">' + wasmB64 + '</script>',
+    );
+    html = html.split(GLUE_SLOT).join(
+      '<script type="module">\n' + glueModule + '\n</script>',
+    );
+    // split/join so any literal $ in the JSON is never treated as a String.replace pattern.
+    html = html.split(CLAIM_SLOT).join('const CLAIMABILITY = ' + claimabilityJson + ';');
+    // split/join so any literal $ in the injected source (template literals) is never treated
+    // as a String.replace replacement pattern.
+    html = html.split(SAT_SLOT).join(satisfierSource);
 
-  html = html.split(B64_SLOT).join(
-    '<script id="kaspa-wasm-b64" type="text/plain">' + wasmB64 + '</script>',
-  );
-  html = html.split(GLUE_SLOT).join(
-    '<script type="module">\n' + glueModule + '\n</script>',
-  );
-  // split/join so any literal $ in the JSON is never treated as a String.replace pattern.
-  html = html.split(CLAIM_SLOT).join('const CLAIMABILITY = ' + claimabilityJson + ';');
-  // split/join so any literal $ in the injected source (template literals) is never treated
-  // as a String.replace replacement pattern.
-  html = html.split(SAT_SLOT).join(satisfierSource);
+    // Final guard: every INJECTION SLOT must be filled. We check the slot strings, not the
+    // bare placeholder tokens - the template's doc comment legitimately names the tokens while
+    // explaining the build, and those mentions must survive untouched.
+    if (html.includes(B64_SLOT) || html.includes(GLUE_SLOT) || html.includes(CLAIM_SLOT) || html.includes(SAT_SLOT)) {
+      throw new Error('build left an unfilled injection slot in the output; refusing to emit a broken tool');
+    }
+    // Belt-and-braces: the placeholder token must be gone from the OUTPUT (it would break the
+    // page's JS parse), but it legitimately survives in the template's doc comment, so we only
+    // assert the executable slot was replaced (checked above via CLAIM_SLOT).
 
-  // Final guard: every INJECTION SLOT must be filled. We check the slot strings, not the
-  // bare placeholder tokens - the template's doc comment legitimately names the tokens while
-  // explaining the build, and those mentions must survive untouched.
-  if (html.includes(B64_SLOT) || html.includes(GLUE_SLOT) || html.includes(CLAIM_SLOT) || html.includes(SAT_SLOT)) {
-    throw new Error('build left an unfilled injection slot in the output; refusing to emit a broken tool');
+    return html.replaceAll('\r\n', '\n');
   }
-  // Belt-and-braces: the placeholder token must be gone from the OUTPUT (it would break the
-  // page's JS parse), but it legitimately survives in the template's doc comment, so we only
-  // assert the executable slot was replaced (checked above via CLAIM_SLOT).
 
-  mkdirSync(PUBLIC_DIR, { recursive: true });
-  // The page loads this sibling with a classic script src. Same directory as the built HTML.
-  const familyJs = readFileSync(FAMILY_SRC, 'utf8').split(String.fromCharCode(13, 10)).join(String.fromCharCode(10));
-  writeFileSync(join(PUBLIC_DIR, 'family-project.js'), familyJs, 'utf8');
-  // LF, always. This artifact is measured byte for byte by the browser asset-graph gate, and it
-  // is assembled from several sources read off the working tree (the template, the vendored
-  // signer glue, the derived matrix). A checkout that hands any of them CRLF would otherwise
-  // produce a different artifact on a different machine and the gate would report drift that is
-  // not drift: seen twice on 2026-09-06, first from the template (1448 CRs), then from another
-  // input (479). Pinning inputs one at a time chases the symptom; the generator owns its output.
-  writeFileSync(OUT, html.split(String.fromCharCode(13,10)).join(String.fromCharCode(10)), 'utf8');
+  const original = readFileSync(TEMPLATE, 'utf8').replaceAll('\r\n', '\n');
+  const familyJs = readFileSync(FAMILY_SRC, 'utf8').replaceAll('\r\n', '\n');
+  const hash = data => createHash('sha256').update(data).digest('hex');
+  const manifest = html => hash(html) + '  covex-cold-recovery.html\n' + hash(familyJs) + '  family-project.js\n';
+  const historical = assemble(original);
+  const current = assemble(currentTemplate(original));
+  const check = process.argv[2] === '--check';
+  const base = check && process.argv[3] ? resolve(process.argv[3]) : PUBLIC_DIR;
+  const folder = join(base, '20261220');
+  const pin = name => readFileSync(join(__dirname, name), 'utf8').replaceAll('\r\n', '\n');
+  if (manifest(historical) !== pin('original.sha256')) throw Error('Original signer drift. No files written.');
+  if (manifest(current) !== pin('20261220.sha256')) throw Error('December 20 signer drift. No files written.');
 
-  const sha = createHash('sha256').update(readFileSync(OUT)).digest('hex');
-  const sizeKb = (Buffer.byteLength(html, 'utf8') / 1024).toFixed(0);
-
-  console.log('Cold-recovery tool built.');
-  console.log('  glue:   ' + gluePath);
-  console.log('  wasm:   ' + wasmPath + ' (' + (wasmBin.length / 1024 / 1024).toFixed(2) + ' MB)');
-  console.log('  output: ' + OUT + ' (' + sizeKb + ' KB)');
-  console.log('  family: ' + join(PUBLIC_DIR, 'family-project.js'));
-  console.log('  matrix: ' + Object.keys(coldMatrix).length + ' kinds injected from KIND_CLAIM_MATRIX');
-  console.log('  satisfier: canonical buildSatisfier+helpers injected from covenantRedeemer.js (' + REQUIRED_SATISFIER_DECLS.length + ' decls, ' + satisfierSource.split('\n').length + ' lines)');
-  console.log('  SHA-256: ' + sha);
-  console.log('');
-  console.log('Pin that SHA-256 in README.md. Verify it before trusting the file:');
-  console.log('  sha256sum covex-cold-recovery.html   (or: shasum -a 256 / certutil -hashfile)');
+  function emit(file, data) {
+    if (existsSync(file) && hash(readFileSync(file)) === hash(data)) return;
+    if (check || existsSync(file)) throw Error('Cold recovery mismatch at ' + file);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, data, { flag: 'wx' });
+  }
+  emit(join(base, 'covex-cold-recovery.html'), historical);
+  emit(join(base, 'family-project.js'), familyJs);
+  emit(join(folder, 'covex-cold-recovery.html'), current);
+  emit(join(folder, 'family-project.js'), familyJs);
+  emit(join(folder, 'SHA256SUMS'), manifest(current));
+  console.log('Historical and December 20 cold tools ' + (check ? 'verified' : 'built') + '.');
+  console.log('Historical signer SHA-256', hash(historical));
+  console.log('December 20 release\n' + manifest(current));
 }
 
 main().catch((e) => {

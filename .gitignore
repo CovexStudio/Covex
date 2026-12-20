@@ -7,6 +7,7 @@ frontend/node_modules/
 # (prebuild -> tools/cold-recovery/build-cold-tool.mjs) and served from public/. Never commit it;
 # rebuild and verify its SHA-256 instead. The index.html landing page IS committed.
 frontend/public/tools/cold-recovery/covex-cold-recovery.html
+frontend/public/tools/cold-recovery/20261220/
 # Legacy in-folder output location (older build script revisions wrote here).
 frontend/tools/cold-recovery/covex-cold-recovery.html
 
