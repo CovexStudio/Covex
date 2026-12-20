@@ -63,7 +63,7 @@ function OpcodeNotes({ row, id }) {
         if (event.currentTarget.open) reveal(event.currentTarget);
       }}>
         <summary><ChevronRight size={14} aria-hidden="true" />Examples and limits</summary>
-        {expanded && <Suspense fallback={<p role="status">Loading examples…</p>}>
+        {expanded && <Suspense fallback={<p role="status">Loading examples</p>}>
           <OpcodeExamples row={row} />
         </Suspense>}
       </details>
@@ -171,23 +171,24 @@ export default function OpcodeCatalog({ onPick, oracle, author }) {
   const board = members => (
     <div className="opcode-board">
       {members.map(row => {
+        const configurable=author && (row.name==='OpCheckSigFromStack'||choicesFor(row.name).length>0);
         const favorite = choices.favorites.includes(row.hex);
         const open = detail === row.hex;
         const id = prefix + row.hex;
         return (
           <div key={row.hex} data-opcode-entry={row.hex}>
             <div className="desk-opcode">
-              <button type="button" aria-expanded={open} aria-controls={open ? id : undefined}
+              <button type="button" aria-expanded={open} title={configurable?'Configure '+row.name:undefined} aria-description={configurable?'Configure a SilverScript condition':undefined} aria-controls={open ? id : undefined}
                 aria-label={`Inspect ${row.name} (0x${row.hex})`}
                 onClick={event => {
-                  if (author && (row.name==='OpCheckSigFromStack' || choicesFor(row.name).length)) {
+                  if (configurable) {
                     begin(row,event.currentTarget);
                     return;
                   }
                   setDetail(open ? '' : row.hex);
                   if (!open) reveal(event.currentTarget.closest('[data-opcode-entry]'));
                 }}>
-                <span>{row.name}</span><span className="desk-byte">0x{row.hex}</span>
+                <span>{row.name}</span><span className="desk-byte">{configurable && <ChevronRight className="oa-arrow" size={14} aria-hidden="true"/>}0x{row.hex}</span>
               </button>
               {row.fragment && <>
                 {onPick && (
@@ -279,7 +280,7 @@ export default function OpcodeCatalog({ onPick, oracle, author }) {
         {!rows.length && (
           <p className="opcode-catalog-empty">
             {q ? 'No matching opcode in this list.' : view === 'Favorites'
-              ? 'Use the star beside an opcode to save it here.' : 'Instructions you append in Raw script appear here.'}
+              ? 'Use the star beside an opcode to save it here.' : 'Inserted instructions appear here.'}
           </p>
         )}
       </div>

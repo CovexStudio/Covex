@@ -23,17 +23,17 @@ Choose **Opcodes** to toggle the reference or open it on a phone. Use **All**, *
 
 ## Configure an instruction
 
-In SilverScript, open **Opcodes** and search for `0xac` to configure a signature check. Choose an entry if the contract has several. Review the whole file, including any new parameters. **Insert into editor** applies one undoable edit. Cancel leaves the source alone. If you edit the file while the preview is open, close it and start from the revised source.
+In SilverScript, open **Opcodes** and search for `0xac` to configure a signature check. Enter a public x-only key or choose a constructor key. Name the signature parameter or reuse a compatible one in the selected entry. A spender-supplied key cannot establish a fixed owner. Choose an entry if the contract has several. Review the whole file, including any new parameters. **Insert into editor** applies one undoable edit. Cancel leaves the source alone. If you edit the file while the preview is open, close it and start from the revised source.
 
 Use an empty buffer for a minimal example. In an existing contract, place the cursor between statements in the intended entry or review the proposed end-of-entry insertion. Complex scopes can require a manual edit. Supply any new public constructor arguments, compile again and test both acceptance and rejection. An additional condition can make an existing branch impossible to spend.
 
 **Time conditions.** For `0xb0`, choose the appropriate transaction lock time. An absolute DAA score and a Unix timestamp in milliseconds use different ranges. For `0xb1`, relative DAA age measures an interval from funding. Calendar projections are estimates. Check the network and refresh an expired reading explicitly. Use the [standalone converter](https://covex.studio/tools/daa/) for independent calculations.
 
-**Signed outcomes.** In an existing protected entry, open **Add Oracle → Verify a signed outcome**. Inspect the exact message and digest before insertion. The generated check requires signatures from all supplied providers (one to three) for that network, event and outcome. It does not expire, prevent reuse, validate the real-world result or constrain the payout. Keep separate authorization and output checks. A declaration in a preview comment alone enforces nothing.
+**Signed outcomes.** Choose **OpCheckSigFromStack** in Opcodes. A new contract also requires a spending public key. Inspect the exact message and digest before insertion. Supply up to three distinct provider public keys. The default requires all of them. For a smaller threshold, inspect the eligible groups and supply the group selector and signatures in the exact parameter order. Each selected key must sign the same digest for the stated network, event and outcome. It does not expire, prevent reuse, validate the real-world result or constrain the payout. Keep separate authorization and output checks. A declaration in a preview comment alone enforces nothing.
 
 ### Reproduce the coverage
 
-The [opcode table](opcode-capabilities.json) covers all 256 bytes. The contextual generator offers 38 choices across 32 target bytes. Some operations need surrounding code or stack state. Seeing a byte in compiler output doesn't establish that a standalone expression exists. Raw assembly, inspection and Argent compilation have separate coverage.
+The [opcode table](opcode-capabilities.json) covers all 256 bytes. The contextual generator offers [80 choices across 54 target bytes](opcode-authoring.json). Some operations need surrounding code or stack state. Seeing a byte in compiler output doesn't establish that a standalone expression exists. Raw assembly, inspection and Argent compilation have separate coverage.
 
 From `frontend`, with Node 22.22.0, installed dependencies and absolute paths in `SILVERC_PATH` and `COVEX_TOCCATA_REPLAY2` for the supported compiler and native replay executable, run
 

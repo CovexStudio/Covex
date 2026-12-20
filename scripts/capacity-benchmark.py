@@ -126,6 +126,11 @@ def run_private():
                         '--maxWorkers=1', '--no-cache'], cwd=ROOT/'frontend',
                        env=suite, check=True, timeout=90)
                 return
+            if os.environ.get('LAB_AUTHOR') == '1':
+                suite = dict(os.environ, COVEX_API=f'http://{BIND}:{PORT}')
+                sp.run([suite['LAB_NODE'], 'scripts/check-author-compile.mjs'],
+                       cwd=ROOT/'frontend', env=suite, check=True, timeout=420)
+                return
             if os.environ.get('LAB_COMPILER') == '1':
                 # The only client address is loopback, from the isolated namespace.
                 suite = dict(os.environ, COVEX_API=f'http://{BIND}:{PORT}',
@@ -172,7 +177,10 @@ def main():
     parser.add_argument('--writes', action='store_true', help='bounded isolated SQL writes, feed reads and API restart')
     parser.add_argument('--legacy-activity', action='store_true', help='compare the previous activity SQL in --writes')
     parser.add_argument('--transitions', action='store_true', help='check exact v1 transitions against the local replay engine')
+    parser.add_argument('--authoring', action='store_true', help='Drive Build against an isolated compiler and database')
     args = parser.parse_args()
+    if args.authoring and sum(vars(args).values())!=1:
+        parser.error('Use --authoring alone')
     if args.transitions and sum(vars(args).values()) != 1:
         parser.error('Use --transitions alone')
     if args.legacy_activity and not args.writes:
@@ -205,13 +213,18 @@ def main():
                    LAB_WRITES=str(int(args.writes)), LAB_LEGACY_ACTIVITY=str(int(args.legacy_activity)),
                    LAB_SMOKE=str(int(args.smoke)), LAB_NO_INDEX=str(int(args.without_index)),
                    LAB_ACTIVITY=str(int(args.activity)), LAB_EXPLORER=str(int(args.explorer or args.activity)))
-        if args.compiler:
+        if args.compiler or args.authoring:
             node = shutil.which('node')
             silverc = Path(os.environ.get('SILVERC_PATH') or shutil.which('silverc') or '')
             expected = '1548bbdd442ae3bc0c554dcc224384c738ae0fa40fe679b09bd5ac443fa65a2f'
             if not node or not silverc.is_file() or hashlib.sha256(silverc.read_bytes()).hexdigest()!=expected:
                 parser.error('Configure Node and SILVERC_PATH pointing at the pinned silverc binary')
             env.update(LAB_COMPILER='1', LAB_NODE=node, SILVERC_PATH=str(silverc.resolve()))
+            if args.authoring:
+                env.update(LAB_AUTHOR='1',PLAYWRIGHT_BROWSERS_PATH=os.environ.get('PLAYWRIGHT_BROWSERS_PATH', str(Path.home()/'.cache/ms-playwright')))
+                for key in ('ENGINES','WEBKIT_EXECUTABLE_PATH','COVEX_REPORTS','FRONTEND_DIST'):
+                    if key in os.environ:
+                        env[key]=os.environ[key]
         if args.transitions:
             node = shutil.which('node')
             engine = os.environ.get('COVEX_TOCCATA_REPLAY2') or shutil.which('toccata-replay2')

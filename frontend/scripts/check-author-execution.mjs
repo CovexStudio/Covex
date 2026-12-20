@@ -10,6 +10,7 @@ import { registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { schnorr } from '@noble/curves/secp256k1';
+import { blake2b } from '@noble/hashes/blake2b';
 import { blake3 } from '@noble/hashes/blake3';
 import { sha256 } from '@noble/hashes/sha256';
 import compilerIndex from '../src/lib/opcodeFixtureIndex.js';
@@ -86,15 +87,16 @@ function sign(n) {
 // See backend/src/toccata_oracle.rs replay_blob_v2. Extra inputs are synthetic
 // OP_TRUE prevouts. Only the selected P2SH input is executed by each replay.
 function replay({redeem, selector}, sigOps, {
+  payload=Buffer.alloc(0), prevId="23", prevIndex=0, coinbase=0, blockScore=1, outputScript, extraLock="51",
   version = 0, lockTime = 0, sequence = 0, count = 1, inputIndex = 0, value = coin, values = [amount], args = [],
 }) {
   const lock = p2shSpkHex(redeem);
   const inputs = Array.from({length: count}, (_, index) => ({
-    transactionId: '23'.repeat(32), index, sequence, amountSompi: value,
+    transactionId: prevId.repeat(32), index:index+prevIndex, sequence, amountSompi: value,
     sigOpCount: version || index !== inputIndex ? 0 : sigOps,
-    prevSpkHex: index === inputIndex ? lock : '51',
+    prevSpkHex: index === inputIndex ? lock : extraLock,
   }));
-  const outputs = values.map(valueSompi => ({valueSompi, scriptHex: lock}));
+  const outputs = values.map(valueSompi => ({valueSompi, scriptHex: outputScript??lock}));
   const tx = {version, lockTime, inputs, outputs, inputIndex};
   const items = args.map(a => typeof a === 'function' ? a(tx) : a);
   const script = Buffer.concat([...items, selector, redeem].map(item => {
@@ -103,12 +105,12 @@ function replay({redeem, selector}, sigOps, {
     return Uint8Array.of(item ? 80 + item : 0);
   }));
   const wire = Buffer.concat([
-    le(version, 2), le(lockTime, 8), le(0, 4), le(count, 2),
-    ...inputs.flatMap(i => [
+    le(version, 2), le(lockTime, 8), ...data(payload), le(count, 2),
+    ...inputs.flatMap((i,slot) => [
       bytes(i.transactionId), le(i.index, 4), le(sequence, 8), le(i.sigOpCount, 1),
       ...(version ? [le(1, 1), le(1000, 2)] : [le(0, 1)]),
-      ...data(i.index === inputIndex ? script : Buffer.alloc(0)),
-      le(value, 8), le(0, 2), ...data(bytes(i.prevSpkHex)), le(1, 8), le(0, 1), le(0, 1),
+      ...data(slot === inputIndex ? script : Buffer.alloc(0)),
+      le(value, 8), le(0, 2), ...data(bytes(i.prevSpkHex)), le(blockScore, 8), le(coinbase, 1), le(0, 1),
     ]),
     le(outputs.length, 2),
     ...outputs.flatMap(o => [le(o.valueSompi, 8), le(0, 2), ...data(bytes(o.scriptHex)), le(0, 1)]),
@@ -126,7 +128,48 @@ const age = 12345;
 const pre = Buffer.from('public fixture');
 const changed = Buffer.from('public fixturf');
 const split = n => outputs(coin / 2 + n);
+const compare = (ok,bad,input={})=>({input,yes:[witness(ok)],no:[witness(bad)]});
+const fixed = (pass,fail,input={})=>({input,yes:[pass],no:[fail]});
+const hashKey=Buffer.alloc(32,0xc3);
+const keyHex=hex(hashKey);
+const spkBytes=Buffer.from('000051','hex');
+const spkHash=hex(sha256(spkBytes));
 const cases = {
+  'same-value':fixed(outputs(coin),outputs(coin-1)),
+  'larger-first':fixed(outputs(50,40),outputs(40,50)),
+  'fee-room':fixed(two,outputs(coin,1)),
+  'equal-bytes':fixed(witness(pre,pre),witness(pre,changed)),
+  'bool-flag': compare(0,1),
+  sum:compare(3,4),difference:compare(7,6),product:compare(3,4,{result:'6'}),
+  quotient:compare(10,9),remainder:compare(8,9,{operand:'3',result:'2'}),
+  'number-eq':compare(5,6),'number-ne':compare(6,5),'number-gt':compare(6,5),
+  'number-lt':compare(4,5),'number-le':compare(5,6),'number-ge':compare(5,4),
+  'input-exact':fixed(one,{value:coin-1},{kas:'2'}),
+  'output-max':fixed(one,outputs(amount+1),money),
+  'output-sum':fixed(two,outputs(100000000,100000001),{kas:'2'}),
+  'input-count':fixed({count:2},one),
+  'output-count':fixed(two,one),
+  locktime:fixed({lockTime:99},{lockTime:100},{value:'99'}),
+  gas:{input:{value:'0'},yes:[one],no:[{alternateGas:true}]},
+  'payload-size':fixed({payload:pre},{payload:changed.subarray(1)},{length:'14'}),
+  'prev-index':fixed({prevIndex:1},{prevIndex:2},{previous:1}),
+  'prev-id':fixed(one,{prevId:'33'},{image:'23'.repeat(32)}),
+  'unlock-size':fixed({count:2},{count:2,inputIndex:1},{index:1,length:0}),
+  'origin-score':fixed({blockScore:5},{blockScore:4},{value:5}),
+  'no-coinbase':fixed(one,{coinbase:1}),
+  'Output-length':fixed({outputScript:'51'},{outputScript:'5151'},{length:3}),
+  'Input-length':fixed({count:2},{count:2,extraLock:'5151'},{index:1,length:3}),
+  'Output-hash':fixed({outputScript:'51'},{outputScript:'52'},{length:3,image:spkHash}),
+  'Input-hash':fixed({count:2},{count:2,extraLock:'52'},{index:1,length:3,image:spkHash}),
+  'Output-slice':fixed({outputScript:'51'},{outputScript:'52'},{length:3,image:spkHash}),
+  'Input-slice':fixed({count:2},{count:2,extraLock:'52'},{index:1,length:3,image:spkHash}),
+  'payload-prefix':fixed({payload:pre},{payload:changed.subarray(1)},{image:hex(sha256(pre.subarray(0,1)))}),
+  unpack:compare(5,4),
+  ...Object.fromEntries([['and',0x10],['or',0xf7],['xor',0xe7]].map(([op,value])=>['bits-'+op,
+    fixed(witness(Buffer.alloc(32,0xf0),Buffer.alloc(32,0x17)),witness(Buffer.alloc(32,0xff),Buffer.alloc(32,0)),
+      {image:hex(Buffer.alloc(32,value))})])),
+  'blake2b-public-key':fixed(witness(pre),witness(changed),{key:keyHex,image:hex(blake2b(pre,{key:hashKey,dkLen:32}))}),
+  'blake3-public-key':fixed(witness(pre),witness(changed),{key:keyHex,image:hex(blake3(pre,{key:hashKey}))}),
   owner: {owners: 1, yes: [witness(a)], no: [witness(other)]},
   'either-fixed': {owners: 2, yes: [witness(a), witness(b)], no: [witness(other)]},
   'any-of-3': {owners: 3, yes: [witness(a), witness(b), witness(c)], no: [witness(other)]},
@@ -178,7 +221,8 @@ function verify(id, test) {
   for (const [expected, list] of [[0, test.yes], [1, test.no]]) {
     assert(list.length);
     for (const [i, fixture] of list.entries()) {
-      const result = replay(compiled, test.sigOps ?? test.owners ?? 0, fixture);
+      const target=fixture.alternateGas?compile(id,{input:{value:1}}):compiled;
+      const result = replay(target, test.sigOps ?? test.owners ?? 0, fixture);
       const reason = result.stderr.trim().split(/[ (]/)[0];
       const label = id + ' ' + (expected ? 'reject' : 'accept') + ' ' + (i + 1);
       assert.equal(result.status, expected, label);
@@ -192,6 +236,13 @@ function verify(id, test) {
 try {
   assert.deepEqual(Object.keys(cases).sort(), Object.keys(RULE_OPS).sort(), 'Cover every author condition.');
   for (const [id, test] of Object.entries(cases)) verify(id, test);
+  for (const id of ['owner','either-fixed','any-of-3','all-of-3','two-of-3']) {
+    const test=cases[id];
+    const keyNames=id==='owner'?['owner']:['a','b','c'].slice(0,test.owners);
+    const input={keySource:'inline',...Object.fromEntries(keyNames.map((name,i)=>['key_'+name,hex(schnorr.getPublicKey(keys[i]))]))};
+    console.log('Fixed key expression',id);
+    verify(id,{...test,input,owners:0,sigOps:test.sigOps??test.owners});
+  }
 
   // Editing existing source must retain earlier guards. Re-sign every altered
   // transaction to prove the time and value checks independently of ownership.

@@ -1,0 +1,5494 @@
+{
+  "network": {
+    "id": "mainnet",
+    "node": "2.1.0",
+    "era": "post-Toccata",
+    "activationDaa": {
+      "Base": null,
+      "Crescendo": 110165000,
+      "Toccata": 474165565
+    }
+  },
+  "compilerDigests": "1548bbdd442ae3bc",
+  "scope": "Boilerplate and fixture observations do not imply a source mapping. An empty conditions list means no contextual generator. See opcode-capabilities.json for activation, limits and execution evidence.",
+  "targets": 54,
+  "rules": 80,
+  "instructions": [
+    {
+      "byte": 0,
+      "hex": "00",
+      "name": "OpFalse",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "same-value",
+        "two-outputs",
+        "three-outputs",
+        "share",
+        "minimum",
+        "fee-left",
+        "exact",
+        "pay-rest",
+        "even",
+        "output-at",
+        "fee-room",
+        "exact-fraction",
+        "larger-first",
+        "input-index",
+        "version",
+        "age",
+        "deadline",
+        "range",
+        "arithmetic",
+        "divisible",
+        "blake2b",
+        "sha256",
+        "blake3",
+        "slice",
+        "equal-bytes",
+        "exact-at",
+        "greater",
+        "not-this",
+        "conserve",
+        "named-amount",
+        "byte-len",
+        "append-one",
+        "byte-and",
+        "blake2b-keyed",
+        "blake3-keyed",
+        "outpoint-id",
+        "second-path",
+        "aged-path",
+        "several-coins",
+        "logic-not",
+        "tx-locktime",
+        "tx-gas",
+        "payload-len",
+        "outpoint-index",
+        "sigscript-len",
+        "input-seq",
+        "input-daa",
+        "coinbase-input",
+        "auth-count",
+        "auth-index",
+        "payload-slice",
+        "sigscript-slice",
+        "byte-or",
+        "byte-xor",
+        "unpack-int",
+        "bool-flag",
+        "template-hash",
+        "pair-swap",
+        "six-rotate",
+        "alt-stack",
+        "output-script",
+        "input-script",
+        "output-script-len",
+        "input-script-len",
+        "output-script-slice",
+        "input-script-slice",
+        "groth16-byte"
+      ],
+      "argentObserved": [
+        "Counter",
+        "Account",
+        "Target"
+      ]
+    },
+    {
+      "byte": 1,
+      "hex": "01",
+      "name": "OpData1",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "signature",
+        "owner",
+        "oracle",
+        "either",
+        "either-fixed",
+        "both",
+        "any-of-3",
+        "all-of-3",
+        "two-of-3",
+        "share",
+        "byte-len",
+        "known-bytes",
+        "blake2b-keyed",
+        "blake3-keyed",
+        "ecdsa",
+        "outpoint-id",
+        "signed-path",
+        "several-coins",
+        "subnet-id",
+        "seq-commit",
+        "msg-sig",
+        "msg-sig-ecdsa",
+        "template-hash",
+        "groth16-byte"
+      ],
+      "argentObserved": [
+        "Counter"
+      ]
+    },
+    {
+      "byte": 2,
+      "hex": "02",
+      "name": "OpData2",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "constant"
+      ],
+      "argentObserved": [
+        "Counter"
+      ]
+    },
+    {
+      "byte": 3,
+      "hex": "03",
+      "name": "OpData3",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "fee-left",
+        "age",
+        "aged-path"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 4,
+      "hex": "04",
+      "name": "OpData4",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "signature",
+        "owner",
+        "oracle",
+        "either",
+        "either-fixed",
+        "both",
+        "any-of-3",
+        "all-of-3",
+        "two-of-3",
+        "one-output",
+        "one-input",
+        "same-value",
+        "two-outputs",
+        "three-outputs",
+        "share",
+        "minimum",
+        "fee-left",
+        "exact",
+        "pay-rest",
+        "at-most",
+        "at-least",
+        "input-at-least",
+        "even",
+        "output-at",
+        "fee-room",
+        "exact-fraction",
+        "larger-first",
+        "input-index",
+        "version",
+        "age",
+        "deadline",
+        "branch",
+        "else-if",
+        "constant",
+        "range",
+        "arithmetic",
+        "divisible",
+        "blake2b",
+        "sha256",
+        "blake3",
+        "slice",
+        "equal-bytes",
+        "exact-at",
+        "greater",
+        "not-this",
+        "conserve",
+        "either-count",
+        "named-amount",
+        "bool-path",
+        "byte-len",
+        "known-bytes",
+        "append-one",
+        "byte-and",
+        "blake2b-keyed",
+        "blake3-keyed",
+        "ecdsa",
+        "negate",
+        "pack-int",
+        "outpoint-id",
+        "second-path",
+        "aged-path",
+        "signed-path",
+        "several-coins",
+        "logic-not",
+        "tx-locktime",
+        "tx-gas",
+        "payload-len",
+        "subnet-id",
+        "outpoint-index",
+        "sigscript-len",
+        "input-seq",
+        "input-daa",
+        "coinbase-input",
+        "auth-count",
+        "auth-index",
+        "payload-slice",
+        "sigscript-slice",
+        "byte-or",
+        "byte-xor",
+        "unpack-int",
+        "seq-commit",
+        "msg-sig",
+        "msg-sig-ecdsa",
+        "bool-flag",
+        "template-hash",
+        "older-int",
+        "buried-int",
+        "pair-swap",
+        "six-rotate",
+        "alt-stack",
+        "output-script",
+        "input-script",
+        "output-script-len",
+        "input-script-len",
+        "output-script-slice",
+        "input-script-slice",
+        "groth16-byte"
+      ],
+      "argentObserved": [
+        "Counter",
+        "Account",
+        "Target"
+      ]
+    },
+    {
+      "byte": 5,
+      "hex": "05",
+      "name": "OpData5",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "age",
+        "deadline",
+        "second-path",
+        "aged-path"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 6,
+      "hex": "06",
+      "name": "OpData6",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 7,
+      "hex": "07",
+      "name": "OpData7",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 8,
+      "hex": "08",
+      "name": "OpData8",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "append-one"
+      ],
+      "argentObserved": [
+        "Counter",
+        "Account",
+        "Target"
+      ]
+    },
+    {
+      "byte": 9,
+      "hex": "09",
+      "name": "OpData9",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 10,
+      "hex": "0a",
+      "name": "OpData10",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 11,
+      "hex": "0b",
+      "name": "OpData11",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 12,
+      "hex": "0c",
+      "name": "OpData12",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 13,
+      "hex": "0d",
+      "name": "OpData13",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 14,
+      "hex": "0e",
+      "name": "OpData14",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 15,
+      "hex": "0f",
+      "name": "OpData15",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 16,
+      "hex": "10",
+      "name": "OpData16",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 17,
+      "hex": "11",
+      "name": "OpData17",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 18,
+      "hex": "12",
+      "name": "OpData18",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 19,
+      "hex": "13",
+      "name": "OpData19",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 20,
+      "hex": "14",
+      "name": "OpData20",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 21,
+      "hex": "15",
+      "name": "OpData21",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 22,
+      "hex": "16",
+      "name": "OpData22",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 23,
+      "hex": "17",
+      "name": "OpData23",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 24,
+      "hex": "18",
+      "name": "OpData24",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 25,
+      "hex": "19",
+      "name": "OpData25",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 26,
+      "hex": "1a",
+      "name": "OpData26",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 27,
+      "hex": "1b",
+      "name": "OpData27",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 28,
+      "hex": "1c",
+      "name": "OpData28",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 29,
+      "hex": "1d",
+      "name": "OpData29",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 30,
+      "hex": "1e",
+      "name": "OpData30",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 31,
+      "hex": "1f",
+      "name": "OpData31",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 32,
+      "hex": "20",
+      "name": "OpData32",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "owner",
+        "oracle",
+        "either-fixed",
+        "any-of-3",
+        "all-of-3",
+        "two-of-3",
+        "blake2b",
+        "sha256",
+        "blake3",
+        "known-bytes",
+        "seq-commit",
+        "msg-sig",
+        "msg-sig-ecdsa"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 33,
+      "hex": "21",
+      "name": "OpData33",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 34,
+      "hex": "22",
+      "name": "OpData34",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 35,
+      "hex": "23",
+      "name": "OpData35",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 36,
+      "hex": "24",
+      "name": "OpData36",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 37,
+      "hex": "25",
+      "name": "OpData37",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 38,
+      "hex": "26",
+      "name": "OpData38",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 39,
+      "hex": "27",
+      "name": "OpData39",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 40,
+      "hex": "28",
+      "name": "OpData40",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 41,
+      "hex": "29",
+      "name": "OpData41",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 42,
+      "hex": "2a",
+      "name": "OpData42",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 43,
+      "hex": "2b",
+      "name": "OpData43",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 44,
+      "hex": "2c",
+      "name": "OpData44",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 45,
+      "hex": "2d",
+      "name": "OpData45",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 46,
+      "hex": "2e",
+      "name": "OpData46",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 47,
+      "hex": "2f",
+      "name": "OpData47",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 48,
+      "hex": "30",
+      "name": "OpData48",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 49,
+      "hex": "31",
+      "name": "OpData49",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 50,
+      "hex": "32",
+      "name": "OpData50",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 51,
+      "hex": "33",
+      "name": "OpData51",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 52,
+      "hex": "34",
+      "name": "OpData52",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 53,
+      "hex": "35",
+      "name": "OpData53",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 54,
+      "hex": "36",
+      "name": "OpData54",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 55,
+      "hex": "37",
+      "name": "OpData55",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 56,
+      "hex": "38",
+      "name": "OpData56",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 57,
+      "hex": "39",
+      "name": "OpData57",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 58,
+      "hex": "3a",
+      "name": "OpData58",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 59,
+      "hex": "3b",
+      "name": "OpData59",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 60,
+      "hex": "3c",
+      "name": "OpData60",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 61,
+      "hex": "3d",
+      "name": "OpData61",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 62,
+      "hex": "3e",
+      "name": "OpData62",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 63,
+      "hex": "3f",
+      "name": "OpData63",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 64,
+      "hex": "40",
+      "name": "OpData64",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 65,
+      "hex": "41",
+      "name": "OpData65",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 66,
+      "hex": "42",
+      "name": "OpData66",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 67,
+      "hex": "43",
+      "name": "OpData67",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 68,
+      "hex": "44",
+      "name": "OpData68",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 69,
+      "hex": "45",
+      "name": "OpData69",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 70,
+      "hex": "46",
+      "name": "OpData70",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 71,
+      "hex": "47",
+      "name": "OpData71",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 72,
+      "hex": "48",
+      "name": "OpData72",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 73,
+      "hex": "49",
+      "name": "OpData73",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 74,
+      "hex": "4a",
+      "name": "OpData74",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 75,
+      "hex": "4b",
+      "name": "OpData75",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 76,
+      "hex": "4c",
+      "name": "OpPushData1",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 77,
+      "hex": "4d",
+      "name": "OpPushData2",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 78,
+      "hex": "4e",
+      "name": "OpPushData4",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 79,
+      "hex": "4f",
+      "name": "Op1Negate",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 80,
+      "hex": "50",
+      "name": "OpReserved",
+      "consensus": "Trap",
+      "canSucceedWhenReached": false,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 81,
+      "hex": "51",
+      "name": "OpTrue",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "signature",
+        "owner",
+        "oracle",
+        "either",
+        "either-fixed",
+        "both",
+        "any-of-3",
+        "all-of-3",
+        "two-of-3",
+        "one-output",
+        "one-input",
+        "same-value",
+        "two-outputs",
+        "three-outputs",
+        "share",
+        "minimum",
+        "fee-left",
+        "exact",
+        "pay-rest",
+        "at-most",
+        "at-least",
+        "input-at-least",
+        "even",
+        "output-at",
+        "fee-room",
+        "exact-fraction",
+        "larger-first",
+        "input-index",
+        "version",
+        "age",
+        "deadline",
+        "branch",
+        "else-if",
+        "constant",
+        "range",
+        "arithmetic",
+        "divisible",
+        "blake2b",
+        "sha256",
+        "blake3",
+        "slice",
+        "equal-bytes",
+        "exact-at",
+        "greater",
+        "not-this",
+        "conserve",
+        "either-count",
+        "named-amount",
+        "bool-path",
+        "byte-len",
+        "known-bytes",
+        "append-one",
+        "byte-and",
+        "blake2b-keyed",
+        "blake3-keyed",
+        "ecdsa",
+        "negate",
+        "pack-int",
+        "outpoint-id",
+        "second-path",
+        "aged-path",
+        "signed-path",
+        "several-coins",
+        "logic-not",
+        "tx-locktime",
+        "tx-gas",
+        "payload-len",
+        "subnet-id",
+        "outpoint-index",
+        "sigscript-len",
+        "input-seq",
+        "input-daa",
+        "coinbase-input",
+        "auth-count",
+        "auth-index",
+        "payload-slice",
+        "sigscript-slice",
+        "byte-or",
+        "byte-xor",
+        "unpack-int",
+        "seq-commit",
+        "msg-sig",
+        "msg-sig-ecdsa",
+        "bool-flag",
+        "template-hash",
+        "older-int",
+        "buried-int",
+        "pair-swap",
+        "six-rotate",
+        "alt-stack",
+        "output-script",
+        "input-script",
+        "output-script-len",
+        "input-script-len",
+        "output-script-slice",
+        "input-script-slice",
+        "groth16-byte"
+      ],
+      "argentObserved": [
+        "Counter",
+        "Account",
+        "Target"
+      ]
+    },
+    {
+      "byte": 82,
+      "hex": "52",
+      "name": "Op2",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "either",
+        "both",
+        "all-of-3",
+        "two-of-3",
+        "two-outputs",
+        "three-outputs",
+        "share",
+        "pay-rest",
+        "at-most",
+        "even",
+        "fee-room",
+        "exact-fraction",
+        "larger-first",
+        "branch",
+        "else-if",
+        "arithmetic",
+        "divisible",
+        "conserve",
+        "either-count",
+        "bool-path",
+        "byte-and",
+        "pack-int",
+        "several-coins",
+        "byte-or",
+        "byte-xor",
+        "msg-sig",
+        "msg-sig-ecdsa",
+        "bool-flag",
+        "template-hash",
+        "older-int",
+        "buried-int",
+        "pair-swap",
+        "six-rotate",
+        "alt-stack",
+        "groth16-byte"
+      ],
+      "argentObserved": [
+        "Counter"
+      ]
+    },
+    {
+      "byte": 83,
+      "hex": "53",
+      "name": "Op3",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "either",
+        "both",
+        "three-outputs",
+        "else-if",
+        "older-int",
+        "buried-int",
+        "pair-swap",
+        "six-rotate",
+        "alt-stack",
+        "groth16-byte"
+      ],
+      "argentObserved": [
+        "Counter"
+      ]
+    },
+    {
+      "byte": 84,
+      "hex": "54",
+      "name": "Op4",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "slice",
+        "buried-int",
+        "pair-swap",
+        "six-rotate",
+        "alt-stack"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 85,
+      "hex": "55",
+      "name": "Op5",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "pack-int",
+        "pair-swap",
+        "six-rotate",
+        "alt-stack",
+        "groth16-byte"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 86,
+      "hex": "56",
+      "name": "Op6",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "pair-swap",
+        "six-rotate"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 87,
+      "hex": "57",
+      "name": "Op7",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "six-rotate"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 88,
+      "hex": "58",
+      "name": "Op8",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "append-one",
+        "input-seq",
+        "template-hash",
+        "six-rotate"
+      ],
+      "argentObserved": [
+        "Counter"
+      ]
+    },
+    {
+      "byte": 89,
+      "hex": "59",
+      "name": "Op9",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "two-of-3",
+        "branch",
+        "else-if",
+        "constant",
+        "range",
+        "named-amount"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 90,
+      "hex": "5a",
+      "name": "Op10",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "range"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 91,
+      "hex": "5b",
+      "name": "Op11",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": [
+        "Counter"
+      ]
+    },
+    {
+      "byte": 92,
+      "hex": "5c",
+      "name": "Op12",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 93,
+      "hex": "5d",
+      "name": "Op13",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": [
+        "Counter"
+      ]
+    },
+    {
+      "byte": 94,
+      "hex": "5e",
+      "name": "Op14",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 95,
+      "hex": "5f",
+      "name": "Op15",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 96,
+      "hex": "60",
+      "name": "Op16",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 97,
+      "hex": "61",
+      "name": "OpNop",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 98,
+      "hex": "62",
+      "name": "OpVer",
+      "consensus": "Trap",
+      "canSucceedWhenReached": false,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 99,
+      "hex": "63",
+      "name": "OpIf",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "branch",
+          "parameterized": true,
+          "construction": "composite"
+        },
+        {
+          "rule": "else-if",
+          "parameterized": true,
+          "construction": "composite"
+        }
+      ],
+      "compilerObserved": [
+        "signature",
+        "owner",
+        "oracle",
+        "either",
+        "either-fixed",
+        "both",
+        "any-of-3",
+        "all-of-3",
+        "two-of-3",
+        "one-output",
+        "one-input",
+        "same-value",
+        "two-outputs",
+        "three-outputs",
+        "share",
+        "minimum",
+        "fee-left",
+        "exact",
+        "pay-rest",
+        "at-most",
+        "at-least",
+        "input-at-least",
+        "even",
+        "output-at",
+        "fee-room",
+        "exact-fraction",
+        "larger-first",
+        "input-index",
+        "version",
+        "age",
+        "deadline",
+        "branch",
+        "else-if",
+        "constant",
+        "range",
+        "arithmetic",
+        "divisible",
+        "blake2b",
+        "sha256",
+        "blake3",
+        "slice",
+        "equal-bytes",
+        "exact-at",
+        "greater",
+        "not-this",
+        "conserve",
+        "either-count",
+        "named-amount",
+        "bool-path",
+        "byte-len",
+        "known-bytes",
+        "append-one",
+        "byte-and",
+        "blake2b-keyed",
+        "blake3-keyed",
+        "ecdsa",
+        "negate",
+        "pack-int",
+        "outpoint-id",
+        "second-path",
+        "aged-path",
+        "signed-path",
+        "several-coins",
+        "logic-not",
+        "tx-locktime",
+        "tx-gas",
+        "payload-len",
+        "subnet-id",
+        "outpoint-index",
+        "sigscript-len",
+        "input-seq",
+        "input-daa",
+        "coinbase-input",
+        "auth-count",
+        "auth-index",
+        "payload-slice",
+        "sigscript-slice",
+        "byte-or",
+        "byte-xor",
+        "unpack-int",
+        "seq-commit",
+        "msg-sig",
+        "msg-sig-ecdsa",
+        "bool-flag",
+        "template-hash",
+        "older-int",
+        "buried-int",
+        "pair-swap",
+        "six-rotate",
+        "alt-stack",
+        "output-script",
+        "input-script",
+        "output-script-len",
+        "input-script-len",
+        "output-script-slice",
+        "input-script-slice",
+        "groth16-byte"
+      ],
+      "argentObserved": [
+        "Counter",
+        "Account",
+        "Target"
+      ]
+    },
+    {
+      "byte": 100,
+      "hex": "64",
+      "name": "OpNotIf",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 101,
+      "hex": "65",
+      "name": "OpVerIf",
+      "consensus": "Illegal",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 102,
+      "hex": "66",
+      "name": "OpVerNotIf",
+      "consensus": "Illegal",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 103,
+      "hex": "67",
+      "name": "OpElse",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "branch",
+          "parameterized": true,
+          "construction": "composite"
+        },
+        {
+          "rule": "else-if",
+          "parameterized": true,
+          "construction": "composite"
+        }
+      ],
+      "compilerObserved": [
+        "signature",
+        "owner",
+        "oracle",
+        "either",
+        "either-fixed",
+        "both",
+        "any-of-3",
+        "all-of-3",
+        "two-of-3",
+        "one-output",
+        "one-input",
+        "same-value",
+        "two-outputs",
+        "three-outputs",
+        "share",
+        "minimum",
+        "fee-left",
+        "exact",
+        "pay-rest",
+        "at-most",
+        "at-least",
+        "input-at-least",
+        "even",
+        "output-at",
+        "fee-room",
+        "exact-fraction",
+        "larger-first",
+        "input-index",
+        "version",
+        "age",
+        "deadline",
+        "branch",
+        "else-if",
+        "constant",
+        "range",
+        "arithmetic",
+        "divisible",
+        "blake2b",
+        "sha256",
+        "blake3",
+        "slice",
+        "equal-bytes",
+        "exact-at",
+        "greater",
+        "not-this",
+        "conserve",
+        "either-count",
+        "named-amount",
+        "bool-path",
+        "byte-len",
+        "known-bytes",
+        "append-one",
+        "byte-and",
+        "blake2b-keyed",
+        "blake3-keyed",
+        "ecdsa",
+        "negate",
+        "pack-int",
+        "outpoint-id",
+        "second-path",
+        "aged-path",
+        "signed-path",
+        "several-coins",
+        "logic-not",
+        "tx-locktime",
+        "tx-gas",
+        "payload-len",
+        "subnet-id",
+        "outpoint-index",
+        "sigscript-len",
+        "input-seq",
+        "input-daa",
+        "coinbase-input",
+        "auth-count",
+        "auth-index",
+        "payload-slice",
+        "sigscript-slice",
+        "byte-or",
+        "byte-xor",
+        "unpack-int",
+        "seq-commit",
+        "msg-sig",
+        "msg-sig-ecdsa",
+        "bool-flag",
+        "template-hash",
+        "older-int",
+        "buried-int",
+        "pair-swap",
+        "six-rotate",
+        "alt-stack",
+        "output-script",
+        "input-script",
+        "output-script-len",
+        "input-script-len",
+        "output-script-slice",
+        "input-script-slice",
+        "groth16-byte"
+      ],
+      "argentObserved": [
+        "Counter",
+        "Account",
+        "Target"
+      ]
+    },
+    {
+      "byte": 104,
+      "hex": "68",
+      "name": "OpEndIf",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "branch",
+          "parameterized": true,
+          "construction": "composite"
+        },
+        {
+          "rule": "else-if",
+          "parameterized": true,
+          "construction": "composite"
+        }
+      ],
+      "compilerObserved": [
+        "signature",
+        "owner",
+        "oracle",
+        "either",
+        "either-fixed",
+        "both",
+        "any-of-3",
+        "all-of-3",
+        "two-of-3",
+        "one-output",
+        "one-input",
+        "same-value",
+        "two-outputs",
+        "three-outputs",
+        "share",
+        "minimum",
+        "fee-left",
+        "exact",
+        "pay-rest",
+        "at-most",
+        "at-least",
+        "input-at-least",
+        "even",
+        "output-at",
+        "fee-room",
+        "exact-fraction",
+        "larger-first",
+        "input-index",
+        "version",
+        "age",
+        "deadline",
+        "branch",
+        "else-if",
+        "constant",
+        "range",
+        "arithmetic",
+        "divisible",
+        "blake2b",
+        "sha256",
+        "blake3",
+        "slice",
+        "equal-bytes",
+        "exact-at",
+        "greater",
+        "not-this",
+        "conserve",
+        "either-count",
+        "named-amount",
+        "bool-path",
+        "byte-len",
+        "known-bytes",
+        "append-one",
+        "byte-and",
+        "blake2b-keyed",
+        "blake3-keyed",
+        "ecdsa",
+        "negate",
+        "pack-int",
+        "outpoint-id",
+        "second-path",
+        "aged-path",
+        "signed-path",
+        "several-coins",
+        "logic-not",
+        "tx-locktime",
+        "tx-gas",
+        "payload-len",
+        "subnet-id",
+        "outpoint-index",
+        "sigscript-len",
+        "input-seq",
+        "input-daa",
+        "coinbase-input",
+        "auth-count",
+        "auth-index",
+        "payload-slice",
+        "sigscript-slice",
+        "byte-or",
+        "byte-xor",
+        "unpack-int",
+        "seq-commit",
+        "msg-sig",
+        "msg-sig-ecdsa",
+        "bool-flag",
+        "template-hash",
+        "older-int",
+        "buried-int",
+        "pair-swap",
+        "six-rotate",
+        "alt-stack",
+        "output-script",
+        "input-script",
+        "output-script-len",
+        "input-script-len",
+        "output-script-slice",
+        "input-script-slice",
+        "groth16-byte"
+      ],
+      "argentObserved": [
+        "Counter",
+        "Account",
+        "Target"
+      ]
+    },
+    {
+      "byte": 105,
+      "hex": "69",
+      "name": "OpVerify",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "signature",
+        "owner",
+        "oracle",
+        "either",
+        "either-fixed",
+        "both",
+        "any-of-3",
+        "all-of-3",
+        "two-of-3",
+        "one-output",
+        "one-input",
+        "same-value",
+        "two-outputs",
+        "three-outputs",
+        "share",
+        "minimum",
+        "fee-left",
+        "exact",
+        "pay-rest",
+        "at-most",
+        "at-least",
+        "input-at-least",
+        "even",
+        "output-at",
+        "fee-room",
+        "exact-fraction",
+        "larger-first",
+        "input-index",
+        "version",
+        "age",
+        "deadline",
+        "branch",
+        "else-if",
+        "constant",
+        "range",
+        "arithmetic",
+        "divisible",
+        "blake2b",
+        "sha256",
+        "blake3",
+        "slice",
+        "equal-bytes",
+        "exact-at",
+        "greater",
+        "not-this",
+        "conserve",
+        "either-count",
+        "named-amount",
+        "bool-path",
+        "byte-len",
+        "known-bytes",
+        "append-one",
+        "byte-and",
+        "blake2b-keyed",
+        "blake3-keyed",
+        "ecdsa",
+        "negate",
+        "pack-int",
+        "outpoint-id",
+        "second-path",
+        "aged-path",
+        "signed-path",
+        "several-coins",
+        "logic-not",
+        "tx-locktime",
+        "tx-gas",
+        "payload-len",
+        "subnet-id",
+        "outpoint-index",
+        "sigscript-len",
+        "input-seq",
+        "input-daa",
+        "coinbase-input",
+        "auth-count",
+        "auth-index",
+        "payload-slice",
+        "sigscript-slice",
+        "byte-or",
+        "byte-xor",
+        "unpack-int",
+        "seq-commit",
+        "msg-sig",
+        "msg-sig-ecdsa",
+        "bool-flag",
+        "template-hash",
+        "older-int",
+        "buried-int",
+        "pair-swap",
+        "six-rotate",
+        "alt-stack",
+        "output-script",
+        "input-script",
+        "output-script-len",
+        "input-script-len",
+        "output-script-slice",
+        "input-script-slice"
+      ],
+      "argentObserved": [
+        "Counter",
+        "Account",
+        "Target"
+      ]
+    },
+    {
+      "byte": 106,
+      "hex": "6a",
+      "name": "OpReturn",
+      "consensus": "Trap",
+      "canSucceedWhenReached": false,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "signature",
+        "owner",
+        "oracle",
+        "either",
+        "either-fixed",
+        "both",
+        "any-of-3",
+        "all-of-3",
+        "two-of-3",
+        "one-output",
+        "one-input",
+        "same-value",
+        "two-outputs",
+        "three-outputs",
+        "share",
+        "minimum",
+        "fee-left",
+        "exact",
+        "pay-rest",
+        "at-most",
+        "at-least",
+        "input-at-least",
+        "even",
+        "output-at",
+        "fee-room",
+        "exact-fraction",
+        "larger-first",
+        "input-index",
+        "version",
+        "age",
+        "deadline",
+        "branch",
+        "else-if",
+        "constant",
+        "range",
+        "arithmetic",
+        "divisible",
+        "blake2b",
+        "sha256",
+        "blake3",
+        "slice",
+        "equal-bytes",
+        "exact-at",
+        "greater",
+        "not-this",
+        "conserve",
+        "either-count",
+        "named-amount",
+        "bool-path",
+        "byte-len",
+        "known-bytes",
+        "append-one",
+        "byte-and",
+        "blake2b-keyed",
+        "blake3-keyed",
+        "ecdsa",
+        "negate",
+        "pack-int",
+        "outpoint-id",
+        "second-path",
+        "aged-path",
+        "signed-path",
+        "several-coins",
+        "logic-not",
+        "tx-locktime",
+        "tx-gas",
+        "payload-len",
+        "subnet-id",
+        "outpoint-index",
+        "sigscript-len",
+        "input-seq",
+        "input-daa",
+        "coinbase-input",
+        "auth-count",
+        "auth-index",
+        "payload-slice",
+        "sigscript-slice",
+        "byte-or",
+        "byte-xor",
+        "unpack-int",
+        "seq-commit",
+        "msg-sig",
+        "msg-sig-ecdsa",
+        "bool-flag",
+        "template-hash",
+        "older-int",
+        "buried-int",
+        "pair-swap",
+        "six-rotate",
+        "alt-stack",
+        "output-script",
+        "input-script",
+        "output-script-len",
+        "input-script-len",
+        "output-script-slice",
+        "input-script-slice",
+        "groth16-byte"
+      ],
+      "argentObserved": [
+        "Counter",
+        "Account",
+        "Target"
+      ]
+    },
+    {
+      "byte": 107,
+      "hex": "6b",
+      "name": "OpToAltStack",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "alt-stack"
+      ],
+      "argentObserved": [
+        "Counter",
+        "Account",
+        "Target"
+      ]
+    },
+    {
+      "byte": 108,
+      "hex": "6c",
+      "name": "OpFromAltStack",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "alt-stack"
+      ],
+      "argentObserved": [
+        "Counter",
+        "Account",
+        "Target"
+      ]
+    },
+    {
+      "byte": 109,
+      "hex": "6d",
+      "name": "Op2Drop",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 110,
+      "hex": "6e",
+      "name": "Op2Dup",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 111,
+      "hex": "6f",
+      "name": "Op3Dup",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 112,
+      "hex": "70",
+      "name": "Op2Over",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 113,
+      "hex": "71",
+      "name": "Op2Rot",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "six-rotate"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 114,
+      "hex": "72",
+      "name": "Op2Swap",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "pair-swap"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 115,
+      "hex": "73",
+      "name": "OpIfDup",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 116,
+      "hex": "74",
+      "name": "OpDepth",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 117,
+      "hex": "75",
+      "name": "OpDrop",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "signature",
+        "owner",
+        "oracle",
+        "either",
+        "either-fixed",
+        "both",
+        "any-of-3",
+        "all-of-3",
+        "two-of-3",
+        "one-output",
+        "one-input",
+        "same-value",
+        "two-outputs",
+        "three-outputs",
+        "share",
+        "minimum",
+        "fee-left",
+        "exact",
+        "pay-rest",
+        "at-most",
+        "at-least",
+        "input-at-least",
+        "even",
+        "output-at",
+        "fee-room",
+        "exact-fraction",
+        "larger-first",
+        "input-index",
+        "version",
+        "age",
+        "deadline",
+        "branch",
+        "else-if",
+        "constant",
+        "range",
+        "arithmetic",
+        "divisible",
+        "blake2b",
+        "sha256",
+        "blake3",
+        "slice",
+        "equal-bytes",
+        "exact-at",
+        "greater",
+        "not-this",
+        "conserve",
+        "either-count",
+        "named-amount",
+        "bool-path",
+        "byte-len",
+        "known-bytes",
+        "append-one",
+        "byte-and",
+        "blake2b-keyed",
+        "blake3-keyed",
+        "ecdsa",
+        "negate",
+        "pack-int",
+        "outpoint-id",
+        "second-path",
+        "aged-path",
+        "signed-path",
+        "several-coins",
+        "logic-not",
+        "tx-locktime",
+        "tx-gas",
+        "payload-len",
+        "subnet-id",
+        "outpoint-index",
+        "sigscript-len",
+        "input-seq",
+        "input-daa",
+        "coinbase-input",
+        "auth-count",
+        "auth-index",
+        "payload-slice",
+        "sigscript-slice",
+        "byte-or",
+        "byte-xor",
+        "unpack-int",
+        "seq-commit",
+        "msg-sig",
+        "msg-sig-ecdsa",
+        "bool-flag",
+        "template-hash",
+        "older-int",
+        "buried-int",
+        "pair-swap",
+        "six-rotate",
+        "alt-stack",
+        "output-script",
+        "input-script",
+        "output-script-len",
+        "input-script-len",
+        "output-script-slice",
+        "input-script-slice",
+        "groth16-byte"
+      ],
+      "argentObserved": [
+        "Counter",
+        "Account",
+        "Target"
+      ]
+    },
+    {
+      "byte": 118,
+      "hex": "76",
+      "name": "OpDup",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "signature",
+        "owner",
+        "oracle",
+        "either",
+        "either-fixed",
+        "both",
+        "any-of-3",
+        "all-of-3",
+        "two-of-3",
+        "one-output",
+        "one-input",
+        "same-value",
+        "two-outputs",
+        "three-outputs",
+        "share",
+        "minimum",
+        "fee-left",
+        "exact",
+        "pay-rest",
+        "at-most",
+        "at-least",
+        "input-at-least",
+        "even",
+        "output-at",
+        "fee-room",
+        "exact-fraction",
+        "larger-first",
+        "input-index",
+        "version",
+        "age",
+        "deadline",
+        "branch",
+        "else-if",
+        "constant",
+        "range",
+        "arithmetic",
+        "divisible",
+        "blake2b",
+        "sha256",
+        "blake3",
+        "slice",
+        "equal-bytes",
+        "exact-at",
+        "greater",
+        "not-this",
+        "conserve",
+        "either-count",
+        "named-amount",
+        "bool-path",
+        "byte-len",
+        "known-bytes",
+        "append-one",
+        "byte-and",
+        "blake2b-keyed",
+        "blake3-keyed",
+        "ecdsa",
+        "negate",
+        "pack-int",
+        "outpoint-id",
+        "second-path",
+        "aged-path",
+        "signed-path",
+        "several-coins",
+        "logic-not",
+        "tx-locktime",
+        "tx-gas",
+        "payload-len",
+        "subnet-id",
+        "outpoint-index",
+        "sigscript-len",
+        "input-seq",
+        "input-daa",
+        "coinbase-input",
+        "auth-count",
+        "auth-index",
+        "payload-slice",
+        "sigscript-slice",
+        "byte-or",
+        "byte-xor",
+        "unpack-int",
+        "seq-commit",
+        "msg-sig",
+        "msg-sig-ecdsa",
+        "bool-flag",
+        "template-hash",
+        "older-int",
+        "buried-int",
+        "pair-swap",
+        "six-rotate",
+        "alt-stack",
+        "output-script",
+        "input-script",
+        "output-script-len",
+        "input-script-len",
+        "output-script-slice",
+        "input-script-slice",
+        "groth16-byte"
+      ],
+      "argentObserved": [
+        "Counter",
+        "Account",
+        "Target"
+      ]
+    },
+    {
+      "byte": 119,
+      "hex": "77",
+      "name": "OpNip",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "append-one"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 120,
+      "hex": "78",
+      "name": "OpOver",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "signature",
+        "either",
+        "either-fixed",
+        "both",
+        "any-of-3",
+        "all-of-3",
+        "two-of-3",
+        "range",
+        "equal-bytes",
+        "named-amount",
+        "byte-and",
+        "blake2b-keyed",
+        "blake3-keyed",
+        "ecdsa",
+        "signed-path",
+        "byte-or",
+        "byte-xor",
+        "msg-sig",
+        "msg-sig-ecdsa",
+        "template-hash",
+        "groth16-byte"
+      ],
+      "argentObserved": [
+        "Counter"
+      ]
+    },
+    {
+      "byte": 121,
+      "hex": "79",
+      "name": "OpPick",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "either",
+        "both",
+        "all-of-3",
+        "two-of-3",
+        "byte-and",
+        "byte-or",
+        "byte-xor",
+        "msg-sig",
+        "msg-sig-ecdsa",
+        "template-hash",
+        "pair-swap",
+        "six-rotate",
+        "alt-stack",
+        "groth16-byte"
+      ],
+      "argentObserved": [
+        "Counter"
+      ]
+    },
+    {
+      "byte": 122,
+      "hex": "7a",
+      "name": "OpRoll",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "buried-int",
+        "pair-swap",
+        "six-rotate",
+        "alt-stack"
+      ],
+      "argentObserved": [
+        "Counter"
+      ]
+    },
+    {
+      "byte": 123,
+      "hex": "7b",
+      "name": "OpRot",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "older-int"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 124,
+      "hex": "7c",
+      "name": "OpSwap",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "slice",
+        "byte-len",
+        "append-one",
+        "byte-and",
+        "pack-int",
+        "payload-slice",
+        "sigscript-slice",
+        "byte-or",
+        "byte-xor",
+        "bool-flag",
+        "template-hash",
+        "output-script",
+        "input-script",
+        "output-script-slice",
+        "input-script-slice"
+      ],
+      "argentObserved": [
+        "Counter"
+      ]
+    },
+    {
+      "byte": 125,
+      "hex": "7d",
+      "name": "OpTuck",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 126,
+      "hex": "7e",
+      "name": "OpCat",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "append-one",
+        "template-hash"
+      ],
+      "argentObserved": [
+        "Counter"
+      ]
+    },
+    {
+      "byte": 127,
+      "hex": "7f",
+      "name": "OpSubstr",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "slice",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "slice"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 128,
+      "hex": "80",
+      "name": "OpLeft",
+      "consensus": "Disabled",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 129,
+      "hex": "81",
+      "name": "OpRight",
+      "consensus": "Disabled",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 130,
+      "hex": "82",
+      "name": "OpSize",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "byte-len",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "signature",
+        "owner",
+        "oracle",
+        "either",
+        "either-fixed",
+        "both",
+        "any-of-3",
+        "all-of-3",
+        "two-of-3",
+        "branch",
+        "else-if",
+        "constant",
+        "range",
+        "blake2b",
+        "sha256",
+        "blake3",
+        "slice",
+        "equal-bytes",
+        "named-amount",
+        "bool-path",
+        "byte-len",
+        "known-bytes",
+        "append-one",
+        "byte-and",
+        "blake2b-keyed",
+        "blake3-keyed",
+        "ecdsa",
+        "pack-int",
+        "signed-path",
+        "payload-slice",
+        "sigscript-slice",
+        "byte-or",
+        "byte-xor",
+        "unpack-int",
+        "msg-sig",
+        "msg-sig-ecdsa",
+        "bool-flag",
+        "template-hash",
+        "output-script",
+        "input-script",
+        "output-script-slice",
+        "input-script-slice",
+        "groth16-byte"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 131,
+      "hex": "83",
+      "name": "OpInvert",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 132,
+      "hex": "84",
+      "name": "OpAnd",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "bits-and",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "byte-and"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 133,
+      "hex": "85",
+      "name": "OpOr",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "bits-or",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "byte-or"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 134,
+      "hex": "86",
+      "name": "OpXor",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "bits-xor",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "byte-xor"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 135,
+      "hex": "87",
+      "name": "OpEqual",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "known-bytes",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "equal-bytes",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "signature",
+        "owner",
+        "oracle",
+        "either",
+        "either-fixed",
+        "both",
+        "any-of-3",
+        "all-of-3",
+        "two-of-3",
+        "one-output",
+        "one-input",
+        "same-value",
+        "two-outputs",
+        "three-outputs",
+        "share",
+        "minimum",
+        "fee-left",
+        "exact",
+        "pay-rest",
+        "at-most",
+        "at-least",
+        "input-at-least",
+        "even",
+        "output-at",
+        "fee-room",
+        "exact-fraction",
+        "larger-first",
+        "input-index",
+        "version",
+        "age",
+        "deadline",
+        "branch",
+        "else-if",
+        "constant",
+        "range",
+        "arithmetic",
+        "divisible",
+        "blake2b",
+        "sha256",
+        "blake3",
+        "slice",
+        "equal-bytes",
+        "exact-at",
+        "greater",
+        "not-this",
+        "conserve",
+        "either-count",
+        "named-amount",
+        "bool-path",
+        "byte-len",
+        "known-bytes",
+        "append-one",
+        "byte-and",
+        "blake2b-keyed",
+        "blake3-keyed",
+        "ecdsa",
+        "negate",
+        "pack-int",
+        "outpoint-id",
+        "second-path",
+        "aged-path",
+        "signed-path",
+        "several-coins",
+        "logic-not",
+        "tx-locktime",
+        "tx-gas",
+        "payload-len",
+        "subnet-id",
+        "outpoint-index",
+        "sigscript-len",
+        "input-seq",
+        "input-daa",
+        "coinbase-input",
+        "auth-count",
+        "auth-index",
+        "payload-slice",
+        "sigscript-slice",
+        "byte-or",
+        "byte-xor",
+        "unpack-int",
+        "seq-commit",
+        "msg-sig",
+        "msg-sig-ecdsa",
+        "bool-flag",
+        "template-hash",
+        "older-int",
+        "buried-int",
+        "pair-swap",
+        "six-rotate",
+        "alt-stack",
+        "output-script",
+        "input-script",
+        "output-script-len",
+        "input-script-len",
+        "output-script-slice",
+        "input-script-slice",
+        "groth16-byte"
+      ],
+      "argentObserved": [
+        "Counter",
+        "Account",
+        "Target"
+      ]
+    },
+    {
+      "byte": 136,
+      "hex": "88",
+      "name": "OpEqualVerify",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": [
+        "Counter"
+      ]
+    },
+    {
+      "byte": 137,
+      "hex": "89",
+      "name": "OpReserved1",
+      "consensus": "Trap",
+      "canSucceedWhenReached": false,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 138,
+      "hex": "8a",
+      "name": "OpReserved2",
+      "consensus": "Trap",
+      "canSucceedWhenReached": false,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 139,
+      "hex": "8b",
+      "name": "Op1Add",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 140,
+      "hex": "8c",
+      "name": "Op1Sub",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 141,
+      "hex": "8d",
+      "name": "Op2Mul",
+      "consensus": "Disabled",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 142,
+      "hex": "8e",
+      "name": "Op2Div",
+      "consensus": "Disabled",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 143,
+      "hex": "8f",
+      "name": "OpNegate",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "negate"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 144,
+      "hex": "90",
+      "name": "OpAbs",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 145,
+      "hex": "91",
+      "name": "OpNot",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "logic-not"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 146,
+      "hex": "92",
+      "name": "Op0NotEqual",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "bool-flag",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "bool-flag"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 147,
+      "hex": "93",
+      "name": "OpAdd",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "sum",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "two-outputs",
+          "parameterized": false,
+          "construction": "composite"
+        },
+        {
+          "rule": "three-outputs",
+          "parameterized": false,
+          "construction": "composite"
+        },
+        {
+          "rule": "fee-room",
+          "parameterized": false,
+          "construction": "composite"
+        },
+        {
+          "rule": "output-sum",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "two-outputs",
+        "three-outputs",
+        "share",
+        "pay-rest",
+        "even",
+        "fee-room",
+        "conserve",
+        "several-coins"
+      ],
+      "argentObserved": [
+        "Counter"
+      ]
+    },
+    {
+      "byte": 148,
+      "hex": "94",
+      "name": "OpSub",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "fee-left",
+          "parameterized": true,
+          "construction": "composite"
+        },
+        {
+          "rule": "difference",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "fee-left"
+      ],
+      "argentObserved": [
+        "Counter"
+      ]
+    },
+    {
+      "byte": 149,
+      "hex": "95",
+      "name": "OpMul",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "arithmetic",
+          "parameterized": true,
+          "construction": "composite"
+        },
+        {
+          "rule": "product",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "share",
+        "arithmetic",
+        "several-coins"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 150,
+      "hex": "96",
+      "name": "OpDiv",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "exact-fraction",
+          "parameterized": true,
+          "construction": "composite"
+        },
+        {
+          "rule": "quotient",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "exact-fraction",
+        "slice",
+        "byte-len",
+        "append-one",
+        "byte-and",
+        "pack-int",
+        "payload-slice",
+        "sigscript-slice",
+        "byte-or",
+        "byte-xor",
+        "template-hash",
+        "output-script",
+        "input-script",
+        "output-script-slice",
+        "input-script-slice"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 151,
+      "hex": "97",
+      "name": "OpMod",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "divisible",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "remainder",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "divisible",
+        "blake2b",
+        "sha256",
+        "blake3",
+        "slice",
+        "equal-bytes",
+        "byte-len",
+        "byte-and",
+        "blake2b-keyed",
+        "blake3-keyed",
+        "byte-or",
+        "byte-xor",
+        "unpack-int",
+        "template-hash",
+        "groth16-byte"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 152,
+      "hex": "98",
+      "name": "OpLShift",
+      "consensus": "Disabled",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 153,
+      "hex": "99",
+      "name": "OpRShift",
+      "consensus": "Disabled",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 154,
+      "hex": "9a",
+      "name": "OpBoolAnd",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "range",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "range"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 155,
+      "hex": "9b",
+      "name": "OpBoolOr",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "either-fixed",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "any-of-3",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "either-count",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "either",
+        "either-fixed",
+        "any-of-3",
+        "either-count"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 156,
+      "hex": "9c",
+      "name": "OpNumEqual",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "number-eq",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "one-output",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "one-input",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "input-index",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "exact-at",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "two-of-3",
+        "one-output",
+        "one-input",
+        "same-value",
+        "two-outputs",
+        "three-outputs",
+        "share",
+        "minimum",
+        "fee-left",
+        "exact",
+        "pay-rest",
+        "even",
+        "fee-room",
+        "exact-fraction",
+        "larger-first",
+        "input-index",
+        "version",
+        "branch",
+        "else-if",
+        "arithmetic",
+        "divisible",
+        "slice",
+        "exact-at",
+        "conserve",
+        "either-count",
+        "named-amount",
+        "bool-path",
+        "byte-len",
+        "append-one",
+        "byte-and",
+        "blake2b-keyed",
+        "blake3-keyed",
+        "negate",
+        "pack-int",
+        "outpoint-id",
+        "several-coins",
+        "logic-not",
+        "subnet-id",
+        "input-seq",
+        "coinbase-input",
+        "payload-slice",
+        "sigscript-slice",
+        "byte-or",
+        "byte-xor",
+        "seq-commit",
+        "bool-flag",
+        "template-hash",
+        "older-int",
+        "buried-int",
+        "pair-swap",
+        "six-rotate",
+        "alt-stack",
+        "output-script",
+        "input-script",
+        "output-script-slice",
+        "input-script-slice"
+      ],
+      "argentObserved": [
+        "Counter",
+        "Account",
+        "Target"
+      ]
+    },
+    {
+      "byte": 157,
+      "hex": "9d",
+      "name": "OpNumEqualVerify",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "signature",
+        "owner",
+        "oracle",
+        "either",
+        "either-fixed",
+        "both",
+        "any-of-3",
+        "all-of-3",
+        "two-of-3",
+        "blake2b",
+        "sha256",
+        "blake3",
+        "slice",
+        "equal-bytes",
+        "byte-len",
+        "known-bytes",
+        "byte-and",
+        "blake2b-keyed",
+        "blake3-keyed",
+        "ecdsa",
+        "signed-path",
+        "byte-or",
+        "byte-xor",
+        "unpack-int",
+        "msg-sig",
+        "msg-sig-ecdsa",
+        "template-hash",
+        "groth16-byte"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 158,
+      "hex": "9e",
+      "name": "OpNumNotEqual",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "number-ne",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "not-this",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "not-this"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 159,
+      "hex": "9f",
+      "name": "OpLessThan",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "number-lt",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "range",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "two-of-3",
+        "branch",
+        "else-if",
+        "constant",
+        "range",
+        "named-amount",
+        "bool-path",
+        "bool-flag"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 160,
+      "hex": "a0",
+      "name": "OpGreaterThan",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "number-gt",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "greater",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "range",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "larger-first",
+          "parameterized": false,
+          "construction": "composite"
+        }
+      ],
+      "compilerObserved": [
+        "larger-first",
+        "range",
+        "greater",
+        "pair-swap",
+        "six-rotate",
+        "alt-stack"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 161,
+      "hex": "a1",
+      "name": "OpLessThanOrEqual",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "at-most",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "arithmetic",
+          "parameterized": true,
+          "construction": "composite"
+        },
+        {
+          "rule": "fee-room",
+          "parameterized": false,
+          "construction": "composite"
+        },
+        {
+          "rule": "number-le",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "output-max",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "at-most",
+        "fee-room",
+        "constant",
+        "arithmetic"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 162,
+      "hex": "a2",
+      "name": "OpGreaterThanOrEqual",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "at-least",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "input-at-least",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "output-at",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "minimum",
+          "parameterized": true,
+          "construction": "composite"
+        },
+        {
+          "rule": "number-ge",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "minimum",
+        "at-least",
+        "input-at-least",
+        "output-at",
+        "tx-locktime",
+        "tx-gas",
+        "payload-len",
+        "outpoint-index",
+        "sigscript-len",
+        "input-daa",
+        "auth-count",
+        "auth-index",
+        "unpack-int",
+        "output-script-len",
+        "input-script-len"
+      ],
+      "argentObserved": [
+        "Counter",
+        "Account",
+        "Target"
+      ]
+    },
+    {
+      "byte": 163,
+      "hex": "a3",
+      "name": "OpMin",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 164,
+      "hex": "a4",
+      "name": "OpMax",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 165,
+      "hex": "a5",
+      "name": "OpWithin",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "age",
+        "deadline",
+        "second-path",
+        "aged-path"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 166,
+      "hex": "a6",
+      "name": "OpZkPrecompile",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "groth16-byte"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 167,
+      "hex": "a7",
+      "name": "OpBlake2bWithKey",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "blake2b-public-key",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "blake2b-keyed"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 168,
+      "hex": "a8",
+      "name": "OpSHA256",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "sha256",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "Input-hash",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "Output-hash",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "sha256"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 169,
+      "hex": "a9",
+      "name": "OpCheckMultiSigECDSA",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 170,
+      "hex": "aa",
+      "name": "OpBlake2b",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "blake2b",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "blake2b"
+      ],
+      "argentObserved": [
+        "Counter"
+      ]
+    },
+    {
+      "byte": 171,
+      "hex": "ab",
+      "name": "OpCheckSigECDSA",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "ecdsa"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 172,
+      "hex": "ac",
+      "name": "OpCheckSig",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "owner",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "either-fixed",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "any-of-3",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "all-of-3",
+          "parameterized": true,
+          "construction": "composite"
+        },
+        {
+          "rule": "two-of-3",
+          "parameterized": true,
+          "construction": "composite"
+        }
+      ],
+      "compilerObserved": [
+        "signature",
+        "owner",
+        "oracle",
+        "either",
+        "either-fixed",
+        "both",
+        "any-of-3",
+        "all-of-3",
+        "two-of-3",
+        "signed-path"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 173,
+      "hex": "ad",
+      "name": "OpCheckSigVerify",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 174,
+      "hex": "ae",
+      "name": "OpCheckMultiSig",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 175,
+      "hex": "af",
+      "name": "OpCheckMultiSigVerify",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 176,
+      "hex": "b0",
+      "name": "OpCheckLockTimeVerify",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "deadline",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "timestamp",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "deadline",
+        "second-path"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 177,
+      "hex": "b1",
+      "name": "OpCheckSequenceVerify",
+      "consensus": "Base",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "age",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "age",
+        "aged-path"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 178,
+      "hex": "b2",
+      "name": "OpTxVersion",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "version",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "version"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 179,
+      "hex": "b3",
+      "name": "OpTxInputCount",
+      "consensus": "Crescendo",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "input-count",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "one-input",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "one-input",
+        "several-coins"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 180,
+      "hex": "b4",
+      "name": "OpTxOutputCount",
+      "consensus": "Crescendo",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "output-count",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "one-output",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "at-most",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "at-least",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "either-count",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "branch",
+          "parameterized": true,
+          "construction": "composite"
+        }
+      ],
+      "compilerObserved": [
+        "one-output",
+        "same-value",
+        "two-outputs",
+        "three-outputs",
+        "share",
+        "minimum",
+        "fee-left",
+        "exact",
+        "pay-rest",
+        "at-most",
+        "at-least",
+        "even",
+        "fee-room",
+        "exact-fraction",
+        "larger-first",
+        "branch",
+        "else-if",
+        "arithmetic",
+        "conserve",
+        "either-count",
+        "bool-path",
+        "several-coins"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 181,
+      "hex": "b5",
+      "name": "OpTxLockTime",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "locktime",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "tx-locktime"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 182,
+      "hex": "b6",
+      "name": "OpTxSubnetId",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "subnet-id"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 183,
+      "hex": "b7",
+      "name": "OpTxGas",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "gas",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "tx-gas"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 184,
+      "hex": "b8",
+      "name": "OpTxPayloadSubstr",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "payload-prefix",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "payload-slice"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 185,
+      "hex": "b9",
+      "name": "OpTxInputIndex",
+      "consensus": "Crescendo",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "input-index",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "same-value",
+        "two-outputs",
+        "three-outputs",
+        "share",
+        "fee-left",
+        "pay-rest",
+        "input-at-least",
+        "even",
+        "fee-room",
+        "exact-fraction",
+        "input-index",
+        "arithmetic",
+        "conserve"
+      ],
+      "argentObserved": [
+        "Counter",
+        "Account",
+        "Target"
+      ]
+    },
+    {
+      "byte": 186,
+      "hex": "ba",
+      "name": "OpOutpointTxId",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "prev-id",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "outpoint-id"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 187,
+      "hex": "bb",
+      "name": "OpOutpointIndex",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "prev-index",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "outpoint-index"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 188,
+      "hex": "bc",
+      "name": "OpTxInputScriptSigSubstr",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "sigscript-slice"
+      ],
+      "argentObserved": [
+        "Counter"
+      ]
+    },
+    {
+      "byte": 189,
+      "hex": "bd",
+      "name": "OpTxInputSeq",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "input-seq"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 190,
+      "hex": "be",
+      "name": "OpTxInputAmount",
+      "consensus": "Crescendo",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "input-exact",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "input-at-least",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "fee-left",
+          "parameterized": true,
+          "construction": "composite"
+        },
+        {
+          "rule": "two-outputs",
+          "parameterized": false,
+          "construction": "composite"
+        },
+        {
+          "rule": "three-outputs",
+          "parameterized": false,
+          "construction": "composite"
+        },
+        {
+          "rule": "same-value",
+          "parameterized": false,
+          "construction": "composite"
+        }
+      ],
+      "compilerObserved": [
+        "same-value",
+        "two-outputs",
+        "three-outputs",
+        "share",
+        "fee-left",
+        "pay-rest",
+        "input-at-least",
+        "even",
+        "fee-room",
+        "exact-fraction",
+        "arithmetic",
+        "conserve",
+        "several-coins"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 191,
+      "hex": "bf",
+      "name": "OpTxInputSpk",
+      "consensus": "Crescendo",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "Input-hash",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "input-script"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 192,
+      "hex": "c0",
+      "name": "OpTxInputDaaScore",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "origin-score",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "input-daa"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 193,
+      "hex": "c1",
+      "name": "OpTxInputIsCoinbase",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "no-coinbase",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "coinbase-input"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 194,
+      "hex": "c2",
+      "name": "OpTxOutputAmount",
+      "consensus": "Crescendo",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "exact-at",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "output-at",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "exact",
+          "parameterized": true,
+          "construction": "composite"
+        },
+        {
+          "rule": "minimum",
+          "parameterized": true,
+          "construction": "composite"
+        },
+        {
+          "rule": "fee-left",
+          "parameterized": true,
+          "construction": "composite"
+        },
+        {
+          "rule": "two-outputs",
+          "parameterized": false,
+          "construction": "composite"
+        },
+        {
+          "rule": "three-outputs",
+          "parameterized": false,
+          "construction": "composite"
+        },
+        {
+          "rule": "greater",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "not-this",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "same-value",
+          "parameterized": false,
+          "construction": "composite"
+        },
+        {
+          "rule": "larger-first",
+          "parameterized": false,
+          "construction": "composite"
+        },
+        {
+          "rule": "output-max",
+          "parameterized": true,
+          "construction": "expression"
+        },
+        {
+          "rule": "output-sum",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "same-value",
+        "two-outputs",
+        "three-outputs",
+        "share",
+        "minimum",
+        "fee-left",
+        "exact",
+        "pay-rest",
+        "even",
+        "output-at",
+        "fee-room",
+        "exact-fraction",
+        "larger-first",
+        "arithmetic",
+        "divisible",
+        "exact-at",
+        "greater",
+        "not-this",
+        "conserve",
+        "named-amount",
+        "several-coins"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 195,
+      "hex": "c3",
+      "name": "OpTxOutputSpk",
+      "consensus": "Crescendo",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "Output-hash",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "output-script"
+      ],
+      "argentObserved": [
+        "Counter"
+      ]
+    },
+    {
+      "byte": 196,
+      "hex": "c4",
+      "name": "OpTxPayloadLen",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "payload-size",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "payload-len"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 197,
+      "hex": "c5",
+      "name": "OpTxInputSpkLen",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "Input-length",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "input-script-len"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 198,
+      "hex": "c6",
+      "name": "OpTxInputSpkSubstr",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "Input-slice",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "input-script-slice"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 199,
+      "hex": "c7",
+      "name": "OpTxOutputSpkLen",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "Output-length",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "output-script-len"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 200,
+      "hex": "c8",
+      "name": "OpTxOutputSpkSubstr",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "Output-slice",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "output-script-slice"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 201,
+      "hex": "c9",
+      "name": "OpTxInputScriptSigLen",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "unlock-size",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "sigscript-len"
+      ],
+      "argentObserved": [
+        "Counter"
+      ]
+    },
+    {
+      "byte": 202,
+      "hex": "ca",
+      "name": "OpUnknown202",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 203,
+      "hex": "cb",
+      "name": "OpAuthOutputCount",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "auth-count"
+      ],
+      "argentObserved": [
+        "Counter",
+        "Account",
+        "Target"
+      ]
+    },
+    {
+      "byte": 204,
+      "hex": "cc",
+      "name": "OpAuthOutputIdx",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "auth-index"
+      ],
+      "argentObserved": [
+        "Counter"
+      ]
+    },
+    {
+      "byte": 205,
+      "hex": "cd",
+      "name": "OpNum2Bin",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "pack-int",
+        "template-hash"
+      ],
+      "argentObserved": [
+        "Counter"
+      ]
+    },
+    {
+      "byte": 206,
+      "hex": "ce",
+      "name": "OpBin2Num",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "unpack",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "unpack-int"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 207,
+      "hex": "cf",
+      "name": "OpInputCovenantId",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": [
+        "Counter"
+      ]
+    },
+    {
+      "byte": 208,
+      "hex": "d0",
+      "name": "OpCovInputCount",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": [
+        "Counter"
+      ]
+    },
+    {
+      "byte": 209,
+      "hex": "d1",
+      "name": "OpCovInputIdx",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": [
+        "Counter"
+      ]
+    },
+    {
+      "byte": 210,
+      "hex": "d2",
+      "name": "OpCovOutputCount",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": [
+        "Counter"
+      ]
+    },
+    {
+      "byte": 211,
+      "hex": "d3",
+      "name": "OpCovOutputIdx",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 212,
+      "hex": "d4",
+      "name": "OpChainblockSeqCommit",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "seq-commit"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 213,
+      "hex": "d5",
+      "name": "OpOutputCovenantId",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 214,
+      "hex": "d6",
+      "name": "OpOutputAuthorizingInput",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 215,
+      "hex": "d7",
+      "name": "OpCheckSigFromStack",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "signed-outcome",
+          "parameterized": true,
+          "construction": "composite"
+        }
+      ],
+      "compilerObserved": [
+        "msg-sig"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 216,
+      "hex": "d8",
+      "name": "OpCheckSigFromStackECDSA",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [],
+      "compilerObserved": [
+        "msg-sig-ecdsa"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 217,
+      "hex": "d9",
+      "name": "OpBlake3",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "blake3",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "blake3",
+        "template-hash"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 218,
+      "hex": "da",
+      "name": "OpBlake3WithKey",
+      "consensus": "Toccata",
+      "canSucceedWhenReached": true,
+      "rawInsertion": true,
+      "inspectionOnly": false,
+      "conditions": [
+        {
+          "rule": "blake3-public-key",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "compilerObserved": [
+        "blake3-keyed"
+      ],
+      "argentObserved": []
+    },
+    {
+      "byte": 219,
+      "hex": "db",
+      "name": "OpUnknown219",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 220,
+      "hex": "dc",
+      "name": "OpUnknown220",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 221,
+      "hex": "dd",
+      "name": "OpUnknown221",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 222,
+      "hex": "de",
+      "name": "OpUnknown222",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 223,
+      "hex": "df",
+      "name": "OpUnknown223",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 224,
+      "hex": "e0",
+      "name": "OpUnknown224",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 225,
+      "hex": "e1",
+      "name": "OpUnknown225",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 226,
+      "hex": "e2",
+      "name": "OpUnknown226",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 227,
+      "hex": "e3",
+      "name": "OpUnknown227",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 228,
+      "hex": "e4",
+      "name": "OpUnknown228",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 229,
+      "hex": "e5",
+      "name": "OpUnknown229",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 230,
+      "hex": "e6",
+      "name": "OpUnknown230",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 231,
+      "hex": "e7",
+      "name": "OpUnknown231",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 232,
+      "hex": "e8",
+      "name": "OpUnknown232",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 233,
+      "hex": "e9",
+      "name": "OpUnknown233",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 234,
+      "hex": "ea",
+      "name": "OpUnknown234",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 235,
+      "hex": "eb",
+      "name": "OpUnknown235",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 236,
+      "hex": "ec",
+      "name": "OpUnknown236",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 237,
+      "hex": "ed",
+      "name": "OpUnknown237",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 238,
+      "hex": "ee",
+      "name": "OpUnknown238",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 239,
+      "hex": "ef",
+      "name": "OpUnknown239",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 240,
+      "hex": "f0",
+      "name": "OpUnknown240",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 241,
+      "hex": "f1",
+      "name": "OpUnknown241",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 242,
+      "hex": "f2",
+      "name": "OpUnknown242",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 243,
+      "hex": "f3",
+      "name": "OpUnknown243",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 244,
+      "hex": "f4",
+      "name": "OpUnknown244",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 245,
+      "hex": "f5",
+      "name": "OpUnknown245",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 246,
+      "hex": "f6",
+      "name": "OpUnknown246",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 247,
+      "hex": "f7",
+      "name": "OpUnknown247",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 248,
+      "hex": "f8",
+      "name": "OpUnknown248",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 249,
+      "hex": "f9",
+      "name": "OpUnknown249",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 250,
+      "hex": "fa",
+      "name": "OpSmallInteger",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 251,
+      "hex": "fb",
+      "name": "OpPubKeys",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 252,
+      "hex": "fc",
+      "name": "OpUnknown252",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 253,
+      "hex": "fd",
+      "name": "OpPubKeyHash",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 254,
+      "hex": "fe",
+      "name": "OpPubKey",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    },
+    {
+      "byte": 255,
+      "hex": "ff",
+      "name": "OpInvalidOpCode",
+      "consensus": "Unassigned",
+      "canSucceedWhenReached": false,
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "conditions": [],
+      "compilerObserved": [],
+      "argentObserved": []
+    }
+  ]
+}

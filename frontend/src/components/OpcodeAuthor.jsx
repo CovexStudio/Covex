@@ -3,6 +3,8 @@ import { authorCondition, authorScopes, choicesFor } from '../lib/opcodeAuthorin
 import { conditionTime, units } from '../lib/conditionTime.js';
 import { fetchNowDaa, isNowDaaUsable, NOW_DAA_MAX_AGE_MS } from '../lib/composer/nowDaa.js';
 import { observerCondition } from '../lib/observerCondition.js';
+import ConditionInputs from './ConditionInputs.jsx';
+import { bindingOptions } from '../lib/conditionBindings.js';
 import ObservationFields from './ObservationFields.jsx';
 import './opcodeAuthor.css';
 
@@ -11,7 +13,7 @@ const labels = {
   'output-at':'Minimum at output', 'fee-left':'Input less deduction', 'slice':'Require a byte range',
 };
 const descriptions = {
-  OpCheckSig:'Set the public keys at compile time. Supply the required transaction signatures when spending.',
+  OpCheckSig:'Set who can sign. Only enter public keys here. Signatures are supplied when spending.',
   OpCheckLockTimeVerify:'Require a matching transaction lock time and a non-final input sequence.',
   OpCheckSequenceVerify:'Require this input to age by a DAA interval from funding.',
   OpEqual:'Compare the supplied bytes with a fixed value. The value in the script is public.',
@@ -89,16 +91,19 @@ export default function OpcodeAuthor({session,author,previous,complete,cancel,ch
   const prior=previous?.after===source && previous.network===network && previous.row===row.name ? previous : null;
   const base=replace && prior?prior.before:source;
   const position=replace && prior?prior.cursor:cursor;
-  const scopes=useMemo(()=>base.trim()?authorScopes(base)?.entries:null,[base]);
+  const scope=useMemo(()=>base.trim()?authorScopes(base):null,[base]);
+  const scopes=scope?.entries;
+  const available=bindingOptions(scope,entry,position);
   const [reading,refresh]=useReading(network,id==='deadline');
   const rule=choices.find(f=>f.id===id);
   const timed=['age','deadline','timestamp'].includes(id);
   const conversion=timed?conditionTime(id,time,reading,reading?.fetchedAtMs):null;
-  const input=conversion?.input||values;
+  const input=conversion?.input||(rule.ctor?.length?{keySource:'inline',...values}:values);
   const stale=(replace && !prior) || source!==author.source || network!==author.network || session.project!==author.project;
+  const seed = observing && !base.trim() ? authorCondition({source:base,id:'owner',input:{keySource:'inline',key_owner:values.owner}}):null;
   const result=stale?{error:'Source or project changed. Close and reopen this instruction.'}:
-    conversion?.error?conversion:observing ? observerCondition({
-      source:base, network, event:values.event, outcome:values.outcome, keys:(values.providers||'').trim().split(/\r?\n/),
+    conversion?.error?conversion:seed?.error?seed:observing ? observerCondition({
+      source:seed?.source??base, network, required:values.required?Number(values.required):undefined, event:values.event, outcome:values.outcome, keys:(values.providers||'').trim().split(/\r?\n/),
       entry:entry||scopes?.find(e=>position>e.open && position<=e.close)?.name,
     }) : authorCondition({source:base,id,input,entry,cursor:position});
   useEffect(()=>{
@@ -148,10 +153,17 @@ export default function OpcodeAuthor({session,author,previous,complete,cancel,ch
         </select>
       </label>}
       {scopes?.length>1 && <label>Entry
-        <select aria-label="Entry" value={entry||scopes.find(e=>position>e.open && position<=e.close)?.name||''} onChange={e=>select(e.target.value)}>
+        <select aria-label="Entry" value={entry||scopes.find(e=>position>e.open && position<=e.close)?.name||''} onChange={e=>{
+          select(e.target.value);
+          change(Object.fromEntries(Object.entries(values).filter(([k])=>!k.startsWith('reuse_')&&!k.startsWith('use_')&&k!=='keySource')));
+        }}>
           <option value="" disabled>Choose an entry</option>
           {scopes.map(e=><option key={e.name}>{e.name}</option>)}
         </select>
+      </label>}
+      {observing&&!base.trim() && <label>Spending public key
+        <input value={values.owner??''} onChange={e=>change({...values,owner:e.target.value})}
+          placeholder="64 hex characters" autoComplete="off" autoCapitalize="none" spellCheck={false}/>
       </label>}
       {observing?<ObservationFields value={values} change={change}/>:timed?<Timing id={id} time={time} set={value=>{set(value);warn('');}} reading={reading} refresh={()=>{warn('');refresh();}} conversion={conversion}/>:
         rule.fields?.map(f=><label key={f.id}>{f.id==='index'?f.label+' (from 0)':f.id==='fee'?'Deduction (KAS)':f.label}
@@ -159,12 +171,17 @@ export default function OpcodeAuthor({session,author,previous,complete,cancel,ch
             inputMode={f.kind==='kas'?'decimal':f.kind==='int'?'numeric':'text'} placeholder={f.kind==='hex32'?'64 hex characters':undefined}
             autoCapitalize="none" spellCheck={false} autoComplete="off"/>
         </label>)}
-      {rule.ctor?.length>0 && <p>{rule.ctor.length===1?"Enter the new public key in the compiler fields.":"Enter distinct public keys in the compiler fields."}</p>}
+      {!timed&&!observing && <ConditionInputs scope={scope} rule={rule} values={values} available={available}
+        setValue={(key,value)=>change({...values,[key]:value})}/>}
+      {id==='locktime' && <p>This checks the transaction field only. Use a time lock to enforce a deadline.</p>}
+      {result.groups?.length>1 && <details><summary>Provider groups</summary>
+        {result.groups.map((g,i)=><p key={i}>Group {i+1} requires {g.map(k=>'provider '+(k+1)).join(' and ')}.</p>)}
+      </details>}
       {result.digest && <details><summary>Signed message and SHA-256</summary><code>{result.message}</code><pre>{result.digest}</pre></details>}
       {result.ok?<><strong>SilverScript preview</strong>
         <pre tabIndex={0} aria-label="Resulting source">{result.source}</pre>
         {result.entry && <p>{observing?'At start of ':result.placement==='cursor'?'At cursor in ':'At end of '}{result.entry}. Only this entry gains the condition.</p>}
-        {result.placement==='new' && !rule.ctor?.length && <p>This condition alone does not restrict who can spend.</p>}
+        {result.placement==='new' && !rule.ctor?.length && !rule.params?.some(p=>p.type==='sig') && <p>This condition alone does not restrict who can spend.</p>}
       </>:<p role="status">{result.error}</p>}
       {issue && <p role="alert">{issue}</p>}
       <details><summary>Instruction details</summary>{children}</details>

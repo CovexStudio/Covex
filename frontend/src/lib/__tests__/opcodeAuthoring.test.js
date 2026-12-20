@@ -92,3 +92,32 @@ describe('A pinned clock reading',()=>{
     for (const bad of ['0','-1','1.2','2e4','4294967296']) expect(calc('age','manual',bad).error).toBeTruthy();
   });
 });
+
+describe('typed witness bindings', () => {
+  const change=input=>authorCondition({source:contract,id:'owner',entry:'save',input});
+  it('reserves the constructor and preserves handwritten variables', () => {
+    expect(change({name_s:'owner2'}).ok).toBe(false);
+    expect(change({name_s:'owner'}).ok).toBe(false);
+    expect(change({name_s:'s'}).ok).toBe(false);
+    expect(change({name_s:'sig); require(true);'}).ok).toBe(false);
+    expect(change({name_s:'otherSig'}).source).toContain('checkSig(otherSig, owner2)');
+  });
+  it('uses only keys fixed at construction, with witnesses from the selected entry', () => {
+    const input={keySource:'existing',use_owner:'owner',reuse_s:'s'};
+    const result=change(input);
+    expect(result.source).toContain('entry save(sig s)');
+    expect(result.source.match(/checkSig\(s, owner\)/g)).toHaveLength(2);
+    expect(authorCondition({source:contract,id:'owner',entry:'refund',input}).ok).toBe(false);
+    expect(authorCondition({source:contract.replace('save(sig s)','save(sig s, pubkey owner)'),id:'owner',entry:'save',input}).ok).toBe(false);
+    expect(change({...input,use_owner:'s'}).ok).toBe(false);
+  });
+  it('checks x-only public keys before displaying a fixed-key condition', () => {
+    for(const key_owner of ['','ff'.repeat(32),'00'.repeat(32),'33'.repeat(33)]) {
+      expect(change({keySource:'inline',key_owner}).ok).toBe(false);
+    }
+    const key_owner='79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798';
+    const result=change({keySource:'inline',key_owner,reuse_s:'s'});
+    expect(result.source).toContain('checkSig(s, pubkey(byte[32](0x'+key_owner+')))');
+    expect(result.source).toContain('entry refund(int s) { require(s > 3); }');
+  });
+});

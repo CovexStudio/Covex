@@ -2,6 +2,8 @@
 // Only expose the operation the condition actually constrains. In particular,
 // never use dispatcher, stack housekeeping or implicit type checks as a recipe.
 import { BUILD_FUNCTIONS, fillFunction, renderContract } from './buildFunctions.js';
+import { bindCondition } from './conditionBindings.js';
+import { recipes } from './conditionRecipes.js';
 import { LOCKTIME_THRESHOLD } from './daa.js';
 
 export const RULE_OPS = Object.freeze({
@@ -42,20 +44,38 @@ export const RULE_OPS = Object.freeze({
   'known-bytes': ['OpEqual'],
   'byte-len': ['OpSize'],
   slice: ['OpSubstr'],
+  'same-value':['OpTxInputAmount','OpTxOutputAmount'],
+  'larger-first':['OpGreaterThan','OpTxOutputAmount'],
+  'fee-room':['OpAdd','OpLessThanOrEqual'],
+  'equal-bytes':['OpEqual'],
+  'bool-flag':['Op0NotEqual'],
+  ...Object.fromEntries(recipes.map(f=>[f.id,f.ops])),
 });
 
-const rules = new Map(BUILD_FUNCTIONS.map(f => [f.id, f]));
+const rules = new Map([...BUILD_FUNCTIONS,...recipes].map(f => [f.id, f]));
 rules.set('timestamp', {
   id:'timestamp', label:'Timestamp', contractName:'TimeLock', entryName:'withdraw',
   fields:[{id:'ms',label:'Unix time (milliseconds)',min:LOCKTIME_THRESHOLD,max:8640000000000000,kind:'int',default:''}],
   lines:['require(tx.time >= temporal({{ms}}));'],
 });
 export const conditionFor = id => Object.hasOwn(RULE_OPS,id) ? rules.get(id) : null;
-export const choicesFor = name => Object.keys(RULE_OPS).filter(id => RULE_OPS[id].includes(name)).map(conditionFor);
+// Build the index once. Opening the catalogue should not re-scan every
+// condition for each row on every keystroke.
+const preferred={OpAdd:'sum',OpNumEqual:'number-eq',OpTxOutputCount:'output-count',OpTxInputCount:'input-count',OpTxOutputAmount:'exact-at',
+  OpGreaterThan:'number-gt',OpLessThan:'number-lt',OpNumNotEqual:'number-ne',OpTxInputAmount:'input-exact'};
+const byName=new Map();
+for(const [id,names] of Object.entries(RULE_OPS)) for(const name of names) {
+  const values=byName.get(name)??[];
+  if(preferred[name]===id)values.unshift(conditionFor(id));
+  else values.push(conditionFor(id));
+  byName.set(name,values);
+}
+const empty=Object.freeze([]);
+for(const values of byName.values())Object.freeze(values);
+export const choicesFor = name => byName.get(name)??empty;
 
 const failed = error => ({ok:false,error});
 const scopeError = 'Choose a complete contract with an entry. You can also start a new file.';
-const ident = /[a-zA-Z_]\w*/g;
 
 // Mask literals and comments without shifting editor UTF-16 offsets. Reject
 // incomplete scopes. Never append an unexpected second contract or change an
@@ -127,8 +147,7 @@ export function authorScopes(source) {
   return {...info,ctor,cend,entries};
 }
 
-function spliceCondition(source, fn, entry, cursor) {
-  const info=authorScopes(source);
+function spliceCondition(source, fn, entry, cursor, info) {
   if (!info?.entries.length) return failed(scopeError);
   const {clean,pairs,hidden,entries,ctor,cend}=info;
   const contains = e => cursor>e.open && cursor<=e.close;
@@ -137,16 +156,10 @@ function spliceCondition(source, fn, entry, cursor) {
   if (!target) return failed('Select the entry to change.');
   const {param,stop,open,close}=target;
   if (/\breturn\b/.test(clean.slice(open+1,close))) return failed('This entry can return early. Add the condition by hand before any return.');
-  const edits=[], identifiers=new Set(clean.match(ident)), names=new Map();
+  const edits=[];
   function appendParams(start,end,params) {
     if (!params?.length) return;
-    const additions=params.map(p=>{
-      let name=p.name, n=2;
-      while (identifiers.has(name)) name=p.name+n++;
-      names.set(p.name,name);
-      identifiers.add(name);
-      return p.type+' '+name;
-    });
+    const additions=params.map(p=>p.type+' '+p.name);
     const text=clean.slice(start+1,end).trimEnd();
     edits.push([end,(text && !text.endsWith(',') ? ', ' : '')+additions.join(', ')]);
   }
@@ -163,7 +176,7 @@ function spliceCondition(source, fn, entry, cursor) {
       /[;{]\s*$/.test(clean.slice(open,cursor))) at=cursor;
   const left=source.slice(source.lastIndexOf('\n',at-1)+1,at);
   if (!left.trim()) at-=left.length;
-  const block=fn.lines.map(line=>indent+line.replace(ident,word=>names.get(word)||word)).join(nl);
+  const block=fn.lines.map(line=>indent+line).join(nl);
   edits.push([at,(left.trim()?nl:'')+block+nl+(left.trim()?(at===close?base:indent):'')]);
   let next=source;
   for (const [pos,text] of edits.sort((a,b)=>b[0]-a[0])) next=next.slice(0,pos)+text+next.slice(pos);
@@ -178,13 +191,17 @@ export function authorCondition({source,id,input={},entry,cursor}) {
   }
   const filled=fillFunction(rule,input);
   if (!filled.ok) return filled;
-  const fn=filled.fn;
+  if (id==='output-sum' && Number(input.index??0)===Number(input.other??1)) return failed('Choose two different output indexes.');
+  const info=source.trim()?authorScopes(source):null;
+  const bound=bindCondition(filled.fn,input,info,entry,cursor);
+  if(!bound.ok)return bound;
+  const fn=bound.fn;
   if (id==='range' && Number(input.high??rule.fields[1].default)-Number(input.low??rule.fields[0].default)<2)
     return failed('Choose limits with at least one integer between them.');
   if (id==='else-if' && Number(input.first??rule.fields[0].default)===Number(input.second??rule.fields[2].default))
     return failed('Use distinct choices for the two branches.');
   const result=!source.trim() ? {ok:true,source:source+renderContract(fn),placement:'new'} :
-    spliceCondition(source,fn,entry,cursor);
+    spliceCondition(source,fn,entry,cursor,info);
   if (result.ok && new TextEncoder().encode(result.source).length>100000)
     return failed('The result exceeds 100 KB. Shorten this file first.');
   return result;

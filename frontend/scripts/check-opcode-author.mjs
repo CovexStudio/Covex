@@ -100,6 +100,7 @@ for (const engine of (process.env.ENGINES||'chromium firefox webkit').split(' ')
    await editor.evaluate(e=>e.setSelectionRange(0,0));
    await open('OpCheckSig','0xac');
    await author.getByLabel('Entry',{exact:true}).selectOption('save');
+   await author.getByLabel('Key source').selectOption('constructor');
    const signed=authorCondition({source,id:'owner',entry:'save'}).source;
    assert.equal(await preview.textContent(),signed);
    await shot('owner');

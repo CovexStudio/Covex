@@ -56,7 +56,7 @@ assert(observed.ok, observed.error);
 const invalid = [
   {keys:[]}, {keys:publicKeys}, {keys:[publicKeys[0], publicKeys[0].toUpperCase()]},
   {keys:['ff'.repeat(32)]}, {keys:['00'.repeat(32)]}, {keys:['abc']}, {keys:[null]},
-  {keys:new Array(1)}, {threshold:1}, {network:''}, {event:'bad|outcome'}, {outcome:'ok\n'},
+  {keys:new Array(1)}, {threshold:1}, {required:0}, {required:2}, {required:0.5}, {required:null}, {network:''}, {event:'bad|outcome'}, {outcome:'ok\n'},
   {outcome:'/*invalid*/'}, {event:''}, {event:'e'.repeat(97)}, {outcome:'u'.repeat(97)},
   {entry:''}, {entry:'unknown'}, {source:''}, {source:'contract Incomplete() {'},
   {source:observed.source}, {source:'contract Empty() { entry spend() { /* placeholder */ } }'},
@@ -64,14 +64,14 @@ const invalid = [
 for (const bad of invalid) assert.equal(observerCondition({...base, ...bad}).ok, false);
 console.log(invalid.length, 'invalid edits refused.');
 
-function compile(count, both = false) {
-  const result = observerCondition({...base, keys:publicKeys.slice(0,count)});
+function compile(count, both = false, required=count) {
+  const result = observerCondition({...base, required, keys:publicKeys.slice(0,count)});
   assert(result.ok, result.error);
   assert.equal(result.entry, 'spend');
   assert.equal(result.message, message);
   assert.equal(result.digest, digest(message));
   assert.equal(result.source.slice(result.source.indexOf('    entry fallback')), source.slice(source.indexOf('    entry fallback')));
-  assert.equal(result.source.split('require(checkMsgSig(').length - 1, count);
+  assert.equal(result.source.split('require(checkMsgSig(').length - 1, required*(required===count?1:count));
   const value = [...schnorr.getPublicKey(owner)];
   let script = result.source;
   if (both) {
@@ -101,7 +101,7 @@ function le(value, width) {
 }
 const data = item => [le(item.length,4), item];
 function replay({redeem,entries}, signatures, {
-  entry='spend', lockTime=0, amount=99000000, signer=owner, index=0, budget=60,
+  entry='spend', lockTime=0, amount=99000000, signer=owner, index=0, budget=60, group,
 } = {}) {
   const lock = p2shSpkHex(redeem);
   const input = {
@@ -111,7 +111,8 @@ function replay({redeem,entries}, signatures, {
   const output = {valueSompi:amount,scriptHex:lock};
   const hash = bytes(calcTxSighashHex({version:1,inputs:[input],outputs:[output],lockTime,inputIndex:0}));
   const approval = Uint8Array.of(...schnorr.sign(hash,signer),1);
-  const script = Buffer.concat([approval,...signatures,bytes(entries[entry].dispatch_tag),redeem].map(push));
+  const script = Buffer.concat([...[approval,...signatures].map(push),
+    ...(group===undefined?[]:[Uint8Array.of(group===0?0:80+group)]),push(bytes(entries[entry].dispatch_tag)),push(redeem)]);
   const wire = Buffer.concat([
     le(1,2), le(lockTime,8), le(0,4), le(1,2), bytes(input.transactionId), le(index,4),
     le(0,8), le(input.sigOpCount,1), le(1,1), le(budget,2), ...data(script), le(input.amountSompi,8),
@@ -162,6 +163,21 @@ try {
     check('omitted signature',signatures.slice(1),{},n===1?'InvalidStackOperation':'InvalidState');
     check('unmodified fallback',[],{entry:'fallback',lockTime:520000123});
     check('fallback too early',[],{entry:'fallback',lockTime:520000122},'UnsatisfiedLockTime');
+    for(let k=1;k<n;k++){
+      compiled=compile(n,false,k);
+      const groups=k===1?Array.from({length:n},(_,i)=>[i]):[[0,1],[0,2],[1,2]];
+      for(const [i,indexes] of groups.entries()){
+        const matches=indexes.map(j=>signatures[j]);
+        const label=k+' of '+n+' group '+(i+1);
+        check(label,matches,{group:i+1});
+        check(label+' conflicting outcome',[signed(indexes[0],message+'x'),...matches.slice(1)],{group:i+1},'VerifyError');
+        check(label+' wrong branch',matches,{group:((i+1)%groups.length)+1},'VerifyError');
+        if(k>1)check(label+' duplicate',[matches[0],matches[0]],{group:i+1},'VerifyError');
+      }
+      check('unknown set',signatures.slice(0,k),{group:4},'VerifyError');
+      check('fallback still protected',[],{entry:'fallback',lockTime:520000122},'UnsatisfiedLockTime');
+      check('unchanged timeout',[],{entry:'fallback',lockTime:520000123});
+    }
     if (n === 1) {
       // Two entries, two separately committed outcomes, same provider key.
       compiled = compile(1,true);
