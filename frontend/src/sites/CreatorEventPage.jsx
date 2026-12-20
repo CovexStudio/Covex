@@ -331,7 +331,13 @@ export default function CreatorEventPage() {
   useEffect(() => {
     let alive = true;
     setProject(null); setError('');
-    getProject(key).then((p) => { if (alive) setProject(p); }).catch((e) => { if (alive) setError(e.status === 404 ? 'No event has this id.' : e.message); });
+    getProject(key).then((p) => {
+      if (!alive) return;
+      if (p) setProject(p);
+      else setError('unavailable');
+    }).catch((e) => {
+      if (alive) setError(e.status === 404 ? 'missing' : 'unavailable');
+    });
     return () => { alive = false; };
   }, [key]);
 
@@ -766,7 +772,11 @@ export default function CreatorEventPage() {
   }, [ownerAddress]);
   const maxTier = creatorTier === 'MAX';
 
-  if (error) return <main className="ps-page"><div className="ps-wrap"><h1 className="ps-h1">Event not found</h1><p className="ps-fine">{error}</p><Link to="/" className="cs-btn">Back to Explore</Link></div></main>;
+  if (error) return <main className="ps-page"><div className="ps-wrap">
+    <h1 className="ps-h1">{error === 'missing' ? 'Event not found' : 'Could not load the event'}</h1>
+    <p className="ps-fine">{error === 'missing' ? 'Check the event link.' : 'The event record is unavailable. Try again shortly.'}</p>
+    <Link to="/" className="cs-btn">Back to Explore</Link>
+  </div></main>;
   if (!project) return <main className="ps-page"><div className="ps-wrap"><p className="ps-fine">Loading the event.</p></div></main>;
 
   // An event link with a ?page= value that is not one of the site's pages: only the branded

@@ -85,7 +85,10 @@ export async function openSession(address, signMessage, current = () => true) {
   return { ...v, address };
 }
 
-export const listWorkspaces = (token, signal) => call('/platform/studio/projects', { token, signal }).then((r) => r.projects || []);
+export const listWorkspaces = (token, signal) => call('/platform/studio/projects', { token, signal }).then((r) => {
+  if (!Array.isArray(r?.projects)) throw new Error('Missing Studio projects.');
+  return r.projects;
+});
 export const getWorkspace = (token, cid) => call(`/platform/studio/projects/${cid}?files=1`, { token }).then((r) => r.project);
 export const putWorkspace = (token, cid, meta) => call(`/platform/studio/projects/${cid}`, { method: 'PUT', token, body: { meta } });
 export const deleteWorkspace = (token, cid) => call(`/platform/studio/projects/${cid}`, { method: 'DELETE', token });

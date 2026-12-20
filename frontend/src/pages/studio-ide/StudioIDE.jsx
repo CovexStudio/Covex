@@ -2,7 +2,6 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { useWallet } from '../../components/WalletContext';
-import WalletButton from '../../components/WalletButton';
 import { readMine, saveMine, listMine } from '../../lib/platform/myCovenants.js';
 import { checkBundle, toBase64, pathOk, typeOk, LIMITS, readZipReport, fileLimit, limitText, videoBytesOk, magicProblem, SITE_FILE_TYPES } from '../../lib/platform/bundle.js';
 import { readDraftCovenant, saveDraftCovenant } from '../../lib/platform/studioDrafts.js';
@@ -1363,11 +1362,12 @@ function Workspace({ cid }) {
   if (!cid) return <Navigate to="/studio?pick=1" replace />;
   if (!editable) return createPortal(<div className="ide-root remix-review"><main className="studio-restore">
     <Link to="/studio?pick=1">Back to Studio</Link>
-    <h1>{liveLookup === 'pending' ? 'Finding your covenant…' : 'Open a funded covenant'}</h1>
+    <h1>{liveLookup === 'pending' ? 'Finding your covenant' : 'Open a funded covenant'}</h1>
     <p role="status">{entry?.owner && me !== entry.owner ? 'Connect the account that funded this covenant.' : 'Open an existing covenant with its owner account or fund a new covenant in Build.'}</p>
-    <WalletButton />
+    <div className="restore-actions">
     {me && !session ? <button className="ide-btn" type="button" disabled={sessionBusy} onClick={signIn}>Find saved workspace</button> : null}
     <Link className="ide-btn" to="/build">Open Build</Link>
+    </div>
     {toast && <p role="status">{toast}</p>}
   </main></div>, document.body);
 

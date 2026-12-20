@@ -25,15 +25,17 @@ export default function NotFound() {
     setHits(null);
     try {
       const r = await fetch(apiUrl(`/covenants?q=${encodeURIComponent(term)}&limit=10`));
+      if (!r.ok) throw new Error('Lookup failed');
       const d = await r.json();
-      const matches = Array.isArray(d.covenants) ? d.covenants : [];
+      if (!Array.isArray(d?.covenants)) throw new Error('Invalid response');
+      const matches = d.covenants;
       if (matches.length === 1 && matches[0].tx_id) {
         navigate(`/covenant/${encodeURIComponent(matches[0].tx_id)}`);
         return;
       }
       setHits(matches);
-    } catch (e2) {
-      setErr(e2?.message || 'Search failed');
+    } catch {
+      setErr('Search is unavailable. Try again shortly.');
     } finally {
       setLoading(false);
     }

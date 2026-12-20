@@ -61,6 +61,14 @@ for (const engine of (process.env.BROWSERS||'chromium').split(' ')) {
   assert.equal(await page.getByTestId('ide-canvas').count(),0);
   assert.equal(await page.locator('#ide-picker-title').evaluate(el=>getComputedStyle(el).borderLeftWidth),'0px');
   await snapshot('studio');
+  await page.goto(base+'/studio/w/'+'d'.repeat(64),{waitUntil:'domcontentloaded'});
+  await page.locator('.studio-restore .restore-actions').waitFor();
+  const connect=page.getByRole('button',{name:'Connect wallet',exact:true});
+  assert.equal(await connect.count(),1);
+  await connect.click({trial:true});
+  await page.getByRole('link',{name:'Open Build',exact:true}).click({trial:true});
+  assert.equal(await page.getByTestId('ide-canvas').count(),0);
+  await snapshot('studio-recovery');
   await page.goto(base+'/design?view=code',{waitUntil:'domcontentloaded'});
   const reviewTop=()=>page.locator('.ls-work > aside').evaluate(el=>el.getBoundingClientRect().top);
   let before;

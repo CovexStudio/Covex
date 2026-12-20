@@ -76,7 +76,15 @@ describe('compile error formatter', () => {
 });
 
 describe('build path', () => {
-  it('the brief names the five steps and the rules', () => {
+  it('keeps test, funding and publication separate and identifies the only covenant preflight route', () => {
+    const paths = AGENT_STEPS.map(({ method, path }) => method + ' ' + path);
+    expect(paths).toEqual(['POST /compile', 'POST /covenant/exec', 'WEB /build', 'WEB /studio', 'GET /platform/projects/{project_id}', 'POST /covenant/broadcast']);
+    expect(AGENT_STEPS[1].text).toContain('omit node_url and outpoint_hex');
+    expect(AGENT_STEPS[3].text).toContain('after the node accepts funding');
+    expect(AGENT_STEPS[5].text).toContain('check_only to true');
+    expect(agentBrief()).toContain('Never use /broadcast for testing');
+  });
+  it('the brief names the steps and the rules', () => {
     const text = agentBrief();
     for (const s of AGENT_STEPS) expect(text).toContain(s.path);
     expect(AGENT_RULES.length).toBeGreaterThanOrEqual(5);

@@ -33,3 +33,5 @@
 .remix-arg-change { margin-block: 10px; }
 .remix-arg-change strong { display: block; margin-block: 8px; color: #bfcbd4; font-weight: 500; font-size: 14px; }
 .remix-lines { max-height: 260px; overflow: auto; }
+
+.studio-restore .restore-actions { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-top:20px; }

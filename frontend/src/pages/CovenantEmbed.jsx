@@ -22,7 +22,7 @@ const REALITY = {
   'oracle-attested': { label: 'Resolver-attested', icon: Radio, dot: '#fbbf24', text: 'text-amber-300', bg: 'rgba(251,191,36,0.12)', border: 'rgba(251,191,36,0.35)' },
   decorative: { label: 'Metadata', icon: FileText, dot: '#9ca3af', text: 'text-gray-300', bg: 'rgba(156,163,175,0.12)', border: 'rgba(156,163,175,0.30)' },
 };
-const realityOf = (r) => REALITY[r] || REALITY['oracle-attested'];
+const realityOf = (r) => Object.hasOwn(REALITY,r) ? REALITY[r] : { ...REALITY.decorative, label:'Enforcement unverified' };
 
 // VALUE LOCKED + count + short-hash formatting come from the shared lib/format.js
 // so the embed reads the same real on-chain figure, the same compact K/M, and the
@@ -44,7 +44,11 @@ export default function CovenantEmbed() {
     (async () => {
       try {
         const r = await fetch(apiUrl(`/covenants/${encodeURIComponent(id)}?network=${encodeURIComponent(network)}`));
-        if (!r.ok) throw new Error('not found');
+        if (r.status === 404) {
+          if (alive) setState('missing');
+          return;
+        }
+        if (!r.ok) throw new Error('Lookup failed');
         const j = await r.json();
         const c = j.covenant || j;
         if (!c || !(c.tx_id || c.name)) throw new Error('not found');
@@ -99,15 +103,16 @@ export default function CovenantEmbed() {
   // and the published kit figure are the same sources Explore uses.
   const hop = hopAwareFunding({ cov, live: lockLive, kitKas });
   const fundState = hop.state;
+  const knownDeposit = cov?.amount_kaspa != null && String(cov.amount_kaspa).trim() !== '' && Number.isFinite(Number(cov.amount_kaspa));
 
   // Portal to <body> so the full-bleed overlay escapes the app shell's `relative z-10`
   // stacking context (otherwise the fixed nav at z-40 renders ABOVE it and the embed is
   // not chrome-free). This makes the widget cover the whole frame on any external site.
   return createPortal(
-    <div className="fixed inset-0 z-[2147483600] overflow-y-auto flex items-center justify-center p-3" style={{ background: shell.bg, fontFamily: 'Inter, system-ui, sans-serif' }}>
+    <div className="fixed inset-0 z-[2147483600] overflow-y-auto flex items-start justify-center p-3" style={{ background: shell.bg, fontFamily: 'Inter, system-ui, sans-serif' }}>
       <div className="covex-aurora" aria-hidden="true" style={{ top: '20%', left: 0, right: 0, marginLeft: 'auto', marginRight: 'auto', width: 360, height: 200, maxWidth: '90vw', opacity: 0.5 }} />
 
-      <div className="relative w-full max-w-[400px] min-h-[22rem] rounded-2xl border overflow-hidden" style={{ background: shell.card, borderColor: shell.cardBorder, boxShadow: dark ? '0 24px 60px -28px rgba(73,234,203,0.35)' : '0 18px 50px -24px rgba(15,23,42,0.14)' }}>
+      <div className="relative my-auto w-full max-w-[400px] min-h-[22rem] rounded-2xl border overflow-hidden" style={{ background: shell.card, borderColor: shell.cardBorder, boxShadow: dark ? '0 24px 60px -28px rgba(73,234,203,0.35)' : '0 18px 50px -24px rgba(15,23,42,0.14)' }}>
         {/* accent top edge */}
         <div aria-hidden="true" style={{ height: 3, background: 'linear-gradient(90deg, transparent, #49EACB, transparent)' }} />
 
@@ -118,11 +123,11 @@ export default function CovenantEmbed() {
             </div>
           )}
 
-          {state === 'error' && (
+          {(state === 'missing' || state === 'error') && (
             <div className="py-10 text-center">
-              <p className="text-sm font-semibold" style={{ color: shell.title }}>Covenant not found</p>
-              <p className="text-xs mt-1" style={{ color: shell.sub }}>It may be on a different network, or not yet indexed.</p>
-              <a href={covexUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 mt-4 text-xs font-semibold text-kaspa-green hover:underline">
+              <p className="text-sm font-semibold" style={{ color: shell.title }}>{state === 'missing' ? 'Covenant not found' : 'Could not load the covenant'}</p>
+              <p className="text-xs mt-1" style={{ color: shell.sub }}>{state === 'missing' ? 'It may be on a different network or still awaiting indexing.' : 'The lookup failed. Try again shortly.'}</p>
+              <a href={covexUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 mt-4 text-xs font-semibold text-kaspa-green hover:underline">
                 Open on Covex <ArrowUpRight size={13} />
               </a>
             </div>
@@ -136,7 +141,7 @@ export default function CovenantEmbed() {
                   <RIcon size={20} className="text-kaspa-green" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <h1 className="text-base font-extrabold leading-tight truncate" style={{ color: shell.title }}>{name}</h1>
+                  <h1 className="text-base font-extrabold leading-tight [overflow-wrap:anywhere]" style={{ color: shell.title }}>{name}</h1>
                   <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                     <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-full border" style={{ color: rm.dot, background: rm.bg, borderColor: rm.border }}>
                        {rm.label}
@@ -159,17 +164,19 @@ export default function CovenantEmbed() {
                   inside someone else's site, where nobody can click through to a caveat, so
                   whatever number appears here IS the claim. It now shows the verified balance, or
                   says the covenant has not been verified. */}
-              <div className="mt-3 flex items-end justify-between gap-3 rounded-xl px-3 py-2.5 border" style={{ background: dark ? 'rgba(73,234,203,0.05)' : 'rgba(73,234,203,0.07)', borderColor: dark ? 'rgba(73,234,203,0.18)' : 'rgba(73,234,203,0.25)' }}>
+              <div className="mt-3 flex flex-wrap items-end justify-between gap-3 rounded-xl px-3 py-2.5 border" style={{ background: dark ? 'rgba(73,234,203,0.05)' : 'rgba(73,234,203,0.07)', borderColor: dark ? 'rgba(73,234,203,0.18)' : 'rgba(73,234,203,0.25)' }}>
                 <div className="min-w-0">
                   <div className="text-[10px] uppercase tracking-[0.16em] font-bold mb-0.5" style={{ color: shell.faint }}>
                     {fundState === UNVERIFIED ? 'Value at deploy' : 'Value locked'}
                   </div>
-                  <div className="flex items-baseline gap-1">
-                    <span className="font-mono text-xl font-black leading-none tracking-tight" style={{ color: shell.title }}>
-                      {formatKas(fundState === UNVERIFIED ? deployTimeKas(cov) : (hop.kas ?? (displayBalanceKas(cov) || 0)))}
-                    </span>
-                    <span className="text-[10px] font-bold" style={{ color: shell.sub }}>KAS</span>
-                  </div>
+                  {fundState === UNVERIFIED && !knownDeposit ? <span style={{ color: shell.sub }}>Unknown</span> : (
+                    <div className="flex flex-wrap items-baseline gap-1">
+                      <span className="font-mono text-xl font-black leading-none tracking-tight" style={{ color: shell.title }}>
+                        {formatKas(fundState === UNVERIFIED ? deployTimeKas(cov) : (hop.kas ?? (displayBalanceKas(cov) || 0)))}
+                      </span>
+                      <span className="text-[10px] font-bold" style={{ color: shell.sub }}>KAS</span>
+                    </div>
+                  )}
                 </div>
                 {/* Three states, three appearances. Only a covenant the chain says holds value gets
                     the live emerald pill; "unverified" is its own quiet state and is never painted
@@ -191,10 +198,10 @@ export default function CovenantEmbed() {
                 href={covexUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="btn-shimmer mt-4 w-full flex items-center justify-center gap-2 py-3 rounded-xl font-bold text-sm"
+                className="btn-shimmer mt-4 w-full min-h-11 flex items-center justify-center text-center gap-2 px-2 py-3 rounded-xl font-bold text-sm"
                 style={{ background: '#49EACB', color: '#06281f' }}
               >
-                Use this covenant on Covex <ExternalLink size={15} />
+                Open on Covex <ExternalLink size={15} />
               </a>
               <p className="mt-2 text-center text-[10px]" style={{ color: shell.faint }}>
                 Connect your own Kaspa wallet on Covex. It is non-custodial. Keys never leave your wallet.
