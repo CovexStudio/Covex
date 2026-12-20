@@ -7,7 +7,7 @@ import { panelFromSearch, searchWithPanel, watchStudioChrome } from '../lib/stud
 import StudioSideBySide from '../components/StudioSideBySide.jsx';
 import { Puck, Render as PuckRender, usePuck } from '@measured/puck';
 import '@measured/puck/puck.css';
-import { ArrowLeft, ArrowRight, Save, Globe, Undo2, Redo2, Eye, Search, X, Check, Settings, Coins, MoreHorizontal, Copy, Wrench, Lock, PanelLeft, PanelRight, Share2, AlertTriangle, RotateCcw, ShieldCheck, Info, Code2, Download, Upload, Layers, Zap } from '../lib/routeIcons.js';
+import { ArrowLeft, ArrowRight, Save, Globe, Undo2, Redo2, Eye, Search, X, Check, Settings, Coins, Copy, Wrench, Lock, PanelLeft, PanelRight, Share2, AlertTriangle, RotateCcw, ShieldCheck, Info, Code2, Download, Upload, Layers, Zap } from '../lib/routeIcons.js';
 import { resolveTokens } from '../lib/puckShared.jsx';
 import { safePuckData } from '../lib/puckSafe.js';
 import { useWallet } from '../components/WalletContext';
@@ -273,7 +273,7 @@ function StudioToolbar({ history, panels }) {
   const barQuiet = 'hidden md:inline-flex shrink-0 items-center gap-1.5 text-[12px] font-medium px-3 h-9 rounded-full border border-white/10 bg-white/[0.03] text-[#f5f5f7] hover:bg-white/[0.08] hover:border-white/20 transition-colors';
   const iconOnly = 'inline-flex items-center justify-center h-9 w-9 rounded-full border border-white/10 text-[#f7f8fa] hover:bg-white/[0.06] hover:text-white transition-colors disabled:opacity-35 disabled:cursor-not-allowed';
   return (
-    <div className="cvx-studio-toolbar relative flex flex-col border-b border-white/[0.08] light:border-slate-200 bg-[#0c0c0e] light:bg-white">
+    <div className="cvx-studio-toolbar relative flex flex-col bg-[#0c0c0e] light:bg-white">
       <div className="flex flex-wrap items-center justify-between gap-2 md:gap-3 px-3 md:px-5 py-3">
       {/* The one in-app exit from the Studio, so it is where the unsaved-work guard belongs.
           Without it this link silently discarded everything since the last Publish. */}
@@ -285,7 +285,7 @@ function StudioToolbar({ history, panels }) {
       >
         <ArrowLeft size={16} /> <span className="hidden lg:inline">Back to covenant</span>
       </Link>
-      <div className="flex-1 min-w-0 flex items-center gap-2 px-1 md:px-2">
+      <div className="cvx-page-identity flex-1 min-w-0 flex items-center gap-2 px-1 md:px-2">
         <div className="min-w-0">
           <p className="text-[11px] md:text-xs font-bold text-white light:text-slate-900 truncate">{title}</p>
           {lock?.kind ? (
@@ -300,7 +300,7 @@ function StudioToolbar({ history, panels }) {
           aria-live="polite"
           className={`hidden sm:inline-flex items-center gap-1 shrink-0 text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${saveState.tone}`}
         >
-          <span className="cvx-dot" aria-hidden="true" /> {saveState.label}
+          {saveState.label}
         </span>
         {/* The transparency nudge. It names the NUMBER of questions a visitor needs answered,
             because "add more detail" is ignorable and "3 questions a visitor needs" is not.
@@ -316,25 +316,14 @@ function StudioToolbar({ history, panels }) {
             {disclosureGrade.criticalMissing.length} unanswered
           </button>
         )}
-        {/* The publish gate, stated BEFORE the creator hits it. It used to surface only as a
-            red toast at the moment they pressed Publish. */}
-        {!starting && !dirty && detailsComplete === false && (
-          <button
-            type="button"
-            onClick={() => openDrawer('settings')}
-            className="hidden md:inline-flex items-center gap-1 shrink-0 text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border bg-sky-500/15 border-sky-500/40 text-sky-300 light:bg-sky-50 light:text-sky-800 light:border-sky-300 hover:brightness-110 transition-all"
-          >
-            Name this page
-          </button>
-        )}
       </div>
-      <div className="flex flex-wrap items-center justify-end gap-1.5 md:gap-2 max-w-full">
+      <div className="cvx-page-actions flex flex-wrap items-center justify-end gap-1.5 md:gap-2 max-w-full">
         {/* Undo / redo, folded in from the editor library's own bar so the Studio
             keeps ONE toolbar. Disabled (not hidden) when there is no history, so
             the control set never shifts under the cursor. The empty-canvas start
             screen keeps the title and Publish, and leaves the rest until a page exists. */}
         {!starting && history && (
-          <div className="hidden md:flex items-center gap-1 pr-1.5 mr-0.5 border-r border-white/10 light:border-slate-200">
+          <div className="hidden md:flex items-center gap-1 pr-1.5">
             <button type="button" onClick={history.back} disabled={!history.hasPast} aria-label="Undo" title="Undo" className={iconOnly}>
               <Undo2 size={15} />
             </button>
@@ -353,7 +342,7 @@ function StudioToolbar({ history, panels }) {
             canvas takes the width. `aria-pressed` states which way the toggle
             is currently set, and the label says what the click will do. */}
         {!starting && panels && (
-          <div className="hidden md:flex items-center gap-1 pr-1.5 mr-0.5 border-r border-white/10 light:border-slate-200">
+          <div className="hidden md:flex items-center gap-1 pr-1.5">
             <button
               type="button"
               onClick={panels.toggleLeft}
@@ -403,16 +392,15 @@ function StudioToolbar({ history, panels }) {
           aria-controls="studio-more-tools"
           aria-expanded={activeDrawer === 'more'}
           title="Code, theme, settings, and the rest"
-          className="inline-flex items-center justify-center h-11 w-11 sm:h-9 sm:w-9 rounded-full border border-white/15 text-[#f5f5f7] hover:bg-white/5 transition-colors"
+          className="inline-flex items-center justify-center gap-1.5 h-11 px-3 text-xs md:h-9 rounded-full border border-white/15 text-[#f5f5f7] hover:bg-white/5 transition-colors"
         >
-          <MoreHorizontal size={18} />
+          <Wrench size={14} aria-hidden="true" /> Tools
         </button>
         {/* No aria-label here on purpose. "Publish page" masked the visible text, so a screen
             reader announced "Publish page" while the button read "Publishing..." and the state
             change was inaudible. The visible label IS the accessible name now, and aria-busy
             carries the in-flight state. */}
         <Button
-          shimmer
           data-cvx-publish=""
           data-testid="studio-publish"
           onClick={detailsComplete === false ? () => openDrawer('settings') : onPublish}
@@ -421,7 +409,7 @@ function StudioToolbar({ history, panels }) {
           className="gap-1.5 text-[11px] h-11 px-3.5 md:h-8 font-bold"
         >
           <Globe size={15} />
-          <span>{saving ? 'Publishing...' : (detailsComplete === false ? 'Name this page' : 'Publish')}</span>
+          <span>{saving ? 'Publishing' : (detailsComplete === false ? 'Name this page' : 'Publish')}</span>
         </Button>
       </div>
       </div>
@@ -1661,7 +1649,7 @@ export default function CovenantStudio() {
     return (
       <div className="flex flex-col items-center justify-center py-32 gap-3" role="status" aria-busy="true">
         <Spinner size="lg" label="Reconnecting your wallet" />
-        <p className="text-[12px] text-[#f7f8fa] light:text-slate-500">Reconnecting your wallet...</p>
+        <p className="text-[12px] text-[#f7f8fa] light:text-slate-500">Reconnecting your wallet</p>
       </div>
     );
   }
@@ -1742,8 +1730,8 @@ export default function CovenantStudio() {
   return (
     <div className="covex-studio relative flex min-h-0 flex-1 flex-col overflow-hidden bg-transparent">
       <section className="mx-4 mt-3 rounded-2xl border border-white/15 bg-[#12161e] px-4 py-3 light:border-slate-200 light:bg-white" aria-label="Studio page rules">
-        <h2 className="text-[15px] font-semibold text-white light:text-slate-900">The page and the script are separate</h2>
-        <p className="pt-2 text-[14px] leading-relaxed text-white light:text-slate-800">Studio changes the page. The redeem script stays the one Kaspa already holds. Add a section, then publish with the wallet that deployed the lock.</p>
+        <h2 className="sr-only">Page and script</h2>
+        <p className="pt-2 text-[14px] leading-relaxed text-white light:text-slate-800">Editing the page leaves the covenant unchanged. Publish with the deploying wallet.</p>
         {onDevice && !walletCreator ? (
           <p className="pt-2 text-[14px] leading-relaxed text-white light:text-slate-800" data-testid="studio-on-device">
             This page stays on this device. Copy page off this device writes a layout file. There is no account. A hosted page still needs the wallet that deployed the indexed lock.

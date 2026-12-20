@@ -330,31 +330,15 @@ export default function MobileStudioEditor({
       {!showStart && !deviceOnly && (
       <div className="rounded-2xl border border-kaspa-green/20 light:border-teal-200 bg-surface-dialog light:bg-white shadow-ambient overflow-hidden">
         <div className="px-4 pt-4 pb-3">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-kaspa-green light:text-teal-700">{deviceOnly ? 'Studio, phone editor' : 'Covenant Studio, phone editor'}</p>
-              <h1 className="mt-1 text-lg font-black text-white light:text-slate-900">Build your public <span className="text-kaspa-green light:text-teal-700">page</span></h1>
-              {deviceOnly ? (
-                <p className="mt-2 text-[12px] font-semibold text-[#f7f8fa] light:text-slate-600">Kept on this device. No account.</p>
-              ) : (
-                <>
-              <p
-                role="status"
-                aria-live="polite"
-                className={`mt-2 inline-flex max-w-full items-center gap-1 rounded border px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${saveState.tone}`}
-              >
-                <span className="cvx-dot shrink-0" aria-hidden="true" />
-                <span className="truncate">{saveState.label}</span>
-              </p>
-              <p className={`mt-1 text-[12px] font-semibold ${dirty ? 'text-amber-300 light:text-amber-800' : 'text-[#f7f8fa] light:text-slate-600'}`}>{dirty ? 'Unpublished changes' : 'No unpublished changes'}</p>
-                </>
-              )}
-            </div>
-            <button type="button" className={quietButton} disabled={!canUndo} onClick={undo} aria-label="Undo last block change"><Undo2 size={16} /> Undo</button>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h1 className="text-lg font-bold text-white light:text-slate-900">Public page</h1>
+            <button type="button" className={`${quietButton} shrink-0 whitespace-nowrap`} disabled={!canUndo} onClick={undo} aria-label="Undo last block change"><Undo2 size={16} /> Undo</button>
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-[#f7f8fa] light:text-slate-600">{deviceOnly
-            ? 'Add, edit and arrange page blocks here. The page stays on this device. Copy page writes the layout file.'
-            : 'Add, edit and arrange page blocks here. Publish above to make changes public. A local draft is attempted on this device; large image pages may exceed browser storage.'}</p>
+          <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
+            <span role="status" aria-live="polite">{saveState.label}</span>
+            <span className={dirty ? 'text-amber-300 light:text-amber-800' : 'text-[#f7f8fa] light:text-slate-600'}>{dirty ? 'Unpublished changes' : 'No unpublished changes'}</span>
+          </div>
+          <p className="mt-2 text-xs leading-relaxed text-[#f7f8fa] light:text-slate-600">A local draft is attempted on this device. Large pages may exceed storage. Use Copy page to save a file.</p>
         </div>
         <div className="flex gap-1.5 px-4 pb-4">
           <button type="button" onClick={() => { setSelectedKey(null); setMode('edit'); }} className={`${quietButton} min-w-0 flex-1 px-1`}><Palette size={15} className="shrink-0" /> Page tokens</button>
@@ -364,7 +348,6 @@ export default function MobileStudioEditor({
       )}
       {showStart && (
         <p role="status" aria-live="polite" className={`inline-flex max-w-full items-center gap-1 rounded border px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${saveState.tone}`}>
-          <span className="cvx-dot shrink-0" aria-hidden="true" />
           <span className="truncate">{saveState.label}</span>
         </p>
       )}

@@ -902,21 +902,39 @@ html[data-studio-editor="1"] .covex-studio [class*="PuckLayout-inner"] {
   backdrop-filter: blur(36px) saturate(1.45);
   box-shadow: var(--cvx-elev-1);
 }
-/* The lit top edge. A pseudo-element rather than a border so it cannot shift
-   the header cell's height inside the library's layout grid. */
-.cvx-studio-toolbar::before {
-  content: '';
-  position: absolute; inset: 0 0 auto 0; height: 1px;
-  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.1) 22%, rgba(73, 234, 203, 0.35) 50%, rgba(255, 255, 255, 0.1) 78%, transparent 100%);
-  pointer-events: none;
-}
-.light .cvx-studio-toolbar {
-  background: #ffffff;
-}
-.light .cvx-studio-toolbar::before {
-  background: linear-gradient(90deg, transparent 0%, rgba(13, 148, 136, 0.16) 30%, rgba(13, 148, 136, 0.4) 50%, rgba(13, 148, 136, 0.16) 70%, transparent 100%);
-}
+.light .cvx-studio-toolbar { background: #fff; }
 
+/* Let the action group move intact before it collides with the project title. */
+.cvx-studio-toolbar .cvx-page-identity { flex-basis: 21rem; flex-wrap: wrap; }
+.cvx-page-identity > div:first-child { flex: 1 1 9rem; }
+.cvx-studio-toolbar .cvx-page-actions { margin-inline-start: auto; }
+html body .covex-studio .cvx-studio-toolbar .cvx-page-actions button[data-cvx-publish] {
+  background: #49eacb !important;
+  color: #04201b !important;
+  min-height: 40px;
+  white-space: nowrap;
+}
+html body .covex-studio .cvx-studio-toolbar .cvx-page-actions button[data-cvx-publish] > * { color: inherit !important; }
+html body .covex-studio .cvx-studio-toolbar .cvx-page-actions button[data-cvx-publish]:hover:not(:disabled) {
+  background: #77f2da !important;
+}
+@media (max-width: 767px) {
+  .cvx-studio-toolbar .cvx-page-identity { flex-basis: 0; }
+  .cvx-studio-toolbar .cvx-page-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
+  .cvx-studio-toolbar .cvx-page-actions > button {
+    justify-content: center;
+    min-width: 0;
+    height: auto;
+    min-height: 44px;
+    padding: 6px 4px;
+    gap: 4px;
+  }
+  .cvx-page-actions [data-cvx-publish] { grid-column: span 2; }
+}
 /* Toolbar controls: a shared resting/hover/pressed treatment so six buttons
    built from different Tailwind strings still behave like one control set. */
 .cvx-studio-toolbar button,
