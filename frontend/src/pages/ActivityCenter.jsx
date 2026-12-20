@@ -2,15 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext.jsx';
 import { Activity, ArrowRight, FileText, ListChecks, RefreshCw, Wallet } from '../lib/routeIcons.js';
-import { activityAccount, deviceDrafts, loadActivity, REVIEW_LIMIT } from '../lib/activityCenter.js';
-import { kasText } from '../lib/platform/kindView.js';
+import { activityAccount, activityMatches, deviceDrafts, loadActivity, reviewSchedule, REVIEW_LIMIT } from '../lib/activityCenter.js';
+import { usePersonalDisplay } from '../lib/personalDisplay.js';
+import PersonalDisplay, { ExactKas, Stamp } from './PersonalDisplay.jsx';
 import './activityCenter.css';
 
 const short = text => text.slice(0,12)+'…'+text.slice(-7);
-const format = new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
-function Stamp({at}) {
-  return <time dateTime={new Date(at).toISOString()}>{format.format(at)}</time>;
-}
 function Loading({part,what}) {
   return part?.failed?<p role="alert">{what} unavailable. Refresh to try again.</p>:<p role="status">Checking {what.toLowerCase()}…</p>;
 }
@@ -18,25 +15,30 @@ function Go({to,children}) {
   return <Link className="ac-link" to={to}>{children}<ArrowRight size={16} aria-hidden="true"/></Link>;
 }
 
-function WalletCard({account,part}) {
+function WalletCard({account,part,display}) {
   const {address}=account;
   return <section className="ac-card ac-wallet">
     <h2><Wallet size={19} aria-hidden="true"/>Wallet balance</h2>
     {!part||part.failed?<Loading part={part} what="Balance"/>:<>
-      <strong className="ac-amount">{kasText(part.data)}</strong>
-      <p>Kaspa mainnet · Checked <Stamp at={part.at}/></p>
+      <strong className="ac-amount"><ExactKas amount={part.data} display={display}/></strong>
+      <p>Kaspa mainnet · Checked <Stamp display={display} at={part.at}/></p>
     </>}
     <details><summary>{short(address)}</summary><code>{address}</code></details>
     <Go to={'/address/'+encodeURIComponent(address)}>Open address portfolio</Go>
+    <div className="ac-balances">
+      <h3>Contract balances</h3>
+      <p>Check saved script addresses separately. A wallet balance doesn’t show which contract funds you can claim.</p>
+      <Go to="/studio/my-covenants">My covenants</Go>
+    </div>
   </section>;
 }
-function Drafts({drafts}) {
+function Drafts({drafts,display}) {
   const {studio,logic}=drafts;
   return <section className="ac-card ac-drafts">
     <h2><FileText size={19} aria-hidden="true"/>Local drafts</h2>
     <p>Saved on this device. Drafts are shared across wallet connections.</p>
     <div className="ac-line">
-      <div><h3>Studio</h3><span>{studio===null?'Storage unavailable':studio+' unfunded '+(studio===1?'draft':'drafts')}</span></div>
+      <div><h3>Studio</h3><span>{studio===null?'Storage unavailable':display.count(studio)+' unfunded '+(studio===1?'draft':'drafts')}</span></div>
       <Go to="/studio?pick">Projects</Go>
     </div>
     <div className="ac-line">
@@ -46,28 +48,35 @@ function Drafts({drafts}) {
     {logic===1&&<p>Choose Restore in Logic Studio to reopen your saved rules.</p>}
   </section>;
 }
-function ReviewRows({data}) {
+function ReviewRows({data,display}) {
   const [cutoff,setCutoff]=useState(()=>Date.now());
-  const rows=data.rows.filter(row=>row.expiry>cutoff);
-  const next=rows.length?Math.min(...rows.map(row=>row.expiry)):0;
+  const remind=display.options.lead;
+  const {rows,soon,next}=reviewSchedule(data.rows,cutoff,remind);
   useEffect(()=>{
     if (!next) return;
     const update=()=>setCutoff(Date.now());
     const timer=setTimeout(update,Math.max(1,next-Date.now()+1));
     document.addEventListener('visibilitychange',update);
     window.addEventListener('pageshow',update);
+    window.addEventListener('focus',update);
     return ()=>{
       clearTimeout(timer);
       document.removeEventListener('visibilitychange',update);
       window.removeEventListener('pageshow',update);
+      window.removeEventListener('focus',update);
     };
   },[next]);
   return <>
+    {rows.length>0&&<p className="ac-reminder">{remind?
+      'On-page reminder set for '+display.count(remind)+' minutes before expiry.':
+      'For an on-page expiry alert, open Display & reminders.'}</p>}
+    <div role="status" aria-atomic="true">{soon>0&&<p className="ac-soon">{display.count(soon)} {soon===1?'request expires':'requests expire'} within {display.count(remind)} minutes.</p>}</div>
     {rows.map(x=><div className="ac-line" key={x.id}>
       <div>
         <h3>{x.optional?'Optional signature':'Co-signature requested'}</h3>
         <code>{short(x.id)}</code>
-        <span>Expires <Stamp at={x.expiry}/></span>
+        {remind>0&&x.expiry-cutoff<=remind*60000&&<strong className="ac-soon">Expiring soon</strong>}
+        <span>Expires <Stamp display={display} at={x.expiry} deadline/></span>
       </div>
       <Go to={x.href}>Review spend</Go>
     </div>)}
@@ -76,31 +85,57 @@ function ReviewRows({data}) {
   </>;
 }
 
-function Attention({account,part}) {
+function Attention({account,part,display}) {
   return <section className="ac-card">
     <h2><ListChecks size={20} aria-hidden="true"/>For review</h2>
     {!account.signer?<p>This address has no Schnorr key to match against requests.</p>:<>
-      <p>This check covers up to {REVIEW_LIMIT} recent spends naming this key. Anyone can name a signer. Review the amounts and recipients before deciding.</p>
-      {!part||part.failed?<Loading part={part} what="Signature requests"/>:<ReviewRows data={part.data}/>}
+      <p>This check covers up to {display.count(REVIEW_LIMIT)} recent spends naming this key. Anyone can name a signer. Review the amounts and recipients before deciding.</p>
+      {!part||part.failed?<Loading part={part} what="Signature requests"/>:<ReviewRows key={display.options.lead} data={part.data} display={display}/>}
       <Go to="/cosign">Open co-signing</Go>
     </>}
   </section>;
 }
 
-function Recent({part}) {
+function Recent({part,display}) {
+  const [label,setLabel]=useState('');
+  const [term,setTerm]=useState('');
+  const [days,setDays]=useState(0);
+  const rows=part?.data||[];
+  const hits=activityMatches(rows,label,term,days,part?.at);
+  const choices=[...new Set(rows.map(row=>row.label))];
   return <section className="ac-card">
     <h2><Activity size={19} aria-hidden="true"/>Recent contract activity</h2>
-    <p>Indexed events for contracts created by this address.</p>
+    <p>Contracts created by this address. Time filters exclude undated records.</p>
+    {part?.at&&<p>Last checked <Stamp display={display} at={part.at}/></p>}
+    {rows.length>0&&<div className="ac-filters">
+      <input value={term} type="search" autoComplete="off" maxLength={64} aria-label="Filter by contract ID"
+        placeholder="Contract ID" onChange={e=>setTerm(e.target.value)}/>
+      <select value={label} aria-label="Activity type" onChange={e=>setLabel(e.target.value)}>
+        <option value="">All activity</option>
+        {choices.map(option=><option key={option}>{option}</option>)}
+      </select>
+      <select value={days} aria-label="Activity period" onChange={e=>setDays(Number(e.target.value))}>
+        <option value="0">All dates</option>
+        <option value="1">Last {display.count(24)} hours</option>
+        <option value="7">Last {display.count(7)} days</option>
+        <option value="30">Last {display.count(30)} days</option>
+      </select>
+    </div>}
+    {!!(term||label||days)&&<div className="ac-line">
+      <span role="status">{display.count(hits.length)} of {display.count(rows.length)} records</span>
+      <button type="button" onClick={()=>{setLabel('');setTerm('');setDays(0);}}>Clear filters</button>
+    </div>}
     {!part||part.failed?<Loading part={part} what="Contract history"/>:
       part.data.length===0?<p className="ac-empty">No indexed events found for this address.</p>:
-      <ol>{part.data.map(row=><li key={row.id} className="ac-line">
-        <div><h3>{row.label}</h3>{row.at&&<Stamp at={row.at}/>}</div>
+      hits.length===0?<p className="ac-empty">No matching records in this check.</p>:
+      <ol>{hits.map(row=><li key={row.id} className="ac-line">
+        <div><h3>{row.label}</h3>{row.at?<Stamp display={display} at={row.at}/>:<span>Time unavailable</span>}</div>
         <Go to={'/covenant/'+row.contract}><code>{short(row.contract)}</code></Go>
       </li>)}</ol>}
   </section>;
 }
 
-function Snapshot({account,network,refresh}) {
+function Snapshot({account,network,refresh,display}) {
   const [drafts]=useState(()=>deviceDrafts(network));
   const [parts,setParts]=useState({});
   const connected=account.state==='connected';
@@ -127,13 +162,14 @@ function Snapshot({account,network,refresh}) {
         <RefreshCw size={16} aria-hidden="true"/>{pending?'Checking…':'Refresh'}
       </button>
     </header>
+    <PersonalDisplay display={display} section="activity"/>
     <div className="ac-grid">
       <div className="ac-stack">
-        {connected?<WalletCard account={account} part={parts.balance}/>:null}
-        <Drafts drafts={drafts}/>
+        {connected?<WalletCard display={display} account={account} part={parts.balance}/>:null}
+        <Drafts drafts={drafts} display={display}/>
       </div>
       <div className="ac-stack ac-main">
-        {connected?<><Attention account={account} part={parts.reviews}/><Recent part={parts.events}/></>:
+        {connected?<><Attention display={display} account={account} part={parts.reviews}/><Recent display={display} part={parts.events}/></>:
           <section className="ac-card ac-welcome">
             <Wallet size={26} aria-hidden="true"/>
             <h2>{account.state==='disconnected'?'See your wallet activity':'Check your wallet connection'}</h2>
@@ -147,11 +183,12 @@ function Snapshot({account,network,refresh}) {
 }
 
 export default function ActivityCenter() {
-  const {address,appNetwork,activeWalletId,networkMismatch}=useWallet();
+  const {address,appNetwork,activeWalletId,networkMismatch,network:walletNetwork}=useWallet();
+  const display=usePersonalDisplay();
   const [revision,setRevision]=useState(0);
   const mismatch=Boolean(networkMismatch);
-  const account=useMemo(()=>activityAccount({address,appNetwork,networkMismatch:mismatch}),[address,appNetwork,mismatch]);
+  const account=useMemo(()=>activityAccount({address,appNetwork,walletNetwork,networkMismatch:mismatch}),[address,appNetwork,walletNetwork,mismatch]);
   // New identity, new component. Old results disappear before the next paint.
   return <Snapshot key={[activeWalletId,address,appNetwork,account.state,revision].join('/')}
-    account={account} network={appNetwork} refresh={()=>setRevision(n=>n+1)}/>;
+    account={account} display={display} network={appNetwork} refresh={()=>setRevision(n=>n+1)}/>;
 }

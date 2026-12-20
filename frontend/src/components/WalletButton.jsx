@@ -2,39 +2,18 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react
 import { createPortal } from 'react-dom';
 import './walletMenuPortal.css';
 import { explorerAddressUrl } from '../lib/explorer';
-import { truncateHash } from '../lib/format.js';
+import { registerDrawerOpener, walletBalanceText } from '../lib/walletButtonHelpers.js';
 import { Link } from 'react-router-dom';
 import { useWallet, NETWORK_LABELS, walletCovenantBadge, walletsForDevice, IN_BROWSER_KEY_EVIDENCE } from './WalletContext';
 import { ChainId } from './ChainId.jsx';
 import { isAccepted } from '../lib/legalGate';
-import { Wallet, AlertTriangle, Copy, Check, ExternalLink, RefreshCw, X, Loader2, KeyRound, ShieldCheck, ChevronDown } from '../lib/icons.js';
-import { toast } from './ToastContext';
+import { Wallet, AlertTriangle, ExternalLink, RefreshCw, X, Loader2, KeyRound, ShieldCheck, ChevronDown } from '../lib/icons.js';
 import { useDialog } from '../lib/useDialog.js';
 import HeaderTierMark from './HeaderTierMark';
 import { CovexMark } from './CovexLogo';
 import { hostedWalletUsesFullTab } from '../wallet/hosted/hostedProvider.js';
 import '../styles/walletConnectCalm.css';
 import '../styles/walletClose.css';
-
-// One drawer per open request. Exported for the unit test.
-const drawerOpeners = [];
-export function dispatchDrawerOpen() {
-  if (!drawerOpeners.length) return false;
-  const pick = drawerOpeners.find((entry) => {
-    try { return entry.visible(); } catch { return false; }
-  }) || drawerOpeners[drawerOpeners.length - 1];
-  pick.open();
-  return true;
-}
-export function registerDrawerOpener(entry) {
-  drawerOpeners.push(entry);
-  if (drawerOpeners.length === 1 && typeof window !== 'undefined') window.addEventListener('covex:open-wallet-drawer', dispatchDrawerOpen);
-  return () => {
-    const i = drawerOpeners.indexOf(entry);
-    if (i >= 0) drawerOpeners.splice(i, 1);
-    if (!drawerOpeners.length && typeof window !== 'undefined') window.removeEventListener('covex:open-wallet-drawer', dispatchDrawerOpen);
-  };
-}
 
 // Wrong-network warning for the account panel: shown when the connected wallet reports a
 // network that differs from the app's active network (sendPayment blocks the send until they
@@ -53,30 +32,6 @@ export function NetworkMismatchNotice({ mismatch }) {
     </div>
   );
 }
-
-// Wallet icon tile with graceful fallback to a letter avatar if the CDN logo fails.
-function WalletLogo({ wallet }) {
-  return (
-    <div aria-hidden="true" className="wallet-choice-mark">
-      {wallet.logo ? (
-        <img
-          src={wallet.logo}
-          alt=""
-          onError={(e) => {
-            e.target.style.display = 'none';
-            const fb = e.target.nextElementSibling;
-            if (fb) fb.style.display = 'flex';
-          }}
-        />
-      ) : null}
-      <span className={`wallet-choice-mark-fallback ${wallet.logo ? 'hidden' : 'flex'}`}>
-        {wallet.name?.charAt(0) || '?'}
-      </span>
-    </div>
-  );
-}
-
-
 
 // ── The in-browser key, as a first-class row in the mobile wallet list ───────
 // A phone visitor used to be shown one wallet (payments only, badged "cannot sign covenants")
@@ -229,7 +184,6 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
   const [open, setOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [panel, setPanel] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [pendingId, setPendingId] = useState(null);
   const [disconnecting, setDisconnecting] = useState(false);
 
@@ -243,21 +197,22 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
   // permission to open the wallet window. The param is consumed and removed so a refresh or a
   // shared link does not re-open the drawer forever.
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    if (!params.get('connect')) return;
-    clearError();
-    // The URL is the external system this effect syncs FROM: it runs once, on the landing
-    // URL, and consumes the param. That is the documented legitimate shape for setState in
-    // an effect; the rule cannot see that the source is the address bar.
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot URL param consumer
-    setLeaving(false);
-    setOpen(true);
-    params.delete('connect');
-    const qs = params.toString();
-    window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once, on the landing URL
-  }, []);
+    if (typeof window === 'undefined' || !new URLSearchParams(window.location.search).get('connect')) return;
+    // A landing link may open the picker once, never initiate a connection.
+    // Recheck the URL at dispatch to ignore unmounted or duplicate headers.
+    const landing = window.location.href;
+    const timer = setTimeout(() => {
+      if (window.location.href !== landing) return;
+      const params = new URLSearchParams(window.location.search);
+      params.delete('connect');
+      const qs = params.toString();
+      window.history.replaceState(window.history.state, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash);
+      clearError();
+      setLeaving(false);
+      setOpen(true);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [clearError]);
   const [, bumpDetect] = useState(0); // forces re-detect re-render for late-injecting extensions
   const panelRef = useRef(null);
   // The account menu renders in a portal on <body>, placed from the address button. Inside a
@@ -266,7 +221,7 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
   const popRef = useRef(null);
   const [popBox, setPopBox] = useState(null);
   useLayoutEffect(() => {
-    if (!panel) { setPopBox(null); return undefined; }
+    if (!panel) return undefined;
     const place = () => {
       const btn = accountBtnRef.current;
       if (!btn || typeof window === 'undefined') return;
@@ -470,21 +425,29 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
       });
   };
 
-  const copyAddr = () => {
-    const p = navigator.clipboard?.writeText(address);
-    if (!p || !p.then) {
-      toast.error('Copy failed, select and copy manually');
-      return;
-    }
-    p.then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    }).catch(() => {
-      toast.error('Copy failed, select and copy manually');
-    });
-  };
-
+  const amounts = walletBalanceText(balance);
   const meta = wallets?.find((w) => w.id === activeWalletId) || walletMeta;
+
+  // ── Disconnected: connect button + wallet drawer ──
+  // Covex Wallet is the only offered connect path. Other Kaspa wallets hold and send
+  // KAS; a key from them spends on Recover. They are not listed here because none of
+  // them has a proved full covenant path (fund and spend) on Covex.
+  const offered = currentWallets.filter((w) => w.hosted);
+
+  // fewest taps. Covex Wallet is the only offered connect path, so
+  // a Connect tap opens it straight away (same click, so the browser allows the window) instead
+  // of a drawer with one button. The drawer still opens when there is a choice to make, when
+  // already connected, or to show why a connect did not finish.
+  const quickConnect = () => {
+    clearError();
+    const only = !address && offered.length === 1 ? offered[0] : null;
+    if (!only || connecting || pendingId) { setLeaving(false); setOpen(true); return; }
+    void handleWalletClick(only).then((res) => { if (!res?.success && !res?.cancelled) { setLeaving(false); setOpen(true); } });
+  };
+  useLayoutEffect(() => {
+    quickConnectRef.current = address ? null : quickConnect;
+    return () => { quickConnectRef.current = null; };
+  });
 
   // ── Connected: address pill opens the account panel ──
   if (address) {
@@ -505,8 +468,8 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
               : null}
           <span className="header-wallet-label header-wallet-id min-w-0 sm:hidden"><ChainId value={address} kind="address" copy={false} /></span>
           <span className="header-wallet-id hidden min-w-0 sm:inline-flex" style={{ maxWidth: "11rem" }}><ChainId value={address} kind="address" copy={false} /></span>
-          {balance !== null ? (
-            <span className="hidden sm:inline text-gray-300 light:text-slate-600 text-xs tabular-nums shrink-0">{(balance / 1e8).toLocaleString(undefined, { maximumFractionDigits: 2 })} KAS</span>
+          {amounts ? (
+            <span title={amounts.exact + ' KAS'} className="hidden sm:inline text-gray-300 light:text-slate-600 text-xs tabular-nums shrink-0">{amounts.compact} KAS</span>
           ) : null}
         </button>
 
@@ -555,10 +518,13 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
 
               <div className="wallet-menu-balance" aria-label="Balance">
                 <img src="/kaspa-icon-green.svg" alt="" aria-hidden="true" className="wallet-menu-kas" width="30" height="30" />
-                <span className="wallet-menu-amount tabular-nums">
-                  {balance !== null ? (balance / 1e8).toLocaleString(undefined, { maximumFractionDigits: 4 }) : '\u2026'}
-                </span>
-                <span className="wallet-menu-unit">KAS</span>
+                {amounts ? <>
+                  <span className="wallet-menu-amount tabular-nums"
+                    style={{ fontSize: amounts.exact.length > 13 ? 17 : amounts.exact.length > 9 ? 24 : undefined, overflowWrap: 'anywhere' }}>
+                    {amounts.exact}
+                  </span>
+                  <span className="wallet-menu-unit">KAS</span>
+                </> : <span role="status">{balanceLoading ? 'Checking balance…' : 'Balance unavailable'}</span>}
               </div>
 
               <div className="wallet-menu-address">
@@ -594,24 +560,6 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
       </div>
     );
   }
-
-  // ── Disconnected: connect button + wallet drawer ──
-  // Covex Wallet is the only offered connect path. Other Kaspa wallets hold and send
-  // KAS; a key from them spends on Recover. They are not listed here because none of
-  // them has a proved full covenant path (fund and spend) on Covex.
-  const offered = currentWallets.filter((w) => w.hosted);
-
-  // fewest taps. Covex Wallet is the only offered connect path, so
-  // a Connect tap opens it straight away (same click, so the browser allows the window) instead
-  // of a drawer with one button. The drawer still opens when there is a choice to make, when
-  // already connected, or to show why a connect did not finish.
-  const quickConnect = () => {
-    clearError();
-    const only = !address && offered.length === 1 ? offered[0] : null;
-    if (!only || connecting || pendingId) { setLeaving(false); setOpen(true); return; }
-    void handleWalletClick(only).then((res) => { if (!res?.success && !res?.cancelled) { setLeaving(false); setOpen(true); } });
-  };
-  quickConnectRef.current = quickConnect;
 
   // Render the drawer through a portal to <body>. The nav that hosts this button has a
   // backdrop-filter (.glass-panel), which establishes a containing block for fixed-position

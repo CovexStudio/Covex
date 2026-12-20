@@ -1,3 +1,4 @@
+import { safeUint, uint64 } from './exactUint.js';
 import { evidenceMismatch, hasSettlementReceipt, rosterIsClosed, UNVERIFIED_SETTLEMENT } from './marketEvidence.js';
 import { apiUrl } from './apiBase.js';
 import { blake2b } from '@noble/hashes/blake2b';
@@ -157,15 +158,9 @@ export function marketLifecycle(market) {
   if (state === 'settled') return 'settled';
   if (attestor === 'quarantined') return 'attestation_quarantined';
   if (attestor === 'invalid') return 'attestation_invalid';
-  const parseDaa = (value) => {
-    if (value === null || value === undefined) return null;
-    if (typeof value === 'string' && value.trim() === '') return null;
-    const parsed = Number(value);
-    return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
-  };
-  const deadline = parseDaa(market?.resolution_deadline_daa);
+  const deadline = safeUint(market?.resolution_deadline_daa);
   const observedTips = [market?.resolution_observed_daa, market?.current_daa, market?.attestor_observed_tip_daa]
-    .map(parseDaa)
+    .map(safeUint)
     .filter((value) => value !== null);
   const current = observedTips.length > 0 ? Math.max(...observedTips) : Number.NaN;
   const overdue = deadline !== null
@@ -205,6 +200,37 @@ export function marketIsOpenForCatalogue(market) {
 export function marketIsListedEvent(market) {
   const lifecycle = marketLifecycle(market);
   return lifecycle === 'open' || lifecycle === 'awaiting_resolution';
+}
+
+/** Count only checked, still-unspent ticket outpoints. The frozen roster
+ * includes intents and spent tickets. It cannot supply a current balance. */
+export function verifiedMarketPools(market) {
+  if (!Array.isArray(market?.bids) || market.ticket_chain_status_verified !== true ||
+      market.event?.ticket_chain_status === 'unverified' || market.ticket_chain_status_error) return null;
+  const seen = new Set();
+  const totals = [0n, 0n];
+  const counts = [0, 0];
+  for (const bid of market.bids) {
+    if (!bid || bid.state === 'unverified' || (bid.market_id && bid.market_id !== market.id)) return null;
+    if (bid.state !== 'locked') {
+      if (bid.workflow_state === 'locked' && !(bid.state === 'spent' && bid.chain_spent === true)) return null;
+      if (!['intent', 'pruned', 'rejected', 'settled', 'refunded', 'spent', 'cancelled'].includes(bid.state)) return null;
+      continue;
+    }
+    const tx = String(bid.deploy_tx_id || '').toLowerCase();
+    const index = safeUint(bid.deploy_outpoint_index);
+    const value = uint64(bid.stake_sompi);
+    const id = tx + ':' + index;
+    if (bid.workflow_state !== 'locked' || bid.chain_spent !== false || ![0, 1].includes(bid.side) ||
+        !XONLY.test(tx) || /^0+$/.test(tx) || index === null || index > 0xffffffff || seen.has(id) ||
+        !value || value > 0x7fffffffffffffffn) return null;
+    seen.add(id);
+    totals[bid.side] += value;
+    counts[bid.side]++;
+  }
+  const total = uint64(totals[0] + totals[1]);
+  if (total === null || market.has_locked_tickets !== (seen.size > 0)) return null;
+  return { yes: totals[0], no: totals[1], yesN: counts[0], noN: counts[1], total };
 }
 
 /** A refund control is shown only after a fresh mainnet outpoint check and exact wallet match. */

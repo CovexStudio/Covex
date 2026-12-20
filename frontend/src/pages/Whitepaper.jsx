@@ -27,13 +27,14 @@ const SOURCES = [
 const LIFE = [
   { n: '1', title: 'Write', body: 'A creator writes SilverScript in Build and enters the constructor values: integers, bytes, keys, lists and structs. More contracts can join the same event and pass coins between them.' },
   { n: '2', title: 'Compile and test', body: 'The silverc compiler on the server turns the source into a redeem script and its P2SH lock. The test bench runs each entry on the Kaspa script engine with test keys, across one or several inputs, before any KAS moves.' },
-  { n: '3', title: 'Build the interface', body: 'Studio holds the event interface: HTML, CSS, script, media, pages, a cover, an Explore card, live data sources and steps anyone can run. The preview runs the same sandbox visitors get.' },
-  { n: '4', title: 'Publish', body: 'One Covex Wallet signature binds the compiled code, the event files, the cover and the Details record, funding the first coin when there is none. The server checks the signature, recompiles the source and refuses anything that does not match the coin on chain.' },
-  { n: '5', title: 'Spend', body: 'A visitor or a creator builds a spend through the toolkit. Covex Wallet shows it in plain words and signs. Kaspa accepts the spend only if the redeem script succeeds.' },
+  { n: '3', title: 'Review and fund', body: 'Save the recovery files. Check the network, inputs, amount, fee and change. Once the node accepts the transaction, Studio opens the workspace for its funding output.' },
+  { n: '4', title: 'Design and preview', body: 'The creator edits the event page, assets and controls. A simulated preview cannot establish a live balance or prove a spend.' },
+  { n: '5', title: 'Publish', body: 'A separate wallet signature covers the publication record. The server verifies the signature and checks the compiled rules and funding evidence. This step does not deposit KAS.' },
+  { n: '6', title: 'Spend', body: 'A visitor or a creator builds a spend through the toolkit. Covex Wallet shows it in plain words and signs. Kaspa accepts the spend only if the redeem script succeeds.' },
 ];
 
 const TRUST = [
-  { n: 'Kaspa', title: 'Consensus', body: 'Holds every coin and runs the redeem script on every spend. It is the only thing that can move KAS and the only judge of an outcome.' },
+  { n: 'Kaspa', title: 'Consensus', body: 'Validates the transaction and runs the locking rules. External facts still depend on the evidence required by those rules.' },
   { n: 'Covex', title: 'Studio, index and pages', body: 'Compiles, hosts event interfaces, lists events by tier and locked KAS, writes Details and relays signed transactions. It holds no keys, signs nothing for anyone and cannot invent a payee.' },
   { n: 'Signers', title: 'Named in the script', body: 'Keys, secrets, time locks and, where an event needs an outside fact, signers the creator named. Kaspa checks their signatures. It does not check whether what they signed is true.' },
 ];
@@ -116,7 +117,7 @@ export default function Whitepaper() {
               <P>
                 Covex is a studio and showcase for Kaspa covenants. A creator writes
                 spending rules in SilverScript, compiles them to a redeem script locked
-                in a pay-to-script-hash (P2SH) output, builds an event interface around them,
+                in a pay-to-script-hash (P2SH) output, tests the rules and funds the output. The creator then designs an interface in Studio
                 and publishes the code, the interface and its explanation with one signature.
                 Kaspa holds the coins and runs the redeem script on every spend. Covex
                 never holds keys or funds and never decides an outcome.
@@ -300,16 +301,14 @@ export default function Whitepaper() {
             <section>
               <H2 id="next" kicker="7.">{SECTIONS[6].n}</H2>
               <P>
-                The goal is simple to state. Anyone can take any covenant Kaspa accepts,
-                within its mass limits, and in one place write it, test it, give it a
-                interface, publish it with one signature and let people use it safely, while
-                Kaspa alone decides where the money goes. Covex will keep following
-                SilverScript and Kaspa as the language and the protocol grow.
+                Check the available execution, signing and recovery paths before funding.
+                The compiler can accept scripts that the wallet cannot spend. A published
+                page can also depend on a signer or service that becomes unavailable.
               </P>
             </section>
 
             <div className="mt-16 flex flex-wrap gap-x-6">
-              <Link to="/sandbox" className="inline-flex min-h-11 items-center text-[15px] font-semibold text-kaspa-green underline-offset-4 hover:underline light:text-teal-700">Build your own Covenant</Link>
+              <Link to="/build" className="inline-flex min-h-11 items-center text-[15px] font-semibold text-kaspa-green underline-offset-4 hover:underline light:text-teal-700">Build your own Covenant</Link>
               <Link to="/opcodes" className="inline-flex min-h-11 items-center text-[15px] text-[#d7dbe2] underline-offset-4 hover:underline light:text-slate-800">Opcodes</Link>
             </div>
 

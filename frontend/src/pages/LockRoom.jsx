@@ -1,9 +1,22 @@
-import { useEffect, useState } from 'react';
+import { lookupRoomCoin, requireRoomReview, reviewRoom, roomOutpoint, signRoom } from '../lib/roomSpend.js';
+import { normalizeNetworkId } from '../lib/kaspaNetworkIds.js';
+import { useWalletReview } from '../components/useWalletReview.js';
+import SealedBackup, { ClaimFileInput } from '../components/SealedBackup.jsx';
+import { usePrivateSeal } from '../components/usePrivateSeal.js';
+import useNowDaa from '../components/composer/useNowDaa.js';
+import { safeUint } from '../lib/exactUint.js';
+import { readChainTip } from '../lib/composer/nowDaa.js';
+import PageLockUpdate from '../components/PageLockUpdate.jsx';
+import { pageLockChange } from '../lib/covenantReuse.js';
+import { prepareFunding, requestDeploySignature, submitPreparedDeploy } from '../lib/deploySubmission.js';
+import { localRecordUnsaved, unsavedRecordMessage } from '../lib/ledger/broadcastRecord.js';
+import { exactKasFromSompi, fundingAmount } from '../lib/deployQuote.js';
+import { useEffect, useRef, useState } from 'react';
 import { useWallet } from '../components/WalletContext';
 import { apiUrl } from '../lib/apiBase';
 import { fundingKeyXonly, intendedDeployRedeemHex } from '../lib/redeemer/intendedDeployRedeem';
 import { payerFromClick } from '../lib/walletClick.js';
-import { buildMakerRedeem, nextSwitchAddress, parseStake, randomPreimageHex } from '../lib/studio/makers';
+import { buildMakerRedeem, nextSwitchAddress } from '../lib/studio/makers';
 import { DAA_PER_DAY, deadmanRedeemHex } from '../lib/studio/deadmanScript';
 import { AMOUNT_CHIPS, DAY_CHIPS, ROOM_ART } from '../lib/lockRooms.js';
 import EventChrome from '../components/EventChrome.jsx';
@@ -81,25 +94,30 @@ function lockMatchesRoom(kind, redeemKind) {
 }
 
 const field = 'mt-2 w-full min-h-11 rounded-xl border border-white/10 bg-[#10131a] px-4 py-3 text-[16px] text-[#f7f8fa] outline-none focus:border-[#49eacb]';
-const mint = 'inline-flex min-h-11 items-center rounded-full bg-[#49eacb] px-5 text-[15px] font-semibold text-black disabled:opacity-50';
-const quiet = 'inline-flex min-h-11 items-center rounded-full border border-white/15 px-5 text-[15px] font-semibold text-[#f7f8fa] disabled:opacity-50';
-const panel = 'mt-8 rounded-2xl border border-white/[0.08] bg-[#0c0e14] p-5 sm:p-8';
-const chipOn = 'inline-flex min-h-11 items-center rounded-full bg-[#49eacb] px-4 text-[14px] font-semibold text-black';
-const chipOff = 'inline-flex min-h-11 items-center rounded-full border border-white/15 px-4 text-[14px] font-semibold text-[#f7f8fa]';
+const buttonStyle = 'inline-flex min-h-11 items-center justify-center rounded-xl px-4 py-2 text-sm font-semibold leading-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kaspa-green disabled:opacity-50';
+const mint = buttonStyle + ' bg-[#49eacb] text-[#061611] enabled:hover:bg-[#85f5de]';
+const quiet = buttonStyle + ' border border-white/20 text-[#f7f8fa] enabled:hover:border-white/50';
+const panel = 'mt-4 min-w-0 rounded-2xl bg-[#0c0e14] p-4 sm:p-6 [overflow-wrap:anywhere]';
+const heading = 'text-xl font-semibold leading-7 tracking-tight text-white';
+const chip = 'min-h-11 min-w-0 rounded-lg text-sm font-medium tabular-nums focus-visible:outline-2 focus-visible:outline-kaspa-green';
+const chipOn = chip + ' bg-[#49eacb] text-[#081615]';
+const chipOff = chip + ' bg-white/[0.065] text-[#e1ebeb] hover:bg-white/10';
 
 function ChipPick({ options, value, onChange, suffix, name }) {
   return (
-    <div className="mt-2 flex flex-wrap gap-2" data-lock-chips={name}>
+    <div role="group" aria-label={name==='amount'?'KAS presets':'Day presets'}
+      className={'mt-2 grid gap-1 '+(options.length===5?'grid-cols-[repeat(auto-fit,minmax(min(44px,100%),1fr))]':'grid-cols-[repeat(3,minmax(0,1fr))] sm:grid-cols-6')} data-lock-chips={name}>
       {options.map((opt) => (
         <button
           key={opt}
           type="button"
           data-lock-chip={name}
+          aria-label={opt+' '+(suffix==='days' && String(opt)==='1'?'day':suffix)}
           aria-pressed={String(value) === String(opt)}
           onClick={() => onChange(String(opt))}
           className={String(value) === String(opt) ? chipOn : chipOff}
         >
-          {opt}{suffix ? ` ${suffix}` : ''}
+          {opt}
         </button>
       ))}
     </div>
@@ -113,13 +131,9 @@ function kindMeta(room, lockDaa) {
   return { maker: 'switch', redeemKind: `deadman:${lockDaa}` };
 }
 
-async function tipDaa() {
-  const response = await fetch('https://api.kaspa.org/info/blockdag');
-  if (!response.ok) throw new Error('Kaspa did not return the current DAA score.');
-  const body = await response.json();
-  const tip = Number(body.virtualDaaScore);
-  if (!Number.isSafeInteger(tip)) throw new Error('The network DAA score was not usable.');
-  return tip;
+async function tipDaa(network) {
+  const reading = await readChainTip(network);
+  return safeUint(reading.daa);
 }
 
 function remember(lock) {
@@ -131,9 +145,14 @@ function remember(lock) {
   } catch { /* a private browser can still use the lock on this page */ }
 }
 
-export default function LockRoom({ kind = 'vault', covenant = null, embedded = false, pageId = '' }) {
+export default function LockRoom(props) {
+  const {kind,covenant,pageId}=props;
+  return <CurrentRoom key={JSON.stringify([kind,pageId,covenant?.network,covenant?.tx_id,covenant?.outpoint_index])} {...props}/>;
+}
+
+function CurrentRoom({ kind = 'vault', covenant = null, embedded = false, pageId = '' }) {
   const room = ROOMS[kind] || ROOMS.vault;
-  const { address, canSignCovenant, covenantSignReason, prepareWalletWindow, signCovenantDeploy, signCovenantSpend, signMessage, connect } = useWallet();
+  const { address, networkMismatch, appNetwork, canSignCovenant, covenantSignReason, prepareWalletWindow, signCovenantDeploy, signCovenantSpend, connect } = useWallet();
   const emptyLock = lockIsEmpty(covenant);
   const [counterparty, setCounterparty] = useState('');
   const [days, setDays] = useState('7');
@@ -142,30 +161,27 @@ export default function LockRoom({ kind = 'vault', covenant = null, embedded = f
   const [secretInput, setSecretInput] = useState('');
   const [lookup, setLookup] = useState('');
   const [held, setHeld] = useState(null);
-  const [partial, setPartial] = useState(null);
-  const [shownSecret, setShownSecret] = useState('');
+  const [pageUpdate, setPageUpdate] = useState(null);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState('');
   const [pendingSpend, setPendingSpend] = useState(null);
-  const [liveTip, setLiveTip] = useState(null);
+  const [spent, markSpent] = useState('');
+  const [creating, startAnother] = useState(false);
+  const reviewTitle = useRef(null);
+  useEffect(()=>{
+    if (pendingSpend) reviewTitle.current?.focus();
+  },[pendingSpend]);
+  const network = normalizeNetworkId(covenant?.network || 'mainnet');
+  const review = useWalletReview(JSON.stringify([kind, pageId, network, covenant?.tx_id, held?.txId,
+    covenant?.redeem_script_hex, covenant?.outpoint_index, appNetwork, networkMismatch, stake, counterparty, days, payTo, lookup]), address);
+  const seal = usePrivateSeal(kind === 'sealed', [network, address, counterparty, days, stake, pageId]);
+  const reading = useNowDaa(true, network);
+  const liveTip = reading.state === 'live' ? reading.nowDaa : null;
   const art = ROOM_ART[kind] || ROOM_ART.vault;
-  const daaWindow = Number(days);
+  const daaWindow = safeUint(days);
   const windowBlocks = Number.isInteger(daaWindow) && daaWindow >= 1 && daaWindow <= 365
     ? daaWindow * DAA_PER_DAY
     : null;
-
-  useEffect(() => {
-    let stop = false;
-    const tick = async () => {
-      try {
-        const tip = await tipDaa();
-        if (!stop) setLiveTip(tip);
-      } catch { /* keep the last live score */ }
-    };
-    tick();
-    const id = setInterval(tick, 4000);
-    return () => { stop = true; clearInterval(id); };
-  }, []);
 
   const pageTx = String(held?.txId || covenant?.tx_id || '').split(':')[0];
   const pageKind = held?.redeemKind || covenant?.redeem_kind || '';
@@ -184,282 +200,216 @@ export default function LockRoom({ kind = 'vault', covenant = null, embedded = f
   }
 
   async function createLock() {
+    const preimageHex = seal.read();
+    const { stakeKas, stakeSompi } = fundingAmount(stake, 100000000n);
     const { payer, owner } = await readyWallet();
-    const stakeKas = parseStake(stake);
-    const tip = await tipDaa();
-    const preimageHex = kind === 'sealed' ? randomPreimageHex() : '';
-    const built = buildMakerRedeem({
-      maker: kindMeta(kind, 0).maker,
-      ownerXonly: owner,
-      counterparty,
-      days,
-      tipDaa: tip,
-      preimageHex,
-      network: 'mainnet',
-    });
-    const redeemHex = intendedDeployRedeemHex(built.redeem, owner);
-    const prep = await fetch(apiUrl('/covenant/p2sh/prepare-deploy'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ network: 'mainnet', deployer_addr: payer, stake_kas: stakeKas, redeem: built.redeem }),
-    }).then((response) => response.json());
-    if (!prep.success) throw new Error(prep.error || 'The lock could not be prepared.');
-    const signed = await signCovenantDeploy(prep, {
-      signerXonly: prep.signer_xonly || owner,
-      intendedRedeemHex: redeemHex,
-      deployerAddress: payer,
-      stakeSompi: Math.round(stakeKas * 1e8),
-    });
-    const submitted = await fetch(apiUrl('/covenant/p2sh/submit-deploy'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ session_id: prep.session_id, signatures: signed.signatures }),
-    }).then((response) => response.json());
-    if (!submitted.success) throw new Error(submitted.error || 'The lock was not broadcast.');
-    const txId = String(submitted.deploy_tx_id || '').split(':')[0];
-    const lock = {
-      txId,
-      address: submitted.p2sh_address || '',
-      redeemHex,
-      redeemKind: kindMeta(kind, built.lockDaa).redeemKind,
-      lockDaa: built.lockDaa,
-      room: kind,
+    const request = review.begin(payer);
+    try {
+      const tip = await tipDaa(network);
+      request.requireCurrent();
+      const built = buildMakerRedeem({
+        maker: kindMeta(kind, 0).maker,
+        ownerXonly: owner,
+        counterparty,
+        days,
+        tipDaa: tip,
+        preimageHex,
+        network: 'mainnet',
+      });
+      const redeemHex = intendedDeployRedeemHex(built.redeem, owner);
+      const prep = await prepareFunding(apiUrl('/covenant/p2sh/prepare-deploy'), { network: 'mainnet', deployer_addr: payer, stake_kas: stakeKas, redeem: built.redeem }, request);
+      request.requireCurrent();
+      const intent = {
+        signerXonly: prep.signer_xonly || owner,
+        intendedRedeemHex: redeemHex,
+        deployerAddress: payer,
+        stakeSompi,
+        signal: request.signal,
+      };
+      const signed = await requestDeploySignature(signCovenantDeploy, prep, intent);
+      request.requireCurrent();
+      // Never use the same secret again after a possible submission.
+      seal.clear();
+      const submitted = await submitPreparedDeploy(apiUrl('/covenant/p2sh/submit-deploy'), prep, intent, signed.signatures, request);
+      if (localRecordUnsaved(submitted)) throw new Error(unsavedRecordMessage(submitted.deploy_tx_id));
+      const txId = submitted.deploy_tx_id;
+      const lock = {
+        txId,
+        address: submitted.p2sh_address || '',
+        redeemHex,
+        redeemKind: kindMeta(kind, built.lockDaa).redeemKind,
+        lockDaa: built.lockDaa,
+        room: kind,
+      };
+      if (txId) {
+        markSpent('');
+        startAnother(false);
+        setHeld(lock);
+        remember(lock);
+      }
+      setPageUpdate(pageLockChange(pageId, payer, liveLockRecord(lock)));
+      const where = lock.address ? ` at ${lock.address}` : '';
+      const next = !txId
+        ? ''
+        : kind === 'vault'
+          ? ' After the score, open it on this page with this wallet.'
+          : kind === 'sealed'
+            ? ' After confirmation, share the saved secret privately with the receiver. They can open the payment here.'
+            : ` The other wallet can open /covenant/${txId}.`;
+      setStatus(`Funding submitted. Check confirmation for ${txId}${where}. It uses DAA ${built.lockDaa}.${next}`);
+    } finally { request.finish(); }
+  }
+
+  function selectedCoin() {
+    const {transactionId,index} = roomOutpoint(held?.txId || covenant?.tx_id,
+      held ? held.index ?? 0 : covenant?.outpoint_index);
+    const base = pageKind.split(':')[0];
+    if (!lockMatchesRoom(kind, pageKind) || !pageRedeem) {
+      throw new Error('Review the original lock and its script before spending.');
+    }
+    const label = base === 'relative_timelock' ? 'rcsv' : base;
+    return {
+      transactionId,index,kind:label,networkId:network,redeemHex:pageRedeem.toLowerCase(),
+      redeemKind:label + pageKind.slice(base.length),
+      lockAddress:held ? held.address || undefined : covenant?.p2sh_address || undefined,
     };
-    if (txId) {
-      setHeld(lock);
-      remember(lock);
-    }
-    if (preimageHex) setShownSecret(preimageHex);
-    if (pageId && txId && typeof signMessage === 'function') {
-      try {
-        await publishLiveLock({
-          covenantId: pageId,
-          address: payer,
-          signMessage,
-          prepareWalletWindow,
-          liveLock: liveLockRecord({
-            txId,
-            address: lock.address,
-            redeemHex,
-            redeemKind: lock.redeemKind,
-          }),
-        });
-      } catch { /* the new coin is live even if the page update is later */ }
-    }
-    const where = lock.address ? ` at ${lock.address}` : '';
-    const next = !txId
-      ? ''
-      : kind === 'vault'
-        ? ' After the score, open it on this page with this wallet.'
-        : kind === 'sealed'
-          ? ' Give the secret to the receiver. They open it on this page.'
-          : ` The other wallet can open /covenant/${txId}.`;
-    setStatus(`Live${where}. It uses DAA ${built.lockDaa}.${next}`);
   }
 
   async function loadListed() {
-    const id = lookup.trim().split('/').pop().split(':')[0].replace(/[^0-9a-f]/gi, '');
-    if (!/^[0-9a-f]{64}$/i.test(id)) throw new Error('Paste the transaction id of the lock.');
-    const response = await fetch(apiUrl(`/covenants/${id}`));
-    if (!response.ok) throw new Error('That lock is not listed yet. Wait a moment and try the same id again.');
-    const body = await response.json();
-    const row = body.covenant || body;
-    if (!row?.redeem_script_hex || !row?.redeem_kind) throw new Error('This record does not include the script, so this page will not spend it.');
-    if (!lockMatchesRoom(kind, row.redeem_kind)) throw new Error('That lock is a different kind. Open the page that was made for it.');
-    setHeld({
-      txId: id,
-      address: row.p2sh_address || row.address || '',
-      redeemHex: row.redeem_script_hex,
-      redeemKind: row.redeem_kind,
-      lockDaa: Number(String(row.redeem_kind).split(':')[1]) || 0,
-      room: kind,
-    });
-    setStatus(`Loaded ${id.slice(0, 12)}. Connect the wallet that this step names, then press the action.`);
+    const request = review.begin();
+    try {
+      const {row,transactionId,index} = await lookupRoomCoin(lookup,request);
+      request.requireCurrent();
+      if (!lockMatchesRoom(kind, row.redeem_kind)) throw new Error('That lock is a different kind. Open its original page.');
+      startAnother(false);
+      setHeld({
+        txId:transactionId,index,address:row.p2sh_address || '',
+        redeemHex:row.redeem_script_hex,redeemKind:row.redeem_kind,
+        lockDaa:safeUint(row.redeem_kind.split(':')[1]),room:kind,
+      });
+      setSecretInput('');
+      setPageUpdate(null);
+      setStatus('Loaded output ' + index + ' of ' + transactionId + '. Check the lock before spending.');
+    } finally { request.finish(); }
   }
 
-  async function spend({ branch, destination, preimageHex, approved = false }) {
-    const { payer, owner } = await readyWallet();
-    const dest = String(destination || payer).trim();
-    if (!pageTx || !pageRedeem || !pageKind) throw new Error('Create a lock, or load one by its transaction id.');
-    if (!/^kaspa:[a-z0-9]+$/i.test(dest)) throw new Error('The destination must be a kaspa address.');
-    if (!approved) {
-      setPendingSpend({ branch, destination: dest, preimageHex });
-      setStatus('Review this spend, then sign. The script still decides whether Kaspa allows it.');
+  async function previewSpend(action) {
+    if (!address) {
+      await readyWallet();
+      setStatus('Connected. Select the action again to prepare a transaction.');
       return;
     }
-    const prep = await fetch(apiUrl('/covenant/p2sh/prepare-spend'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        network: 'mainnet',
-        deploy_tx_id: pageTx,
-        destination_addr: dest,
-        redeem_script_hex: pageRedeem,
-        redeem_kind: pageKind,
-        branch,
-      }),
-    }).then((response) => response.json());
-    if (!prep.success) throw new Error(prep.error || 'The spend could not be prepared.');
-    const roles = Array.isArray(prep.required_signers) ? prep.required_signers : [];
-    const named = String(roles[0]?.xonly || prep.signer_xonly || '').toLowerCase();
-    if (named && named !== owner) {
-      throw new Error('This step belongs to the other wallet. Connect that wallet and press the button again.');
-    }
-    const signed = await signCovenantSpend(prep.spend_plan, {
-      intendedDest: dest,
-      signerXonly: owner,
-    });
-    const signature = signed.signatures?.[0]?.signature_hex;
-    if (!signature) throw new Error('The wallet did not return a signature.');
-    const submitted = await fetch(apiUrl('/covenant/p2sh/submit-signed'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        session_id: prep.session_id,
-        signature_hex: signature,
-        signatures: [{ signer_xonly: owner, signature_hex: signature }],
-        preimage_hex: preimageHex || undefined,
-      }),
-    }).then((response) => response.json());
-    if (!submitted.success) throw new Error(submitted.error || 'The spend was not broadcast.');
-    setPendingSpend(null);
-    setStatus(`Broadcast ${submitted.spend_tx_id || submitted.txid || ''}.`);
+    const coin = selectedCoin();
+    const owner = fundingKeyXonly(address);
+    const request = review.begin(address);
+    try {
+      let destination=address, next;
+      const branch = { renew:'owner',owner:'owner',heir:'heir',claim:'claim',refund:'refund',agree:'close' }[action];
+      if (action === 'renew') {
+        const tip = await tipDaa(network);
+        request.requireCurrent();
+        const built = buildMakerRedeem({
+          maker:'switch',ownerXonly:owner,counterparty,days,tipDaa:tip,network,
+        });
+        destination = nextSwitchAddress(owner,built.counterparty,built.lockDaa);
+        next = { address:destination, redeemHex:deadmanRedeemHex(owner,built.counterparty,built.lockDaa),
+          redeemKind:'deadman:'+built.lockDaa,lockDaa:built.lockDaa,room:'switch',index:0 };
+      }
+      if (action === 'agree') destination=payTo.trim() || address;
+      const draft = await reviewRoom({coin,payer:address,signer:owner,branch,destination,next,request,
+        secret:branch==='claim'?secretInput.trim().toLowerCase():undefined});
+      request.requireCurrent();
+      setPendingSpend(draft);
+      setStatus('');
+    } finally { request.finish(); }
   }
 
-  async function renew() {
-    const { owner } = await readyWallet();
-    if (!pageTx || !pageRedeem) throw new Error('Load the switch you armed.');
-    const tip = await tipDaa();
-    const built = buildMakerRedeem({
-      maker: 'switch', ownerXonly: owner, counterparty, days, tipDaa: tip, network: 'mainnet',
-    });
-    const destination = nextSwitchAddress(owner, built.counterparty, built.lockDaa);
-    const nextHex = deadmanRedeemHex(owner, built.counterparty, built.lockDaa);
-    const prep = await fetch(apiUrl('/covenant/p2sh/prepare-spend'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        network: 'mainnet',
-        deploy_tx_id: pageTx,
-        destination_addr: destination,
-        redeem_script_hex: pageRedeem,
-        redeem_kind: pageKind,
-        branch: 'owner',
-      }),
-    }).then((response) => response.json());
-    if (!prep.success) throw new Error(prep.error || 'The restart could not be prepared.');
-    const signed = await signCovenantSpend(prep.spend_plan, {
-      intendedDest: destination,
-      signerXonly: owner,
-    });
-    const submitted = await fetch(apiUrl('/covenant/p2sh/submit-signed'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        session_id: prep.session_id,
-        signature_hex: signed.signatures[0].signature_hex,
-        signatures: [{ signer_xonly: owner, signature_hex: signed.signatures[0].signature_hex }],
-      }),
-    }).then((response) => response.json());
-    if (!submitted.success) throw new Error(submitted.error || 'The restart was not broadcast.');
-    const txId = String(submitted.spend_tx_id || submitted.txid || '').split(':')[0];
-    const lock = {
-      txId,
-      address: destination,
-      redeemHex: nextHex,
-      redeemKind: `deadman:${built.lockDaa}`,
-      lockDaa: built.lockDaa,
-      room: 'switch',
-    };
-    if (/^[0-9a-f]{64}$/.test(txId)) {
-      setHeld(lock);
-      remember(lock);
-    }
-    setStatus(`Window restarted at DAA ${built.lockDaa}. The heir was not paid.`);
-  }
-
-  async function startAgreement() {
+  async function confirmSpend() {
+    if (!pendingSpend || !address) throw new Error('Connect the named wallet and check this payment before signing.');
+    const coin = selectedCoin();
+    const { intent, next } = pendingSpend;
+    const signer = fundingKeyXonly(address);
+    const secret = intent.branch==='claim' ? secretInput.trim().toLowerCase() : undefined;
+    requireRoomReview(pendingSpend,coin,address,signer,secret);
     const { payer, owner } = await readyWallet();
-    const destination = payTo.trim() || payer;
-    if (!pageTx || !pageRedeem) throw new Error('Load the agreement first.');
-    const prep = await fetch(apiUrl('/covenant/p2sh/prepare-spend'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        network: 'mainnet',
-        deploy_tx_id: pageTx,
-        destination_addr: destination,
-        redeem_script_hex: pageRedeem,
-        redeem_kind: pageKind,
-        branch: 'close',
-      }),
-    }).then((response) => response.json());
-    if (!prep.success) throw new Error(prep.error || 'The release could not be prepared.');
-    const roles = (prep.required_signers || []).map((role) => String(role.xonly || '').toLowerCase());
-    if (roles.length && !roles.includes(owner)) throw new Error('Connect one of the two wallets named in this agreement.');
-    const signed = await signCovenantSpend(prep.spend_plan, {
-      intendedDest: destination,
-      signerXonly: owner,
-    });
-    setPartial({
-      sessionId: prep.session_id,
-      plan: prep.spend_plan,
-      destination,
-      roles,
-      sigs: [{ signer_xonly: owner, signature_hex: signed.signatures[0].signature_hex }],
-    });
-    setStatus('First signature is in. Connect the other wallet on this page within 10 minutes and add the second signature.');
+    const request = review.begin(payer);
+    try {
+      const {partial,submitted} = await signRoom({
+        draft:pendingSpend,coin,payer,signer:owner,secret,request,sign:signCovenantSpend,
+      });
+      if (partial) {
+        setPendingSpend(partial);
+        setStatus('First signature checked. Connect the other account in this tab and review the same release.');
+        return;
+      }
+      const txId = submitted.spend_tx_id;
+      setPendingSpend(null);
+      setSecretInput('');
+      if (!next) markSpent(coin.transactionId + ':' + coin.index);
+      if (next) {
+        const lock = { ...next,txId };
+        setHeld(lock);
+        remember(lock);
+        setPageUpdate(pageLockChange(pageId, payer, liveLockRecord(lock)));
+      }
+      setStatus(localRecordUnsaved(submitted) ? unsavedRecordMessage(txId)
+        : 'Submitted ' + txId + '. Check confirmation before relying on ' + (next?'the renewed window.':'this payment.'));
+    } finally { request.finish(); }
   }
 
-  async function addAgreement() {
-    const { owner } = await readyWallet();
-    if (!partial?.plan) throw new Error('Start the release first.');
-    if (partial.sigs.some((sig) => sig.signer_xonly === owner)) throw new Error('This wallet already signed. Connect the other one.');
-    if (partial.roles.length && !partial.roles.includes(owner)) throw new Error('This wallet is not named in the agreement.');
-    const signed = await signCovenantSpend(partial.plan, {
-      intendedDest: partial.destination,
-      signerXonly: owner,
-    });
-    const signatures = [...partial.sigs, { signer_xonly: owner, signature_hex: signed.signatures[0].signature_hex }];
-    const submitted = await fetch(apiUrl('/covenant/p2sh/submit-signed'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ session_id: partial.sessionId, signatures }),
-    }).then((response) => response.json());
-    if (!submitted.success) throw new Error(submitted.error || 'The release was not broadcast.');
-    setPartial(null);
-    setStatus(`Both wallets signed. Broadcast ${submitted.spend_tx_id || submitted.txid || ''}.`);
-  }
+  useEffect(()=>{
+    if (!pendingSpend) return;
+    const expires=pendingSpend.expires;
+    const expire = () => {
+      if(Date.now() < expires) return;
+      review.cancel();
+      setPendingSpend(null);
+      setStatus('Review expired. Check your wallet before preparing another spend.');
+    };
+    const timer=setTimeout(expire,Math.max(0,expires-Date.now()));
+    window.addEventListener('pageshow',expire);
+    document.addEventListener('visibilitychange',expire);
+    return ()=>{
+      clearTimeout(timer);
+      window.removeEventListener('pageshow',expire);
+      document.removeEventListener('visibilitychange',expire);
+    };
+  },[pendingSpend,review]);
 
   async function run(action) {
+    if (busy) return;
     setBusy(action);
     setStatus('');
     try {
-      if (action === 'create') await createLock();
-      else if (action === 'load') await loadListed();
-      else if (action === 'open') await spend({ branch: undefined });
-      else if (action === 'owner') await spend({ branch: 'owner' });
-      else if (action === 'heir') await spend({ branch: 'heir' });
-      else if (action === 'renew') await renew();
-      else if (action === 'claim') await spend({ branch: 'claim', preimageHex: secretInput.trim() });
-      else if (action === 'refund') await spend({ branch: 'refund' });
-      else if (action === 'agree') await startAgreement();
-      else if (action === 'second') await addAgreement();
-      else if (action === 'confirm-spend' && pendingSpend) {
-        const next = pendingSpend;
-        await spend({ ...next, approved: true });
+      if (networkMismatch || network !== 'mainnet' || (appNetwork && normalizeNetworkId(appNetwork) !== network)) {
+        throw new Error('Match the wallet and this mainnet lock before continuing.');
       }
+      if (pendingSpend && action!=='confirm-spend') throw new Error('Finish this review or go back to edit the payment.');
+      if (action === 'connect') await readyWallet();
+      else if (action === 'create') await createLock();
+      else if (action === 'load') await loadListed();
+      else if (action === 'confirm-spend') await confirmSpend();
+      else await previewSpend(action);
     } catch (error) {
-      setStatus(error?.message || String(error));
+      if (error.outcomeUnknown) {
+        setPendingSpend(null);
+        setSecretInput('');
+      }
+      setStatus(error?.message || 'Check the lock details and try again.');
     } finally {
       setBusy('');
     }
   }
 
+  const showCreate = emptyLock && (!held || creating);
+  const used = spent && spent === pageTx+':'+(held?.index ?? covenant?.outpoint_index ?? 0);
+  const staleWallet = pendingSpend && !pendingSpend.first && pendingSpend.payer !== address;
+  const sameRecipient = address && pendingSpend?.intent.intendedDest === address;
+  const notice = status && <p role="status" className="mt-4 text-sm leading-relaxed text-[#e6eeee] [overflow-wrap:anywhere]">{status}</p>;
   return (
     <div className={embedded ? '' : 'relative z-10 min-h-[70vh]'}>
-      <div className={`mx-auto max-w-5xl px-4 sm:px-6 ${embedded ? 'py-8' : 'py-12 sm:py-16'}`}>
-        {!embedded && (
+      <div className={embedded ? 'mx-auto min-w-0 max-w-3xl py-1' : 'mx-auto max-w-4xl px-3 py-8 sm:px-6 sm:py-12'}>
+        {!embedded && !pendingSpend && (
           <>
         {art ? (
           <div className="relative mb-8 min-h-[240px] overflow-hidden rounded-2xl border border-white/[0.08]">
@@ -473,7 +423,7 @@ export default function LockRoom({ kind = 'vault', covenant = null, embedded = f
           </>
         )}
 
-        {!embedded && (
+        {!embedded && !pendingSpend && (
           <div className="mt-8 grid gap-4 md:grid-cols-3">
             {room.steps.map(([title, body]) => (
               <article key={title} className="rounded-2xl border border-white/[0.08] bg-[#0c0e14] p-5">
@@ -485,27 +435,27 @@ export default function LockRoom({ kind = 'vault', covenant = null, embedded = f
         )}
 
         {emptyLock && (
-        <section className={panel} data-lock-create="1">
-          <h2 className="h-page text-white">Lock your amount for your <span className="text-kaspa-green">window</span></h2>
-          <p className="mt-2 text-[15px] leading-relaxed text-[#c8c8cc]">Pick how much KAS and how many days. Your wallet funds a script that Kaspa will enforce. This page cannot move it later.</p>
+        showCreate && !pendingSpend && <section className={panel} data-lock-create="1">
+          <h2 className={heading}>{kind==='sealed'?'New sealed payment':'Amount and timing'}</h2>
+          <fieldset disabled={!!busy || !!pendingSpend} className="min-w-0">
           {needsParty && (
             <label className="mt-5 block text-[13px] font-semibold text-[#f7f8fa]">
               {kind === 'switch' ? 'Heir address' : kind === 'agree' ? 'Second wallet' : kind === 'gift' ? 'Recipient address' : 'Receiver address'}
               <input value={counterparty} onChange={(event) => setCounterparty(event.target.value)} placeholder="kaspa:q..." spellCheck={false} className={field} />
             </label>
           )}
-          <div className="mt-6 grid gap-6 lg:grid-cols-2">
+          <div className="mt-4 grid min-w-0 gap-4 sm:grid-cols-2">
             <div>
               <p className="text-[13px] font-semibold text-[#f7f8fa]">Amount (KAS)</p>
               <ChipPick name="amount" options={AMOUNT_CHIPS} value={stake} onChange={setStake} suffix="KAS" />
-              <label className="mt-3 block text-[12px] font-semibold text-[#86868b]">
-                Custom amount
+              <label className="mt-1 block">
+                <span className="sr-only">Custom amount</span>
                 <input
                   value={stake}
                   onChange={(event) => setStake(event.target.value)}
                   type="number"
                   min="1"
-                  step="0.01"
+                  step="0.00000001"
                   inputMode="decimal"
                   data-lock-amount="1"
                   className={field}
@@ -515,8 +465,8 @@ export default function LockRoom({ kind = 'vault', covenant = null, embedded = f
             <div>
               <p className="text-[13px] font-semibold text-[#f7f8fa]">Window (days)</p>
               <ChipPick name="days" options={DAY_CHIPS} value={days} onChange={setDays} suffix="days" />
-              <label className="mt-3 block text-[12px] font-semibold text-[#86868b]">
-                Custom days
+              <label className="mt-1 block">
+                <span className="sr-only">Custom days</span>
                 <input
                   value={days}
                   onChange={(event) => setDays(event.target.value)}
@@ -530,52 +480,47 @@ export default function LockRoom({ kind = 'vault', covenant = null, embedded = f
               </label>
             </div>
           </div>
-          <div className="mt-6 rounded-2xl border border-[#49eacb]/25 bg-[#10131a] p-4">
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#49eacb]">What you are locking</p>
-            <p className="mt-2 text-[17px] font-semibold text-[#f7f8fa]">
-              {stake || '...'} KAS for {days || '...'} {days === '1' ? 'day' : 'days'}
-            </p>
-            <p className="mt-2 text-[14px] leading-relaxed text-[#c8c8cc]">
-              {kind === 'vault'
-                ? 'Before the score, Kaspa refuses every spend, including yours. After it, only this wallet can open it.'
-                : kind === 'switch'
-                  ? 'You can move it any time. If you stay quiet past the score, the heir can take it.'
-                  : 'The script names the keys and the score. Kaspa, not this page, decides who can move it.'}
-              {windowBlocks ? ` This window is about ${windowBlocks.toLocaleString()} DAA from the tip when you lock.` : ''}
-              {liveTip ? ` Kaspa is at DAA ${liveTip.toLocaleString()} right now.` : ''}
-            </p>
+          </fieldset>
+          <div className="mt-4 space-y-1 text-sm leading-relaxed text-gray-300">
+            <p>{kind==='vault' ? 'Only this wallet can withdraw after the unlock score.'
+              : kind==='switch'||kind==='gift' ? 'You can spend immediately. The other party can spend after the deadline if the coin is still available.'
+              : kind==='sealed' ? 'The receiver signs and reveals your secret. Once the refund score is reached, you can also spend any unclaimed payment.'
+              : 'Release takes two signatures. After the deadline, the funder may refund an unspent payment.'}</p>
+            {windowBlocks && liveTip && Number.isSafeInteger(liveTip+windowBlocks) ?
+              <p className="tabular-nums">Estimated deadline · DAA {(liveTip+windowBlocks).toLocaleString()}. Check the final score in your wallet.</p>
+              : <p>{!windowBlocks?'Enter 1 to 365 whole days.':'Waiting for a fresh DAA score. Check the network and retry.'}</p>}
           </div>
-          <button type="button" disabled={!!busy} onClick={() => run('create')} className={`mt-5 ${mint}`}>
-            {busy === 'create' ? 'Waiting for the wallet' : 'Create this lock'}
+          <SealedBackup seal={seal} busy={!!busy || !!pendingSpend} address={address} connect={()=>run('connect')}/>
+          <button type="button" disabled={!!busy || !!pendingSpend || !seal.ready} onClick={() => run('create')} className={`mt-5 ${mint}`}>
+            {busy === 'create' ? 'Preparing payment…' : seal.active ? 'Review sealed payment' : 'Create this lock'}
           </button>
-          {shownSecret && (
-            <p className="mt-4 break-all rounded-2xl border border-[#49eacb]/40 bg-[#10131a] p-4 text-[14px] leading-relaxed text-[#49eacb]">
-              Give this secret to the receiver, then close it. It is not saved on this page.
-              <span className="mt-2 block font-mono">{shownSecret}</span>
-            </p>
-          )}
+          {creating && held && <button type="button" className="min-h-11 px-3 underline" disabled={!!busy} onClick={()=>{startAnother(false);seal.clear();setStatus('');}}>Back to lock</button>}
+          {busy === 'create' && <button type="button" className="min-h-11 px-3 underline" onClick={review.cancel}>Cancel request</button>}
+          {notice}
         </section>
         )}
 
-        <section className="mt-6 rounded-2xl border border-white/[0.08] bg-[#0c0e14] p-5 sm:p-8">
-          <h2 className="h-page text-white">{(EXISTING[kind] || EXISTING.vault)[0]}</h2>
-          <p className="mt-2 text-[15px] leading-relaxed text-[#f7f8fa]">
-            {pageTx ? `This page is using ${pageTx}.` : (EXISTING[kind] || EXISTING.vault)[1]}
-            {held?.lockDaa ? ` The score in this record is ${held.lockDaa}.` : ''}
-          </p>
+        {!creating && <section className={panel}>
+          {!pendingSpend && <>
+          <h2 className={heading}>{pageTx ? 'Current lock' : 'Open an existing lock'}</h2>
+          {pageTx ? <div className="mt-3 min-w-0 text-sm text-gray-300">
+            <p className="break-all font-mono">{pageTx}:{held?.index ?? covenant?.outpoint_index ?? String(covenant?.tx_id).split(':')[1] ?? 0}</p>
+            {held?.lockDaa ? <p className="mt-1">DAA threshold {held.lockDaa.toLocaleString()}</p> : null}
+          </div> : <p className="mt-2 text-sm text-gray-300">{(EXISTING[kind] || EXISTING.vault)[1]}</p>}
           {!covenant && (
             <label className="mt-4 block text-[13px] font-semibold text-[#f7f8fa]">
-              Transaction id
-              <input value={lookup} onChange={(event) => setLookup(event.target.value)} spellCheck={false} className={field} />
+              Transaction ID or Covex link
+              <input disabled={!!busy||!!pendingSpend} value={lookup} onChange={(event) => setLookup(event.target.value)} spellCheck={false} className={field} />
             </label>
           )}
           {!covenant && (
-            <button type="button" disabled={!!busy} onClick={() => run('load')} className={`mt-4 ${quiet}`}>
+            <button type="button" disabled={!!busy||!!pendingSpend} onClick={() => run('load')} className={`mt-4 ${quiet}`}>
               {busy === 'load' ? 'Loading' : 'Load this lock'}
             </button>
           )}
 
-          {pageTx ? (
+          {used && <p className="mt-3 text-sm text-gray-300">A spend is pending for this output. Check its confirmation before continuing.</p>}
+          {pageTx && !used ? (
           <div className="mt-5 flex flex-wrap gap-2">
             {kind === 'vault' && (
               <button type="button" disabled={!!busy} onClick={() => run('open')} className={mint}>
@@ -599,8 +544,9 @@ export default function LockRoom({ kind = 'vault', covenant = null, embedded = f
               <>
                 <label className="block min-w-[16rem] flex-1 text-[13px] font-semibold text-[#f7f8fa]">
                   Secret from the sender
-                  <input value={secretInput} onChange={(event) => setSecretInput(event.target.value)} spellCheck={false} className={field} />
+                  <input type="password" autoComplete="off" autoCorrect="off" autoCapitalize="none" disabled={!!busy} value={secretInput} onChange={(event) => setSecretInput(event.target.value)} spellCheck={false} className={field} />
                 </label>
+                <ClaimFileInput onRead={value=>{setSecretInput(value);setPendingSpend(null);}} disabled={!!busy}/>
                 <button type="button" disabled={!!busy} onClick={() => run('claim')} className={`self-end ${mint}`}>Open it with the secret</button>
                 <button type="button" disabled={!!busy} onClick={() => run('refund')} className={`self-end ${quiet}`}>Take it back</button>
               </>
@@ -609,24 +555,52 @@ export default function LockRoom({ kind = 'vault', covenant = null, embedded = f
               <>
                 <label className="block min-w-[16rem] flex-1 text-[13px] font-semibold text-[#f7f8fa]">
                   Pay the coin to
-                  <input value={payTo} onChange={(event) => setPayTo(event.target.value)} placeholder={address || 'kaspa:q...'} spellCheck={false} className={field} />
+                  <input disabled={!!busy} value={payTo} onChange={(event) => setPayTo(event.target.value)} placeholder={address || 'kaspa:q...'} spellCheck={false} className={field} />
                 </label>
-                <button type="button" disabled={!!busy} onClick={() => run('agree')} className={`self-end ${mint}`}>Sign the release</button>
-                <button type="button" disabled={!!busy || !partial} onClick={() => run('second')} className={`self-end ${quiet}`}>Add the second signature</button>
+                <button type="button" disabled={!!busy} onClick={() => run('agree')} className={`self-end ${mint}`}>Review release</button>
                 <button type="button" disabled={!!busy} onClick={() => run('refund')} className={`self-end ${quiet}`}>Take it back after the score</button>
               </>
             )}
           </div>
           ) : null}
+          {emptyLock && held && <button type="button" className="mt-3 min-h-11 text-sm text-kaspa-green underline" disabled={!!busy} onClick={()=>{setStatus('');startAnother(true);}}>Create a separate lock</button>}
+          </>}
           {pendingSpend ? (
-            <div className="mt-5 rounded-2xl border border-[#49eacb]/30 bg-[#10131a] p-4" data-lock-receipt="1">
-              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#49eacb]">Review</p>
-              <p className="mt-2 text-[17px] font-semibold text-[#f7f8fa]">Sign a spend to your wallet</p>
-              <p className="mt-2 break-all font-mono text-[13px] leading-relaxed text-[#c8c8cc]">{pendingSpend.destination}</p>
-              <p className="mt-2 text-[14px] leading-relaxed text-[#c8c8cc]">The script still decides whether Kaspa allows this spend. Your wallet signs it. The key never leaves that wallet.</p>
+            <div className="mx-auto max-w-lg" data-lock-receipt="1">
+              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#49eacb]">Mainnet · {pendingSpend.intent.branch || 'Unlock'}</p>
+              <h3 tabIndex={-1} ref={reviewTitle} className={heading+" mt-2 scroll-mt-24 focus:outline-none"}>
+                {pendingSpend.first ? 'Second signature for this release' : pendingSpend.cooperative ? 'Release together' :
+                  pendingSpend.next ? 'Renew this lock' : 'Review the payment'}
+              </h3>
+              <dl className="my-4 grid min-w-0 gap-3 text-sm text-gray-300 [grid-template-columns:minmax(0,1fr)]">
+                <div className="flex flex-wrap justify-between gap-x-3">
+                  <dt>Locked</dt>
+                  <dd className="tabular-nums text-white">{exactKasFromSompi(pendingSpend.prep.spend_plan.input.amount_sompi)} KAS</dd>
+                </div>
+                <div className="flex flex-wrap justify-between gap-x-3">
+                  <dt>Network fee</dt>
+                  <dd className="tabular-nums text-white">{exactKasFromSompi(pendingSpend.prep.spend_plan.fee_sompi)} KAS</dd>
+                </div>
+                <div className="border-t border-white/10 pt-3">
+                  <dt>{pendingSpend.next ? 'New lock receives' : sameRecipient ? 'Your connected account receives' : 'Recipient receives'}</dt>
+                  <dd className="mt-1 text-lg font-semibold tabular-nums text-kaspa-green">{exactKasFromSompi(pendingSpend.prep.spend_plan.output_amount_sompi)} KAS</dd>
+                  <dd className="mt-1 break-all font-mono text-[13px] text-white">{pendingSpend.intent.intendedDest}</dd>
+                </div>
+                {pendingSpend.next && <div><dt>New heir access score</dt><dd>{pendingSpend.next.lockDaa} DAA</dd></div>}
+                {!sameRecipient && <div>
+                  <dt>Connected account</dt>
+                  <dd className="mt-1 break-all font-mono text-[13px] text-white">{address || 'Disconnected'}</dd>
+                </div>}
+                <div><dt>Previous output</dt>
+                  <dd className="mt-1 break-all font-mono text-[13px] text-white">{pendingSpend.intent.transactionId}:{pendingSpend.intent.index}</dd>
+                </div>
+              </dl>
+              {pendingSpend.intent.branch==='claim' && <p className="text-sm leading-relaxed text-amber-200">Submission reveals the secret publicly. Never reuse it for another payment.</p>}
+              {pendingSpend.cooperative && <p className="text-sm leading-relaxed text-gray-200">Both accounts approve in this tab. The review expires at {new Date(pendingSpend.expires).toLocaleTimeString()} local time.</p>}
+              {staleWallet && <p role="alert">Your account changed. Go back to review with the current account.</p>}
               <div className="mt-4 flex flex-wrap gap-2">
-                <button type="button" disabled={!!busy} onClick={() => run('confirm-spend')} className={mint}>
-                  {busy === 'confirm-spend' ? 'Waiting for the wallet' : 'Review in your wallet'}
+                <button type="button" disabled={!!busy || !address || staleWallet} onClick={() => run('confirm-spend')} className={mint}>
+                  {busy ? 'Waiting for the wallet' : pendingSpend.first ? 'Add the second signature' : 'Review in your wallet'}
                 </button>
                 <button type="button" disabled={!!busy} onClick={() => { setPendingSpend(null); setStatus(''); }} className={quiet}>
                   Back
@@ -634,8 +608,12 @@ export default function LockRoom({ kind = 'vault', covenant = null, embedded = f
               </div>
             </div>
           ) : null}
-          {status && <p className="mt-4 text-[15px] leading-relaxed text-[#f7f8fa]">{status}</p>}
-        </section>
+          {busy && busy!=='create' && busy!=='connect' && (
+            <button type="button" className="min-h-11 underline" onClick={review.cancel}>Cancel request</button>
+          )}
+          {!pendingSpend && !busy && <PageLockUpdate pageId={pageId} proposal={pageUpdate} publish={publishLiveLock} />}
+          {(!showCreate || pendingSpend) && notice}
+        </section>}
       </div>
       {!embedded ? (
         <EventChrome

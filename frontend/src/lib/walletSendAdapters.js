@@ -1,3 +1,4 @@
+import { walletReviewRequest } from './walletReviewRequest.js';
 // ── Per-wallet SEND-payment adapters (pure; no React, no DOM, no provider) ──
 //
 // WHY THIS FILE EXISTS. sendPayment() used to call `provider.sendKaspa(recipient, amountSompi)`
@@ -178,12 +179,24 @@ export function extractTxId(raw) {
   return txIdFromObject(raw);
 }
 
+// Hosted and injected Covex return a transaction id after wallet submission.
+// A missing receipt is ambiguous. Other providers may legitimately resolve
+// without an id. Neither case permits a second send through another wallet.
+export function paymentReceipt(provider, raw) {
+  const txid = extractTxId(raw);
+  if ((provider?.isCovex === true || provider?.isCovexHosted === true) && !txid) {
+    const error = new Error('Payment status unknown. Covex Wallet did not return a transaction ID. Check wallet history before trying again.');
+    error.outcomeUnknown = true;
+    throw error;
+  }
+  return { sent: true, txid };
+}
+
 // Send a payment through a connected provider, in THAT wallet's own dialect.
 //
 // CONTRACT: resolves { sent: true, txid } when the wallet accepted and broadcast the payment
-// (txid is null when the wallet reported no readable id - the money still moved, so the caller
-// must NOT retry through another path), and THROWS when the wallet refused/failed. It never
-// returns { sent: false }: a resolved provider call means the transaction left the wallet.
+// (txid can be null for a provider without a receipt contract). Refusal, failure
+// and uncertain Covex receipts throw. The caller must never retry automatically.
 //
 // This "resolve = sent" rule matters: the previous code only treated the send as successful if
 // a truthy txid came back, and otherwise fell through to a second send path (kasflow), which
@@ -209,11 +222,11 @@ export async function sendWithProvider(provider, walletId, recipient, amountSomp
       error.noteUnsupported = true;
       throw error;
     }
-    raw = await provider.sendKaspaWithNote(recipient, amount, note);
-    return { sent: true, txid: extractTxId(raw) };
+    raw = await walletReviewRequest(options?.signal, () => provider.sendKaspaWithNote(recipient, amount, note));
+    return paymentReceipt(provider, raw);
   }
   if (typeof provider.sendKaspa === 'function') {
-    raw = await provider.sendKaspa(recipient, amount);
+    raw = await walletReviewRequest(options?.signal, () => provider.sendKaspa(recipient, amount));
   } else if (typeof provider.sendTransaction === 'function') {
     raw = await provider.sendTransaction({ to: recipient, amount });
   } else if (typeof provider.request === 'function') {
@@ -221,5 +234,5 @@ export async function sendWithProvider(provider, walletId, recipient, amountSomp
   } else {
     throw new Error('This wallet does not expose a send method.');
   }
-  return { sent: true, txid: extractTxId(raw) };
+  return paymentReceipt(provider, raw);
 }

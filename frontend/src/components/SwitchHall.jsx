@@ -1,10 +1,18 @@
-import { useEffect, useMemo, useState } from 'react';
+import { safeUint } from '../lib/exactUint.js';
+import { parseSwitchLockDaa as parseLockDaa } from '../lib/switchPage.js';
+import PageLockUpdate from '../components/PageLockUpdate.jsx';
+import { pageLockChange } from '../lib/covenantReuse.js';
+import { prepareFunding, requestDeploySignature, submitPreparedDeploy } from '../lib/deploySubmission.js';
+import { localRecordUnsaved, unsavedRecordMessage } from '../lib/ledger/broadcastRecord.js';
+import { fundingAmount } from '../lib/deployQuote.js';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useWallet } from './WalletContext';
 import EventChrome from './EventChrome.jsx';
 import { apiUrl } from '../lib/apiBase';
-import { fetchNowDaa } from '../lib/composer/nowDaa.js';
-import { projectedTipDaa, absoluteProgress } from '../lib/liveTrackers.js';
+import useNowDaa from '../components/composer/useNowDaa.js';
+import { isNowDaaUsable } from '../lib/composer/nowDaa.js';
+import { absoluteProgress } from '../lib/liveTrackers.js';
 import LiveTrackersBar from './LiveTrackersBar.jsx';
 import { hexToBytes } from '../lib/redeemer/covenantRedeemer.js';
 import { encodeKaspaAddress, ADDRESS_VERSION } from '../lib/multiparty/kaspaAddress.js';
@@ -28,42 +36,15 @@ function addressFromXonly(hex) {
   }
 }
 
-function parseKas(value) {
-  const text = String(value ?? '').trim();
-  if (!/^\d+(\.\d{1,8})?$/.test(text)) throw new Error('Amount is in KAS, with at most 8 decimal places.');
-  const [whole, frac = ''] = text.split('.');
-  const sompi = BigInt(whole) * 100000000n + BigInt((frac + '00000000').slice(0, 8));
-  if (sompi < 10_000_000n) throw new Error('Send at least 0.1 KAS.');
-  return Number(sompi) / 1e8;
-}
-
-function parseLockDaa({ mode, days, daa, tip }) {
-  if (mode === 'daa') {
-    const score = Number(String(daa || '').replace(/[^\d]/g, ''));
-    if (!Number.isSafeInteger(score) || score <= 0) throw new Error('Type the DAA score the heir waits for.');
-    if (Number.isSafeInteger(tip) && tip > 0 && score <= tip) {
-      throw new Error('The heir score must be after the live DAA tip.');
-    }
-    return score;
-  }
-  const n = Number(days);
-  if (!Number.isInteger(n) || n < 1 || n > 3650) {
-    throw new Error('The window is 1 to 3650 whole days, or type a DAA score.');
-  }
-  if (!Number.isSafeInteger(tip) || tip <= 0) throw new Error('Wait for the live DAA tip, then arm the switch.');
-  return tip + n * DAA_PER_DAY;
-}
-
 export default function SwitchHall({
   chrome = false,
-  visitor = false,
   covenant = null,
   profile = null,
   pageId = '',
 }) {
   const {
     address, canSignCovenant, covenantSignReason, prepareWalletWindow,
-    signCovenantDeploy, signCovenantSpend, connect, signMessage,
+    signCovenantDeploy, signCovenantSpend, connect,
   } = useWallet();
   const liveProfile = profile || covenantProfile(covenant || {});
   const params = liveProfile?.params || {};
@@ -71,43 +52,23 @@ export default function SwitchHall({
   const pageKind = covenant?.redeem_kind || '';
   const pageRedeem = covenant?.redeem_script_hex || '';
   const heirFromScript = addressFromXonly(params.heir);
-  const lockFromScript = Number(params.lockDaa || String(pageKind).split(':')[1] || 0);
+  const lockFromScript = safeUint(params.lockDaa || String(pageKind).split(':')[1] || 0);
 
-  const [heir, setHeir] = useState(heirFromScript);
+  const [editedHeir, setHeir] = useState(null);
+  const heir = editedHeir ?? heirFromScript;
   const [stake, setStake] = useState('1');
   const [days, setDays] = useState('7');
   const [daa, setDaa] = useState(lockFromScript > 0 ? String(lockFromScript) : '');
   const [mode, setMode] = useState('days');
+  const [pageUpdate, setPageUpdate] = useState(null);
   const [status, setStatus] = useState('');
   const [txid, setTxid] = useState('');
   const [busy, setBusy] = useState('');
   const [receipt, setReceipt] = useState(null);
-  const [tipReading, setTipReading] = useState(null);
-  const [clockMs, setClockMs] = useState(() => Date.now());
+  const tipReading = useNowDaa(true, covenant?.network);
 
-  useEffect(() => {
-    if (heirFromScript && !heir) setHeir(heirFromScript);
-  }, [heirFromScript, heir]);
 
-  useEffect(() => {
-    let liveFlag = true;
-    const pull = async () => {
-      const reading = await fetchNowDaa('mainnet');
-      if (liveFlag && reading.state === 'live') setTipReading(reading);
-    };
-    pull();
-    const iv = setInterval(pull, 2000);
-    const clock = setInterval(() => setClockMs(Date.now()), 250);
-    return () => {
-      liveFlag = false;
-      clearInterval(iv);
-      clearInterval(clock);
-    };
-  }, []);
-
-  const tip = projectedTipDaa(tipReading?.nowDaa, tipReading?.fetchedAtMs, clockMs)
-    ?? (Number.isFinite(tipReading?.nowDaa) ? tipReading.nowDaa : null);
-  const tipNow = Number.isFinite(Number(tip)) ? Math.floor(Number(tip)) : 0;
+  const tipNow = tipReading.state === 'live' ? tipReading.nowDaa : 0;
   const lockedKas = Number(covenant?.current_balance_kas);
   const live = Boolean(pageTx && pageRedeem && Number.isFinite(lockedKas) && lockedKas > 0);
   const heirReady = Boolean(live && tipNow > 0 && lockFromScript > 0 && tipNow >= lockFromScript);
@@ -153,22 +114,15 @@ export default function SwitchHall({
     }
   }
 
-  async function shareLiveLock(record, signer = address) {
-    if (!pageId || typeof signMessage !== 'function' || !signer) return;
-    await publishLiveLock({
-      covenantId: pageId,
-      address: signer,
-      signMessage,
-      prepareWalletWindow,
-      liveLock: liveLockRecord(record),
-    });
+  function shareLiveLock(record, signer) {
+    setPageUpdate(pageLockChange(pageId, signer, liveLockRecord(record)));
   }
 
   async function armSwitch(payer = address) {
     setStatus('Preparing the switch.');
     setTxid('');
     const owner = fundingKeyXonly(payer);
-      const stakeKas = parseKas(stake);
+      const { stakeKas, stakeSompi } = fundingAmount(stake, 10000000n);
       const lockDaa = parseLockDaa({ mode, days, daa, tip: tipNow });
       const built = buildMakerRedeem({
         maker: 'switch',
@@ -180,45 +134,37 @@ export default function SwitchHall({
         network: 'mainnet',
       });
       const redeemHex = intendedDeployRedeemHex(built.redeem, owner);
-      const prep = await fetch(apiUrl('/covenant/p2sh/prepare-deploy'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const prep = await prepareFunding(apiUrl('/covenant/p2sh/prepare-deploy'), {
           network: 'mainnet',
           deployer_addr: payer,
           stake_kas: stakeKas,
           redeem: built.redeem,
-        }),
-      }).then((row) => row.json());
-      if (!prep.success) throw new Error(prep.error || 'The switch could not be prepared.');
-      const signed = await signCovenantDeploy(prep, {
+        });
+      const intent = {
         signerXonly: prep.signer_xonly || owner,
         intendedRedeemHex: redeemHex,
         deployerAddress: payer,
-        stakeSompi: Math.round(stakeKas * 1e8),
-      });
-      const submitted = await fetch(apiUrl('/covenant/p2sh/submit-deploy'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: prep.session_id, signatures: signed.signatures }),
-      }).then((row) => row.json());
-      if (!submitted.success) throw new Error(submitted.error || 'The switch was not broadcast.');
-      const id = String(submitted.deploy_tx_id || '').split(':')[0];
+        stakeSompi,
+      };
+      const signed = await requestDeploySignature(signCovenantDeploy, prep, intent);
+      const submitted = await submitPreparedDeploy(apiUrl('/covenant/p2sh/submit-deploy'), prep, intent, signed.signatures);
+      if (localRecordUnsaved(submitted)) throw new Error(unsavedRecordMessage(submitted.deploy_tx_id));
+      const id = submitted.deploy_tx_id;
       setTxid(id);
-      setStatus(`Armed. DAA ${built.lockDaa}. The script pays the full locked amount to you or the heir.`);
-      try {
-        await shareLiveLock({
+      setStatus(`Funding submitted for DAA ${built.lockDaa}. Check the transaction before relying on the new window.`);
+      shareLiveLock({
           txId: id,
           address: submitted.p2sh_address || '',
           redeemHex,
           redeemKind: String(prep.redeem_kind || `deadman:${built.lockDaa}`),
         }, payer);
-        setStatus(`Armed. DAA ${built.lockDaa}. This page now follows the new switch.`);
-      } catch { /* the coin is live even if the page update is later */ }
   }
 
   async function spend({ branch, destination, approved = false, payer = address }) {
     const owner = fundingKeyXonly(payer);
+    if (branch === 'heir' && (!isNowDaaUsable(tipReading) || !heirReady)) {
+      throw new Error('Wait until the node reports the heir deadline has been reached.');
+    }
     if (!pageTx || !pageRedeem || !pageKind) {
       throw new Error('This page needs the live switch coin.');
     }
@@ -309,20 +255,21 @@ export default function SwitchHall({
     if (!submitted.success) throw new Error(submitted.error || 'The restart was not broadcast.');
     const nextId = String(submitted.spend_tx_id || submitted.txid || '');
     setTxid(nextId);
-    setStatus(`Restarted. Next score ${built.lockDaa}.`);
-    try {
-      await shareLiveLock({
+    setStatus(`Funding submitted for DAA ${built.lockDaa}. Check the transaction before relying on the new window.`);
+    shareLiveLock({
         txId: nextId,
         address: destination,
         redeemHex: nextHex,
         redeemKind: `deadman:${built.lockDaa}`,
       }, payer);
-      setStatus(`Restarted. Next score ${built.lockDaa}. This page follows the new window.`);
-    } catch { /* the restart coin is live even if the page update is later */ }
   }
 
   async function run(action) {
     if (busy) return;
+    if (['renew', 'arm', 'heir'].includes(action) && !isNowDaaUsable(tipReading)) {
+      setStatus('Check the live chain score before continuing.');
+      return;
+    }
     const needs = action === 'arm' ? 'arm a switch'
       : action === 'renew' ? 'restart this switch'
         : action === 'owner' ? 'move this coin'
@@ -395,7 +342,7 @@ export default function SwitchHall({
           </div>
           <div className="raffle-king-meter" data-live-daa="1">
             <p>DAA tip</p>
-            <strong>{tipNow > 0 ? tipNow.toLocaleString() : '...'}</strong>
+            <strong>{tipNow > 0 ? tipNow.toLocaleString() : 'Unavailable'}</strong>
           </div>
           <div className="raffle-king-meter">
             <p>Heir score</p>
@@ -403,7 +350,7 @@ export default function SwitchHall({
           </div>
           <div className="raffle-king-meter">
             <p>Heir path</p>
-            <strong>{heirReady ? 'Open' : live ? 'Waiting' : 'Unarmed'}</strong>
+            <strong>{heirReady ? 'Deadline reached' : live ? 'Waiting' : 'Unarmed'}</strong>
           </div>
         </div>
         <LiveTrackersBar
@@ -482,7 +429,7 @@ export default function SwitchHall({
               <button type="button" className={line} disabled={!!busy || !live} onClick={() => run('owner')}>
                 Send it to my wallet
               </button>
-              <button type="button" className={line} disabled={!!busy || !live} onClick={() => run('heir')}>
+              <button type="button" className={line} disabled={!!busy || !heirReady} onClick={() => run('heir')}>
                 Take it as the heir
               </button>
             </div>
@@ -506,6 +453,7 @@ export default function SwitchHall({
           </div>
         ) : null}
 
+        <PageLockUpdate pageId={pageId} proposal={pageUpdate} publish={publishLiveLock} />
         {status ? <p className="rk-status" role="status">{status}</p> : null}
         {txid ? (
           <p className="rk-addr">

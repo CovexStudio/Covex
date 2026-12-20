@@ -1,3 +1,4 @@
+import { personalFormat } from '../lib/personalDisplay.js';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement as e, Component } from 'react';
@@ -55,6 +56,42 @@ const wrapAll = (node, initialEntries = ['/']) =>
 // mode 'import' = real dynamic import + export-shape check, for modules that
 //                 export no renderable component (reason documented per entry).
 const COVERAGE = [
+  {
+    file: 'components/LocalLockReview.jsx', mode: 'ssr',
+    note: 'local signing review displays exact rows and explicit refusal',
+    load: () => import('../components/LocalLockReview.jsx'),
+    element: m => e(m.default, {quote:{title:'Review payment', action:'Approve', rows:[['Fee','0.01 KAS']]}}),
+    check: html => {
+      expect(html).toContain('Cancel');
+      expect(html).toContain('Approve');
+      expect(html).toContain('0.01 KAS');
+    },
+  },
+  {
+    file: 'pages/PersonalDisplay.jsx', mode: 'ssr',
+    note: 'regional display offers time zone and number controls',
+    load: () => import('../pages/PersonalDisplay.jsx'),
+    element: m => e(P.router.MemoryRouter, null, e(m.default, {display:personalFormat({}), section:'explore'})),
+    check: html => {
+      expect(html).toContain('Regional display');
+      expect(html).toContain('Time zone');
+    },
+  },
+  {
+    file: 'pages/DiscoveryTools.jsx',
+    mode: 'ssr',
+    note: 'directory exposes the full public search and precise result count',
+    load: () => import('../pages/DiscoveryTools.jsx'),
+    element: (m) => e(P.router.MemoryRouter, null, e(m.DiscoveryTools, {
+      ready: true, directory: { display:personalFormat({}), mutes:{ids:new Set()}, filters: { query: '', creator: '', order: 'listed', saved: false },
+        rows: [], total: 0, saved: true, savedHere: 0 }, enforcementLabels: {},
+    })),
+    check: (html) => {
+      expect(html).toContain('Explore events');
+      expect(html).toContain('0 listed events');
+      expect(html).toContain('Search all listings');
+    },
+  },
   {
     file: 'App.jsx',
     mode: 'ssr',
@@ -583,7 +620,7 @@ const COVERAGE = [
     note: 'eager module, rendered through the real providers',
     load: () => import('../pages/About.jsx'),
     element: (m) => wrapAll(e(m.default, {})),
-    check: (html) => expect(html).toContain('Write the rules'),
+    check: (html) => expect(html).toContain('Build and fund a covenant'),
   },
   {
     file: 'pages/Atlas.jsx',
@@ -909,6 +946,16 @@ describe('coverage completeness: every eager component module has a smoke entry'
     // or the explicitly-required lazy-route extra (StickyActionRail).
     const eager = new Set(eagerRel);
     const LAZY_EXTRAS = new Set([
+      'components/LocalLockReview.jsx',
+      'components/ClaimSite.jsx',
+      'components/DeployDisclosure.jsx',
+      'components/ShareEmbedModal.jsx',
+      'components/learn/SilverCode.jsx',
+      'components/ui/Badge.jsx',
+      'components/ui/Input.tsx',
+      'pages/Atlas.jsx',
+      'pages/EnforcedDeploy.jsx',
+      'pages/OpcodeCookbook.jsx',
       'components/StickyActionRail.jsx',
       'components/LazyQRCode.jsx',
       'components/ThemeToggle.tsx',
@@ -916,6 +963,10 @@ describe('coverage completeness: every eager component module has a smoke entry'
       'components/FooterRecoveryCard.jsx',
       'components/DeveloperPath.jsx',
       'components/CoinNote.jsx', // lazy through the event site pages
+      // Retain full render coverage after moving these outside the homepage import graph.
+      'components/TransparencyModal.jsx',
+      'components/TrustBadge.jsx',
+      'components/EventCreatorMark.jsx',
     ]);
     const stray = COVERAGE.map((c) => c.file).filter((f) => !eager.has(f) && !LAZY_EXTRAS.has(f));
     expect(stray, `COVERAGE entries that are neither eager nor known lazy extras: ${stray.join(', ')}`).toEqual([]);

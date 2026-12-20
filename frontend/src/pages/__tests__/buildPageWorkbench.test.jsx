@@ -41,14 +41,19 @@ describe('the Build page still starts as one empty editor', () => {
     expect(SANDBOX_SRC).not.toContain('The script keeps two percent for the founder.');
     expect(SANDBOX_SRC).not.toContain('A pay list of up to eight keys can be deployed.');
     expect(SANDBOX_SRC).not.toContain('A prediction roster');
-    expect(pageHtml).toMatch(/<h1[^>]*>Build a <span[^>]*>covenant<\/span>/);
-    expect(pageHtml).toContain('aria-label="Insert a first rule"');
+    expect(pageHtml).toMatch(/<h1[^>]*>Build a covenant/);
+    expect(pageHtml).not.toContain('aria-label="Insert a first rule"');
+    expect(pageHtml).not.toContain('Start with a rule');
+    expect(pageHtml).not.toContain('Design the interface first');
+    expect(pageHtml).not.toContain('id="add-a-rule"');
+    expect(pageHtml).toContain('aria-label="Source languages"');
+    expect(pageHtml).toContain('data-testid="build-editor-input"');
     expect(pageHtml).toContain('href="/design"');
     expect(SANDBOX_SRC).not.toContain('Covex gives it a live interface');
     expect(SANDBOX_SRC).not.toContain('Start in the editor');
     expect(SANDBOX_SRC).not.toContain('A compiled script on this page does not fund.');
     expect(SANDBOX_SRC).not.toContain('Write the covenant, add a rule under the editor, then compile and fund.');
-    expect(SANDBOX_SRC).toContain('build-page-head build-head relative z-10 mb-0');
+    expect(SANDBOX_SRC).toContain('className="bd-bar"');
   });
 
   it('opens with nothing expanded: no reference body, no calculator, no parameters', () => {
@@ -80,9 +85,12 @@ describe('the Build page still starts as one empty editor', () => {
     const terminalHtml = render(<SilverTerminal code="" onCodeChange={() => {}} lane="script" />);
     expect(terminalHtml).toContain('data-opcode-catalog="1"');
     expect(terminalHtml).toContain('data-opcode-count="210"');
-    expect(terminalHtml).toContain('210 opcode encodings.');
+    expect(terminalHtml).toContain('data-reference-count="256"');
+    expect((terminalHtml.match(/data-opcode-entry="/g) || []).length).toBe(256);
+    expect(terminalHtml).toContain('data-opcode-entry="ff"');
+    expect(terminalHtml).not.toContain('data-script-opcode="OpInvalidOpCode"');
     expect(terminalHtml).toContain('Five always fail when reached.');
-    expect(terminalHtml).toContain('46 bytes Kaspa rejects are not listed.');
+    expect(terminalHtml).toContain('for inspection only.');
     // Declutter (t39u): the editor note no longer repeats the catalog count.
     expect(terminalHtml).not.toContain('This list is all 210.');
     expect(terminalHtml).toContain('data-script-opcode="OpCheckSig"');
@@ -113,7 +121,7 @@ describe('the Build page still starts as one empty editor', () => {
     expect(CSS).not.toContain('10.5rem');
     expect(CSS.split('max-height: 18rem').length - 1).toBe(1);
     expect(SANDBOX_SRC).toContain('build-page max-w-[1440px]');
-    expect(SANDBOX_SRC).toContain('build-page-head build-head relative z-10 mb-0');
+    expect(SANDBOX_SRC).toContain('className="bd-bar"');
     // Declutter t39u: the step counter repeated the step rail.
     expect(SANDBOX_SRC).not.toContain('of 3</span>');
     expect(SANDBOX_SRC).not.toContain('build-stage-scrim');
@@ -350,10 +358,8 @@ describe('the highlight overlay cannot drift from the textarea', () => {
 });
 
 describe('the outcome-provider caveat is still on the page in full', () => {
-  it('states every sentence of it, none behind a disclosure', () => {
-    // The paragraph was retypeset, not trimmed. If a future edit hides any of
-    // it behind a click, this goes red: server-rendered HTML is what a reader
-    // sees before interacting with anything.
+  it('keeps the complete enforcement caveat with the provider switch', () => {
+    expect(pageHtml).toContain('Add Oracle');
     for (const sentence of [
       'Records outcome provider keys',
       'travel in compiled metadata',
@@ -378,17 +384,17 @@ function pressedLockLabel(html) {
 }
 
 describe('the logic phase opens the script step', () => {
-  it('opens Script for phase=logic and keeps a kind on Fund', () => {
+  it('opens the code terminal even when an old link specifies a kind', () => {
     const logic = render(<Sandbox />, '/sandbox?phase=logic');
     expect(logic).not.toContain('Step 1 of 3');
-    expect(logic).toContain('data-active="write"');
+    expect(logic).toContain('data-work-view="script"');
     const both = render(<Sandbox />, '/sandbox?phase=logic&kind=timelock');
     expect(both).not.toContain('Step 3 of 3');
     // Build has no built-in locks, so a kind in the link opens nothing.
     expect(pressedLockLabel(both)).toBe('');
     const plain = render(<Sandbox />, '/sandbox');
     expect(plain).not.toContain('Step 1 of 3');
-    expect(plain).toContain('data-active="write"');
+    expect(plain).toContain('data-work-view="script"');
     expect(plain).not.toContain('Start in the editor');
   });
 });

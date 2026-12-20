@@ -2,23 +2,20 @@
 // new script hash. Explore and the hall still name the original deploy tx, so
 // they must follow that hop or the event looks spent.
 
-function prevOutpoint(input) {
-  const nested = input?.previousOutpoint && typeof input.previousOutpoint === 'object'
-    ? input.previousOutpoint
-    : null;
-  const tx = String(
-    input?.previous_outpoint_hash
-    || nested?.transactionId
-    || input?.transactionId
-    || '',
-  ).toLowerCase();
-  const index = Number(
-    input?.previous_outpoint_index
-    ?? nested?.index
-    ?? input?.index
-    ?? 0,
-  );
-  return { tx, index };
+import { uint64, safeUint } from './exactUint.js';
+import { lockedSompiFromKas } from './deployQuote.js';
+import {
+  acceptedRow, boundedPageRead, p2shScript, pagePoint, samePoint, verifiedPageCoins,
+} from './pageOutpoint.js';
+
+function spends(input, point) {
+  // The transaction's input position is not the previous output index.
+  const refs = [];
+  if (input?.previous_outpoint_hash != null) refs.push([input.previous_outpoint_hash, input.previous_outpoint_index]);
+  if (input?.previousOutpoint != null) refs.push([input.previousOutpoint.transactionId, input.previousOutpoint.index]);
+  if (!refs.length) refs.push([input?.transactionId, input?.index]);
+  return refs.every(([txid, index]) => index != null && typeof txid === 'string' &&
+    txid.length === 64 && samePoint(point, pagePoint(txid, index)));
 }
 
 function outputAddress(output) {
@@ -30,16 +27,6 @@ function outputAddress(output) {
   );
 }
 
-function outputAmount(output) {
-  const raw = output?.amount ?? output?.value ?? 0;
-  try {
-    const n = BigInt(String(raw));
-    return n > 0n ? n : 0n;
-  } catch {
-    return 0n;
-  }
-}
-
 function txIdOf(row) {
   return String(row?.transaction_id || row?.transactionId || row?.tx_id || '').toLowerCase();
 }
@@ -47,34 +34,34 @@ function txIdOf(row) {
 /** Data pushes of a signature script, in order. */
 export function dataPushesHex(scriptHex) {
   const h = String(scriptHex || '').toLowerCase().replace(/^0x/, '');
-  if (!h || h.length % 2) return [];
+  if (!/^(?:[a-f0-9]{2})+$/.test(h)) return [];
   let i = 0;
   const out = [];
   while (i + 2 <= h.length) {
     const op = parseInt(h.slice(i, i + 2), 16);
     i += 2;
-    let n = 0;
+    let n;
     if (op >= 1 && op <= 75) n = op;
     else if (op === 0x4c) {
-      if (i + 2 > h.length) break;
+      if (i + 2 > h.length) return [];
       n = parseInt(h.slice(i, i + 2), 16);
       i += 2;
     } else if (op === 0x4d) {
-      if (i + 4 > h.length) break;
+      if (i + 4 > h.length) return [];
       n = parseInt(h.slice(i, i + 2), 16) + (parseInt(h.slice(i + 2, i + 4), 16) << 8);
       i += 4;
     } else if (op === 0x4e) {
-      if (i + 8 > h.length) break;
+      if (i + 8 > h.length) return [];
       n = parseInt(h.slice(i, i + 2), 16)
         + (parseInt(h.slice(i + 2, i + 4), 16) << 8)
         + (parseInt(h.slice(i + 4, i + 6), 16) << 16)
-        + (parseInt(h.slice(i + 6, i + 8), 16) << 24);
+        + (parseInt(h.slice(i + 6, i + 8), 16) * 0x1000000);
       i += 8;
     } else {
       continue;
     }
     const end = i + n * 2;
-    if (end > h.length) break;
+    if (end > h.length) return [];
     out.push(h.slice(i, end));
     i = end;
   }
@@ -92,97 +79,66 @@ export function redeemHexFromP2shSignatureScript(scriptHex) {
   return last;
 }
 
-function signatureScriptOf(tx) {
-  const input = Array.isArray(tx?.inputs) ? tx.inputs[0] : null;
-  return String(input?.signature_script || input?.signatureScript || input?.script_sig || '');
-}
-
+// A signature script reveals the SPENT output's redeem only. Even a
+// unique P2SH output is a candidate until its own script is checked.
 export function pickContinuationOutput(tx, originTxId) {
-  const origin = String(originTxId || '').split(':')[0].toLowerCase();
-  if (!origin || !/^[0-9a-f]{64}$/.test(origin) || !tx) return null;
-  const inputs = Array.isArray(tx.inputs) ? tx.inputs : [];
-  const spends = inputs.some((input) => prevOutpoint(input).tx === origin);
-  if (!spends) return null;
-  const outputs = Array.isArray(tx.outputs) ? tx.outputs : [];
-  let best = null;
-  for (const output of outputs) {
+  const origin = pagePoint(originTxId);
+  const txId = txIdOf(tx);
+  if (!origin || !acceptedRow(tx) || !/^[0-9a-f]{64}$/.test(txId) || origin.txid === txId ||
+      !Array.isArray(tx.inputs) || tx.inputs.filter(input => spends(input, origin)).length !== 1 ||
+      !Array.isArray(tx.outputs)) return null;
+  let candidate = null;
+  for (const [index, output] of tx.outputs.entries()) {
     const address = outputAddress(output);
-    const amountSompi = outputAmount(output);
-    if (!address.startsWith('kaspa:p') || amountSompi <= 0n) continue;
-    if (!best || amountSompi > best.amountSompi) {
-      best = { txId: txIdOf(tx), address, amountSompi };
-    }
+    const raw = output?.script_public_key ?? output?.scriptPublicKey?.scriptPublicKey ?? output?.scriptHex;
+    const script = typeof raw === 'string' ? raw.toLowerCase().replace(/^0000/, '') : '';
+    if (!address.startsWith('kaspa:p') && !script.startsWith('aa20')) continue;
+    const amountSompi = uint64(output?.amount ?? output?.value);
+    const expected = p2shScript(address);
+    if (candidate || !expected || !amountSompi || (raw != null && script !== expected) ||
+        (output.index !== undefined && safeUint(output.index) !== index) ||
+        (output.script_public_key_version !== undefined && safeUint(output.script_public_key_version) !== 0)) return null;
+    candidate = { txId, index, address, amountSompi };
   }
-  if (best) {
-    const redeemHex = redeemHexFromP2shSignatureScript(signatureScriptOf(tx));
-    if (redeemHex) best.redeemHex = redeemHex;
-  }
-  return best;
+  return candidate;
 }
 
 export async function followLiveP2sh({
-  originTxId,
-  originAddress,
-  fetchUtxos,
-  fetchTxs,
+  originTxId, originIndex, originAddress, fetchUtxos, fetchTxs, signal, timeoutMs = 12000,
 } = {}) {
-  const origin = String(originTxId || '').split(':')[0].toLowerCase();
-  const address = String(originAddress || '').trim();
-  if (!origin || !address) return null;
-  if (typeof fetchUtxos === 'function') {
-    try {
-      const utxos = await fetchUtxos(address);
-      const rows = Array.isArray(utxos) ? utxos : [];
-      let total = 0n;
-      for (const row of rows) {
-        try { total += BigInt(row.amountSompi ?? row.amount ?? 0); } catch { /* skip */ }
-      }
-      if (total > 0n) {
-        return {
-          txId: String(rows[0]?.txid || origin).toLowerCase(),
-          address,
-          amountSompi: total,
-          hop: 0,
-        };
-      }
-    } catch { /* try the spend hop */ }
-  }
-  if (typeof fetchTxs !== 'function') return null;
-  let currentId = origin;
-  let currentAddr = address;
-  for (let hopCount = 1; hopCount <= 64; hopCount += 1) {
-    let txs = [];
-    try {
-      txs = await fetchTxs(currentAddr);
-    } catch {
-      return null;
-    }
-    let next = null;
-    for (const tx of (Array.isArray(txs) ? txs : [])) {
-      const hop = pickContinuationOutput(tx, currentId);
-      if (hop) {
-        next = hop;
-        break;
-      }
-    }
-    if (!next) return null;
-    if (typeof fetchUtxos === 'function') {
-      try {
-        const utxos = await fetchUtxos(next.address);
-        const rows = Array.isArray(utxos) ? utxos : [];
-        let total = 0n;
-        for (const row of rows) {
-          try { total += BigInt(row.amountSompi ?? row.amount ?? 0); } catch { /* skip */ }
+  const first = pagePoint(originTxId, originIndex);
+  if (!first || !p2shScript(originAddress) || typeof fetchUtxos !== 'function') return null;
+  try {
+    return await boundedPageRead(async readSignal => {
+      let point = first;
+      let address = originAddress;
+      let expected;
+      const seen = new Set();
+      for (let hop = 0; hop <= 64; hop += 1) {
+        const key = point.txid + ':' + point.index;
+        if (seen.has(key) || readSignal.aborted) return null;
+        seen.add(key);
+        const coins = verifiedPageCoins(await fetchUtxos(address, readSignal), address);
+        const exact = coins.find(coin => samePoint(point, coin));
+        if (exact) {
+          if (expected !== undefined && expected !== exact.amountSompi) return null;
+          return { txId: point.txid, index: point.index, address, amountSompi: exact.amountSompi, hop };
         }
-        if (total > 0n) return { ...next, amountSompi: total, hop: hopCount };
-      } catch { /* keep walking */ }
-    } else {
-      return { ...next, hop: hopCount };
-    }
-    currentId = next.txId;
-    currentAddr = next.address;
-  }
-  return null;
+        if (hop === 64 || typeof fetchTxs !== 'function' || readSignal.aborted) return null;
+        const rows = await fetchTxs(address, readSignal);
+        if (!Array.isArray(rows)) return null;
+        const spenders = rows.filter(tx => acceptedRow(tx) &&
+          Array.isArray(tx.inputs) && tx.inputs.some(input => spends(input, point)));
+        if (spenders.length !== 1) return null;
+        const next = pickContinuationOutput(spenders[0], key);
+        if (!next) return null;
+        point = pagePoint(next.txId, next.index);
+        address = next.address;
+        expected = next.amountSompi;
+      }
+      return null;
+    }, signal, timeoutMs);
+  } catch { return null; }
 }
 
 export function followKeyOf(row) {
@@ -193,9 +149,9 @@ export function followKeyOf(row) {
 export function liveReadingWithFollow(covenant, liveBalances, follows) {
   const id = followKeyOf(covenant);
   const hop = follows && follows[id];
-  if (hop && Number(hop.kas) > 0) {
-    const kas = Number(hop.kas);
-    return { status: 'ok', sompi: Math.round(kas * 1e8), kas };
+  const sompi = safeUint(hop?.amountSompi ?? lockedSompiFromKas(String(hop?.kas)));
+  if (sompi && pagePoint(covenant?.tx_id || covenant?.id, covenant?.outpoint_index)?.index === 0) {
+    return { status: 'ok', sompi, kas: sompi / 1e8 };
   }
   const addr = covenant && covenant.address;
   return addr && liveBalances ? liveBalances[addr] : undefined;

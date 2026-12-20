@@ -10,20 +10,20 @@ const PRODUCT_MAP = [
   {
     number: '02',
     label: 'Build',
-    title: 'Choose a spending rule or write your own.',
-    body: 'Start in Guided mode, combine conditions visually or write SilverScript in Build. Try a valid spend and a case that should fail. Use only sample values for simulations.',
+    title: 'Write or import a spending rule.',
+    body: 'Compile and test with sample data. Save the recovery files before approving funding. Studio opens after the node accepts the transaction.',
   },
   {
     number: '03',
     label: 'Studio',
     title: 'Build the event interface around the rules.',
-    body: 'Edit the page, preview it at different sizes and design screens for each stage of the event. Remix an eligible project to start from a local copy with its own rules and interface.',
+    body: 'Design and preview the page for a funded covenant. Remix starts an independent draft in Build and carries no funds or approvals.',
   },
   {
     number: '04',
     label: 'Publish',
     title: 'Review the publication and the funding separately.',
-    body: 'The creator signs the publication record. Funding a new covenant requires a separate transaction. Check the amount, destination, change and fee in the wallet before approving.',
+    body: 'The creator approves the publication record with one signature. Funding a new covenant requires a separate transaction. Check the amount, destination, change and fee in the wallet before approving.',
   },
 ];
 
@@ -46,9 +46,9 @@ const ENFORCEMENT_ROWS = [
 ];
 
 const STUDIO_FACTS = [
-  ['Editor and terminal', 'Write SilverScript, HTML, CSS and script with syntax checks, search across files and a terminal.'],
-  ['Live previews', 'See your interface on phone, tablet and desktop side by side as you type.'],
-  ['Test bench', 'Compare spending paths with temporary keys. Check failures as well as successes.'],
+  ['Editor and terminal', 'Edit HTML and CSS, search project files and inspect diagnostics.'],
+  ['Live previews', 'Check how the page looks at phone, tablet and desktop widths.'],
+  ['Funding record', 'Compare the network, transaction and output with your saved records.'],
   ['Pre-publish checks', 'Check links, contrast and layout. Inspect the result on a phone before publishing.'],
 ];
 
@@ -74,14 +74,14 @@ export default function AboutPage() {
       <div className="mx-auto w-full max-w-5xl px-5 sm:px-8">
         <header className="max-w-3xl pt-10 sm:pt-14">
           <h1 className="h-display text-white light:text-slate-900">
-            Write the rules. Build the interface. <span className="text-kaspa-green light:text-teal-700">Publish with one signature.</span>
+            Build and fund a covenant. <span className="text-kaspa-green light:text-teal-700">Design and publish in Studio.</span>
           </h1>
           <p className="lede mt-5 max-w-2xl">
-            Design a covenant, test who can spend it and create an interface people can use. Publishing records the work with one signature. Funding puts KAS under the spending rules.
+            Funding locks KAS under the spending rules. Publishing makes the reviewed interface available to other people.
           </p>
           <nav className="cx-hero-flow mt-7" aria-label="Where to start">
             <Link to="/" className="cx-flow-step"><b>Explore</b><span>Covenants on Kaspa</span></Link>
-            <Link to="/sandbox" className="cx-flow-step"><b>Build</b><span>Write and compile</span></Link>
+            <Link to="/build" className="cx-flow-step"><b>Build</b><span>Write, test and fund</span></Link>
             <Link to="/studio" className="cx-flow-step"><b>Studio</b><span>Design the interface</span></Link>
           </nav>
         </header>
@@ -120,9 +120,9 @@ export default function AboutPage() {
             </section>
 
             <section>
-              <H2 id="studio" kicker="3.">Studio is where you build.</H2>
+              <H2 id="studio" kicker="3.">Design the interface in Studio.</H2>
               <p className="mt-4 text-[16px] leading-[1.7] text-[#e6e8ed] light:text-slate-700">
-                There is no account required to explore a design. Start a <Link className="underline" to="/design">practice project</Link>, write a contract in Build or open an existing workspace in <Link className="underline" to="/studio">Studio</Link>.
+                There is no account required to test a rule. Start a <Link className="underline" to="/design">practice project</Link>, write a contract in Build or open an existing workspace in <Link className="underline" to="/studio">Studio</Link>.
               </p>
               <dl className="cx-tiles cx-tiles-2 mt-6">
                 {STUDIO_FACTS.map(([term, detail]) => (
@@ -155,7 +155,7 @@ export default function AboutPage() {
             </section>
 
             <section className="mt-12 border-t border-white/10 pt-8 light:border-slate-200">
-              <Link to="/sandbox" className="mt-2 inline-flex min-h-11 items-center text-[15px] text-[#d7dbe2] underline-offset-4 hover:underline light:text-slate-800">
+              <Link to="/build" className="mt-2 inline-flex min-h-11 items-center text-[15px] text-[#d7dbe2] underline-offset-4 hover:underline light:text-slate-800">
                 Build your own Covenant
               </Link>
             </section>

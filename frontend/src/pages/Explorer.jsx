@@ -1,16 +1,17 @@
+import { tierKeyFor } from '../lib/tierPalette.js';
+import { BADGE_WORDS, badgeTextFor } from '../lib/enforcement-palette.js';
+import { DiscoveryCard, DiscoveryTools } from './DiscoveryTools.jsx';
+import { useEventDiscovery } from '../lib/useEventDiscovery.js';
 import CreatorEventCard, { PlatformMeta, PlatformActions } from '../sites/CreatorEventCard.jsx'; // Studio events in the one events list
 import { useCreatorEvents } from '../lib/platform/useCreatorEvents.js';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChainId } from '../components/ChainId.jsx';
-import usePrefersReducedMotion from '../lib/usePrefersReducedMotion';
 import MotionStaggerGrid from '../components/MotionStaggerGrid';
 
 import EventStudioCard from '../components/EventStudioCard';
 import { creatorTierLabel } from '../components/ExploreCardFacts.jsx';
 import { exploreCardLive } from '../lib/exploreCardLive.js';
-import EventCreatorMark from '../components/EventCreatorMark.jsx';
-import { tierMarkFor } from '../lib/tierPalette.js';
 // ICONOGRAPHY RULING (applied across this page): a glyph justifies its place only if it
 // encodes state the adjacent text does not already state, or IS the affordance (copy,
 // a chevron on a control, the caret on a select). A glyph that decorates a noun is
@@ -22,7 +23,7 @@ import { tierMarkFor } from '../lib/tierPalette.js';
 // the false Pending chip, the tier chip glyph, the icon inside the enforcement chip
 // (see components/TrustBadge.jsx) and the 26px glyph-in-a-tile in every empty state.
 // Measured before: 152 SVGs on this page, four in every indexed card.
-import { Search, ChevronRight, ChevronDown, KeyRound, Repeat, ArrowRight, AlertTriangle, X } from '../lib/icons.js';
+import { Search, ChevronRight, KeyRound, Repeat, ArrowRight, AlertTriangle, X } from '../lib/icons.js';
 
 import Spinner from '../components/ui/Spinner';
 import { HOUSE_COVENANT_IDS, HOUSE_CREATOR_ADDRESSES, isHouseCovenant } from '../lib/houseCovenants.js';
@@ -35,7 +36,7 @@ import CovenantCardSkeleton from '../components/ui/CovenantCardSkeleton';
 import { Button } from '../components/ui/Button';
 import { readCovenantsResponse, formatHoldingKas } from '../lib/explorerResponse';
 import { ACTIVE_PLACEMENT_RANKS, sortExplorerCovenants } from '../lib/explorerSort.js';
-import { applyCreatorPlacement, attachCreatorPlacements, creatorAddressOf, designedEventSite, isGenericExploreTitle, lookupCreatorPlacements, publishedSiteTvl, chainTvlKas, sortPublicEvents, sortStudioEventMarkets, uniqueExploreRows } from '../lib/eventOrder.js';
+import { applyCreatorPlacement, creatorAddressOf, designedEventSite, isGenericExploreTitle, lookupCreatorPlacements, publishedSiteTvl, chainTvlKas, sortPublicEvents, uniqueExploreRows } from '../lib/eventOrder.js';
 import { EMPTY_MARK } from '../siteRules.js';
 import { CHESS_EVENT_TX } from '../lib/standingEvents.js';
 
@@ -66,7 +67,6 @@ import { humanizeCovenantType, hasRealDescription } from '../lib/covenantType.js
 import {
   buildHiddenMarketPublicationIndex,
   isPublishedCovenantCatalogueEligible,
-  marketIsListedEvent,
 } from '../lib/marketOwnership.js';
 import {
   buildReviewedEventIndex,
@@ -208,14 +208,14 @@ function isPublishedExploreSite(c) {
 function explorerDisplayName(c, catalog) {
   const id = bareTx(c && c.tx_id);
   const st = catalog && catalog[id];
-  const fromPage = pageTitleFromConfig({
+  const fromPage = coverTitleFromConfig({
     name: st?.name,
     puck_data: {
       root: { props: { title: st?.root?.title || '' } },
       content: Array.isArray(st?.blocks) ? st.blocks : [],
     },
   });
-  if (fromPage && !isGenericExploreTitle(fromPage)) return fromPage;
+  if (fromPage) return fromPage;
   return covenantDisplayName(c);
 }
 function poolsFromTheme(theme) {
@@ -534,25 +534,14 @@ function studioCatalogIds(covenants, eventIndex) {
 // no session cache and no TTL for Studio pages: every visit reads every card's
 // page fresh, in bounded batches, and the grid has a first-paint deadline.
 
+const NO_PAID_ROWS = Object.freeze([]);
 function usePaidCreatorCovenants(network, paidKey) {
-  const [rows, setRows] = useState([]);
-  const [ready, setReady] = useState(false);
-  const shownRef = useRef(false);
+  const [result, setResult] = useState(null);
   useEffect(() => {
-    if (paidKey === null) {
-      if (!shownRef.current) setReady(false);
-      return undefined;
-    }
-    const addrs = paidKey ? paidKey.split('\n').filter(Boolean) : [];
-    if (!addrs.length) {
-      setRows([]);
-      setReady(true);
-      shownRef.current = true;
-      return undefined;
-    }
+    if (!paidKey) return undefined;
+    const addrs = paidKey.split('\n').filter(Boolean);
     let stop = false;
     const controller = new AbortController();
-    if (!shownRef.current) setReady(false);
     (async () => {
       const out = [];
       await Promise.all(addrs.map(async (addr) => {
@@ -565,15 +554,11 @@ function usePaidCreatorCovenants(network, paidKey) {
         const list = d && Array.isArray(d.covenants) ? d.covenants : [];
         out.push(...list);
       }));
-      if (!stop) {
-        setRows(out);
-        setReady(true);
-        shownRef.current = true;
-      }
+      if (!stop) setResult({network, paidKey, rows:out});
     })();
     return () => { stop = true; controller.abort(); };
   }, [network, paidKey]);
-  return { rows, ready };
+  return { rows: result && result.network === network && result.paidKey === paidKey ? result.rows : NO_PAID_ROWS };
 }
 
 const NAMED_STUDIO_COVENANT_IDS = Object.freeze([...HOUSE_COVENANT_IDS]);
@@ -597,9 +582,6 @@ function coverTitleFromConfig(cfg) {
   if (title && !isGenericExploreTitle(title)) return title;
   return '';
 }
-
-
-
 
 function useStudioMarketRows(network, eventIndex) {
   const ids = useMemo(
@@ -626,17 +608,11 @@ function useStudioMarketRows(network, eventIndex) {
   return rows;
 }
 
-function useStudioCatalog(covenants, eventIndex, seeded = {}) {
-  const [map, setMap] = useState(() => ({ ...seeded }));
+function useStudioCatalog(covenants, eventIndex) {
+  const [map, setMap] = useState({});
   const [settledKey, setSettledKey] = useState(null);
   const askedRef = useRef(new Set());
   const key = studioCatalogIds(covenants, eventIndex).join(',');
-  const seededKey = Object.keys(seeded || {}).sort().join(',');
-  useEffect(() => {
-    if (!seededKey) return undefined;
-    setMap((prev) => ({ ...prev, ...seeded }));
-    return undefined;
-  }, [seeded, seededKey]);
   useEffect(() => {
     const ids = key ? key.split(',').filter(Boolean) : [];
     const named = new Set(NAMED_STUDIO_COVENANT_IDS);
@@ -667,22 +643,8 @@ function useStudioCatalog(covenants, eventIndex, seeded = {}) {
   return useMemo(() => {
     const ids = key ? key.split(',').filter(Boolean) : [];
     const current = {};
-    const prefer = (id) => {
-      const fromMap = map[id];
-      const fromSeed = seeded && seeded[id];
-      const usable = (entry) => entry && !entry.missing && !entry.absent;
-      if (usable(fromMap)) return fromMap;
-      if (usable(fromSeed)) return fromSeed;
-      return fromMap || fromSeed || null;
-    };
     for (const id of ids) {
-      const rec = prefer(id);
-      if (rec) current[id] = rec;
-    }
-    for (const id of Object.keys(seeded || {})) {
-      if (current[id]) continue;
-      const rec = prefer(id);
-      if (rec) current[id] = rec;
+      if (map[id]) current[id] = map[id];
     }
     // Hidden from Object.entries so pool projection does not treat the queue
     // itself as a studio document.
@@ -692,10 +654,10 @@ function useStudioCatalog(covenants, eventIndex, seeded = {}) {
     // Named published sites are enough to partition Interactive. Extra configs
     // fill in behind first paint so a cold visit is not held on 80 paced reads.
     Object.defineProperty(current, 'ready', {
-      value: STUDIO_PREFETCH_IDS.every((id) => !!(map[id] || (seeded && seeded[id]))),
+      value: STUDIO_PREFETCH_IDS.every((id) => !!map[id]),
     });
     return current;
-  }, [key, map, seeded, settledKey]);
+  }, [key, map, settledKey]);
 }
 
 function catalogPreviewHtml(catalog, txId) {
@@ -781,8 +743,6 @@ export const hasStudioUI = (covenant, catalog) => {
 };
 const EXPLORER_GRID = 'cvx.explorerGrid.v4';
 void EXPLORER_GRID;
-import TrustBadge from '../components/TrustBadge';
-import CopyButton from '../components/CopyButton';
 
 import { formatKasExact, relativeAge, truncateMiddle as truncMiddle } from '../lib/format.js';
 import { isMainnet } from '../lib/network';
@@ -945,7 +905,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
   const tipDaa = useMainnetTipDaa();
   const { address } = useWallet();
   const navigate = useNavigate();
-  const prefersReduced = usePrefersReducedMotion();
+
   const [covenants, setCovenants] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -993,6 +953,8 @@ export default function Explorer({ exploreOnly = false } = {}) {
   // (/address/:addr), which is otherwise only reachable by typing a URL directly.
   const [creatorAddr, setCreatorAddr] = useState('');
   const searchInputRef = useRef(null);
+  const searchGeneration = useRef(0);
+  const searchRead = useRef(null);
   const covenantsRef = useRef([]);
   const listedRef = useRef([]);
   const studioCatalogRef = useRef({});
@@ -1028,15 +990,11 @@ export default function Explorer({ exploreOnly = false } = {}) {
   const [covenantClass, setCovenantClass] = useState('all');
   // Which catalog is on screen. One category at a time: Interactive or Indexed.
   const [shownClass, setShownClass] = useState('interactive');
-  const [, setInteractiveRows] = useState([]);
-  const [indexedRows, setIndexedRows] = useState([]);
-  const [interactiveTotal, setInteractiveTotal] = useState(0);
-  const [indexedTotal, setIndexedTotal] = useState(0);
   const [interactiveOffset, setInteractiveOffset] = useState(0);
   const [indexedOffset, setIndexedOffset] = useState(0);
   const [interactiveHasMore, setInteractiveHasMore] = useState(false);
   const [indexedHasMore, setIndexedHasMore] = useState(false);
-  const [showSpent, setShowSpent] = useState(false);
+
   // Server-side list controls. sortBy drives the whitelisted sort= param
   // ('tier' = the server default = today's exact order, so it emits nothing).
   // showSpentHistory switches the list to the server-indexed spent set
@@ -1048,11 +1006,11 @@ export default function Explorer({ exploreOnly = false } = {}) {
   // Total for the CURRENT list view (active or spent history). Kept separate
   // from stats.total so the Network snapshot card never shows the spent count.
   const [listTotal, setListTotal] = useState(0);
-  const [studioMarkets, setStudioMarkets] = useState([]);
+
   const [placementByAddress, setPlacementByAddress] = useState({});
-  const [studioMarketsStale, setStudioMarketsStale] = useState(false);
-  const [marketCatalogueRows, setMarketCatalogueRows] = useState([]);
-  const [marketCatalogueVerified, setMarketCatalogueVerified] = useState(false);
+
+  const [marketCatalogueRows] = useState([]);
+  const [marketCatalogueVerified] = useState(false);
   // R4-G10: Explore no longer reads the retired market catalogue or event
   // index. Only user-published covenants are listed (owner rule t55u).
   const [eventIndex] = useState(() => buildReviewedEventIndex([]));
@@ -1072,6 +1030,10 @@ export default function Explorer({ exploreOnly = false } = {}) {
   // list (the oldest mainnet rows are all pre-Toccata and unservable), so a user hit
   // Clear filters, watched nothing change, and was right to call it broken.
   const resetFilters = useCallback(() => {
+    ++searchGeneration.current;
+    searchRead.current?.abort();
+    setSearchLoading(false);
+    setResolvedChip(null);
     setSearchQuery('');
     setSearchResults(null);
     setSearchError(null);
@@ -1168,8 +1130,6 @@ export default function Explorer({ exploreOnly = false } = {}) {
         // honestly instead of rendering the "no covenants yet" state over a hidden error.
         setError(respError);
         setCovenants([]);
-        setInteractiveRows([]);
-        setIndexedRows([]);
         setLoading(false);
         return null;
       }
@@ -1194,10 +1154,6 @@ export default function Explorer({ exploreOnly = false } = {}) {
       .then((interactiveData) => {
         const interactivePage = acceptPage(interactiveData);
         if (!interactivePage) return;
-        setInteractiveRows(interactivePage.list);
-        setIndexedRows([]);
-        setInteractiveTotal(interactivePage.total);
-        setIndexedTotal(0);
         setInteractiveOffset(0);
         setIndexedOffset(0);
         setInteractiveHasMore(interactivePage.total > interactivePage.list.length);
@@ -1241,16 +1197,12 @@ export default function Explorer({ exploreOnly = false } = {}) {
             description: '',
             _isNew: true,
           };
-          const insertInto = (setter) => (cov) => setter((prev) => {
+          const insert = (cov) => setCovenants((prev) => {
             if (!cov.tx_id) return prev;
             const existing = prev.find((c) => c.tx_id === cov.tx_id);
             if (existing && existing.address && !cov.address) return prev;
             return [cov, ...prev.filter((c) => c.tx_id !== cov.tx_id)].slice(0, 240);
           });
-          const insert = (cov) => {
-            insertInto(setCovenants)(cov);
-            insertInto(cov.interactive ? setInteractiveRows : setIndexedRows)(cov);
-          };
           if (d.covenant_id) {
             pacedFetch(apiUrl(`/covenants/${encodeURIComponent(d.covenant_id)}?network=${kaspaNetwork}`), { signal: controller.signal }, { priority: 2 })
               .then((r) => (r.ok ? r.json() : null))
@@ -1311,11 +1263,9 @@ export default function Explorer({ exploreOnly = false } = {}) {
           return [...prev, ...more.filter(c => !seen.has(c.tx_id))];
         };
         if (isInteractive) {
-          setInteractiveRows(append);
           setInteractiveOffset(nextOffset);
           setInteractiveHasMore((data.total || 0) > nextOffset + more.length);
         } else {
-          setIndexedRows(append);
           setIndexedOffset(nextOffset);
           setIndexedHasMore((data.total || 0) > nextOffset + more.length);
         }
@@ -1327,8 +1277,6 @@ export default function Explorer({ exploreOnly = false } = {}) {
 
   // Run the creator-address search path for a given address, on a given network.
   // Shared by the raw-address branch and the KNS-resolved-owner branch.
-  const searchGeneration = useRef(0);
-  const searchRead = useRef(null);
   useEffect(() => () => { ++searchGeneration.current; searchRead.current?.abort(); }, []);
   const runWalletSearch = useCallback((addr, net) => {
     const generation = searchGeneration.current;
@@ -1544,21 +1492,10 @@ export default function Explorer({ exploreOnly = false } = {}) {
       runKeywordSearch(q);
     }
   }, [searchQuery, kaspaNetwork, switchNetwork, runWalletSearch]);
-  handleSearchRef.current = handleSearch;
-
+  useLayoutEffect(() => { handleSearchRef.current = handleSearch; }, [handleSearch]);
   useEffect(() => {
     const raw = searchQuery.trim();
-    if (!raw) {
-      searchRead.current?.abort();
-      setSearchLoading(false);
-      setSearchResults(null);
-      setSearchError(null);
-      setResolvedChip(null);
-      if (activeTab === 'search') setActiveTab('explore');
-      return undefined;
-    }
-    if (!isLiveKeywordQuery(raw)) return undefined;
-    setActiveTab('search');
+    if (!raw || !isLiveKeywordQuery(raw)) return undefined;
     const timer = window.setTimeout(() => {
       handleSearchRef.current?.(null, raw);
     }, 180);
@@ -1595,8 +1532,6 @@ export default function Explorer({ exploreOnly = false } = {}) {
     return rows;
   }, [covenants, paidCreatorRows, searchResults]);
   const studioCatalog = useStudioCatalog(studioCatalogCandidates, eventIndex);
-  covenantsRef.current = covenants;
-  studioCatalogRef.current = studioCatalog;
   const studioMarketRows = useStudioMarketRows(kaspaNetwork, eventIndex);
   const hiddenMarketPublicationIndex = useMemo(
     () => buildHiddenMarketPublicationIndex(marketCatalogueRows),
@@ -1663,7 +1598,11 @@ export default function Explorer({ exploreOnly = false } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [covenants, paidCreatorRows, creatorVersion],
   );
-  listedRef.current = listedCovenants;
+  useLayoutEffect(() => {
+    covenantsRef.current = covenants;
+    studioCatalogRef.current = studioCatalog;
+    listedRef.current = listedCovenants;
+  }, [covenants, studioCatalog, listedCovenants]);
   const covenantOnly = listedCovenants.filter((c) => !isArtifactRow(c)
     && isPostToccataCovenant(c)
     && !isHiddenMarketPair(c, studioCatalog)
@@ -1885,16 +1824,13 @@ export default function Explorer({ exploreOnly = false } = {}) {
   // featuredCovenants.map keeps the featured partition in one predicate.
   const standardCovenants = visibleCovenants.filter((c) => !isFeaturedEventCard(c) && eventSectionOf(c) !== 'active');
   const interactiveStandard = standardCovenants.filter((c) => pageClass(c) !== 'record');
-  const indexedStandard = standardCovenants.filter((c) => pageClass(c) === 'record');
+
   const interactiveFeatured = featuredCovenants.filter((c) => pageClass(c) !== 'record');
-  const indexedFeatured = featuredCovenants.filter((c) => pageClass(c) === 'record');
+
   // Owner rule t55u: no house market cards. Only user-published covenants appear.
   const interactiveCovenants = [...interactiveFeatured, ...interactiveStandard]
     .filter((c) => !isClosedPlayEvent(c))
     .map((c) => applyCreatorPlacement(c, placementByAddress));
-  const hasInteractiveEvents = interactiveCovenants.length > 0;
-  const chessListed = interactiveCovenants.find((c) => bareTx(c.tx_id) === CHESS_EVENT_TX)
-    || covenants.find((c) => bareTx(c.tx_id) === CHESS_EVENT_TX);
   // Explore Interactive is Studio-published pages on compiled covenants only.
   // Lock rooms and overlay event routes are not events.
   const websiteRows = visibleCovenants
@@ -1922,7 +1858,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
     });
   // Events deployed from Studio: the same rows, the same tier stamp and the same sort as the rest.
   const creatorEventRows = creatorEvents.rows.map((row) => applyCreatorPlacement(row, placementByAddress));
-  const publicEvents = uniqueExploreRows(
+  const listedEvents = uniqueExploreRows(
     sortPublicEvents(
       [...creatorEventRows],
       (row) => Number(row.tvl_kas) || 0,
@@ -1950,6 +1886,9 @@ export default function Explorer({ exploreOnly = false } = {}) {
     if (!showSpentHistory && PARTICIPATION_CLOSED.has(name)) return false;
     return true;
   });
+  const directory = useEventDiscovery(exploreOnly, creatorEvents.rows, listedEvents);
+  const browseDirectory = exploreOnly && activeTab === 'explore';
+  const publicEvents = browseDirectory ? directory.rows : listedEvents;
   const feedSymbols = [...new Set(publicEvents.flatMap((item) => {
     const name = item.kind === 'covenant'
       ? explorerDisplayName(item.covenant, studioCatalog?.[bareTx(item.covenant.tx_id)])
@@ -1961,8 +1900,6 @@ export default function Explorer({ exploreOnly = false } = {}) {
   }))];
   const quotes = useSignedQuotes(feedSymbols);
   const interactiveShown = publicEvents.length;
-  const indexedShown = (indexedTotal || indexedRows.length)
-    + visibleCovenants.filter((c) => c.interactive && pageClass(c) === 'record').length;
   const visibleSearchCovenants = !searchResults
     ? []
     : searchResults.type === 'covenant'
@@ -1994,7 +1931,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
 
   // Search is the kind filter. An empty browse is an empty index, not a kind
   // the visitor picked from a menu.
-  const noRows = !showSpentHistory && !loading && !error && covenants.length === 0;
+  const noRows = !browseDirectory && !showSpentHistory && !loading && !error && covenants.length === 0;
   const isEmptyMainnet = isMainnet(kaspaNetwork) && noRows;
   // THE COUNT AND THE GRID MUST BE THE SAME CLAIM. listTotal is the SERVER's total
   // for this query, and the server knows nothing about the three filters this page
@@ -2106,6 +2043,15 @@ export default function Explorer({ exploreOnly = false } = {}) {
       </>)}
 
       <div id="explorer-results" tabIndex={-1} className="covex-explore-band relative z-10 w-full px-3 sm:px-6 lg:px-8 pb-14 scroll-mt-[4rem]">
+        {browseDirectory ? (
+          <DiscoveryTools cardLimit={creatorEvents.cardLimit} truncated={creatorEvents.truncated} removed={removedPages}
+            enforcementLabels={BADGE_WORDS.map(badgeTextFor)} directory={directory} ready={liveCountReady} failed={creatorEvents.failed}
+            onIndex={() => { setActiveTab('search'); requestAnimationFrame(() => searchInputRef.current?.focus()); }}
+            alternative={allRowsFiltered || spentCovenants.length || websiteRows.length
+              ? 'The index also contains historical and unpublished records. Look up a specific address or ID in the full index.'
+              : 'Return later or start a covenant in Build.'}/>
+        ) : <>
+        {exploreOnly && <button className="ev-dir-back" type="button" onClick={resetFilters}>Back to events</button>}
         <div className="explorer-toolbar bg-transparent">
           {/* no Spent tab. A covenant that is fully spent shows no cover and no event anywhere. */}
           {/* how many live events there are, next to the search bar. The number is
@@ -2143,6 +2089,14 @@ export default function Explorer({ exploreOnly = false } = {}) {
                   setSearchLoading(false);
                   setSearchError(null);
                   setSearchResults(null);
+                  const raw = e.target.value.trim();
+                  if (!raw) {
+                    searchRead.current?.abort();
+                    setResolvedChip(null);
+                    if (!exploreOnly) setActiveTab('explore');
+                  } else if (isLiveKeywordQuery(raw)) {
+                    setActiveTab('search');
+                  }
                   setSearchQuery(e.target.value);
                 }}
                 className="h-11 min-h-11 min-w-0 flex-1 appearance-none bg-transparent text-base text-[#f7f8fa] caret-[#f7f8fa]"
@@ -2156,6 +2110,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
                   aria-label="Clear search"
                   onClick={(e) => {
                     e.stopPropagation();
+                    searchRead.current?.abort();
                     setActiveTab('explore');
                     setSearchResults(null);
                     setSearchError(null);
@@ -2173,6 +2128,8 @@ export default function Explorer({ exploreOnly = false } = {}) {
             </div>
           </form>
         </div>
+
+        </>}
 
         {/* SEARCH TAB */}
         {activeTab === 'search' && (
@@ -2309,7 +2266,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
         )}
 
         {/* EXPLORE TAB - all covenants, premium at top */}
-        {activeTab === 'explore' && (
+        {activeTab === 'explore' && !directory?.filters.catalog && (
           <>
             {listBusy && (
               <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 min-[56rem]:grid-cols-3 xl:grid-cols-4" role="status" aria-busy="true">
@@ -2363,19 +2320,11 @@ export default function Explorer({ exploreOnly = false } = {}) {
                 </div>
               </div>
             )}
-            {!showSpentHistory && studioMarketsStale && (
-              <div
-                role="status"
-                className="mb-4 rounded-xl border border-amber-300/25 bg-amber-300/[0.07] px-4 py-3 text-sm text-amber-100 light:border-amber-500/30 light:bg-amber-50 light:text-amber-900"
-              >
-                Live event status could not refresh, so event cards are hidden until verification recovers.
-              </div>
-            )}
             {!showSpentHistory && templatesError ? (
               <p role="status" className="mb-4 text-sm text-gray-400 light:text-slate-600">{templatesError}</p>
             ) : null}
 
-            {!listBusy && (publicEvents.length > 0 || covenants.length > 0) && (
+            {!listBusy && (interactiveShown > 0 || (!browseDirectory && covenants.length > 0)) && (
               <div className={!showSpentHistory && shownClass === 'interactive' ? 'relative mx-auto w-full' : undefined}>
                 {survivingCovenants.length === 0 && publicEvents.length === 0 ? (
                   /* Teach-empty-state: the server sent rows and NONE of them is a
@@ -2400,6 +2349,11 @@ export default function Explorer({ exploreOnly = false } = {}) {
                                     return <GameTemplateCard key={`template-${item.game.key}`} game={item.game} />;
                                   }
                                   if (item.kind === 'creator_event') {
+                                    if (browseDirectory) return (
+                                      <DiscoveryCard key={item.project.id} item={item} directory={directory}>
+                                        <CreatorEventCard row={item} />
+                                      </DiscoveryCard>
+                                    );
                                     return <CreatorEventCard key={`event-${item.project.id}`} row={item} />;
                                   }
                                   if (item.kind === 'covenant') {
@@ -2812,7 +2766,7 @@ export function CovenantCard({ covenant: c, liveBalance, ownerAddress, featured 
   // its figure and its address instead, which are the facts that differ per row.
   const showTitle = claimable || hasHumanName(c);
 
-  const typeLabel = humanizeCovenantType(c.covenant_type);
+
   const categoryLabel = c.category || 'general';
   const isGenericCategory = ['general', 'p2sh', 'p2sh commitments'].includes(categoryLabel.toLowerCase());
   // THE CARD'S CLASS CHIP (owner directive 2026-08-13): a crawled row leads with its
@@ -2834,7 +2788,7 @@ export function CovenantCard({ covenant: c, liveBalance, ownerAddress, featured 
   // A long grouped integer part steps the figure down rather than wrapping it.
   const figureSize = figure.split('.')[0].length > 7 ? 'text-[22px]' : 'text-[26px]';
   const statusLabel = eventStatus || fundingLabel(fundState);
-  const statusKnown = !!statusLabel && !/unavailable|unknown|not available/i.test(String(statusLabel));
+
 
   // HARD RULE: when creator_addr is empty there is NO deployer to show, and the
   // covenant's own P2SH address is not a substitute. Absent is printed as absent.
@@ -2902,7 +2856,7 @@ export function CovenantCard({ covenant: c, liveBalance, ownerAddress, featured 
           when it is known. An unknown status shows nothing. */}
       <div className="flex items-center justify-between gap-2 mb-3 min-h-[20px]">
         <span
-          data-event-tier={creatorTierLabel(c.creator_tier).toUpperCase()}
+          data-event-tier={tierKeyFor(c.creator_tier)}
           className="covex-card-badge inline-flex h-5 shrink-0 items-center rounded-md border bg-transparent px-1.5 text-[10px] font-semibold uppercase leading-none tracking-[0.12em] whitespace-nowrap border-white/15 text-white/70 light:border-slate-300 light:text-slate-600"
         >
           {creatorTierLabel(c.creator_tier)}

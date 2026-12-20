@@ -33,10 +33,11 @@ function H2({ id, children }) {
 }
 
 const PATH_STEPS = [
-  ['Write', 'Write your covenant in SilverScript in Build and enter its starting values. Lists, keys, amounts and grouped values all work.'],
-  ['Compile and test', 'Compile it, then run every entry on the Kaspa engine with test keys, one coin or several at once, before any KAS moves.'],
-  ['Build the interface', 'Open Studio and build the event interface, its pages, its cover and its Explore card with your own code, files and live data.'],
-  ['Publish', 'Use one signature to publish the record. Review any funding transaction separately in Covex Wallet. Save the recovery kit before committing KAS.'],
+  ['Write or import', 'Use Build for SilverScript, experimental Argent or raw scripts. Enter the constructor values for your contract.'],
+  ['Compile and test', 'Inspect the script and try both a valid spend and a failure with sample data. A successful simulation does not guarantee network acceptance.'],
+  ['Review & Fund', 'Save the recovery files first. For supported scripts, check the network, amount, fee, change and spending conditions before approving the deposit.'],
+  ['Design in Studio', 'After node acceptance, Studio opens the funded workspace. You can edit while confirmation is pending.'],
+  ['Publish', 'Preview the page and check the public files. Once the funding output is verified, approve the publication record separately with one signature.'],
 ];
 
 const RESULT_ROWS = [
@@ -60,7 +61,7 @@ export default function Readme() {
             A Covex event is a covenant on Kaspa with an interface around it. The covenant holds the KAS and decides who can move it. The interface is how people take part.
           </p>
           <div className="mt-6">
-            <Link to="/sandbox" className="cx-btn cx-btn-mint">Build your own Covenant</Link>
+            <Link to="/build" className="cx-btn cx-btn-mint">Build your own Covenant</Link>
           </div>
         </header>
 
@@ -89,7 +90,7 @@ export default function Readme() {
           <section>
             <H2 id="path">One way onto Covex</H2>
             <p className={P}>
-              Start in <Link to="/design" className={A}>Logic Studio</Link> to try a design with sample keys. To work with SilverScript, write and compile it in Build. If you already have a compatible covenant, claim it in Build with a signed proof. Use <Link to="/studio" className={A}>Studio</Link> to shape the interface.
+              Start in <Link to="/build" className={A}>Build</Link>. See the <Link to="/opcodes" className={A}>Opcode reference</Link> for instruction details. Use <Link to="/design" className={A}>Logic Studio</Link> for editable spending paths. Open <Link to="/studio" className={A}>Studio</Link> to return to a funded project.
             </p>
             <ol className="cx-tiles cx-tiles-num mt-6">
               {PATH_STEPS.map(([t, d]) => (
@@ -100,14 +101,14 @@ export default function Readme() {
               ))}
             </ol>
             <p className={P}>
-              Covex gives the event its address. You never pick a location, and there is no standalone page. The coin stores 35 bytes: aa, the 32 byte blake2b of the redeem script, and 87. The wallet signature that spends the coin is 66 bytes. Publishing the page is a different signature and does not spend the coin. Every opcode the compiler knows is on <Link to="/opcodes" className={A}>Opcodes</Link>.
+              The event URL identifies the publication. Save the funding transaction ID, output index and redeem script separately. A published page cannot replace recovery records.
             </p>
           </section>
 
           <section>
             <H2 id="explore">How Explore is ordered</H2>
             <p className={P}>
-              Explore lists every published event whose covenant still holds KAS. Events on a paid tier come first, MAX, then PRO, then Builder, then Free, and within each tier the event with more KAS locked ranks higher. The same rule applies to everyone and is enforced by the server. Tier prices are on <Link to="/pricing" className={A}>Pricing</Link>.
+              Explore shows eligible public listings. Hidden and unlisted events may still hold KAS. Events on a paid tier come first, MAX, then PRO, then Builder, then Free, and within each tier the event with more KAS locked ranks higher. The same rule applies to everyone and is enforced by the server. Tier prices are on <Link to="/pricing" className={A}>Pricing</Link>.
             </p>
             <p className={P}>
               A listing is a view of indexed data. If a card disappears, check the last known output and any successor on Kaspa. A change in visibility cannot spend a coin.

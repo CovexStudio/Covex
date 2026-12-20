@@ -56,8 +56,8 @@ describe('Studio publish content binding', () => {
 
     expect(fetch).toHaveBeenCalledWith(expect.stringContaining(
       `/terminal-config-challenge/abc?digest=${digest}&revision=7`,
-    ));
-    expect(signMessage).toHaveBeenCalledWith(message);
+    ), expect.objectContaining({ cache: 'no-store', redirect: 'error', signal: expect.any(AbortSignal) }));
+    expect(signMessage).toHaveBeenCalledWith(message, null, expect.any(AbortSignal));
     expect(proof).toEqual({
       signer_address: 'kaspa:qtest',
       signature: 'signature',

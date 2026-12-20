@@ -193,7 +193,7 @@ export async function sendSignedCovenant(made, { fetchImpl = globalThis.fetch } 
     if (checkOnly) return classifyBroadcastAnswer(503, { reason: 'The request did not reach the server.' }, { checkOnly });
     return classifyBroadcastAnswer(504, { unknown: true });
   }
-  let answer = {};
+  let answer;
   try {
     answer = await response.json();
   } catch {

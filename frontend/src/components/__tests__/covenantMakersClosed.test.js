@@ -37,7 +37,10 @@ describe('studio make-a-lock funding', () => {
     expect(PAGE).toContain('data-maker-fund={fundClosed ? \'closed\' : undefined}');
     expect(PAGE).toContain('data-maker-spend={spendClosed ? \'closed\' : undefined}');
     expect(PAGE).toContain('disabled={!!busy || !!fundClosed}');
-    expect(PAGE).toContain('disabled={!!fundClosed}');
+    expect(PAGE).toContain('disabled={!!busy || !!fundClosed || !seal.ready}');
+    expect(PAGE).toContain("if (id === 'predict') return outcomeFundClosed('binary_oracle_select')");
+    expect(create.indexOf('seal.read()')).toBeLessThan(create.indexOf('walletReady()'));
+    expect(create).not.toContain('setSecret(');
     expect(PAGE).toContain('Create this lock');
   });
 });

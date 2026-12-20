@@ -1,13 +1,8 @@
 import { blake2b } from '@noble/hashes/blake2b';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 
-const hex = (s) => typeof s === 'string' && /^(?:[0-9a-f]{2})+$/i.test(s);
-const hash = (s) => typeof s === 'string' && /^[0-9a-f]{64}$/i.test(s);
-export function outputIndex(value) {
-  const n = typeof value === 'string' && /^(?:0|[1-9][0-9]{0,9})$/.test(value) ? Number(value) : value;
-  return indexOk(n) ? n : null;
-}
-const indexOk = (n) => Number.isInteger(n) && n >= 0 && n <= 0xffffffff;
+import { hex, hash, asSompi, outputIndex, indexOk, indexedValues, transactionTotals } from './indexedValues.js';
+export { outputIndex, asSompi } from './indexedValues.js';
 
 export function p2shOf(script) {
   if (!hex(script)) return '';
@@ -116,14 +111,6 @@ export function makeTransactionReader(base, fetchImpl = fetch) {
   };
 }
 
-export function asSompi(value) {
-  if (typeof value === 'number' && !Number.isSafeInteger(value)) return null;
-  if (typeof value !== 'string' && typeof value !== 'number') return null;
-  const text = String(value);
-  if (!/^(?:0|[1-9][0-9]{0,19})$/.test(text) || BigInt(text) > 18446744073709551615n) return null;
-  return text;
-}
-
 // The public index does not always identify a covenant on the input. In
 // particular, input zero could be a fee payment. Follow an unambiguous link
 // only, and stop at a gap instead of presenting a wallet chain as event data.
@@ -134,29 +121,30 @@ export function historyStep(tx, point, genesis, cid) {
     throw new Error('The previous output names a different covenant.');
   }
   const value = asSompi(output.amount);
-  const isOrigin = point.txid === genesis.txid;
-  if (isOrigin && genesis.index !== null && point.index !== genesis.index) {
+  const sameGenesisTx = point.txid === genesis?.txid;
+  const isOrigin = sameGenesisTx && genesis.index === point.index;
+  if (sameGenesisTx && genesis.index != null && !isOrigin) {
     throw new Error('The transaction links to a different funding output.');
   }
-  const inputs = Array.isArray(tx.inputs) ? tx.inputs : [];
-  const parents = inputs.map((input) => ({
-    txid: input.previous_outpoint_hash, index: outputIndex(input.previous_outpoint_index),
-    cid: input.previous_outpoint_resolved?.covenant_id, input: outputIndex(input.index),
-  })).filter((p) => hash(p.txid) && p.index !== null);
-  const matches = parents.filter((p) =>
-    (p.txid === genesis.txid && p.index === genesis.index) || (hash(cid) && p.cid === cid));
+  const record = indexedValues(tx, point.txid);
+  const inputs = record.inputs;
+  const parents = inputs.map(i => ({
+    txid: i.txid, index: i.index, cid: i.cid, input: i.position,
+  }));
+  const declared = output.covenant_authorizing_input != null;
   const auth = hash(cid) && output.covenant_id === cid ? outputIndex(output.covenant_authorizing_input) : null;
-  const linked = auth === null ? matches : parents.filter((p) => p.input === auth && (!p.cid || p.cid === cid));
-  const previous = isOrigin ? null : linked.length === 1 ? linked[0]
-    : auth === null && inputs.length === 1 && !parents[0]?.cid ? parents[0] ?? null : null;
-  const amounts = inputs.map((i) => asSompi(i.previous_outpoint_resolved?.amount));
-  const outputs = tx.outputs.map((o) => asSompi(o.amount));
-  const total = (a) => a.reduce((n, v) => n + BigInt(v), 0n);
-  const fee = amounts.length && !amounts.includes(null) && !outputs.includes(null)
-    ? total(amounts) - total(outputs) : null;
+  const candidates = parents.filter(p => declared ? auth !== null && p.input === auth
+    : (p.txid === genesis?.txid && p.index === genesis.index) || (hash(cid) && p.cid === cid));
+  const parent = candidates.length === 1 ? candidates[0]
+    : !declared && parents.length === 1 && !parents[0].cid ? parents[0] : null;
+  // A malformed authorizing input cannot silently become input zero. Never
+  // follow a genesis transaction into the creator's personal funding history.
+  const previous = !sameGenesisTx && parent && record.inputsComplete &&
+    (!parent.cid || parent.cid === cid) ? parent : null;
+  const { fee } = transactionTotals(record);
   return {
-    tx_id: point.txid, index: point.index, value, previous, isOrigin, time: Number(tx.block_time) || null,
+    tx_id: point.txid, index: point.index, value, previous, isOrigin, time: record.time,
     inputs: inputs.length, outputs: tx.outputs.length, script: output.script_public_key,
-    fee: fee !== null && fee >= 0n ? String(fee) : null,
+    record, fee,
   };
 }

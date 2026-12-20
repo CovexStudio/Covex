@@ -2,6 +2,10 @@
 // Destinations come from the visitor's connected wallet or the heir they type.
 // Creator-placed buttons never carry a payee.
 
+import { safeUint } from './exactUint.js';
+import { fundingAmount, lockedSompiFromKas } from './deployQuote.js';
+import { prepareFunding, requestDeploySignature, submitPreparedDeploy } from './deploySubmission.js';
+import { localRecordUnsaved, unsavedRecordMessage } from './ledger/broadcastRecord.js';
 import { apiUrl } from './apiBase.js';
 import { hexToBytes } from './redeemer/covenantRedeemer.js';
 import { encodeKaspaAddress, ADDRESS_VERSION } from './multiparty/kaspaAddress.js';
@@ -26,27 +30,33 @@ export const SWITCH_DAY_CHIPS = Object.freeze(['1', '7', '14', '30', '90', '180'
 export function parseSwitchKas(value) {
   const text = String(value ?? '').trim();
   if (!/^\d+(\.\d{1,8})?$/.test(text)) throw new Error('Amount is in KAS, with at most 8 decimal places.');
-  const [whole, frac = ''] = text.split('.');
-  const sompi = BigInt(whole) * 100000000n + BigInt((frac + '00000000').slice(0, 8));
+  const sompi = lockedSompiFromKas(text);
+  if (sompi === null || safeUint(sompi) === null) throw new Error('Choose a smaller amount to preserve exact sompi.');
   if (sompi < 100000000n) throw new Error('Lock at least 1 KAS.');
-  return Number(sompi) / 1e8;
+  const kas = Number(sompi) / 1e8;
+  if (lockedSompiFromKas(String(kas)) !== sompi || lockedSompiFromKas(kas.toFixed(8)) !== sompi) {
+    throw new Error('This amount cannot preserve exact sompi in the numeric form.');
+  }
+  return kas;
 }
 
 export function parseSwitchLockDaa({ mode, days, daa, tip } = {}) {
+  if (!Number.isSafeInteger(tip) || tip <= 0) throw new Error('Wait for the live DAA tip, then arm the switch.');
   if (mode === 'daa') {
-    const score = Number(String(daa || '').replace(/[^\d]/g, ''));
+    const score = safeUint(daa);
     if (!Number.isSafeInteger(score) || score <= 0) throw new Error('Type the DAA score the heir waits for.');
     if (Number.isSafeInteger(tip) && tip > 0 && score <= tip) {
       throw new Error('The heir score must be after the live DAA tip.');
     }
     return score;
   }
-  const n = Number(days);
+  const n = safeUint(days);
   if (!Number.isInteger(n) || n < 1 || n > 3650) {
     throw new Error('The window is 1 to 3650 whole days, or type a DAA score.');
   }
-  if (!Number.isSafeInteger(tip) || tip <= 0) throw new Error('Wait for the live DAA tip, then arm the switch.');
-  return tip + n * DAA_PER_DAY;
+  const score = tip + n * DAA_PER_DAY;
+  if (!Number.isSafeInteger(score)) throw new Error('The requested DAA exceeds the supported range.');
+  return score;
 }
 
 export function readSwitchBoard(root = globalThis.document) {
@@ -67,23 +77,14 @@ export function markSwitchAct(act, root = globalThis.document) {
   if (el) el.setAttribute('data-pending-act', String(act || 'arm'));
 }
 
-async function postJson(path, body) {
-  const res = await fetch(apiUrl(path), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  return res.json();
-}
-
 export async function armSwitchFromBoard({
   payer,
   form,
   tipDaa,
-  signCovenantDeploy,
+  signCovenantDeploy, request,
 }) {
   const owner = fundingKeyXonly(payer);
-  const stakeKas = parseSwitchKas(form.stake);
+  const { stakeKas, stakeSompi } = fundingAmount(form.stake, 100000000n);
   const lockDaa = parseSwitchLockDaa({
     mode: form.mode,
     days: form.days,
@@ -100,30 +101,29 @@ export async function armSwitchFromBoard({
     network: 'mainnet',
   });
   const redeemHex = intendedDeployRedeemHex(built.redeem, owner);
-  const prep = await postJson('/covenant/p2sh/prepare-deploy', {
+  const prep = await prepareFunding(apiUrl('/covenant/p2sh/prepare-deploy'), {
     network: 'mainnet',
     deployer_addr: payer,
     stake_kas: stakeKas,
     redeem: built.redeem,
-  });
+  }, request);
   if (!prep.success) throw new Error(prep.error || 'The switch could not be prepared.');
-  const signed = await signCovenantDeploy(prep, {
-    signerXonly: prep.signer_xonly || owner,
+  const intent = {
+    signerXonly: owner, signal: request?.signal,
     intendedRedeemHex: redeemHex,
     deployerAddress: payer,
-    stakeSompi: Math.round(stakeKas * 1e8),
-  });
-  const submitted = await postJson('/covenant/p2sh/submit-deploy', {
-    session_id: prep.session_id,
-    signatures: signed.signatures,
-  });
-  if (!submitted.success) throw new Error(submitted.error || 'The switch was not broadcast.');
+    stakeSompi,
+  };
+  request?.requireCurrent();
+  const signed = await requestDeploySignature(signCovenantDeploy, prep, intent);
+  const submitted = await submitPreparedDeploy(apiUrl('/covenant/p2sh/submit-deploy'), prep, intent, signed.signatures, request);
+  if (localRecordUnsaved(submitted)) throw new Error(unsavedRecordMessage(submitted.deploy_tx_id));
   return {
     txId: String(submitted.deploy_tx_id || '').split(':')[0],
     p2sh: submitted.p2sh_address || '',
     redeemHex,
     lockDaa: built.lockDaa,
-    kind: String(prep.redeem_kind || `deadman:${built.lockDaa}`),
+    kind: `deadman:${built.lockDaa}`,
   };
 }
 
@@ -131,13 +131,9 @@ export async function renewSwitchFromBoard({
   payer,
   form,
   tipDaa,
-  pageTx,
-  pageRedeem,
-  pageKind,
-  signCovenantSpend,
+  pageTx, requestSpend,
 }) {
   const owner = fundingKeyXonly(payer);
-  if (!pageTx || !pageRedeem) throw new Error('This page needs the live switch coin.');
   const lockDaa = parseSwitchLockDaa({
     mode: form.mode,
     days: form.days || '7',
@@ -155,66 +151,14 @@ export async function renewSwitchFromBoard({
   });
   const destination = nextSwitchAddress(owner, built.counterparty, built.lockDaa);
   const nextHex = deadmanRedeemHex(owner, built.counterparty, built.lockDaa);
-  const prep = await postJson('/covenant/p2sh/prepare-spend', {
-    network: 'mainnet',
-    deploy_tx_id: pageTx,
-    destination_addr: destination,
-    redeem_script_hex: pageRedeem,
-    redeem_kind: pageKind,
-    branch: 'owner',
+  return requestSpend({
+    deployTxId: pageTx, destination, branch: 'owner', nextRedeemHex: nextHex, nextKind: `deadman:${built.lockDaa}`,
   });
-  if (!prep.success) throw new Error(prep.error || 'The restart could not be prepared.');
-  const signed = await signCovenantSpend(prep.spend_plan, {
-    intendedDest: destination,
-    signerXonly: owner,
-  });
-  const submitted = await postJson('/covenant/p2sh/submit-signed', {
-    session_id: prep.session_id,
-    signature_hex: signed.signatures?.[0]?.signature_hex,
-    signatures: signed.signatures,
-    next_redeem_hex: nextHex,
-  });
-  if (!submitted.success) throw new Error(submitted.error || 'The restart was not broadcast.');
-  return {
-    txId: String(submitted.spend_tx_id || submitted.txid || '').split(':')[0],
-    p2sh: destination,
-    redeemHex: nextHex,
-    lockDaa: built.lockDaa,
-    kind: `deadman:${built.lockDaa}`,
-  };
 }
 
-export async function spendSwitchFromBoard({
-  payer,
-  branch,
-  pageTx,
-  pageRedeem,
-  pageKind,
-  signCovenantSpend,
-}) {
-  const owner = fundingKeyXonly(payer);
-  if (!pageTx || !pageRedeem || !pageKind) throw new Error('This page needs the live switch coin.');
-  if (!/^kaspa:[a-z0-9]+$/i.test(payer)) throw new Error('Connect a kaspa address.');
-  const prep = await postJson('/covenant/p2sh/prepare-spend', {
-    network: 'mainnet',
-    deploy_tx_id: pageTx,
-    destination_addr: payer,
-    redeem_script_hex: pageRedeem,
-    redeem_kind: pageKind,
-    branch,
-  });
-  if (!prep.success) throw new Error(prep.error || 'The spend could not be prepared.');
-  const signed = await signCovenantSpend(prep.spend_plan, {
-    intendedDest: payer,
-    signerXonly: owner,
-  });
-  const signature = signed.signatures?.[0]?.signature_hex;
-  if (!signature) throw new Error('The wallet did not return a signature.');
-  const submitted = await postJson('/covenant/p2sh/submit-signed', {
-    session_id: prep.session_id,
-    signature_hex: signature,
-    signatures: [{ signer_xonly: owner, signature_hex: signature }],
-  });
-  if (!submitted.success) throw new Error(submitted.error || 'The spend was not broadcast.');
-  return { txId: String(submitted.spend_tx_id || submitted.txid || '') };
+export async function spendSwitchFromBoard({ payer, branch, pageTx, requestSpend }) {
+  if (!['owner', 'heir'].includes(branch) || !payer?.startsWith('kaspa:')) {
+    throw new Error('Connect a Kaspa mainnet wallet and choose the owner or heir.');
+  }
+  return requestSpend({ deployTxId: pageTx, destination: payer, branch });
 }

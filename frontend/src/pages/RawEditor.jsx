@@ -57,7 +57,7 @@ function paint(text,isHex,match,extent) {
   });
 }
 
-export default function RawEditor({value,onChange,error}) {
+export default function RawEditor({value,onChange,error,onInspect,spot}) {
   const box=useRef(null),mirror=useRef(null),gutter=useRef(null),menu=useRef(null);
   const id=useId();
   const [caret,setCaret]=useState({start:0,end:0});
@@ -82,8 +82,9 @@ export default function RawEditor({value,onChange,error}) {
   const matches=useMemo(()=>finding?findText(text,query):[],[finding,text,query]);
   const active=index<matches.length?index:0;
   const diagnostic=useMemo(()=>scriptDiagnostic(text,error),[text,error]);
-  const match=finding?matches[active]:diagnostic?.at;
-  const extent=finding?query.length:diagnostic?.length;
+  const marked=spot && caret.start===spot.start && caret.end===spot.end && spot.end<=text.length;
+  const match=finding?matches[active]:marked?spot.start:diagnostic?.at;
+  const extent=finding?query.length:marked?spot.end-spot.start:diagnostic?.length;
   const picks=suggestions?.text===text && suggestions.at===caret.start && caret.start===caret.end?suggestions:null;
   const selected=picks?.options[picks.index];
   const layers=useMemo(()=>{
@@ -146,8 +147,16 @@ export default function RawEditor({value,onChange,error}) {
     sync();
   },[sync]);
   useLayoutEffect(()=>{
-    if(finding && match!=null)reveal();
-  },[finding,match,extent,text,reveal]);
+    if((finding||marked) && match!=null)reveal();
+  },[finding,marked,match,extent,text,reveal]);
+  useLayoutEffect(()=>{
+    if(!spot||spot.start<0||spot.end>text.length||spot.start>=spot.end)return;
+    const input=box.current;
+    input.focus({preventScroll:true});
+    input.setSelectionRange(spot.start,spot.end);
+    setCaret(cursor(input));
+    input.scrollIntoView({block:'nearest'});
+  },[spot,text]);
   useLayoutEffect(()=>{
     if(finding)search.current.select();
   },[finding]);
@@ -262,6 +271,7 @@ export default function RawEditor({value,onChange,error}) {
   return <section className="raw-editor" aria-label="Redeem script editor" onKeyDown={findKeys}>
     <div className="raw-tools" onMouseDown={e=>e.preventDefault()}>
       <span>{raw?'Redeem hex':'Assembly'}</span>
+      {onInspect&&<button type="button" onClick={()=>onInspect(cursor(box.current))}>Inspect in Logic</button>}
       <button type="button" aria-label="Find and replace" aria-expanded={finding} aria-keyshortcuts="Control+f Meta+f"
         title="Find and replace (Ctrl + F)" onClick={finding?focusMatch:beginFind}><Search size={14} aria-hidden="true"/>Find</button>
       <button type="button" disabled={raw} onClick={picks ? ()=>show(null) : complete}

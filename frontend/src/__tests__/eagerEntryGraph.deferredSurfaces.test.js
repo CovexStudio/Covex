@@ -178,7 +178,9 @@ describe('App.jsx keeps the heavy routes behind React.lazy dynamic imports', () 
   it('CovenantInteractive and Sandbox are lazy route chunks; pre-made pages are not mounted (t42u)', () => {
     const appSrc = readFileSync(join(SRC_ROOT, 'App.jsx'), 'utf8');
     expect(appSrc).toMatch(/lazy\(\(\) => import\('\.\/pages\/CovenantInteractive'\)\)/);
-    expect(appSrc).toMatch(/lazy\(\(\) => import\('\.\/pages\/Sandbox'\)\)/);
+    expect(appSrc).toContain("lazy(() => import('./pages/studio-ide/StudioLanding.jsx'))");
+    const landing = readFileSync(join(SRC_ROOT, 'pages/studio-ide/StudioLanding.jsx'), 'utf8');
+    expect(landing).toContain("lazy(() => import('../SourceDesk.jsx'))");
     expect(appSrc).not.toMatch(/import\('\.\/pages\/Chess'\)/);
     expect(appSrc).not.toMatch(/import\('\.\/pages\/Markets'\)/);
   });
@@ -188,7 +190,7 @@ describe('App.jsx keeps the heavy routes behind React.lazy dynamic imports', () 
     const mustStayLazy = [
       'pages/CovenantInteractive.jsx',
       'components/CovexTerminal.jsx',
-      'pages/Sandbox.jsx', // the Build page: SilverTerminal + BuildDeploy + the compile path
+      'pages/SourceDesk.jsx', 'pages/studio-ide/StudioLanding.jsx', 'pages/Sandbox.jsx', // the Build page: SilverTerminal + BuildDeploy + the compile path
       'pages/Chess.jsx',
       'pages/Markets.jsx',
       'pages/ZkStudio.jsx', // statically imports CovexTerminal exports

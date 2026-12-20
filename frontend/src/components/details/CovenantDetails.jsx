@@ -553,7 +553,9 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
         lockMatched:coin.match, checkedSource:legacyVerified, registryChecked:contract?.verified === true,
         programMatched:!!matched || legacyVerified, historyError:history.historyError||history.gap,
         showMore:history.showMore,loading:history.loading, retry:history.retry,
-        steps:history.hops.slice().reverse().map((h,i)=>({txid:h.tx_id,index:h.index,fee:h.fee,value:h.value,script:h.script,previous:h.previous,label:h.isOrigin?'Created':i?'Transition':'Earliest recorded',contract:contract?.contract}))
+        steps:history.hops.slice().reverse().map((h,i)=>({
+          ...h, txid:h.tx_id, label:h.isOrigin?'Created':i?'Transition':'Earliest',
+        }))
       }}/>
       <EventListingSection listing={eventListing} keyValues={keyValues} />
 

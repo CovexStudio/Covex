@@ -1,3 +1,8 @@
+import PageLockUpdate from '../components/PageLockUpdate.jsx';
+import { pageLockChange } from '../lib/covenantReuse.js';
+import { prepareFunding, requestDeploySignature, submitPreparedDeploy } from '../lib/deploySubmission.js';
+import { localRecordUnsaved, unsavedRecordMessage } from '../lib/ledger/broadcastRecord.js';
+import { fundingAmount } from '../lib/deployQuote.js';
 import { useState } from 'react';
 import { useWallet } from './WalletContext';
 import { apiUrl } from '../lib/apiBase';
@@ -8,10 +13,11 @@ import { payerFromClick } from '../lib/walletClick.js';
 export default function ReuseLock({ covenant, pageId }) {
   const {
     address, canSignCovenant, covenantSignReason, prepareWalletWindow,
-    signCovenantDeploy, connect, signMessage,
+    signCovenantDeploy, connect,
   } = useWallet();
   const [stake, setStake] = useState('1');
   const [busy, setBusy] = useState(false);
+  const [pageUpdate, setPageUpdate] = useState(null);
   const [status, setStatus] = useState('');
   const [txid, setTxid] = useState('');
   const redeemHex = String(covenant?.redeem_script_hex || '').toLowerCase().replace(/^0x/, '');
@@ -23,7 +29,11 @@ export default function ReuseLock({ covenant, pageId }) {
       setStatus('This page has no redeem script to lock again.');
       return;
     }
-    let payer = address;
+    let amount;
+    try { amount = fundingAmount(stake, 100000000n); }
+    catch (error) { setStatus(error.message); return; }
+    const { stakeKas, stakeSompi } = amount;
+    let payer;
     try {
       payer = await payerFromClick({
         address,
@@ -37,11 +47,6 @@ export default function ReuseLock({ covenant, pageId }) {
       setStatus(error?.message || 'The wallet did not open.');
       return;
     }
-    const n = Number(stake);
-    if (!Number.isFinite(n) || n < 1) {
-      setStatus('Send at least 1 KAS.');
-      return;
-    }
     setBusy(true);
     setStatus('Preparing the same script on a new coin.');
     setTxid('');
@@ -49,47 +54,27 @@ export default function ReuseLock({ covenant, pageId }) {
       const owner = fundingKeyXonly(payer);
       const redeem = { kind: 'silverscript', redeem_script_hex: redeemHex };
       const intended = intendedDeployRedeemHex(redeem, owner);
-      const prep = await fetch(apiUrl('/covenant/p2sh/prepare-deploy'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const prep = await prepareFunding(apiUrl('/covenant/p2sh/prepare-deploy'), {
           network: 'mainnet',
           deployer_addr: payer,
-          stake_kas: n,
+          stake_kas: stakeKas,
           redeem,
-        }),
-      }).then((row) => row.json());
-      if (!prep.success) throw new Error(prep.error || 'The lock could not be prepared.');
-      const signed = await signCovenantDeploy(prep, {
+        });
+      const intent = {
         signerXonly: prep.signer_xonly || owner,
         intendedRedeemHex: intended,
         deployerAddress: payer,
-        stakeSompi: Math.round(n * 1e8),
-      });
-      const submitted = await fetch(apiUrl('/covenant/p2sh/submit-deploy'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: prep.session_id, signatures: signed.signatures }),
-      }).then((row) => row.json());
-      if (!submitted.success) throw new Error(submitted.error || 'The lock was not broadcast.');
-      const id = String(submitted.deploy_tx_id || '').split(':')[0];
+        stakeSompi,
+      };
+      const signed = await requestDeploySignature(signCovenantDeploy, prep, intent);
+      const submitted = await submitPreparedDeploy(apiUrl('/covenant/p2sh/submit-deploy'), prep, intent, signed.signatures);
+      if (localRecordUnsaved(submitted)) throw new Error(unsavedRecordMessage(submitted.deploy_tx_id));
+      const id = submitted.deploy_tx_id;
       setTxid(id);
-      setStatus('Locked. Approve the page update so this page follows the new coin.');
-      if (pageId && typeof signMessage === 'function') {
-        await publishLiveLock({
-          covenantId: pageId,
-          address: payer,
-          signMessage,
-          prepareWalletWindow,
-          liveLock: liveLockRecord({
-            txId: id,
-            address: submitted.p2sh_address || covenant?.address || '',
-            redeemHex,
-            redeemKind,
-          }),
-        });
-        setStatus('Next lock is live on this page. The same buttons spend the new coin.');
-      }
+      setStatus('Funding submitted. Check confirmation before using the new lock.');
+      setPageUpdate(pageLockChange(pageId, payer, liveLockRecord({
+        txId: id, address: submitted.p2sh_address, redeemHex, redeemKind,
+      })));
     } catch (error) {
       setStatus(error?.message || 'The next lock was not funded.');
     } finally {
@@ -125,7 +110,8 @@ export default function ReuseLock({ covenant, pageId }) {
         {busy ? 'Waiting for the wallet' : 'Send this amount again'}
       </button>
       {status ? <p className="mt-3 text-[13px] leading-relaxed text-[#c8c8cc]" role="status">{status}</p> : null}
-      {txid ? <p className="mt-2 break-all font-mono text-[11px] text-[#63636a]">{txid}</p> : null}
+      <PageLockUpdate pageId={pageId} proposal={pageUpdate} publish={publishLiveLock} />
+      {txid && !pageUpdate ? <p className="mt-2 break-all font-mono text-[11px] text-[#63636a]">{txid}</p> : null}
     </div>
   );
 }

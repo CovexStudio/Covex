@@ -55,3 +55,54 @@ export function sampleFlow(view,project,row,result) {
     fee:blocked?'0':String(100000000n-BigInt(row.value))
   };
 }
+
+// Hold the other case fields constant and change only who can contribute.
+// This tests dependence on one role even when several groups overlap.
+export function rolePairs(view,row,id) {
+  const path=view.paths[row.index];
+  const roles=signerRoles(path);
+  if (view.opaque || !roles.includes(id)) return [];
+  const base={...row,variant:row.variant==='destination'?'destination':'match',expected:'observe'};
+  const create=(available,label)=>{
+    const possible=path.stack.every(s=>s.type==='signature'?available.includes(s.who):
+      s.type==='threshold'?s.who.filter(r=>available.includes(r)).length>=s.required:true);
+    return {...base,roles:available,name:label+' '+id.toUpperCase(),
+      expected:possible?'observe':'rejected'};
+  };
+  return [create([id],'Only'),create(roles.filter(r=>r!==id),'Without')];
+}
+
+export function comparePayments(view,project,cases,results) {
+  const counts={tested:0,blocked:0,retained:0,payments:0,successors:0,belowFloor:0,paths:0};
+  const paths=new Set();
+  for (const [i,row] of cases.entries()) {
+    const result=results[i];
+    if (!result) continue;
+    paths.add(row.index);
+    counts.tested++;
+    const change=sampleFlow(view,project,row,result);
+    if (change.blocked) counts.blocked++;
+    else if (change.retained!=='0') counts.retained++;
+    else if (row.variant!=='destination'&&view.paths[row.index]?.dest?.startsWith('aa20')) counts.successors++;
+    else counts.payments++;
+    if (!change.blocked && result.cost?.belowFloor) counts.belowFloor++;
+  }
+  counts.paths=paths.size;
+  return counts;
+}
+
+// Mirror sampleWitness slot placement. Do not copy any actual witness data.
+export function witnessOrder(path,row) {
+  const has=id=>!row.roles||row.roles.includes(id);
+  const witness=[];
+  for(const slot of path.stack) {
+    if(slot.type==='threshold') {
+      const present=slot.who.filter(has).length;
+      for(let i=0;i<slot.required;i++)witness.push(i<present?'signature':'empty');
+    } else if(slot.type==='signature')witness.push(has(slot.who)?'signature':'empty');
+    else witness.push(slot.type);
+  }
+  if(row.variant==='missing')witness.shift();
+  if(row.variant==='signature'&&witness.includes('signature'))witness[witness.indexOf('signature')]='incorrect signature';
+  return [...witness,...path.controls.map(x=>x?'true':'false')];
+}

@@ -1,37 +1,17 @@
-// BuildReviewPanel.jsx (UI Studio t165u). The compact compiled summary under the
-// editor: Details read from the code and the actions visitors get, then the way on to step 2,
-// UI Studio, where the site itself is designed and previewed. Nothing here is typed by hand: it is the same extractor and site model the claimed
-// site uses. Covex lists what the code says. It does not write or decide the covenant.
+// Details from the current revision. Editing the event page starts in Studio after funding.
 import { useMemo } from 'react';
-import { useInRouterContext, useNavigate } from 'react-router-dom';
-import { newDraftId, saveDraftCovenant } from '../lib/platform/studioDrafts.js';
-import { artifactFrom } from '../lib/platform/myCovenants.js';
 import { previewModel } from '../lib/claim/previewModel.js';
 import { ChainId } from './ChainId.jsx';
 import '../pages/claimStudio.css';
 
-function DesignFirst({ onGo }) {
-  const navigate = useNavigate();
-  return <button type="button" className="bld-go bld-go-quiet" data-testid="build-review-design" onClick={() => onGo(navigate)}>Design the interface first</button>;
-}
-
-export default function BuildReviewPanel({ compiled, source = '', onFund, onDesign }) {
+export default function BuildReviewPanel({ compiled, source = '', onFund }) {
   const result = compiled?.result?.success && !compiled?.stale ? compiled.result : null;
-  const inRouter = useInRouterContext();
-  // buildform G6: design the site, card and cover before paying. The editor opens a draft with a
-  // simulated coin; Deploy to Covex funds the first coin and signs the publish.
-  const designFirst = (navigate) => {
-    const id = newDraftId();
-    const contract = result.contract_name || view?.name || '';
-    if (!saveDraftCovenant({ id, contract, source, constructor_args: result.constructor_args || [], artifact: artifactFrom(result, contract) })) return;
-    navigate(`/studio/w/${id}`);
-  };
   const view = useMemo(() => (result ? previewModel({ source, result }) : null), [result, source]);
   if (!result || !view) return null;
   if (!view.ok) {
     return (
-      <section id="build-review" className="bld-card" data-testid="build-review-panel" aria-label="Review and preview">
-        <p className="bld-kicker">Review and preview</p>
+      <section id="build-review" className="bld-card" data-testid="build-review-panel" aria-label="Compilation review">
+        <p className="bld-kicker">Compilation review</p>
         <p className="bld-note">{view.error}</p>
       </section>
     );
@@ -57,7 +37,7 @@ export default function BuildReviewPanel({ compiled, source = '', onFund, onDesi
           {view.missingValues.length ? <p className="bld-warn" role="status">Values not set: {view.missingValues.join(', ')}. Set them under the editor and compile again.</p> : null}
         </div>
         <div className="bld-panel" aria-label="Actions" data-testid="build-actions">
-          <p className="bld-label">Actions visitors get</p>
+          <p className="bld-label">Spend paths</p>
           <div className="bld-acts">
             {shown.length ? shown.map((a) => (
               <div key={a.name} className="bld-act"><span className="bld-act-name">{a.label}</span><span className="bld-act-who">{a.keyless ? 'Anyone can call this when its rules hold.' : a.who || 'Needs a signature'}</span></div>
@@ -65,10 +45,9 @@ export default function BuildReviewPanel({ compiled, source = '', onFund, onDesi
           </div>
         </div>
       </div>
-      <div className="bld-row">
-        <button type="button" className="covex-btn-mint bld-go" data-testid="build-review-continue" aria-label="Go to the Deploy step" onClick={onFund}>Deploy on Kaspa</button>
-        {inRouter ? <DesignFirst onGo={designFirst} /> : <button type="button" className="bld-go bld-go-quiet" data-testid="build-review-design" onClick={() => designFirst((to) => window.location.assign(to))}>Design the interface first</button>}
-      </div>
+      {onFund && <div className="bld-row">
+        <button type="button" className="covex-btn-mint bld-go" data-testid="build-review-continue" onClick={onFund}>Review &amp; Fund</button>
+      </div>}
     </section>
   );
 }

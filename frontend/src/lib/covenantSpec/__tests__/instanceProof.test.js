@@ -83,9 +83,18 @@ describe('Covenant evidence', () => {
     const chosen = { ...incoming, outputs: [{...tx.outputs[0],covenant_id:cid,covenant_authorizing_input:'1'}] };
     expect(historyStep(chosen,point,genesis,cid).previous).toMatchObject({txid:'2'.repeat(64),index:3});
     expect(()=>historyStep(chosen,point,genesis,other)).toThrow(/different covenant/);
+  });
+  it('withholds fees for an otherwise valid receipt with missing output positions', () => {
+    const inputs=[{index:0,previous_outpoint_hash:'1'.repeat(64),previous_outpoint_index:'3'}];
+    const incoming = { ...tx,inputs };
     const simple={ ...incoming, outputs:[{...tx.outputs[0],amount:'101'}],
       inputs:[{...inputs[0],previous_outpoint_resolved:{amount:'110'}}] };
-    expect(historyStep(simple,point,genesis,cid).fee).toBe('9');
+    expect(historyStep(simple,point,genesis,cid).fee).toBeNull();
+  });
+  it('calculates the exact fee when every position is present', () => {
+    const simple = { ...tx, outputs:[{...tx.outputs[0],amount:'101',index:0}],
+      inputs:[{index:0,previous_outpoint_hash:'1'.repeat(64),previous_outpoint_index:'3',previous_outpoint_resolved:{amount:'110'}}] };
+    expect(historyStep(simple,{...point,index:0},genesis,cid).fee).toBe('9');
   });
   it('coalesces reads and never caches failed or misattributed lookups',async()=>{
     const fetchImpl=vi.fn().mockResolvedValueOnce({ok:true,json:async()=>({...tx,transaction_id:other})})

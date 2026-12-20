@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 const PATHS = [
   {
     title: 'Build a covenant',
-    body: 'Write, compile and test it.',
+    body: 'Write, test and review funding.',
     to: '/sandbox',
   },
   {
@@ -14,13 +14,13 @@ const PATHS = [
     to: '/sandbox#claim',
   },
   {
-    title: 'Outlive Covex',
-    body: 'Spend your coin without Covex.',
+    title: 'Recover funds',
+    body: 'Check supported spending paths.',
     to: '/recover',
   },
   {
     title: 'See live events',
-    body: 'Everything on Explore.',
+    body: 'Browse public listings.',
     href: '/explore',
   },
 ];

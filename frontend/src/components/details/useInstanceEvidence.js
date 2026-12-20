@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { publishedSourceFile } from '../../lib/covenantSpec/publishedFile.js';
 import { apiUrl } from '../../lib/apiBase';
+import { describeHop } from '../../lib/covenantSpec/eventReplay.js';
 import { matchLegacyVersion } from '../../lib/legacySourceMatch.js';
 import {
   acceptedOutput, asSompi, historyStep, instanceIndex, instanceLock,
@@ -79,7 +80,9 @@ export function useInstanceEvidence(row, spec, matched, api, pin) {
             match: !!computed && consistent && step.script.toLowerCase() === computed,
             error: consistent ? '' : 'The indexed output amount differs from this event record.' });
         }
-        hops.push(step);
+        hops.push(describeHop(tx, step, {
+          versions: spec.silverc_sha256 === pin ? spec.versions : [], templateHash: record.template_hash, current: coin, redeem: record.redeem_hex,
+        }));
         point = step.previous;
         update({ hops: [...hops], more: !!point,
           gap: !point && !step.isOrigin ? 'The index does not identify a unique earlier event output.' : '' });

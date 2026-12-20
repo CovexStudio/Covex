@@ -49,7 +49,7 @@ export default function CovenantSiteRail({ source, artifact, deploy = null }) {
         ) : null}
         {rail.program === 'p2sh' ? (
           <p className="mt-2 text-[15px] leading-relaxed text-[#f7f8fa]">
-            Fund this compile with Deploy on Kaspa: your wallet signs it and Kaspa holds the coin to its rules.
+            For supported scripts, choose Review &amp; Fund to check the transaction before approving it in your wallet.
           </p>
         ) : null}
         {rail.program === 'p2sh' ? <p className="mt-2 text-[15px] leading-relaxed text-[#c8c8cc]">{SITE_SPEND_SENTENCE}</p> : null}

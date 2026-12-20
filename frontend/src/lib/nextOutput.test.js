@@ -159,7 +159,7 @@ describe('build the next output', () => {
   });
 
   it('refuses a lock, the probe, a span mismatch, a coin that is not live, and the known output', () => {
-    const rounded = buildNextOutput(coin(AMOUNT_SCRIPT, { amountSompi: 9007199254740993, nextStateHex: `08${leHex('1001')}` }));
+    const rounded = buildNextOutput(coin(AMOUNT_SCRIPT, { amountSompi: Number('9007199254740993'), nextStateHex: `08${leHex('1001')}` }));
     expect(rounded.built).toBe(false);
     expect(rounded.transaction).toBe(null);
     expect(rounded.outputAmountSompi).toBe('');

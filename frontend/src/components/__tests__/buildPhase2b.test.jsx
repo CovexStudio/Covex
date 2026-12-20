@@ -11,7 +11,8 @@ import counter from '../../lib/claim/__tests__/fixtures/compile-counter.json';
 let wallet = { address: '', signTransactionInputs: vi.fn(), signMessage: vi.fn() };
 vi.mock('../WalletContext', () => ({ useWallet: () => wallet }));
 const { default: BuildReviewPanel } = await import('../BuildReviewPanel.jsx');
-const { default: BuildCustomFund, STAGE_LINES } = await import('../BuildCustomFund.jsx');
+const { STAGE_LINES } = await import('../../lib/buildFunding.js');
+const { default: BuildCustomFund } = await import('../BuildCustomFund.jsx');
 
 const SRC = `pragma silverscript ^0.1.0;
 contract Counter(int init_count, byte[32] init_owner) {
@@ -70,7 +71,10 @@ describe('BuildReviewPanel', () => {
     expect(out).toContain('data-testid="build-review-continue"');
     expect(out).not.toContain('Design UI');
     expect(out).toContain('1 way to spend');
-    expect(out).toContain('Deploy on Kaspa');
+    expect(out).toContain('Review &amp; Fund');
+    const readOnly = html(createElement(BuildReviewPanel, { compiled: ok, source: SRC }));
+    expect(readOnly).toContain('data-testid="build-details"');
+    expect(readOnly).not.toContain('build-review-continue');
     expect(out).not.toMatch(/template|[\u2013\u2014]/i);
   });
   it('renders nothing before a clean compile or after the source moved on', () => {
@@ -104,11 +108,13 @@ describe('BuildCustomFund', () => {
     expect(b).toContain('data-testid="build-fund-check"');
     expect(b).toContain('Deploy on Kaspa');
     expect(b).toContain('keeps state');
-    expect(b).toContain('aria-label="Deploy progress"');
+    expect(b).not.toContain('aria-label="Deploy progress"');
+    expect(b).not.toContain('build-fund-pick');
     expect(b).not.toMatch(/does not fund|stays closed|[\u2013\u2014]/i);
   });
-  it('words every stage of the flow and says how to send again', () => {
-    expect(STAGE_LINES.ready).toContain('Send it again');
+  it('distinguishes node admission from uncertain submission and warns against repeating', () => {
+    expect(STAGE_LINES.uncertain).toContain('Do not send it again');
+    expect(STAGE_LINES.submitted).toContain('Confirmation is pending');
     expect(STAGE_LINES.signing).toContain('Confirm in your wallet');
     for (const line of Object.values(STAGE_LINES)) expect(line).not.toMatch(/[\u2013\u2014]/);
   });

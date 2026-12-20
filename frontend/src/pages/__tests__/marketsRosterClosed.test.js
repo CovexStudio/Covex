@@ -18,6 +18,7 @@ function sliceBetween(source, start, end) {
 }
 
 function expectReturnBefore(body, needle) {
+  expect(body).toMatch(/if \(!MARKET_ACTIONS_OFFERED\) \{\s+set(?:Err|Msg)\(PARIMUTUEL_RECOVERY_ONLY_REASON\);\s+return;\s+\}/);
   const ret = body.indexOf('return;');
   const at = body.indexOf(needle);
   expect(ret, 'return').toBeGreaterThan(-1);
@@ -68,7 +69,10 @@ describe('market page funding stays closed', () => {
     const thrown = ticketBody.indexOf('throw new Error(PARIMUTUEL_RECOVERY_ONLY_REASON)');
     expect(thrown).toBeGreaterThan(-1);
     expect(thrown).toBeLessThan(ticketBody.indexOf('!prepareWalletWindow()'));
-    expect(thrown).toBeLessThan(ticketBody.indexOf("fetch(apiUrl('/covenant/p2sh/prepare-deploy')"));
+    expect(ticketBody).toContain('if (!MARKET_ACTIONS_OFFERED) throw new Error(PARIMUTUEL_RECOVERY_ONLY_REASON)');
+    for (const needle of ["prepareFunding(apiUrl('/covenant/p2sh/prepare-deploy')", 'requestDeploySignature(', 'submitPreparedDeploy(']) {
+      expect(thrown, needle).toBeLessThan(ticketBody.indexOf(needle));
+    }
 
     const bidLock = sliceBetween(markets, 'const lock = async () => {', 'function BidRefund');
     expectReturnBefore(bidLock, '!prepareWalletWindow()');

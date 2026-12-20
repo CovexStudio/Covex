@@ -1,0 +1,106 @@
+.logic-studio .ni-panel {
+  min-width:0;container-type:inline-size;border-top:1px solid var(--line);padding-block:14px;
+  --ni-highlight:#49eacb;--ni-warning:#ffbc83;color:var(--ink);font-size:14px;line-height:1.5;
+}
+.light .logic-studio .ni-panel {--ni-highlight:#006459;--ni-warning:#a44408}
+.logic-studio .ni-panel :is(h3,p,details,small) {margin:0 0 8px;overflow-wrap:anywhere}
+.logic-studio .ni-panel small {display:block}
+.logic-studio .ni-panel code {display:block;white-space:normal;overflow-wrap:anywhere;margin-block:6px}
+.logic-studio .ni-panel summary {display:list-item;min-height:40px;padding:8px 0;cursor:pointer}
+.logic-studio .ni-panel summary::marker {color:var(--ni-highlight)}
+.logic-studio .ni-panel button {margin:0}
+.logic-studio .ni-problem strong {color:var(--ni-warning,var(--sb-alert,var(--ink)))}
+.logic-studio .ni-chips,.logic-studio .ni-selection {
+  display:flex;align-items:baseline;gap:4px 20px;flex-wrap:wrap;font-size:13px;
+  font-variant-numeric:tabular-nums;color:var(--muted);overflow-wrap:anywhere;
+}
+.logic-studio .ni-chips b {font-weight:550;color:var(--ink)}
+.logic-studio .ni-selection b {color:var(--ni-highlight);font-weight:600}
+.logic-studio .ni-selection span:last-child {font-family:ui-monospace,monospace}
+.logic-studio .ni-controls {
+  display:grid;grid-template-columns:auto minmax(50px,1fr) auto;align-items:center;gap:12px;
+  margin-block:12px;
+}
+.logic-studio .ni-controls input[type=range] {
+  width:100%;margin:0;padding:0;min-height:42px;accent-color:var(--ni-highlight);cursor:pointer;min-width:0;
+  appearance:none;-webkit-appearance:none;background:transparent;border:0;
+}
+.logic-studio .ni-controls input[type=range]::-webkit-slider-runnable-track {
+  height:4px;border-radius:4px;background:var(--muted);
+}
+.logic-studio .ni-controls input[type=range]::-webkit-slider-thumb {
+  appearance:none;-webkit-appearance:none;width:18px;height:18px;margin-top:-7px;
+  border-radius:50%;background:var(--ni-highlight);border:2px solid var(--surface);
+}
+.logic-studio .ni-controls input[type=range]::-moz-range-track {
+  height:4px;border-radius:4px;background:var(--muted);
+}
+.logic-studio .ni-controls input[type=range]::-moz-range-thumb {
+  width:16px;height:16px;border-radius:50%;background:var(--ni-highlight);border:2px solid var(--surface);
+}
+.logic-studio .ni-controls button {background:var(--surface);min-height:40px}
+.logic-studio .ni-table {margin-block:10px 12px}
+.logic-studio .ni-table .ni-row {
+  display:grid;grid-template-columns:52px minmax(0,1.4fr) minmax(70px,.8fr) minmax(44px,.4fr) minmax(32px,.4fr);
+  gap:4px;justify-content:initial;text-align:left;width:100%;border:0;border-bottom:1px solid var(--line);
+  padding:6px 12px;border-radius:0;font:inherit;font-size:13px;overflow-wrap:anywhere;
+  background:transparent;font-variant-numeric:tabular-nums;
+}
+.logic-studio .ni-table div.ni-row {color:var(--muted)}
+.logic-studio .ni-table .ni-row span:nth-last-child(-n+2) {text-align:right}
+.logic-studio .ni-table button.ni-row {min-height:38px}
+.logic-studio .ni-table button.ni-row[aria-pressed=true] {
+  background:color-mix(in srgb,var(--ni-highlight) 7%,transparent);
+  box-shadow:inset 2px 0 var(--ni-highlight);color:var(--ni-highlight);
+}
+.logic-studio .ni-panel:focus-visible,.logic-studio .ni-panel :focus-visible {outline:2px solid var(--ni-highlight);outline-offset:1px}
+.logic-studio .ni-list {font-family:ui-monospace,monospace;font-size:13px;overflow:auto;max-height:14rem}
+.logic-studio .sb-bench .ni-input {display:grid;grid-template-columns:minmax(0,2fr) minmax(130px,1fr);gap:12px;margin-block:8px}
+.logic-studio .sb-bench .ni-input textarea {width:100%;min-height:58px;resize:vertical;overflow-wrap:anywhere}
+@container(max-width:540px){
+  .logic-studio .sb-bench .ni-input {grid-template-columns:minmax(0,1fr)}
+  .logic-studio .ni-table .ni-row {
+    grid-template-columns:32px minmax(0,1fr) 54px 36px 26px;padding:8px 4px 8px 7px;gap:3px;
+  }
+  .logic-studio .ni-table button.ni-row {min-height:44px}
+  .logic-studio .ni-controls {grid-template-columns:1fr 1fr;gap:6px}
+  .logic-studio .ni-controls input[type=range] {grid-row:1;grid-column:span 2}
+  .logic-studio .ni-controls button {min-height:44px}
+}
+.logic-studio .ni-panel .ni-jump {
+  display:flex;
+  align-items:center;
+  gap:4px 12px;
+  flex-wrap:wrap;
+  margin-top:12px;
+  font-size:14px;
+}
+.logic-studio .ni-panel .ni-jump select {
+  min-height:44px;
+  flex:1 1 270px;
+  min-width:0;
+  max-width:100%;
+  color:var(--ink);
+  background:var(--surface);
+}
+.logic-studio .ni-panel .ni-meaning {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:5px;
+  color:var(--muted);
+  font-size:14px;
+  margin-top:10px;
+}
+.logic-studio .ni-panel .ni-meaning b {font-weight:550;color:var(--ink)}
+.logic-studio .ni-panel .ni-meaning code {
+  font:14px/1.6 ui-monospace,monospace;
+  color:var(--muted);
+  margin:0;
+  overflow-wrap:anywhere;
+  white-space:pre-wrap;
+}
+.logic-studio .ni-panel .ni-meaning mark {
+  color:var(--ni-highlight);
+  background:color-mix(in srgb,var(--ni-highlight) 14%,transparent);
+  padding:2px;
+}

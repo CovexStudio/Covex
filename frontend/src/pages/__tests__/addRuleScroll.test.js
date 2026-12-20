@@ -2,40 +2,27 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-// Build is three steps. Desktop keeps the script beside the step you are on.
+// Old rule-specific links retain their controls. The default opens directly on code.
 const SRC = readFileSync(fileURLToPath(new URL('../Sandbox.jsx', import.meta.url)), 'utf8');
 
 describe('Build workspace', () => {
-  it('keeps Add a rule, Script, and Fund as steps', () => {
-    expect(SRC).toContain('id="add-a-rule"');
-    expect(SRC).toContain('id="build-fund"');
-    expect(SRC).not.toContain('of 3</span>');
-    expect(SRC).toContain('Deploy on Kaspa');
+  it('uses the editor dock instead of numbered steps and opens only a matching compile', () => {
+    expect(SRC).toContain('aria-label="Build workspace"');
+    expect(SRC).toContain("script:'Code',output:'Output',logic:'Logic',test:'Simulate',fund:'Review & Fund'");
+    expect(SRC).toContain('ready && activeStage');
     expect(SRC).toContain('<BuildCompileReview');
-    expect(SRC).not.toContain('Continue to fund');
-    expect(SRC).not.toContain('Continue to the script');
-    expect(SRC).not.toContain('Review the deploy step');
-    expect(SRC).toContain('<BuildProgress');
-    expect(SRC).not.toContain('build-stage-scrim');
-    expect(SRC).toContain('build-rule-on');
-    expect(SRC).not.toContain('bg-[#49eacb]/[0.08]');
-    expect(SRC).toContain("label: 'Add a rule'");
-    expect(SRC).toContain("label: 'Script'");
-    expect(SRC).toContain("label: 'Fund'");
-    expect(SRC).toContain('stage={buildStage}');
-    expect(SRC).not.toContain('max-sm:hidden');
-    expect(SRC).toContain('lg:block');
-    expect(SRC).not.toContain('lg:grid-cols-3');
+    expect(SRC).toContain('<BuildCustomFund compiled={compiled} source={code}');
+    expect(SRC).not.toContain('Start with a rule');
+    expect(SRC).not.toContain('<BuildProgress');
+    expect(SRC).not.toContain('<UiStudio');
+    expect(SRC).not.toContain('window.scrollTo(');
+    expect(SRC).toContain("work.current?.scrollIntoView({block:'nearest'})");
+  });
+  it('keeps edits on a legacy rule link separate from the ordinary workspace', () => {
+    expect(SRC).toContain("const legacyRule=new URLSearchParams(location.search).get('rule')");
+    expect(SRC).toContain('{legacyRule && <>');
     expect(SRC).toContain('data-added-rule={rule.id}');
     expect(SRC).toContain('Remove');
-    expect(SRC).not.toContain('Or fund a built-in lock'); //  no built-in locks in Build
-    expect(SRC).toContain("document.getElementById('build-editor')?.scrollIntoView({");
-    expect(SRC).toContain("document.getElementById('add-a-rule')");
-    expect(SRC).toContain("node.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })");
-    expect(SRC).toContain("if (stage === 'rules') setRuleGroup('')");
-    expect(SRC).toContain("node.querySelector('input')?.focus");
-    expect(SRC).toContain("buildStage === 'rules' ? 'lg:grid-cols-[minmax(0,1fr)_minmax(320px,440px)]'");
-    expect(SRC).not.toContain('window.scrollTo(');
     expect(SRC).toContain("behavior: reduce ? 'auto' : 'smooth'");
     expect(SRC).toContain('Each button writes a rule this compiler emits.');
   });

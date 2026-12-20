@@ -90,7 +90,7 @@ export default function OnChainLockSection({ covenant, onIntent }) {
       </div>
       <div className="grid grid-cols-1 gap-4">
         {redeemHex && (
-          <CovenantDecoder redeemHex={redeemHex} commitmentHex={scriptHex} onIntent={onIntent} showActions={false} />
+          <CovenantDecoder network={covenant?.network} redeemHex={redeemHex} commitmentHex={scriptHex} onIntent={onIntent} showActions={false} />
         )}
 
         {p2shAddress && (

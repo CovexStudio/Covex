@@ -1,4 +1,6 @@
+import { leads, onMainnet, walletOnMainnet, timestamp } from './personalDisplay.js';
 import { apiUrl } from './apiBase.js';
+import { balancePayload, sompiValue } from './savedCovenants.js';
 import { pacedFetch } from './edgeReadPace.js';
 import { boundedApproval } from './signingRequest.js';
 import { ACTION_LABELS, actionLabel } from './actionLabels.js';
@@ -12,9 +14,9 @@ const valid = ok => {if (!ok) throw new Error('Unverified response.');};
 export const REVIEW_LIMIT=4;
 const EVENT_LIMIT=8;
 
-export function activityAccount({address,appNetwork,networkMismatch}) {
+export function activityAccount({address,appNetwork,networkMismatch,walletNetwork}) {
   if (!address) return {state:'disconnected'};
-  if (networkMismatch || !['mainnet','mainnet-1'].includes(appNetwork)) return {state:'mismatch'};
+  if (networkMismatch || !onMainnet(appNetwork) || (walletNetwork!=null&&!walletOnMainnet(walletNetwork))) return {state:'mismatch'};
   try {
     if (decodeKaspaAddress(address).prefix!=='kaspa') return {state:'mismatch'};
   } catch {return {state:'invalid'};}
@@ -46,23 +48,44 @@ export function deviceDrafts(network,host=globalThis) {
 }
 
 export function readActivityBalance(data,address) {
-  valid(data?.address===address && data.network==='mainnet' && !data.error);
-  const n=data.balance;
-  valid((Number.isSafeInteger(n)&&n>=0) || (typeof n==='string'&&/^(0|[1-9][0-9]{0,19})$/.test(n)));
-  valid(BigInt(n)<=18446744073709551615n);
-  return BigInt(n);
+  valid(data?.address===address && data.network==='mainnet' && !data.network_unsupported && !data.error);
+  const amount=sompiValue(data.balance);
+  valid(amount!==null);
+  return amount;
 }
 
 export function readCreatorEvents(data,address) {
-  valid(data?.address===address && !data.error && Array.isArray(data.events) && data.events.length<=EVENT_LIMIT);
+  valid(data?.address===address && (data.network==null||onMainnet(data.network)) && !data.network_unsupported && !data.error && Array.isArray(data.events) && data.events.length<=EVENT_LIMIT);
   const seen=new Set();
   return data.events.map(row=>{
     valid(row?.network==='mainnet' && id64(row.covenant_id) && Number.isSafeInteger(row.id) && row.id>0 && !seen.has(row.id));
     seen.add(row.id);
     const type=typeof row.event_type==='string' && Object.hasOwn(ACTION_LABELS,row.event_type)?row.event_type:'';
-    const at=Number.isSafeInteger(row.timestamp)&&row.timestamp>0&&row.timestamp<1e11?row.timestamp*1000:null;
-    return {id:row.id,label:actionLabel(type).t,contract:row.covenant_id,at};
+    const at=timestamp(row.timestamp);
+    // A resolver record alone does not establish a final outcome.
+    const label=type==='resolution_signed'?'Resolver signature indexed':actionLabel(type).t;
+    return {id:row.id,label,contract:row.covenant_id,at};
   });
+}
+
+export function activityMatches(rows,label,query,days=0,asOf=0) {
+  const match=query.trim().toLowerCase();
+  const start=[1,7,30].includes(days)?asOf-days*86400000:null;
+  return rows.filter(row=>(start===null || (row.at!=null && row.at>=start && row.at<=asOf))
+    && (!label || row.label===label) && row.contract.includes(match));
+}
+
+// Only verified spend rows enter this schedule. Recalculate from the wall
+// clock on return from suspension, without polling, background reads or pushes.
+export function reviewSchedule(entries,now,remind) {
+  const rows=entries.filter(row=>row.expiry>now).sort((a,b)=>a.expiry-b.expiry||a.id.localeCompare(b.id));
+  const lead=(remind===true?15:leads.includes(remind)?remind:0)*60000;
+  let soon=0, next=rows[0]?.expiry||0;
+  if (lead) for (const row of rows) {
+    if (row.expiry-now<=lead) soon++;
+    else next=Math.min(next,row.expiry-lead);
+  }
+  return {rows,soon,next};
 }
 
 async function reviews(data,signer,fetchImpl) {
@@ -102,15 +125,15 @@ export async function loadActivity(kind,account,{signal,fetchImpl=pacedFetch}={}
     return fetchImpl(url,{...init,signal:controller.signal,cache:'no-store',credentials:'omit',
       redirect:'error',referrerPolicy:'no-referrer'},{timeoutMs:10000});
   };
-  const get=async path=>{
+  const get=async (path,decode)=>{
     const response=await read(apiUrl(path));
     valid(response.ok);
-    return response.json();
+    return decode?decode(response):response.json();
   };
   try {
     return await boundedApproval(async()=>{
       const encoded=encodeURIComponent(address);
-      if (kind==='balance') return readActivityBalance(await get('/address/'+encoded+'/balance?network=mainnet'),address);
+      if (kind==='balance') return readActivityBalance(await get('/address/'+encoded+'/balance?network=mainnet',balancePayload),address);
       if (kind==='events') return readCreatorEvents(await get('/events?address='+encoded+'&network=mainnet&limit='+EVENT_LIMIT),address);
       valid(kind==='reviews' && id64(signer));
       return reviews(await get('/platform/pending?signer='+signer+'&limit='+REVIEW_LIMIT),signer,read);

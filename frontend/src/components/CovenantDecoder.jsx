@@ -127,7 +127,7 @@ function OpcodeRow({ t }) {
   );
 }
 
-export default function CovenantDecoder({ redeemHex, commitmentHex, onIntent, showActions = true }) {
+export default function CovenantDecoder({ network, redeemHex, commitmentHex, onIntent, showActions = true }) {
   // `forHex` records which redeem script the decode result belongs to. The value shown
   // in render is DERIVED: results only apply while they match the current redeemHex,
   // otherwise the panel is honestly "loading". This replaces the old synchronous
@@ -266,7 +266,7 @@ export default function CovenantDecoder({ redeemHex, commitmentHex, onIntent, sh
           )}
 
           {showActions ? (
-            <CovenantActionPanel decoded={decoded} commitmentMatch={commitmentMatch} onIntent={onIntent} />
+            <CovenantActionPanel network={network} decoded={decoded} commitmentMatch={commitmentMatch} onIntent={onIntent} />
           ) : null}
 
           <div>

@@ -42,7 +42,7 @@ describe('the control is built into every event shell', () => {
     expect(strip(SRC('sites/raffle/RaffleSite.jsx'))).toMatch(/<SiteBackBar details=\{<CovenantDetails kind="raffle"/);
     expect(strip(SRC('components/ChessGamePage.jsx'))).toMatch(/<SiteBackBar details=\{data\.row \? <CovenantDetails kind="chess"/);
     expect(strip(SRC('pages/StudioGames.jsx'))).toMatch(/<SiteBackBar details=\{game \? \(kind === 'chess' \? <CovenantDetails kind="chess"/);
-    expect(strip(SRC('sites/ClaimedSite.jsx'))).toMatch(/<SiteBackBar details=\{data && claim \? <Details /);
+    expect(strip(SRC('sites/ClaimedSite.jsx'))).toMatch(/<SiteBackBar details=\{!error && data && claim \? <Details claim=\{claim\} spec=\{spec\} evidence=\{evidence\} liveAddress=\{liveAddress\} \/> : null\}/);
     const ev = strip(SRC('sites/CreatorEventPage.jsx'));
     expect(ev).toMatch(/<SiteBackBar[\s\S]{0,240}?details=\{<EventDetails project=\{project\} embedded /);
   });

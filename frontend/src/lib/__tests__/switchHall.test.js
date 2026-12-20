@@ -7,7 +7,10 @@ const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)),
 describe('Deadman switch hall', () => {
   it('lets the visitor set amount, DAA, and heir, then sign every action', () => {
     const hall = read('../../components/SwitchHall.jsx');
-    expect(hall).toContain('parseKas');
+    expect(hall).toContain('fundingAmount(stake, 10000000n)');
+    expect(hall).toContain('stakeSompi,');
+    expect(hall).toContain('submitPreparedDeploy(');
+    expect(hall).not.toContain('Math.round(stakeKas');
     expect(hall).toContain('parseLockDaa');
     expect(hall).toContain('Wait at a DAA score');
     expect(hall).toContain('Heir address');

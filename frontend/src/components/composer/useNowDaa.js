@@ -1,52 +1,85 @@
-// useNowDaa.js - the live nowDaa reading for the composer page (plan I4).
-//
-// Bridges the pure nowDaa source (lib/composer/nowDaa.js) into React state on
-// the app's EXISTING network plumbing: getCurrentNetwork() /
-// onNetworkChange() from WalletContext (the localStorage-backed switcher +
-// 'kaspa-network-change' event every other network-aware surface already
-// uses). No private copy of the network protocol.
-//
-// Honesty mechanics:
-//   - starts at NOW_DAA_PENDING (fail-closed) and refreshes every
-//     NOW_DAA_REFRESH_MS; fetchNowDaa never rejects, so a failed poll REPLACES
-//     the reading with an honest 'unavailable' instead of silently keeping the
-//     old number.
-// - a network switch resets to pending immediately: a reading from the
-//     previous network must never validate a tree against the new one.
-//   - each load takes a ticket; a response only lands if it is still the
-//     NEWEST request (ticket === seq), so a slow old fetch can never overwrite
-//     a fresher reading - the "no stale verdict after refresh" guarantee at
-//     the transport level. useMemo in the workbench handles the render level.
-
 import { useEffect, useState } from 'react';
 import { getCurrentNetwork, onNetworkChange } from '../WalletContext';
-import { fetchNowDaa, NOW_DAA_PENDING, NOW_DAA_REFRESH_MS } from '../../lib/composer/nowDaa';
+import { normalizeNetworkId } from '../../lib/kaspaNetworkIds.js';
+import { fetchNowDaa, NOW_DAA_PENDING, NOW_DAA_REFRESH_MS, NOW_DAA_MAX_AGE_MS } from '../../lib/composer/nowDaa.js';
 
-export default function useNowDaa() {
+/** One poller for a mounted workspace. Never carry a tip across a network switch or suspension. */
+export function watchCurrentDaa(setReading, expectedNetwork) {
+  let seq = 0;
+  let active;
+  let expiry;
+  let network = normalizeNetworkId(getCurrentNetwork());
+  function reset() {
+    seq += 1;
+    active?.abort();
+    active = undefined;
+    clearTimeout(expiry);
+    setReading(NOW_DAA_PENDING);
+  }
+  async function load() {
+    if (active || document.hidden) return;
+    if (expectedNetwork && expectedNetwork !== network) {
+      setReading({ state: 'unavailable', network, reason: 'Switch to the network this covenant uses.' });
+      return;
+    }
+    const ticket = ++seq;
+    active = new AbortController();
+    const read = await fetchNowDaa(network, { signal: active.signal, requireIdentity: true });
+    if (ticket === seq) {
+      active = undefined;
+      clearTimeout(expiry);
+      setReading(read);
+      if (read.state === 'live') {
+        const deadline = read.expiresAt ?? read.fetchedAtMs + NOW_DAA_MAX_AGE_MS;
+        expiry = setTimeout(() => {
+          setReading({ state: 'unavailable', network, reason: 'The node reading expired. Checking again…' });
+          load();
+        }, Math.max(1, deadline - Date.now() + 1));
+      }
+    }
+  }
+  const switchNetwork = (next) => {
+    const nextNet = normalizeNetworkId(next);
+    if (nextNet === network) return;
+    network = nextNet;
+    reset();
+    load();
+  };
+  const resume = () => {
+    if (document.hidden) { reset(); return; }
+    const current = normalizeNetworkId(getCurrentNetwork());
+    if (current !== network) { switchNetwork(current); return; }
+    if (!active) { reset(); load(); }
+  };
+  const offline = () => {
+    reset();
+    setReading({ state: 'unavailable', network, reason: 'Reconnect to check the chain.' });
+  };
+  const offNetworkChange = onNetworkChange(switchNetwork);
+  const events = [
+    [window, 'online', resume], [window, 'offline', offline],
+    [window, 'pageshow', resume], [window, 'pagehide', reset],
+    [window, 'focus', resume], [document, 'visibilitychange', resume],
+  ];
+  for (const [target, name, fn] of events) target.addEventListener(name, fn);
+  const timer = setInterval(load, NOW_DAA_REFRESH_MS);
+  load();
+  return () => {
+    seq += 1;
+    active?.abort();
+    clearInterval(timer);
+    clearTimeout(expiry);
+    offNetworkChange();
+    for (const [target, name, fn] of events) target.removeEventListener(name, fn);
+  };
+}
+
+export default function useNowDaa(enabled = true, expectedNetwork = null) {
+  const net = normalizeNetworkId(expectedNetwork);
   const [reading, setReading] = useState(NOW_DAA_PENDING);
-
   useEffect(() => {
-    let alive = true;
-    let seq = 0;
-    const load = async (network) => {
-      const ticket = ++seq;
-      const next = await fetchNowDaa(network);
-      if (alive && ticket === seq) setReading(next);
-    };
-    load(getCurrentNetwork());
-    const timer = setInterval(() => {
-      load(getCurrentNetwork());
-    }, NOW_DAA_REFRESH_MS);
-    const offNetworkChange = onNetworkChange((network) => {
-      setReading(NOW_DAA_PENDING); // fail-closed while switching networks
-      load(network);
-    });
-    return () => {
-      alive = false;
-      clearInterval(timer);
-      offNetworkChange();
-    };
-  }, []);
-
+    if (enabled) return watchCurrentDaa(setReading, net);
+  }, [enabled, net]);
+  if (!enabled || (net && net !== reading.network && reading.state === 'live')) return NOW_DAA_PENDING;
   return reading;
 }

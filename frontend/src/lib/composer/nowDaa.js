@@ -26,7 +26,9 @@
 // Pure logic + injectable transport: tests drive fetchImpl/now directly, no
 // global fetch mocking needed. No flag reads, no React.
 
-import { apiUrl } from '../apiBase';
+import { apiUrl } from '../apiBase.js';
+import { normalizeNetworkId } from '../kaspaNetworkIds.js';
+import { safeUint, uint64 } from '../exactUint.js';
 
 export const NOW_DAA_ENDPOINT = apiUrl('/status');
 
@@ -54,23 +56,32 @@ const errText = (err) => String((err && err.message) || err);
  * { state: 'unavailable', reason, network }. Fail-closed on every gap.
  */
 export function readNowDaaFromStatus(payload, network, fetchedAtMs) {
+  network = normalizeNetworkId(network);
+  if (!network || (payload?.network !== undefined && normalizeNetworkId(payload.network) !== network)) {
+    return unavailable(network, 'The status feed does not match the selected network.');
+  }
   const sync = payload && typeof payload === 'object' ? payload.node_sync : null;
   const e = sync && typeof sync === 'object' ? sync[network] : null;
   if (!e || typeof e !== 'object') {
     return unavailable(network, `the status feed has no node reading for ${network}`);
   }
-  if (e.connected !== true) {
+  if (e.connected !== true || (payload.node_connected !== undefined && payload.node_connected !== true)) {
     const detail = e.last_error ? ` (${e.last_error})` : '';
     return unavailable(network, `the ${network} node is not connected${detail}`);
   }
-  if (e.stalled === true) {
+  if (e.stalled !== false) {
     return unavailable(network, `the ${network} node reading is stalled (${e.stall_reason || 'no recent updates'})`);
   }
-  const tip = Number(e.tip_daa);
+  const tip = safeUint(e.tip_daa);
   if (!Number.isFinite(tip) || tip <= 0) {
     return unavailable(network, `the ${network} node has not reported a chain tip yet`);
   }
-  return Object.freeze({ state: 'live', nowDaa: tip, network, fetchedAtMs });
+  const sourceAge = e.last_ok_age_secs === undefined ? 0 : safeUint(e.last_ok_age_secs);
+  if (sourceAge === null || sourceAge * 1000 >= NOW_DAA_MAX_AGE_MS) {
+    return unavailable(network, 'The node reading is stale. Refresh to check the chain again.');
+  }
+  const expiresAt = fetchedAtMs + NOW_DAA_MAX_AGE_MS - sourceAge * 1000;
+  return Object.freeze({ state: 'live', nowDaa: tip, network, fetchedAtMs, ...(sourceAge ? { expiresAt } : {}) });
 }
 
 /** May this reading feed validation right now? Live AND within the staleness
@@ -80,7 +91,9 @@ export function isNowDaaUsable(reading, atMs = Date.now()) {
     !!reading &&
     reading.state === 'live' &&
     Number.isFinite(reading.fetchedAtMs) &&
-    atMs - reading.fetchedAtMs <= NOW_DAA_MAX_AGE_MS
+    Number.isSafeInteger(reading.nowDaa) && reading.nowDaa > 0 &&
+    atMs >= reading.fetchedAtMs && atMs - reading.fetchedAtMs <= NOW_DAA_MAX_AGE_MS &&
+    (reading.expiresAt === undefined || atMs <= reading.expiresAt)
   );
 }
 
@@ -88,13 +101,13 @@ export function isNowDaaUsable(reading, atMs = Date.now()) {
  * Fetch the live reading for `network` from the existing status endpoint.
  * Resolves to a reading in every case; never rejects.
  */
-export async function fetchNowDaa(network, opts = {}) {
+async function readStatus(network, opts) {
   const { fetchImpl, now = Date.now, signal } = opts;
   const transport = fetchImpl || (typeof fetch === 'function' ? fetch : null);
   if (!transport) return unavailable(network, 'no fetch transport is available in this environment');
   let res;
   try {
-    res = await transport(NOW_DAA_ENDPOINT, { signal });
+    res = await transport(NOW_DAA_ENDPOINT, { signal, cache: 'no-store' });
   } catch (err) {
     return unavailable(network, `could not reach the node status feed (${errText(err)})`);
   }
@@ -107,5 +120,53 @@ export async function fetchNowDaa(network, opts = {}) {
   } catch (err) {
     return unavailable(network, `the node status feed returned an unreadable response (${errText(err)})`);
   }
+  if (opts.requireIdentity && (!payload?.network || payload.node_connected !== true ||
+      payload.node_sync?.[normalizeNetworkId(network)]?.last_ok_age_secs === undefined)) {
+    return unavailable(network, 'Cannot verify the network and age of the node reading.');
+  }
   return readNowDaaFromStatus(payload, network, now());
+}
+
+/** Bound both the HTTP request and the body read. A suspended tab may resume after the deadline. */
+export async function fetchNowDaa(network, opts = {}) {
+  const net = normalizeNetworkId(network);
+  const controller = new AbortController();
+  const timedOut = unavailable(net, 'The chain status request expired. Check your connection and try again.');
+  const cancelled = unavailable(net, 'The chain status request was cancelled.');
+  const timeoutMs = 8000;
+  const started = Date.now();
+  let end;
+  const stopped = new Promise((resolve) => { end = resolve; });
+  const cancel = () => { end(cancelled); controller.abort(); };
+  if (opts.signal?.aborted) return cancelled;
+  opts.signal?.addEventListener('abort', cancel, { once: true });
+  const timer = setTimeout(() => { end(timedOut); controller.abort(); }, timeoutMs);
+  try {
+    const read = await Promise.race([readStatus(net, { ...opts, signal: controller.signal }), stopped]);
+    if (opts.signal?.aborted) return cancelled;
+    const elapsed = Date.now() - started;
+    if (elapsed < 0 || elapsed > timeoutMs) return timedOut;
+    if (read.state === 'live' && read.expiresAt !== undefined) {
+      const expiresAt = read.expiresAt - elapsed;
+      if (expiresAt <= read.fetchedAtMs) return timedOut;
+      return Object.freeze({ ...read, expiresAt });
+    }
+    return read;
+  } finally {
+    clearTimeout(timer);
+    opts.signal?.removeEventListener('abort', cancel);
+  }
+}
+
+/** Three outcomes because a missing or stale score cannot establish the state of a time lock. */
+export function daaReached(reading, lock, atMs) {
+  const bound = uint64(lock);
+  if (bound === null || !isNowDaaUsable(reading, atMs)) return null;
+  return BigInt(reading.nowDaa) >= bound;
+}
+
+export async function readChainTip(network, options) {
+  const reading = await fetchNowDaa(network, { ...options, requireIdentity: true });
+  if (!isNowDaaUsable(reading)) throw new Error(reading.reason || 'Chain status is unavailable.');
+  return { daa: String(reading.nowDaa), at: reading.fetchedAtMs, ...(reading.expiresAt ? { expiresAt: reading.expiresAt } : {}) };
 }

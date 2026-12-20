@@ -405,3 +405,29 @@
   #build-desk #build-editor .opcode-catalog-head { position: static; }
   #build-desk #build-editor .opcode-catalog { scroll-padding-top: 0; }
 }
+
+#build-desk #build-editor .desk-opcode > button[aria-expanded] {
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+  border-color: transparent;
+  padding-inline: 5px;
+}
+#build-desk #build-editor .desk-opcode > button[aria-expanded=true] {
+  color: var(--desk-accent);
+  background: var(--desk-hover);
+}
+#build-desk #build-editor .desk-opcode .desk-append {
+  flex: 0 0 44px;
+  justify-content: center;
+  color: var(--desk-accent);
+}
+#build-desk .desk-opcode-notes {
+  font: normal 14px/1.5 var(--font-sans, system-ui);
+  color: var(--desk-muted);
+  overflow-wrap: anywhere;
+  padding: 6px 5px 14px;
+}
+#build-desk .desk-opcode-notes strong { color: var(--desk-ink); font-weight: 550; }
+#build-desk .desk-opcode-notes code { display: block; color: var(--desk-accent); margin-block: 4px; white-space: pre-wrap; }
+#build-desk .desk-opcode-notes p + p { margin-block-start: 4px; }

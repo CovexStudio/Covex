@@ -11,7 +11,7 @@ async function json(url, opts = {}) {
   const r = (method === 'GET' || method === 'HEAD')
     ? await pacedFetch(url, opts, { timeoutMs: 12000 })
     : await fetch(url, opts);
-  let body = null;
+  let body;
   try { body = await r.json(); } catch { body = null; }
   return { status: r.status, ok: r.ok, body };
 }
@@ -107,10 +107,10 @@ export async function saveSite(hash, payload) {
   return body;
 }
 
-export async function getClaim(hash) {
-  const { body, status } = await json(apiUrl(`/claims/${hash}`));
+export async function getClaim(hash, {signal} = {}) {
+  const { body, status, ok } = await json(apiUrl(`/claims/${hash}`), {signal});
   if (status === 404) return { ok: false, notFound: true, error: body?.error };
-  if (!body) throw new Error('Covex did not answer.');
+  if (!ok || !body) throw new Error('Covex did not answer.');
   return body;
 }
 

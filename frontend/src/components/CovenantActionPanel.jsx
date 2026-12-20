@@ -1,7 +1,9 @@
 /* eslint-disable react-refresh/only-export-components -- this module intentionally co-exports its component(s) with related constants/hooks/helpers (e.g. a Provider plus its useX hook). That only affects dev Fast Refresh granularity, never the production build or tests; splitting these into separate files is not warranted here. */
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { GitBranch, Clock, KeyRound, Hash, ShieldAlert, FileDown } from '../lib/routeIcons.js';
-import { apiUrl } from '../lib/apiBase';
+import useNowDaa from './composer/useNowDaa.js';
+import { daaReached } from '../lib/composer/nowDaa.js';
+import { safeUint } from '../lib/exactUint.js';
 import registry from '../../../shared/covenant-actions/registry.json';
 
 /**
@@ -118,8 +120,7 @@ function paramValue(decoded, role) {
 function intParam(decoded, role) {
   const v = paramValue(decoded, role);
   if (v === null) return null;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : null;
+  return safeUint(v);
 }
 
 function InputField({ input, decoded, value, onChange, walletWired, spendPinned, idx }) {
@@ -199,27 +200,6 @@ function InputField({ input, decoded, value, onChange, walletWired, spendPinned,
   );
 }
 
-/** Read the chain tip DAA read-only, with node health. Unknown or unhealthy reads keep
- *  healthy=false so the wallet path fails closed. */
-function useDaaScore(enabled) {
-  const [state, setState] = useState({ daa: null, healthy: false });
-  useEffect(() => {
-    if (!enabled) return undefined;
-    const ac = new AbortController();
-    fetch(apiUrl('/status'), { signal: ac.signal })
-      .then((r) => r.json())
-      .then((j) => {
-        const m = j && j.node_sync && j.node_sync.mainnet;
-        if (m && typeof m.tip_daa === 'number') {
-          setState({ daa: m.tip_daa, healthy: m.connected === true && m.stalled !== true });
-        }
-      })
-      .catch(() => {});
-    return () => ac.abort();
-  }, [enabled]);
-  return state;
-}
-
 function PreconditionRow({ pre, decoded, daaState }) {
   const bound = paramValue(decoded, pre.param_role);
   if (bound === null) {
@@ -232,15 +212,15 @@ function PreconditionRow({ pre, decoded, daaState }) {
     );
   }
   if (pre.check === 'daa_reached') {
-    const lock = Number(bound);
-    const known = daaState.daa !== null && daaState.healthy && Number.isFinite(lock);
-    const met = known && daaState.daa >= lock;
+    const met = daaReached(daaState, bound);
+    const known = met !== null;
     return (
       <div className="flex items-center gap-1.5 text-[11px]" data-testid="pre-daa">
         <Clock size={11} className={met ? 'text-kaspa-green' : 'text-amber-300'} />
         <span className={met ? 'text-kaspa-green' : 'text-amber-200'}>
           Requires chain DAA {bound}
-          {known ? (met ? ` - reached (now ${daaState.daa})` : ` - not yet (now ${daaState.daa})`) : ' - current DAA unavailable'}
+          {known ? (met ? ` - reached (now ${daaState.nowDaa})` : ` - not yet (now ${daaState.nowDaa})`) : ' - current DAA unavailable'}
+          {!known && daaState.reason && <span> {daaState.reason}</span>}
         </span>
       </div>
     );
@@ -287,10 +267,9 @@ function ActionCard({ base, action, decoded, spendPinned, onIntent, daaState }) 
   // the node read is healthy, and the score is reached. Previews are not spends and are
   // never blocked by chain state.
   const daaPres = (action.preconditions || []).filter((p) => p.check === 'daa_reached');
-  const daaArmed = daaPres.every((p) => {
-    const lock = Number(paramValue(decoded, p.param_role));
-    return daaState.daa !== null && daaState.healthy && Number.isFinite(lock) && paramValue(decoded, p.param_role) !== null && daaState.daa >= lock;
-  });
+  const canContinue = () => !incomplete && daaPres.every(
+    (p) => daaReached(daaState, paramValue(decoded, p.param_role)) === true,
+  );
 
   const intent = () => ({
     kind: decoded.kind,
@@ -314,7 +293,9 @@ function ActionCard({ base, action, decoded, spendPinned, onIntent, daaState }) 
   });
   const fire = () => {
     const i = intent();
-    if (walletWired) onIntent(i);
+    if (walletWired) {
+      if (canContinue()) onIntent(i);
+    }
     else setPreview(JSON.stringify(i, null, 2));
   };
 
@@ -347,7 +328,7 @@ function ActionCard({ base, action, decoded, spendPinned, onIntent, daaState }) 
       {walletWired ? (
         <button
           type="button"
-          disabled={incomplete || !daaArmed}
+          disabled={!canContinue()}
           onClick={fire}
           data-testid={`action-go-${action.branch}`}
           className="mt-1 rounded-xl border border-kaspa-green/40 bg-kaspa-green/15 px-3 py-1.5 text-[11.5px] font-bold text-kaspa-green disabled:opacity-40 disabled:cursor-not-allowed"
@@ -388,7 +369,7 @@ function ActionCard({ base, action, decoded, spendPinned, onIntent, daaState }) 
   );
 }
 
-export default function CovenantActionPanel({ decoded, commitmentMatch, onIntent }) {
+export default function CovenantActionPanel({ decoded, commitmentMatch, onIntent, network }) {
   // An unrecognized redeem gets a report and no control. The simulation lives
   // in the backend and cannot authorize a spend or open a deploy.
   if (decoded && decoded.matched === false) {
@@ -403,14 +384,18 @@ export default function CovenantActionPanel({ decoded, commitmentMatch, onIntent
     );
   }
   const renderable = renderableActions(decoded, commitmentMatch);
-  const needsDaa = !!renderable
-    && renderable.entry.actions.some((a) => (a.preconditions || []).some((p) => p.check === 'daa_reached'));
-  const daaState = useDaaScore(needsDaa);
   if (!renderable) return null;
   const { base, entry } = renderable;
+  const identity = JSON.stringify([network, decoded.kind, decoded.params], (_, v) => typeof v === 'bigint' ? String(v) : v);
+  return <BoundActions key={identity} {...{ decoded, base, entry, onIntent, network }} />;
+}
+
+function BoundActions({ decoded, base, entry, onIntent, network }) {
   const spendPinned = WALLET_SPEND_KINDS.includes(base);
   const rendered = entry.actions.filter((a) => (decoded.branches || []).some((b) => b.name === a.branch));
 
+  const needsDaa = rendered.some((a) => a.preconditions?.some((p) => p.check === 'daa_reached'));
+  const daaState = useNowDaa(needsDaa, network);
   return (
     <div className="space-y-2" data-testid="covenant-action-panel">
       <div className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-gray-400 light:text-slate-500">

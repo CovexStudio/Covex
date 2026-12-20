@@ -1,3 +1,4 @@
+import { safeUint } from './exactUint.js';
 // Live numbers for a covenant website. Kaspa targets ten blocks a second, so a
 // displayed DAA, CSV age, or remaining-block count is a tracker, not a snapshot.
 
@@ -5,17 +6,17 @@ export const KASPA_BLOCKS_PER_SEC = 10;
 
 export function csvBlocksFromCovenant(covenant, profile) {
   const kind = String(covenant?.redeem_kind || '');
-  const rcsv = kind.match(/^rcsv:(\d+)/i);
-  if (rcsv) return Number(rcsv[1]);
-  const n = Number(profile?.params?.blocks);
+  const rcsv = kind.match(/^rcsv:(\d+)(?::|$)/i);
+  if (rcsv) return safeUint(rcsv[1]) || null;
+  const n = safeUint(profile?.params?.blocks);
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
 export function lockDaaFromCovenant(covenant, profile) {
   const kind = String(covenant?.redeem_kind || '');
-  const tl = kind.match(/^timelock:(\d+)/i);
-  if (tl) return Number(tl[1]);
-  const n = Number(profile?.params?.lockDaa);
+  const tl = kind.match(/^timelock:(\d+)(?::|$)/i);
+  if (tl) return safeUint(tl[1]) || null;
+  const n = safeUint(profile?.params?.lockDaa);
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
@@ -26,9 +27,9 @@ export function projectedTipDaa(nowDaa, fetchedAtMs, atMs = Date.now(), capMs = 
 }
 
 export function csvProgress({ tipDaa, utxoDaa, csvBlocks }) {
-  const tip = Number(tipDaa);
-  const born = Number(utxoDaa);
-  const need = Number(csvBlocks);
+  const tip = safeUint(tipDaa) || null;
+  const born = safeUint(utxoDaa) || null;
+  const need = safeUint(csvBlocks);
   if (!Number.isFinite(need) || need <= 0) return null;
   if (!Number.isFinite(tip) || !Number.isFinite(born) || tip < born) {
     return { kind: 'relative', need, aged: null, remaining: null, elapsed: false, pct: null };
@@ -46,11 +47,11 @@ export function csvProgress({ tipDaa, utxoDaa, csvBlocks }) {
 }
 
 export function absoluteProgress({ tipDaa, lockDaa, deployedDaa }) {
-  const tip = Number(tipDaa);
-  const target = Number(lockDaa);
+  const tip = safeUint(tipDaa) || null;
+  const target = safeUint(lockDaa);
   if (!Number.isFinite(target) || target <= 0) return null;
   const remaining = Number.isFinite(tip) ? Math.max(0, target - tip) : null;
-  const start = Number(deployedDaa);
+  const start = safeUint(deployedDaa) || null;
   const span = Number.isFinite(start) && target > start ? target - start : null;
   const pct = span && Number.isFinite(tip)
     ? Math.min(100, Math.max(0, Math.round(((tip - start) / span) * 100)))
@@ -158,7 +159,7 @@ export function absoluteLockTimeNote({ scores, tipDaa } = {}) {
   if (!list.length) return '';
   const plural = list.length === 1 ? 'that score' : 'those scores';
   let note = `This script opens this lock. It checks absolute lock time at ${joinScores(list)}.`;
-  const tip = Number(tipDaa);
+  const tip = safeUint(tipDaa) || null;
   if (!Number.isFinite(tip) || tip <= 0) return note;
   const pending = list.filter((n) => n > tip);
   const reached = list.filter((n) => n <= tip);
@@ -172,14 +173,14 @@ export function absoluteLockTimeNote({ scores, tipDaa } = {}) {
 /** Refund-path age only. The other paths do not wait. A weaker confidence gets no number. */
 export function refundPathAgeNote({ kind, confidence, minSequence, tipDaa, utxoDaa } = {}) {
   if (confidence !== 'verified' || !REFUND_AGE_KINDS.has(kind)) return '';
-  const need = Number(minSequence);
+  const need = safeUint(minSequence);
   if (!Number.isFinite(need) || need <= 0) return '';
   let note = `The refund path waits ${blockCount(need)} blocks of coin age. The other paths do not wait.`;
-  const tip = Number(tipDaa);
-  const born = Number(utxoDaa);
+  const tip = safeUint(tipDaa) || null;
+  const born = safeUint(utxoDaa) || null;
   if (!Number.isFinite(tip) || !Number.isFinite(born) || tip <= 0 || born <= 0 || tip < born) return note;
   const aged = tip - born;
   const left = need - aged;
-  if (left <= 0) return `${note} The oldest coin at this address has aged enough for the refund path.`;
-  return `${note} The oldest coin at this address has aged ${blockCount(aged)} of those blocks. ${blockCount(left)} blocks are still left on the refund path.`;
+  if (left <= 0) return `${note} The selected coin has aged enough for the refund path.`;
+  return `${note} The selected coin has aged ${blockCount(aged)} of those blocks. ${blockCount(left)} blocks are still left on the refund path.`;
 }

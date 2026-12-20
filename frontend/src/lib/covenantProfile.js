@@ -292,6 +292,17 @@ function parseDeadman(h) {
   };
 }
 
+// Read only the whole recognized program. No product label, displayed title or
+// deployment metadata participates in the spending decision.
+export function readRoomProgram(redeemHex) {
+  if (typeof redeemHex !== 'string' || !/^(?:[0-9a-f]{2}){1,10000}$/.test(redeemHex)) return null;
+  try {
+    return parseHtlcExact(redeemHex) || parseChannel(redeemHex) || parseDeadman(redeemHex);
+  } catch {
+    return null;
+  }
+}
+
 function parseHtlcExact(h) {
   if (byteAt(h, 0) !== OP.OpIf) return null;
   const claim = parseHashlockLeaf(h, 1);
@@ -320,7 +331,7 @@ function parseChannel(h) {
   if (!both) return null;
   if (byteAt(h, both.next) !== OP.OpElse) return null;
   const timeout = parseTimelockLeaf(h, both.next + 1);
-  if (!timeout) return null;
+  if (!timeout || timeout.pubkey !== both.p1) return null;
   if (byteAt(h, timeout.next) !== OP.OpEndIf) return null;
   if ((timeout.next + 1) * 2 !== h.length) return null;
   return {

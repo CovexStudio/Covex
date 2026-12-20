@@ -1,10 +1,15 @@
+import { safeUint } from '../lib/exactUint.js';
+import { readChainTip } from '../lib/composer/nowDaa.js';
+import { prepareFunding, requestDeploySignature, submitPreparedDeploy } from '../lib/deploySubmission.js';
+import { localRecordUnsaved, unsavedRecordMessage } from '../lib/ledger/broadcastRecord.js';
+import { fundingAmount } from '../lib/deployQuote.js';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext';
 import { apiUrl } from '../lib/apiBase';
 import { fundingKeyXonly, intendedDeployRedeemHex } from '../lib/redeemer/intendedDeployRedeem';
 import { payerFromClick } from '../lib/walletClick.js';
-import { buildMakerRedeem, parseStake } from '../lib/studio/makers';
+import { buildMakerRedeem } from '../lib/studio/makers';
 import { DAA_PER_DAY } from '../lib/studio/deadmanScript';
 import { loadAttestorBooking } from '../lib/attestor.js';
 import { AMOUNT_CHIPS, DAY_CHIPS } from '../lib/lockRooms.js';
@@ -66,47 +71,42 @@ export default function PredictRoom() {
     try {
       const { payer, owner } = await readyWallet();
       if (!booking?.hashA) throw new Error('Load a paid attestor booking first.');
-      const stakeKas = parseStake(stake);
+      const { stakeKas, stakeSompi } = fundingAmount(stake, 100000000n);
+      const refund = safeUint(booking.refundBlocks ?? 0);
+      if (refund === null) throw new Error('The booking has no valid refund delay. Reload it before funding.');
+      const current = await readChainTip('mainnet');
       const built = buildMakerRedeem({
         maker: 'predict',
         ownerXonly: owner,
         days,
-        tipDaa: booking.tipDaa || 1,
+        tipDaa: safeUint(current.daa),
         hashA: booking.hashA,
         hashB: booking.hashB,
         yesKey: yesKey.trim() || owner,
         noKey: noKey.trim() || owner,
-        refundBlocks: Math.max(Number(days) * DAA_PER_DAY, Number(booking.refundBlocks) || 0),
+        refundBlocks: Math.max((safeUint(days) ?? NaN) * DAA_PER_DAY, refund),
         network: 'mainnet',
       });
       const redeemHex = intendedDeployRedeemHex(built.redeem, owner);
-      const prep = await fetch(apiUrl('/covenant/p2sh/prepare-deploy'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const prep = await prepareFunding(apiUrl('/covenant/p2sh/prepare-deploy'), {
           network: 'mainnet',
           deployer_addr: payer,
           stake_kas: stakeKas,
           redeem: built.redeem,
-        }),
-      }).then((response) => response.json());
-      if (!prep.success) throw new Error(prep.error || 'The lock could not be prepared.');
-      const signed = await signCovenantDeploy(prep, {
+        });
+      const intent = {
         signerXonly: prep.signer_xonly || owner,
         intendedRedeemHex: redeemHex,
         deployerAddress: payer,
-        stakeSompi: Math.round(stakeKas * 1e8),
-      });
-      const submitted = await fetch(apiUrl('/covenant/p2sh/submit-deploy'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: prep.session_id, signatures: signed.signatures }),
-      }).then((response) => response.json());
-      if (!submitted.success) throw new Error(submitted.error || 'The lock was not broadcast.');
-      const txId = String(submitted.deploy_tx_id || '').split(':')[0];
+        stakeSompi,
+      };
+      const signed = await requestDeploySignature(signCovenantDeploy, prep, intent);
+      const submitted = await submitPreparedDeploy(apiUrl('/covenant/p2sh/submit-deploy'), prep, intent, signed.signatures);
+      if (localRecordUnsaved(submitted)) throw new Error(unsavedRecordMessage(submitted.deploy_tx_id));
+      const txId = submitted.deploy_tx_id;
       const p2sh = submitted.p2sh_address || '';
       setCreated({ txId, p2sh });
-      setStatus(`Live${p2sh ? ` at ${p2sh}` : ''}. Open YES or NO on the covenant page after the attestor reveals one secret.`);
+      setStatus(`Submitted${p2sh ? ` at ${p2sh}` : ''}. Open YES or NO on the covenant page after the attestor reveals one secret.`);
       if (txId) navigate(`/covenant/${txId}`);
     } catch (error) {
       setStatus(error?.message || 'The prediction lock was not created.');

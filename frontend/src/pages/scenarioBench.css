@@ -116,3 +116,16 @@
 @container (max-width:380px) {
   .sb-bench .sb-transfer b {font-size:13px}
 }
+.logic-studio .sb-transaction[hidden] {display:none!important}
+.logic-studio .sb-bench .sb-probes {padding-top:8px;min-width:0}
+.logic-studio .sb-bench .sb-probes .sb-tools {justify-content:flex-start}
+.logic-studio .sb-bench .sb-probes button {background:var(--surface);color:var(--sb-accent);min-height:44px}
+.logic-studio .sb-bench .sb-probes small,.logic-studio .sb-bench .sb-outcomes small {display:block}
+.logic-studio .sb-bench .sb-role-check select {min-width:0;width:100%;max-width:100%;min-height:44px}
+.logic-studio .sb-bench .sb-outcomes {padding:8px 0;border-top:1px solid var(--line);color:var(--muted)}
+.logic-studio .sb-bench .sb-outcomes>div {display:flex;flex-wrap:wrap;gap:6px 20px}
+.logic-studio .sb-bench .sb-outcomes b {color:var(--ink);font-weight:600;margin-inline-start:5px}
+.logic-studio .sb-bench .sb-replace {padding-block:10px}
+/* Native menus can ignore the field background while inheriting its ink. */
+.logic-studio :is(.sb-bench,.ts-lab) select {color-scheme:dark}
+.light .logic-studio :is(.sb-bench,.ts-lab) select {color-scheme:light}

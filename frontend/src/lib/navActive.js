@@ -2,7 +2,8 @@
 // mobile drawer, so direct loads, clicks, back and forward, and sub routes all agree. There is no
 // Claim item: /claim redirects to Build's claim section.
 const SECTIONS = [
-  ['build', [/^\/sandbox(\/|$)/, /^\/claim(\/|$)/, /^\/build(\/|$)/, /^\/studio\/?$/, /^\/studio\/publish(\/|$)/, /^\/studio\/games(\/|$)/, /^\/composer(\/|$)/, /^\/zk-studio(\/|$)/, /^\/zk(\/|$)/, /^\/covenant\/[^/]+\/studio(\/|$)/]],
+  ['build', [/^\/(?:sandbox|claim|build|design|zk-studio|zk)(\/|$)/]],
+  ['studio', [/^\/studio(?:\/(?:publish|games|manage|my-covenants|w)(?:\/.*)?)?\/?$/, /^\/composer(\/|$)/, /^\/covenant\/[^/]+\/studio(\/|$)/]],
   ['pricing', [/^\/pricing(\/|$)/, /^\/premium(\/|$)/, /^\/paid-builder(\/|$)/]],
   ['explore', [/^\/$/, /^\/explore(\/|$)/, /^\/studio\/c(\/|$)/, /^\/c(\/|$)/, /^\/studio\/s\//, /^\/studio\/p\//, /^\/covenant(\/|$)/, /^\/address\//]],
 ];

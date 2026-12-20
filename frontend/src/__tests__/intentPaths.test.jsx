@@ -42,10 +42,10 @@ describe('IntentPaths', () => {
   it('uses the four canonical doors', () => {
     const out = html();
     const doors = [
-      ['Build a covenant', 'Write, compile and test it.'],
+      ['Build a covenant', 'Write, test and review funding.'],
       ['Claim a covenant', 'Made elsewhere? Bring it in.'],
-      ['Outlive Covex', 'Spend your coin without Covex.'],
-      ['See live events', 'Everything on Explore.'],
+      ['Recover funds', 'Check supported spending paths.'],
+      ['See live events', 'Browse public listings.'],
     ];
     for (const [title, body] of doors) {
       expect(title.split(/\s+/).length).toBeLessThanOrEqual(4);

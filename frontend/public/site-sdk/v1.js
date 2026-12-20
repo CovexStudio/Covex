@@ -314,6 +314,7 @@
     var p = pending[m.id];
     if (!p) return;
     delete pending[m.id];
+    clearTimeout(p.timer);
     if (m.ok) p.resolve(m.result); else p.reject(new Error(m.error || 'The Covex page refused this request.'));
   });
   /* One postMessage carries at most 64 KB. A longer request goes in pieces of 40 KB that the Covex
@@ -332,9 +333,17 @@
     var id = 'r' + seq + '-' + Math.random().toString(36).slice(2, 8);
     return new Promise(function (resolve, reject) {
       pending[id] = { resolve: resolve, reject: reject };
+      var waitsForReview = method === 'tx.complete' || method === 'tx.send' || method === 'steps.run' || method === 'ui.open' || method === 'ui.modal';
       var waitsForWallet = method.indexOf('tx.sign') === 0 || method === 'tx.partial' || method === 'tx.cosign' || method === 'wallet.signMessage' || method === 'wallet.publicKey' || method === 'session.key' || method === 'chat.setup' || method === 'chat.topup' || method === 'chat.sweep';
-      try { post(id, method, params === undefined ? {} : params); } catch (e) { delete pending[id]; reject(e); return; }
-      setTimeout(function () { if (pending[id]) { delete pending[id]; reject(new Error(waitsForWallet ? 'Covex Wallet did not answer in time, so this request was stopped. Open Covex Wallet and try again.' : 'No answer from the Covex page.')); } }, waitsForWallet ? 600000 : 30000);
+      pending[id].timer = setTimeout(function () {
+        if (!pending[id]) return;
+        delete pending[id];
+        var message = waitsForWallet ? 'Covex Wallet did not answer in time, so this request was stopped. Open Covex Wallet and try again.'
+          : waitsForReview ? 'The event review expired. Check the current event before trying again.' : 'No answer from the Covex page.';
+        reject(new Error(message));
+      }, waitsForWallet ? 600000 : waitsForReview ? 210000 : 30000);
+      try { post(id, method, params === undefined ? {} : params); }
+      catch (e) { clearTimeout(pending[id].timer); delete pending[id]; reject(e); }
     });
   }
   // ---- Runtime additions (gap audit 2026-12-10, G3 and G11) ----------------------------------

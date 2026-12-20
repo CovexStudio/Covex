@@ -1,7 +1,7 @@
 // Agreement receipts are public personal-message signatures. They are never
 // passed to a transaction signer or included in an input witness.
 import { exportProject, importProject, kasAmount } from './logicProject.js';
-import { assessFunding } from './logicFunding.js';
+import { assessFunding, checkExactDeposit } from './logicFunding.js';
 import { kasToSompi } from './claim/genesisPlan.js';
 import { verifyMessageSignature } from '../wallet/core/signMessage.js';
 import { sha256Hex } from './platform/codec.js';
@@ -9,18 +9,19 @@ import { sha256Hex } from './platform/codec.js';
 function ensure(ok,message){if(!ok)throw new Error(message);}
 const hex32=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
 export function terms(project,network,amount,round){
-  const {keys,program,address}=assessFunding(project,network);
+  const {keys,program,address,exact}=assessFunding(project,network);
   const required=new Set(program.paths.flatMap(path=>path.stack.flatMap(s=>s.who?[s.who].flat():[])));
   const participants=project.actors.filter(a=>required.has(a.id)).map(a=>({name:a.name,key:keys[a.id]}));
   ensure(participants.length>1,'Include at least two signing participants with different public keys.');
   const sompi=kasToSompi(amount);
   ensure(sompi>=20000000n&&sompi<=2100000000000000000n,'Choose a supported amount of at least 0.2 KAS.');
+  checkExactDeposit(exact,sompi);
   ensure(hex32(round),'Missing agreement round.');
   const source=exportProject(project);
   const id=JSON.parse(source).checksum;
   const message=['Covex agreement v1','Review only. No payment or authority to spend.',
     'Network '+network,'Lock '+kasAmount(sompi)+' KAS','Address '+address,'Project '+id,'Round '+round].join('\n');
-  return {amount:kasAmount(sompi),network,round,id,participants,message,source,digest:sha256Hex(new TextEncoder().encode(message))};
+  return {amount:kasAmount(sompi),network,round,id,address,participants,message,source,digest:sha256Hex(new TextEncoder().encode(message))};
 }
 export function receipts(proposal,proofs){
   ensure(Array.isArray(proofs)&&proofs.length<=proposal.participants.length,'Check the approval count.');

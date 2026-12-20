@@ -238,7 +238,9 @@ describe('creator page money intents', () => {
     expect(review).toContain('Branch: claim');
     expect(review).toContain('Amount to recipient: 1.99990000 KAS');
     expect(review).toContain(`Full recipient: ${recipient}`);
-    expect(creatorSpendReview({ ...plan, input: { ...plan.input, transaction_id: unrelatedTx } }, covenant, currentTx, recipient)).toContain('Amount to recipient');
+    expect(creatorSpendReview({ ...plan, input: { ...plan.input, transaction_id: unrelatedTx } }, covenant, currentTx, recipient)).toBeNull();
+    expect(creatorSpendReview({ ...plan, input: { ...plan.input, index: 1 } }, covenant, currentTx, recipient)).toBeNull();
+    expect(creatorSpendReview(plan, { ...covenant, checkedAmountSompi: '199999999' }, currentTx, recipient)).toBeNull();
     expect(creatorSpendReview({ ...plan, destination_addr: `kaspa:${'p'.repeat(60)}` }, covenant, currentTx, recipient)).toBeNull();
     expect(creatorSpendReview({ ...plan, output_amount_sompi: '199980000' }, covenant, currentTx, recipient)).toBeNull();
     const source = readFileSync(new URL('../../pages/CovenantInteractive.jsx', import.meta.url), 'utf8');

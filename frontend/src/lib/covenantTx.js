@@ -53,9 +53,14 @@ function closed(reason) {
  * Any other amount fails before a sighash is built.
  */
 export function unsignedAmountTx(toAmount) {
-  const to = Number(toAmount);
-  if (!Number.isInteger(to)) return closed('The next amount must be a whole number. No sighash is built.');
-  if (to > 1000) return closed('The output amount is above the input state. No sighash is built.');
+  if (typeof toAmount !== 'bigint' && !Number.isSafeInteger(toAmount)
+      && !(typeof toAmount === 'string' && /^\d{1,19}$/.test(toAmount))) {
+    return closed('The next amount must be a whole number. No sighash is built.');
+  }
+  const exact = BigInt(toAmount);
+  if (exact < 0n) return closed('The next amount cannot be negative. No sighash is built.');
+  const to = exact <= 1000n ? Number(exact) : null;
+  if (exact > 1000n) return closed('The output amount is above the input state. No sighash is built.');
   if (to !== 1000 && to !== 900) {
     return closed('This page builds the unsigned transaction for keep 1000 and for lower 1000 to 900.');
   }

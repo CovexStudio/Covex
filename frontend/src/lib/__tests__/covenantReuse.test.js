@@ -1,3 +1,5 @@
+import { blake2b } from '@noble/hashes/blake2b';
+import { encodeKaspaAddress } from '../multiparty/kaspaAddress.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   kitTextFromPublished,
@@ -114,7 +116,7 @@ describe('covenant reuse', () => {
   it('merges live_lock into the existing theme and publishes only that slice', async () => {
     const liveLock = liveLockRecord({
       txId: 'ab'.repeat(32),
-      address: 'kaspa:ptest',
+      address: encodeKaspaAddress(blake2b(Uint8Array.of(0x51, 1), { dkLen: 32 }), { version: 8 }),
       redeemHex: '5101',
       redeemKind: 'raffle_ten',
       kit: { commitment: '33'.repeat(32), slots: [] },
@@ -139,13 +141,13 @@ describe('covenant reuse', () => {
           }),
         };
       }
-      if (!opts) {
+      if (!opts || opts.method === 'GET') {
         return {
           ok: true,
           json: async () => ({ success: true, revision: 2, config: { name: 'Raffle King', theme: { accent: '#49eacb' } } }),
         };
       }
-      return { ok: true, json: async () => ({ success: true, revision: 3 }) };
+      return { ok: true, json: async () => ({ success: true, revision: 3, content_digest: JSON.parse(opts.body).content_digest }) };
     });
     vi.stubGlobal('fetch', fetchImpl);
     await publishLiveLock({

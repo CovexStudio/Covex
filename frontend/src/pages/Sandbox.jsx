@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './buildPolish.css';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowLeft, KeyRound, Users, Coins, Clock, GitBranch, Hash, Layers, Code2, BookOpen, ChevronRight, ChevronDown, Plus, Search, X } from '../lib/routeIcons.js';
+import SourceFiles from '../components/SourceFiles.jsx';
+import OpcodeCatalog from '../components/OpcodeCatalog.jsx';
+import '../components/sourceWorkspace.css';
 import SilverTerminal from '../components/SilverTerminal';
 import SilverReference from '../components/SilverReference';
+import { compiledReceiverBound } from '../lib/receiverBinding';
 import { saveBuildCompile } from '../lib/studioEntries.js';
-import BuildStudioSync from '../components/BuildStudioSync.jsx';
-import BuildViews from '../components/BuildViews.jsx';
-import BuildProgress from '../components/BuildProgress.jsx';
-import { stepFromSearch, searchWithStep } from '../lib/buildSteps.js';
+import { saveSourceDraft,sourceLanguages } from '../lib/sourceProject.js';
 import DaaCalculator from '../components/DaaCalculator';
 import PendingPaymentNotice from '../components/PendingPaymentNotice';
 import './buildDesk.css';
@@ -30,16 +31,15 @@ import PALETTE_OPCODES from '../lib/buildPaletteOpcodes.json';
 import { SILVERC_REFUSED } from '../lib/silvercPolicy';
 import { ZK_COMMENT_REFUSAL, sourceHasProofCheck, sourceWithoutProofCheck } from '../lib/zkProofGate';
 import { readSandboxDraft, writeSandboxDraft } from '../lib/editorDraft';
-import { compiledReceiverBound } from '../lib/receiverBinding';
-import ArgentPanel, { CompilerToggle } from '../components/ArgentPanel.jsx';
+import ArgentPanel from '../components/ArgentPanel.jsx';
 import './studioCraft.css';
 import './buildTerminal.css';
 import BuildLockPanel from '../components/BuildLockPanel.jsx';
 import BuildCompileReview from '../components/BuildCompileReview.jsx';
 import BuildReviewPanel from '../components/BuildReviewPanel.jsx';
-import UiStudio from '../components/UiStudio.jsx';
+const Inspector=lazy(()=>Promise.all([import('./LogicInspector.jsx'),import('./logicStudio.css')]).then(([module])=>({default:module.CompiledInspector})));
+const SourceWorkspace = lazy(() => import('../components/SourceWorkspace.jsx'));
 import BuildCustomFund from '../components/BuildCustomFund.jsx';
-import BuildContinue, { saveForDeploy } from '../components/BuildContinue.jsx';
 import BuildClaim from '../components/BuildClaim.jsx';
 import BuildTestBench from '../components/BuildTestBench.jsx';
 import CovenantSiteRail from '../components/CovenantSiteRail.jsx';
@@ -464,43 +464,13 @@ function ExecutableOpcodeList({ query, onQuery, onPick, panelRef }) {
   );
 }
 
-const BUILD_STAGES = [
-  {
-    id: 'script',
-    label: 'Script',
-    controls: 'build-editor',
-    title: 'Script',
-    sub: 'Compile the script',
-    detail: 'Write the covenant, then compile.',
-  },
-  {
-    id: 'rules',
-    label: 'Add a rule',
-    controls: 'add-a-rule',
-    title: 'Add a rule',
-    detail: 'Pick a rule and add it to the script.',
-    boundDetail: 'Rules cover who signs, how much moves, when a path opens and which bytes must be shown.',
-  },
-  {
-    id: 'fund',
-    label: 'Fund',
-    controls: 'build-fund',
-    title: 'Fund',
-    sub: 'Deploy on Kaspa',
-    detail: 'Pick the lock, set the amount and sign in your wallet.',
-    closedDetail: 'This compiled script cannot be funded here.',
-  },
-];
-
-// The page opens on the editor. A kind query is an Atlas deploy link and opens
-// Fund with that lock selected. phase=logic is the same editor. /advanced lands there.
-function stageFromSearch(search) {
-  const params = new URLSearchParams(search || '');
-  if (params.get('kind')) return 'fund';
-  return 'script';
-}
-
-export default function Sandbox() {
+export default function Sandbox({sourceProject=null}) {
+  const navigationRef=useRef(null);
+  const [pages]=useState(()=>sourceProject?.pages || {});
+  const [states]=useState(()=>sourceProject?.states || {});
+  const [witness,setWitness]=useState(()=>sourceProject?.witness || []);
+  const [sourceName, setSourceName]=useState(()=>sourceProject?.name || 'Untitled source');
+  const [saveError, setSaveError]=useState('');
   // THIS IS WHERE A PAYING CUSTOMER LANDS. Pricing.jsx ends a successful tier
   // payment with navigate('/premium'), and /premium is a redirect to
   // /sandbox?paid=1, so the pending-payment banner has to be mounted HERE or the
@@ -510,41 +480,32 @@ export default function Sandbox() {
   const { address, appNetwork } = useWallet();
   const location = useLocation();
   const claimFirst = location.hash === '#claim' || new URLSearchParams(location.search).has('claim');
-  const [buildStage, setBuildStage] = useState(() => (stageFromSearch(location.search) === 'fund' ? 'fund' : stepFromSearch(location.search)));
-  // The step lives in the address (?step=rules, ?step=fund), so a link, a reload or an
-  // agent lands on the same step. replaceState keeps the router and history untouched.
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const next = searchWithStep(window.location.search, buildStage);
-    if (next !== window.location.search) {
-      try { window.history.replaceState(window.history.state, '', `${window.location.pathname}${next}${window.location.hash}`); } catch { /* sandboxed frame */ }
-    }
-  }, [buildStage]);
-  useEffect(() => {
-    if (new URLSearchParams(location.search).get('step')) setBuildStage(stepFromSearch(location.search));
-  }, [location.search]);
-  // On Fund the two columns start at the same height: the deploy panel's top edge
-  // lines up with the editor shell, not with the lane switch above it.
-  const workspaceRef = useRef(null);
-  const [fundTop, setFundTop] = useState(0);
-  useLayoutEffect(() => {
-    if (buildStage !== 'fund') { setFundTop(0); return undefined; }
-    const ws = workspaceRef.current;
-    if (!ws) return undefined;
-    const measure = () => {
-      const shell = ws.querySelector('#build-editor .silver-shell');
-      const col = shell ? shell.closest('.build-workspace > div') : null;
-      const wide = typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 1024px)').matches;
-      if (!shell || !col || !wide) { setFundTop(0); return; }
-      const next = Math.max(0, shell.getBoundingClientRect().top - col.getBoundingClientRect().top);
-      setFundTop((current) => (Math.abs(current - next) < 0.5 ? current : next));
+  const [buildStage, setBuildStage] = useState('script');
+  const [selection,mark] = useState(null);
+  const [message,tell] = useState('');
+  const [reference,showReference] = useState(true);
+  const [wide,full] = useState(false);
+  const [width,resize] = useState(340);
+  const drawer = useRef(null);
+  const work = useRef(null);
+  const tools = useRef(null);
+  const opcodes = useRef(null);
+  const [small,narrow] = useState(()=>typeof window!=='undefined' && window.matchMedia?.('(max-width: 899px)').matches);
+  useEffect(()=>{
+    const media=window.matchMedia('(max-width: 899px)');
+    const update=()=>{ narrow(media.matches); if(!media.matches) drawer.current?.close(); };
+    update();
+    media.addEventListener('change',update);
+    const escape=e=>{
+      if(e.key==='Escape' && !drawer.current?.open && !document.querySelector('dialog[open]')) {
+        if(tools.current?.open){ tools.current.open=false; tools.current.querySelector('summary')?.focus(); }
+        else full(false);
+      }
     };
-    measure();
-    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
-    ro?.observe(ws);
-    window.addEventListener('resize', measure);
-    return () => { ro?.disconnect(); window.removeEventListener('resize', measure); };
-  }, [buildStage]);
+    document.addEventListener('keydown',escape);
+    return ()=>{media.removeEventListener('change',update);document.removeEventListener('keydown',escape);};
+  },[]);
+  const legacyRule=new URLSearchParams(location.search).get('rule');
   const [ruleGroup, setRuleGroup] = useState(() => {
     const id = new URLSearchParams(location.search).get('rule') || '';
     const fn = BUILD_FUNCTIONS.find((item) => item.id === id && item.id !== 'ticket-draw');
@@ -558,31 +519,25 @@ export default function Sandbox() {
     return fn ? fn.id : '';
   });
   const openBuildStage = (stage) => {
-    setBuildStage(stage === 'rules' ? 'script' : stage);
-    if (stage === 'rules') setRuleGroup('');
-    requestAnimationFrame(() => {
-      const node = stage === 'rules'
-        ? document.getElementById('add-a-rule')
-        : document.getElementById(stage === 'fund' ? 'build-fund' : stage === 'design' ? 'ui-studio' : 'build-editor');
-      if (!node) return;
-      if (stage === 'rules' && node.tagName === 'DETAILS') {
-        node.open = true;
-        node.querySelector('input')?.focus({ preventScroll: true });
+    tell('');
+    mark(stage==='logic' && lane==='script' ? navigationRef.current?.selected() : null);
+    setBuildStage(stage);
+    requestAnimationFrame(()=>{
+      if(stage==='test'){
+        const panel=document.querySelector('[data-testid="test-bench-fold"]');
+        if(panel)panel.open=true;
       }
-      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      node.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+      if(stage==='script')work.current?.querySelector('textarea')?.focus({preventScroll:true});
+      work.current?.scrollIntoView({block:'nearest'});
     });
   };
-  const libraryRef = useRef(null);
-  useLayoutEffect(() => {
-    if ((window.matchMedia('(min-width: 1024px)').matches || stepFromSearch(window.location.search) === 'rules') && libraryRef.current) libraryRef.current.open = true;
-  }, []);
-  const [lane, setLane] = useState('silver');
+  const libraryRef=useRef(null);
+  const [lane, setLane] = useState(sourceProject?.active==='script'?'script':'silver');
   const [example, setExample] = useState(null);
   const [exampleKey, setExampleKey] = useState(0);
   // Argent is a test compiler. Its panel turns Argent source into SilverScript for the editor below.
-  const [compilerMode, setCompilerMode] = useState(() => (new URLSearchParams(location.search).get('compiler') === 'argent' ? 'argent' : 'silverscript'));
-  const [agSource, setAgSource] = useState('');
+  const [compilerMode, setCompilerMode] = useState(() => sourceProject ? (sourceProject.active==='argent'?'argent':'silverscript') : (new URLSearchParams(location.search).get('compiler') === 'argent' ? 'argent' : 'silverscript'));
+  const [agSource, setAgSource] = useState(sourceProject?.buffers.argent||'');
   const [autoCompileKey, setAutoCompileKey] = useState(0);
   const [argentLowered, setArgentLowered] = useState(false);
   const [scriptAssembleKey, setScriptAssembleKey] = useState(0);
@@ -604,17 +559,33 @@ export default function Sandbox() {
   // on/off state from what the source actually declares, so a hand-edited
   // directive and a toggled one can never disagree.
   const [silverCode, setSilverCode] = useState(() => {
+    if(sourceProject) return sourceProject.buffers.silverscript;
     const shared = decodeBuildShare(new URLSearchParams(location.search).get('s'));
     if (shared) return shared;
     return readSandboxDraft()?.source || '';
   });
   // A raw instruction or compiler result must never replace a hand-written program.
-  const [rawCode, setRawCode] = useState('');
+  const [rawCode, setRawCode] = useState(sourceProject?.buffers.script||'');
   const [loweredCode, setLoweredCode] = useState('');
   const [code, setCode] = compilerMode === 'argent' ? [loweredCode, setLoweredCode]
     : lane === 'script' ? [rawCode, setRawCode] : [silverCode, setSilverCode];
+  const activeFile=compilerMode==='argent'?'argent':lane==='script'?'script':'silverscript';
   const [storageFull, setStorageFull] = useState(false);
   useEffect(() => {
+    if(!sourceProject) return;
+    let error='';
+    try {
+      saveSourceDraft(appNetwork,sourceProject.id,{
+        name:sourceName,active:activeFile,pages,states,witness,
+        buffers:{silverscript:silverCode,argent:agSource,script:rawCode},
+      });
+    } catch (reason) { error=reason.message; }
+    let current=true;
+    queueMicrotask(()=>{if(current)setSaveError(error);});
+    return ()=>{current=false;};
+  },[activeFile,agSource,appNetwork,pages,rawCode,silverCode,sourceName,sourceProject,states,witness]);
+  useEffect(() => {
+    if(sourceProject) return;
     let failed = false;
     try {
       writeSandboxDraft({ source: silverCode });
@@ -623,7 +594,7 @@ export default function Sandbox() {
     let current = true;
     queueMicrotask(() => { if (current) setStorageFull(failed); });
     return () => { current = false; };
-  }, [silverCode]);
+  }, [silverCode,sourceProject]);
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     if (params.get('kind') || params.get('phase') !== 'logic') return undefined;
@@ -631,6 +602,7 @@ export default function Sandbox() {
     return undefined;
   }, [location.search]);
   useEffect(() => {
+    if(sourceProject)return;
     const id = new URLSearchParams(location.search).get('rule');
     const fn = BUILD_FUNCTIONS.find((item) => item.id === id && item.id !== 'ticket-draw');
     if (!fn) return undefined;
@@ -656,9 +628,10 @@ export default function Sandbox() {
   const [lastCompile, setCompiled] = useState({ result: null, compiledFor: null, stale: false });
   const showingArgent = compilerMode === 'argent';
   const compiled = (invalidEdit && !showingArgent && lane === 'silver') || (showingArgent && !argentLowered) || (lastCompile.compiledFor != null && lastCompile.compiledFor !== code)
-    ? { result: null, compiledFor: null, stale: true }
+    ? { result: null, compiledFor: null, stale: Boolean(invalidEdit && !showingArgent || lastCompile.compiledFor != null || lastCompile.stale) }
     : lastCompile;
   const showResult = compiled.result?.success && !compiled.stale;
+  const inlineTest=Boolean(buildStage==='test' && lane==='script' && !showingArgent);
   const resetOutput = () => {
     setCompiled({ result: null, compiledFor: null, stale: false });
     setBuildStage('script');
@@ -722,9 +695,6 @@ export default function Sandbox() {
     setBuildStage('script');
     requestAnimationFrame(() => document.getElementById('build-editor')?.scrollIntoView({ block: 'start' }));
   }, []);
-  const [compiledFundClosed, setCompiledFundClosed] = useState(false);
-  const [compiledSelected, setCompiledSelected] = useState(false);
-  const [fundTick, setFundTick] = useState(0);
   // The DAA calculator and the language reference are both closed to start: the
   // page a visitor lands on is one editor, exactly as the directive requires.
   const [showDaa, setShowDaa] = useState(false);
@@ -859,66 +829,63 @@ export default function Sandbox() {
     setThreshold(q);
     if (oracleOn) editSource(writeOracle(resolvers, q));
   };
-  const reviewNodes = (
-    <>
-      <BuildReviewPanel compiled={compiled?.result?.language === 'silverscript' ? compiled : null} source={code} onFund={() => { if (compiled.result) saveForDeploy(compiled.result, code); openBuildStage('fund'); }} onDesign={() => openBuildStage('design')} />
-      <BuildCompileReview compiled={compiled} source={code} />
-    </>
-  );
+  const ready = Boolean(showResult && compiled.compiledFor===code && compiled.result.script_hex);
+  const activeStage = ready ? buildStage : 'script';
+  const editing = activeStage==='script';
+  const project={id:sourceProject?.id,name:sourceName,active:activeFile,pages,states,witness,
+    buffers:{silverscript:silverCode,argent:agSource,script:rawCode}};
+  const catalog = <OpcodeCatalog onPick={activeFile==='script' ? row=>{
+    // A modal makes the editor inert. Restore focus before inserting so
+    // the browser records the instruction in the editor's undo stack.
+    drawer.current?.close();
+    const added=opcodes.current?.(row);
+    return added;
+  } : undefined}/>;
+  function reveal(text,range) {
+    const field=navigationRef.current;
+    openBuildStage('script');
+    requestAnimationFrame(()=>{
+      if(!field || navigationRef.current!==field || !field.reveal(text,range))
+        tell('The source has changed. Compile again to map instructions.');
+    });
+  }
   return (
-    <div id="build-desk" data-work-view={buildStage} className={`build-page max-w-[1440px] ${buildStage === 'design' ? 'build-page-wide' : ''} mx-auto px-4 sm:px-6 pt-16 pb-28 sm:pb-40 relative`}>
-      {/* A broadcast tier payment is acknowledged at the top of the page the payer
-          was sent to, before anything else competes for their attention. */}
-      <div className="relative z-10">
-        <PendingPaymentNotice connectedAddress={address} />
-      </div>
-
-      <div className="build-page-head build-head relative z-10 mb-0">
-        <h1 className="desk-heading">Build a <span className="text-kaspa-green light:text-teal-700">covenant</span></h1>
-        <div className="build-head-tools relative z-10">
-          <CompilerToggle value={compilerMode} onChange={switchCompiler} />
-          <Link to="/developers" className="desk-link" data-testid="studio-for-agents" aria-label="Developers: the public API"><BookOpen size={16} aria-hidden="true" />API</Link>
+    <div id="build-desk" data-inline-test={inlineTest} data-work-view={activeStage} data-expanded={wide}
+      className="build-page max-w-[1440px] source-ide relative">
+      <PendingPaymentNotice connectedAddress={address} />
+      <h1 className="desk-heading sr-only">Build a covenant</h1>
+      <header className="bd-bar">
+        <div role="group" aria-label="Source languages">
+          {Object.entries(sourceLanguages).map(([id,title])=>
+            <button type="button" key={id} aria-pressed={activeFile===id}
+              onClick={()=>{
+                if(id==='argent')switchCompiler('argent');
+                else {
+                  switchCompiler('silverscript');
+                  switchLane(id==='script'?'script':'silver');
+                }
+                setBuildStage('script');
+              }}>{title}</button>)}
         </div>
-      </div>
-
-      <BuildViews network={appNetwork} stage={buildStage} hasSource={Boolean((showingArgent ? agSource : code).trim())}
-        compiled={showResult && compiled.compiledFor === code ? compiled.result : null}
-        change={next => {
-          setBuildStage(next);
-          if (next === 'test') requestAnimationFrame(() => {
-            const panel = document.querySelector('[data-testid="test-bench-fold"]');
-            if (panel) panel.open = true;
-          });
-        }} />
-
-      {/* A link to /claim, /sandbox#claim or /sandbox?claim= puts the claim section first, right under
-          the page title, so the page still opens at the top (every page change opens at the top). */}
-      {claimFirst ? (
-        <div className="build-claim-slot build-claim-first relative z-10 mt-4" data-slot="cc-claim" data-claim-first="1" hidden={buildStage === 'design'}>
-          <BuildClaim compiled={compiled} source={code} onLoad={loadClaimed} first />
+        <div className="cxb-actions">
+          <SourceFiles network={appNetwork} language={activeFile} name={sourceName} rename={setSourceName}
+            source={showingArgent?agSource:code} page={pages[activeFile]} states={states[activeFile]}
+            witness={activeFile==='script'?witness:undefined} blocked={Boolean(saveError||storageFull)} report={tell}/>
+          {editing&&<button type="button" className="bd-op-toggle" aria-expanded={small?undefined:reference}
+            onClick={()=>{if(small)drawer.current?.showModal();else showReference(!reference);}}>Opcodes</button>}
+          <button type="button" title={wide?'Exit full screen':'Full screen'} aria-label={wide?'Exit full screen':'Full screen'} aria-pressed={wide}
+            onClick={()=>full(!wide)} className="bd-expand">
+            <svg width="17" height="17" stroke="currentColor" fill="none" strokeWidth="1.7" viewBox="0 0 20 20" aria-hidden="true">
+              <path d={wide?'M2 7h5V2m6 0v5h5m0 6h-5v5M7 18v-5H2':'M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5'}/>
+            </svg>
+          </button>
         </div>
-      ) : null}
-
-      {(() => {
-        const current = BUILD_STAGES.find((stage) => stage.id === buildStage) || BUILD_STAGES[0];
-        const currentIndex = BUILD_STAGES.findIndex((stage) => stage.id === current.id);
-        return (
-          <>
-      <BuildProgress argent={compilerMode === 'argent'} draftIssue={!showingArgent && lane === 'silver' ? invalidEdit : ''} source={showingArgent && !argentLowered ? agSource : code} opcode={lane === 'script' && !showingArgent} compiled={compiled} stage={buildStage} fundClosed={compiledFundClosed} fundTick={fundTick} receiverBound={compiledReceiverBound(code)} onStage={(stage, id) => { if (stage === 'studio') return; openBuildStage(stage); if (id === 'review') setTimeout(() => document.getElementById('build-review')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }} />
-      {buildStage === 'fund' ? null : <BuildContinue compiled={compiled} source={code} onDeploy={() => openBuildStage('fund')} />}
-      <h2 className="sr-only">{current.title}{currentIndex < 0 ? '' : ''}</h2>
-          </>
-        );
-      })()}
-
-      {buildStage === 'design' ? (
-        <div id="ui-studio" className="scroll-mt-28">
-          <UiStudio key={compiled?.result?.script_hex || "empty"} compiled={compiled?.result?.language === 'silverscript' ? compiled : null} source={code} onBack={() => openBuildStage('script')} onNext={() => openBuildStage('fund')} />
-        </div>
-      ) : null}
-
-      <div ref={workspaceRef} data-library={compilerMode === 'silverscript' && lane === 'silver' && buildStage !== 'fund' && !showResult ? 'on' : 'off'} style={buildStage === 'design' ? { display: 'none' } : undefined} data-build-stage={buildStage} data-compiled={compiled?.result?.success && !compiled?.stale ? '1' : '0'} className={`build-workspace relative z-10 mt-5 grid grid-cols-1 items-start gap-5 sm:mt-6 lg:gap-6 ${buildStage === 'fund' ? 'lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)] lg:rounded-3xl lg:p-6' : buildStage === 'rules' ? 'lg:grid-cols-[minmax(0,1fr)_minmax(320px,440px)]' : ''}`}>
-        <div className={`min-w-0 lg:block ${buildStage === 'fund' ? 'lg:sticky lg:top-24 lg:col-start-1 lg:row-start-1' : ''} ${buildStage === 'rules' ? 'lg:order-1' : ''}`}>
+      </header>
+      {saveError&&<p role="alert" className="cv-project-problem">{saveError}</p>}
+      {message&&<p role="status" className="cv-project-problem">{message}</p>}
+      {claimFirst && <div data-claim-first="1"><BuildClaim compiled={compiled} source={code} onLoad={loadClaimed} first /></div>}
+      <div ref={work} className="bd-work" data-reference={editing&&reference&&!small} style={{'--bd-width':width+'px'}}>
+        <div className="bd-terminal" hidden={!editing}>
           <ArgentPanel
             active={compilerMode === 'argent'}
             source={agSource}
@@ -940,26 +907,14 @@ export default function Sandbox() {
           />
           <div className="build-silver-slot" hidden={compilerMode === 'argent' && !argentLowered}>
             <SilverTerminal
+              isolated
+              opcodeRef={opcodes}
+              navigationRef={navigationRef}
               code={code}
               key={compilerMode + lane + (showingArgent ? ':' + exampleKey + ':' + argentLowered : '')}
               draftIssue={!showingArgent && lane === 'silver' ? invalidEdit : ''}
-              blankTools={!code && !showingArgent && lane === 'silver' ? (
-                <div className="desk-shortcuts" role="group" aria-label="Insert a first rule">
-                  <span>Start with a rule</span>
-                  <div>
-                    {['owner', 'either-fixed', 'all-of-3'].map((id) => {
-                      const fn = BUILD_FUNCTIONS.find((item) => item.id === id);
-                      return <button key={id} type="button" onClick={() => addRule(fn, {})} title={fn.detail} data-first-rule={id}>
-                        <Plus size={15} aria-hidden="true" />{fn.label}
-                      </button>;
-                    })}
-                  </div>
-                </div>
-              ) : null}
               onCodeChange={editSource}
               onCompiled={onCompiled}
-              compiledFundClosed={compiledFundClosed}
-              compiledSelected={compiledSelected}
               lane={lane}
               onLaneChange={switchLane}
               scriptAssembleKey={scriptAssembleKey}
@@ -973,15 +928,69 @@ export default function Sandbox() {
           {storageFull && !showingArgent && lane === 'silver' && (
             <p role="alert" className="rule-warning">This draft could not be saved in full. Copy the source before leaving.</p>
           )}
-          {buildStage === 'fund' ? reviewNodes : null}
         </div>
-
-        {buildStage === 'fund' ? null : (
-          <div className={`build-pane min-w-0 ${buildStage === 'rules' ? 'lg:order-3' : ''}`} data-testid="build-pane" hidden={compilerMode === 'argent' && !argentLowered}>
-            {compiled?.result?.success && !compiled?.stale ? reviewNodes : null}
-          </div>
-        )}
-
+        {editing&&!small&&reference&&<>
+          <div className="bd-grip" role="separator" aria-orientation="vertical" aria-label="Resize opcode reference"
+            tabIndex={0} aria-valuenow={width} aria-valuemin={288} aria-valuemax={492}
+            onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
+            onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))resize(Math.max(288,Math.min(492,Math.round(work.current.getBoundingClientRect().right-e.clientX))));}}
+            onKeyDown={e=>{
+              if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+                e.preventDefault();
+                resize(n=>Math.max(288,Math.min(492,n+(e.key==='ArrowRight'?-16:16))));
+              }
+            }}/>
+          <div className="bd-reference">{catalog}</div>
+        </>}
+        <dialog ref={drawer} aria-label="Kaspa opcodes" className="bd-drawer">
+          <div><strong>Kaspa opcodes</strong><button type="button" onClick={()=>drawer.current.close()}>Close</button></div>
+          {small&&catalog}
+        </dialog>
+        {activeStage==='logic' && <div className="logic-studio">
+          <Suspense fallback={<p role="status">Reading instructions…</p>}>
+            <Inspector key={compiled.result.script_hex} hex={compiled.result.script_hex} network={appNetwork} selection={selection}
+              source={activeFile==='script'?code:''} reveal={reveal}
+              onCode={()=>openBuildStage('script')} onTest={()=>openBuildStage('test')}/>
+          </Suspense>
+        </div>}
+        {ready && activeFile==='script' && <div hidden={!inlineTest} id="source-test">
+          <Suspense fallback={<p role="status">Opening simulation…</p>}>
+            <SourceWorkspace test={inlineTest} network={appNetwork} compiled={compiled} witness={witness}
+              setWitness={setWitness} onCode={()=>openBuildStage('script')}/>
+          </Suspense>
+        </div>}
+        {ready && activeFile!=='script' && <div className="build-bench-slot" data-slot="cs30-bench" hidden={activeStage!=='test'}>
+          <BuildTestBench key={compiled.result.script_hex} source={code} compiled={compiled.result} />
+        </div>}
+        {ready && activeStage==='fund' && <section id="build-fund" aria-label="Funding review">
+          <BuildCustomFund compiled={compiled} source={code} sourceProject={project}/>
+          <BuildReviewPanel compiled={compiled.result.language==='silverscript'?compiled:null} source={code} />
+        </section>}
+        {activeStage==='output' && <div id="build-lock-result" className="bd-output" data-testid="build-pane">
+          <BuildCompileReview compiled={compiled} source={code} />
+          <CovenantSiteRail source={code} artifact={compiled.result} deploy={compiled.deploy || null} />
+          {compiledReceiverBound(code) && <p role="note">This script commits to its successor. Check the exact destination script before signing.</p>}
+          <BuildLockPanel source={code} compiled={compiled} />
+        </div>}
+      </div>
+      <nav className="bd-footer" aria-label="Build workspace">
+        {Object.entries({script:'Code',output:'Output',logic:'Logic',test:'Simulate',fund:'Review & Fund'}).map(([id,text])=>
+          <button type="button" key={id} disabled={id!=='script'&&!ready} aria-pressed={id===activeStage}
+            title={id!=='script'&&!ready?'Compile the current source first':undefined}
+            onClick={()=>openBuildStage(id)}>{text}</button>)}
+      </nav>
+      <details className="bd-tools" ref={tools}>
+        <summary>Developer tools</summary>
+        <div className="bd-extra">
+          <Link to="/design">Script projects</Link>
+          <Link to="/developers" data-testid="studio-for-agents" aria-label="Developers: the public API"><BookOpen size={16} aria-hidden="true" />API</Link>
+          <button type="button" onClick={openDaa}>DAA calculator</button>
+        </div>
+        {!claimFirst && <div className="build-claim-slot" data-slot="cc-claim">
+          <BuildClaim compiled={compiled} source={code} onLoad={loadClaimed} />
+        </div>}
+        <SilverReference />
+        {legacyRule && <>
         {addedRules.length > 0 && !showingArgent && lane === 'silver' && buildStage !== 'fund' ? (
           <div className="build-rule-board">
             {addedRules.map((rule) => {
@@ -1049,54 +1058,8 @@ export default function Sandbox() {
           </div>
         </details>
 
-        <div className={`build-output-stack min-w-0 ${buildStage === 'fund' ? 'lg:col-start-1 lg:row-start-2' : ''} ${buildStage === 'script' || buildStage === 'rules' ? '' : 'max-lg:block'}`}>
-          <div id="build-lock-result" className="scroll-mt-36">
-            <details className="build-fold mt-5" data-testid="compile-detail-fold">
-              <summary className="build-fold-summary">
-                <span className="min-w-0">
-                  <span className="build-fold-title">Compile detail</span>
-                  <span className="build-fold-note">Mass, witness plan and a share link.</span>
-                </span>
-                <ChevronDown size={16} className="build-fold-chevron" aria-hidden="true" />
-              </summary>
-              <div className="build-fold-body">
-            {!(compiled.result?.success && !compiled.stale) && !code.trim() ? (
-              <p className="text-[14px] leading-6 text-[#f7f8fa] light:text-slate-700" data-testid="compile-detail-empty">
-                Compile first. You can then review mass, funding support and required witnesses before sharing your script.
-              </p>
-            ) : null}
-            <CovenantSiteRail source={code} artifact={compiled.result?.success && !compiled.stale ? compiled.result : null} deploy={compiled.result?.success && !compiled.stale ? (compiled.deploy || null) : null} />
-            {code.trim() ? (
-              <div className="mt-4">
-                <BuildStudioSync compiled={compiled} source={code} />
-              </div>
-            ) : null}
-          <BuildLockPanel source={code} compiled={compiled} />
-              </div>
-            </details>
-          </div>
-          <div className="build-bench-slot" data-slot="cs30-bench" hidden={buildStage === 'design'}>
-            <BuildTestBench key={compiled.result?.script_hex || "no-script"} source={code} compiled={compiled.result?.success && !compiled.stale ? compiled.result : null} />
-          </div>
-        </div>
-
-        <aside
-          style={fundTop ? { marginTop: `${fundTop}px` } : undefined}
-          data-fund-top={fundTop ? String(fundTop) : undefined}
-          id="build-fund"
-          className={`build-fund-column relative z-10 flex min-w-0 scroll-mt-36 flex-col gap-4 self-start rounded-3xl lg:col-start-2 lg:row-start-1 ${buildStage === 'fund' ? '' : 'hidden'}`}
-        >
-          {/* One ordered panel: the lock, its mass, the amount, the wallet, then Deploy.
-              The rails sentence below sits inside "How this deploy signs", under Deploy. */}
-          {compiled?.result?.success && !compiled?.stale && compiled.result.script_hex ? (
-            <BuildCustomFund compiled={compiled} source={code} onFunded={() => setFundTick((n) => n + 1)} />
-          ) : null}
-          {/* no built-in locks in Build. Creators fund their own code. */}
-          <div className="lg:hidden">
-            <BuildStudioSync compiled={compiled} source={code} />
-          </div>
-
-          {noCovenantBlock ? null : (
+        </>}
+          {noCovenantBlock || showingArgent || lane==='script' ? null : (
           <AddOnSection
             title="Add Oracle"
             active={oracleOn}
@@ -1222,14 +1185,6 @@ export default function Sandbox() {
             </section>
           ) : null}
 
-          {/* Footer: the language reference, quiet, after every action above. Claiming a covenant
-              made elsewhere is its own small section near the top of Build . */}
-          <footer className="space-y-2 border-t border-white/10 px-2 pt-4 light:border-slate-200" data-build-fund-footer="1">
-            {/* Closed by default. Copy only, never writes to the editor. */}
-            <SilverReference />
-          </footer>
-        </aside>
-
         {showDaa ? (
         <section ref={daaRef} className="overflow-hidden rounded-2xl border border-white/15 bg-[#0c0e14] light:border-slate-200 light:bg-white lg:col-start-2 lg:row-start-2">
           <div className="flex min-h-11 items-center justify-between gap-3 px-4 py-2.5 sm:px-5">
@@ -1247,17 +1202,7 @@ export default function Sandbox() {
           </div>
         </section>
         ) : null}
-      </div>
-
-      {/* a covenant made elsewhere joins Build here, one quiet line under the
-          workspace so the page still opens on the title, the steps and the editor. */}
-      {claimFirst ? null : (
-      <div className="build-claim-slot" data-slot="cc-claim" hidden={buildStage === 'design'}>
-        <BuildClaim compiled={compiled} source={code} onLoad={loadClaimed} />
-      </div>
-      )}
-
-      {/* the review card under the editor holds the one Deploy on Kaspa button on every width. */}
+      </details>
     </div>
   );
 }

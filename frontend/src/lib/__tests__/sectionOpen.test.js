@@ -76,12 +76,13 @@ describe('section open wiring', () => {
     expect(app).toContain("import Readme from './pages/Readme'");
     expect(app).toContain("import WhatIsKaspaPage from './pages/WhatIsKaspa'");
     expect(app).toContain("import Whitepaper from './pages/Whitepaper'");
-    expect(app).toContain("import Atlas from './pages/Atlas'");
-    expect(app).toContain("import OpcodeCookbook from './pages/OpcodeCookbook'");
+    expect(app).not.toContain("import Atlas from './pages/Atlas'");
+    expect(app).toContain("const OpcodeCookbook = lazy(() => import('./pages/OpcodeCookbook'))");
     expect(app).toContain("import Treasury from './pages/Treasury'");
     expect(app).toContain("import Developers from './pages/Developers'");
     expect(app).toContain("import Recover from './pages/Recover'");
-    expect(app).toContain("void import('./pages/Sandbox')");
+    expect(app).not.toContain("void import('./pages/Sandbox')");
+    expect(app).toContain("'/build': warmBuild");
     expect(app).toContain("location.pathname === '/sandbox'");
     expect(app).toContain('Loading the covenant editor');
     expect(app).toContain('className="desk-heading">Build a ');

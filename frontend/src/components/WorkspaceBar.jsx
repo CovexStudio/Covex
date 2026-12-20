@@ -2,9 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import './workspaceBar.css';
 
-const views = ['Code', 'Logic', 'Design', 'Test'];
-export const specification = `Covex Studio accepts a public, UTF-8 JSON logic project. Use the complete schema and example in docs/studio-projects.md in CovexStudio/Covex. The project schema is 1. Start with a project exported from the active network. Keep all four actor slots. Keep every monetary value in integer sompi, encoded as a decimal string. Each path is an alternative and its rules are conjunctive. Preserve exact opaque script bytes in raw. Include witness types only. Do not invent support, drop conditions or include private keys, witness values, seeds, credentials, approvals or funding outpoints. Use the documented packing tool to recompute the artifact and checksums, never guess a digest. A covex.application.v1 bundle adds a default design and optional state previews. Nothing is signed, funded or published on import. Provide positive and rejecting test scenarios and state any external dependencies.
-https://github.com/CovexStudio/Covex/blob/main/docs/studio-projects.md`;
+const views = ['Code', 'Logic', 'Test'];
+const specification = `Covex Build accepts a public, UTF-8 JSON logic project. Use the complete schema and example in docs/studio-projects.md in CovexStudio/Covex. The project schema is 1. Start with a project exported from the active network. Keep all four actor slots. Keep every monetary value in integer sompi, encoded as a decimal string. Each path is an alternative and its rules are conjunctive. Preserve exact opaque script bytes in raw. Include witness types only. Do not invent support, drop conditions or include private keys, witness values, seeds, credentials, approvals or funding outpoints. Use the documented packing tool to recompute the artifact and checksums, never guess a digest. A covex.application.v1 bundle adds a default design and optional state previews. Nothing is signed, funded or published on import. Provide positive and rejecting test scenarios and state any external dependencies.
+https://github.com/CovexStudio/Covex/blob/main/docs/studio-projects.md
+
+For source code only, supply a UTF-8 .sil, .arg, .argent, .asm or .hex file up to 100 KB. For a source file and its page design use covex.source.v1. Start with an exported file, preserve the declared network and language and recompute the SHA-256 using the documented encoder. Never include wallet data. Build compiles the imported code only on request.
+https://github.com/CovexStudio/Covex/blob/main/docs/source-projects.md`;
 
 export function WorkspaceBar({ active, select, children }) {
   const [message, setMessage] = useState('');

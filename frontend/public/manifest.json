@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Covex: covenant studio for Kaspa",
   "short_name": "Covex",
-  "description": "The studio for Kaspa covenants. Write the rules in SilverScript, build the event interface in Studio and publish both with one signature.",
+  "description": "Write, compile, test and fund a Kaspa covenant in Build. Design, preview and publish its event interface in Studio.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

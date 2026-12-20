@@ -1,0 +1,69 @@
+.ev-directory,.ev-dir-card,.ev-dir-back {
+  --ed-ink:#f3f6f7;--ed-dim:#b7c1c9;--ed-edge:#2b3239;--ed-panel:#101419;--ed-mint:#49eacb;
+  color:var(--ed-ink);font-size:14px;line-height:1.5;
+}
+.light :is(.ev-directory,.ev-dir-card,.ev-dir-back) {
+  --ed-ink:#151e22;--ed-dim:#475862;--ed-edge:#c6d0d5;--ed-panel:#fff;--ed-mint:#096555;
+}
+.ev-directory {padding-block:26px 8px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.ev-directory :is(h1,h2,p) {margin:0}
+.ev-directory h1 {font-weight:620;letter-spacing:-.04em;font-size:clamp(24px,3vw,34px)}
+.ev-directory h2 {font-weight:580;font-size:18px}
+.ev-directory :is(p,span) {color:var(--ed-dim)}
+.ev-directory :is(button,input,select,a),.ev-dir-actions button,.ev-dir-back {
+  min-height:44px;font:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;
+  gap:7px;min-width:0;color:var(--ed-dim);border-radius:8px;
+}
+.ev-directory :is(a,button:hover),.ev-dir-actions button:hover,.ev-dir-back {color:var(--ed-mint)}
+.ev-directory :disabled,.ev-dir-actions button:disabled {opacity:.72;cursor:default}
+.ev-directory :is(button,select,a):focus-visible,.ev-dir-actions button:focus-visible,
+.ev-directory label:focus-within,.ev-directory input[readonly]:focus-visible,.ev-dir-back:focus-visible {
+  outline:2px solid var(--ed-mint);outline-offset:3px;
+}
+.ev-dir-head,.ev-dir-info,.ev-dir-actions {display:flex;align-items:center;flex-wrap:wrap;gap:4px 18px;justify-content:space-between}
+.ev-dir-head button {font-weight:560}
+.ev-dir-controls {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px}
+.ev-dir-controls :is(label,select,button),.ev-directory input[readonly] {
+  border:1px solid var(--ed-edge);border-radius:10px;background:var(--ed-panel);
+  color:var(--ed-ink);padding-inline:14px;
+}
+.ev-dir-controls label {display:flex;align-items:center;gap:10px;color:var(--ed-dim);min-width:0}
+.ev-dir-controls label svg {flex:none}
+.ev-dir-controls label input {width:100%;font-size:16px;cursor:text;background:transparent;color:var(--ed-ink);outline:none;padding:0}
+.ev-dir-controls input::placeholder {color:var(--ed-dim);opacity:1}
+.ev-dir-info {font-size:13px}
+.ev-dir-info :first-child {margin-right:auto}
+.ev-dir-empty {border-top:1px solid var(--ed-edge);padding:30px 0}
+.ev-dir-empty p {margin-top:5px}
+.ev-dir-card {min-width:0;display:grid;grid-template-rows:1fr auto;grid-template-columns:minmax(0,1fr)}
+.ev-dir-actions {padding-inline:6px;gap:6px;font-size:13px}
+.ev-dir-actions button {padding:0 10px}
+.ev-dir-actions button[aria-pressed=true],.ev-dir-controls button[aria-pressed=true] {
+  color:var(--ed-mint);border-color:var(--ed-mint);font-weight:600;
+}
+@media(max-width:620px) {
+  .ev-directory {gap:6px;padding-top:12px}
+  .ev-dir-head {gap:0 6px}
+  .ev-dir-head button {font-size:13px}
+  .ev-dir-controls {grid-template-columns:minmax(0,1fr) auto;gap:8px}
+  .ev-dir-controls label {grid-column:1/-1}
+  .ev-dir-controls :is(label,select,button) {padding-inline:10px}
+  .ev-dir-info {gap:0 10px}
+}
+
+.ev-directory .ev-dir-order {margin-top:-10px;color:var(--ed-dim);font-size:13px}
+.ev-directory .ev-dir-order summary {cursor:pointer;min-height:44px;display:list-item;padding-block:12px}
+.ev-directory .ev-dir-order summary:focus-visible {outline:2px solid var(--ed-mint)}
+.ev-directory .ev-dir-order p {margin:0 0 12px;max-width:70ch}
+.ev-directory .ev-open-catalog {font-weight:550;color:var(--ed-mint)}
+.ev-directory .ev-muted code {font-size:13px;overflow-wrap:anywhere;flex:1;min-width:100px;max-width:68ch}
+.ev-directory .ev-muted .ev-dir-info {padding-block:5px;border-top:1px solid var(--ed-edge)}
+.ev-directory .ev-muted .ev-dir-info button {font-size:14px;color:var(--ed-mint)}
+.ev-dir-card .ev-snapshot {color:var(--ed-dim);font-size:13px;margin:0 10px 6px;overflow-wrap:anywhere}
+.ev-dir-card .ev-snapshot summary {cursor:pointer;min-height:44px;padding-block:10px;display:list-item;list-style:revert;list-style-position:inside}
+.ev-dir-card .ev-snapshot summary:focus-visible {outline:2px solid var(--ed-mint)}
+.ev-dir-card .ev-snapshot strong {color:var(--ed-ink);font-weight:550;font-size:15px}
+.ev-dir-card .ev-snapshot p {margin-bottom:8px}
+.ev-dir-card .ev-snapshot code {display:block;cursor:text;user-select:all;white-space:normal;margin:3px 0 12px}
+.ev-directory.ev-catalog .ev-catalog-result>p time {font:inherit;padding:0}
+.ev-directory.ev-catalog li time {max-width:23ch}

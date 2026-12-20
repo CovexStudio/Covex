@@ -12,7 +12,7 @@ describe('address back link', () => {
     const start = SRC.indexOf('aria-label="Back to Explorer"');
     const line = SRC.slice(SRC.lastIndexOf('<Link', start), SRC.indexOf('</Link>', start));
     expect(start).toBeGreaterThan(-1);
-    expect(line).toContain('to="/"');
+    expect(line).toContain('to="/explore"');
     expect(line).toContain('inline-flex min-h-11 min-w-11 items-center');
     expect(line).toContain('<ArrowLeft');
     expect(line).not.toMatch(/\/>\s*Back to Explorer/);

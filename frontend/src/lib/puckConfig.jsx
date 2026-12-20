@@ -125,7 +125,7 @@ export const LIVE_TOKENS = [
   { token: 'name', desc: 'Covenant name' },
   { token: 'status', desc: 'Canonical event or covenant status from live verified data' },
   { token: 'network', desc: 'Kaspa network' },
-  { token: 'amount_kaspa', desc: 'KAS verified on-chain now (deploy-time amount if unverified)' },
+  { token: 'amount_kaspa', desc: 'Current verified KAS or Unavailable' },
   { token: 'total_locked', desc: 'KAS locked, formatted' },
   { token: 'tx_count', desc: 'On-chain actions seen' },
   { token: 'fee_pct', desc: 'Creator fee percent' },

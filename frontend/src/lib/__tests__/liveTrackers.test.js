@@ -45,7 +45,7 @@ describe('live number trackers', () => {
     const note = refundPathAgeNote(year);
     expect(note).toContain('The refund path waits 315,360,000 blocks of coin age.');
     expect(note).toContain('The other paths do not wait.');
-    expect(note).toContain('The oldest coin at this address has aged 30,370,042 of those blocks.');
+    expect(note).toContain('The selected coin has aged 30,370,042 of those blocks.');
     expect(note).toContain('284,989,958 blocks are still left on the refund path.');
     expect(refundPathAgeNote({ ...year, tipDaa: '', utxoDaa: '' })).toBe(
       'The refund path waits 315,360,000 blocks of coin age. The other paths do not wait.',

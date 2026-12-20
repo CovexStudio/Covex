@@ -1,3 +1,4 @@
+import { walletReviewRequest } from '../lib/walletReviewRequest.js';
 import { connectOnce } from '../lib/walletConnectAttempt.js';
 import { boundedApproval, boundedPayment, mobileCovexBridge, paymentSompi, planInputGuard, requestPlanSignature, reviewedSigner, withWalletApproval } from '../lib/signingRequest.js';
 /* eslint-disable react-refresh/only-export-components -- this module intentionally co-exports its component(s) with related constants/hooks/helpers (e.g. a Provider plus its useX hook). That only affects dev Fast Refresh granularity, never the production build or tests; splitting these into separate files is not warranted here. */
@@ -26,7 +27,7 @@ import {
 } from '../lib/walletProviderCore';
 import { mobileConnectAction, buildKaspaUri } from '../lib/mobileWallet.js';
 import { kaspireMobileAvailability } from '../lib/walletConnect.js';
-import { sendWithProvider, prepareSendAmount, extractTxId } from '../lib/walletSendAdapters.js';
+import { sendWithProvider, prepareSendAmount, extractTxId, paymentReceipt } from '../lib/walletSendAdapters.js';
 import {
   COVEX_TO_KASWARE_NETWORK,
   COVEX_TO_KASTLE_NETWORK,
@@ -908,7 +909,7 @@ function WalletBridge({ children }) {
   // or null. Surfaced in WalletButton's account panel and blocks sendPayment.
   const [networkMismatch, setNetworkMismatch] = useState(null);
   const balanceTimerRef = useRef(null);
-  const prevNetworkRef = useRef(null);
+  const balanceRequest = useRef(0);
   // Unsubscribe handle for the active provider's account-change events.
   const accountsUnsubRef = useRef(null);
   // Unsubscribe handle for the active provider's network-change events.
@@ -925,12 +926,16 @@ function WalletBridge({ children }) {
   useEffect(() => () => {
     connectionRef.current?.abort();
     connectionRef.current = null;
+    balanceRequest.current++;
     subscriptionRef.current = null;
     approvalRef.current?.abort(new Error('Wallet closed.'));
   }, []);
   function rememberSession(walletId, address) {
     const old = connectedSessionRef.current;
     if (walletId !== old.walletId || address !== old.address) {
+      balanceRequest.current++;
+      setBalanceLoading(false);
+      setActiveBalance(null);
       approvalRef.current?.abort(new Error('Wallet account changed. Reconnect and review the transaction again.'));
     }
     connectedSessionRef.current = {
@@ -941,20 +946,8 @@ function WalletBridge({ children }) {
 
   // ── Dev mode state (must be before useEffects that reference it) ──
   const [devMode, setDevMode] = useState(null);
-  const devModeRef = useRef(devMode);
-  useEffect(() => {
-    devModeRef.current = devMode;
-  }, [devMode]);
-
-  // ── Track the current app-level network for dev mode derivation ──
   const [appNetwork, setAppNetwork] = useState(() => getCurrentNetwork());
-  useEffect(() => onNetworkChange(next => {
-    if (next !== appNetwork) {
-      connectionRef.current?.abort();
-      approvalRef.current?.abort(new Error('Wallet network changed. Reconnect on the correct network.'));
-    }
-    setAppNetwork(next);
-  }), [appNetwork]);
+  const selectedNetwork = useRef(appNetwork);
 
   // Raw in-browser keys used to be written to localStorage. Delete that legacy record on every
   // load and network transition. New keys live only in this React tree's memory.
@@ -964,14 +957,29 @@ function WalletBridge({ children }) {
       localStorage.removeItem(getLegacyDevStorageKey(appNetwork));
       if (localStorage.getItem('covex_connected_wallet') === '__dev_mode__') clearWalletSession();
     } catch { /* private mode */ }
-    if (devModeRef.current) {
+  }, [appNetwork]);
+
+  // Invalidate immediately, even when two network events are batched into a
+  // single React render and the final network equals the original network.
+  useEffect(() => onNetworkChange(next => {
+    if (selectedNetwork.current === next) return;
+    selectedNetwork.current = next;
+    balanceRequest.current++;
+    connectionRef.current?.abort();
+    approvalRef.current?.abort(new Error('Wallet network changed. Reconnect on the correct network.'));
+    const { walletId } = connectedSessionRef.current;
+    if (walletId === '__dev_mode__') {
       setDevMode(null);
       rememberSession(null, null);
       setActiveWalletId(null);
       setActiveAddress(null);
-      toast.info(describeDevModeCleared(NETWORK_LABELS[appNetwork] || appNetwork));
+      setActiveWalletNetwork(null);
+      toast.info(describeDevModeCleared(NETWORK_LABELS[next] || next));
+    } else if (walletId) {
+      disconnectRef.current();
     }
-  }, [appNetwork]);
+    setAppNetwork(next);
+  }), []);
 
   const walletMeta = useMemo(() => (activeWalletId
     ? (ALL_WALLETS.find(w => w.id === activeWalletId) || (activeWalletId === 'InApp' ? { id: 'InApp', name: 'Your Kaspa wallet', logo: '' } : null))
@@ -1001,60 +1009,65 @@ function WalletBridge({ children }) {
 
   // Returns true if a balance was actually obtained from the provider, so callers can fall back
   // to the backend endpoint when an extension wallet has no getBalance() support.
-  const refreshBalanceForProvider = useCallback(async (provider) => {
+  const refreshBalanceForProvider = useCallback(async (provider, current) => {
     if (!provider) return false;
     try {
-      const owner = connectedSessionRef.current.address;
       const bal = await boundedApproval(() => typeof provider.getBalance === 'function'
         ? provider.getBalance() : provider.request?.({ method: 'getBalance' }),
       8000, 'Balance lookup timed out.');
-      if (owner !== connectedSessionRef.current.address) return false;
-      if (bal) {
-        const available = bal.available !== undefined ? Number(bal.available)
-          : bal.confirmed !== undefined ? Number(bal.confirmed)
-          : null;
-        if (available != null) { setActiveBalance(available); return true; }
-      }
+      if (!current() || (provider.isCovex && provider !== getActiveProvider())) return false;
+      const raw = bal?.available ?? bal?.confirmed;
+      if (!['bigint', 'string', 'number'].includes(typeof raw) || !/^\d+$/.test(String(raw))) return false;
+      const available = Number(raw);
+      if (Number.isSafeInteger(available)) { setActiveBalance(available); return true; }
     } catch { /* non-fatal: provider getBalance failed - caller falls back to the backend balance */ }
     return false;
-  }, []);
+  }, [getActiveProvider]);
 
   // Read an address's on-chain balance from the backend (sums UTXOs at the node). This is the
   // balance source for dev-mode (mnemonic/hex) wallets (which have no extension provider) and a
   // fallback for extension wallets whose provider does not expose getBalance(). Works for ANY
   // address. Returns sompi (integer); WalletButton divides by 1e8 for KAS display.
-  const fetchBackendBalance = useCallback(async (addr) => {
+  const fetchBackendBalance = useCallback(async (addr, current) => {
     if (!addr) return;
     try {
-      const net = (typeof localStorage !== 'undefined' && localStorage.getItem('kaspaNetwork')) || appNetwork || 'mainnet';
+      const net = appNetwork || 'mainnet';
       const r = await pacedFetch(apiUrl(`/balance/${encodeURIComponent(addr)}?network=${encodeURIComponent(net)}`), {}, { timeoutMs: 12000 });
       if (!r.ok) return;
       const d = await r.json();
       // GET /balance/:address returns { balance: <sompi> } (broadcast.rs get_balance_by_address).
       const sompi = (d && typeof d.balance === 'number') ? d.balance
         : (d && typeof d.balance_sompi === 'number') ? d.balance_sompi : null;
-      if (sompi != null && connectedSessionRef.current.address === addr) setActiveBalance(sompi);
+      if (current() && Number.isSafeInteger(sompi) && sompi >= 0) setActiveBalance(sompi);
     } catch { /* node briefly unreachable; keep last known balance */ }
   }, [appNetwork]);
 
   // Unified balance refresh: extension provider first, backend fallback, dev-mode straight to backend.
   const refreshAnyBalance = useCallback(async () => {
-    if (!activeAddress) return;
+    const matches = () => activeAddress && connectedSessionRef.current.address === activeAddress &&
+      connectedSessionRef.current.walletId === activeWalletId && selectedNetwork.current === appNetwork &&
+      !subscriptionRef.current?.wrongNetwork;
+    if (!matches()) return;
+    // Out-of-order provider and backend replies must not overwrite a newer
+    // refresh, even if a lock or network switch returns to the same address.
+    const request = ++balanceRequest.current;
+    const current = () => request === balanceRequest.current && matches();
     setBalanceLoading(true);
     try {
       // Hosted Covex Wallet balance is a public Kaspa read. Asking the wallet
       // window on a timer opens a blank popup and closes it again.
       if (devMode || activeWalletId === 'CovexWeb') {
-        await fetchBackendBalance(activeAddress);
+        await fetchBackendBalance(activeAddress, current);
       } else {
         const provider = getActiveProvider();
-        const got = provider ? await refreshBalanceForProvider(provider) : false;
-        if (!got) await fetchBackendBalance(activeAddress);
+        const sameProvider = activeWalletId !== 'Covex' || provider === subscriptionRef.current?.provider;
+        const got = provider && sameProvider ? await refreshBalanceForProvider(provider, current) : false;
+        if (!got && current()) await fetchBackendBalance(activeAddress, current);
       }
     } finally {
-      setBalanceLoading(false);
+      if (current()) setBalanceLoading(false);
     }
-  }, [activeAddress, activeWalletId, devMode, fetchBackendBalance, getActiveProvider, refreshBalanceForProvider]);
+  }, [activeAddress, activeWalletId, appNetwork, devMode, fetchBackendBalance, getActiveProvider, refreshBalanceForProvider]);
 
   // Keep one subscription path for both a fresh connection and the public-address restore that
   // runs after a site reload. The hosted provider is already alive at restore time (constructing
@@ -1091,7 +1104,9 @@ function WalletBridge({ children }) {
         }
         rememberSession(connectedSessionRef.current.walletId, next);
         setActiveAddress(next); // balance poll effect refreshes immediately on address change
-        if (same) balanceKickRef.current();
+        // This is a no-op until the matching account is rendered. It also
+        // covers A → B → A within a single batched render.
+        balanceKickRef.current();
       }
     });
 
@@ -1100,15 +1115,20 @@ function WalletBridge({ children }) {
       if (subscriptionRef.current !== subscription) return;
       subscription.networkChanged = true;
       const value = nextNet && typeof nextNet === 'object' ? (nextNet.network || nextNet.networkId || null) : nextNet;
-      subscription.wrongNetwork = canonicalNetworkId(value) !== canonicalNetworkId(appNetwork);
+      const network = selectedNetwork.current;
+      subscription.wrongNetwork = canonicalNetworkId(value) !== canonicalNetworkId(network);
+      balanceRequest.current++;
+      setBalanceLoading(false);
+      setActiveBalance(null);
       if (subscription.wrongNetwork) {
         approvalRef.current?.abort(new Error('Wallet network changed. Reconnect on the correct network.'));
       }
       setActiveWalletNetwork(value || null);
-      setNetworkMismatch(classifyNetworkMismatch(value, appNetwork));
+      setNetworkMismatch(classifyNetworkMismatch(value, network));
+      if (!subscription.wrongNetwork) balanceKickRef.current();
     });
     return subscription;
-  }, [appNetwork]);
+  }, []);
 
   // Drive a provider through every account-request shape so the extension popup auto-opens and
   // returns the connected address in ONE click. Resolves the shared connect-result contract
@@ -1162,7 +1182,14 @@ function WalletBridge({ children }) {
     // A provider event supersedes an earlier network read.
     if (!subscription.networkChanged) {
       setActiveWalletNetwork(net || null);
-      setNetworkMismatch(classifyNetworkMismatch(net, appNetwork));
+      const mismatch = classifyNetworkMismatch(net, appNetwork);
+      subscription.wrongNetwork = !!mismatch;
+      if (mismatch) {
+        balanceRequest.current++;
+        setBalanceLoading(false);
+        setActiveBalance(null);
+      }
+      setNetworkMismatch(mismatch);
     }
 
     // The address effect refreshes balances. Never open a second hosted tab
@@ -1416,18 +1443,6 @@ function WalletBridge({ children }) {
     if (networkUnsubRef.current) networkUnsubRef.current();
   }, []);
 
-  // On network switch (after mount), disconnect any real (extension) wallet because wallet
-  // connections are network-specific. The user re-connects the desired wallet while the chosen
-  // network is active (mainnet-only app).
-  useEffect(() => {
-    if (prevNetworkRef.current !== null && prevNetworkRef.current !== appNetwork) {
-      if (activeWalletId && activeWalletId !== '__dev_mode__' && !devMode) {
-        disconnectWallet().catch(() => {});
-      }
-    }
-    prevNetworkRef.current = appNetwork;
-  }, [appNetwork, activeWalletId, devMode, disconnectWallet]);
-
   // Live balance polling. Extension wallets report via their provider (backend fallback if the
   // provider has no getBalance); dev-mode wallets read straight from the backend. Refreshes
   // immediately on connect, then every 15s.
@@ -1435,12 +1450,13 @@ function WalletBridge({ children }) {
   useEffect(() => {
     if (balanceTimerRef.current) clearInterval(balanceTimerRef.current);
     if (!activeAddress) return;
-    refreshAnyBalance();
+    const first = setTimeout(() => { refreshAnyBalance(); }, 0);
     // A first read right after connect can meet a busy node; try once more soon instead of
     // leaving the header balance blank for the whole poll interval.
     const retry = setTimeout(() => { refreshAnyBalance(); }, 4000);
     balanceTimerRef.current = setInterval(() => { refreshAnyBalance(); }, 15000);
     return () => {
+      clearTimeout(first);
       clearTimeout(retry);
       if (balanceTimerRef.current) clearInterval(balanceTimerRef.current);
     };
@@ -1492,10 +1508,14 @@ function WalletBridge({ children }) {
             clearWalletSession();
             return;
           }
-          installProviderSubscriptions(provider);
+          const subscription = installProviderSubscriptions(provider);
           rememberSession(saved, remembered);
-          setActiveWalletId(saved);
-          setActiveAddress(remembered);
+          // A lock, disconnect, or newer restore wins over the remembered address.
+          queueMicrotask(() => {
+            if (subscriptionRef.current !== subscription || connectedSessionRef.current.walletId !== saved) return;
+            setActiveWalletId(saved);
+            if (!subscription.accountChanged) setActiveAddress(remembered);
+          });
         }
       } else if (entry && entry.pausedFromPicker) {
         clearWalletSession();
@@ -1504,8 +1524,7 @@ function WalletBridge({ children }) {
       }
     }
     // A network change disconnects the session and requires an explicit new choice.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [installProviderSubscriptions]);
 
   useEffect(() => {
     if (activeWalletId === '__dev_mode__') {
@@ -1701,14 +1720,12 @@ function WalletBridge({ children }) {
         //   - KasWare returns a serialized transaction, not a txid, so the "txid" we surfaced
         //     was a JSON blob and the explorer link built from it could never resolve.
         const amountSompi = paymentSompi(amountKas);
-        const { txid } = await pay(provider, () => sendWithProvider(
+        const { txid } = await pay(provider, signal => sendWithProvider(
           provider, providerWalletId, recipient, amountSompi,
-          meta.note ? { note: meta.note } : undefined,
+          { note: meta.note, signal },
         ));
-        // A RESOLVED provider call means the transaction left the wallet, whether or not the
-        // wallet handed back a readable id. Returning success here (instead of the old
-        // "only if txid is truthy") is what stops an unparseable-but-successful send from
-        // falling through to the kasflow path and PAYING TWICE.
+        // Covex Wallet requires a receipt. A separate wallet may resolve
+        // without one. Never fall through to a second payment transport.
         refreshAnyBalance(); // immediate refresh; don't leave the balance stale for the 15s poll
         return {
           success: true,
@@ -1802,9 +1819,11 @@ function WalletBridge({ children }) {
       }
       if (special) {
         if (!provider.isCovex || typeof provider.signMessage !== 'function') throw new Error('This kind of message signature needs Covex Wallet.');
-        return provider.signMessage(message, review);
+        return walletReviewRequest(current, () => provider.signMessage(message, review));
       }
-      if (typeof provider.signMessage === 'function') return provider.signMessage(message);
+      if (typeof provider.signMessage === 'function') {
+        return walletReviewRequest(current, () => provider.signMessage(message));
+      }
       if (typeof provider.request === 'function') return provider.request({ method: 'signMessage', params: { message } });
       throw new Error('signMessage not available on this wallet');
     }, signal);
@@ -1944,7 +1963,7 @@ function WalletBridge({ children }) {
     return approve(provider, async (signal, _address, requireCurrent) => {
       const { walletNetworkId, signer } = await prepareSigner(provider, cap.family, signal);
       requireCurrent();
-      const reviewed = reviewedSigner(provider, requireCurrent);
+      const reviewed = reviewedSigner(provider, requireCurrent, signal);
       const signOpts = { ...opts, networkId: normalizeNetworkId(appNetwork), signerXonly: opts.signerXonly };
       if (cap.family === 'kastle') {
         return signer.signWithKastle(reviewed, plan, { ...signOpts, walletNetworkId: walletNetworkId || COVEX_TO_KASTLE_NETWORK[appNetwork] });
@@ -2014,7 +2033,7 @@ function WalletBridge({ children }) {
     return approve(provider, async (signal, _address, requireCurrent) => {
       const { walletNetworkId, signer } = await prepareSigner(provider, cap.family, signal);
       requireCurrent();
-      const reviewed = reviewedSigner(provider, requireCurrent);
+      const reviewed = reviewedSigner(provider, requireCurrent, signal);
       return signer.signDeployWithWallet(reviewed, prep, {
         ...opts,
         networkId: normalizeNetworkId(appNetwork),
@@ -2125,7 +2144,11 @@ function WalletBridge({ children }) {
         throw new Error('The payment amount must be an exact number of sompi.');
       }
       const amount = prepareSendAmount(activeWalletId, BigInt(amountSompi));
-      return pay(provider, () => provider.sendKaspa(recipient, amount));
+      return pay(provider, async signal => {
+        const reply = await walletReviewRequest(signal, () => provider.sendKaspa(recipient, amount));
+        paymentReceipt(provider, reply);
+        return reply;
+      });
     },
     buildUri,
     refreshBalance: async () => { await refreshAnyBalance(); },

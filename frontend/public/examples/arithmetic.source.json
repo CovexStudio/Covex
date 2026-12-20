@@ -1,0 +1,8 @@
+{
+  "format": "covex.source.v1",
+  "network": "mainnet",
+  "language": "script",
+  "name": "Two plus three",
+  "source": "OP_2 OP_3 OP_ADD OP_5 OP_EQUAL\n",
+  "sha256": "ffd7f55bb7003b3dfe7019b09fd7d78feb07b94f09bcd95a8394faa4a67aad22"
+}

@@ -1,5 +1,7 @@
 // Test-only helpers for the pinned SilverScript compiler and the local
 // execution engine. Production code must not import this module.
+import process from 'node:process';
+import { describe } from 'vitest';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 

@@ -1,6 +1,6 @@
 export const SHARE_TITLE = 'Covex: Build, publish and play covenant events on Kaspa';
 export const DEFAULT_DESC =
-  'The studio for Kaspa covenants. Write the rules in SilverScript, build the event interface in Studio and publish both with one signature.';
+  'Write, compile, test and fund a Kaspa covenant in Build. Design, preview and publish its event interface in Studio.';
 export const EVENT_DESC = 'A live event on Kaspa. Its covenant holds the KAS, checks every move and pays out by its own rules.';
 export const STUDIO_DESC =
   'Build the event interface for a covenant in the Studio workspace. Publishing takes one Covex Wallet signature and never changes the covenant itself.';
@@ -9,29 +9,29 @@ export const CARD_WIDTH = 1200;
 export const CARD_HEIGHT = 630;
 
 export const CARDS = {
-  main: { file: '/og/v3/main.png', alt: 'Covex: build covenants on Kaspa. Write the rules, build the event interface and publish both with one signature.' },
+  main: { file: '/og/v3/main.png', alt: 'Covex: build covenants on Kaspa. Test and fund the rules in Build. Design and publish in Studio.' },
   explore: { file: '/og/v3/explore.png', alt: 'Covex Explore: live covenant events on Kaspa.' },
-  build: { file: '/og/v3/build.png', alt: 'Covex Build: write rules for Kaspa in SilverScript, compile and deploy with one signature.' },
+  build: { file: '/og/v3/build.png', alt: 'Covex Build: write rules for Kaspa in SilverScript, compile, test and review funding.' },
   studio: { file: '/og/v3/studio.png', alt: 'Covex Studio: build the interface for your covenant with live phone and desktop previews.' },
   opcodes: { file: '/og/v3/opcodes.png', alt: 'Covex Opcodes: every Kaspa opcode, what it does and how to write it in SilverScript.' },
   events: { file: '/og/v3/events.png', alt: 'Covex events: play covenant events on Kaspa where every move is checked by its covenant.' },
 };
 
 const BUILD_DESC =
-  'Write a Kaspa covenant in SilverScript, enter its starting values and compile it. Test every entry before any KAS moves, or claim a covenant you made elsewhere, then design its interface in Studio.';
+  'Write or import SilverScript, Argent or raw scripts. Compile and simulate before reviewing funding for a supported covenant.';
 
 export const ROUTES = [
   { p: '/', t: 'Explore', d: DEFAULT_DESC, card: 'main', s: SHARE_TITLE },
-  { p: '/explore', t: 'Explore', d: 'Browse live covenant events on Kaspa. Each one holds real KAS under rules enforced by Kaspa consensus, never by Covex.', card: 'explore', s: 'Live covenant events on Kaspa, Covex' },
+  { p: '/explore', t: 'Explore', d: 'Browse live covenant events on Kaspa. Inspect the rules, funding and settlement requirements before participating.', card: 'explore', s: 'Live covenant events on Kaspa, Covex' },
   { p: '/design', t: 'Logic Studio', s: 'Logic Studio for Kaspa covenants, Covex', d: 'Explore Kaspa covenant rules in Guided, Visual and Advanced modes. Simulate scenarios in isolation and import or export a project.', card: 'studio' },
   { p: '/activity', private: true, t: 'My activity', d: 'Review your balance, events, co-signing requests and drafts on this device.' },
   { p: '/studio/manage', private: true, t: 'Manage covenant', d: 'Review covenant actions with your connected wallet.' },
   { p: '/studio/my-covenants', private: true, t: 'My covenants', d: 'Review the covenants associated with your connected wallet.' },
   { p: '/studio/publish', private: true, t: 'Publish', d: 'Review your project and publication settings.' },
-  { p: '/studio', t: 'Studio', d: 'The Covex Studio workspace: code editor, live phone and desktop previews, terminal, test bench, covers and checks. Build the interface for your covenant and publish it with one Covex Wallet signature.', card: 'studio', s: 'Covex Studio: build the interface for your covenant' },
-  { p: '/build', alias: '/sandbox', t: 'Build', d: BUILD_DESC, card: 'build', s: 'Build covenants in SilverScript, Covex' },
+  { p: '/studio', t: 'Studio', d: 'Design an interface for a funded covenant, preview it on different screens and approve publication separately.', card: 'studio', s: 'Covex Studio: build the interface for your covenant' },
+  { p: '/build', t: 'Build', d: BUILD_DESC, card: 'build', s: 'Build covenants in SilverScript, Covex' },
   { p: '/pricing', t: 'Pricing', d: 'Building and publishing on Covex is free. A paid tier is one payment that lists your events above lower tiers on Explore for a fixed validity period, then lapses. Within a tier, more locked KAS ranks higher.' },
-  { p: '/about', t: 'About Covex', d: 'Covex is a studio and showcase for Kaspa covenants. Creators write the rules, build an event interface around them and publish with one signature. Kaspa enforces the rules.' },
+  { p: '/about', t: 'About Covex', d: 'Covex is a studio and showcase for Kaspa covenants. Creators test and fund their rules in Build, then design and publish an event interface in Studio. Kaspa enforces the rules.' },
   { p: '/whitepaper', t: 'Whitepaper', d: 'The Covex whitepaper: Kaspa covenants after Toccata, the compiler, Studio and the sandboxed event interface, Covex Wallet, placement, and who is trusted for what.' },
   { p: '/atlas', alias: '/opcodes', t: 'Covenant kinds', d: 'Which covenant kinds the live network accepts today, what each is made of, and the script bytes the engine executes.' },
   { p: '/opcodes', t: 'Opcodes', d: 'Every opcode the Kaspa engine executes, what it does, and how to write it in SilverScript on Covex.', card: 'opcodes', s: 'Every Kaspa opcode, explained, Covex' },
@@ -43,7 +43,7 @@ export const ROUTES = [
   { p: '/privacy', t: 'Privacy', d: 'Covex has no accounts, no cookies of its own and no third-party analytics. What Covex stores, what stays in your browser and what is public on Kaspa.' },
   { p: '/risk', t: 'Risk disclosure', d: 'Covenants can lose funds. Code can have bugs, signers can fail or lie, and confirmed transactions are final. Read the Details of an event before you put KAS in.' },
   { p: '/recover', private: true, t: 'Recover funds', d: 'Spend a coin you hold under a covenant without the event interface, as long as you have its script and the keys or secrets it asks for.' },
-  { p: '/sandbox', t: 'Build', d: BUILD_DESC, card: 'build', s: 'Build covenants in SilverScript, Covex' },
+  { p: '/sandbox', alias: '/build', t: 'Build', d: BUILD_DESC, card: 'build', s: 'Build covenants in SilverScript, Covex' },
   { p: '/cosign', private: true, t: 'Co-sign', d: 'Add your signature to a spend that needs several signers. Covex Wallet shows what the spend does before you sign.' },
   { p: '/studio/s/', t: 'Claimed covenant', d: 'A covenant on Kaspa claimed by its owner with a signed proof. Its actions and readouts come from its own code.', card: 'studio' },
   { p: '/composer', alias: '/studio', t: 'Composer', d: 'The visual covenant composer is switched off. Nothing on this page can move funds.' },

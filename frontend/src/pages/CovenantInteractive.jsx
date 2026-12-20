@@ -1,3 +1,19 @@
+import useNowDaa from '../components/composer/useNowDaa.js';
+import PageLockUpdate from '../components/PageLockUpdate.jsx';
+import { useObservedRead } from '../components/useObservedRead.js';
+import { useOutpointDaa } from '../components/useLockObservation.js';
+import { observedBalance } from '../lib/lockObservation.js';
+import { safeUint, uint64 } from '../lib/exactUint.js';
+import { usePageCoinReview } from '../components/usePageCoinReview.js';
+import PageCoinReview from '../components/PageCoinReview.jsx';
+import { boundedPageRead, pagePoint, samePoint, verifiedPageCoins } from '../lib/pageOutpoint.js';
+import { confirmedFollow, pageSourceFor, pointOfLock, recheckPageCoin, reviewRenewal } from '../lib/pageOutpointReview.js';
+import { pageLockChange } from '../lib/covenantReuse.js';
+import { daaReached } from '../lib/composer/nowDaa.js';
+import { getCurrentNetwork } from '../components/WalletContext';
+import { prepareFunding, requestDeploySignature, submitPreparedDeploy } from '../lib/deploySubmission.js';
+import { localRecordUnsaved, unsavedRecordMessage } from '../lib/ledger/broadcastRecord.js';
+import { fundingAmount } from '../lib/deployQuote.js';
 import CoinNote from '../components/CoinNote.jsx';
 /* eslint-disable react-refresh/only-export-components -- this module co-exports its page component with the related redeem-routing constants/helpers (NONCUSTODIAL_REDEEM_KINDS / isLocallySignableRedeem) that tests pin. That only affects dev Fast Refresh granularity, never the production build or tests; the helpers are tiny and live next to the routing they drive. */
 import { readFrameCall, readFrameCoin, runFrameCall } from '../lib/claim/frameCall.js'; // covexstudio
@@ -11,8 +27,6 @@ import {
   ATH_NO_TX,
   ATH_YES_TX,
   CHESS_EVENT_TX,
-  CHESS_NO_TX,
-  CHESS_YES_TX,
   closedChessWebsiteHtml,
   closedMakerSnapshot,
   closedTicketSnapshot,
@@ -39,7 +53,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { toast } from '../components/ToastContext';
 import { useWallet } from '../components/WalletContext';
 import { explorerTxUrl } from '../lib/explorer';
-import { fetchAddressBalanceSompi, fetchAddressTransactions, fetchAddressUtxos, fetchTransaction, hasPublicApi, sompiToKas } from '../lib/kaspaPublicApi';
+import { fetchAddressBalanceSompi, fetchAddressTransactions, fetchAddressUtxos, fetchTransaction, hasPublicApi } from '../lib/kaspaPublicApi';
 import { followLiveP2sh } from '../lib/liveP2shFollow.js';
 import { fetchNowDaa } from '../lib/composer/nowDaa.js';
 import {
@@ -47,7 +61,6 @@ import {
   csvBlocksFromCovenant,
   csvProgress,
   lockDaaFromCovenant,
-  projectedTipDaa,
   refundAgeBlocks,
 } from '../lib/liveTrackers.js';
 import LiveTrackersBar from '../components/LiveTrackersBar.jsx';
@@ -62,7 +75,8 @@ import { fetchChessTable, postChessTable } from '../lib/chessEvent/tableSync';
 import { fetchStudioMarketQuote, resolveMarketSymbol } from '../lib/studioMarketFeed.js';
 import { isUploadedImg } from '../lib/uploadedImage.js';
 import { liveLockFromConfig, liveLockId, liveLockRecord, lockIsEmpty, pageLockAddress, publishLiveLock, reuseFamily } from '../lib/covenantReuse.js';
-import { buyPublishedRaffleTicket, publishedRaffleKit, raffleViewFromPublished, walkRaffleLive } from '../lib/rafflePageBuy.js';
+import { useRaffleObservation } from '../components/useRaffleObservation.js';
+import { buyPublishedRaffleTicket, publishedRaffleKit } from '../lib/rafflePageBuy.js';
 import { payerFromClick } from '../lib/walletClick.js';
 import { readStudioDirectory, readStudioNameSafe, studioPriceTable } from '../lib/studioNames.js';
 import { broadcastTransaction } from '../wallet/core/broadcast.js';
@@ -122,7 +136,7 @@ import { opcodeKit } from '../lib/studioOpcodeKit.js';
 import { opcodeSpendClick, prepareSpendBranch, spendNeedsPreimage } from '../lib/opcodeSpend.js';
 import { opcodeBoardItems } from '../lib/studioLogic.js';
 import StudioLogicStage from '../components/StudioLogicStage.jsx';
-import { describeMissingP2shUtxo, pageSpendClosedReason, pickSpendOutpoint, sleepMs } from '../lib/pageSpend.js';
+import { describeMissingP2shUtxo, pageSpendClosedReason, pickSpendOutpoint } from '../lib/pageSpend.js';
 import { resolvePageButton } from '../lib/siteButtonContract.js';
 import { builtOnCovex, puckHasSpendControls } from '../lib/covenantOrigin.js';
 import { auditCovenant, oneKeyPageNote } from '../lib/covenantAudit.js';
@@ -148,7 +162,8 @@ import WalletButton from '../components/WalletButton';
 import { LifeBuoy } from '../lib/routeIcons.js';
 import DevWalletModal from '../components/DevWalletModal';
 import OnChainLockSection from '../components/OnChainLockSection';
-import { postSubmitSigned, withSignerXonly } from '../lib/p2shSubmit.js';
+import { useWalletReview } from '../components/useWalletReview.js';
+import { prepareWalletSpend, reviewWalletSpend, postSubmitSigned, withSignerXonly } from '../lib/p2shSubmit.js';
 import HonestLimits from '../components/HonestLimits';
 import { Button } from '../components/ui/Button';
 import { buttonVariants } from '../components/ui/buttonVariants';
@@ -286,31 +301,33 @@ export function studioSpendTarget(covenant, requestedTxId, extraAllowedTxIds = [
     .filter((id) => /^[0-9a-f]{64}$/.test(id));
   const allowed = requested === pageTx || (liveTx && requested === liveTx) || extras.includes(requested);
   const redeem = requested === liveTx
-    ? (covenant?.custom_ui_config?.theme?.live_lock?.redeem_script_hex || covenant?.redeem_script_hex)
+    ? liveLockFromConfig(covenant?.custom_ui_config).lock?.redeem_script_hex
     : covenant?.redeem_script_hex;
   if (!/^[0-9a-f]{64}$/.test(requested) || !allowed || !redeem) return null;
   return requested;
 }
 const exactKasFromSompi = (value) => {
-  if (!/^\d+$/.test(String(value))) return null;
-  const n = BigInt(value);
-  if (n <= 0n) return null;
+  const n = uint64(value);
+  if (!n) return null;
   return `${n / 100000000n}.${String(n % 100000000n).padStart(8, '0')}`;
 };
 export function creatorSpendReview(plan, covenant, deployTxId, destination) {
   if (!plan || plan.destination_addr !== destination || !/^kaspa:[a-z0-9]{40,120}$/.test(destination)) return null;
   const source = String(plan.input?.transaction_id || '').toLowerCase();
-  if (!/^[0-9a-f]{64}$/.test(source)) return null;
+  const point = pagePoint(deployTxId, covenant?.outpoint_index);
+  if (!samePoint(point, pointOfLock(covenant)) || point.txid !== source ||
+      point.index !== safeUint(plan.input.index) || (covenant.checkedAmountSompi !== undefined &&
+      uint64(plan.input.amount_sompi) !== uint64(covenant.checkedAmountSompi))) return null;
   if (String(plan.redeem_hex || '').toLowerCase() !== String(covenant?.redeem_script_hex || '').toLowerCase()) return null;
   const amount = exactKasFromSompi(plan.output_amount_sompi);
   const input = exactKasFromSompi(plan.input?.amount_sompi);
   const fee = exactKasFromSompi(plan.fee_sompi);
   if (amount && input && fee && BigInt(plan.input.amount_sompi) !== BigInt(plan.output_amount_sompi) + BigInt(plan.fee_sompi)) return null;
-  const outputIndex = Number(plan.input?.index);
+  const outputIndex = safeUint(plan.input?.index);
   if (!amount || !input || !fee || !Number.isSafeInteger(outputIndex) || outputIndex < 0) return null;
   const branch = String(plan.branch || 'default');
   if (!/^[a-z0-9_-]{1,32}$/i.test(branch)) return null;
-  return `A creator-authored page requests a covenant spend.\n\nSource covenant: ${deployTxId}\nSource outpoint: ${source}:${outputIndex}\nBranch: ${branch}\nAmount to recipient: ${amount} KAS\nTransaction fee: ${fee} KAS\nFull recipient: ${destination}\n\nReview this destination carefully. Continue to your wallet for final approval?`;
+  return `A creator-authored page requests a covenant spend.\n\nSource covenant: ${deployTxId}\nSource outpoint: ${source}:${outputIndex}\nInput: ${input} KAS\nBranch: ${branch}\nAmount to recipient: ${amount} KAS\nTransaction fee: ${fee} KAS\nFull recipient: ${destination}\n\nReview this destination carefully. Continue to your wallet for final approval?`;
 }
 const TRUNC = (s, n = 6) => (s && s.length > n * 2 + 3 ? `${s.slice(0, n)}...${s.slice(-4)}` : s);
 
@@ -801,8 +818,7 @@ export default function CovenantInteractive() {
   // "Try again" re-runs the real request instead of decorating a dead end.
   const [fetchNonce, setFetchNonce] = useState(0);
   const [amount, setAmount] = useState('');
-  const { address, balance, sendPayment, buildUri, prepareWalletWindow, signalWalletBusy, clearWalletBusy, hostedWalletNeedsClick, signCovenantDeploy, signCovenantSpend, signTransactionInputs, sendKaspa, canSignCovenant, covenantSignReason, connect, signMessage } = useWallet();
-  const [liveFollow, setLiveFollow] = useState(null);
+  const { address, activeWalletId, appNetwork, networkMismatch, balance, sendPayment, buildUri, prepareWalletWindow, signalWalletBusy, clearWalletBusy, hostedWalletNeedsClick, signCovenantDeploy, signCovenantSpend, signTransactionInputs, sendKaspa, canSignCovenant, covenantSignReason, connect } = useWallet();
 
   // Studio and creator tools: the wallet that deployed it, or the wallet recorded
   // as owner on a successful claim (crawled rows often have an empty creator_addr).
@@ -825,6 +841,7 @@ export default function CovenantInteractive() {
   // Full details are always shown to viewers (no hidden settings for regular users):
   // "everything there is to know, fully transparent". There is no toggle to gate.
 
+  const [pageUpdate, setPageUpdate] = useState(null);
   const [walletModalOpen, setWalletModalOpen] = useState(false);
   const [fullscreenUI, setFullscreenUI] = useState(false);
   // When a creator has published a custom UI, that website becomes the full-width
@@ -852,6 +869,7 @@ export default function CovenantInteractive() {
   const [claimBusy, setClaimBusy] = useState(false);
   const [spendSheet, setSpendSheet] = useState(null);
   const [scriptWitnessOpen, setScriptWitnessOpen] = useState(false);
+  const [coinDialog, askPageCoin] = usePageCoinReview();
   const [spendBusy, setSpendBusy] = useState(false);
   const [spendError, setSpendError] = useState('');
   const [spendStatus, setSpendStatus] = useState('');
@@ -1031,169 +1049,76 @@ export default function CovenantInteractive() {
     return () => { cancelled = true; clearInterval(iv); };
   }, [id]);
 
-  // LIVE locked balance: the real-time KAS held in this covenant's on-chain address, read directly
-  // from the public Kaspa node (no Covex backend), refreshed every 20s. This is the truth of what
-  // is locked RIGHT NOW (the indexed amount_kaspa is a deploy-time snapshot that never decrements).
-  // A live balance of 0 means the covenant has been spent (used up). A failed/aborted fetch stays
-  // 'error' (never silently reported as spent).
-  const [liveLocked, setLiveLocked] = useState(null); // { sompi, kas, status: 'ok' | 'error' }
+  // Scope live observations to the active lock and viewer. Failed or
+  // suspended requests cannot keep a previous balance or enable an action.
+  const network = covenant?.network || 'mainnet';
   const lockAddr = pageLockAddress(covenant) || covenant?.address || '';
-  useEffect(() => {
-    const addr = lockAddr;
-    const net = covenant?.network || 'mainnet';
-    if (!addr || !hasPublicApi(net)) return undefined;
-    let cancelled = false;
-    const ac = new AbortController();
-    const tick = () => {
-      // Same-origin only: this is live decoration, and a third party is not asked when the
-      // site's own node cannot answer (the read simply stays 'error', shown as unknown).
-      fetchAddressBalanceSompi(addr, net, ac.signal, { fallback: false })
-        .then((sompi) => { if (!cancelled) setLiveLocked({ sompi, kas: sompiToKas(sompi), status: 'ok' }); })
-        .catch(() => { if (!cancelled && !ac.signal.aborted) setLiveLocked((p) => (p && p.status === 'ok' ? p : { sompi: null, kas: null, status: 'error' })); });
-    };
-    tick();
-    const iv = setInterval(tick, 4000);
-    // Clear on covenant change / unmount so a previous covenant's balance never lingers on the next.
-    return () => { cancelled = true; ac.abort(); clearInterval(iv); setLiveLocked(null); };
-  }, [lockAddr, covenant?.network]);
-
-  const [tipReading, setTipReading] = useState(null);
-  const [clockMs, setClockMs] = useState(() => Date.now());
-  const [utxoDaa, setUtxoDaa] = useState(null);
-  useEffect(() => {
-    let cancelled = false;
-    const tick = async () => {
-      const reading = await fetchNowDaa('mainnet');
-      if (!cancelled && reading.state === 'live') setTipReading(reading);
-    };
-    tick();
-    const iv = setInterval(tick, 2000);
-    const clock = setInterval(() => setClockMs(Date.now()), 250);
-    const onVis = () => { if (document.visibilityState === 'visible') tick(); };
-    document.addEventListener('visibilitychange', onVis);
-    return () => {
-      cancelled = true;
-      clearInterval(iv);
-      clearInterval(clock);
-      document.removeEventListener('visibilitychange', onVis);
-    };
-  }, []);
-  useEffect(() => {
-    const addr = lockAddr;
-    const net = covenant?.network || 'mainnet';
-    if (!addr || !hasPublicApi(net)) return undefined;
-    let cancelled = false;
-    const ac = new AbortController();
-    const tick = () => {
-      fetchAddressUtxos(addr, net, ac.signal, { fallback: false })
-        .then((rows) => {
-          if (cancelled) return;
-          const scores = (Array.isArray(rows) ? rows : []).map((u) => Number(u.daaScore)).filter((n) => Number.isFinite(n) && n > 0);
-          setUtxoDaa(scores.length ? Math.min(...scores) : null);
-        })
-        .catch(() => { if (!cancelled && !ac.signal.aborted) setUtxoDaa((prev) => prev); });
-    };
-    tick();
-    const iv = setInterval(tick, 4000);
-    return () => { cancelled = true; ac.abort(); clearInterval(iv); };
-  }, [lockAddr, covenant?.network]);
-  const tipDaa = projectedTipDaa(tipReading?.nowDaa, tipReading?.fetchedAtMs, clockMs);
-  const liveProfile = useMemo(() => (covenant ? covenantProfile(covenant) : null), [covenant]);
+  const lock = liveLockFromConfig(covenant?.custom_ui_config).lock;
   const liveLockTx = liveLockId(covenant);
-  const reuseContinues = ['raffle', 'deadman'].includes(reuseFamily(liveProfile?.kind || covenant?.redeem_kind));
-  const [raffleLive, setRaffleLive] = useState(null);
-  useEffect(() => {
-    const kind = liveProfile?.kind;
-    if (kind !== 'raffle_lucky' && kind !== 'raffle_ten') {
-      setRaffleLive(null);
-      return undefined;
-    }
-    if (!covenant?.address || !covenant?.redeem_script_hex) return undefined;
-    const seeded = raffleViewFromPublished({
-      kind,
-      config: covenant.custom_ui_config,
-      viewerAddress: address,
+  const readBalance = useCallback(async signal => {
+    const value = await fetchAddressBalanceSompi(lockAddr, network, signal, { fallback: false });
+    return observedBalance(value);
+  }, [lockAddr, network]);
+  const liveLocked = useObservedRead(readBalance, !!lockAddr && hasPublicApi(network), 8000)?.value;
+  const tipReading = useNowDaa(!!covenant, network);
+  const tipDaa = tipReading.state === 'live' ? tipReading.nowDaa : null;
+  const liveProfile = useMemo(() => (covenant ? covenantProfile(covenant) : null), [covenant]);
+  const profileKind = liveProfile?.kind;
+  const reuseContinues = ['raffle', 'deadman'].includes(reuseFamily(profileKind || covenant?.redeem_kind));
+  const { isRaffle, raffleLive, walked } = useRaffleObservation(covenant, profileKind, id, address);
+
+  const firstLock = liveLockTx ? lock : covenant;
+  const startTx = firstLock?.tx_id;
+  const startIndex = firstLock?.outpoint_index;
+  const startRedeem = firstLock?.redeem_script_hex;
+  const startKind = firstLock?.redeem_kind;
+  const readFollow = useCallback(async signal => {
+    const start = { tx_id: startTx, outpoint_index: startIndex, address: lockAddr,
+      redeem_script_hex: startRedeem, redeem_kind: startKind };
+    const hop = await followLiveP2sh({
+      originTxId: startTx, originIndex: startIndex, originAddress: lockAddr, signal,
+      fetchUtxos: (addr, active) => fetchAddressUtxos(addr, network, active, { fallback: false }),
+      fetchTxs: (addr, active) => fetchAddressTransactions(addr, network, active),
     });
-    setRaffleLive(seeded ? { ...seeded, preview: true } : null);
-    let stop = false;
-    let loading = false;
-    const pull = () => {
-      if (loading || document.hidden) return;
-      loading = true;
-      walkRaffleLive({
-        kind,
-        originTxId: String(id || '').split(':')[0],
-        originAddress: covenant.address,
-        originRedeemHex: covenant.redeem_script_hex,
-        publishedKit: publishedRaffleKit(covenant.custom_ui_config),
-        fetchUtxos: (addr) => fetchAddressUtxos(addr, 'mainnet'),
-        fetchTxs: (addr) => fetchAddressTransactions(addr, 'mainnet'),
-        fetchTx: (txId) => fetchTransaction(txId, 'mainnet'),
-        viewerAddress: address,
-      }).then((walked) => {
-        if (stop || !walked) return;
-        setRaffleLive(walked.view);
-        if (walked.coin.pending) return;
-        setLiveFollow({
-          tx_id: walked.coin.txid,
-          address: walked.address,
-          current_balance_kas: Number(walked.amountSompi) / 1e8,
-        });
-      }).catch(() => {
-        if (!stop) setRaffleLive(null);
-      }).finally(() => { loading = false; });
+    if (!hop) return null;
+    if (hop.hop === 0 && startRedeem) return confirmedFollow(start, start, hop);
+    const saved = armedSwitches.current.get(hop.txId);
+    if (saved && hop.index === 0) {
+      const row = confirmedFollow(start, {
+        tx_id: saved.txId, address: saved.p2sh, redeem_script_hex: saved.redeemHex, redeem_kind: saved.kind,
+      }, hop);
+      if (row) return row;
+    }
+    const key = hop.index ? hop.txId + ':' + hop.index : hop.txId;
+    const result = await pacedFetch(apiUrl('/covenants/' + encodeURIComponent(key)),
+      { signal }, { timeoutMs: 7500 });
+    if (!result.ok) return null;
+    const record = (await result.json())?.covenant;
+    if (!record || record.network !== network) return null;
+    return confirmedFollow(start, record, hop);
+  }, [lockAddr, startTx, startIndex, startRedeem, startKind, network]);
+  const followResult = useObservedRead(readFollow,
+    !isRaffle && network === 'mainnet' && !!lockAddr && !!(liveLockTx || reuseContinues), 12000, 20000);
+  const liveFollow = useMemo(() => {
+    if (!isRaffle) return followResult?.value ?? null;
+    return !walked || walked.coin.pending ? null : {
+      tx_id: walked.coin.txid, outpoint_index: walked.coin.index, address: walked.address,
+      current_balance_sompi: walked.amountSompi.toString(),
     };
-    pull();
-    const iv = setInterval(pull, 8000);
-    return () => { stop = true; clearInterval(iv); };
-  }, [liveProfile?.kind, covenant?.address, covenant?.redeem_script_hex, covenant?.custom_ui_config, id, address]);
-  useEffect(() => {
-    const kind = liveProfile?.kind;
-    if (kind === 'raffle_lucky' || kind === 'raffle_ten') return undefined;
-    const origin = String(id || '').split(':')[0].toLowerCase();
-    if (liveLockTx && liveLockTx !== origin) {
-      let stop = false;
-      const pull = () => {
-        fetch(apiUrl(`/covenants/${encodeURIComponent(liveLockTx)}`))
-          .then((r) => (r.ok ? r.json() : null))
-          .then((d) => { if (!stop && d?.covenant) setLiveFollow(d.covenant); })
-          .catch(() => {});
-      };
-      pull();
-      const iv = setInterval(pull, 8000);
-      return () => { stop = true; clearInterval(iv); };
-    }
-    if (!reuseContinues || !covenant?.address) {
-      setLiveFollow(null);
-      return undefined;
-    }
-    if (!liveLocked || liveLocked.status !== 'ok') return undefined;
-    if (liveLocked.sompi > 0) {
-      setLiveFollow(null);
-      return undefined;
-    }
-    let stop = false;
-    followLiveP2sh({
-      originTxId: origin,
-      originAddress: covenant.address,
-      fetchUtxos: (addr) => fetchAddressUtxos(addr, 'mainnet'),
-      fetchTxs: (addr) => fetchAddressTransactions(addr, 'mainnet'),
-    }).then((hop) => {
-      if (stop || !hop || !(Number(hop.hop) >= 1) || !(hop.amountSompi > 0n)) return;
-      setLiveFollow({
-        tx_id: hop.txId,
-        address: hop.address,
-        current_balance_kas: Number(hop.amountSompi) / 1e8,
-        redeem_script_hex: hop.redeemHex || '',
-      });
-    }).catch(() => {});
-    return () => { stop = true; };
-  }, [liveLockTx, id, reuseContinues, covenant?.address, liveLocked]);
-  const followBal = liveFollow?.current_balance_kas != null ? Number(liveFollow.current_balance_kas) : null;
+  }, [followResult, isRaffle, walked]);
+  const followReading = observedBalance(liveFollow?.current_balance_sompi);
+  const followBal = liveFollow ? followReading?.kas : null;
+  const trackingFollow = followBal > 0 && liveFollow?.tx_id;
+  const utxoDaa = useOutpointDaa(trackingFollow ? liveFollow.address : lockAddr, network,
+    trackingFollow ? liveFollow.tx_id : (liveLockTx ? lock.tx_id : covenant?.tx_id || id),
+    trackingFollow ? liveFollow.outpoint_index : (liveLockTx ? lock.outpoint_index : covenant?.outpoint_index));
   const showSettledSpend = Boolean(covenant?.spent_tx_id) && !reuseContinues && !(followBal > 0);
-  const spendTxId = (followBal > 0 && liveFollow?.tx_id)
-    ? String(liveFollow.tx_id).split(':')[0]
-    : String(covenant?.tx_id || '').split(':')[0];
+  const spendLock = trackingFollow ? liveFollow : firstLock;
+  const spendTxId = spendLock?.tx_id;
+  const spendScope = [id, activeWalletId, appNetwork, network, !!networkMismatch, startTx, startIndex,
+    startRedeem, lockAddr, spendTxId, spendLock?.outpoint_index, spendLock?.redeem_script_hex].join('|');
+  const spendReview = useWalletReview(spendScope, address);
+  const spendKind = spendLock?.redeem_kind;
   const opensHolding = indexedLockOpensHolding(covenant, lockAddr);
   const liveProgress = useMemo(() => {
     const csv = csvBlocksFromCovenant(covenant, liveProfile)
@@ -1208,14 +1133,7 @@ export default function CovenantInteractive() {
   // decide whether the covenant is spent - that column froze at first sighting.
   const eventIndex = useMemo(() => buildReviewedEventIndex([]), []);
   const eventProjection = eventForCovenant(covenant, eventIndex);
-  const raffleKas = raffleLive && !raffleLive.pending && !raffleLive.preview && Number.isFinite(Number(raffleLive.lockedKas))
-    ? Number(raffleLive.lockedKas)
-    : null;
-  const fundReading = followBal > 0
-    ? { status: 'ok', sompi: Math.round(followBal * 1e8), kas: followBal }
-    : (raffleKas > 0
-      ? { status: 'ok', sompi: Math.round(raffleKas * 1e8), kas: raffleKas }
-      : liveLocked);
+  const fundReading = followBal > 0 ? followReading : liveLocked;
   const fundState = fundingStateWithLive(covenant, fundReading);
   const eventPageStatus = pageStatusForRecord(covenant, fundState, eventIndex);
   const liveLockedSpent = fundState === EMPTY;
@@ -1243,16 +1161,8 @@ export default function CovenantInteractive() {
   // record genuinely carries them (a market anchor or a creator-published config).
   const liveData = useMemo(() => {
     if (!covenant) return { loading: actionsLoading };
-    // Prefer the LIVE on-chain balance when we have it (real-time truth); fall back to the indexed
-    // deploy-time amount while the live figure is still loading or unavailable.
-    // Live reading first, then the backend's verified balance. Only when NOTHING has verified this
-    // covenant does the deploy-time figure stand in, because it is then the only number that exists.
-    const raffleLocked = raffleLive && !raffleLive.pending && !raffleLive.preview && Number.isFinite(Number(raffleLive.lockedKas))
-      ? Number(raffleLive.lockedKas)
-      : null;
-    const locked = raffleLocked != null
-      ? raffleLocked
-      : (lockedIsVerified ? lockedKas : deployTimeKas(covenant));
+    // Keep an unavailable observation distinct from a spent coin or the original deposit.
+    const locked = lockedIsVerified ? lockedKas : 'Unavailable';
 
     // Normalize the indexed on-chain action log into stable rows for ActivityFeed /
     // Leaderboard. Field names mirror what /covenants/:id/actions returns, with safe
@@ -1315,7 +1225,7 @@ export default function CovenantInteractive() {
       status: eventPageStatus,
       network: covenant.network || 'mainnet',
       amount_kaspa: locked,
-      total_locked: `${locked.toLocaleString()} KAS`,
+      total_locked: typeof locked === 'number' ? locked.toLocaleString(undefined, { maximumFractionDigits: 8 }) + ' KAS' : locked,
       tx_count: actions.length,
       raffle: raffleLive || null,
       raffle_pending: !!raffleLive?.pending,
@@ -1751,7 +1661,7 @@ export default function CovenantInteractive() {
       replyToFrame({ type: 'COVENANT_NOTICE', message: WEBSITE_LOCK_PAUSE });
       return;
     }
-    const n = Number(d.stakeKas);
+    let amount;
     if (!address) {
       replyToFrame({ type: 'COVENANT_DEPLOYED', reqId: d.reqId, ok: false, error: 'Connect a Kaspa wallet.' });
       return;
@@ -1760,10 +1670,12 @@ export default function CovenantInteractive() {
       replyToFrame({ type: 'COVENANT_DEPLOYED', reqId: d.reqId, ok: false, error: covenantSignReason || 'This wallet cannot sign covenants.' });
       return;
     }
-    if (!Number.isFinite(n) || n < 1) {
-      replyToFrame({ type: 'COVENANT_DEPLOYED', reqId: d.reqId, ok: false, error: 'Deposit at least 1 KAS.' });
+    try { amount = fundingAmount(d.stakeKas, 100000000n); }
+    catch (error) {
+      replyToFrame({ type: 'COVENANT_DEPLOYED', reqId: d.reqId, ok: false, error: error.message });
       return;
     }
+    const { stakeKas, stakeSompi } = amount;
     if (!fromPageClick && typeof hostedWalletNeedsClick === 'function' && hostedWalletNeedsClick()) {
       setWalletGate({ kind: 'deploy', request: d });
       replyToFrame({ type: 'COVENANT_DEPLOYED', reqId: d.reqId, ok: false, error: 'Click Open your wallet at the top of this page. The browser will not open it from a button inside the page.' });
@@ -1775,24 +1687,16 @@ export default function CovenantInteractive() {
       }
       const redeem = d.redeem && typeof d.redeem === 'object' ? d.redeem : { kind: 'singlesig' };
       const intendedRedeemHex = intendedDeployRedeemHex(redeem, fundingKeyXonly(address));
-      const prep = await fetch(apiUrl('/covenant/p2sh/prepare-deploy'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ network: 'mainnet', deployer_addr: address, stake_kas: n, redeem }),
-      }).then((r) => r.json());
-      if (!prep.success) throw new Error(prep.error || 'prepare-deploy failed');
-      const signed = await signCovenantDeploy(prep, {
+      const prep = await prepareFunding(apiUrl('/covenant/p2sh/prepare-deploy'), { network: 'mainnet', deployer_addr: address, stake_kas: stakeKas, redeem });
+      const intent = {
         signerXonly: prep.signer_xonly,
         intendedRedeemHex,
         deployerAddress: address,
-        stakeSompi: Math.round(n * 1e8),
-      });
-      const sub = await fetch(apiUrl('/covenant/p2sh/submit-deploy'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: prep.session_id, signatures: signed.signatures }),
-      }).then((r) => r.json());
-      if (!sub.success) throw new Error(sub.error || 'broadcast failed');
+        stakeSompi,
+      };
+      const signed = await requestDeploySignature(signCovenantDeploy, prep, intent);
+      const sub = await submitPreparedDeploy(apiUrl('/covenant/p2sh/submit-deploy'), prep, intent, signed.signatures);
+      if (localRecordUnsaved(sub)) throw new Error(unsavedRecordMessage(sub.deploy_tx_id));
       const armedTx = String(sub.deploy_tx_id || '').toLowerCase();
       const armedHex = String(sub.redeem_script_hex || prep.redeem_script_hex || '').toLowerCase();
       if (String(redeem.kind || '') === 'deadman' && /^[0-9a-f]{64}$/.test(armedTx) && /^[0-9a-f]+$/.test(armedHex)) {
@@ -1806,7 +1710,7 @@ export default function CovenantInteractive() {
           hostTx: sub.deploy_tx_id,
           hostP2sh: sub.p2sh_address,
           redeemHex: sub.redeem_script_hex || prep.redeem_script_hex,
-          stakeKas: n,
+          stakeKas, stakeSompi,
           owner: address,
         });
         return armedRecord;
@@ -1818,7 +1722,7 @@ export default function CovenantInteractive() {
         hostTx: sub.deploy_tx_id,
         hostP2sh: sub.p2sh_address,
         redeemHex: sub.redeem_script_hex || prep.redeem_script_hex,
-        stakeKas: n,
+        stakeKas, stakeSompi,
         owner: address,
       });
     } catch (e) {
@@ -1976,145 +1880,182 @@ export default function CovenantInteractive() {
       navigate(recoverTo);
       return;
     }
+    if (!fromPageClick) {
+      setWalletGate({ kind: 'spend', request: d });
+      replyToFrame({ type: 'COVENANT_SPENT', reqId: d.reqId, ok: false, error: 'Use the wallet button at the top of this page to review the spend.' });
+      return;
+    }
     const dest = String(d.destination || '');
     const live = liveLockFromConfig(covenant?.custom_ui_config);
-    const liveTx = String(live.lock?.tx_id || '').split(':')[0].toLowerCase();
     const followTx = String(liveFollow?.tx_id || '').split(':')[0].toLowerCase();
     const pageTarget = studioSpendTarget(covenant, d.deployTxId, followTx ? [followTx] : []);
-    const requestedTx = String(d.deployTxId || '').toLowerCase();
-    const armed = armedSwitches.current.get(requestedTx);
+    const requestedTx = pagePoint(d.deployTxId)?.txid;
+    const armed = !pageTarget && armedSwitches.current.get(requestedTx);
     const suppliedRedeem = String(d.redeemHex || '').toLowerCase();
-    const sessionTarget = !pageTarget && armed && suppliedRedeem === armed.redeemHex ? requestedTx : null;
-    const deployTxId = pageTarget || sessionTarget;
-    const spendRedeemHex = sessionTarget
-      ? armed.redeemHex
-      : (deployTxId === liveTx && live.lock?.redeem_script_hex)
-        ? live.lock.redeem_script_hex
-        : (followTx && deployTxId === followTx && liveFollow?.redeem_script_hex)
-          ? liveFollow.redeem_script_hex
-          : covenant?.redeem_script_hex;
-    const spendRedeemKind = sessionTarget
-      ? armed.kind
-      : (deployTxId === liveTx && live.lock?.redeem_kind)
-        ? live.lock.redeem_kind
-        : (followTx && deployTxId === followTx && liveFollow?.redeem_kind)
-          ? liveFollow.redeem_kind
-          : covenant?.redeem_kind;
-    if (typeof signCovenantSpend !== 'function') {
-      replyToFrame({ type: 'COVENANT_SPENT', reqId: d.reqId, ok: false, error: 'Wallet cannot sign a spend.' });
-      return;
-    }
-    if (!/^kaspa:[a-z0-9]{40,120}$/.test(dest) || !deployTxId) {
-      replyToFrame({ type: 'COVENANT_SPENT', reqId: d.reqId, ok: false, error: 'Spend source must match this indexed covenant and have a valid destination.' });
-      return;
-    }
-    if (!fromPageClick && typeof hostedWalletNeedsClick === 'function' && hostedWalletNeedsClick()) {
-      setWalletGate({ kind: 'spend', request: d });
-      replyToFrame({ type: 'COVENANT_SPENT', reqId: d.reqId, ok: false, error: 'Click Open your wallet at the top of this page. The browser will not open it from a button inside the page.' });
-      return;
-    }
+    const deployTxId = pageTarget || (armed && suppliedRedeem === armed.redeemHex ? requestedTx : null);
+    let request;
+    let walletOpened = false;
     try {
-      // Prepare the hosted wallet while the creator UI click still carries browser
-      // activation. The exact indexed plan is fetched and validated before any signature
-      // request reaches that window.
-      if (typeof prepareWalletWindow === 'function' && !prepareWalletWindow()) {
-        throw new Error('Wallet window was blocked. Allow pop-ups and try again.');
+      if (!address || !address.startsWith('kaspa:') || typeof signCovenantSpend !== 'function' || !canSignCovenant) {
+        throw new Error('Connect a Kaspa mainnet wallet that can sign the selected lock.');
       }
-      if (typeof signalWalletBusy === 'function') signalWalletBusy();
-      setSpendStatus('Looking up the coin on Kaspa…');
-      let liveUtxos = [];
-      try {
-        const hintAddr = live.lock?.address || liveFollow?.address || covenant?.address;
-        if (hintAddr && hasPublicApi('mainnet')) {
-          liveUtxos = await fetchAddressUtxos(hintAddr, 'mainnet');
-        }
-      } catch { /* public UTXO read is a hint; prepare-spend is the gate */ }
-      const recordedIndex = Number(String((d.deployTxId || covenant?.tx_id || '')).split(':')[1] || 0);
-      const picked = pickSpendOutpoint(liveUtxos, deployTxId, recordedIndex);
-      const postPrepare = (txId, index) => fetch(apiUrl('/covenant/p2sh/prepare-spend'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          network: 'mainnet',
-          deploy_tx_id: txId,
-          destination_addr: dest,
-          redeem_script_hex: spendRedeemHex,
-          redeem_kind: spendRedeemKind || undefined,
-          branch: d.branch || undefined,
-          ...(Number.isInteger(index) && index >= 0 ? { outpoint_index: index } : {}),
-        }),
-      }).then((r) => r.json());
-      let prep = null;
-      for (let attempt = 0; attempt < 4; attempt += 1) {
-        prep = await postPrepare(deployTxId, picked?.exact ? picked.index : recordedIndex);
-        if (prep.success) break;
-        const missing = /UTXO not found/i.test(String(prep.error || ''));
-        const spent = /already spent/i.test(String(prep.error || ''));
-        if ((missing || spent) && picked && !picked.exact) {
-          setSpendStatus('Using the live coin at this lock…');
-          prep = await postPrepare(picked.txid, picked.index);
-          if (prep.success) break;
-        }
-        if (!missing || attempt === 3) {
-          if (missing) throw new Error(describeMissingP2shUtxo(liveUtxos, deployTxId, recordedIndex));
-          throw new Error(prep.error || 'prepare-spend failed');
-        }
-        setSpendStatus('Waiting for Kaspa to list this coin…');
-        await sleepMs(1500);
+      if (!/^kaspa:[a-z0-9]{40,120}$/.test(dest) || !deployTxId) {
+        throw new Error('Spend source must match this indexed covenant and have a valid destination.');
       }
-      if (!prep?.success) throw new Error(prep?.error || 'prepare-spend failed');
-      // A split or extra fee destination is not reviewable by this single-recipient
-      // confirmation. Use the dedicated recovery flow for those spends.
+      request = spendReview.begin(address);
+      setSpendBusy(true);
+      const checkCurrent = () => {
+        request.requireCurrent();
+        if (network !== 'mainnet' || appNetwork !== 'mainnet' || networkMismatch || getCurrentNetwork() !== 'mainnet') {
+          throw new Error('The wallet and covenant must both use Kaspa mainnet. Check the network and review again.');
+        }
+      };
+      checkCurrent();
+      const routePoint = pagePoint(id);
+      const recordedPoint = pointOfLock(covenant);
+      if (routePoint && (recordedPoint?.txid !== routePoint.txid ||
+          (String(id).includes(':') && recordedPoint.index !== routePoint.index))) {
+        throw new Error('The requested event and its indexed output disagree. Verify the event before continuing.');
+      }
+      const signerXonly = fundingKeyXonly(address);
+      const source = pageSourceFor({
+        txid: deployTxId, reference: d.deployTxId, page: covenant, linked: live.lock,
+        followed: liveFollow, armed, suppliedRedeem, signerXonly, branch: d.branch,
+      });
+      const renewal = reviewRenewal(d, source, signerXonly);
+      const openWallet = () => {
+        checkCurrent();
+        if (typeof prepareWalletWindow === 'function' && !prepareWalletWindow()) {
+          throw new Error('Wallet window was blocked. Allow pop-ups and try again.');
+        }
+        walletOpened = true;
+        if (typeof signalWalletBusy === 'function') signalWalletBusy();
+      };
+      const readCoins = async () => {
+        checkCurrent();
+        const rows = await boundedPageRead(
+          signal => fetchAddressUtxos(source.address, 'mainnet', signal, { fallback: false }),
+          request.signal,
+        );
+        checkCurrent();
+        return verifiedPageCoins(rows, source.address);
+      };
+      const checkDeadline = async () => {
+        if (source.kind !== 'deadman' || (!renewal && d.branch !== 'heir')) return;
+        const reading = await fetchNowDaa('mainnet', { requireIdentity: true, signal: request.signal });
+        checkCurrent();
+        if (renewal && daaReached(reading, renewal.lockDaa) !== false) {
+          throw new Error('The new switch needs a deadline after the current Kaspa score. Check the chain and restart.');
+        }
+        if (d.branch === 'heir' && daaReached(reading, source.program.params.lockDaa) !== true) {
+          throw new Error('Wait for a live chain reading at or after this switch’s heir deadline.');
+        }
+      };
+      setSpendStatus('Checking the recorded output on Kaspa…');
+      const liveUtxos = await readCoins();
+      const recorded = pickSpendOutpoint(liveUtxos, deployTxId, source.index);
+      if (!liveUtxos.length) throw new Error(describeMissingP2shUtxo(liveUtxos, deployTxId, source.index));
+      const selected = recorded && liveUtxos.length === 1 ? liveUtxos[0]
+        : await askPageCoin({ source, coins: liveUtxos }, request.signal);
+      const original = samePoint(source, selected);
+      if (original && source.amountSompi !== undefined && source.amountSompi !== selected.amountSompi) {
+        throw new Error('The recorded amount differs from this Kaspa output. Verify the current payment.');
+      }
+      checkCurrent();
+      await checkDeadline();
+      checkCurrent();
+      setSpendStatus('Checking the recipient, amount and network fee…');
+      const prep = await prepareWalletSpend(apiUrl('/covenant/p2sh/prepare-spend'), {
+        network: 'mainnet', deploy_tx_id: selected.txid, destination_addr: dest,
+        redeem_script_hex: source.redeemHex, redeem_kind: source.redeemKind,
+        branch: d.branch || undefined, outpoint_index: selected.index,
+      }, request);
+      checkCurrent();
+      if (!prep.success) {
+        if (/UTXO not found/i.test(prep.error || '')) throw new Error(describeMissingP2shUtxo(liveUtxos, selected.txid, selected.index));
+        throw new Error(prep.error || 'This output cannot be prepared. Refresh the lock and review again.');
+      }
       if (prep.split || prep.spend_plan?.split_destination_addr) throw new Error('This spend has multiple recipients. Use Recover to review every output.');
-      const review = creatorSpendReview(prep.spend_plan, { ...covenant, redeem_script_hex: spendRedeemHex }, deployTxId, dest);
-      if (!review) throw new Error('Prepared spend does not match this covenant and recipient. Refusing to sign.');
+      const review = creatorSpendReview(prep.spend_plan, {
+        tx_id: selected.txid, outpoint_index: selected.index, redeem_script_hex: source.redeemHex,
+        checkedAmountSompi: selected.amountSompi,
+      }, selected.txid, dest);
+      if (!review) throw new Error('Prepared spend does not match the selected output and recipient. Refusing to sign.');
+      const intent = { transactionId: selected.txid, index: selected.index, amountSompi: selected.amountSompi,
+        lockAddress: source.address, intendedDest: dest, signerXonly, networkId: 'mainnet',
+        kind: source.kind, branch: d.branch, redeemHex: source.redeemHex };
+      const reviewed = reviewWalletSpend(prep, intent);
+      const { lockWitness } = await import('../lib/lockSpend.js');
+      checkCurrent();
+      if (d.preimageHex && !spendNeedsPreimage(source.kind, d.branch)) throw new Error('Remove the secret for this branch.');
+      const witness = lockWitness(prep, intent, d.preimageHex);
+      const extra = [
+        !original && `This is another payment. The page recorded ${source.txid}:${source.index}.`,
+        renewal && `The new switch locks the payment again. Heir after DAA ${renewal.lockDaa}: ${xonlyToAddress(renewal.heir)}`,
+        witness.preimage_hex && 'This spend will reveal the secret on Kaspa.',
+      ].filter(Boolean).join('\n');
+      setSpendStatus('Review the selected payment before opening your wallet.');
+      await askPageCoin({ source, review, extra, openWallet }, request.signal);
+      recheckPageCoin(await readCoins(), selected);
+      await checkDeadline();
+      checkCurrent();
       setSpendStatus('Approve this spend in your wallet.');
       const signed = await signCovenantSpend(prep.spend_plan, {
-        intendedDest: dest,
-        signerXonly: (prep.signer_xonly || '').toLowerCase(),
+        intendedDest: dest, signerXonly, signal: request.signal,
       });
+      checkCurrent();
+      setSpendStatus('Rechecking the signed payment before submission…');
+      recheckPageCoin(await readCoins(), selected);
+      await checkDeadline();
+      checkCurrent();
       const sub = await postSubmitSigned(apiUrl('/covenant/p2sh/submit-signed'), {
         session_id: prep.session_id,
-        signature_hex: signed.signatures[0].signature_hex,
-        signatures: withSignerXonly(signed.signatures, prep.signer_xonly),
-        proof_hex: d.proofHex || undefined,
-        preimage_hex: d.preimageHex || undefined,
-      });
-      if (!sub.success) throw new Error(sub.error || 'submit failed');
-      const spentId = String(sub.txid || sub.tx_id || '').toLowerCase();
-      const nextHex = String(d.nextRedeemHex || '').toLowerCase();
-      const nextKind = String(d.nextKind || '');
-      if (/^[0-9a-f]{64}$/.test(spentId) && /^[0-9a-f]+$/.test(nextHex) && nextKind.startsWith('deadman:')) {
-        armedSwitches.current.delete(deployTxId);
-        const renewed = { ...(readArmedSwitch() || {}), txId: spentId, redeemHex: nextHex, kind: nextKind };
+        signature_hex: signed.signatures?.[0]?.signature_hex,
+        signatures: withSignerXonly(signed.signatures, signerXonly),
+        ...witness,
+        proof_hex: source.kind === 'zk_market_escrow' && d.branch !== 'refund' ? d.proofHex : undefined,
+      }, { prep, intent, reviewed, ...request, requireCurrent: checkCurrent });
+      const spentId = sub.spend_tx_id;
+      if (renewal) {
+        const renewed = { txId: spentId, redeemHex: d.nextRedeemHex, kind: d.nextKind, p2sh: dest,
+          heir: xonlyToAddress(renewal.heir), lockDaa: renewal.lockDaa };
+        armedSwitches.current.delete(selected.txid);
         armedSwitches.current.set(spentId, renewed);
         writeArmedSwitch(renewed);
+        if (!request.signal.aborted) setPageUpdate(pageLockChange(id, address, liveLockRecord({
+          txId: spentId, address: dest, redeemHex: renewed.redeemHex, redeemKind: renewed.kind,
+        })));
       }
-      replyToFrame({ type: 'COVENANT_SPENT', reqId: d.reqId, ok: true, txid: sub.txid || sub.tx_id });
-      if (fromPageClick) {
-        setSpendStatus('Spend submitted. Wait for Kaspa to accept it.');
-        toast.success('Spend submitted. Wait for Kaspa to accept it.');
+      const saved = !localRecordUnsaved(sub);
+      const message = saved ? 'Spend submitted. Awaiting confirmation of ' + spentId + '.' : unsavedRecordMessage(spentId);
+      if (!request.signal.aborted) {
+        replyToFrame({ type: 'COVENANT_SPENT', reqId: d.reqId, ok: true, txid: spentId, local_record: sub.local_record });
+        setSpendStatus(message);
         setSpendSheet(null);
       }
+      toast.info(message);
     } catch (e) {
-      if (typeof clearWalletBusy === 'function') clearWalletBusy();
-      replyToFrame({ type: 'COVENANT_SPENT', reqId: d.reqId, ok: false, error: e.message || String(e) });
-      setSpendStatus('');
-      if (fromPageClick) {
-        setSpendError(e.message || String(e));
-        toast.error(e.message || String(e));
+      if (walletOpened && typeof clearWalletBusy === 'function') clearWalletBusy();
+      if (request?.signal.aborted) setSpendStatus('');
+      const message = e?.message || 'The payment could not be verified. Refresh the lock before retrying.';
+      if (!request?.signal.aborted) {
+        replyToFrame({ type: 'COVENANT_SPENT', reqId: d.reqId, ok: false, error: message });
+        setSpendStatus('');
+        setSpendError(message);
+      }
+      if (e?.outcomeUnknown || !request?.signal.aborted) toast.error(message);
+    } finally {
+      if (request) {
+        request.finish();
+        setSpendBusy(false);
       }
     }
-  }, [address, covenant, clearWalletBusy, hostedWalletNeedsClick, liveFollow, navigate, signCovenantSpend, prepareWalletWindow, replyToFrame, signalWalletBusy]);
+  }, [spendReview, address, covenant, clearWalletBusy, liveFollow, navigate, signCovenantSpend, prepareWalletWindow,
+    replyToFrame, signalWalletBusy, askPageCoin, appNetwork, network, networkMismatch, canSignCovenant, id]);
 
   const openOnPageSpend = useCallback(async (action, { fromPageClick = true } = {}) => {
-    const emptyNow = covenant?.current_balance_kas != null && Number(covenant.current_balance_kas) <= 0;
-    if (emptyNow) {
-      toast.error('This output has 0 KAS left to spend.');
-      return;
-    }
-    if (!covenant?.redeem_script_hex || !covenant?.redeem_kind) {
-      toast.error('No redeem script is recorded for this covenant. Use the recovery kit if you have the script.');
+    if (!spendLock?.redeem_script_hex || !spendKind) {
+      toast.error('No redeem script is recorded for this lock. Use the recovery kit if you have the script.');
       setRecoveryOpen(true);
       return;
     }
@@ -2127,37 +2068,27 @@ export default function CovenantInteractive() {
       toast.info('Press Sign on this page. That click opens your wallet.');
       return;
     }
-    const branch = prepareSpendBranch(covenant?.redeem_kind, act);
-    if (spendNeedsPreimage(covenant?.redeem_kind, branch)) {
+    const branch = prepareSpendBranch(spendKind, act);
+    if (spendNeedsPreimage(spendKind, branch)) {
       setSpendStatus('Enter the secret, then press Review in your wallet.');
       return;
     }
-    if (typeof prepareWalletWindow === 'function' && !prepareWalletWindow()) {
-      toast.error('Allow pop-ups so your wallet can open.');
+    if (!address) {
+      if (typeof prepareWalletWindow === 'function' && !prepareWalletWindow()) {
+        toast.error('Allow pop-ups so your wallet can open.');
+        return;
+      }
+      try {
+        const result = await connect('CovexWeb');
+        if (result?.success === false || !result?.address) throw new Error(result?.error || 'Connect Covex Wallet, then press the same button.');
+        setSpendStatus('Wallet connected. Review the recipient and press the action again.');
+      } catch (error) { setSpendError(error.message); }
       return;
     }
-    if (typeof signalWalletBusy === 'function') signalWalletBusy();
-    let dest = address;
-    if (!dest) {
-      if (typeof connect !== 'function') {
-        toast.info('Connect Covex Wallet, then press the same button.');
-        return;
-      }
-      const result = await connect('CovexWeb');
-      dest = result?.success === false ? '' : String(result?.address || '');
-      if (!dest) {
-        if (typeof clearWalletBusy === 'function') clearWalletBusy();
-        toast.error(result?.error || 'Connect Covex Wallet, then press the same button.');
-        return;
-      }
-    }
-    setSpendBusy(true);
-    handleStudioSpend({
-      destination: dest,
-      deployTxId: spendTxId,
-      branch,
-    }, { fromPageClick: true }).finally(() => setSpendBusy(false));
-  }, [address, clearWalletBusy, connect, covenant, handleStudioSpend, prepareWalletWindow, signalWalletBusy, spendTxId]);
+    await handleStudioSpend({
+      destination: address, deployTxId: spendTxId, branch,
+    }, { fromPageClick: true });
+  }, [address, connect, handleStudioSpend, prepareWalletWindow, spendTxId, spendKind, spendLock]);
 
   const submitSpendFromSheet = useCallback(async (payload) => {
     setSpendError('');
@@ -2167,16 +2098,21 @@ export default function CovenantInteractive() {
         address,
         canSignCovenant,
         covenantSignReason,
-        prepareWalletWindow,
-        signalWalletBusy,
+        prepareWalletWindow: address ? undefined : prepareWalletWindow,
+        signalWalletBusy: address ? undefined : signalWalletBusy,
         clearWalletBusy,
         connect,
         action: 'sign this spend',
       });
+      if (!address) {
+        clearWalletBusy?.();
+        setSpendStatus('Wallet connected. Check the recipient and press the action again.');
+        return;
+      }
       await handleStudioSpend({
         destination: (payload.destination || payer || '').trim() || payer,
         deployTxId: spendTxId,
-        branch: payload.branch || prepareSpendBranch(covenant?.redeem_kind, payload.action),
+        branch: payload.branch || prepareSpendBranch(spendKind, payload.action),
         preimageHex: payload.preimageHex,
       }, { fromPageClick: true });
     } catch (error) {
@@ -2188,7 +2124,7 @@ export default function CovenantInteractive() {
       setSpendBusy(false);
     }
   }, [
-    address, canSignCovenant, clearWalletBusy, connect, covenant, covenantSignReason,
+    address, canSignCovenant, clearWalletBusy, connect, spendKind, covenantSignReason,
     handleStudioSpend, prepareWalletWindow, signalWalletBusy, spendTxId,
   ]);
 
@@ -2261,81 +2197,65 @@ export default function CovenantInteractive() {
       toast.error(error?.message || 'The ticket was not bought.');
     }
   }, [
-    address, canSignCovenant, clearWalletBusy, connect, covenant, covenantSignReason, id, liveFollow,
+    address, canSignCovenant, clearWalletBusy, connect, covenant, covenantSignReason, id,
     liveProfile, prepareWalletWindow, signalWalletBusy, signTransactionInputs,
   ]);
 
   const handleSwitchBoard = useCallback(async () => {
     if (liveProfile?.kind !== 'deadman') return;
+    let request;
     try {
       const form = readSwitchBoard();
+      if (!['arm', 'owner', 'heir', 'renew'].includes(form.act)) throw new Error('Choose a switch action.');
+      const arming = form.act === 'arm';
       const payer = await payerFromClick({
-        address,
-        canSignCovenant,
-        covenantSignReason,
-        prepareWalletWindow,
-        signalWalletBusy,
-        clearWalletBusy,
-        connect,
-        action: form.act === 'heir' ? 'take this coin as the heir' : (form.act === 'renew' ? 'restart this switch' : (form.act === 'owner' ? 'move this coin' : 'arm a switch')),
+        address, canSignCovenant, covenantSignReason,
+        prepareWalletWindow: arming || !address ? prepareWalletWindow : undefined,
+        signalWalletBusy: arming || !address ? signalWalletBusy : undefined,
+        clearWalletBusy, connect, action: 'review this switch',
       });
-      let tip = Number(tipDaa) || 0;
-      if (!(tip > 0)) {
-        const reading = await fetchNowDaa('mainnet');
-        tip = Number(reading?.nowDaa) || 0;
-      }
-      const pageTx = String(spendTxId || id || '').split(':')[0];
-      const pageRedeem = String(covenant?.redeem_script_hex || '');
-      const pageKind = String(covenant?.redeem_kind || '');
-      if (form.act === 'renew') {
-        toast.info('Approve the restart in your wallet.');
-        const next = await renewSwitchFromBoard({
-          payer, form, tipDaa: tip, pageTx, pageRedeem, pageKind, signCovenantSpend,
-        });
-        toast.success(`Restarted. ${next.txId.slice(0, 12)}`);
+      if (!address) {
+        clearWalletBusy?.();
+        toast.info('Wallet connected. Check the switch and press the action again.');
         return;
       }
+      if (!payer.startsWith('kaspa:') || network !== 'mainnet' || networkMismatch ||
+          appNetwork !== 'mainnet' || getCurrentNetwork() !== 'mainnet') {
+        throw new Error('Connect the Kaspa mainnet wallet for this switch.');
+      }
+      const requestSpend = data => handleStudioSpend(data, { fromPageClick: true });
       if (form.act === 'owner' || form.act === 'heir') {
-        toast.info('Approve the spend in your wallet.');
-        const spent = await spendSwitchFromBoard({
-          payer,
-          branch: form.act,
-          pageTx,
-          pageRedeem,
-          pageKind,
-          signCovenantSpend,
-        });
-        toast.success(`Submitted. ${String(spent.txId).slice(0, 12)}`);
+        await spendSwitchFromBoard({ payer, branch: form.act, pageTx: spendTxId, requestSpend });
+        return;
+      }
+      request = spendReview.begin(payer);
+      const reading = await fetchNowDaa('mainnet', { requireIdentity: true, signal: request.signal });
+      request.requireCurrent();
+      if (reading.state !== 'live') throw new Error(reading.reason || 'Check the chain before continuing.');
+      const tipDaa = reading.nowDaa;
+      if (form.act === 'renew') {
+        // Transfer this user's action to the same exact-coin review as
+        // every other page spend, without carrying an approval across.
+        request.finish();
+        await renewSwitchFromBoard({ payer, form, tipDaa, pageTx: spendTxId, requestSpend });
         return;
       }
       toast.info('Approve the arm in your wallet.');
       const armed = await armSwitchFromBoard({
-        payer, form, tipDaa: tip, signCovenantDeploy,
+        payer, form, tipDaa, signCovenantDeploy, request,
       });
-      if (typeof signMessage === 'function' && id) {
-        try {
-          await publishLiveLock({
-            covenantId: String(id).split(':')[0],
-            address: payer,
-            signMessage,
-            prepareWalletWindow,
-            liveLock: liveLockRecord({
-              txId: armed.txId,
-              address: armed.p2sh,
-              redeemHex: armed.redeemHex,
-              redeemKind: armed.kind,
-            }),
-          });
-        } catch { /* the coin is live even if this page update is later */ }
-      }
-      toast.success(`Armed. ${armed.txId.slice(0, 12)}`);
+      if (!request.signal.aborted) setPageUpdate(pageLockChange(id, payer, liveLockRecord({
+        txId: armed.txId, address: armed.p2sh, redeemHex: armed.redeemHex, redeemKind: armed.kind,
+      })));
+      toast.info(`Switch funding submitted. Awaiting confirmation of ${armed.txId}.`);
     } catch (error) {
       if (typeof clearWalletBusy === 'function') clearWalletBusy();
       toast.error(error?.message || 'The switch did not move.');
-    }
+    } finally { request?.finish(); }
   }, [
-    address, canSignCovenant, clearWalletBusy, connect, covenant, covenantSignReason, id, liveProfile,
-    prepareWalletWindow, signalWalletBusy, signCovenantDeploy, signCovenantSpend, signMessage, spendTxId, tipDaa,
+    address, canSignCovenant, clearWalletBusy, connect, covenantSignReason, id, liveProfile,
+    prepareWalletWindow, signalWalletBusy, signCovenantDeploy, spendTxId, spendReview, handleStudioSpend,
+    appNetwork, network, networkMismatch,
   ]);
 
   const routeCovenantIntent = useCallback((action, amountKas, outcome, { fromPageClick = false } = {}) => {
@@ -2688,7 +2608,7 @@ export default function CovenantInteractive() {
   const approveWithCovexWallet = async () => {
     const job = walletGate;
     if (!job) return;
-    if (typeof prepareWalletWindow === 'function' && !prepareWalletWindow()) {
+    if (job.kind !== 'spend' && typeof prepareWalletWindow === 'function' && !prepareWalletWindow()) {
       toast.error('Allow pop-ups for covex.studio, then click Open your wallet again.');
       return;
     }
@@ -2707,7 +2627,9 @@ export default function CovenantInteractive() {
   // label and click. Two tools stay a scroll to the bar (Show the action).
   const railSpend = !covenant?.spent_tx_id && !emptyCoin && lockTools.length === 1 ? lockTools[0] : null;
   const openSpend = (tool) => {
-    if (emptyCoin) {
+    // An indexed payment may have been spent while a separate one was
+    // sent to the same script. A fresh lookup can only offer it explicitly.
+    if (emptyCoin && !isLocallySignableRedeem(spendKind)) {
       toast.error('This output has 0 KAS left to spend.');
       return;
     }
@@ -2831,6 +2753,7 @@ export default function CovenantInteractive() {
       ? 'w-full pb-36'
       : 'covenant-page max-w-7xl mx-auto px-4 sm:px-6 pt-8 sm:pt-10 pb-[180px] xl:pb-12'}>
       <CoinNote ids={[id]} />
+      <PageCoinReview dialog={coinDialog} />
       {walletGate && (
         <div className={`fixed ${hasCustomSurface ? 'top-14' : 'top-[76px]'} inset-x-0 z-[80] px-4 py-3 bg-[#10140f] border-b border-[#49eacb]/40 shadow-lg`}>
           <div className="max-w-3xl mx-auto flex flex-col sm:flex-row sm:items-center gap-3">
@@ -2898,14 +2821,15 @@ export default function CovenantInteractive() {
           {spendSheet ? (
             <div id="on-page-spend" className="mx-auto mt-6 max-w-xl">
               <SiteSpendSheet
-                covenant={covenant}
+                key={spendScope}
+                covenant={spendLock === covenant ? covenant : { ...covenant, ...spendLock, current_balance_kas: followBal }}
                 action={spendSheet.action}
                 tools={lockTools}
                 address={address}
                 busy={spendBusy}
                 error={spendError}
                 status={spendStatus}
-                onClose={() => { setSpendSheet(null); setSpendError(''); setSpendStatus(''); }}
+                onClose={() => { spendReview.cancel(); setSpendSheet(null); setSpendError(''); setSpendStatus(''); }}
                 onSpend={submitSpendFromSheet}
               />
             </div>
@@ -2935,14 +2859,15 @@ export default function CovenantInteractive() {
           {spendSheet ? (
             <div id="on-page-spend" className="mx-auto mt-6 max-w-xl px-4 sm:px-6">
               <SiteSpendSheet
-                covenant={covenant}
+                key={spendScope}
+                covenant={spendLock === covenant ? covenant : { ...covenant, ...spendLock, current_balance_kas: followBal }}
                 action={spendSheet.action}
                 tools={lockTools}
                 address={address}
                 busy={spendBusy}
                 error={spendError}
                 status={spendStatus}
-                onClose={() => { setSpendSheet(null); setSpendError(''); setSpendStatus(''); }}
+                onClose={() => { spendReview.cancel(); setSpendSheet(null); setSpendError(''); setSpendStatus(''); }}
                 onSpend={submitSpendFromSheet}
               />
             </div>
@@ -3887,6 +3812,7 @@ export default function CovenantInteractive() {
           `hidden` until the visitor opens Details, so a modal nested inside it could be
           toggled open but never paint. Both are fixed-overlay portals (z-[100], self-gate
           on `open`), so they render above the full-bleed creator surface from here. */}
+      <PageLockUpdate pageId={id} proposal={pageUpdate} publish={publishLiveLock} />
       <ShareEmbedModal open={shareOpen} onClose={() => setShareOpen(false)} id={id} network={covenant?.network} name={covenant?.name} reality={covenant?.enforcement_reality} />
       <RecoveryKitModal open={recoveryOpen} onClose={() => setRecoveryOpen(false)} covenant={covenant} />
 

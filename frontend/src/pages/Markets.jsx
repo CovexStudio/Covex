@@ -1,6 +1,11 @@
+import { prepareFunding, requestDeploySignature, submitPreparedDeploy } from '../lib/deploySubmission.js';
+import { localRecordUnsaved, unsavedRecordMessage } from '../lib/ledger/broadcastRecord.js';
+import { uint64 } from '../lib/exactUint.js';
+import { exactKasFromSompi } from '../lib/deployQuote.js';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 const PuckSurface = lazy(() => import('../lib/PuckSurface'));
-import { postSubmitSigned, withSignerXonly } from '../lib/p2shSubmit.js';
+import { useWalletReview } from '../components/useWalletReview.js';
+import { prepareWalletSpend, reviewWalletSpend, postSubmitSigned, withSignerXonly } from '../lib/p2shSubmit.js';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext';
 import { apiUrl } from '../lib/apiBase.js';
@@ -17,6 +22,7 @@ import { trustedCreatorMessage } from '../lib/creatorMessageSource.js';
 import { fundingKeyXonly, intendedDeployRedeemHex } from '../lib/redeemer/intendedDeployRedeem';
 import {
   canOfferMarketRefund,
+  verifiedMarketPools,
   marketDeployOutpointIndex,
   marketCapabilities,
   marketLifecycleLabel,
@@ -66,7 +72,9 @@ function parseMarketPuck(raw) {
 }
 
 function kas(sompi) {
-  return (Number(sompi || 0) / 1e8).toFixed(2);
+  const value = uint64(sompi);
+  if (value === null) return 'Unavailable';
+  return exactKasFromSompi(value).replace(/0+$/, '').replace(/\.$/, '');
 }
 
 function shortId(v, n = 10) {
@@ -83,7 +91,7 @@ function explorerTx(id) {
 async function lockMarketTicket({
   marketId, bid, address, signCovenantDeploy, prepareWalletWindow, openWindow = true,
 }) {
-  throw new Error(PARIMUTUEL_RECOVERY_ONLY_REASON);
+  if (!MARKET_ACTIONS_OFFERED) throw new Error(PARIMUTUEL_RECOVERY_ONLY_REASON);
   if (openWindow && typeof prepareWalletWindow === 'function' && !prepareWalletWindow()) {
     throw new Error('Your browser blocked the wallet window. Allow pop-ups for Covex, then try again.');
   }
@@ -106,29 +114,21 @@ async function lockMarketTicket({
     stake_sompi: spec.stake_sompi,
   };
   const intendedRedeemHex = intendedDeployRedeemHex(redeem, fundingKeyXonly(address));
-  const prep = await fetch(apiUrl('/covenant/p2sh/prepare-deploy'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+  const prep = await prepareFunding(apiUrl('/covenant/p2sh/prepare-deploy'), {
       network: 'mainnet',
       deployer_addr: address,
-      stake_kas: spec.stake_sompi / 1e8,
+      stake_kas: exactKasFromSompi(spec.stake_sompi),
       redeem,
-    }),
-  }).then((r) => r.json());
-  if (!prep.success) throw new Error(prep.error || 'Could not prepare the lock');
-  const signed = await signCovenantDeploy(prep, {
+    });
+  const intent = {
     signerXonly: fundingKeyXonly(address),
     intendedRedeemHex,
     deployerAddress: address,
     stakeSompi: spec.stake_sompi,
-  });
-  const sub = await fetch(apiUrl('/covenant/p2sh/submit-deploy'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ session_id: prep.session_id, signatures: signed.signatures }),
-  }).then((r) => r.json());
-  if (!sub.success) throw new Error(sub.error || 'Broadcast failed');
+  };
+  const signed = await requestDeploySignature(signCovenantDeploy, prep, intent);
+  const sub = await submitPreparedDeploy(apiUrl('/covenant/p2sh/submit-deploy'), prep, intent, signed.signatures);
+  if (localRecordUnsaved(sub)) throw new Error(unsavedRecordMessage(sub.deploy_tx_id));
   const outpointIndex = marketDeployOutpointIndex(sub);
   const marked = await fetch(apiUrl(`/markets/${marketId}/bids/${bid.id}/locked`), {
     method: 'POST',
@@ -144,7 +144,7 @@ async function lockMarketTicket({
 
 export default function Markets() {
   const { id } = useParams();
-  if (id) return <MarketDetail id={id} />;
+  if (id) return <MarketDetail key={id} id={id} />;
   return <MarketList />;
 }
 
@@ -158,7 +158,7 @@ function MarketList() {
   const [requestId, setRequestId] = useState('');
   const [err, setErr] = useState('');
   const [refreshError, setRefreshError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [, setBusy] = useState(false);
   const { address, signMessage, prepareWalletWindow } = useWallet();
   const nav = useNavigate();
   const { active: activeRows, closed: closedRows } = splitMarketListRows(rows);
@@ -214,8 +214,10 @@ function MarketList() {
     };
   }, [load]);
   const create = async () => {
-    setErr(PARIMUTUEL_RECOVERY_ONLY_REASON);
-    return;
+    if (!MARKET_ACTIONS_OFFERED) {
+      setErr(PARIMUTUEL_RECOVERY_ONLY_REASON);
+      return;
+    }
     setErr('');
     if (!capability.fundingEnabled) {
       setErr(capability.reason || 'New Kaspa market funding is paused.');
@@ -412,11 +414,13 @@ function MarketDetail({ id }) {
   const [stake, setStake] = useState('1');
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState('');
+  const [receipt, setReceipt] = useState('');
   const [reveal, setReveal] = useState(null);
   const [quoteLabel, setQuoteLabel] = useState('');
   const [selectedBidIds, setSelectedBidIds] = useState([]);
   const [rosterTouched, setRosterTouched] = useState(false);
-  const [creatorTier, setCreatorTier] = useState('');
+  const [placement, setPlacement] = useState(null);
+  const creatorTier = placement?.addr === m?.creator_address ? placement?.tier : '';
   const load = useCallback(async (signal) => {
     try {
       const response = await fetch(apiUrl(`/markets/${id}`), { signal });
@@ -472,19 +476,16 @@ function MarketDetail({ id }) {
   }, [load]);
   useEffect(() => {
     const addr = String(m?.creator_address || '').trim();
-    if (!addr) {
-      setCreatorTier('');
-      return undefined;
-    }
+    if (!addr) return undefined;
     const controller = new AbortController();
     pacedFetch(apiUrl(`/paid-status?address=${encodeURIComponent(addr)}&network=mainnet`), { signal: controller.signal }, { timeoutMs: 12000 })
       .then((r) => (r.ok ? r.json() : null))
       .then((body) => {
         if (controller.signal.aborted) return;
-        setCreatorTier(placementFromPaidStatus(body)?.creator_tier || '');
+        setPlacement({ addr, tier: placementFromPaidStatus(body)?.creator_tier || '' });
       })
       .catch((error) => {
-        if (error?.name !== 'AbortError') setCreatorTier('');
+        if (!controller.signal.aborted && error?.name !== 'AbortError') setPlacement(null);
       });
     return () => controller.abort();
   }, [m?.creator_address]);
@@ -527,14 +528,12 @@ function MarketDetail({ id }) {
   }, [attestorRequestId]);
   let xonly = '';
   try { if (address) xonly = fundingKeyXonly(address); } catch { xonly = ''; }
-  const bids = (m && m.bids) || [];
+  const bids = Array.isArray(m?.bids) ? m.bids : [];
   const intentBidIds = bids.filter((bid) => bid.state === 'intent').map((bid) => bid.id);
   const availableIntentIds = new Set(intentBidIds);
   const effectiveSelectedBidIds = rosterTouched
     ? selectedBidIds.filter((bidId) => availableIntentIds.has(bidId))
     : intentBidIds.slice(0, 8);
-  const yesN = bids.filter((b) => b.side === 0).length;
-  const noN = bids.filter((b) => b.side === 1).length;
   const lockedN = bids.filter((b) => b.state === 'locked' || b.state === 'settled').length;
   const revealed = !!(reveal && (reveal.revealed_secret || (reveal.ok && reveal.attestation)));
   const capability = marketCapabilities(m);
@@ -543,8 +542,10 @@ function MarketDetail({ id }) {
   const recoveryOnly = capability.recoveryOnly;
   const disclosure = rosterDisclosure(capability.reason);
   const join = useCallback(async (joinSide = side, joinStake = stake) => {
-    setErr(PARIMUTUEL_RECOVERY_ONLY_REASON);
-    return;
+    if (!MARKET_ACTIONS_OFFERED) {
+      setErr(PARIMUTUEL_RECOVERY_ONLY_REASON);
+      return;
+    }
     setErr('');
     if (!eventAllowsBuy(readEventProjection(m))) {
       setErr('Ticket funding is closed for this event.');
@@ -583,8 +584,10 @@ function MarketDetail({ id }) {
     }
   }, [address, id, load, m, prepareWalletWindow, side, signMessage, stake, xonly]);
   const lockBid = useCallback(async (bid, openWindow = true) => {
-    setErr(PARIMUTUEL_RECOVERY_ONLY_REASON);
-    return;
+    if (!MARKET_ACTIONS_OFFERED) {
+      setErr(PARIMUTUEL_RECOVERY_ONLY_REASON);
+      return;
+    }
     setErr('');
     setNotice('');
     setBusy('lock');
@@ -606,8 +609,10 @@ function MarketDetail({ id }) {
     }
   }, [address, id, load, prepareWalletWindow, signCovenantDeploy]);
   const takeSide = useCallback(async (joinSide, joinStake = stake) => {
-    setErr(PARIMUTUEL_RECOVERY_ONLY_REASON);
-    return;
+    if (!MARKET_ACTIONS_OFFERED) {
+      setErr(PARIMUTUEL_RECOVERY_ONLY_REASON);
+      return;
+    }
     setErr('');
     setNotice('');
     const existing = ((m && m.bids) || []).find((b) => b.side === joinSide && xonly && String(b.xonly_hex || '').toLowerCase() === xonly.toLowerCase());
@@ -632,8 +637,10 @@ function MarketDetail({ id }) {
     await join(joinSide, joinStake);
   }, [join, lockBid, m, prepareWalletWindow, stake, xonly]);
   const applyStudioAction = useCallback((d) => {
-    setErr(PARIMUTUEL_RECOVERY_ONLY_REASON);
-    return;
+    if (!MARKET_ACTIONS_OFFERED) {
+      setErr(PARIMUTUEL_RECOVERY_ONLY_REASON);
+      return;
+    }
     const action = String(d?.action || '').toLowerCase();
     const outcome = String(d?.outcome || '').toLowerCase();
     const buyNo = action === 'refund' || outcome === 'no' || outcome === '1';
@@ -701,8 +708,10 @@ function MarketDetail({ id }) {
       : [...current, bidId]);
   };
   const freezeRoster = async () => {
-    setErr(PARIMUTUEL_RECOVERY_ONLY_REASON);
-    return;
+    if (!MARKET_ACTIONS_OFFERED) {
+      setErr(PARIMUTUEL_RECOVERY_ONLY_REASON);
+      return;
+    }
     setErr('');
     if (!creatorOwnsMarket) { setErr('Connect the wallet that opened this market.'); return; }
     if (!selectedHasYes || !selectedHasNo) { setErr('Select at least one YES ticket and one NO ticket.'); return; }
@@ -729,8 +738,10 @@ function MarketDetail({ id }) {
     }
   };
   const settle = async () => {
-    setErr(PARIMUTUEL_RECOVERY_ONLY_REASON);
-    return;
+    if (!MARKET_ACTIONS_OFFERED) {
+      setErr(PARIMUTUEL_RECOVERY_ONLY_REASON);
+      return;
+    }
     setErr('');
     setBusy('settle');
     try {
@@ -742,8 +753,8 @@ function MarketDetail({ id }) {
     }
   };
   if (!m || m.ok === false) return <div className="max-w-3xl mx-auto px-4 py-10 text-gray-400">{m?.error || detailRefreshError || 'Loading…'}</div>;
-  const yesPool = (m.participants?.yes || []).reduce((s, x) => s + (x.stake_sompi || 0), 0) || bids.filter((b) => b.side === 0).reduce((s, b) => s + b.stake_sompi, 0);
-  const noPool = (m.participants?.no || []).reduce((s, x) => s + (x.stake_sompi || 0), 0) || bids.filter((b) => b.side === 1).reduce((s, b) => s + b.stake_sompi, 0);
+  const pools = verifiedMarketPools(m);
+  const { yesN, noN } = pools || {};
   const settleUrl = explorerTx(m.settle_tx_id);
   const studioPage = parseMarketPuck(m.ui_html);
   // Keep legacy creator documents inside a fixed execution boundary. Their scripts may run,
@@ -804,10 +815,10 @@ function MarketDetail({ id }) {
                 name: m.display_name || m.question,
                 network: 'mainnet',
                 status: marketLifecycleLabel(m),
-                total_locked: `${(Number(yesPool || 0) + Number(noPool || 0)) / 1e8} KAS`,
-                amount_kaspa: (Number(yesPool || 0) + Number(noPool || 0)) / 1e8,
-                pool_yes: String(Number(yesPool || 0) / 1e8),
-                pool_no: String(Number(noPool || 0) / 1e8),
+                total_locked: pools ? kas(pools.total) + ' KAS' : 'Unavailable',
+                amount_kaspa: kas(pools?.total),
+                pool_yes: kas(pools?.yes),
+                pool_no: kas(pools?.no),
                 current_price: quoteLabel,
                 enforcement_reality: 'hybrid',
                 action_note: err || notice || '',
@@ -864,7 +875,7 @@ function MarketDetail({ id }) {
           </div>
           <div>
             <dt className="uppercase tracking-wider text-gray-500">Transaction fee</dt>
-            <dd className="mt-1 text-gray-200">{kas(m.tx_fee_sompi || 0)} KAS from the settlement pool</dd>
+            <dd className="mt-1 text-gray-200">{uint64(m.tx_fee_sompi) === null ? 'Unavailable' : kas(m.tx_fee_sompi) + ' KAS from the settlement pool'}</dd>
           </div>
           <div className="sm:col-span-2">
             <dt className="uppercase tracking-wider text-gray-500">Payout rule</dt>
@@ -939,6 +950,7 @@ function MarketDetail({ id }) {
         ) : null}
       </p>
       <p className="text-xs text-gray-500 mt-2 font-mono break-all">Request {m.request_id}</p>
+      {receipt && <p className="mt-4 break-all text-sm text-gray-200" role="status">{receipt}</p>}
       {recoveryOnly && (
         <div className="mt-4 rounded-xl border border-white/[0.08] bg-[#0c0e14] px-4 py-3">
           <p className="text-sm font-semibold text-white">Recovery-only Kaspa market</p>
@@ -959,18 +971,19 @@ function MarketDetail({ id }) {
                 ? 'The attestor has published a reveal. Locked buyers keep the refund path.'
                 : 'Waiting for the attestor to reveal one secret. Covex does not decide the outcome.'}
       </p>
-      <div className="grid grid-cols-2 gap-3 mt-6">
-        <div className="rounded-xl border border-white/10 p-4">
-          <div className="text-xs uppercase text-gray-500">YES pool</div>
-          <div className="text-white text-xl">{kas(yesPool)} KAS</div>
-          <div className="text-[11px] text-gray-500 mt-1">{yesN} ticket{yesN === 1 ? '' : 's'}</div>
-        </div>
-        <div className="rounded-xl border border-white/10 p-4">
-          <div className="text-xs uppercase text-gray-500">NO pool</div>
-          <div className="text-white text-xl">{kas(noPool)} KAS</div>
-          <div className="text-[11px] text-gray-500 mt-1">{noN} ticket{noN === 1 ? '' : 's'}</div>
-        </div>
-      </div>
+      {pools ? (
+        <dl className="mt-6 grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
+          {[['YES', pools.yes, yesN], ['NO', pools.no, noN]].map(([label, amount, count]) => (
+            <div key={label} className="min-w-0 border-t border-white/10 py-3">
+              <dt className="text-sm text-gray-300">{label} locked</dt>
+              <dd className="break-all text-lg text-white tabular-nums">{kas(amount)} KAS</dd>
+              <dd className="mt-1 text-xs text-gray-400">{count} unspent ticket{count === 1 ? '' : 's'}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <p className="mt-6 text-sm text-gray-300" role="status">Locked amounts are unavailable until the ticket outputs can be verified.</p>
+      )}
       {!studioPage && !(m.state === 'joining' && fundingEnabled && eventAllowsBuy(readEventProjection(m))) && (
         <div className="mt-6 grid grid-cols-2 gap-3">
           <button type="button" disabled className="rounded-xl border border-white/15 px-3 py-3 text-sm font-semibold text-[#f7f8fa] disabled:cursor-not-allowed disabled:opacity-60">YES</button>
@@ -1063,7 +1076,12 @@ function MarketDetail({ id }) {
               <BidLock marketId={id} bid={b} address={address} signCovenantDeploy={signCovenantDeploy} prepareWalletWindow={prepareWalletWindow} onDone={load} />
             )}
             {canOfferMarketRefund(m, b, address, xonly) && (
-              <BidRefund bid={b} address={address} signCovenantSpend={signCovenantSpend} prepareWalletWindow={prepareWalletWindow} onDone={load} />
+              <BidRefund bid={b} address={address} signCovenantSpend={signCovenantSpend} prepareWalletWindow={prepareWalletWindow}
+                onDone={(result) => {
+                  setReceipt(localRecordUnsaved(result) ? unsavedRecordMessage(result.spend_tx_id)
+                    : 'Refund submitted. Waiting for confirmation of ' + result.spend_tx_id + '.');
+                  load().catch(() => { /* Keep the receipt and refresh warning visible. */ });
+                }} />
             )}
           </li>
         ))}
@@ -1078,8 +1096,10 @@ function BidLock({ marketId, bid, address, signCovenantDeploy, prepareWalletWind
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const lock = async () => {
-    setMsg(PARIMUTUEL_RECOVERY_ONLY_REASON);
-    return;
+    if (!MARKET_ACTIONS_OFFERED) {
+      setMsg(PARIMUTUEL_RECOVERY_ONLY_REASON);
+      return;
+    }
     setMsg('');
     if (typeof prepareWalletWindow === 'function' && !prepareWalletWindow()) {
       setMsg('Your browser blocked the wallet window. Allow pop-ups for Covex, then try again.');
@@ -1108,6 +1128,7 @@ function BidLock({ marketId, bid, address, signCovenantDeploy, prepareWalletWind
 }
 
 function BidRefund({ bid, address, signCovenantSpend, prepareWalletWindow, onDone }) {
+  const review = useWalletReview(bid.id + ':' + bid.deploy_tx_id + ':' + bid.deploy_outpoint_index, address);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const refund = async () => {
@@ -1117,37 +1138,36 @@ function BidRefund({ bid, address, signCovenantSpend, prepareWalletWindow, onDon
       return;
     }
     setBusy(true);
+    let request;
     try {
+      request = review.begin();
       if (typeof signCovenantSpend !== 'function') {
         throw new Error('This wallet cannot sign a covenant spend. Connect Covex Wallet.');
       }
       if (!bid.deploy_tx_id) throw new Error('This ticket has no lock transaction yet.');
-      const prep = await fetch(apiUrl('/covenant/p2sh/prepare-spend'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          network: 'mainnet',
-          deploy_tx_id: bid.deploy_tx_id,
-          destination_addr: address,
-          redeem_kind: 'parimutuel_bid',
-          branch: 'refund',
-        }),
-      }).then((r) => r.json());
+      const index = bid.deploy_outpoint_index;
+      if (!Number.isSafeInteger(index) || index < 0 || !bid.p2sh) throw new Error('The ticket needs a verified address and output number.');
+      const prep = await prepareWalletSpend(apiUrl('/covenant/p2sh/prepare-spend'), {
+        network: 'mainnet', deploy_tx_id: bid.deploy_tx_id, destination_addr: address,
+        redeem_kind: 'parimutuel_bid', branch: 'refund', outpoint_index: index,
+      }, request);
       if (!prep.success) throw new Error(prep.error || 'Could not prepare the refund');
-      const signed = await signCovenantSpend(prep.spend_plan, {
-        intendedDest: address,
-        signerXonly: (prep.signer_xonly || fundingKeyXonly(address) || '').toLowerCase(),
-      });
+      const signerXonly = fundingKeyXonly(address);
+      const intent = { transactionId: bid.deploy_tx_id, index, lockAddress: bid.p2sh,
+        amountSompi: bid.stake_sompi, signerXonly, intendedDest: address,
+        networkId: 'mainnet', kind: 'parimutuel_bid', branch: 'refund' };
+      const reviewed = reviewWalletSpend(prep, intent);
+      request.requireCurrent();
+      const signed = await signCovenantSpend(prep.spend_plan, { intendedDest: address, signerXonly, signal: request.signal });
       const sub = await postSubmitSigned(apiUrl('/covenant/p2sh/submit-signed'), {
-        session_id: prep.session_id,
-        signature_hex: signed.signatures[0].signature_hex,
-        signatures: withSignerXonly(signed.signatures, prep.signer_xonly || fundingKeyXonly(address)),
-      });
-      if (!sub.success) throw new Error(sub.error || 'Return broadcast failed');
-      onDone();
+        session_id: prep.session_id, signature_hex: signed.signatures[0].signature_hex,
+        signatures: withSignerXonly(signed.signatures, signerXonly),
+      }, { prep, intent, reviewed, ...request });
+      onDone(sub);
     } catch (e) {
       setMsg(e && e.message ? e.message : String(e));
     } finally {
+      request?.finish();
       setBusy(false);
     }
   };
@@ -1156,7 +1176,8 @@ function BidRefund({ bid, address, signCovenantSpend, prepareWalletWindow, onDon
       <button type="button" disabled={busy} onClick={refund} className="text-xs px-3 py-1.5 rounded-lg border border-white/20 text-white disabled:opacity-60">
         {busy ? 'Refunding…' : 'Return after the delay'}
       </button>
-      {msg && <p className="text-[11px] text-red-400 mt-1 break-all">{msg}</p>}
+      {busy && <button type="button" className="ml-2 min-h-11 text-sm underline" onClick={review.cancel}>Cancel</button>}
+      {msg && <p role="alert" className="mt-2 break-words text-sm text-red-300">{msg}</p>}
     </div>
   );
 }

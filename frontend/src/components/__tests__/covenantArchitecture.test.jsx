@@ -27,7 +27,7 @@ describe('Build has no preset programs', () => {
     expect(SANDBOX).not.toContain('WitnessDock'); // Oracle lives only as a rule card
     // The fund step opens from the compile review and the Fund this covenant button (Review the deploy step was retired).
     expect(SANDBOX).toContain('<BuildCompileReview');
-    expect(SANDBOX).toContain('Deploy on Kaspa');
+    expect(SANDBOX).toContain('Review & Fund');
     expect(SANDBOX).not.toContain('Review the deploy step');
     expect(SANDBOX).not.toContain('Continue to fund');
   });

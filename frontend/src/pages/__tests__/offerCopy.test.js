@@ -20,7 +20,9 @@ describe('visitor copy matches what Covex can offer', () => {
     }
     expect(read('../About.jsx')).toContain(NO_ACCOUNT.replace('.', ''));
     expect(read('../About.jsx')).not.toContain('Load a vault, a counter or an escrow');
-    expect(read('../Readme.jsx')).toContain('claim it in Build');
+    expect(read('../Readme.jsx')).toContain('Once the funding output is verified, approve the publication record separately');
+    expect(read('../Whitepaper.jsx')).toContain('Once the node accepts the transaction');
+    expect(read('../Whitepaper.jsx')).not.toContain('funding the first coin when there is none');
     expect(read('../Readme.jsx')).toContain('Refund deadline');
     expect(read('../Whitepaper.jsx')).toContain('Covex knows no signer of its own');
   });

@@ -1,0 +1,50 @@
+:is(.cv-portfolio,.activity-center) .pd-settings {
+  margin:0 0 16px;
+  color:var(--cv-second,var(--ac-muted,#a5b1bd));
+  font-size:14px;
+  line-height:1.55;
+  border-block-end:1px solid var(--cv-border,var(--ac-border,#252a30));
+}
+.pd-settings summary {cursor:pointer;min-height:44px;padding:10px 0;font-weight:550;width:fit-content}
+.activity-center .pd-settings summary {
+  display:inline-flex;align-items:center;gap:10px;font:inherit;font-weight:550;padding:10px 0
+}
+.activity-center .pd-settings summary::-webkit-details-marker {display:none}
+.activity-center .pd-settings summary::after {
+  content:"";width:7px;height:7px;transform:rotate(45deg);border:solid currentColor;border-width:0 1.5px 1.5px 0;margin-top:-3px
+}
+.activity-center .pd-settings[open] summary::after {transform:rotate(225deg);margin-top:5px}
+.pd-settings .pd-controls {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(224px,100%),1fr));gap:12px;margin:6px 0 12px}
+.pd-controls label {display:grid;gap:4px;min-width:0}
+.pd-settings .pd-controls select {
+  font:inherit;font-size:16px;min-height:44px;max-width:100%;width:100%;border-radius:8px;
+  padding-inline:10px;border:1px solid var(--cv-border,var(--ac-border));
+  color:var(--cv-ink,var(--ac-ink,inherit));background:var(--cv-base,var(--ac-surface,transparent))
+}
+.pd-settings>div:last-child {display:flex;align-items:center;justify-content:space-between;gap:4px 16px;flex-wrap:wrap;margin:8px 0}
+.pd-settings>div:last-child button {font:inherit;font-weight:550;min-height:44px;padding:0;border:0;background:none;color:var(--cv-hit,var(--ac-accent))}
+.pd-settings :focus-visible {outline:2px solid currentColor;outline-offset:3px}
+:is(.activity-center,.cv-portfolio) :is(.pd-money,time) {overflow-wrap:anywhere;white-space:normal;font-variant-numeric:tabular-nums;unicode-bidi:isolate}
+.pd-money small {font-size:.9em}
+.cv-portfolio .pd-estimate {font-size:14px;line-height:1.55;color:var(--cv-second);margin:12px 0}
+.cv-portfolio .cv-account-value {min-width:0;overflow-wrap:anywhere;max-width:22rem}
+.cv-portfolio .cv-account-value time {font-size:13px;color:var(--cv-second)}
+@media(max-width:600px){
+  .cv-portfolio .cv-account-value {max-width:100%;flex-wrap:wrap;row-gap:5px}
+  .cv-portfolio .cv-account-value time {flex-basis:100%}
+}
+.pd-utc {display:block;unicode-bidi:isolate;font-size:13px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.pd-settings .pd-sample,.pd-settings nav {display:flex;align-items:center;gap:4px 16px;flex-wrap:wrap;overflow-wrap:anywhere}
+.pd-settings .pd-sample {margin-bottom:10px;font-variant-numeric:tabular-nums}
+.pd-settings .pd-sample p {flex-basis:100%}
+.pd-settings .pd-sample :is(bdi,time) {color:var(--cv-ink,var(--ac-ink))}
+.pd-settings nav a {display:inline-flex;align-items:center;min-height:44px;font-weight:550;color:var(--cv-hit,var(--ac-accent))}
+.pd-settings nav a:hover {text-decoration:underline}
+.ev-directory .pd-settings {
+  --cv-ink:var(--ed-ink);--cv-hit:var(--ed-mint);--cv-border:var(--ed-edge);--cv-base:var(--ed-panel);
+  font-size:14px;color:var(--ed-dim);margin-bottom:4px;
+}
+.ev-directory .pd-settings summary {font-size:13px;list-style:revert;list-style-position:inside}
+.ev-directory .pd-settings .pd-controls select {display:block}
+.ev-directory .pd-settings>div:last-child {border-top:1px solid var(--ed-edge)}
+.ev-directory .pd-settings[open] {border-block:1px solid var(--ed-edge)}

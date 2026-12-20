@@ -29,7 +29,7 @@ const connectWalletSrc = section(ctxSrc, 'const connectWallet = useCallback', 'c
 const connectViaSrc = section(ctxSrc, 'const connectViaProvider = useCallback', '// ── ONE unified connect entry ──');
 const subscriptionSrc = section(ctxSrc, 'const installProviderSubscriptions = useCallback', '// Drive a provider through every account-request shape');
 const restoreSrc = section(ctxSrc, '// Auto-connect extensions or restore the public hosted-wallet address', "if (activeWalletId === '__dev_mode__') {");
-const disconnectSrc = section(ctxSrc, 'const disconnectWallet = useCallback', '// On network switch');
+const disconnectSrc = section(ctxSrc, 'const disconnectWallet = useCallback', '// Live balance polling');
 const sendPaymentSrc = section(ctxSrc, 'const sendPayment = useCallback', 'const signMessage = useCallback');
 const devSwitchEffectSrc = section(ctxSrc, 'Raw in-browser keys used to be written', 'const walletMeta');
 
@@ -66,7 +66,7 @@ describe('fix 1: connectWallet result contract (no rethrow)', () => {
   });
 
   it('WalletButton never waits on the wallet to close the menu', () => {
-    const handler = section(btnSrc, 'const handleDisconnect = (e) => {', 'const copyAddr = () => {');
+    const handler = section(btnSrc, 'const handleDisconnect = (e) => {', 'const meta = wallets?.find');
     // The hosted window is only summoned on a desktop pointer, and its result never blocks.
     expect(handler).toContain('(hover: hover) and (pointer: fine)');
     expect(handler).not.toContain('prepareWalletWindow() === false');
@@ -130,7 +130,9 @@ describe('fix 2: accountsChanged subscription lifecycle', () => {
 
 describe('fix 3: network mismatch surfaced, not swallowed', () => {
   it('the wallet-reported network is classified against the app network at connect time', () => {
-    expect(connectViaSrc).toContain('setNetworkMismatch(classifyNetworkMismatch(');
+    expect(connectViaSrc).toContain('const mismatch = classifyNetworkMismatch(net, appNetwork);');
+    expect(connectViaSrc).toContain('subscription.wrongNetwork = !!mismatch;');
+    expect(connectViaSrc).toContain('setNetworkMismatch(mismatch);');
   });
 
   it('the mismatch state is exposed on the context value', () => {

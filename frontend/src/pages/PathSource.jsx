@@ -5,16 +5,18 @@ import { openSearchPanel } from '@codemirror/search';
 import { undoDepth, redoDepth } from '@codemirror/commands';
 import { Search, Copy, GitBranch, Download, Undo2, Redo2 } from 'lucide-react';
 import IdeEditor from './studio-ide/IdeEditor.jsx';
-import { pathsSource, inspectPaths } from '../lib/pathsSource.js';
+import { pathsSource, inspectPaths, resumePaths } from '../lib/pathsSource.js';
 import { blocks } from '../lib/logicProject.js';
 
 const names=Object.entries(blocks).map(([label,detail])=>({label,detail,type:'keyword'}));
 
 // The Code buffer is separate from the applied project. A recovered draft
 // must pass fresh inspection and explicit Apply before it can affect review.
-export default function PathSource({project,network,pub,selected,branch,dirty,setDirty,apply,toLogic,notice,recovery,download,baseSaved}) {
-  const file=useMemo(()=>pathsSource(project.paths),[project.paths]);
-  const [text,change]=useState(()=>recovery.paths?pathsSource(recovery.paths):file);
+export default function PathSource({project,network,pub,selected,branch,dirty,setDirty,apply,toLogic,notice,recovery,download,baseSaved,paused,onPause,focusRule,applied}) {
+  const file=useMemo(()=>resumePaths(applied,project,{paths:project.paths},network,pub)?.text??
+    pathsSource(project.paths),[applied,project,network,pub]);
+  const [resume]=useState(()=>resumePaths(paused,project,recovery,network,pub));
+  const [text,change]=useState(()=>resume?.text??(recovery.paths?pathsSource(recovery.paths):file));
   const [checkpoint,setCheckpoint]=useState(()=>recovery.paths?'recovered':'');
   const touched=useRef(false);
   const [backedUp,markSaved]=useState(!!recovery.paths);
@@ -43,16 +45,19 @@ export default function PathSource({project,network,pub,selected,branch,dirty,se
   const action=result.error?'Fix issues':'Apply rules';
   function selectOffset(from,to=from,focus=true){
     const view=api.current?.view;
-    if(!view||from==null||to>view.state.doc.length)return;
+    if(!view||from==null||from>view.state.doc.length||to>view.state.doc.length)return;
     view.dispatch({selection:{anchor:from,head:to},scrollIntoView:true});
     if(focus)view.focus();
   }
   useEffect(()=>{
     if(!dirty&&!result.error&&selected!=null){
       const range=result.ranges[branch]?.[selected];
-      if(range)selectOffset(range.from,range.to,false);
+      if(range)selectOffset(range.from,range.to,!!focusRule);
     }
-  },[branch,selected,result,dirty]);
+  },[branch,selected,result,dirty,focusRule]);
+  useEffect(()=>{
+    if(resume)selectOffset(resume.anchor,resume.head);
+  },[resume]);
   useEffect(()=>{
     if(!dirty||(safe&&baseSaved))return;
     const warn=e=>{e.preventDefault();e.returnValue=true;};
@@ -62,7 +67,7 @@ export default function PathSource({project,network,pub,selected,branch,dirty,se
   const offset=text.split('\n',caret.line-1).reduce((n,line)=>n+line.length+1,0)+caret.col-1;
   let target;
   result.ranges?.forEach((path,i)=>path.forEach(({from,to},j)=>{
-    if(offset>=from&&offset<=to)target={i,j};
+    if(offset>=from&&offset<=to)target={i,j,range:path[j]};
   }));
   function clear(){
     if(backedUp&&!recovery.clear()){
@@ -86,21 +91,38 @@ export default function PathSource({project,network,pub,selected,branch,dirty,se
     if(undo)api.current.undo();else api.current.redo();
     api.current.focus();
   }
+  function current(){
+    return api.current?.view?.state.doc.toString()===text;
+  }
   function commit(){
     if(result.error){selectOffset(result.offset);return;}
-    if(!dirty)return;
+    if(!dirty||!current())return;
+    const publicText=safe?text:null;
+    try {
+      // The applied project is synchronous. Keep the editor and its last
+      // public checkpoint intact if the recipient rejects this revision.
+      if(apply(result.paths,publicText,target)===false)throw Error();
+    } catch {
+      notice('Could not apply these changes. Your edits are still open.');
+      return;
+    }
     clear();
     setDirty(false);
-    change(pathsSource(result.paths));
-    apply(result.paths);
+    change(publicText??pathsSource(result.paths));
+  }
+  function pause(){
+    if(!safe||!current())return;
+    const {anchor,head}=api.current.view.state.selection.main;
+    onPause?.({project,text,anchor,head});
+    toLogic(branch,selected??0);
   }
   function format(){
-    if(result.error)return;
+    if(result.error||!current())return;
     const view=api.current?.view;
     if(view)view.dispatch({changes:{from:0,to:view.state.doc.length,insert:pathsSource(result.paths)}});
   }
-  return <section className="path-source" aria-label="Spending path source" onKeyDown={e=>{
-    if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){e.preventDefault();e.stopPropagation();commit();}
+  return <section className="path-source" aria-label="Spending path source" onKeyDownCapture={e=>{
+    if(!e.nativeEvent.isComposing&&e.target.closest('.cm-content')&&(e.metaKey||e.ctrlKey)&&e.key==='Enter'){e.preventDefault();e.stopPropagation();commit();}
   }}>
     <div className="path-toolbar">
       <button onClick={()=>openSearchPanel(api.current.view)} title="Find and replace" aria-label="Find and replace in paths"><Search size={16}/></button>
@@ -124,7 +146,7 @@ export default function PathSource({project,network,pub,selected,branch,dirty,se
         (backedUp?'Only the last eligible draft can reopen.':'These edits are in memory only.')}</span>
       {canExport&&<div>
         <button onClick={()=>download(pathsSource(result.paths),'paths.json')}><Download size={14}/>Export paths</button>
-        {safe&&<button onClick={()=>toLogic(branch,selected??0)}>Pause edits</button>}
+        {safe&&<button onClick={pause}>Pause edits</button>}
       </div>}
     </div>}
     {!dirty&&recovery.unavailable&&<p role="status">No readable tab copy. Check storage before editing.</p>}
@@ -133,7 +155,10 @@ export default function PathSource({project,network,pub,selected,branch,dirty,se
     </div>
     <div className="path-footer">
       <span>Ln {caret.line}, Col {caret.col}</span>
-      {target&&<span>{blocks[result.paths[target.i].rules[target.j].type]}</span>}
+      {target&&<span title={'Path '+(target.i+1)+' · condition '+(target.j+1)}>
+        {blocks[result.paths[target.i].rules[target.j].type]}
+        {target.range.offset!=null&&' · +'+target.range.offset}
+      </span>}
       {!result.error&&<span>{dirty?'Preview':'Compiled'} · {result.bytes} bytes</span>}
     </div>
     {result.error&&<p role="alert">{result.offset!=null?<button onClick={()=>selectOffset(result.offset)}>{result.error}</button>:result.error}</p>}

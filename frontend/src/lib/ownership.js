@@ -1,3 +1,4 @@
+import { inRequestWindow } from './approvalWindow.js';
 // Covenant ownership proof for Studio/FIX edits.
 //
 // The backend requires a wallet signature over a server-issued challenge before
@@ -81,7 +82,7 @@ export async function signCovenantOwnership(
   let contentDigest;
   let expectedRevision;
   if (options && Object.prototype.hasOwnProperty.call(options, 'payload')) {
-    expectedRevision = Number(options.expectedRevision);
+    expectedRevision = options.expectedRevision;
     if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) {
       throw new Error('The page revision is invalid. Reload the editor before publishing.');
     }
@@ -93,19 +94,25 @@ export async function signCovenantOwnership(
     challengePath += `?${query.toString()}`;
   }
 
-  const r = await fetch(apiUrl(challengePath));
-  if (!r.ok) throw new Error('Could not get an ownership challenge from the server.');
-  const d = await r.json();
-  const nonce = d.nonce || '';
+  const signal = options?.signal;
+  const get = options?.fetchImpl || globalThis.fetch;
+  const d = await inRequestWindow(async active => {
+    const response = await get(apiUrl(challengePath), { signal: active, cache: 'no-store', redirect: 'error' });
+    if (!response.ok) throw new Error('Could not get an ownership challenge from the server.');
+    return response.json();
+  }, 15_000, 'The ownership challenge timed out. Check your connection and try again.', signal);
+  const nonce = typeof d?.nonce === 'string' ? d.nonce : '';
   const expectedMessage = contentDigest
     ? `covex-config-v2:${covenantId}:${expectedRevision}:${contentDigest}:${nonce}`
     : `covex-config:${covenantId}:${nonce}`;
-  const message = d.message || expectedMessage;
+  const message = d?.message || expectedMessage;
   if (!nonce || message !== expectedMessage) {
     throw new Error('The server returned an invalid ownership challenge. Nothing was signed.');
   }
 
-  const signature = await signMessage(message);
+  const signature = await inRequestWindow(active => signMessage(message, null, active),
+    180_000, 'Page approval expired. Request a new review to publish.', signal);
+  signal?.throwIfAborted();
   if (!signature) throw new Error('Wallet did not return a signature.');
 
   return {

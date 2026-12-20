@@ -123,7 +123,7 @@ const SURFACES = [
     name: 'CovenantInteractive: spending from a creator-authored action',
     file: '../../pages/CovenantInteractive.jsx',
     declaration: 'const handleStudioSpend = useCallback(async (d, { fromPageClick = false } = {}) => {',
-    end: '\n  }, [address, covenant',
+    end: '\n  }, [spendReview, address, covenant',
     summon: 'prepareWalletWindow()',
     refusal: 'Wallet window was blocked',
     refusalMode: 'throw',

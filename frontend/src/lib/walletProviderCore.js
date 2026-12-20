@@ -1,3 +1,4 @@
+import { walletReviewRequest } from './walletReviewRequest.js';
 // ── Pure wallet-provider helpers (no React, no DOM) ──
 // Extracted from WalletContext.jsx so the extension-connect contract is unit-testable with
 // mocked providers (see src/lib/__tests__/walletProviderCore.test.js). WalletContext stays the
@@ -79,7 +80,7 @@ export async function peekProviderAccounts(provider, { timeoutMs = DISCOVERY_MS,
 export async function requestProviderAccounts(provider, signal) {
   let accounts;
   if (typeof provider.requestAccounts === 'function') {
-    accounts = await provider.requestAccounts();
+    accounts = await walletReviewRequest(signal, () => provider.requestAccounts());
   } else if (typeof provider.connect === 'function') {
     await provider.connect();
     signal?.throwIfAborted();
@@ -113,10 +114,13 @@ export async function requestProviderAccounts(provider, signal) {
 // rethrow behavior that could crash callers without a try/catch.
 export async function attemptProviderConnect(provider, walletName, { timeoutMs = EXTENSION_CONNECT_TIMEOUT_MS, signal } = {}) {
   const name = walletName || 'Wallet';
+  const review = new AbortController();
+  const withdraw = () => review.abort();
+  signal?.addEventListener('abort', withdraw, { once: true });
   try {
     const seconds = Math.max(1, Math.round(timeoutMs / 1000));
     const address = await boundedApproval(
-      () => requestProviderAccounts(provider, signal),
+      () => requestProviderAccounts(provider, review.signal),
       timeoutMs,
       `${name} did not respond within ${seconds}s. Close any pending wallet popups, unlock the wallet, and try again.`,
       signal,
@@ -131,6 +135,10 @@ export async function attemptProviderConnect(provider, walletName, { timeoutMs =
       cancelled,
       error: cancelled ? `${name}: connection declined. Tap again to retry.` : `${name}: ${msg}`,
     };
+  } finally {
+    // Also withdraw a pending extension popup when our own deadline wins.
+    signal?.removeEventListener('abort', withdraw);
+    withdraw();
   }
 }
 

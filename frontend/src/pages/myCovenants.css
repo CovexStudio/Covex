@@ -1,0 +1,42 @@
+.cx-mine-page .cv-source {font-size:14px;max-width:70ch;padding-block:4px 12px}
+.cx-mine-page .cv-exact {white-space:nowrap;color:var(--cv-ink);font-variant-numeric:tabular-nums}
+.cx-mine-page .cv-script-check {
+  background:var(--cv-base);padding:4px 18px;border:1px solid var(--cv-border);
+  border-radius:12px;color:var(--cv-ink);font-size:14px;
+}
+.cx-mine-page .cv-script-check summary {
+  display:inline-flex;cursor:pointer;min-height:44px;padding:12px 0;font-weight:600;
+}
+.cx-mine-page .cv-script-check :is(summary,button):focus-visible {
+  outline:2px solid var(--cv-hit);outline-offset:3px;
+}
+.cx-mine-page .cv-script-check p {margin-bottom:8px}
+.cx-mine-page .cv-script-check details {
+  max-height:220px;overflow:auto;padding-right:4px;
+}
+.cx-mine-page .cv-script-check details summary {color:var(--cv-hit);font-weight:500}
+.cx-mine-page .cv-script-check code {display:block;font:13px/1.6 monospace;padding-bottom:10px;overflow-wrap:anywhere;white-space:normal}
+.cx-mine-page .cv-script-consent {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;
+  padding:12px 0;border-top:1px solid var(--cv-border);
+}
+.cx-mine-page .cv-script-consent p {margin:0;max-width:64ch}
+.cx-mine-page .cv-script-consent button {
+  min-height:44px;border:1px solid var(--cv-border);border-radius:8px;padding:8px 14px;
+}
+.cx-mine-page .cv-script-reading {font-variant-numeric:tabular-nums}
+.cx-mine-page .cv-script-reading strong {font-size:18px;color:var(--cv-ink);font-weight:600}
+.cx-mine-page .cv-script-reading ul {max-height:300px;overflow:auto}
+.cx-mine-page .cv-script-reading li {
+  border-top:1px solid var(--cv-border);display:grid;grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;gap:10px;padding-block:10px;
+}
+@media(max-width:640px) {
+  .cx-mine-page .cv-script-check {padding-inline:12px}
+  .cx-mine-page .cv-script-consent,.cx-mine-page .cv-script-reading li {grid-template-columns:minmax(0,1fr);gap:8px}
+  .cx-mine-page .cv-script-consent button {justify-content:center}
+  .cx-mine-page .cv-script-reading li>span:last-child {font-weight:550}
+}
+.cx-mine-page .cv-script-check:not([open])>summary::after,
+.cx-mine-page .cv-script-check details:not([open])>summary::after {transform:rotate(45deg);margin-top:-3px}
+.cx-mine-page .cv-record-main p {text-wrap:pretty}

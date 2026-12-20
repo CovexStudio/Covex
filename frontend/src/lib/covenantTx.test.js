@@ -67,3 +67,13 @@ describe.skipIf(!SILVERC)('unsigned amount-state transaction', () => {
     expect(file.fundable).toBe(false);
   });
 });
+
+describe('amount fixture boundaries', () => {
+  it('does not round a fractional string or accept scientific notation as a supported fixture', () => {
+    for(const amount of ['900.000000000000001','1e3','900.0','+1000',Number.MAX_SAFE_INTEGER+1]) {
+      expect(unsignedAmountTx(amount).ok).toBe(false);
+    }
+    expect(unsignedAmountTx('900').ok).toBe(true);
+    expect(unsignedAmountTx(1000n).ok).toBe(true);
+  });
+});

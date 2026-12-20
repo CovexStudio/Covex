@@ -28,7 +28,7 @@ describe('no status dots, bullets or bars before labels', () => {
     expect(pricing).toContain('pricing-feature');
     expect(pricing).not.toMatch(/<Check size=\{14\}/);
     expect(read('pages/Sandbox.jsx')).not.toContain('className="build-kicker');
-    expect(read('pages/Sandbox.jsx')).toContain('className="desk-heading');
+    expect(read('pages/Sandbox.jsx')).toContain('className="desk-heading sr-only');
   });
 });
 

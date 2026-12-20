@@ -9,6 +9,8 @@
 //   5. sends only when the player taps Send after an engine Accepted.
 // It never holds a key, never signs and never decides an outcome; the script does.
 
+import { safeUint } from './exactUint.js';
+import { invalidatedCoin, pendingCoin } from './redeemer/coinStatus.js';
 import { walletRequestFromPlan, broadcastBodyFromSigned } from './redeemer/v1PlanSigning.js';
 import { assertStorageMass } from './storageMass.js';
 import { previewSignPskt } from '../wallet/ext/signPskt.js';
@@ -53,6 +55,16 @@ function exactNumber(value) {
   if (!Number.isSafeInteger(n)) throw new Error('This amount exceeds the exact range of this game API. Choose a smaller coin.');
   return n;
 }
+function outputIndex(value) {
+  const index = safeUint(value);
+  if (index === null || index > 0xffffffff) throw new Error('The node returned an invalid coin index.');
+  return index;
+}
+function checkedBudget(value) {
+  const budget = safeUint(value);
+  if (budget === null || budget > 65535) throw new Error('Invalid compute budget.');
+  return budget;
+}
 function restInteger(value) {
   const n = amountOf(value ?? 0);
   return n <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(n) : n.toString();
@@ -67,8 +79,7 @@ export function relayMass(plan, { extraInputs = 0, extraOutputs = 0 } = {}) {
   let size = 94 + hexSize(plan?.payload_hex);
   let compute = 0;
   const input = (bytes, budget) => {
-    const b = Number(budget);
-    if (!Number.isInteger(b) || b < 0 || b > 65535) throw new Error('Invalid compute budget.');
+    const b = checkedBudget(budget);
     size += 54 + bytes;
     compute += MASS_PER_BUDGET_UNIT * b;
   };
@@ -106,30 +117,44 @@ export function p2pkScript(xonly) {
 export function walletCoins(rows, xonly) {
   const script = p2pkScript(xonly);
   const out = [];
-  const seen = new Set();
+  const seen = new Map();
   for (const r of Array.isArray(rows) ? rows : []) {
     const e = r?.utxoEntry || r?.entry || {};
-    const spk = String(e?.scriptPublicKey?.scriptPublicKey ?? e?.scriptPublicKey ?? '').toLowerCase();
-    const txid = String(r?.outpoint?.transactionId ?? '').toLowerCase();
-    if (spk !== script || !HEX32.test(txid) || e.isCoinbase || e.covenantId || Number(e.scriptPublicKey?.version ?? 0) !== 0) continue;
-    const index = Number(r.outpoint.index ?? 0);
-    if (!Number.isInteger(index) || index < 0 || index > 0xffffffff) throw new Error('The node returned an invalid coin index.');
+    const spk = e.scriptPublicKey?.scriptPublicKey ?? e.scriptPublicKey;
+    const id = r?.outpoint?.transactionId;
+    if (typeof id !== 'string' || !HEX32.test(id.toLowerCase())) continue;
+    const txid = id.toLowerCase();
+    const index = outputIndex(r.outpoint.index);
     const key = txid + ':' + index;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const amount = amountOf(e.amount);
-    if (amount > 0n) out.push({ txid, index, amount, daa: String(e.blockDaaScore ?? '0'), address: r.address || null });
+    const daa = e.blockDaaScore == null ? 0 : safeUint(e.blockDaaScore);
+    const eligible = typeof spk === 'string' && spk.toLowerCase() === script &&
+      !e.isCoinbase && !e.covenantId && !e.covenant_id &&
+      !invalidatedCoin(r) && !invalidatedCoin(e) && !pendingCoin(r) && !pendingCoin(e) &&
+      safeUint(e.scriptPublicKey?.version ?? 0) === 0 && (e.blockDaaScore == null || daa > 0);
+    const coin = eligible ? {txid, index, amount: amountOf(e.amount), daa: String(daa), address:r.address || null} : null;
+    // Keep an ineligible observation too. A conflicting row must not become
+    // spendable simply because of the order the index returned it in.
+    if (seen.has(key)) {
+      const prior = seen.get(key);
+      if (prior?.amount !== coin?.amount || prior?.daa !== coin?.daa || prior?.address !== coin?.address) {
+        throw new Error('Conflicting wallet coin details. Refresh the wallet before continuing.');
+      }
+      continue;
+    }
+    seen.set(key, coin);
+    if (coin?.amount > 0n) out.push(coin);
   }
   return out.sort((a, b) => (a.amount < b.amount ? -1 : a.amount > b.amount ? 1 : 0));
 }
 
-export async function fetchWalletCoins(address, xonly, fetchImpl = globalThis.fetch) {
+export async function fetchWalletCoins(address, xonly, fetchImpl = globalThis.fetch, signal) {
   if (!/^kaspa:/i.test(address)) throw new Error('Connect a Kaspa mainnet address.');
-  const res = await requestJson(`/address/${encodeURIComponent(address)}/utxos`, { headers: { accept: 'application/json' }, cache: 'no-store' }, { fetchImpl });
+  const res = await requestJson(`/address/${encodeURIComponent(address)}/utxos`, { headers: { accept: 'application/json' }, cache: 'no-store' }, { fetchImpl, signal });
   if (!res.ok || !Array.isArray(res.body)) throw new Error('The index did not return your coins. Try again in a moment.');
   // The covenant replay gate requires node-sourced UTXOs. Exclude spent
   // inputs immediately and only use change once it appears in the index.
-  return pendingChain.merge(p2pkScript(xonly), walletCoins(res.body, xonly), { includePending: false });
+  const indexed = walletCoins(res.body, xonly).filter(c => c.daa !== '0');
+  return pendingChain.merge(p2pkScript(xonly), indexed, { includePending: false });
 }
 
 /** The smallest coin worth at least `need` sompi, or null. `exact` asks for that value only. */
@@ -144,15 +169,16 @@ export function pickCoin(coins, need, { exact = false, skip = [] } = {}) {
 export const FUNDING_INPUT_COMPUTE_BUDGET = 11;
 
 function coinInput(c, xonly, budget = FUNDING_INPUT_COMPUTE_BUDGET) {
-  const b = Number(budget);
+  const b = checkedBudget(budget);
+  if (!b) throw new Error('A funding input needs a positive compute budget.');
   return {
     transactionId: c.txid,
-    index: c.index,
+    index: outputIndex(c.index),
     sequence: '0',
     sigOpCount: 0,
-    computeBudget: Number.isInteger(b) && b > 0 && b <= 0xffff ? b : FUNDING_INPUT_COMPUTE_BUDGET,
+    computeBudget: b,
     signatureScript: '',
-    utxo: { address: c.address, amount: c.amount.toString(), scriptPublicKey: `0000${p2pkScript(xonly)}`, blockDaaScore: c.daa, isCoinbase: false, covenantId: null },
+    utxo: { address: c.address, amount: amountOf(c.amount).toString(), scriptPublicKey: `0000${p2pkScript(xonly)}`, blockDaaScore: c.daa, isCoinbase: false, covenantId: null },
   };
 }
 
@@ -183,9 +209,9 @@ export function fundingFor(coin, stakeSompi, xonly, networkFee = NETWORK_FEE_SOM
   const change = amountOf(coin.amount) - amountOf(stakeSompi) - amountOf(networkFee);
   if (change < 0n) throw new Error('This coin does not cover the amount plus the network fee.');
   return {
-    outpoint_hex: coin.txid, outpoint_index: coin.index,
+    outpoint_hex: coin.txid, outpoint_index: outputIndex(coin.index),
     input_amount: exactNumber(coin.amount), stake_sompi: exactNumber(stakeSompi), change_sompi: exactNumber(change),
-    spender_script_hex: p2pkScript(xonly), block_daa_score: Number(coin.daa),
+    spender_script_hex: p2pkScript(xonly), block_daa_score: exactNumber(coin.daa),
   };
 }
 
@@ -196,8 +222,8 @@ export function fundingFor(coin, stakeSompi, xonly, networkFee = NETWORK_FEE_SOM
  */
 /** KIP-20 genesis covenant id: blake2b-256 keyed "CovenantID" over the authorizing outpoint and its authorized outputs. */
 export function genesisCovenantId(txid, index, outs) {
-  const u32 = (n) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, Number(n), true); return b; };
-  const u64 = (n) => { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(n), true); return b; };
+  const u32 = (n) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, outputIndex(n), true); return b; };
+  const u64 = (n) => { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, amountOf(n), true); return b; };
   const parts = [hexToBytes(String(txid)), u32(index), u64(outs.length)];
   for (const [i, v, spk] of outs) { const sb = hexToBytes(String(spk)); parts.push(u32(i), u64(v), new Uint8Array([0, 0]), u64(sb.length), sb); }
   const all = new Uint8Array(parts.reduce((n, x) => n + x.length, 0));
@@ -221,7 +247,7 @@ export function genesisRequest(prep, coin, xonly, { game, review = null, massHin
     if (!HEX32.test(String(sp.covenant_id || '')) || String(sp.successor?.script_public_key_hex || '').toLowerCase() !== lspk || String(sp.successor?.value_sompi) !== String(sp.value_sompi)) {
       throw new Error('The event listing input does not return the listing coin unchanged. Nothing was signed.');
     }
-    inputs.push({ transactionId: sp.outpoint.transaction_id, index: Number(sp.outpoint.index), sequence: '0', sigOpCount: 0, computeBudget: Number(sp.compute_budget || 1), signatureScript: '',
+    inputs.push({ transactionId: sp.outpoint.transaction_id, index: outputIndex(sp.outpoint.index), sequence: '0', sigOpCount: 0, computeBudget: checkedBudget(sp.compute_budget ?? 1), signatureScript: '',
       utxo: { address: null, amount: String(sp.value_sompi), scriptPublicKey: `0000${lspk}`, blockDaaScore: '0', isCoinbase: false, covenantId: sp.covenant_id } });
     outputs.push({ value: String(sp.value_sompi), scriptPublicKey: `0000${lspk}`, covenant: { authorizingInput: 1, covenantId: sp.covenant_id } });
   }
@@ -252,7 +278,7 @@ export function genesisRequest(prep, coin, xonly, { game, review = null, massHin
 
 function signatureAt(signed, index) {
   if (Array.isArray(signed?.signatures)) {
-    const matches = signed.signatures.filter((x) => Number(x.index) === index);
+    const matches = signed.signatures.filter((x) => safeUint(x.index) === index);
     if (matches.length > 1) throw new Error('The wallet returned conflicting signatures.');
     const s = matches[0];
     return s ? String(s.signatureHex ?? s.signature_hex ?? '').toLowerCase() : '';
@@ -481,15 +507,17 @@ export function ticClaimOutputs(state, networkFee = NETWORK_FEE_SOMPI, coinValue
     const v = { script_public_key_hex: `aa20${String(vaultHash).toLowerCase()}87`, value_sompi: c.successorValue };
     return { nextState: null, outputs: [v, ...c.outputs] };
   }
-  const amount = Number(state.amount), feeBps = Number(state.fee_bps), winner = Number(state.winner);
+  const amount = exactNumber(state.amount), feeBps = exactNumber(state.fee_bps), winner = exactNumber(state.winner);
+  if (feeBps > 10000 || ![1,2,3].includes(winner)) throw new Error('Check the game fee and recorded result before claiming.');
+  exactNumber(2n * BigInt(amount) * BigInt(UNIT));
   const one = amount * UNIT;
   const feeUnits = Math.floor((amount * 2 * feeBps) / 10000);
   const payUnits = amount * 2 - feeUnits;
   const half = Math.floor(feeUnits / 2);
   const x = p2pkScript(state.x_pk), o = p2pkScript(state.o_pk);
-  const nf = Number(networkFee);
+  const nf = exactNumber(networkFee);
   const pool = amount * 2 * UNIT;
-  const avail = Number.isFinite(Number(coinValueSompi)) && Number(coinValueSompi) > 0 ? Number(coinValueSompi) : pool;
+  const avail = coinValueSompi == null ? pool : exactNumber(coinValueSompi);
   if (winner === 3 && half > 0) {
     const keep = half * 2 * UNIT;
     const each = Math.min(one - half * UNIT, Math.floor((avail - keep) / 2)) - Math.ceil(nf / 2);
@@ -540,7 +568,7 @@ export function kasToUnits(text) {
 export function eventDepositBody(row, { choice, units, xonly }) {
   const coin = row.current_coin || {};
   return {
-    covenant_id: row.covenant_id, coin_tx_id: coin.tx_id, coin_index: Number(coin.index || 0), coin_value_sompi: Number(coin.value_sompi),
+    covenant_id: row.covenant_id, coin_tx_id: coin.tx_id, coin_index: outputIndex(coin.index), coin_value_sompi: exactNumber(coin.value_sompi),
     redeem_hex: row.redeem_hex, choice: Number(choice), amount: Number(units), owner_pk_hex: xonly,
   };
 }
@@ -554,8 +582,8 @@ export function depositCoin(coins, units, networkFee = 3500000) {
 export function ticSpendRequest(row, entry, { xonly, cell, secret, joinerSalt } = {}) {
   const st = row.state || {};
   const coin = row.current_coin || {};
-  const base = { covenant_id: row.covenant_id, coin_tx_id: coin.tx_id, coin_index: Number(coin.index || 0), coin_value_sompi: Number(coin.value_sompi), redeem_hex: row.redeem_hex };
-  const pool = Number(st.amount) * UNIT * 2;
+  const base = { covenant_id: row.covenant_id, coin_tx_id: coin.tx_id, coin_index: outputIndex(coin.index), coin_value_sompi: exactNumber(coin.value_sompi), redeem_hex: row.redeem_hex };
+  const pool = exactNumber(amountOf(st.amount) * BigInt(UNIT) * 2n);
   const seat = st.commit != null;
   if (entry === 'join') {
     if (seat) {
@@ -581,7 +609,7 @@ export function ticSpendRequest(row, entry, { xonly, cell, secret, joinerSalt } 
     return { path: 'prepare-move', body: { ...base, entry, args: {}, ...(entry === 'refund' && st.join_deadline != null ? { lock_time: Number(st.join_deadline) } : {}), outputs: [{ script_public_key_hex: p2pkScript(st.x_pk), value_sompi: Number(coin.value_sompi) - NETWORK_FEE_SOMPI }] } };
   }
   if (entry === 'claim') {
-    const c = ticClaimOutputs(st, NETWORK_FEE_SOMPI, Number(coin.value_sompi || pool), ticPaysVault(row) ? st.owner_pk : null);
+    const c = ticClaimOutputs(st, NETWORK_FEE_SOMPI, base.coin_value_sompi, ticPaysVault(row) ? st.owner_pk : null);
     return { path: 'prepare-move', body: { ...base, entry, args: {}, ...(c.nextState ? { next_state: c.nextState, successor_value_sompi: c.successorValue } : {}), outputs: c.outputs } };
   }
   throw new Error(`${entry} is not a tic tac toe action.`);
@@ -599,8 +627,8 @@ export function plainBroadcastBody(plan, { checkOnly = true } = {}) {
     if (Array.isArray(inp.sig_slots) && inp.sig_slots.length) throw new Error(`Input ${i} needs a wallet signature.`);
     if (inp.compute_budget == null) throw new Error(`Plan input ${i} has no compute budget yet. The server adds it in its next update.`);
     return {
-      previousOutpoint: { transactionId: String(inp.previous_outpoint.transaction_id), index: Number(inp.previous_outpoint.index || 0) },
-      signatureScript: String(inp.signature_script_hex), sequence: restInteger(inp.sequence), sigOpCount: 0, computeBudget: Number(inp.compute_budget),
+      previousOutpoint: { transactionId: String(inp.previous_outpoint.transaction_id), index: outputIndex(inp.previous_outpoint.index) },
+      signatureScript: String(inp.signature_script_hex), sequence: restInteger(inp.sequence), sigOpCount: 0, computeBudget: checkedBudget(inp.compute_budget),
     };
   });
   const outputs = plan.outputs.map((o) => ({ amount: amountOf(o.value_sompi).toString(), scriptPublicKey: { version: 0, scriptPublicKey: String(o.script_public_key_hex) }, ...(o.covenant ? { covenant: { authorizingInput: o.covenant.authorizing_input, covenantId: o.covenant.covenant_id } } : {}) }));

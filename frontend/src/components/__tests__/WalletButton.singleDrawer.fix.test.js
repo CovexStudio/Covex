@@ -1,6 +1,6 @@
 // an in page Connect button must open exactly one wallet drawer.
 import { describe, it, expect, vi } from 'vitest';
-import { registerDrawerOpener, dispatchDrawerOpen } from '../WalletButton.jsx';
+import { registerDrawerOpener, dispatchDrawerOpen, walletBalanceText } from '../../lib/walletButtonHelpers.js';
 
 vi.stubGlobal("window", new EventTarget());
 
@@ -31,5 +31,20 @@ describe("wallet drawer open signal", () => {
     window.dispatchEvent(new CustomEvent('covex:open-wallet-drawer'));
     expect(a.open).not.toHaveBeenCalled();
     expect(dispatchDrawerOpen()).toBe(false);
+  });
+});
+
+describe('wallet balance text', () => {
+  it('distinguishes one sompi from zero and preserves the exact panel balance', () => {
+    expect(walletBalanceText(0)).toEqual({ compact:'0', exact:'0' });
+    expect(walletBalanceText(1)).toEqual({ compact:'<0.01', exact:'0.00000001' });
+    expect(walletBalanceText(100000000)).toEqual({ compact:'1', exact:'1' });
+    expect(walletBalanceText(99999999)).toEqual({ compact:'≈1', exact:'0.99999999' });
+    expect(walletBalanceText(Number.MAX_SAFE_INTEGER).exact).toBe('90071992.54740991');
+  });
+  it('does not present malformed or missing balances as zero', () => {
+    for (const bad of [null, undefined, -1, 0.1, NaN, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(walletBalanceText(bad)).toBeNull();
+    }
   });
 });

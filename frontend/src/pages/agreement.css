@@ -1,0 +1,27 @@
+.logic-studio .ls-agreement {min-width:0;overflow-wrap:anywhere;padding-block-end:12px}
+.logic-studio .ls-agreement:not([open]) {padding:0}
+.logic-studio .ls-agreement .ls-tools {align-items:end;gap:8px}
+.logic-studio .ls-agreement .ls-tools label {flex:1 1 152px;margin:0}
+.logic-studio .ls-agreement input[hidden] {display:none}
+.logic-studio .ls-agreement :is(button,input,summary) {min-height:44px}
+.logic-studio .ls-agreement button:focus-visible {outline:2px solid var(--accent);outline-offset:3px}
+.logic-studio .ls-agreement .ls-ag-version {margin-block:18px;border-top:1px solid var(--line);padding-top:12px}
+.logic-studio .ls-ag-version h3 {font-size:clamp(20px,4cqi,26px);font-weight:550;letter-spacing:-.02em;line-height:1.35;font-variant-numeric:tabular-nums}
+.logic-studio .ls-agreement :is(code,bdi) {unicode-bidi:isolate;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;min-width:0}
+.logic-studio .ls-agreement code {font-size:13px;letter-spacing:normal;color:var(--ink)}
+.logic-studio .ls-ag-version ul {list-style:none;padding:0;margin:0}
+.logic-studio .ls-ag-version li {padding-top:10px;border-top:1px solid var(--line)}
+.logic-studio .ls-ag-version li div {display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px}
+.logic-studio .ls-ag-version li span {color:var(--muted)}
+.logic-studio .ls-ag-inbox {margin-top:16px;background:var(--field);border:1px solid var(--line);border-radius:8px;padding:14px}
+.logic-studio .ls-ag-changes {container-type:inline-size}
+.logic-studio .ls-ag-changes>div {display:grid;grid-template-columns:minmax(0,1fr);border-top:1px solid var(--line);padding:10px 0}
+.logic-studio .ls-ag-changes>div>div:last-child code {color:var(--accent)}
+@container(min-width:480px){
+  .logic-studio .ls-ag-changes>div {grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px}
+  .logic-studio .ls-ag-changes strong {grid-column:1/-1}
+}
+@media(max-width:600px){
+  .logic-studio .ls-agreement .ls-tools label {flex-basis:100%}
+  .logic-studio .ls-agreement .ls-tools button {flex-grow:1}
+}

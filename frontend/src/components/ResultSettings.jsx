@@ -61,10 +61,10 @@ export function budgetFor(scriptBytes, sigs) {
 }
 
 export default function ResultSettings({ value, onChange, scriptBytes = 0 }) {
-  const v = { ...DEFAULT_RESOLUTION, ...(value || {}) };
+  const v = useMemo(() => ({ ...DEFAULT_RESOLUTION, ...(value || {}) }), [value]);
   const set = (k, x) => onChange({ ...v, [k]: x });
   const setMany = (o) => onChange({ ...v, ...o });
-  const checked = useMemo(() => checkResolution(v), [JSON.stringify(v)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const checked = useMemo(() => checkResolution(v), [v]);
   const rows = useMemo(() => (checked.ok && checked.settings.attest === 'value' ? describeResolution(checked.settings) : []), [checked]);
   const n = Number(v.signers) || 1;
   const windowed = /^\d+$/.test(String(v.window || '').trim()) && Number(v.window) > 0;

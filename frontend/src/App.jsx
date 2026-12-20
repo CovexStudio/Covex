@@ -93,10 +93,8 @@ import Pricing from './pages/Pricing';
 import Terms from './pages/Terms';
 import Privacy from './pages/Privacy';
 import Risk from './pages/Risk';
-import EnforcedDeploy from './pages/EnforcedDeploy';
 import Whitepaper from './pages/Whitepaper';
-import Atlas from './pages/Atlas';
-import OpcodeCookbook from './pages/OpcodeCookbook';
+const OpcodeCookbook = lazy(() => import('./pages/OpcodeCookbook'));
 import LearnNav from './components/learn/LearnNav.jsx';
 import LearnMenu from './components/LearnMenu.jsx';
 import Treasury from './pages/Treasury';
@@ -145,7 +143,7 @@ const StudioIDE = lazy(() => import('./pages/studio-ide/StudioIDE.jsx'));
 function PublishRoute() {
   const { search } = useLocation();
   const q = new URLSearchParams(search);
-  if (/^[0-9a-f]{64}$/i.test(q.get('update') || '')) return <Suspense fallback={null}><StudioPublish /></Suspense>;
+  if (/^[0-9a-f]{64}$/i.test(q.get('update') || '')) return <Suspense fallback={null}><StudioPublish key={q.get('update')} /></Suspense>;
   if (/^[0-9a-f]{64}$/i.test(q.get('claim') || '')) return <Navigate to={`/sandbox?claim=${q.get('claim').toLowerCase()}#claim`} replace />;
   if (q.get('from') === 'build') return <Navigate to="/sandbox?step=fund" replace />;
   return <Navigate to="/studio/my-covenants" replace />;
@@ -155,16 +153,17 @@ const ChessPlayFixturePage = import.meta.env.DEV ? lazy(() => import('./pages/Ch
 const CovenantEmbed = lazy(() => import('./pages/CovenantEmbed'));
 const LogicStudio = lazy(() => import('./pages/LogicStudio'));
 const ActivityCenter = lazy(() => import('./pages/ActivityCenter'));
-const Sandbox = lazy(() => import('./pages/Sandbox'));
+
 const BuildAlias = lazy(() => import('./components/BuildAlias.jsx'));
 const CosignPage = lazy(() => import('./pages/CosignPage.jsx')); // wallet stream G2: co-signed spends
 const NotFound = lazy(() => import('./pages/NotFound'));
 
-// Build stays a separate chunk so the first load does not carry the editor.
-// The chunk starts with the shell, so the first press is not a cold fetch.
-void import('./pages/Sandbox');
+// Load the editor on navigation intent. Home and read-only routes need neither compiler nor editor.
+const warmBuild = () => Promise.all([import('./pages/studio-ide/StudioLanding.jsx'), import('./pages/SourceDesk.jsx')]);
 const ROUTE_WARM = {
-  '/sandbox': () => import('./pages/Sandbox'),
+  '/build': warmBuild,
+  '/sandbox': warmBuild,
+  '/studio': () => import('./pages/studio-ide/StudioLanding.jsx'),
 };
 const warmedRoutes = new Set();
 function warmRoute(path) {
@@ -373,7 +372,7 @@ function learnPage(pathname) {
 
 function instrumentPage(pathname) {
   if (pathname.startsWith('/studio/c/')) return false; // covenant sites are not instrument pages
-  if (pathname === '/' || pathname === '/pricing' || pathname === '/sandbox') return true;
+  if (pathname === '/' || pathname === '/pricing' || pathname === '/build' || pathname === '/sandbox') return true;
   if (learnPage(pathname)) return true;
   if (pathname === '/studio' || pathname.startsWith('/studio/')) return true;
   return /^\/covenant\/[^/]+\/studio/.test(pathname);
@@ -385,11 +384,11 @@ function AppChrome() {
   const location = useLocation();
   const navSec = navSection(location.pathname); // one table lights the nav item
   const { hosted, settled, pageChrome } = useHostedSiteChrome();
-  const studioWork = (/\/studio(\/|$)/.test(location.pathname) && !location.pathname.startsWith('/studio/c/')) || location.pathname === '/sandbox' || location.pathname.startsWith('/sandbox');
+  const studioWork = (/\/studio(\/|$)/.test(location.pathname) && !location.pathname.startsWith('/studio/c/')) || location.pathname === '/build' || location.pathname === '/sandbox' || location.pathname.startsWith('/sandbox');
   // The page editor only. Sandbox shares studioWork (it hides the footer) but
   // it is a long build page and must keep the window scroll.
   const studioEditor = /^\/covenant\/[^/]+\/studio\/?$/.test(location.pathname)
-    || location.pathname === '/studio'
+    || location.pathname === '/studio' || location.pathname === '/build'
     || /^\/studio\/[^/]+\/?$/.test(location.pathname);
   const routeSeen = useRef(location.pathname);
   const pathRef = useRef(location.pathname);
@@ -534,7 +533,8 @@ function AppChrome() {
               <div className="ml-auto hidden md:flex items-center">
                 <div className="flex items-center gap-1">
                   <NavLink to="/explore" className={() => NL({ isActive: navSec === 'explore' })} aria-current={navSec === 'explore' ? 'page' : undefined}>Explore</NavLink>
-                  <NavLink to="/sandbox" className={() => NL({ isActive: navSec === 'build' })} aria-current={navSec === 'build' ? 'page' : undefined} title="Write a SilverScript covenant" aria-label="Build: write a SilverScript covenant">Build</NavLink>
+                  <NavLink to="/build" className={() => NL({ isActive: navSec === 'build' })} aria-current={navSec === 'build' ? 'page' : undefined} title="Write, test and fund a covenant" aria-label="Build covenants">Build</NavLink>
+                  <NavLink to="/studio" className={() => NL({ isActive: navSec === 'studio' })} aria-current={navSec === 'studio' ? 'page' : undefined} title="Design and publish a funded covenant interface">Studio</NavLink>
                   <NavLink to="/pricing" className={() => NL({ isActive: navSec === 'pricing' })} aria-current={navSec === 'pricing' ? 'page' : undefined}>Pricing</NavLink>
                   <LearnMenu />
                 </div>
@@ -568,7 +568,8 @@ function AppChrome() {
                 <div className="max-w-6xl mx-auto px-4 pt-4 pb-5 text-sm">
                   <div className="cx-drawer-main">
                     <NavLink to="/explore" className={() => NL_MOBILE({ isActive: navSec === 'explore' })} aria-current={navSec === 'explore' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)}>Explore</NavLink>
-                    <NavLink to="/sandbox" className={() => NL_MOBILE({ isActive: navSec === 'build' })} aria-current={navSec === 'build' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)} title="Write a SilverScript covenant" aria-label="Build: write a SilverScript covenant">Build</NavLink>
+                    <NavLink to="/build" className={() => NL_MOBILE({ isActive: navSec === 'build' })} aria-current={navSec === 'build' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)} title="Write, test and fund a covenant" aria-label="Build covenants">Build</NavLink>
+                    <NavLink to="/studio" className={() => NL_MOBILE({ isActive: navSec === 'studio' })} aria-current={navSec === 'studio' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)} title="Design and publish a funded covenant interface">Studio</NavLink>
                     <NavLink to="/pricing" className={() => NL_MOBILE({ isActive: navSec === 'pricing' })} aria-current={navSec === 'pricing' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)}>Pricing</NavLink>
                   </div>
                   <button
@@ -622,7 +623,7 @@ function AppChrome() {
             {siteMode ? null : <LearnNav />}
             <RouteErrorBoundary>
             <Suspense key={location.pathname} fallback={location.pathname === '/design' ? <div style={{minHeight:'90dvh',padding:'8vh 6vw'}} role="status">Loading covenant editor…</div> :
-              location.pathname === '/sandbox' ? (
+              ['/build', '/sandbox'].includes(location.pathname) ? (
                 <div id="build-desk" className="build-page max-w-[1440px] mx-auto px-4 sm:px-6 pt-6 pb-40" role="status">
                   <h1 className="desk-heading">Build a <span className="text-kaspa-green light:text-teal-700">covenant</span></h1>
                   <span className="sr-only">Loading the covenant editor…</span>
@@ -662,7 +663,7 @@ function AppChrome() {
               <Route path="/studio/p/:key" element={<Suspense fallback={null}><ProjectSite /></Suspense>} />
               <Route path="/studio/publish" element={<PublishRoute />} />
               <Route path="/studio/w/:cid" element={<Suspense fallback={null}><StudioIDE /></Suspense>} />
-              <Route path="/studio/w/:cid/classic" element={<Suspense fallback={null}><StudioPublish /></Suspense>} />
+              <Route path="/studio/w/:cid/classic" element={<Suspense fallback={null}><StudioIDE /></Suspense>} />
               <Route path="/studio/my-covenants" element={<Suspense fallback={null}><MyCovenants /></Suspense>} />
               <Route path="/studio/manage" element={<Suspense fallback={null}><StudioManage /></Suspense>} />
               {/* Short link to the offline recovery tool (a static file outside the
@@ -711,9 +712,9 @@ function AppChrome() {
               <Route path="/predict" element={<Navigate to="/" replace />} />
               <Route path="/design" element={<LogicStudio />} />
               <Route path="/activity" element={<ActivityCenter />} />
-              <Route path="/sandbox" element={<Sandbox />} />
+              <Route path="/sandbox" element={<BuildAlias />} />
               {/* The nav says Build, so /build opens it with the same query (step, rule, s). */}
-              <Route path="/build" element={<BuildAlias />} />
+              <Route path="/build" element={<StudioLanding build />} />
               {/* Retired standalone routes redirect into Build so any bookmark/deep-link
                   lands somewhere real. */}
               <Route path="/zk-studio" element={<Navigate to="/sandbox" replace />} />
@@ -770,7 +771,7 @@ function AppChrome() {
                 {[
                   ['Use Covex', [
                     ['Explore', '/'],
-                    ['Build', '/sandbox'],
+                    ['Build', '/build'],
                     ['Studio', '/studio'],
                     ['Pricing', '/pricing'],
                     ['Recover funds', '/recover'],

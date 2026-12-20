@@ -10,7 +10,7 @@ describe('readme path links', () => {
   it('keeps every contents link at a 44px row and the four doors on the page', () => {
     expect(SRC).toContain('inline-flex min-h-11 items-center');
     expect(SRC).toContain('<IntentPaths');
-    for (const to of ['to="/opcodes"', 'to="/pricing"', 'to="/risk"', 'to="/recover"', 'to="/sandbox"']) {
+    for (const to of ['to="/opcodes"', 'to="/pricing"', 'to="/risk"', 'to="/recover"', 'to="/build"']) {
       expect(SRC).toContain(to);
     }
     expect(SRC).toContain('Build your own Covenant');
@@ -25,6 +25,6 @@ describe('readme path links', () => {
     expect(SRC).not.toContain('Eleven primitives');
     expect(SRC).not.toContain('template');
     expect(SRC).toContain('Refund deadline');
-    expect(SRC).toContain('Covex gives the event its address.');
+    expect(SRC).toContain('The event URL identifies the publication.');
   });
 });

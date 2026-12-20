@@ -20,6 +20,7 @@
 //
 // MAINNET ONLY (owner directive 2026-08-10): the per-testnet API and backend-fallback routing
 // this module used to carry are gone with the testnet support itself.
+import { safeUint, uint64 } from './exactUint.js';
 import { pendingOutputs } from './redeemer/pendingOutputs.js';
 import { outputScriptForAddress } from './redeemer/spendSighash.js';
 import { apiUrl } from './apiBase.js';
@@ -134,8 +135,8 @@ function parseBalance(j) {
   if (!j || j.balance === null || j.balance === undefined || j.balance === '') {
     throw new Error('Unexpected balance response.');
   }
-  const bal = typeof j.balance === 'number' ? j.balance : Number(j.balance);
-  if (!Number.isFinite(bal)) throw new Error('Unexpected balance response.');
+  const bal = safeUint(j.balance);
+  if (bal === null) throw new Error('Unexpected balance response.');
   return bal;
 }
 
@@ -213,10 +214,7 @@ export const sompiToKas = (sompi) => (Number(sompi) || 0) / 1e8;
 // only place precision was lost was this coercion. null means "the node returned something
 // this code will not round", which the caller must surface and refuse to spend, never guess at.
 function exactSompiString(v) {
-  if (typeof v === 'bigint') return v >= 0n ? v.toString(10) : null;
-  if (typeof v === 'number') return Number.isSafeInteger(v) && v >= 0 ? String(v) : null;
-  const s = String(v ?? '').trim();
-  return /^[0-9]+$/.test(s) ? BigInt(s).toString(10) : null;
+  return uint64(v)?.toString() ?? null;
 }
 
 function scriptHexFromUtxoEntry(entry) {
@@ -233,12 +231,12 @@ function scriptHexFromUtxoEntry(entry) {
 }
 
 function parseUtxos(arr) {
-  if (!Array.isArray(arr)) return [];
+  if (!Array.isArray(arr)) throw new Error("Unexpected unspent output response.");
   return arr.map((u) => ({
     txid: u?.outpoint?.transactionId || '',
-    index: u?.outpoint?.index ?? 0,
+    index: safeUint(u?.outpoint?.index),
     amountSompi: exactSompiString(u?.utxoEntry?.amount),
-    daaScore: Number(u?.utxoEntry?.blockDaaScore) || null,
+    daaScore: safeUint(u?.utxoEntry?.blockDaaScore) || null,
     scriptHex: Number(u?.utxoEntry?.scriptPublicKey?.version ?? 0) === 0 ? scriptHexFromUtxoEntry(u?.utxoEntry) : '',
     ...(u?.utxoEntry?.isCoinbase ? {isCoinbase:true} : {}),
     ...(u?.utxoEntry?.covenantId ? {covenantId:u.utxoEntry.covenantId} : {}),

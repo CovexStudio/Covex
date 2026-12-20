@@ -88,7 +88,7 @@ describe('one terminal at a time', () => {
     expect(sandbox).toContain('hidden={compilerMode === \'argent\' && !argentLowered}');
   });
   it('the compiler switch sits in the page head and the ?compiler=argent link still works', () => {
-    expect(sandbox).toContain('build-head-tools');
+    expect(sandbox).toContain('aria-label="Source languages"');
     expect(sandbox).toContain("get('compiler') === 'argent'");
     expect(sandbox).toContain('data-testid="studio-for-agents"');
   });

@@ -30,7 +30,7 @@ describe('home hero doors and CTAs', () => {
     expect(out.match(/<a\b/g)).toHaveLength(4);
     expect(out).toContain('Build a covenant');
     expect(out).toContain('Claim a covenant');
-    expect(out).toContain('Outlive Covex');
+    expect(out).toContain('Recover funds');
     expect(out).toContain('See live events');
     expect(out).toContain('href="/sandbox"');
     expect(out).toContain('href="/sandbox#claim"');
@@ -272,8 +272,8 @@ describe('Explore chrome', () => {
 });
 
 describe('the share card matches the hero', () => {
-  const HONEST = 'The studio for Kaspa covenants. Write the rules in SilverScript, build the event interface in Studio and publish both with one signature.';
-  const JSON_LD_SITE = 'Live covenant events on Kaspa and the Studio to build your own. Every event holds real KAS under rules enforced by Kaspa consensus, never by Covex.';
+  const HONEST = 'Write, compile, test and fund a Kaspa covenant in Build. Design, preview and publish its event interface in Studio.';
+  const JSON_LD_SITE = 'Explore published events on Kaspa. Review available source, spending conditions and funding evidence before participating.';
   const indexHtml = readFileSync(join(srcRoot, '../index.html'), 'utf8');
   const manifest = readFileSync(join(srcRoot, '../public/manifest.json'), 'utf8');
   const routeMeta = read('components/RouteMeta.jsx');
@@ -284,7 +284,7 @@ describe('the share card matches the hero', () => {
     expect(indexHtml).toContain(`<meta name="description" content="${HONEST}" />`);
     expect(indexHtml).toContain(`<meta property="og:description" content="${HONEST}" />`);
     expect(indexHtml).toContain(`<meta name="twitter:description" content="${HONEST}" />`);
-    expect(manifest).toContain('"description": "The studio for Kaspa covenants. Write the rules in SilverScript, build the event interface in Studio and publish both with one signature."');
+    expect(manifest).toContain('"description": "Write, compile, test and fund a Kaspa covenant in Build. Design, preview and publish its event interface in Studio."');
     // JSON-LD is application/ld+json: the browser never runs it, so the CSP hash gate
     // (scripts/check-csp-inline-hashes.mjs) ignores it and its text can change freely.
     expect(indexHtml).toContain(`"description": "${JSON_LD_SITE}"`);

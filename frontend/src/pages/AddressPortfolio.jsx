@@ -3,8 +3,10 @@ import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, ExternalLink } from '../lib/routeIcons.js';
 import CopyButton from '../components/CopyButton';
 import { useWallet } from '../components/WalletContext';
-import { checkedAmount, portfolioRows, matchPortfolio } from '../lib/portfolio.js';
+import { checkedAmount, portfolioRows, portfolioHistory, matchPortfolio } from '../lib/portfolio.js';
 import './portfolio.css';
+import { deadlineMillis, mainnetAddress, onMainnet, walletOnMainnet, timestamp, usePersonalDisplay } from '../lib/personalDisplay.js';
+import PersonalDisplay, { Stamp } from './PersonalDisplay.jsx';
 import { explorerAddressUrl } from '../lib/explorer';
 import { apiUrl } from '../lib/apiBase';
 import { pacedFetch } from '../lib/edgeReadPace.js';
@@ -14,7 +16,6 @@ import ProfileNames from '../components/ProfileNames';
 import { readProfileNames, emptyNamesView, NAME_STATE_PRESENT, NAME_STATE_UNKNOWN } from '../lib/profileNames.js';
 import {
   readTierStatus,
-  formatUtcInstant,
   formatRemainingSpan,
   tierStatusUnreachable,
   TIER_STATE_ACTIVE,
@@ -26,14 +27,16 @@ import {
  * own sentence in the header. The owner asked that this page only show a name, a
  *.kas domain or a tier when one actually exists.
  */
-function TierLine({ tier }) {
-  if (!tier || tier.state !== TIER_STATE_ACTIVE) return null;
+function TierLine({ tier, display }) {
+  if (!tier || tier.state !== TIER_STATE_ACTIVE || !tier.tier) return null;
+  const at=deadlineMillis(tier.expiresAtIso);
+  const remaining=tier.expiresInSecs>0&&formatRemainingSpan(tier.expiresInSecs)?.replace(/^\d+/,n=>display.count(Number(n)));
 
   return (
     <p data-testid="address-tier" data-state={tier.state} className="mt-2 text-[11px] text-kaspa-green">
       {tier.tier}
-      {tier.expiresAtIso ? ` until ${formatUtcInstant(tier.expiresAtIso)}` : ''}
-      {Number.isFinite(tier.expiresInSecs) ? ` (${formatRemainingSpan(tier.expiresInSecs)} left)` : ''}
+      {at&&<> until <Stamp display={display} at={at} deadline/></>}
+      {remaining&&<> ({remaining} at last check)</>}
     </p>
   );
 }
@@ -65,7 +68,7 @@ function presentNamesView(view) {
  * user-supplied in the field inventory, so it is rendered as plain text and never as
  * markup, never in a link.
  */
-function AddressHistory({ events, failed }) {
+function AddressHistory({ events, failed, display }) {
   if (failed) {
     return (
       <div data-testid="address-history" data-state="unavailable" className="mt-8">
@@ -91,6 +94,7 @@ function AddressHistory({ events, failed }) {
             <div className="text-xs font-mono uppercase tracking-wider text-kaspa-green">
               {e.event_type}
             </div>
+            <Stamp display={display} at={timestamp(e.timestamp)}/>
             {e.covenant_id && (
               <Link
                 to={`/covenant/${encodeURIComponent(e.covenant_id)}`}
@@ -114,11 +118,18 @@ function AddressHistory({ events, failed }) {
 /** Public page for any Kaspa address: the covenants it created, and their activity. */
 export default function AddressPortfolio() {
   const { addr } = useParams();
-  const { address, appNetwork } = useWallet();
-  return <AddressView key={appNetwork + '/' + addr} network={appNetwork} addr={addr} own={addr === address} />;
+  const { address, appNetwork, networkMismatch, network } = useWallet();
+  if (!onMainnet(appNetwork)||!mainnetAddress(addr)) return <main className="cv-portfolio">
+    <h1>Portfolio</h1>
+    <p role="alert">This index requires a valid Kaspa mainnet address and the mainnet network.</p>
+    <Link className="cv-text-action" to="/activity">My activity</Link>
+  </main>;
+  const own=addr===address&&!networkMismatch&&(network==null||walletOnMainnet(network));
+  return <AddressView key={appNetwork + '/' + addr} network="mainnet" addr={addr} own={own} />;
 }
 
 function AddressView({ network, addr, own }) {
+  const display=usePersonalDisplay();
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState('');
   const [state, setState] = useState('');
@@ -154,7 +165,7 @@ function AddressView({ network, addr, own }) {
     const timeout = setTimeout(() => controller.abort(), 12000);
     fetch(apiUrl(`/address/${encodeURIComponent(addr)}?network=${encodeURIComponent(network)}&offset=${offset}`), { signal: controller.signal })
       .then(r => { if (!r.ok) throw new Error('Address unavailable'); return r.json(); })
-      .then(body => portfolioRows(body, addr, offset))
+      .then(body => portfolioRows(body, addr, offset, network))
       .then(body => { if (live) setData(body); })
       .catch(() => { if (live) { setData(null); setLoadFailed(true); } })
       .finally(() => { clearTimeout(timeout); if (live) setLoading(false); });
@@ -165,25 +176,22 @@ function AddressView({ network, addr, own }) {
   // reached must not blank the covenants and a covenant outage must not blank the names.
   useEffect(() => {
     let live = true;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- resetting to "nothing asked yet" when the address changes; the unknown state renders nothing, which is the point
-    setNames(emptyNamesView());
-    fetch(apiUrl(`/profile/${encodeURIComponent(addr)}/names`))
-      .then((r) => r.json())
+    const controller = new AbortController();
+    const timeout = setTimeout(()=>controller.abort(),12000);
+    fetch(apiUrl(`/profile/${encodeURIComponent(addr)}/names`), { signal:controller.signal })
+      .then((r) => {if(!r.ok)throw new Error('Names unavailable');return r.json();})
       // readProfileNames grades every shape, including a refusal body that carries no name
       // keys at all, so nothing here has to guess what an absent key meant.
       .then((body) => { if (live) setNames(readProfileNames(body)); })
       .catch(() => { if (live) setNames(readProfileNames(null)); })
-      .finally(() => {});
-    return () => { live = false; };
+      .finally(() => clearTimeout(timeout));
+    return () => { live = false; clearTimeout(timeout); controller.abort(); };
   }, [addr]);
 
   // Activity for THIS address: the events of the covenants it created. The backend does the
   // join; this page never assembles a history out of parts it happens to have.
   useEffect(() => {
     let live = true;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset to "nothing asked yet" on address change
-    setHistory(null);
-    setHistoryFailed(false);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 12000);
     fetch(apiUrl(`/events?address=${encodeURIComponent(addr)}&network=${network}&limit=20`), { signal: controller.signal })
@@ -191,16 +199,7 @@ function AddressView({ network, addr, own }) {
         if (!r.ok) throw new Error(`status ${r.status}`);
         return r.json();
       })
-      .then((body) => {
-        if (!live) return;
-        // An error body carries an `error` key and an empty list. Reading that as "no
-        // activity" would be a claim about the address that nothing checked.
-        if (!body || typeof body !== 'object' || body.error || !Array.isArray(body.events)) {
-          setHistoryFailed(true);
-          return;
-        }
-        setHistory(body.events);
-      })
+      .then((body) => { if(live)setHistory(portfolioHistory(body,addr)); })
       .catch(() => { if (live) setHistoryFailed(true); })
       .finally(() => clearTimeout(timeout));
     return () => { live = false; clearTimeout(timeout); controller.abort(); };
@@ -210,20 +209,18 @@ function AddressView({ network, addr, own }) {
   // invent a fifth reading of that contract. Only an active tier is rendered.
   useEffect(() => {
     let live = true;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- same reset-on-address-change as above
-    setTier(null);
-    pacedFetch(apiUrl(`/paid-status?address=${encodeURIComponent(addr)}&network=${network}`), {}, { timeoutMs: 12000 })
+    const controller=new AbortController();
+    pacedFetch(apiUrl(`/paid-status?address=${encodeURIComponent(addr)}&network=${network}`), { signal: controller.signal }, { timeoutMs: 12000 })
       .then((r) => r.json())
       .then((body) => { if (live) setTier(readTierStatus(body)); })
-      .catch(() => { if (live) setTier(tierStatusUnreachable('the tier service could not be reached')); })
-      .finally(() => {});
-    return () => { live = false; };
+      .catch(() => { if (live) setTier(tierStatusUnreachable('the tier service could not be reached')); });
+    return () => { live = false; controller.abort(); };
   }, [addr, network]);
 
   return (
     <main className="cv-portfolio">
       <header className="cv-account-head">
-            <Link to="/" aria-label="Back to Explorer" title="Back to Explorer" className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-white/10 light:border-slate-200 text-gray-400 light:text-slate-500 hover:text-white light:hover:text-slate-900">
+            <Link to="/explore" aria-label="Back to Explorer" title="Back to Explorer" className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-white/10 light:border-slate-200 text-gray-400 light:text-slate-500 hover:text-white light:hover:text-slate-900">
         <ArrowLeft size={18} aria-hidden="true" />
       </Link>
         <h1 data-title-plain>{own ? 'My portfolio' : 'Portfolio'}</h1>
@@ -247,19 +244,25 @@ function AddressView({ network, addr, own }) {
             View on explorer <ExternalLink size={14} aria-hidden="true" />
           </a>
         <ProfileNames view={presentNamesView(names)} />
-        <TierLine tier={tier} />
+        <TierLine tier={tier} display={display} />
       </section>
+      <PersonalDisplay display={display}/>
       <section aria-labelledby="created-title">
         <div className="cv-list-header">
           <h2 data-title-plain id="created-title">Created covenants</h2>
-          {data && !loading && <span>{data.total_covenants ?? rows.length} indexed</span>}
+          {data && !loading && <span>{display.count(data.total_covenants)} indexed</span>}
         </div>
         {!!rows.length && !loading && <div className="cv-filter">
           <input type="search" value={search} onChange={e => setSearch(e.target.value)}
-            aria-label="Search covenants on this page" placeholder={data.total_covenants > 100 ? 'Search this page' : 'Search by name, type or ID'} />
+            autoComplete="off" maxLength={128} aria-label="Search covenants on this page" placeholder={data.total_covenants > 100 ? 'Search this page' : 'Search by name, type or ID'} />
           <select aria-label="Filter by balance" value={state} onChange={e => setState(e.target.value)}>
             <option value="">All balances</option><option value="funded">Funded</option><option value="empty">Empty</option><option value="unverified">Not verified</option>
           </select>
+        </div>}
+        {!!rows.length && !loading && <p className="pd-estimate">≈ Indexed KAS may be rounded. A contract balance does not establish a right to claim it.</p>}
+        {!!rows.length && !loading && (search||state) && <div className="cv-account-pager">
+          <span role="status">{display.count(matches.length)} of {display.count(rows.length)} on this page</span>
+          {matches.length>0&&<button type="button" className="cv-text-action" onClick={reset}>Clear filters</button>}
         </div>}
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -292,7 +295,7 @@ function AddressView({ network, addr, own }) {
       ) : (
         <ul className="cv-contracts" data-testid="portfolio-list">
           {matches.map(c => {
-            const amount = checkedAmount(c);
+            const amount = checkedAmount(c, display);
             const summary = c.description || c.full_logic_summary;
             return <li key={c.tx_id}>
               <Link to={`/covenant/${encodeURIComponent(c.tx_id)}`}>
@@ -303,9 +306,10 @@ function AddressView({ network, addr, own }) {
                 </div>
                 <div className="cv-account-value">
                   {amount === null ? <span>Balance not verified</span> : <>
-                    <strong>{amount} KAS</strong>
+                    <strong><bdi dir="ltr">{fundingState(c)==='funded'?'≈ ':''}<bdi lang={display.lang}>{amount}</bdi> KAS</bdi></strong>
                     <span>{fundingState(c) === 'empty' ? 'Empty' : 'Funded'}</span>
                   </>}
+                  <Stamp display={display} at={timestamp(c.balance_checked_at)}/>
                 </div>
               </Link>
             </li>;
@@ -315,11 +319,11 @@ function AddressView({ network, addr, own }) {
       {(page > 0 || data?.total_covenants > 100) &&
         <nav className="cv-account-pager" aria-label="Portfolio pages">
           <button disabled={page === 0 || loading} onClick={() => changePage(page-1)}>Previous</button>
-          <span>Page {page + 1}</span>
+          <span>Page {display.count(page + 1)}</span>
           <button disabled={loading || !(offset + rows.length < data?.total_covenants) || rows.length < 100} onClick={() => changePage(page+1)}>Next</button>
         </nav>}
       </section>
-      <AddressHistory events={history} failed={historyFailed} />
+      <AddressHistory display={display} events={history} failed={historyFailed} />
       {historyFailed && <button className="cv-text-action" onClick={retryReads}>Retry activity</button>}
     </main>
   );

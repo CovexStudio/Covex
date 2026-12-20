@@ -1,0 +1,19 @@
+.logic-studio .ls-batch {min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.logic-studio .ls-batch fieldset {min-width:0;margin:6px 0;padding:0;border:0}
+.logic-studio .ls-batch section {padding:14px 0;margin-block:8px;border-block-start:1px solid var(--line)}
+.logic-studio .ls-batch code {display:block;max-height:160px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;margin:6px 0 12px}
+.logic-studio .ls-batch label:not(.ls-check) {display:block;min-width:0;margin-top:12px}
+.logic-studio .ls-batch :is(button,input,select,summary) {max-width:100%;min-width:0;min-height:44px}
+.logic-studio .ls-batch button {margin:8px 8px 0 0;white-space:normal;height:auto}
+.logic-studio .ls-batch .ls-check {min-height:44px;width:100%;margin:0;overflow-wrap:anywhere}
+.logic-studio .ls-batch .ls-check input {flex-shrink:0;min-height:20px}
+.logic-studio .ls-batch p[role=alert] {color:#ffbc83}
+.light .logic-studio .ls-batch p[role=alert] {color:#853802}
+.logic-studio .ls-batch [tabindex]:focus {outline:2px solid var(--accent);outline-offset:3px}
+@media (max-width:768px) {
+  .logic-studio .ls-batch :is(select,input:not([type=checkbox])) {font-size:16px}
+}
+.logic-studio .ls-batch input[type=file][hidden] {display:none}
+.logic-studio .ls-batch section fieldset {margin-top:16px}
+.logic-studio .ls-batch section fieldset legend {overflow-wrap:anywhere;max-width:100%}
+.logic-studio .ls-batch [tabindex] strong {display:block;margin-top:8px}
