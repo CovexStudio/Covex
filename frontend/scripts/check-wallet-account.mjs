@@ -1,0 +1,370 @@
+// Run against a local route-shell build. All requests are intercepted.
+// Public synthetic addresses only. No signing or transaction method is available.
+import assert from 'node:assert/strict';
+import { stat } from 'node:fs/promises';
+import { resolve, extname, sep } from 'node:path';
+import { chromium, firefox, webkit } from 'playwright';
+import { createCovexProvider } from '../src/wallet/ext/providerShape.js';
+import { PAGE_MESSAGES, PROVIDER_EVENTS } from '../src/wallet/ext/messages.js';
+import { encodeKaspaAddress } from '../src/lib/multiparty/kaspaAddress.js';
+import { TERMS_ACCEPTED_KEY } from '../src/lib/legalGate.js';
+
+const root = resolve(process.env.FRONTEND_DIST || 'dist');
+const origin = 'https://covex.studio';
+const report = process.env.COVEX_REPORTS;
+const xonly = '2a'.repeat(32);
+const address = encodeKaspaAddress(Buffer.from(xonly, 'hex'));
+const other = encodeKaspaAddress(Buffer.from('2d'.repeat(32), 'hex'));
+const types = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.json': 'application/json',
+  '.woff2': 'font/woff2',
+  '.wasm': 'application/wasm',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+};
+const widths = [320, 360, 375, 390, 412, 430, 568, 768, 1024, 1280, 1440, 1920, 2560];
+for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' ')) {
+  const browser = await { chromium, firefox, webkit }[engine].launch({
+    executablePath: engine === 'webkit' ? process.env.WEBKIT_EXECUTABLE_PATH : undefined,
+  });
+  try {
+    for (const hosted of process.argv.includes('--library') || process.argv.includes('--spend') ? [false] : [false, true]) {
+      const kind = hosted ? 'hosted' : 'injected';
+      console.log(engine, kind, 'beginning');
+      const context = await browser.newContext({
+        viewport: { width: 320, height: 844 },
+        reducedMotion: 'reduce',
+        hasTouch: true,
+      });
+      const issues = [];
+      let backend = '447000000',
+        backendAddress = address;
+      await context.routeWebSocket('**/*', (ws) => ws.close());
+      await context.route('**/*', async (r) => {
+        const req = r.request(),
+          url = new URL(req.url()),
+          path = decodeURIComponent(url.pathname);
+        if (url.origin !== origin) return r.abort('blockedbyclient');
+        if (req.method() !== 'GET') {
+          if (!['/api/address/balances', '/api/compile'].includes(path)) issues.push('Unexpected write route');
+          return r.fulfill({ status: 404, json: {} });
+        }
+        if (path === '/api/balance/' + address && hosted) {
+          return r.fulfill({
+            contentType: 'application/json',
+            body: JSON.stringify({ network: 'mainnet', address: backendAddress, balance: 'RAW' }).replace(
+              '"RAW"',
+              backend,
+            ),
+          });
+        }
+        if (path.startsWith('/api/')) return r.fulfill({ json: {} });
+        if (path === '/sw.js') return r.abort('blockedbyclient');
+        if (path === '/dag/')
+          return r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Offline graph</title>' });
+        if (path.startsWith('/dag-api/')) return r.fulfill({ json: {} });
+        const file = resolve(root, '.' + (req.isNavigationRequest() ? '/build/index.html' : path));
+        if (
+          !file.startsWith(root + sep) ||
+          !types[extname(file)] ||
+          !(await stat(file).catch(() => null))?.isFile()
+        )
+          return r.fulfill({ status: 404 });
+        return r.fulfill({ path: file, contentType: types[extname(file)] });
+      });
+      const page = await context.newPage();
+      page.setDefaultTimeout(9000);
+      page.on('pageerror', (e) => issues.push(e.name + ' ' + e.message.slice(0, 100)));
+      page.on('popup', () => issues.push('unexpected popup'));
+      await page.addInitScript({
+        content: `(() => {
+    if(window!==window.top || location.origin!=='https://covex.studio')return;
+    if('serviceWorker' in navigator)navigator.serviceWorker.register=async()=>({});
+    Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{if(window.deny)throw Error('disabled');window.copied=text;}}});
+    localStorage.setItem(${JSON.stringify(TERMS_ACCEPTED_KEY)},'1');
+    localStorage.setItem('covex_connected_wallet','${hosted ? 'CovexWeb' : 'Covex'}');
+    localStorage.setItem('covex_connected_wallet_at',String(Date.now()));
+    localStorage.setItem('covex_hosted_wallet_address','${address}');
+    window.faults=0;window.revokes=0;window.connections=0;
+    if(${hosted})return;
+    window.reading={available:'447000000'};
+    const PAGE_MESSAGES=${JSON.stringify(PAGE_MESSAGES)},PROVIDER_EVENTS=${JSON.stringify(PROVIDER_EVENTS)};
+    window.covex=(${createCovexProvider.toString()})(async(type)=>{
+      switch(type){
+        case PAGE_MESSAGES.REQUEST_ACCOUNTS:window.connections++;return [window.next||'${address}'];
+        case PAGE_MESSAGES.DISCONNECT:window.revokes++;return true;
+        case PAGE_MESSAGES.GET_ACCOUNTS:return [window.next||'${address}'];
+        case PAGE_MESSAGES.GET_NETWORK:return 'mainnet';
+        case PAGE_MESSAGES.GET_PUBLIC_KEY:return window.next ? '2d'.repeat(32) : '${xonly}';
+        case PAGE_MESSAGES.GET_BALANCE:return window.reading;
+        default:window.faults++;throw new Error('Unsupported request');
+      }
+    });
+ })();`,
+      });
+      await page.goto(origin + '/build', { waitUntil: 'domcontentloaded' });
+      const button = page.locator('nav.site-header .wallet-account-trigger:visible').first();
+      const menu = page.locator('#wallet-account-popover');
+      const refresh = async () => {
+        await menu.getByRole('button', { name: 'Refresh balance' }).click();
+      };
+      const shot = async (label) => {
+        if (report) await page.screenshot({ path: report + '/' + engine + '-' + kind + '-' + label + '.png' });
+      };
+      const settle = () =>
+        page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const status = async (expected) =>
+        page.waitForFunction(
+          (t) =>
+            Array.from(document.querySelectorAll('.wallet-account-trigger')).some(
+              (b) => b.getClientRects().length && b.title.includes(t),
+            ),
+          expected,
+        );
+      const rect = async () =>
+        button.evaluate((a) => {
+          const b = a.getBoundingClientRect();
+          const v = a.querySelector('.wallet-account-value');
+          return {
+            width: b.width,
+            height: b.height,
+            left: b.left,
+            right: b.right,
+            viewport: innerWidth,
+            overflow: a.scrollWidth - a.clientWidth,
+            text: v.scrollWidth - v.clientWidth,
+          };
+        });
+      const fits = async () => {
+        const r = await rect();
+        assert(
+          r.height >= 40 && r.left >= 0 && r.right <= r.viewport + 1 && r.overflow <= 1 && r.text <= 1,
+          engine + ' ' + kind + ' ' + JSON.stringify(r),
+        );
+      };
+      await button.waitFor();
+      await status('4.47 KAS');
+      await page.getByText('SilverScript', { exact: true }).first().waitFor();
+      await page.evaluate(() => document.fonts.ready);
+
+      if(process.argv.includes('--spend')){
+        const {verifySpend}=await import('./spend-workspace.mjs');
+        await verifySpend({page,engine,shot,settle,widths,address});
+        assert.deepEqual(issues,[]);
+        await context.close();
+        continue;
+      }
+      if(process.argv.includes('--library')){
+        const {verifyLibrary}=await import('./studio-library.mjs');
+        await verifyLibrary({page,origin,engine,button,menu,other,address,shot,settle,status,widths});
+        assert.deepEqual(issues,[]);
+        await context.close();
+        continue;
+      }
+
+      await page.evaluate((a) => {
+        localStorage.setItem(
+          'covex:my-covenants',
+          JSON.stringify([
+            {
+              txid: 'f'.repeat(64),
+              index: 1,
+              owner: a,
+              sompi: '320000000',
+              network: 'mainnet',
+              contract: 'Safe',
+              submission: 'confirmed',
+              saved_at: Date.now(),
+            },
+          ]),
+        );
+        dispatchEvent(new Event('covex:studio-projects'));
+      }, address);
+      const sizes = hosted ? [320, 390, 568, 768, 1440] : widths;
+      for (const width of sizes) {
+        await page.setViewportSize({ width, height: width === 568 ? 320 : width < 600 ? 844 : 960 });
+        await settle();
+        await shot(width + '-connected');
+        await fits();
+        const txt = await button.innerText();
+        assert.match(txt, /4\.47 KAS/);
+        assert.doesNotMatch(txt, /≈/);
+        assert.equal(
+          await button.locator('.wallet-account-id').evaluate((e) => getComputedStyle(e).borderRightWidth),
+          '0px',
+        );
+        await button.tap();
+        await menu.waitFor();
+        await menu.locator('.wallet-menu-amount').waitFor();
+        await shot(width + '-panel');
+        assert(await menu.evaluate((el) => el.clientWidth >= el.scrollWidth - 1));
+        assert.equal(await menu.locator('.wallet-menu-close').count(), 0);
+        assert.equal(
+          await menu
+            .getByRole('button', { name: /Show full address/ })
+            .innerText()
+            .then((s) => s.includes(address)),
+          false,
+        );
+        assert.equal(await menu.locator('.wallet-report-label').count(), 0);
+        assert(
+          await menu
+            .locator('.wallet-menu-disconnect')
+            .evaluate((e) => e.getBoundingClientRect().bottom <= innerHeight + 1),
+        );
+        assert.equal(await menu.locator('.wallet-switch-instructions').count(), 0);
+        assert.equal(
+          await menu.locator('.wallet-menu-disconnect').evaluate((e) => getComputedStyle(e).borderWidth),
+          '0px',
+        );
+        assert.equal(
+          await menu.getByRole('link', { name: 'Portfolio & covenants' }).getAttribute('href'),
+          '/address/' + encodeURIComponent(address),
+        );
+        assert.equal(
+          await menu.getByRole('link', { name: 'Placement payments' }).getAttribute('href'),
+          '/treasury',
+        );
+        assert(
+          (await menu.getByRole('link', { name: 'View on explorer' }).getAttribute('href')).endsWith(
+            encodeURIComponent(address),
+          ),
+        );
+        await menu.getByRole('button', { name: 'Copy address' }).tap();
+        await menu.getByText('Address copied', { exact: true }).waitFor({ state: 'attached' });
+        assert.equal(await page.evaluate(() => window.copied), address);
+        await page.keyboard.press('Escape');
+        await menu.waitFor({ state: 'detached' });
+        await page.waitForFunction(() => document.activeElement?.classList.contains('wallet-account-trigger'));
+        assert(await button.evaluate((el) => el === document.activeElement));
+      }
+      await page.setViewportSize({ width: 320, height: 720 });
+      await settle();
+      await button.focus();
+      await page.keyboard.press('Enter');
+      await menu.waitFor();
+      await page.waitForFunction(() => document.activeElement?.classList.contains('wallet-menu-refresh'));
+      await page.keyboard.press('Shift+Tab');
+      await menu.waitFor({ state: 'detached' });
+      await button.tap();
+      await menu.waitFor();
+      await page.mouse.click(5, 150);
+      await menu.waitFor({ state: 'detached' });
+      await button.tap();
+      await menu.waitFor();
+      if (hosted) backend = '447100000';
+      else
+        await page.evaluate(() => {
+          window.reading = {
+            available: '447100000',
+            confirmed: '500000000',
+            reserved: '10000000',
+            unconfirmed: 14,
+            pending: 1,
+          };
+        });
+      await refresh();
+      await status('4.471 KAS');
+      if (!hosted) {
+        for (const name of ['Confirmed', 'Reserved', 'Unconfirmed', 'Pending'])
+          await menu.getByText(name, { exact: true }).waitFor();
+      }
+      assert.match(await button.innerText(), /4\.47 KAS/);
+      assert.equal(await menu.locator('.wallet-menu-amount').innerText(), '4.471');
+      await shot('fraction');
+      if (!hosted) {
+        await page.evaluate(() => {
+          window.reading = { available: '447100000', estimated: true };
+        });
+        await refresh();
+        await status('Estimated available');
+        assert.match(await button.innerText(), /Est\./);
+        await menu.getByText('Estimated available', { exact: true }).waitFor();
+        await shot('estimate');
+      }
+      for (const [sompi, exact] of [
+        ['0', '0'],
+        ['1', '0.00000001'],
+        ['18446744073709551615', '184467440737.09551615'],
+      ]) {
+        if (hosted) backend = sompi;
+        else
+          await page.evaluate((value) => {
+            window.reading = { available: value };
+          }, sompi);
+        await refresh();
+        await status(exact + ' KAS');
+        await fits();
+        assert.equal(await menu.locator('.wallet-menu-amount').innerText(), exact);
+        await shot('value-' + exact);
+      }
+      if (hosted) backendAddress = 'other';
+      else
+        await page.evaluate(() => {
+          window.reading = null;
+        });
+      await refresh();
+      await status('Unavailable');
+      await fits();
+      assert.equal(await menu.locator('.wallet-menu-amount').count(), 0);
+      await page.evaluate(() => {
+        window.deny = true;
+      });
+      await menu.getByRole('button', { name: 'Copy address' }).tap();
+      await menu.getByText(/manually/).waitFor();
+      assert.equal(await menu.getByRole('textbox').inputValue(), address);
+      await shot('unavailable');
+      await page.keyboard.press('Escape');
+      await menu.waitFor({ state: 'detached' });
+      await button.tap();
+      await menu.getByRole('button', { name: 'Switch account' }).tap();
+      await menu.locator('.wallet-switch-instructions').waitFor();
+      await shot('switch');
+      await menu.getByRole('button', { name: 'Cancel switch' }).tap();
+      assert.equal(await page.evaluate(() => window.revokes), 0);
+      if (!hosted) {
+        await menu.getByRole('button', { name: 'Switch account' }).tap();
+        await menu.getByRole('button', { name: 'Disconnect to switch' }).tap();
+        const reconnect = page.getByRole('dialog', { name: 'Connect Wallet' });
+        await reconnect.waitFor();
+        assert.equal(await page.evaluate(() => window.revokes), 1);
+        assert.equal(await page.evaluate(() => window.connections), 0);
+        await page.evaluate((next) => {
+          window.next = next;
+          window.reading = { available: '1100000000' };
+        }, other);
+        await reconnect.locator('[data-wallet-id="Covex"]').tap();
+        await status('11 KAS');
+        assert((await button.getAttribute('title')).includes(other));
+        await button.tap();
+      }
+      // The hosted provider may request a revoke window only after Disconnect.
+      // A blocked popup must not prevent local disconnection.
+      if (hosted) {
+        assert.deepEqual(issues, []);
+        await page.evaluate(() => {
+          window.open = () => null;
+        });
+      }
+      await menu.getByRole('button', { name: 'Disconnect', exact: true }).tap();
+      await menu.waitFor({ state: 'detached' });
+      await page.locator('nav.site-header [aria-label="Connect wallet"]:visible').first().waitFor();
+      assert.equal(await page.evaluate(() => window.faults), 0);
+      assert.deepEqual(issues, []);
+      console.log(
+        engine,
+        kind,
+        sizes.length,
+        'Build widths, exact amounts, compact floor, zero, u64, pending breakdown where reported, stale refusal, copy, clipboard denied, focus return, switch, disconnect passed',
+      );
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+  }
+}

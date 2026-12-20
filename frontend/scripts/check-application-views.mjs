@@ -59,7 +59,7 @@ for (const engine of (process.env.BROWSERS||'chromium').split(' ')) {
   await page.goto(base+'/studio?pick=1',{waitUntil:'domcontentloaded'});
   await page.getByTestId('ide-picker').waitFor();
   assert.equal(await page.getByTestId('ide-canvas').count(),0);
-  assert.equal(await page.locator('.ide-studio').evaluate(el=>getComputedStyle(el).borderLeftWidth),'0px');
+  assert.equal(await page.locator('#ide-picker-title').evaluate(el=>getComputedStyle(el).borderLeftWidth),'0px');
   await snapshot('studio');
   await page.goto(base+'/design?view=code',{waitUntil:'domcontentloaded'});
   const reviewTop=()=>page.locator('.ls-work > aside').evaluate(el=>el.getBoundingClientRect().top);
@@ -158,8 +158,11 @@ for (const engine of (process.env.BROWSERS||'chromium').split(' ')) {
   await page.getByTestId('logic-studio').waitFor();
   assert.deepEqual(await saveBundle(),legacy);
   await page.goto(base+'/studio?pick=1');
-  await page.locator('.saved-drafts summary').click();
-  await page.locator(`.saved-drafts a[href$="${saved}"]`).click();
+  await page.getByTestId('ide-picker').waitFor();
+  assert.equal(await page.locator(`a[href$="${saved}"]`).count(),0);
+  await page.getByRole('link',{name:'Open Build',exact:true}).click();
+  await page.locator('.bd-file summary').click();
+  await page.locator(`.bd-menu a[href$="${saved}"]`).click();
   await page.getByTestId('logic-studio').waitFor();
   assert.equal(await page.getByTestId('ide-canvas').count(),0);
   assert.deepEqual(await saveBundle(),legacy);
