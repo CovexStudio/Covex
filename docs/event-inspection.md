@@ -1,6 +1,8 @@
 # Inspect a published event
 
-Open [Explore](https://covex.studio/explore), choose a community event and open **Details → Overview**. Look for **Inspect**. On narrow screens the tabs use short names such as **Source**, **Website** and **Verify**. You can read published files and check their hashes without connecting a wallet. Keep the event ID, revision and interface version together. An event title can be reused.
+Select **Explore** to return to the homepage. Scroll down or use the [direct listings link](https://covex.studio/explore). Search by title, description, creator address or available event and covenant identifiers. Press Enter for an address or ID lookup. Card amounts are estimates. Check the current outputs before acting.
+
+Choose an event and open **Details → Overview**. Look for **Inspect**. On narrow screens the tabs use short names such as **Source**, **Website** and **Verify**. You can read published files and check their hashes without connecting a wallet. Keep the event ID, revision and interface version together. An event title can be reused.
 
 ## Which evidence answers my question?
 

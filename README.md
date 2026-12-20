@@ -17,7 +17,7 @@ Write a spending rule in Build. Test a valid spend and a failure before committi
 
 [Build → Spend](https://covex.studio/build?mode=spend) can inspect a P2SH output without an event or a Studio project. Supply a public reference and the matching redeem script. Check the recipients, amounts, fees and required signatures in [the spend guide](docs/spend.md). Bring a [portable public record](docs/external-projects.md) or an exact [Co-sign file](docs/cosign.md).
 
-[![Inspecting an isolated script output before constructing a spend](assets/guide/spend.png)](https://covex.studio/build?mode=spend)
+[![Reviewing a synthetic ordinary fee input before a script input in Spend](assets/guide/spend.png)](https://covex.studio/build?mode=spend)
 
 *The address and amounts in this rehearsal are synthetic. Do not send funds to them.*
 
@@ -71,13 +71,15 @@ Studio appears for the connected account when a compiled project or suitable wor
 | Inspect a proposed spend | [My activity](https://covex.studio/activity) · [Co-sign format](docs/partial-recovery.md) |
 | Prepare for an outage | [Offline project and Co-sign tools](https://github.com/CovexStudio/covex-recovery/blob/main/docs/offline-kit.md) |
 
-## Release notes
+## Release notes · December 20, 2026
 
-Build keeps the site navigation until you expand the workspace. Escape restores the editor. **File → Examples** opens verified raw script exercises in separate drafts. The wallet menu shows the complete balance and offers full address copying. Spend adds ordered arguments, multiple contract and fee inputs, interrupted signature collection and [simnet evidence](docs/spend.md#verification). The [256-row catalog](docs/opcode-capabilities.json) separates instruction support from transaction results.
+- **Explore** returns to the homepage. Scroll to the listings or [open events directly](https://covex.studio/explore). Filter by title, description, creator or identifier. Select the bookmark on an event to save it in this browser.
+- **Build** keeps the site navigation until you expand the editor. Escape restores the workspace. Use **File** to rename a draft, open another source, download a file or try a verified example separately.
+- **Studio** groups projects by account and network. A project can be archived locally without taking its event offline. Set layer visibility for compact or wide screens and check both in Preview.
+- **Spend** preserves explicit positions for mixed ordinary and contract inputs, ordered outputs and a public payload. [Check supported layouts](docs/spend.md) before exchanging signatures. A standard PSKT cannot carry the required fields through this version of the adapter.
+- **Recovery** has a [dated local signer and a separate offline ZIP](https://github.com/CovexStudio/covex-recovery). Save both signer files for supported kit signing. The ZIP checks Logic and Co-sign records without using a private key.
 
 Paid placement raises an eligible event in Explore for a fixed validity period. When the benefits lapse, the covenant and its funds are unchanged.
-
-Build opens directly into the editor. Older Sandbox links enter Build. Studio reopens funded workspaces and keeps existing draft files available. Event checks guard against stale amounts and changed publication data. The [recovery kit](https://github.com/CovexStudio/covex-recovery) includes revision 2 and the historical archive.
 
 The [read lab](docs/capacity-read-lab.md) recorded 720,000 validated HTTP reads in 30 minutes on a prior candidate with 10,000 open sockets and 2,000 active readers. This measures a synthetic read workload. See the [write and restart experiment](docs/capacity-writes.md) for a separate workload.
 

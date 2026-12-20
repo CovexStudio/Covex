@@ -13,6 +13,8 @@ Choose **Import** to open a local file in a new draft. You can also start a sour
 | `.hex` | Raw script | Supply whole hexadecimal bytes, with an optional leading `0x`. |
 | `.source.json` | Declared language | Open one file with any preserved legacy page data and public witness types. |
 
+In **File**, edit the project name and press Enter to keep it. Escape cancels the edit. Use the arrow keys to reach an action. With focus in the workspace, Ctrl+O opens a file and Ctrl+S downloads the active source. Use Command on macOS. Find the copyable instructions for external tools under **Developer tools**.
+
 Build retains three separate editor buffers in the current tab. **File → Download active file** saves the current source text. **Export** packages only that buffer, any preserved legacy page data and any public witness types. Export each language you want to keep. A recent project link needs the original tab and selected network. Closing the tab or clearing its storage can remove your draft.
 
 The file name and size appear above the editor on desktop. Before compilation the SilverScript meter counts UTF-8 source bytes. Once a current compiled script is available it counts script bytes. In raw mode it measures assembled bytes. The gutter and the line and column indicator track the moving end of a selection. Long lines scroll horizontally within the editor.

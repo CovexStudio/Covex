@@ -6,6 +6,11 @@ The Studio library follows the connected account and network. A compiled project
 
 Develop the covenant in Build. Compile it, test successful and rejected spends, then review funding. Once the configured node accepts the funding transaction and its output is identified, Covex opens Studio automatically. Design the interface there, preview it and publish separately when the checks pass.
 
+**Archive in this browser** moves a project after active projects for this account and network. **Restore project** reverses the preference. Neither action changes a published event or moves funds. A geometric cover identifies a project when no preview is available. The amount marked **At funding** is historical.
+
+Select an unlocked page layer in Design. Under **Show on**, choose all screens, widths up to 600 px, or widths above 600 px. Design keeps both sets editable. Use Preview to check what visitors will see. Layer visibility has no effect on a spending condition.
+
+
 ## Work on one project
 
 | Starting material | Where to work |

@@ -8,6 +8,12 @@ The tool cannot restore a lost key, discover UTXOs, execute arbitrary contracts,
 
 [Download and verify the dated ZIP](https://github.com/CovexStudio/covex-recovery/blob/main/docs/offline-kit.md) and select `partial-recovery.html`. A Co-sign request and a public Logic Studio project are different files.
 
+### Compatibility with older copies
+
+The **20261220** reader accepts earlier Co-sign v1 documents as well as interleaved fee inputs. When fee coins appear between contract coins, the unsigned document includes a sorted `contract_inputs` array of zero-based contract positions. The reader checks the actual previous locks and signature positions before showing which inputs are fee coins. Older R2 readers reject this layout and public payloads. Keep historical copies unchanged and verify the dated reader before switching.
+
+If the reviewed transaction has a public payload, add a top-level `payloadHex` field to the independent records alongside `spendId`. For example, four public bytes can be recorded as `"payloadHex": "0001aaff"`. Obtain the agreed bytes independently. Missing or different evidence stops review. The maximum is 8,192 bytes. Omit the field for an empty payload.
+
 ## Build and verify
 
 Start in `frontend/` with a trusted source revision, Node 22 and the dependencies installed from the matching lockfile. The independent build requires no running application or node. It writes one file in a directory you choose and refuses to replace an existing file.
@@ -74,7 +80,7 @@ Open the HTML directly in a disconnected browser. Embedded or hosted copies keep
 ## What this path checks
 
 - The v1 canonical unsigned content, spend ID, threshold counts, empty signature pushes, key identities and each supplied Schnorr SIGHASH_ALL signature. The reader validates the previous P2SH lock against the pushed redeem script and checks that every named signing key appears as a constant. These structural checks cannot prove a rule or establish the actual threshold enforced by the script.
-- Native mainnet v1, no payload, version 0 standard addresses, unbound P2PK fee coins, and continuing covenant bindings. Exact integer input and output sums. The tool rejects estimates over 100,000 compute or transient mass or 500,000 storage mass. It applies the application's buffered call fee floor and rejects fees above 5 million sompi or 10% of input value. These conservative limits can exclude valid spends.
+- Native mainnet v1, empty or independently matched public payload, version 0 standard addresses, unbound P2PK fee coins, and continuing covenant bindings. Exact integer input and output sums. The tool rejects estimates over 100,000 compute or transient mass or 500,000 storage mass. It applies the application's buffered call fee floor and rejects fees above 5 million sompi or 10% of input value. These conservative limits can exclude valid spends.
 - Up to 48 P2SH contract inputs, 60 inputs total, 49 outputs and 200 slots. Witnesses up to 1,650 bytes may contain signature slots and small public selectors up to four bytes before the redeem script. Every contract input must have a signer. The limit per file is 512 KiB, including a maximum of 192 KiB for the unsigned content.
 - Session signing, new covenant IDs, ECDSA, other hash types, preimage workflows, arbitrary witness arguments, unsigned project archives and entire application backups require different procedures. Never edit a file to force acceptance. Obtain the correct original export or use the appropriate versioned recovery tool.
 
