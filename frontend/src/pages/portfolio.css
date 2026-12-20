@@ -27,10 +27,10 @@
 .cv-portfolio .cv-identity>a,.cv-portfolio .cv-text-action,.cv-account-links a,.cv-account-pager button{color:var(--cv-hit);font-size:14px;font-weight:550}
 .cv-portfolio .cv-text-action:hover,.cv-account-links a:hover{text-decoration:underline;text-underline-offset:4px}
 .cv-portfolio .cv-primary{border-radius:10px;background:#60e5cc;color:#071613;font-size:14px;font-weight:600;padding:10px 19px;margin-top:18px}
-.cv-account-links{margin-bottom:20px;border-bottom:1px solid var(--cv-border);padding-bottom:8px}
+.cv-account-links{margin-bottom:20px;padding-bottom:8px}
 .cv-account-links a{color:var(--cv-second)}
 .cv-list-header{justify-content:space-between;margin:32px 0 16px}
-.cv-empty{border-block:1px solid var(--cv-border);padding:clamp(30px,5vw,62px) 10px;text-align:center}
+.cv-empty{padding:clamp(30px,5vw,62px) 10px;text-align:center}
 .cv-empty p{max-width:45ch;margin:7px auto 0}
 .cv-account-note{text-align:center;padding:20px 0!important}
 .cv-filter{margin-bottom:14px}
@@ -38,8 +38,7 @@
 .cv-filter input{flex:1 1 270px}
 .cv-filter input::placeholder{color:var(--cv-second)}
 .cv-contracts{list-style:none}
-.cv-contracts li{border-top:1px solid var(--cv-border)}
-.cv-contracts li:last-child{border-bottom:1px solid var(--cv-border)}
+.cv-portfolio .cv-contract-id{display:block;color:var(--cv-second);font-size:13px;overflow-wrap:anywhere;white-space:normal;margin-top:5px}
 .cv-contracts li>a:not(.cv-text-action),.cv-record{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 24px;padding:20px 4px;color:inherit;text-decoration:none}
 .cv-contracts li>a:hover h3{color:var(--cv-hit)}
 .cv-contracts h3+p{margin-top:3px}
@@ -53,7 +52,7 @@
 .cv-account-pager{justify-content:space-between;margin-top:18px}
 .cv-account-pager button:disabled{color:var(--cv-second);opacity:.65}
 .cv-portfolio [data-testid=address-history] ul{gap:0;margin-top:16px}
-.cv-portfolio [data-testid=address-history-row]{border:0;border-top:1px solid var(--cv-border);border-radius:0;padding:14px 0}
+.cv-portfolio [data-testid=address-history-row]{border:0;border-radius:0;padding:14px 0}
 .cv-portfolio [data-testid=address-history-row] a{font-size:13px;color:var(--cv-second);padding-block:8px}
 .cv-portfolio :focus-visible{outline:2px solid var(--cv-hit);outline-offset:3px}
 @media(max-width:600px){

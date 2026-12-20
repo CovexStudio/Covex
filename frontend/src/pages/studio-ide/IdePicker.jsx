@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef, useCallback, useEffect } from 'react';
-import { Check, Copy, Ellipsis, Plus, Search, X } from 'lucide-react';
+import { Check, ChevronDown, Copy, Plus, Search, X } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useWallet } from '../../components/WalletContext';
 import { useStudioProjects } from '../../components/studioProjectContext.js';
@@ -15,7 +15,6 @@ import ProjectPreview from './ProjectPreview.jsx';
 const size=12;
 const dateFormat = new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'long',year:'numeric'});
 const editFormat = new Intl.DateTimeFormat('en-GB',{day:'numeric', month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZoneName:'short'});
-const short = id=>id.slice(0,8)+'…'+id.slice(-6);
 
 function ProjectDate({label,stamp}) {
   const date = new Date(stamp);
@@ -51,16 +50,16 @@ function Covenant({row,owner,single,archived,archive}) {
         {row.event && stage!=='Published' && <span>Published</span>}
         {archived && <span>Archived</span>}
         </div>
-        {!row.compiled && <button aria-expanded={expanded} onClick={()=>toggle(!expanded)} aria-label={'Details for '+row.name}><Ellipsis size={19}/></button>}
+        {!row.compiled && <button aria-expanded={expanded} onClick={()=>toggle(!expanded)} aria-label={'Details for '+row.name}>Details <ChevronDown size={16} aria-hidden="true"/></button>}
       </div>
       <h2 dir="auto">{row.name}</h2>
       {row.amount && <p className="initial-amount">{row.amount}<small>{row.funding==='Claimed'?'At claim':'At funding'}</small></p>}
-      {amount && <p className="project-date">Current output · {amount}</p>}
+      {amount && <p className="project-date">Current output {amount}</p>}
       <ProjectDate label={row.compiled?'Compiled':row.local?'Saved':'Created'} stamp={row.created}/>
       <ProjectDate label="Published" stamp={row.published}/>
       {edited>0 && edited!==row.published && edited!==row.created && <ProjectDate label="Last updated" stamp={edited}/>}
       {!row.compiled && <div className="project-identity">
-        <code title={row.id}>{short(row.id)}</code>
+        <span title={row.id}>{label} ending in <code>{row.id.slice(-6)}</code></span>
         <button type="button" aria-label={'Copy '+label.toLowerCase()} onClick={copy}>{copied==='Copied'?<Check size={16}/>:<Copy size={16}/>}</button>
         <span role="status">{copied}</span>
       </div>}
@@ -168,7 +167,7 @@ function Collection({owner,network,rows,status,retry}) {
     </div>}
     <div role="status">
       {notice && <p>{notice}</p>}
-      {status==='checking' && !rows.length && <p>Checking your projects…</p>}
+      {status==='checking' && !rows.length && <p>Checking your projects</p>}
       {status==='error' && <p>Some projects could not be refreshed. <button onClick={retry}>Retry</button></p>}
       {!!rows.length && !matches.length && <p>No matching projects. <button onClick={()=>{search('');filter('');}}>Clear filters</button></p>}
     </div>

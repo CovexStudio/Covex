@@ -29,7 +29,7 @@ html body #build-editor#build-editor .silver-code .sv-comment { color: var(--cx-
 #build-editor .cx-source-lines {
   position: sticky; left: 0; z-index: 1; flex: none; text-align: right; min-width: 3.2em;
   padding-inline: .75rem; background: #0c1519 !important; color: #9bacb2 !important;
-  border-right: 1px solid var(--cx-rule); pointer-events: none; user-select: none;
+  border: 0; pointer-events: none; user-select: none;
 }
 html body .studio-error { border-inline-start: 3px solid #ffc07d; }
 html body .studio-error :is(pre, .studio-error-msg) { white-space: pre-wrap; overflow-wrap: anywhere; }

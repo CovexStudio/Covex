@@ -98,7 +98,13 @@ export async function verifyLibrary({page,origin,engine,button,menu,other,addres
   await picker.waitFor();
   await project.frameLocator('iframe').locator('.cvx-canvas').waitFor();
   await shot('draft');
-  await project.getByRole('button',{name:/Details for/}).click();
+  const details = project.getByRole('button',{name:/Details for/});
+  assert.equal((await details.innerText()).trim(),'Details');
+  assert.equal(await details.getAttribute('aria-expanded'),'false');
+  await details.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await details.getAttribute('aria-expanded'),'true');
+  assert.equal(await project.locator('.project-detail code').textContent(), id);
   await project.getByText('Archive in this browser').click();
   await project.getByText('Archived',{exact:true}).waitFor();
   await project.getByText('Restore project').click();

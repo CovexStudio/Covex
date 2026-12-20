@@ -6,18 +6,31 @@ import { isNodeBusy, NODE_CATCHING_UP, pacedFetch } from '../lib/edgeReadPace.js
 import { MAINNET_TREASURY_ADDRESS, MAINNET_TREASURY_P2PK_ADDRESS } from '../config/treasury.js';
 import { tierKeyFor } from '../lib/tierPalette.js';
 import { toast } from '../components/ToastContext';
-import { ChainId } from '../components/ChainId.jsx';
+import './placement.css';
 
 const TREASURIES = {
   mainnet: MAINNET_TREASURY_ADDRESS,
 };
 
-const SECTIONS = [
-  { id: 'address', n: 'Address' },
-  { id: 'balance', n: 'Balance' },
-  { id: 'ranking', n: 'Ranking' },
-  { id: 'payments', n: 'Payments' },
-];
+const paymentFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 8 });
+
+function PaymentRow({payment, network}) {
+  // For a tier upgrade, the activity record stores its payment txid in covenant_id.
+  const {covenant_id: txid, detail, timestamp, amount_kaspa: amount} = payment;
+  const time = new Date(Number(timestamp) * 1000);
+  const iso = Number.isFinite(time.getTime()) && time.getTime() > 0 ? time.toISOString() : '';
+  return (
+    <li>
+      <a href={explorerTxUrl(txid, payment.network || network)}
+        target="_blank" rel="noopener noreferrer" title="View payment in explorer">
+        <strong className={`tier-text-${tierKeyFor(detail)}`}>{detail}</strong>
+        <span className="payment-amount">{Number.isFinite(amount) ? paymentFormat.format(amount) + ' KAS' : 'Amount unavailable'}</span>
+        {iso ? <time dateTime={iso}>{iso.slice(0, 16).replace('T', ' ')} UTC</time> : <span>Time unavailable</span>}
+        <code dir="ltr">{txid}</code>
+      </a>
+    </li>
+  );
+}
 
 function H2({ children }) {
   return (
@@ -110,7 +123,7 @@ export default function Treasury() {
   const [balance, setBalance] = useState(null);
   const [balanceErr, setBalanceErr] = useState(false);
   const [inflow, setInflow] = useState(undefined);
-  const [upgrades, setUpgrades] = useState([]);
+  const [upgrades, setUpgrades] = useState(null);
 
   useEffect(() => {
     pacedFetch(apiUrl(`/balance/${encodeURIComponent(treasury)}?network=${network}`), {}, { timeoutMs: 12000 })
@@ -132,9 +145,11 @@ export default function Treasury() {
       })
       .catch(() => setInflow(null));
     fetch(apiUrl(`/events?network=${network}&limit=100`))
-      .then((r) => r.json())
-      .then((d) => setUpgrades((d.events || []).filter((e) => e.event_type === 'tier_upgraded')))
-      .catch(() => {});
+      .then((r) => r.ok ? r.json() : null)
+      .then((d) => setUpgrades(Array.isArray(d?.events)
+        ? d.events.filter(e => e?.event_type === 'tier_upgraded' && e.covenant_id)
+        : false))
+      .catch(() => setUpgrades(false));
   }, [treasury, network]);
 
   const explorerUrl = explorerAddressUrl(treasury, network);
@@ -148,7 +163,7 @@ export default function Treasury() {
             Where tier <span className="text-kaspa-green light:text-teal-700">payments</span> go.
           </h1>
           <p className="lede mt-5 max-w-2xl">
-            A tier payment is a Kaspa transaction to this address. Explorer placement runs for the validity period on Pricing, then lapses.
+            A tier payment is a Kaspa transaction to this address. Placement on Explore runs for the validity period on Pricing, then lapses.
           </p>
         </header>
 
@@ -160,7 +175,7 @@ export default function Treasury() {
               <H2 kicker="1.">Address</H2>
               <div className="cx-addr-well mt-5">
                 <span className="cx-addr-well-tag">Tier payments</span>
-                <p className="font-mono text-[15px] leading-relaxed text-[#f7f8fa] light:text-slate-800"><ChainId value={treasury} kind="address" copy={false} /></p>
+                <p className="font-mono text-[15px] leading-relaxed text-[#f7f8fa] light:text-slate-800"><code className="payment-address" dir="ltr">{treasury}</code></p>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1">
                 <CopyAddress text={treasury} />
@@ -177,7 +192,7 @@ export default function Treasury() {
                 KIP-22 hidden-key receive. The public key stays behind this script hash until you spend. Spending still reveals it. Use a fresh address after a spend.
               </p>
               <p className="mt-6 text-[13px] text-[#8b919a] light:text-slate-500">P2PK address</p>
-              <p className="mt-2 font-mono text-[13px] leading-relaxed text-[#c5cad3] light:text-slate-700"><ChainId value={MAINNET_TREASURY_P2PK_ADDRESS} kind="address" copy={false} /></p>
+              <p className="mt-2 font-mono text-[13px] leading-relaxed text-[#c5cad3] light:text-slate-700"><code className="payment-address" dir="ltr">{MAINNET_TREASURY_P2PK_ADDRESS}</code></p>
               <p className="mt-2 text-[15px] leading-relaxed text-[#c5cad3] light:text-slate-700">Covenant fees still pay this key. Tier payments use the address above.</p>
             </section>
 
@@ -190,12 +205,12 @@ export default function Treasury() {
                     ? <p className="mt-2 text-[15px] text-[#8b919a]">{balanceErr === 'catching' ? NODE_CATCHING_UP : 'Unavailable'}</p>
                     : balance === null
                       ? <div className="skeleton mt-3 h-8 w-40" />
-                      : <p className="mt-2 font-mono text-[1.65rem] font-semibold tabular-nums text-white light:text-slate-900">{`${balance.toLocaleString()} KAS`}</p>}
+                      : <p className="mt-2 font-mono text-[1.65rem] font-semibold tabular-nums text-white light:text-slate-900">{`${paymentFormat.format(balance)} KAS`}</p>}
                 </div>
                 <div className="cx-stat">
                   <p className="text-[13px] text-[#8b919a] light:text-slate-500">Confirmed tier payments</p>
                   {typeof inflow === 'number'
-                    ? <p className="mt-2 font-mono text-[1.65rem] font-semibold tabular-nums text-white light:text-slate-900">{`${inflow.toLocaleString()} KAS`}</p>
+                    ? <p className="mt-2 font-mono text-[1.65rem] font-semibold tabular-nums text-white light:text-slate-900">{`${paymentFormat.format(inflow)} KAS`}</p>
                     : inflow === null
                       ? <p className="mt-2 text-[15px] text-[#8b919a]">Unavailable</p>
                       : <div className="skeleton mt-3 h-8 w-40" />}
@@ -206,7 +221,7 @@ export default function Treasury() {
             <section id="ranking" className="mt-12 scroll-mt-28">
               <H2 kicker="3.">Explore ranking</H2>
               <p className="mt-5 text-[15px] leading-relaxed text-[#c5cad3] light:text-slate-700">
-                Explorer order is public. While a paid window is open, MAX stays above PRO, PRO stays above BUILDER, and BUILDER stays above everyone else. A higher amount locked never lifts a lower tier.
+                Explore ranks listed events by tier. While a paid window is open, MAX stays above PRO, PRO stays above BUILDER, and BUILDER stays above everyone else. A higher amount locked never lifts a lower tier.
               </p>
               <ol className="cx-ladder mt-5" aria-label="Explorer order">
                 <li data-rank="max"><b>MAX</b><span>Paid window open. More KAS locked now ranks first, then newest.</span></li>
@@ -222,32 +237,16 @@ export default function Treasury() {
             <section id="payments" className="mt-12 scroll-mt-28">
               <H2 kicker="4.">Recent tier payments</H2>
               <VolumeSparkline upgrades={upgrades} />
-              {upgrades.length === 0 ? (
+              {upgrades === null ? <p role="status">Checking recent payments</p>
+                : upgrades === false ? <p role="alert">Payment history unavailable. Refresh to try again.</p>
+                : upgrades.length === 0 ? (
                 <div className="cx-empty mt-5">
                   <p className="text-[15px] text-[#c5cad3] light:text-slate-600">No recent tier payments.</p>
                   <Link to="/pricing" className="cx-btn cx-btn-ghost mt-1 self-start">See the tiers</Link>
                 </div>
               ) : (
-                <ul className="mt-4 border-t border-white/10 light:border-slate-200">
-                  {upgrades.slice(0, 20).map((u) => {
-                    const txUrl = explorerTxUrl(u.covenant_id, u.network || network);
-                    return (
-                      <li key={u.id} className="border-b border-white/10 light:border-slate-200">
-                        <a
-                          href={txUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title="View payment in explorer"
-                          className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 py-2 text-[13px] hover:text-white"
-                        >
-                          <span className={`shrink-0 font-semibold tier-text-${tierKeyFor(u.detail)}`}>{u.detail}</span>
-                          <span className="min-w-0 flex-1 truncate font-mono text-[#8b919a]">{u.covenant_id.slice(0, 24)}...</span>
-                          <span className="shrink-0 font-mono tabular-nums text-white light:text-slate-900">{u.amount_kaspa} KAS</span>
-                          <span className="w-full shrink-0 tabular-nums text-[#8b919a] sm:w-auto sm:text-right">{Number.isFinite(Number(u.timestamp)) && Number(u.timestamp) > 0 ? `${new Date(Number(u.timestamp) * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC` : ''}</span>
-                        </a>
-                      </li>
-                    );
-                  })}
+                <ul className="payment-history">
+                  {upgrades.slice(0, 20).map(u => <PaymentRow key={u.id} payment={u} network={network} />)}
                 </ul>
               )}
             </section>

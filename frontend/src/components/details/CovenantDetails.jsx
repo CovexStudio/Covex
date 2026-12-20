@@ -188,21 +188,21 @@ function EventListingSection({ listing, keyValues }) {
       </div>
       <KV rows={[
         listing.title ? ['event', listing.title] : null,
-        ['listing id', <span key="l" className="cd-mono cd-break">{short(listing.listing_id_hex, 12, 8)}<Copy text={listing.listing_id_hex} /></span>],
+        ['listing id', <span key="l" className="cd-mono cd-break">{listing.listing_id_hex}<Copy text={listing.listing_id_hex} /></span>],
         ['event fee', `${Number(listing.fee_bps) / 100}% (${listing.fee_bps} basis points), set once at publish`],
-        ['creator key', <span key="o" className="cd-mono cd-break">{short(listing.owner_pk_hex, 12, 8)}<Copy text={listing.owner_pk_hex} /></span>, 'only this key can close the event or withdraw its fees'],
+        ['creator key', <span key="o" className="cd-mono cd-break">{listing.owner_pk_hex}<Copy text={listing.owner_pk_hex} /></span>, 'only this key can close the event or withdraw its fees'],
         enforced ? ['fee enforced by', neutralWords(listing.kind, 'Kaspa: this listing coin checks every game start and refuses a game that pays another fee vault or another fee')] : null,
-        listing.listing_cid_hex ? ['listing covenant id', <span key="c" className="cd-mono cd-break">{short(listing.listing_cid_hex, 12, 8)}<Copy text={listing.listing_cid_hex} /></span>] : null,
-        listing.listing_address ? ['listing coin', <a key="a" className="cd-mono cd-link cd-break" href={`${EXPLORER_ADDR}${listing.listing_address}`} target="_blank" rel="noreferrer">{short(listing.listing_address, 16, 8)}</a>] : null,
-        listing.vault_address ? ['event fee vault', <a key="v" className="cd-mono cd-link cd-break" href={`${EXPLORER_ADDR}${listing.vault_address}`} target="_blank" rel="noreferrer">{short(listing.vault_address, 16, 8)}</a>] : null,
-        third && src?.verified ? ['source sha256', <span key="s" className="cd-mono cd-break">{short(src.source_sha256, 12, 8)}<Copy text={src.source_sha256} /></span>] : null,
+        listing.listing_cid_hex ? ['listing covenant id', <span key="c" className="cd-mono cd-break">{listing.listing_cid_hex}<Copy text={listing.listing_cid_hex} /></span>] : null,
+        listing.listing_address ? ['listing coin', <a key="a" className="cd-mono cd-link cd-break" href={`${EXPLORER_ADDR}${listing.listing_address}`} target="_blank" rel="noreferrer">{listing.listing_address}</a>] : null,
+        listing.vault_address ? ['event fee vault', <a key="v" className="cd-mono cd-link cd-break" href={`${EXPLORER_ADDR}${listing.vault_address}`} target="_blank" rel="noreferrer">{listing.vault_address}</a>] : null,
+        third && src?.verified ? ['source sha256', <span key="s" className="cd-mono cd-break">{src.source_sha256}<Copy text={src.source_sha256} /></span>] : null,
         third && src?.verified ? ['compiled on', <span key="p" className="cd-mono">silverc {String(src.compiler_sha256).slice(0, 8)}</span>, 'the pinned compiler'] : null,
-        third && src?.verified ? ['lock on chain', <span key="k" className="cd-mono cd-break">{short(src.script_public_key_hex, 12, 8)}</span>, 'aa20 + blake2b(compiled script) + 87'] : null,
+        third && src?.verified ? ['lock on chain', <span key="k" className="cd-mono cd-break">{src.script_public_key_hex}</span>, 'aa20 + blake2b(compiled script) + 87'] : null,
       ]} />
       {third ? (
         <div className="cd-proof">
           <p className="cd-label">Proof</p>
-          {src?.verified ? <p className="cd-good">{noDash(`The creator's SilverScript source, ${src.proof}. The event was listed only after this check passed.`)}</p> : <p className="cd-bad">{src?.note || 'Reading the event source...'}</p>}
+          {src?.verified ? <p className="cd-good">{noDash(`The creator's SilverScript source, ${src.proof}. The event was listed only after this check passed.`)}</p> : <p className="cd-bad">{src?.note || 'Reading the event source'}</p>}
         </div>
       ) : null}
       {c ? <LazyDetails summary={<>Event listing source <span className="cd-mono">{c.file}</span></>}><SourceBlock c={c} focusLine={focus} /></LazyDetails> : null}
@@ -299,12 +299,12 @@ function SourceBlock({ c, focusLine }) {
     <div className="cd-src">
       <div className="cd-src-head">
         <span className="cd-mono">{c.file}</span>
-        <span className="cd-dim cd-mono">{c.bytes?.toLocaleString('en-US')} bytes, sha256 {short(c.source_sha256, 12, 6)}</span>
+        <span className="cd-dim cd-mono cd-break">{c.bytes?.toLocaleString('en-US')} bytes, sha256 {c.source_sha256}</span>
         {text && <Badge ok>{shown === text ? 'File hash matches' : 'Source hash matches. Comments omitted in this copy.'}</Badge>}
         {shown && dl?.shown === shown ? <a className="cd-link" href={dl.url} download={c.file}>download .sil</a> : null}
         {shown && <Copy text={shown} />}
       </div>
-      {err ? <p role="alert" className="cd-dim">{err} <button type="button" className="cd-btn" onClick={() => retry((n) => n + 1)}>Retry</button></p> : !text ? <p role="status">Checking published bytes…</p> : (
+      {err ? <p role="alert" className="cd-dim">{err} <button type="button" className="cd-btn" onClick={() => retry((n) => n + 1)}>Retry</button></p> : !text ? <p role="status">Checking published bytes</p> : (
         <pre className="cd-code" tabIndex={0} aria-label={`${c.file} source`}>
           {lines.map((l, i) => (
             <span key={i} id={`cd-l-${c.source_sha256.slice(0, 8)}-${i + 1}`} className={`cd-line${focusLine === i + 1 ? ' cd-line-on' : ''}`}><span className="cd-ln">{i + 1}</span>{highlight(l)}{'\n'}</span>
@@ -402,10 +402,10 @@ function VerifyBox({ row, checkTarget }) {
   return (
     <div className="cd-verify">
       <p className="cd-dim">Use public SilverScript and constructor arguments only. Covex sends them to the pinned compiler. {checkTarget ? 'Compare the result with this indexed output.' : row ? 'The indexed output is unavailable. You can still inspect the compiled lock.' : 'Inspect the compiled lock below.'}</p>
-      <textarea className="cd-ta" rows={6} value={src} onChange={(e) => { cancel(); setSrc(e.target.value); }} placeholder="pragma silverscript ^0.1.0; ..." aria-label="SilverScript source" spellCheck={false} />
-      <textarea className="cd-ta" rows={3} value={ctor} onChange={(e) => { cancel(); setCtor(e.target.value); }} placeholder='[{"kind":"int","value":1}, ...]' aria-label="Constructor arguments" spellCheck={false} />
+      <textarea className="cd-ta" rows={6} value={src} onChange={(e) => { cancel(); setSrc(e.target.value); }} placeholder="Paste SilverScript source" aria-label="SilverScript source" spellCheck={false} />
+      <textarea className="cd-ta" rows={3} value={ctor} onChange={(e) => { cancel(); setCtor(e.target.value); }} placeholder='[{"kind":"int","value":1}]' aria-label="Constructor arguments" spellCheck={false} />
       <div className="cd-row">
-        <button type="button" className="cd-btn" disabled={busy || !src.trim()} onClick={run}>{busy ? 'Compiling…' : checkTarget ? 'Compile and compare' : 'Compile script'}</button>
+        <button type="button" className="cd-btn" disabled={busy || !src.trim()} onClick={run}>{busy ? 'Compiling' : checkTarget ? 'Compile and compare' : 'Compile script'}</button>
         {busy && <button type="button" className="cd-btn" onClick={cancel}>Cancel</button>}
       </div>
       <div role="status">
@@ -445,7 +445,7 @@ function stateRows(row, spec, phases, daaNow) {
     // A deadline reads once, as its DAA score plus the UTC estimate, not the raw number beside it.
     if (isDeadlineName(k) && Number(v) > 1e6) return [hn(k), <span key={k}>{daaUtc(v, daaNow)}</span>, ''];
     if (isHex64(v) && /^0+$/.test(v)) extra = 'empty';
-    return [hn(k), <span className="cd-mono cd-break" key={k}>{isHex64(shown) ? short(shown, 12, 8) : shown}{isHex64(shown) && !/^0+$/.test(shown) ? <Copy text={shown} /> : null}</span>, extra];
+    return [hn(k), <span className="cd-mono cd-break" key={k}>{shown}{isHex64(shown) && !/^0+$/.test(shown) ? <Copy text={shown} /> : null}</span>, extra];
   });
 }
 
@@ -508,7 +508,7 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
   const feeBps = row?.fee_bps ?? kindSpec?.fee?.default_bps;
 
   if (error && !row) return <div className="cd-wrap"><p className="cd-dim" role="status">{error}</p><button type="button" className="cd-btn" onClick={reload}>Retry source lookup</button></div>;
-  if (!kindSpec) return <div className="cd-wrap"><p className="cd-dim">Reading the covenant spec...</p></div>;
+  if (!kindSpec) return <div className="cd-wrap"><p className="cd-dim">Reading the covenant spec</p></div>;
 
   const legacyVerified = !!legacyHit.version;
   const instanceVerified = !!(row && kindSpec.silverc_sha256 === SILVERC_PIN && (matched || legacyVerified) && coin.match && (contract?.verified || legacyVerified));
@@ -527,7 +527,7 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
           {error && <div role="status">{error} <button type="button" className="cd-btn" onClick={reload}>Retry source lookup</button></div>}
           <div className="cd-badges">
             {row ? <Badge ok={instanceVerified}>{instanceVerified ? 'Source matches output' : coin.loading ? 'Checking the chain' : 'Source not matched yet'}</Badge> : <Badge ok={templateVerified}>{templateVerified ? 'Verified source' : 'Source not verified'}</Badge>}
-            {ver?.legacy ? <Badge tone="legacy">{ver?.create_closed ? 'Legacy · new instances closed' : 'Legacy version'}</Badge> : null}
+            {ver?.legacy ? <Badge tone="legacy">{ver?.create_closed ? 'Legacy (new instances closed)' : 'Legacy version'}</Badge> : null}
             {ver?.create_closed && !ver?.legacy ? <Badge tone="legacy">Closed to new instances</Badge> : null}
             {eventListing && !eventListing.house ? <Badge>{eventListing.source_verified ? 'Listing source recorded' : 'Event source not verified'}</Badge> : null}
           </div>
@@ -582,17 +582,17 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
               <li className={matched || legacyVerified ? 'cd-good' : 'cd-dim'}>
                 {matched ? 'The program bytes match the registered build. State size is ' + matched.contract.state_len + ' bytes.'
                   : legacyVerified ? 'The published source and exact event arguments reproduce the original funding output. The current program matches outside its declared state.'
-                    : coin.loading ? 'Checking the source with the event arguments…' : 'The source and program have not been matched for this output.'}
+                    : coin.loading ? 'Checking the source with the event arguments' : 'The source and program have not been matched for this output.'}
               </li>
               <li className={coin.match ? 'cd-good' : 'cd-dim'}>
                 {coin.match ? 'The recorded script matches the accepted output lock ' + short(coin.computed.slice(4, -2), 10, 6) + '.'
-                  : coin.loading ? 'Checking the recorded output…' : coin.error || coin.historyError || 'The recorded lock could not be matched to the script.'}
+                  : coin.loading ? 'Checking the recorded output' : coin.error || coin.historyError || 'The recorded lock could not be matched to the script.'}
               </li>
             </ol>
             {!instanceVerified && !coin.loading ? <button className="cd-btn" type="button" onClick={coin.retry}>Retry verification</button> : null}
           </div>
           {Object.keys(row.state || {}).length ? <><p className="cd-label">Recorded state fields</p><KV rows={stateRows(row, spec, phases, daaNow)} /></> : null}
-          {row.ctor_values && Object.keys(row.ctor_values).length ? <><p className="cd-label">Constructor values</p><KV rows={Object.entries(row.ctor_values).map(([k, v]) => (isDeadlineName(k) && Number(v) > 1e6 ? [hn(k), <span key={k}>{daaUtc(v, daaNow)}</span>, ''] : [hn(k), <span className="cd-mono cd-break" key={k}>{isHex64(v) ? short(v, 12, 8) : String(typeof v === 'object' ? JSON.stringify(v) : v)}</span>, '']))} /></> : null}
+          {row.ctor_values && Object.keys(row.ctor_values).length ? <><p className="cd-label">Constructor values</p><KV rows={Object.entries(row.ctor_values).map(([k, v]) => (isDeadlineName(k) && Number(v) > 1e6 ? [hn(k), <span key={k}>{daaUtc(v, daaNow)}</span>, ''] : [hn(k), <span className="cd-mono cd-break" key={k}>{String(typeof v === 'object' ? JSON.stringify(v) : v)}</span>, '']))} /></> : null}
         </Section>
       ) : null}
 
@@ -660,13 +660,13 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
                 <li key={h.tx_id}>
                   <span className="cd-mono cd-dim">{history.hops.length - n}</span>
                   <ChainId value={h.tx_id} kind="txid" />
-                  <span>{h.isOrigin ? 'Created' : n === 0 ? 'Current output' : 'Previous output'} #{h.index} · {h.value !== null ? kasOfSompi(h.value) : 'Amount unavailable'} · {h.inputs} in, {h.outputs} out</span>
+                  <span>{h.isOrigin ? 'Created' : n === 0 ? 'Current output' : 'Previous output'} #{h.index}<br/>{h.value !== null ? kasOfSompi(h.value) : 'Amount unavailable'}<br/>{h.inputs} in, {h.outputs} out</span>
                   <span className="cd-dim">{h.time ? new Date(h.time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''}</span>
                 </li>
               ))}
             </ol>
           ) : null}
-          {history.loading ? <p className="cd-dim">Reading the chain...</p> : null}
+          {history.loading ? <p className="cd-dim">Reading the chain</p> : null}
           {history.historyError || history.gap ? <p className="cd-dim">{history.historyError || history.gap}</p> : null}
           {history.showMore && !history.loading && !history.historyError ? <button className="cd-btn" type="button" onClick={history.showMore}>Load earlier outputs</button> : null}
           {history.capped ? <p>Showing the latest 60 linked outputs.</p> : null}

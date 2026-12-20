@@ -96,7 +96,7 @@
 .ide-root.studio-desk .ide-ed-bar .ide-ed-path, .ide-root.studio-desk .ide-ed-bar .ide-ed-meta { color: #a9b5be; font-size: 12px; }
 .ide-root.studio-desk .ide-ed-act { font-size: 12px; color: #dce4e9; min-height: 34px; border-radius: 6px; padding-inline: 9px; }
 .ide-root.studio-desk .ide-ed-act[aria-pressed=true] { color: var(--ide-mint); border-color: #244440; }
-.ide-root.studio-desk .cm-gutters { color: #85929d; border-right: 1px solid var(--ide-line); }
+.ide-root.studio-desk .cm-gutters { color: #85929d; border: 0; }
 .ide-root.studio-desk .cm-content { padding-inline: 8px; }
 .ide-root.studio-desk[data-wrap=on] .ide-editor .cm-content {
   white-space: break-spaces; word-break: break-word; overflow-wrap: anywhere; flex-shrink: 1;

@@ -75,12 +75,12 @@ function Thumbnail({id,event,draft,owner}) {
     async function read(){
       if(event) {
         const html=await publicationPreview({event,id},owner,request.signal);
-        if(html && !request.signal.aborted) show({html,label:'Published · static preview'});
+        if(html && !request.signal.aborted) show({html,label:'Published preview'});
       } else if(draft) {
         if(!draft?.files?.['index.html'] || (draft.meta?.covenant?.owner && draft.meta.covenant.owner!==owner))return;
         const files=Object.fromEntries(Object.entries(draft.files).filter(([k])=>k==='index.html'||k.endsWith('.css')).map(([path,text])=>[path,{text}]));
         const html=staticLook(files);
-        if(html && html.length<=512000)show({html,label:'Saved design · static preview'});
+        if(html && html.length<=512000)show({html,label:'Saved design preview'});
       }
     }
     read().catch(()=>{}).finally(()=>clearTimeout(timer));

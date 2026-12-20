@@ -95,10 +95,6 @@ export function HowItWorks({ validitySpan }) {
   );
 }
 
-function shortTx(txid) {
-  const t = String(txid || '');
-  return t.length > 20 ? `${t.slice(0, 10)}…${t.slice(-8)}` : t;
-}
 
 // Live progress once Covex Wallet sent the payment: sent, N of 6 confirmations, placement active.
 // `payment` is /api/tier-payments/<txid> (waiting, seen or confirmed).
@@ -111,7 +107,7 @@ export function PaymentProgress({ txid, payment, beneficiary, tierName }) {
       key: 'sent',
       done: true,
       text: 'Sent',
-      sub: txid ? `Transaction ${shortTx(txid)}` : 'No transaction id yet.',
+      sub: txid ? `Transaction ${txid}` : 'No transaction id yet.',
     },
     {
       key: 'conf',
@@ -137,7 +133,7 @@ export function PaymentProgress({ txid, payment, beneficiary, tierName }) {
           <div className="tps-step-body">
             <span className="tps-step-text">{r.text}</span>
             {r.address ? <ChainId value={r.address} kind="address" label="Placement address" /> : null}
-            {r.sub ? <span className="tps-note tps-step-sub">{r.sub}</span> : null}
+            {r.sub ? <span className="tps-note tps-step-sub break-all">{r.sub}</span> : null}
           </div>
         </div>
       ))}

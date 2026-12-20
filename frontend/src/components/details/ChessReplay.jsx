@@ -17,7 +17,7 @@ export function RecordedBoard({ board, previous, flip = false }) {
         {s.piece && <img src={'/pieces/' + s.piece + '.png'} alt="" draggable="false"/>}
       </span>)}
     </div>
-    {previous && <p>{changed.length ? 'Changed squares · ' + changed.join(', ') : 'Piece positions unchanged'}</p>}
+    {previous && <p>{changed.length ? 'Changed squares include ' + changed.join(', ') : 'Piece positions unchanged'}</p>}
   </div>;
 }
 
@@ -33,7 +33,7 @@ export default function ChessReplay({ origin, row, flip }) {
   const previous = history[i - 1];
   const gap = previous && current.ply !== previous.ply + 1;
   return <details className="ev-chess" onToggle={e => expand(e.currentTarget.open)}>
-    <summary>Review boards · {history.length} seen</summary>
+    <summary>Review boards ({history.length} seen)</summary>
     {open && <>
       <p>Read-only positions observed in this tab. The game board above stays live.</p>
       <div>

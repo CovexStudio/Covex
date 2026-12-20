@@ -199,7 +199,6 @@ html.covex-ide-open .site-footer, html.covex-ide-open [data-welcome-notice] { vi
 
 html.covex-ide-open {overflow:hidden}
 html.covex-ide-open .site-header {z-index:49}
-html.covex-ide-open .ide-root {top:64px}
 html.covex-ide-open:has(#build-desk[data-expanded=true], .cvs-root[data-focus=true]) .site-header {visibility:hidden}
 html.covex-ide-open:has(#build-desk[data-expanded=true], .cvs-root[data-focus=true]) .ide-root {top:0}
 html.covex-ide-open:has(#build-desk[data-expanded=true]) .ide-root :is(.bd-heading,.ide-notice) {display:none}

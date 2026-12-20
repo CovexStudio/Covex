@@ -93,7 +93,7 @@
 .ide-tab.is-active::after { content: none; display: none; }
 .ide-editor-body { background: #05080c; }
 .ide-cm .cm-editor { background: transparent; }
-.ide-cm .cm-gutters { background: #04070a; border-right: 1px solid var(--ide-line); }
+.ide-cm .cm-gutters { background: inherit; border: 0; }
 .ide-cm .cm-activeLine { background: rgba(73, 234, 203, 0.045); }
 .ide-cm .cm-activeLineGutter { background: rgba(73, 234, 203, 0.07); color: #cfe; }
 .ide-cm .cm-panels { background: #0a1016; color: var(--ide-text); border-color: var(--ide-line-2); }

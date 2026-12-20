@@ -58,7 +58,7 @@ const TIERS = [
       'Write, compile and test SilverScript',
       'Every Studio tool',
       'Publish your event with one signature',
-      'Lock any amount, no maximum',
+      'No tier limit on funding',
       'Take part in any event',
     ],
     missing: [

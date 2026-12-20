@@ -4,7 +4,7 @@ import { useWallet } from '../components/WalletContext';
 import { SpendFeedback } from '../components/SpendApproval.jsx';
 import { useSpendApproval } from '../lib/useSpendApproval.js';
 import { lookupSpend, guidedPlan } from '../lib/spendLookup.js';
-import { listOpcodes, listingText, middleTruncate } from '../lib/opcodeListing.js';
+import { listOpcodes, listingText } from '../lib/opcodeListing.js';
 import { listMine } from '../lib/platform/myCovenants.js';
 import { kas } from '../lib/platform/txSign.js';
 import { xonlyOfAddress } from '../lib/claim/claimModel.js';
@@ -42,7 +42,7 @@ function Composer({coin,form,set}) {
   const change=(n,next)=>edit('args',args.map((item,i)=>i===n?next:item));
   return <>
     <h2>Destination</h2>
-    <label>Mainnet address<input placeholder="kaspa:…" autoComplete="off" value={form.to} onChange={e=>edit('to',e.target.value)}/></label>
+    <label>Mainnet address<input placeholder="Enter a Kaspa address" autoComplete="off" value={form.to} onChange={e=>edit('to',e.target.value)}/></label>
     <Digits name="Output in sompi" value={form.amount} update={v=>edit('amount',v)}/>
     {/^[1-9]\d{0,18}$/.test(form.amount) && BigInt(form.amount)<BigInt(coin.sompi) ?
       <p>Fee including all remaining value <strong>{kas(BigInt(coin.sompi)-BigInt(form.amount))}</strong></p> :
@@ -99,17 +99,17 @@ function Review({prepared,wallet,edit}) {
   }
   return <section className="sp-panel sp-review">
     <h2>Review spend</h2>
-    <p>Mainnet · v1 · {shape.mass} estimated relay mass · {String(shape.storage)} storage mass</p>
+    <p>Mainnet v1<br/>Estimated relay mass {shape.mass}<br/>Storage mass {String(shape.storage)}</p>
     <h3>Inputs in signing order</h3>
-    {shape.inputs.map((c,i)=><div key={c.point}><strong>{i+1}. {c.contract?'Contract':'Wallet'} · {kas(c.value)}</strong>
+    {shape.inputs.map((c,i)=><div key={c.point}><strong>{i+1}. {c.contract?'Contract':'Wallet'} {kas(c.value)}</strong>
       <code>{c.point}</code><code>{c.address}</code>
-      <p>Sequence {read.u.tx.inputs[i].sequence} · Budget {c.compute_budget}</p>
+      <p>Sequence {read.u.tx.inputs[i].sequence}<br/>Budget {c.compute_budget}</p>
       {c.covenant && <code>Covenant {c.covenant}</code>}</div>)}
     <h3>Outputs in order</h3>
-    {shape.outputs.map((c,i)=><div key={i}><strong>{kas(c.value)} · {summary.rows[i].to}</strong><code>{c.address}</code>
-      {c.covenant && <code>Authorized by input {c.covenant.authorizingInput+1} · {c.covenant.covenantId}</code>}</div>)}
-    <p>Fee <strong>{kas(shape.fee)}</strong> · No automatic change</p>
-    <p>Lock time {read.u.tx.lockTime} · Payload {read.u.tx.payload.length / 2} bytes</p>
+    {shape.outputs.map((c,i)=><div key={i}><strong>{kas(c.value)} to {summary.rows[i].to}</strong><code>{c.address}</code>
+      {c.covenant && <code>Authorized by input {c.covenant.authorizingInput+1}<br/>{c.covenant.covenantId}</code>}</div>)}
+    <p>Fee <strong>{kas(shape.fee)}</strong><br/>No automatic change</p>
+    <p>Lock time {read.u.tx.lockTime}<br/>Payload {read.u.tx.payload.length / 2} bytes</p>
     {summary.fromWallet>0n&&<p>Inputs from your wallet <strong>{kas(summary.fromWallet)}</strong>. Check which outputs return to you.</p>}
     {summary.coverage.map(line=><p key={line}>{line}</p>)}
     <details><summary>Exact fields and signature slots</summary><pre>{json({transaction:body?.transaction||read.u.tx,slots:read.slots})}</pre></details>
@@ -225,24 +225,24 @@ export default function Spend() {
           <label>Public constructor arguments in JSON<textarea disabled={busy} autoComplete="off" rows={3} value={args} onChange={e=>setArgs(e.target.value)} /></label>
           <p>Compiling sends this source and its public arguments to Covex. Check the resulting redeem against the original output before spending.</p>
           <div className="sp-line"><button onClick={reset}>Cancel</button>
-            <button disabled={busy} className="sp-primary" onClick={compile}>{busy?'Compiling…':'Compile public source'}</button></div>
+            <button disabled={busy} className="sp-primary" onClick={compile}>{busy?'Compiling':'Compile public source'}</button></div>
         </section>:
         <div className="sp-layout">
           <section className="sp-panel">
             {owned.length>0&&<label>Wallet projects<select value="" onChange={e=>{
               const c=owned[+e.target.value];if(!c||!e.target.value)return;
               reset();ref(point(c));script(c.artifact?.script_hex||'');
-            }}><option value="">Choose a funded output</option>{owned.map((c,i)=><option value={i} key={point(c)}>{c.project_name||c.contract||middleTruncate(c.txid)}</option>)}</select></label>}
+            }}><option value="">Choose a funded output</option>{owned.map((c,i)=><option value={i} key={point(c)}>{c.project_name||c.contract||point(c)}</option>)}</select></label>}
             <label>Public reference<input autoComplete="off" value={reference} aria-describedby="sp-reference-help" placeholder="txid:index" onChange={e=>{reset();ref(e.target.value);}}/></label>
             <label>Redeem script in hex<textarea autoComplete="off" spellCheck={false} value={redeem} rows={3} onChange={e=>{reset();script(e.target.value);}}/></label>
             <p id="sp-reference-help">Use a covenant ID, txid:index, script address or redeem script. An outpoint alone may need a public index lookup. Import a public source, assembly, hex, binary or recovery file to inspect it here.</p>
-            <button disabled={busy} className="sp-primary" onClick={find}>{busy?'Checking node…':'Find unspent outputs'}</button>
+            <button disabled={busy} className="sp-primary" onClick={find}>{busy?'Checking node':'Find unspent outputs'}</button>
             {redeem&&<details><summary>Inspect script locally</summary><pre>{displayBytes(redeem.trim())}</pre></details>}
-            {record&&<details><summary>Imported public metadata · unverified</summary><pre>{json(record)}</pre></details>}
+            {record&&<details><summary>Imported public metadata (unverified)</summary><pre>{json(record)}</pre></details>}
             {coins.length>1&&<label>Matching outputs<select value={coin?point(coin):''} onChange={e=>{const c=coins.find(c=>point(c)===e.target.value);if(c)choose(c);else select(null);}}>
-              <option value="">Choose output</option>{coins.map(c=><option key={point(c)} value={point(c)}>{kas(c.sompi)} · {middleTruncate(c.txid,7)}:{c.index}</option>)}</select></label>}
+              <option value="">Choose output</option>{coins.map(c=><option key={point(c)} value={point(c)}>{kas(c.sompi)} from {point(c)}</option>)}</select></label>}
             {coin&&<>
-              <h2>{kas(coin.sompi)}</h2><p>Mainnet · Unspent at lookup · DAA {coin.daa}</p>
+              <h2>{kas(coin.sompi)}</h2><p>Mainnet<br/>Unspent at lookup, DAA {coin.daa}</p>
               <code>{point(coin)}</code><code>{coin.address}</code>
               <p>{coin.covenant_id?'Covenant ID':'No covenant binding'}</p>{coin.covenant_id&&<code>{coin.covenant_id}</code>}
               <details><summary>Script hash and instructions</summary><code>{coin.script.slice(4,-2)}</code>

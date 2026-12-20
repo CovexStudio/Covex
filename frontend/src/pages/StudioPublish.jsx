@@ -601,7 +601,7 @@ export default function StudioPublish() {
   // any designer controls. A query parameter alone is not a workspace.
   if (!projectId || projectId !== updateParam) return <main className="sp-page">
     <h1>Update event</h1>
-    <p role={err ? 'alert' : 'status'}>{err || 'Loading the published event…'}</p>
+    <p role={err ? 'alert' : 'status'}>{err || 'Loading the published event'}</p>
     <Link to="/studio/manage">My events</Link>
   </main>;
   const coverStatus = cover?.problem ? 'Needs a fix' : cover?.preview ? 'Added' : !cover && kept?.cover ? 'Kept' : 'None';
@@ -611,7 +611,7 @@ export default function StudioPublish() {
       <div className="sp-wrap">
         <h1 className="sp-h1" data-title-plain>Update your event</h1>
         <p className="sp-lead">Edit the interface and details, then publish under the same event ID.</p>
-        {projectId ? <p className="sp-hint">Updating event {projectId.slice(0, 12)}…{!workspace && firstCid ? <> <Link className="dk-link" to={`/studio/w/${firstCid}`} data-testid="sp-open-ide">Edit its interface in the Studio editor</Link></> : null}</p> : null}
+        {projectId ? <p className="sp-hint">Updating event <code className="break-all">{projectId}</code>{!workspace && firstCid ? <> <Link className="dk-link" to={`/studio/w/${firstCid}`} data-testid="sp-open-ide">Edit its interface in the Studio editor</Link></> : null}</p> : null}
         <Stepper items={stepItems} />
         {!me ? <div className="sp-connect"><span>Connect the original creator wallet to publish.</span><button type="button" className="cs-btn cs-btn-sm" onClick={openWallet}>Connect wallet</button></div> : null}
         {imported && !workspace ? <p className="sp-note">{imported}</p> : null}
@@ -626,7 +626,7 @@ export default function StudioPublish() {
             <div className="sp-facts">
               {contracts[0]?.facts ? <ChainId value={contracts[0].facts.address} kind="address" label="Address" /> : null}
               {roots[0]?.covenant_id ? <ChainId value={roots[0].covenant_id} label="Covenant id" /> : null}
-              {roots[0]?.txid ? <div className="sp-fact"><span>Coin</span><b><a className="dk-link" href={explorerTxUrl(roots[0].txid)} target="_blank" rel="noreferrer">{roots[0].txid.slice(0, 10)}…{roots[0].txid.slice(-6)} output {roots[0].index}</a></b></div> : null}
+              {roots[0]?.txid ? <div className="sp-fact"><span>Coin</span><b><a className="dk-link" href={explorerTxUrl(roots[0].txid)} target="_blank" rel="noreferrer">Output {roots[0].index} of <code className="break-all">{roots[0].txid}</code></a></b></div> : null}
             </div>
           </section>
         ) : null}
@@ -667,7 +667,7 @@ export default function StudioPublish() {
                   <label className="sp-field"><span>Transaction ID</span><input className="sp-input" value={rootForm.txid} onChange={(e) => setRootForm({ ...rootForm, txid: e.target.value.toLowerCase() })} spellCheck={false} /></label>
                   <label className="sp-field"><span>Output index</span><input className="sp-input" value={rootForm.index} onChange={(e) => setRootForm({ ...rootForm, index: e.target.value })} inputMode="numeric" /></label>
                   <label className="sp-field"><span>Covenant ID, empty for a plain script</span><input className="sp-input" value={rootForm.covenant_id} onChange={(e) => setRootForm({ ...rootForm, covenant_id: e.target.value.toLowerCase() })} spellCheck={false} /></label>
-                  <button type="button" className="cs-btn cs-btn-sm" disabled={!!busy} onClick={addManualRoot}>{busy === 'link' ? 'Verifying output…' : 'Verify and link output'}</button>
+                  <button type="button" className="cs-btn cs-btn-sm" disabled={!!busy} onClick={addManualRoot}>{busy === 'link' ? 'Verifying output' : 'Verify and link output'}</button>
               </div>
             </div>
           {roots.length ? (
@@ -801,7 +801,7 @@ export default function StudioPublish() {
               <label className="sp-field"><span>Vault</span>
                 <select className="sp-input" data-testid="sp-fee-vault" value={meta.feeVault} onChange={(e) => setMeta({ ...meta, feeVault: e.target.value })}>
                   <option value="">None</option>
-                  {roots.filter((r) => r.covenant_id).map((r) => <option key={r.covenant_id} value={r.covenant_id}>{r.contract} {r.covenant_id.slice(0, 10)}…</option>)}
+                  {roots.filter((r) => r.covenant_id).map((r) => <option key={r.covenant_id} value={r.covenant_id}>{r.contract} ending in {r.covenant_id.slice(-8)}</option>)}
                   {plainVaults.map((c) => <option key={'p-' + c.name} value={'contract:' + c.name}>{c.name}, plain script vault</option>)}
                 </select>
               </label>
@@ -820,15 +820,15 @@ export default function StudioPublish() {
           <Step id="deploy" title="Publish update" hint="One wallet message signature authorizes this update. No funds move." help="The uploaded event files and card image must match what you signed.">
             <ConnectedAccount />
             <p className="ps-fine">Your creator address, contract source, interface and event details become public. Remove private data and use only material you can publish.{hasCover||site.files||cardCode?' Check permission and credit requirements for images, code and other assets.':''}</p>
-            {me&&!current&&<p className="ps-fine" role="status">Reading this account’s event history…</p>}
+            {me&&!current&&<p className="ps-fine" role="status">Reading this account’s event history</p>}
             {current?.failed&&<p className="ps-fine" role="status">Event history unavailable. Check your previous publications before updating.</p>}
             {hints.conflict&&<p className="sp-err" role="alert" id="sp-conflict">{hints.conflict}</p>}
             {hints.total>0&&<div className="sp-warn" role="status" data-testid="sp-history-matches">
               <p className="sp-warn-head">Related events in this account’s history</p>
               <ul className="sp-warn-list">
                 {hints.matches.map(match=><li key={match.id}>
-                  <a className="dk-link" target="_blank" rel="noopener noreferrer" href={eventPath(match.id)} title={match.id}>Review {match.id.slice(0,8)}…{match.id.slice(-6)}</a>
-                  {' · '+match.reasons.join(', ')}
+                  <a className="dk-link" target="_blank" rel="noopener noreferrer" href={eventPath(match.id)} title={match.id}>Review <code className="break-all">{match.id}</code></a>
+                  {' ('+match.reasons.join(', ')+')'}
                 </li>)}
               </ul>
               <p className="ps-fine">{hints.total>hints.matches.length?'Showing '+hints.matches.length+' of '+hints.total+' matches. ':''}A similar name or shared coin alone does not prove a duplicate or a spendable balance.</p>

@@ -1,0 +1,56 @@
+.cx-treasury :is(.cx-addr-well,.cx-stat-grid,.cx-stat) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cx-treasury .payment-address {
+  display:block;
+  font: 14px/1.6 ui-monospace, monospace;
+  user-select: all;
+  white-space: normal;
+}
+.cx-treasury .cx-stat-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));
+}
+.cx-treasury .cx-stat p.tabular-nums { font-size: clamp(17px, 3vw, 21px); }
+.cx-treasury .payment-history {
+  list-style: none;
+  padding: 0;
+  margin-top: 20px;
+  display: grid;
+  gap: 12px;
+}
+.cx-treasury .payment-history li { min-width: 0; }
+.cx-treasury .payment-history a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: baseline;
+  padding-block: 10px;
+  gap: 4px 12px;
+  min-height: 44px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.cx-treasury .payment-history :is(time,code) {
+  color: #b0bec9;
+  font-size: 13px;
+}
+.cx-treasury .payment-history code {
+  grid-column: 1 / -1;
+  background: transparent;
+  white-space: normal;
+  user-select: all;
+}
+.cx-treasury .payment-history .payment-amount {font-weight: 600;}
+.cx-treasury .payment-history a:is(:hover,:focus-visible) code {color: #65e5cf;}
+.cx-treasury .payment-history a:focus-visible {outline: 2px solid #65e5cf;outline-offset: 4px;}
+@media (min-width: 390px) {
+  .cx-treasury .payment-history a {grid-template-columns: auto minmax(0,1fr);}
+  .cx-treasury .payment-history .payment-amount {text-align: end;}
+  .cx-treasury .payment-history time {grid-column: 1 / -1;}
+}
+@media (min-width: 700px) {
+  .cx-treasury .payment-history a {grid-template-columns: 90px minmax(0,1fr) minmax(0,1fr);}
+  .cx-treasury .payment-history time {grid-row: 1;grid-column: 2;}
+  .cx-treasury .payment-history .payment-amount {grid-row: 1;grid-column: 3;}
+}

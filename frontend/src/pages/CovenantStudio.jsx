@@ -3063,7 +3063,7 @@ function CodeTerminalDrawer({ covenantId, initialCode, liveData, surface, hasPub
               <pre
                 ref={gutterRef}
                 aria-hidden="true"
-                className="m-0 w-12 shrink-0 select-none overflow-hidden border-r border-white/[0.06] px-2 py-4 text-right font-mono text-[12.5px] leading-[1.65] text-[#f7f8fa]/55"
+                className="m-0 w-12 shrink-0 select-none overflow-hidden px-2 py-4 text-right font-mono text-[12.5px] leading-[1.65] text-[#f7f8fa]/55"
               >{lineNumbers}</pre>
               <textarea
                 ref={editorRef}

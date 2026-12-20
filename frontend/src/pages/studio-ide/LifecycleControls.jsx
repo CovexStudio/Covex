@@ -49,7 +49,7 @@ export default function LifecycleControls({ scene, setScene, html, save }) {
         </select>
         {scene && <button type="button" aria-haspopup="dialog" className="ide-btn" onClick={() => setEditing(!editing)}>Edit screen</button>}
       </div>
-      {scene && <p role="status">Design preview only · scripts off · no live state</p>}
+      {scene && <p role="status">Design preview only. Scripts are off and live data is unavailable.</p>}
       {scene && editing && <EditScreen html={html} scene={scene} save={save} close={() => setEditing(false)} />}
     </div>
   );

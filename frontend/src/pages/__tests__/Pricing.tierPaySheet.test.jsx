@@ -119,7 +119,7 @@ describe('after approval: live progress', () => {
   it('says sent with the transaction, 0 of 6 confirmations, and names the address', () => {
     const t = text(progress({ status: 'waiting', confirmations: 0, required_confirmations: 6 }));
     expect(t).toContain('Sent');
-    expect(t).toContain('Transaction abababab');
+    expect(t).toContain('Transaction ' + 'ab'.repeat(32));
     expect(t).toContain('0 of 6 confirmations');
     expect(t).toContain('Builder placement for');
     expect(progress({ status: 'waiting' })).toContain(FRIEND);

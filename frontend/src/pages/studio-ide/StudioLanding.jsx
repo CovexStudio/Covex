@@ -51,7 +51,7 @@ export default function StudioLanding({build = false}) {
       </h1>}
       <IdeNotice />
       <div id="workspace-main" tabIndex={-1} className="ide-picker-stage">
-        <Suspense fallback={<div role="status">Opening workspace…</div>}>
+        <Suspense fallback={<div role="status">Opening workspace</div>}>
           {spend ? <Spend key={JSON.stringify([address,appNetwork,!!networkMismatch])}/> : build && params.has('draft') ? <DraftFunding/> : build ? <SourceDesk id={params.get('file')}/> : <IdePicker/>}
         </Suspense>
       </div>

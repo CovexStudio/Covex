@@ -55,7 +55,7 @@ export default function HostedConfirmSheet({ dialog, onConfirm, onDecline }) {
   const help=error?'Rebuild the ticket to check the latest fee before signing.':({
     connecting:'Approve account access in your wallet to prepare the ticket.',
     preparing:'Checking the available coins and calculating the network fee.',
-    review:'Kaspa mainnet · '+(count>1?'Each ticket has its own approval and fee.':'One ticket'),
+    review:'Kaspa mainnet. '+(count>1?'Each ticket has its own approval and fee.':'One ticket'),
     signing:hosted?'Review the transaction in the wallet window. Return here after approving or declining.':'Review the request in your connected wallet. You can cancel here before submission.',
   })[phase]||'You can check the ticket and exact network fee here before requesting any signature.';
   return createPortal(

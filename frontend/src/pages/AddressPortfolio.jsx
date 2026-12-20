@@ -11,7 +11,6 @@ import { explorerAddressUrl } from '../lib/explorer';
 import { apiUrl } from '../lib/apiBase';
 import { pacedFetch } from '../lib/edgeReadPace.js';
 import { fundingState } from '../lib/covenantFunding.js';
-import { truncateMiddle } from '../lib/format.js';
 import ProfileNames from '../components/ProfileNames';
 import { readProfileNames, emptyNamesView, NAME_STATE_PRESENT, NAME_STATE_UNKNOWN } from '../lib/profileNames.js';
 import {
@@ -229,7 +228,7 @@ function AddressView({ network, addr, own }) {
       <section className="cv-identity" aria-label="Public address">
         <div className="cv-address">
           <details>
-            <summary title={addr}>{truncateMiddle(addr, 12, 6)}</summary>
+            <summary title={addr}>Address ending in {addr.slice(-8)}</summary>
             <code>{addr}</code>
           </details>
           <CopyButton value={addr} label="Copy address" size={16} />
@@ -301,7 +300,7 @@ function AddressView({ network, addr, own }) {
               <Link to={`/covenant/${encodeURIComponent(c.tx_id)}`}>
                 <div>
                   <h3 data-title-plain>{c.name || c.covenant_type || 'Covenant'}</h3>
-                  <p>{[c.category,truncateMiddle(c.tx_id, 9, 6)].filter(Boolean).join(' · ')}</p>
+                  {c.category && <p>{c.category}</p>}<code className="cv-contract-id" dir="ltr">{c.tx_id}</code>
                   {summary && <span className="cv-short-description">{summary}</span>}
                 </div>
                 <div className="cv-account-value">

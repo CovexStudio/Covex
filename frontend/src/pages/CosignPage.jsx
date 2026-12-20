@@ -24,7 +24,6 @@ import { sighashWords } from '../wallet/core/sighash.js';
 import './cosignPage.css';
 
 const openWallet = () => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('covex:open-wallet-drawer')); };
-const short = (a) => (a && a.length > 24 ? `${a.slice(0, 14)}…${a.slice(-8)}` : a || '');
 
 function expiryWords(ms) {
   const left = Number(ms) - Date.now();
@@ -72,7 +71,7 @@ function FileExchange({ read, busy, connected, onExport, onImport }) {
     <label className="mt-4 block">Participant
       <select value={account} onChange={event => setPicked(event.target.value)} disabled={busy}
         className="mt-1 block min-h-11 w-full rounded-lg border border-white/15 bg-[#15171a] px-3 text-white">
-        {accounts.map((key,i) => <option value={key} key={key}>{i+1} · {keyAddress(key).slice(0,11)}…{keyAddress(key).slice(-6)}</option>)}
+        {accounts.map((key,i) => <option value={key} key={key}>Account {i+1} ending in {keyAddress(key).slice(-8)}</option>)}
       </select>
     </label>
     <code className="mt-2 block break-all text-xs">{keyAddress(account)}</code>
@@ -337,17 +336,17 @@ export default function CosignPage() {
                 <summary className="cursor-pointer py-3 text-white">Inputs, locks and mass</summary>
                 <p>These details come from the spend file. Covex checks the original coins against the node when you continue.</p>
                 {status.details.inputs.map((coin, i) => <div key={coin.point} className="mt-3 grid gap-1">
-                  <strong className="text-white">{coin.contract ? 'Contract' : 'Wallet'} input {i+1} · {kas(coin.value)}</strong>
+                  <strong className="text-white">{coin.contract ? 'Contract' : 'Wallet'} input {i+1} <span className="ml-2">{kas(coin.value)}</span></strong>
                   <code className="break-all">{coin.point}</code>
                   <span className="break-all">{coin.address}</span>
-                  {coin.covenant && <span className="break-all">Covenant ID · {coin.covenant}</span>}
-                  <span>Sequence {r.u.tx.inputs[i].sequence} · Budget {coin.compute_budget}</span>
+                  {coin.covenant && <span className="break-all">Covenant ID <code>{coin.covenant}</code></span>}
+                  <span>Sequence {r.u.tx.inputs[i].sequence}<br/>Budget {coin.compute_budget}</span>
                   {coin.contract && <details><summary className="cursor-pointer py-2">Arguments and redeem script</summary>
                     <code className="block break-all">{coin.signature_script_hex}</code>
                   </details>}
                 </div>)}
-                <p className="mt-4">Lock time {r.u.tx.lockTime} · Relay mass {status.details.mass} · Storage mass {status.details.storage}</p>
-                <p>Network fee {kas(status.details.fee)} · Estimated fee {kas(status.details.estimate)}</p>
+                <p className="mt-4">Lock time {r.u.tx.lockTime}<br/>Relay mass {status.details.mass}<br/>Storage mass {status.details.storage}</p>
+                <p>Network fee {kas(status.details.fee)}<br/>Estimated fee {kas(status.details.estimate)}</p>
               </details>}
             </section>
 
@@ -362,7 +361,7 @@ export default function CosignPage() {
                   return (
                     <div key={s.n} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-white/10 pt-2">
                       <span className="min-w-0 break-all font-mono text-[13px] text-[#e6e8ed]" title={keyAddress(s.signer)}>
-                        {xonly && slotIsFor(s, xonly) ? 'You' : short(keyAddress(s.signer))}
+                        {xonly && slotIsFor(s, xonly) ? 'You' : <span className="break-all">{keyAddress(s.signer)}</span>}
                       </span>
                       <span className="text-[13px] text-[#c9ced6]">
                         {!isContractInput(r.u, s.input) ? `wallet input ${s.input + 1}` : `coin ${s.input + 1}, ${s.param}`}{words ? `, ${words.toLowerCase()}` : ''}{s.scheme === 'ecdsa' ? ', ECDSA' : ''}
@@ -377,11 +376,11 @@ export default function CosignPage() {
             <section className="mt-5 rounded-xl border border-white/10 bg-white/[0.03] p-5" aria-label="Actions">
               {!flow.txid && <div className="flex flex-wrap gap-2">
                 {!wallet?.address ? <button type="button" className="cs-btn" onClick={openWallet}>Connect Covex Wallet</button> : null}
-                {wallet?.address && mineLeft ? <button type="button" className="cs-btn" disabled={!!busy} onClick={() => doAction('sign')}>{busy === 'sign' ? 'Signing…' : 'Sign in Covex Wallet'}</button> : null}
+                {wallet?.address && mineLeft ? <button type="button" className="cs-btn" disabled={!!busy} onClick={() => doAction('sign')}>{busy === 'sign' ? 'Signing' : 'Sign in Covex Wallet'}</button> : null}
                 {status?.complete ? <button type="button" className="cs-btn" disabled={!!busy} onClick={() => doAction('send')}>{busy === 'send' ? 'Sending' : 'Send to Kaspa'}</button> : null}
                 {status?.complete ? <button type="button" className="cs-btn cs-btn-ghost" disabled={!!busy} onClick={() => doAction('check')}>Check without sending</button> : null}
                 {!r.slot && Object.keys(r.sigs).length ? <button type="button" className="cs-btn cs-btn-ghost" disabled={!!busy} onClick={() => doAction('host')}>{busy === 'host' ? 'Putting it on Covex' : 'Keep it waiting on Covex'}</button> : null}
-                {r.slot && xonly && r.slots.some((x) => x.scheme === 'schnorr' && x.signer === xonly) ? <button type="button" className="cs-btn cs-btn-ghost" disabled={!!busy} onClick={() => doAction('close')}>{busy === 'close' ? 'Closing…' : 'Close it on Covex'}</button> : null}
+                {r.slot && xonly && r.slots.some((x) => x.scheme === 'schnorr' && x.signer === xonly) ? <button type="button" className="cs-btn cs-btn-ghost" disabled={!!busy} onClick={() => doAction('close')}>{busy === 'close' ? 'Closing' : 'Close it on Covex'}</button> : null}
                 <button type="button" className="cs-btn cs-btn-ghost" onClick={copy}>Copy link</button>
                 <button type="button" className="cs-btn cs-btn-ghost" onClick={download}>Download file</button>
                 <button type="button" className="cs-btn cs-btn-ghost" disabled={!!busy} onClick={() => fileRef.current?.click()}>Join another copy</button>
@@ -398,7 +397,7 @@ export default function CosignPage() {
           </>
         )}
         <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={onFile} />
-        {loading && <p role="status">Reading and verifying the spend…</p>}
+        {loading && <p role="status">Reading and verifying the spend</p>}
         {note ? <p className="mt-4 text-[15px] text-kaspa-green" role="status">{note}</p> : null}
         {error ? <p className="mt-4 text-[15px] text-[#ff8a7a]" role="alert">{error}</p> : null}
       </div>

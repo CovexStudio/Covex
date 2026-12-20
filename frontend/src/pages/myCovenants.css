@@ -18,7 +18,7 @@
 .cx-mine-page .cv-script-check code {display:block;font:13px/1.6 monospace;padding-bottom:10px;overflow-wrap:anywhere;white-space:normal}
 .cx-mine-page .cv-script-consent {
   display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;
-  padding:12px 0;border-top:1px solid var(--cv-border);
+  padding:12px 0;
 }
 .cx-mine-page .cv-script-consent p {margin:0;max-width:64ch}
 .cx-mine-page .cv-script-consent button {
@@ -28,7 +28,7 @@
 .cx-mine-page .cv-script-reading strong {font-size:18px;color:var(--cv-ink);font-weight:600}
 .cx-mine-page .cv-script-reading ul {max-height:300px;overflow:auto}
 .cx-mine-page .cv-script-reading li {
-  border-top:1px solid var(--cv-border);display:grid;grid-template-columns:minmax(0,1fr) auto;
+  display:grid;grid-template-columns:minmax(0,1fr) auto;
   align-items:center;gap:10px;padding-block:10px;
 }
 @media(max-width:640px) {

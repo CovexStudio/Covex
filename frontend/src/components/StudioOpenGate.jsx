@@ -132,7 +132,7 @@ export default function StudioOpenGate({ lastLockId = '' }) {
             <p className="mt-2 text-[14px] leading-6 text-[#f7f8fa]">Connect the wallet that made a covenant and its covenants are listed here.</p>
           ) : mine.loading && !mine.rows.length ? (
             <div className="mt-3 grid gap-2" role="status">
-              <span className="sr-only">Reading the covenants this wallet made...</span>
+              <span className="sr-only">Reading the covenants this wallet made</span>
               <span className="cx-skel block h-12" aria-hidden="true" />
               <span className="cx-skel block h-12 opacity-70" aria-hidden="true" />
             </div>

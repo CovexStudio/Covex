@@ -74,7 +74,7 @@ function TransactionStatus({ txid, message, error }) {
     {!confirmed && error && <p role="alert" className="cv-spend-warning">{error}</p>}
     {!confirmed && message && <p role="status">{message}</p>}
     <ChainId value={txid} />
-    <button className="cs-btn cs-btn-ghost" type="button" disabled={reading} onClick={refresh}>{reading ? 'Checking…' : 'Check confirmation'}</button>
+    <button className="cs-btn cs-btn-ghost" type="button" disabled={reading} onClick={refresh}>{reading ? 'Checking' : 'Check confirmation'}</button>
     <p role="status">{status}</p>
   </div>;
 }

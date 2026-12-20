@@ -18,7 +18,7 @@
 .me-how-body p { margin: 0; font-size: 0.92rem; line-height: 1.55; color: rgba(226, 236, 233, 0.82); }
 
 .me-card { display: grid; gap: 16px; padding: 22px 24px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.09); background: linear-gradient(180deg, rgba(20, 27, 32, 0.96), rgba(12, 16, 20, 0.96) 220px); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 24px 60px rgba(0, 0, 0, 0.42); min-width: 0; }
-.me-card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding-bottom: 14px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); min-width: 0; }
+.me-card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding-bottom: 4px; min-width: 0; }
 .me-card-title { margin: 0; font-size: 1.2rem; line-height: 1.3; font-weight: 700; letter-spacing: -0.01em; color: #f2f6f9; }
 .me-card-meta { font-size: 0.85rem; color: rgba(210, 224, 220, 0.7); min-width: 0; overflow-wrap: anywhere; }
 .me-text { margin: 0; font-size: 0.93rem; line-height: 1.55; color: rgba(214, 226, 222, 0.76); }
@@ -33,7 +33,7 @@
 .me-page .me-id .cvx-id-text { flex: 1 1 auto; min-width: 0; }
 html body .me-page .me-id button.cvx-id-copy { flex: 0 0 auto; min-width: 58px; min-height: 34px; margin: 0 !important; padding: 0 12px; border-radius: 8px; border: 1px solid rgba(73, 234, 203, 0.3); background: rgba(73, 234, 203, 0.08); color: #9ff3e2; opacity: 1; font-size: 0.74rem; font-weight: 650; letter-spacing: 0.06em; }
 html body .me-page .me-id button.cvx-id-copy:hover { background: rgba(73, 234, 203, 0.16); }
-.me-wallet-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, 0.07); min-width: 0; }
+.me-wallet-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding-top: 4px; min-width: 0; }
 .me-help { margin: 0; flex: 1 1 240px; min-width: 0; font-size: 0.84rem; line-height: 1.5; color: rgba(200, 214, 210, 0.66); }
 
 /* Buttons */
@@ -67,7 +67,7 @@ html body .me-page .me-id button.cvx-id-copy:hover { background: rgba(73, 234, 2
 .me-k { font-size: 0.76rem; color: rgba(200, 214, 210, 0.64); white-space: nowrap; }
 .me-v { font-size: 1.05rem; font-weight: 700; color: #9ff3e2; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .me-event-links { display: flex; justify-content: flex-end; margin-top: -6px; }
-.me-page .me-event .dk-facts { padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.me-page .me-event .dk-facts { padding-top: 6px; border-top: 0; }
 .me-page .me-event .dk-mine li, .me-page .me-coins li { background: rgba(255, 255, 255, 0.025); border-color: rgba(255, 255, 255, 0.07); }
 .me-page .dk-card { background: rgba(255, 255, 255, 0.025); }
 

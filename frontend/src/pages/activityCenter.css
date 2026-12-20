@@ -34,14 +34,13 @@
   background:var(--ac-surface); border:1px solid var(--ac-border);
   border-radius:16px; padding:clamp(16px,2.4vw,26px);
 }
-.activity-center .ac-wallet {border-top:2px solid var(--ac-accent)}
 .activity-center .ac-amount {display:block; margin-top:16px; font-weight:600; font-variant-numeric:tabular-nums}
-.activity-center .ac-line {padding:13px 0; border-top:1px solid var(--ac-border)}
+.activity-center .ac-line {padding:13px 0; min-width:0}
 .activity-center .ac-line:last-child {padding-bottom:0}
 .activity-center .ac-line :is(span,time) {font-size:13px; color:var(--ac-muted)}
 .activity-center ol {padding:0; margin:0; list-style:none}
 .activity-center code,.activity-center summary {font:13px/1.6 ui-monospace,monospace}
-.activity-center code {display:block; padding:4px 0}
+.activity-center code {display:block; padding:4px 0; min-width:0;overflow-wrap:anywhere;white-space:normal}
 .activity-center summary {padding-block:12px}
 .activity-center .ac-empty {padding:16px; border-radius:10px; background:color-mix(in srgb,var(--ac-accent) 6%,transparent); color:var(--ac-ink)}
 .activity-center .ac-welcome {padding:clamp(24px,4vw,48px)}
@@ -56,7 +55,7 @@
 .activity-center .ac-wallet {container-type:inline-size}
 .activity-center .ac-amount {font-size:clamp(16px,6.6cqi,30px);letter-spacing:-.02em}
 .activity-center .ac-amount small {font-size:15px;color:var(--ac-muted)}
-.activity-center .ac-balances {border-top:1px solid var(--ac-border);margin-top:14px;padding-top:18px}
+.activity-center .ac-balances {margin-top:14px;padding-top:12px}
 .activity-center .ac-balances p {margin-bottom:4px}
 .activity-center .ac-filters {
   display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin-bottom:16px;

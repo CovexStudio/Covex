@@ -1951,7 +1951,7 @@ export default function CovenantInteractive() {
           throw new Error('Wait for a live chain reading at or after this switch’s heir deadline.');
         }
       };
-      setSpendStatus('Checking the recorded output on Kaspa…');
+      setSpendStatus('Checking the recorded output on Kaspa');
       const liveUtxos = await readCoins();
       const recorded = pickSpendOutpoint(liveUtxos, deployTxId, source.index);
       if (!liveUtxos.length) throw new Error(describeMissingP2shUtxo(liveUtxos, deployTxId, source.index));
@@ -1964,7 +1964,7 @@ export default function CovenantInteractive() {
       checkCurrent();
       await checkDeadline();
       checkCurrent();
-      setSpendStatus('Checking the recipient, amount and network fee…');
+      setSpendStatus('Checking the recipient, amount and network fee');
       const prep = await prepareWalletSpend(apiUrl('/covenant/p2sh/prepare-spend'), {
         network: 'mainnet', deploy_tx_id: selected.txid, destination_addr: dest,
         redeem_script_hex: source.redeemHex, redeem_kind: source.redeemKind,
@@ -2004,7 +2004,7 @@ export default function CovenantInteractive() {
         intendedDest: dest, signerXonly, signal: request.signal,
       });
       checkCurrent();
-      setSpendStatus('Rechecking the signed payment before submission…');
+      setSpendStatus('Rechecking the signed payment before submission');
       recheckPageCoin(await readCoins(), selected);
       await checkDeadline();
       checkCurrent();
@@ -3126,7 +3126,7 @@ export default function CovenantInteractive() {
                 The script commits one hash per outcome. Revealing the matching secret selects
                 the winning branch, and the winning side key claims via Recover. If no valid
                 secret is revealed, the refund key can reclaim after the relative delay.
-                A proportional split among many winners is a settlement transaction that the winning key signs. The script does not bind those output amounts. Output binding stays off.
+                A proportional split among many winners is a settlement transaction that the winning key signs. This script does not enforce the individual payout amounts.
               </p>
               <Link
                 to={`/recover?id=${encodeURIComponent(id)}`}
@@ -3442,7 +3442,7 @@ export default function CovenantInteractive() {
                             </div>
                             <input value={claimForm.description} onChange={e => setClaimForm(f => ({ ...f, description: e.target.value }))} placeholder="Description (optional)" className="w-full text-sm bg-black/50 border border-white/10 rounded-xl px-3 py-2 outline-none focus:border-blue-400/50" />
                             <button onClick={submitClaim} disabled={claimBusy} className="w-full py-2.5 rounded-xl bg-blue-500 text-white text-sm font-bold hover:bg-blue-400 transition-colors disabled:opacity-60">
-                              {claimBusy ? 'Verifying on-chain...' : 'Verify and open Studio'}
+                              {claimBusy ? 'Verifying on-chain' : 'Verify and open Studio'}
                             </button>
                           </div>
                         )}
@@ -3555,7 +3555,7 @@ export default function CovenantInteractive() {
                         className="w-full uppercase tracking-wide"
                       >
                         {executing ? null : address ? <ShieldCheck size={20} /> : <Lock size={20} />}
-                        {executing ? 'Processing...' : address ? 'Sign & Execute' : 'Interact with this covenant'}
+                        {executing ? 'Processing' : address ? 'Sign & Execute' : 'Interact with this covenant'}
                       </Button>
 
                       {deployUri && (

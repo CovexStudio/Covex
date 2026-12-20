@@ -140,7 +140,7 @@ export default function WhatIsKaspaPage() {
           <H2>The BlockDAG advantage</H2>
           <div className="mt-4">
             {ADVANTAGES.map((item) => (
-              <div key={item.title} className="border-b border-white/10 py-4 light:border-slate-200">
+              <div key={item.title} className="py-4">
                 <h3 className="text-[16px] font-semibold text-white light:text-slate-900">{item.title}</h3>
                 <p className="mt-1 text-[15px] leading-relaxed text-[#c5cad3] light:text-slate-700">{item.body}</p>
               </div>
@@ -153,7 +153,7 @@ export default function WhatIsKaspaPage() {
           <Prose>
             A transaction is created, broadcast, mined, ordered, and confirmed. Creating and broadcasting work like Bitcoin. The blockDAG changes how blocks are ordered.
           </Prose>
-          <ol className="mt-2 border-t border-white/10 light:border-slate-200">
+          <ol className="mt-2">
             {STEPS.map((step) => (
               <li key={step.title} className="py-3">
                 <div>
@@ -176,7 +176,7 @@ export default function WhatIsKaspaPage() {
           </Prose>
           <div className="mt-2">
             {TERMS.map((term) => (
-              <div key={term.title} className="border-b border-white/10 py-4 light:border-slate-200">
+              <div key={term.title} className="py-4">
                 <h3 className="text-[15px] font-semibold text-white light:text-slate-900">{term.title}</h3>
                 <p className="mt-1 text-[15px] leading-relaxed text-[#c5cad3] light:text-slate-700">{term.body}</p>
               </div>
@@ -192,11 +192,11 @@ export default function WhatIsKaspaPage() {
           <Prose>
             Kaspa's own lore page separates three things that are easy to mash together. Crescendo and Toccata have activated. DAGKnight has not. The 100 block-per-second idea is a later target, not a feature of DAGKnight.
           </Prose>
-          <div className="mt-4 border-t border-white/10 text-[15px] leading-relaxed text-[#c5cad3] light:border-slate-200 light:text-slate-700">
-            <p className="border-b border-white/10 py-4 light:border-slate-200"><span className="font-semibold text-white light:text-slate-900">Crescendo, live.</span> 5 May 2025, DAA 110,165,000. KIP-14 moved the network from 1 to 10 blocks per second, with sampled difficulty, storage mass, and the first transaction-introspection opcodes (KIP-10). The Rust node release is rusty-kaspa v1.0.0.</p>
-            <p className="border-b border-white/10 py-4 light:border-slate-200"><span className="font-semibold text-white light:text-slate-900">Toccata, live.</span> 30 June 2026, DAA 474,165,565. Covenant spending rules, covenant identity, and sequencing commitments. SilverScript v1.0.0 compiles that logic down to Kaspa Script. Kaspa also describes native proof checks on this fork. Covex does not ship a prover.</p>
-            <p className="border-b border-white/10 py-4 light:border-slate-200"><span className="font-semibold text-white light:text-slate-900">DAGKnight, not live.</span> The 2022 paper is a parameterless generalization of GHOSTDAG. Kaspa describes the coming hard fork as aiming at 25 to 40 millisecond blocks, and as still ahead of the live network. GHOSTDAG is what orders blocks today.</p>
-            <p className="border-b border-white/10 py-4 light:border-slate-200"><span className="font-semibold text-white light:text-slate-900">100 blocks per second, a 2027 target.</span> kaspa.org/lore places a 10 millisecond block time on a 2027 hard fork, and says that rate would likely need further changes to how miners point at DAG tips, plus more node work. It is not an activated parameter.</p>
+          <div className="mt-4 text-[15px] leading-relaxed text-[#c5cad3] light:text-slate-700">
+            <p className="py-4"><span className="font-semibold text-white light:text-slate-900">Crescendo, live.</span> 5 May 2025, DAA 110,165,000. KIP-14 moved the network from 1 to 10 blocks per second, with sampled difficulty, storage mass, and the first transaction-introspection opcodes (KIP-10). The Rust node release is rusty-kaspa v1.0.0.</p>
+            <p className="py-4"><span className="font-semibold text-white light:text-slate-900">Toccata, live.</span> 30 June 2026, DAA 474,165,565. Covenant spending rules, covenant identity, and sequencing commitments. SilverScript v1.0.0 compiles that logic down to Kaspa Script. Kaspa also describes native proof checks on this fork. Covex does not ship a prover.</p>
+            <p className="py-4"><span className="font-semibold text-white light:text-slate-900">DAGKnight, not live.</span> The 2022 paper is a parameterless generalization of GHOSTDAG. Kaspa describes the coming hard fork as aiming at 25 to 40 millisecond blocks, and as still ahead of the live network. GHOSTDAG is what orders blocks today.</p>
+            <p className="py-4"><span className="font-semibold text-white light:text-slate-900">100 blocks per second, a 2027 target.</span> kaspa.org/lore places a 10 millisecond block time on a 2027 hard fork, and says that rate would likely need further changes to how miners point at DAG tips, plus more node work. It is not an activated parameter.</p>
           </div>
           <Prose>
             Builder docs draw a second line. Covenants fit asset rules and one protected state that advances one step at a time. Based apps, and the fuller vProgs direction, are for shared mutable state. Kaspa's build page calls the vProgs runtime a source of patterns, not yet a stable external API. Covex is on the covenant side of that line.
@@ -215,7 +215,7 @@ export default function WhatIsKaspaPage() {
           </Prose>
           <div className="mt-2">
             {NEXT.map((item) => (
-              <div key={item.title} className="border-b border-white/10 py-4 light:border-slate-200">
+              <div key={item.title} className="py-4">
                 <p className="text-[13px] text-[#8b919a] light:text-slate-500">{item.kicker}</p>
                 <h3 className="mt-1 text-[16px] font-semibold text-white light:text-slate-900">{item.title}</h3>
                 <p className="mt-1 text-[15px] leading-relaxed text-[#c5cad3] light:text-slate-700">{item.body}</p>
@@ -273,9 +273,9 @@ export default function WhatIsKaspaPage() {
 
         <section>
           <H2>Papers</H2>
-          <ul className="mt-4 border-t border-white/10 light:border-slate-200">
+          <ul className="mt-4">
             {PAPERS.map((paper) => (
-              <li key={paper.href} className="border-b border-white/10 light:border-slate-200">
+              <li key={paper.href}>
                 <a href={paper.href} target="_blank" rel="noreferrer" className="block py-3">
                   <span className="text-[15px] font-medium text-white light:text-slate-900">{paper.title}</span>
                   <span className="mt-1 block text-[14px] leading-relaxed text-[#9aa0a8] light:text-slate-600">{paper.subtitle}</span>
@@ -293,9 +293,9 @@ export default function WhatIsKaspaPage() {
           <div className="mt-4">
             <ToccataStatus />
           </div>
-          <dl className="mt-4 border-t border-white/10 light:border-slate-200">
+          <dl className="mt-4">
             {SPECS.map((spec) => (
-              <div key={spec.label} className="grid gap-1 border-b border-white/10 py-3 light:border-slate-200 sm:grid-cols-[9.5rem_8.5rem_minmax(0,1fr)] sm:items-baseline sm:gap-4">
+              <div key={spec.label} className="grid gap-1 py-3 sm:grid-cols-[9.5rem_8.5rem_minmax(0,1fr)] sm:items-baseline sm:gap-4">
                 <dt className="text-[14px] text-[#8b919a] light:text-slate-500">{spec.label}</dt>
                 <dd className="font-mono text-[14px] text-white light:text-slate-900">{spec.value}</dd>
                 <dd className="text-[14px] leading-relaxed text-[#c5cad3] light:text-slate-700">{spec.sub}</dd>
@@ -309,9 +309,9 @@ export default function WhatIsKaspaPage() {
 
         <section>
           <H2>Official resources</H2>
-          <ul className="mt-4 border-t border-white/10 light:border-slate-200">
+          <ul className="mt-4">
             {RESOURCES.map((item) => (
-              <li key={item.href} className="border-b border-white/10 light:border-slate-200">
+              <li key={item.href}>
                 <a href={item.href} target="_blank" rel="noreferrer" className="block py-3">
                   <span className="text-[15px] font-medium text-white light:text-slate-900">{item.title}</span>
                   <span className="mt-1 block text-[14px] leading-relaxed text-[#9aa0a8] light:text-slate-600">{item.desc}</span>

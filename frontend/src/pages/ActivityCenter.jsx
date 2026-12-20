@@ -7,9 +7,8 @@ import { usePersonalDisplay } from '../lib/personalDisplay.js';
 import PersonalDisplay, { ExactKas, Stamp } from './PersonalDisplay.jsx';
 import './activityCenter.css';
 
-const short = text => text.slice(0,12)+'…'+text.slice(-7);
 function Loading({part,what}) {
-  return part?.failed?<p role="alert">{what} unavailable. Refresh to try again.</p>:<p role="status">Checking {what.toLowerCase()}…</p>;
+  return part?.failed?<p role="alert">{what} unavailable. Refresh to try again.</p>:<p role="status">Checking {what.toLowerCase()}</p>;
 }
 function Go({to,children}) {
   return <Link className="ac-link" to={to}>{children}<ArrowRight size={16} aria-hidden="true"/></Link>;
@@ -21,9 +20,9 @@ function WalletCard({account,part,display}) {
     <h2><Wallet size={19} aria-hidden="true"/>Wallet balance</h2>
     {!part||part.failed?<Loading part={part} what="Balance"/>:<>
       <strong className="ac-amount"><ExactKas amount={part.data} display={display}/></strong>
-      <p>Kaspa mainnet · Checked <Stamp display={display} at={part.at}/></p>
+      <p>Kaspa mainnet, checked <Stamp display={display} at={part.at}/></p>
     </>}
-    <details><summary>{short(address)}</summary><code>{address}</code></details>
+    <details><summary>Wallet address</summary><code>{address}</code></details>
     <Go to={'/address/'+encodeURIComponent(address)}>Open address portfolio</Go>
     <div className="ac-balances">
       <h3>Contract balances</h3>
@@ -74,7 +73,7 @@ function ReviewRows({data,display}) {
     {rows.map(x=><div className="ac-line" key={x.id}>
       <div>
         <h3>{x.optional?'Optional signature':'Co-signature requested'}</h3>
-        <code>{short(x.id)}</code>
+        <code>{x.id}</code>
         {remind>0&&x.expiry-cutoff<=remind*60000&&<strong className="ac-soon">Expiring soon</strong>}
         <span>Expires <Stamp display={display} at={x.expiry} deadline/></span>
       </div>
@@ -130,7 +129,7 @@ function Recent({part,display}) {
       hits.length===0?<p className="ac-empty">No matching records in this check.</p>:
       <ol>{hits.map(row=><li key={row.id} className="ac-line">
         <div><h3>{row.label}</h3>{row.at?<Stamp display={display} at={row.at}/>:<span>Time unavailable</span>}</div>
-        <Go to={'/covenant/'+row.contract}><code>{short(row.contract)}</code></Go>
+        <Go to={'/covenant/'+row.contract}><code>{row.contract}</code></Go>
       </li>)}</ol>}
   </section>;
 }
@@ -159,7 +158,7 @@ function Snapshot({account,network,refresh,display}) {
     <header>
       <h1>My activity</h1>
       <button type="button" disabled={pending} onClick={refresh}>
-        <RefreshCw size={16} aria-hidden="true"/>{pending?'Checking…':'Refresh'}
+        <RefreshCw size={16} aria-hidden="true"/>{pending?'Checking':'Refresh'}
       </button>
     </header>
     <PersonalDisplay display={display} section="activity"/>

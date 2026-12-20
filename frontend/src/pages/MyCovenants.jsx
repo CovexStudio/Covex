@@ -99,10 +99,10 @@ function Library({ address,network }) {
         {localRows.map(c => <li key={keyOf(c)} className="cv-record">
           <div className="cv-record-main">
             <h3 data-title-plain>{c.contract || 'Covenant'}</h3>
-            <p>{c.claimed ? 'Imported' : 'Created here'} · {c.amount===null?'Recorded amount unavailable':
+            <p>{c.claimed ? 'Imported' : 'Created here'}</p><p>{c.amount===null?'Recorded amount unavailable':
               <>Recorded <span className="cv-exact"><ExactKas display={display} amount={c.amount}/></span></>}</p>
-            {c.workspace&&<p>Saved on Covex{c.workspace.name&&c.workspace.name!==c.contract?' · '+c.workspace.name:''}
-              {c.workspace.rev?<span className="cv-exact"> · Revision {display.count(c.workspace.rev)}</span>:''}</p>}
+            {c.workspace&&<p>Saved on Covex{c.workspace.name&&c.workspace.name!==c.contract?' as '+c.workspace.name:''}
+              {c.workspace.rev?<span className="cv-exact"> Revision {display.count(c.workspace.rev)}</span>:''}</p>}
           </div>
           <Link className="cv-text-action" to={studioPathOf(c)}>Open in Studio</Link>
           <details>
@@ -127,7 +127,7 @@ function Library({ address,network }) {
         </li>)}
       </ul>
     </section>}
-    {saved.state === 'loading' && <p role="status">Checking saved projects…</p>}
+    {saved.state === 'loading' && <p role="status">Checking saved projects</p>}
     {saved.state === 'error' && <p role="alert">Couldn’t load projects saved on Covex. <button className="cv-text-action" onClick={reload}>Retry</button></p>}
     {list && !remoteRows.length && !localRows.length && ['signed-out','ready'].includes(saved.state) && (term.trim() ? <div className="cv-empty"><h3 data-title-plain>No matches</h3><button className="cv-text-action" onClick={()=>search('')}>Clear search</button></div>
       : <div className="cv-empty">

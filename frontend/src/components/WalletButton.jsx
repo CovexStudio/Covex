@@ -5,7 +5,6 @@ import { explorerAddressUrl } from '../lib/explorer';
 import { registerDrawerOpener, walletBalanceText, narrowBalanceText } from '../lib/walletButtonHelpers.js';
 import { Link } from 'react-router-dom';
 import { useWallet, NETWORK_LABELS, walletCovenantBadge, walletsForDevice, IN_BROWSER_KEY_EVIDENCE } from './WalletContext';
-import { truncateMiddle } from './ChainId.jsx';
 import { isAccepted } from '../lib/legalGate';
 import { Wallet, AlertTriangle, ExternalLink, RefreshCw, X, Loader2, KeyRound, ShieldCheck, ChevronDown, Copy, Check, LayoutDashboard, Coins, LogOut, Repeat } from '../lib/icons.js';
 import { useDialog } from '../lib/useDialog.js';
@@ -206,9 +205,9 @@ function AccountAddress({ address }) {
   return <>
     <div className="wallet-menu-address">
       <button type="button" className="wallet-address-toggle" dir="ltr"
-        aria-label={`${expanded ? 'Hide' : 'Show'} full address ${truncateMiddle(address, 22)}`}
+        aria-label={`${expanded ? 'Hide' : 'Show'} full address ending in ${address.slice(-8)}`}
         aria-expanded={expanded} title={address} onClick={() => setExpanded(!expanded)}>
-        {truncateMiddle(address, 22)}
+        {expanded ? 'Hide address' : 'Address ending in ' + address.slice(-8)}
       </button>
       <button type="button" className="wallet-copy" aria-label="Copy address" title="Copy address" onClick={copy}>
         {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
@@ -518,7 +517,7 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
   const sompi = networkMismatch ? null : report?.sompi ?? balance;
   const amounts = walletBalanceText(sompi);
   const label = report?.estimated ? 'Estimated ' + report.label.toLowerCase() : report?.label || 'Balance';
-  const status = networkMismatch ? 'Wrong network' : balanceLoading ? 'Checking…' : 'Unavailable';
+  const status = networkMismatch ? 'Wrong network' : balanceLoading ? 'Checking' : 'Unavailable';
   const description = amounts ? label + ' ' + amounts.exact + ' KAS' : status;
   const compact = amounts && amounts.compact.length > 7 ? narrowBalanceText(sompi) : amounts?.compact;
   const longEstimate = report?.estimated && compact?.length > 4;
@@ -567,7 +566,7 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
               ? <img src={meta.logo} alt="" className="w-4 h-4 rounded shrink-0" />
               : null}
           <span className="wallet-account-data">
-            <span className="wallet-account-id" dir="ltr">{truncateMiddle(address, 17, 5)}</span>
+            <span className="wallet-account-id" dir="ltr">Account {address.slice(-7)}</span>
             <span className="wallet-account-value">
               {longEstimate && <span className="wallet-account-short">Estimated</span>}
               {amounts ? <span className={longEstimate ? 'wallet-account-full' : undefined}>
@@ -670,7 +669,7 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
                   className="wallet-menu-disconnect"
                 >
                   <LogOut size={17} aria-hidden="true" />
-                  {disconnecting ? 'Disconnecting…' : switching ? 'Disconnect to switch' : 'Disconnect'}
+                  {disconnecting ? 'Disconnecting' : switching ? 'Disconnect to switch' : 'Disconnect'}
                 </button>
               </div>
             </div>

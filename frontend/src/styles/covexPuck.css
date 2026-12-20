@@ -1159,8 +1159,8 @@ html[data-studio-editor="1"] .covex-studio [class*="PuckLayout-inner"] {
   background: #09090c;
 }
 .cvx-code-terminal .cvx-code-gutter {
-  background: #0c0d12;
-  border-color: rgba(255, 255, 255, 0.06);
+  background: #09090c;
+  border: 0;
 }
 .cvx-code-terminal textarea {
   caret-color: #49eacb;

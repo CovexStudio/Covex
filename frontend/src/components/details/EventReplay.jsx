@@ -10,7 +10,6 @@ import './eventReplay.css';
 
 const money = value => value == null ? 'Unknown' : kasOfSompi(value);
 const amount = value => value == null ? 'Amount unavailable' : value + ' sompi';
-const short = step => hash(step?.txid) ? step.txid.slice(0, 8) + '…:' + (step.index ?? '?') : 'Unknown output';
 
 function Evidence({ step, steps, select, revisions }) {
   const view = compareStep(step, steps);
@@ -20,7 +19,7 @@ function Evidence({ step, steps, select, revisions }) {
   const { inputs, outputs, time } = record;
   const publication = priorPublication(revisions, time);
   return <>
-    <p className="ev-status">{short(step)} · Accepted by index{time ? <> · <time dateTime={new Date(time).toISOString()}>
+    <p className="ev-status">Output #{step.index} accepted by index{time ? <> <time dateTime={new Date(time).toISOString()}>
       {new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' })} UTC
     </time></> : ''}</p>
     <dl className="ev-amounts">
@@ -34,7 +33,7 @@ function Evidence({ step, steps, select, revisions }) {
     {(prev?.script || current) && <div className="ev-transition">
       {prev?.script && <strong>{prev.script === selected.script ? 'Output lock unchanged' : 'Output lock changed'}</strong>}
       {(prev?.code || current) && <div>{prev?.code && prev.code.name !== current?.name && <span>{prev.code.name} → </span>}{current?.name || 'Unknown program'}</div>}
-      {stateChanged != null && <div>{stateChanged ? 'State bytes changed' : 'State bytes unchanged'}{changed.length ? ' · ' + changed.join(', ') : ''}</div>}
+      {stateChanged != null && <div>{stateChanged ? 'State bytes changed' : 'State bytes unchanged'}{changed.length ? ', ' + changed.join(', ') : ''}</div>}
     </div>}
     {current?.board && <details key={'board-' + pointKey(step)}>
       <summary>Review recorded board</summary>
@@ -46,11 +45,11 @@ function Evidence({ step, steps, select, revisions }) {
     {publication && <details>
       <summary>Publication log at block time</summary>
       <p>Latest earlier records in the available log. These dates cannot prove which interface anyone used.</p>
-      {publication.deployment && <p>Project revision {publication.deployment.number} · {new Date(publication.deployment.time).toISOString()}</p>}
-      {publication.upload && <p>Interface upload {publication.upload.number} · {new Date(publication.upload.time).toISOString()}</p>}
+      {publication.deployment && <p>Project revision {publication.deployment.number}<br/>{new Date(publication.deployment.time).toISOString()}</p>}
+      {publication.upload && <p>Interface upload {publication.upload.number}<br/>{new Date(publication.upload.time).toISOString()}</p>}
     </details>}
     <details key={pointKey(step)}>
-      <summary>Transaction details · {record.truncated ? 'Partial list' : inputs.length + ' in, ' + outputs.length + ' out'}</summary>
+      <summary>Transaction details ({record.truncated ? 'Partial list' : inputs.length + ' in, ' + outputs.length + ' out'})</summary>
       <dl className="ev-details">
         <div><dt>Transaction ID</dt><dd><code>{record.txid}</code></dd></div>
         <div><dt>Output lock #{index}</dt><dd><code>{selected.script}</code></dd></div>
@@ -61,12 +60,12 @@ function Evidence({ step, steps, select, revisions }) {
       </dl>
       {record.truncated && <p>Showing at most 256 inputs and 256 outputs. Totals unavailable.</p>}
       {inputs.map((input, i) => <div className="psrc-step" key={i}>
-        <strong>Input #{input.position ?? '?'}{prev?.input === input && (prev.bound ? ' · Previous event output' : ' · Linked input')}</strong> · {amount(prev?.input === input ? prev.value : input.value)}
+        <strong>Input #{input.position ?? '?'}{prev?.input === input && (prev.bound ? ' (previous event output)' : ' (linked input)')}</strong> {amount(prev?.input === input ? prev.value : input.value)}
         <code>{input.txid && input.index != null ? pointKey(input) : 'Outpoint unavailable'}</code>
         {prev?.input === input && prev.index != null && <button type="button" onClick={() => select(prev.index)}>View previous output</button>}
       </div>)}
       {outputs.map((out, i) => <div className="psrc-step" key={i}>
-        <strong>Output #{out.position ?? '?'}{out === selected ? ' · Selected' : ''}</strong> · {amount(out.value)}
+        <strong>Output #{out.position ?? '?'}{out === selected ? ' (selected)' : ''}</strong> {amount(out.value)}
         <code>{out.script || 'Lock unavailable'}</code>
       </div>)}
       {successor != null && <div className="psrc-step">
@@ -108,7 +107,7 @@ function StudioOutput({ step, revisions }) {
     }).finally(() => clearTimeout(timer));
     return () => { controller.abort(); clearTimeout(timer); };
   }, [attempt, txid, index, covenantId, label]);
-  if (!state) return <p role="status">Reading the selected transaction…</p>;
+  if (!state) return <p role="status">Reading the selected transaction</p>;
   if (state.error) return <div role="status"><p>{state.error}</p>
     <button type="button" onClick={() => retry(n => n + 1)}>Retry lookup</button></div>;
   return <Evidence step={state} steps={[state]} revisions={revisions} />;

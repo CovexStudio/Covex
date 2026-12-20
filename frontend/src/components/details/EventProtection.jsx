@@ -21,7 +21,7 @@ export default function EventProtection({project,evidence,save}) {
   }
   return <details className="ev-protection">
     <summary>Creator, mute &amp; report</summary>
-    <p>{evidence.proof===true?'Record signer':'Listed creator · unverified'}</p>
+    <p>{evidence.proof===true?'Record signer':'Listed creator (unverified)'}</p>
     <bdi dir="ltr">{address||'Address unavailable'}</bdi>
     <p>A signature checks the record against a key. Independently check the creator’s identity, media rights and spending rules.</p>
     <button type="button" onClick={()=>setMute(project.id,!muted)}>{muted?'Unmute in Explore':'Mute in Explore'}</button>

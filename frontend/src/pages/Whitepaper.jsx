@@ -321,7 +321,7 @@ export default function Whitepaper() {
                     href={url}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex min-h-11 items-center gap-1.5 border-b border-white/[0.06] text-[14px] text-[#d7dbe2] last:border-b-0 hover:text-[#49eacb] light:border-slate-200 light:text-slate-700"
+                    className="inline-flex min-h-11 items-center gap-1.5 text-[14px] text-[#d7dbe2] hover:text-[#49eacb] light:text-slate-700"
                   >
                     <ExternalLink size={14} className="shrink-0 text-[#49eacb]" />
                     <span className="min-w-0 break-words">{label}</span>
