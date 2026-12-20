@@ -6,9 +6,9 @@ import { normalizeNetworkId } from './kaspaNetworkIds.js';
 import { normalizePages } from './pageVariants.js';
 
 export const sourceFormat = 'covex.source.v1';
-export const sourceAccept = '.sil,.argent,.arg,.asm,.hex,.json';
+export const sourceAccept = '.sil,.argent,.arg,.asm,.hex,.bin,.json';
 export const sourceLanguages = {silverscript:'SilverScript',argent:'Argent',script:'Raw script'};
-const types = {sil:'silverscript',argent:'argent',arg:'argent',asm:'script',hex:'script'};
+const types = {sil:'silverscript',argent:'argent',arg:'argent',asm:'script',hex:'script',bin:'script'};
 const maxFile = 280000;
 const prefix = 'covex.source.workspace.v1.';
 const guard = (condition, message) => { if (!condition) throw Error(message); };
@@ -21,13 +21,19 @@ function label(value) {
   return Array.from(name).slice(0, 80).join('').trim();
 }
 
+// Keep user formatting, including line endings, in text files. A .hex
+// import must never fall back to interpreting individual words as assembly.
+function wholeHex(text) {
+  return text.trim().replace(/^0x/i, '').trim().split(/\s+/).every(word => /^(?:[0-9a-f]{2})+$/i.test(word));
+}
+
 export function sourceDownload({ name, source, language }) {
   // A local file must still be recoverable when autosave or JSON export fails.
   guard(languageOk(language),'Choose SilverScript, Argent or a raw script.');
   publicText(source);
-  const base = label(name).replace(/\.(sil|arg|argent|hex|asm)$/i, '')
+  const base = label(name).replace(/\.(sil|arg|argent|hex|asm|bin)$/i, '')
     .replace(/[^\p{L}\p{N}_. -]/gu, '_').replace(/^\.+/,'').trim() || 'covenant';
-  const suffix = language === 'script' && /^(?:0x)?(?:[0-9a-f]{2})+$/i.test(source.trim())
+  const suffix = language === 'script' && wholeHex(source)
     ? '.hex' : {silverscript:'.sil',argent:'.arg',script:'.asm'}[language];
   return { base, suffix, text: source };
 }
@@ -35,6 +41,9 @@ const languageOk = lang => typeof lang === 'string' && Object.hasOwn(sourceLangu
 function publicText(text) {
   guard(typeof text === 'string' && !text.includes('\0') && !text.includes('\uFFFD') &&
     !/[\uD800-\uDFFF]/u.test(text), 'Choose a UTF-8 text file without binary data.');
+  screenPrivateText(text);
+}
+function screenPrivateText(text) {
   guard(!/-----BEGIN (?:\w+ )*PRIVATE KEY-----|\b(?:private[_ -]?key|mnemonic|recovery[_ -]?phrase|seed[_ -]?phrase|api[_ -]?key|access[_ -]?token)["']?\s*[:=]/i.test(text),
     'This looks like private material. Remove it before saving a public project.');
 }
@@ -99,14 +108,29 @@ export function decodeSource(text, network) {
 }
 export async function readSourceFile(file, network) {
   guard(file && file.size<=maxFile,'Select a public source file up to 100 KB or a source project up to 280 KB.');
+  const suffix=file.name.split('.').pop().toLowerCase();
+  if (suffix==='bin') {
+    // Read as bytes. UTF-8 conversion would corrupt arbitrary operands,
+    // remove a leading BOM and replace bytes such as ff.
+    const { EDITOR_REDEEM_LIMIT } = await import('./kaspaScript.js');
+    guard(file.size > 0 && file.size <= EDITOR_REDEEM_LIMIT, 'Choose 1 to 10,000 bytes of public redeem script.');
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    screenPrivateText(new TextDecoder().decode(bytes));
+    return {network:networkId(network),language:'script',name:label(file.name),source:bytesToHex(bytes)};
+  }
   let text;
   try { text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()); }
   catch { throw Error('Save the file as UTF-8 text and try again.'); }
-  const suffix=file.name.split('.').pop().toLowerCase();
   if (suffix==='json') return decodeSource(text,network);
-  guard(Object.hasOwn(types,suffix),'Choose a .sil, .arg, .argent, .asm, .hex or .json file.');
+  guard(Object.hasOwn(types,suffix),'Choose a .sil, .arg, .argent, .asm, .hex, .bin or .json file.');
   guard(text.trim(),'Choose a file containing public source.');
-  if (suffix==='hex') guard(/^(?:0x)?(?:[0-9a-f]{2})+$/i.test(text.trim()),'Supply complete hexadecimal bytes in the .hex file.');
+  if (suffix==='hex') guard(wholeHex(text),'Supply complete hexadecimal bytes in the .hex file. Separate bytes with whitespace and use at most one leading 0x.');
+  // A decimal-only assembly file such as "1 2" can otherwise become byte
+  // 0x12. Reject ambiguous source rather than silently changing the lock.
+  if (suffix==='asm' && /^(?:[0-9\s]+|0x[0-9a-f\s]+)$/i.test(text.trim())) {
+    const digits=text.trim().replace(/^0x/i,'').replace(/\s/g,'');
+    guard(digits.length%2!==0, 'Ambiguous assembly. Add a # comment to mark assembly, or use .hex for exact redeem bytes.');
+  }
   return {network:networkId(network),language:types[suffix],name:label(file.name),source:validateBuffer(text)};
 }
 export function sourcePath(id) {

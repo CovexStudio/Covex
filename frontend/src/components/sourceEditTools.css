@@ -1,0 +1,64 @@
+#build-desk .source-edit-tools {
+  max-height: min(36dvh, 18rem);
+  overflow: auto;
+  scrollbar-width: thin;
+  color: #c7d3de;
+  line-height: 1.45;
+}
+#build-desk .source-edit-tools :is(code, span) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#build-desk .source-edit-tools button {
+  border-radius: 6px;
+  min-height: 40px;
+  text-align: left;
+}
+#build-desk .source-edit-tools button[aria-pressed=true] {
+  color: #e7fffb;
+  background: #193937;
+}
+#build-desk .source-edit-tools button:last-child { margin-inline-start: auto; }
+#build-desk .source-tool-toggle { min-width: 34px; justify-content: center; }
+@media (max-width: 380px) {
+  #build-desk.source-ide :is(#build-editor#build-editor,.argent-panel) .source-tool-toggle { padding-inline: 5px !important; }
+}
+
+#build-desk .source-examples {
+  width: min(94vw, 36rem);
+  margin: auto;
+  padding: clamp(14px, 3vw, 24px);
+  max-height: 88dvh;
+  overflow: auto;
+  border: 1px solid #34444c;
+  border-radius: 12px;
+  background: #10171e;
+  color: #d3dde6;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.source-examples::backdrop { background: #030609bc; }
+#build-desk .source-examples :is(h2, strong) { font-weight: 580; }
+#build-desk .source-examples h2 { font-size: 17px; }
+#build-desk .source-examples :is(p, li, details) { margin-block: 12px; }
+#build-desk .source-examples pre {
+  padding: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 13px/1.6 'JetBrains Mono', monospace;
+  color: #d5f1ed;
+  background: #090f14;
+}
+#build-desk .source-examples div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-block: 8px; }
+#build-desk .source-examples div:first-child { margin-top: 0; justify-content: space-between; }
+#build-desk .source-examples :is(button, summary) { cursor: pointer; min-height: 44px; color: #83e7d4; padding: 10px 12px; }
+#build-desk .source-examples button { border-radius: 6px; border: 1px solid #2d404a; }
+#build-desk .source-examples :is(button:hover, button[aria-pressed=true]) { background: #163330; border-color: #42c2ad; }
+#build-desk .source-examples button:disabled { opacity: .6; }
+#build-desk .source-examples small { display: block; color: #afbec6; font-size: 13px; }
+#build-desk .source-examples > strong, #build-desk .source-examples [data-match=false] { color: #ffc795; }
+#build-desk .source-examples li strong[data-match] { display:block; }
+@media (max-width: 379px) {
+  /* The same command remains in Editor tools and on Ctrl/Cmd+F. */
+  #build-desk.source-ide #build-editor#build-editor .source-find-direct { display: none !important; }
+}

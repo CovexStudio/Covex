@@ -1,5 +1,5 @@
 import TerminalSource, { TerminalInk } from './TerminalSource.jsx';
-import { diagnosticLine } from '../lib/silverContract.js';
+import { diagnosticLine, lineRange } from '../lib/silverContract.js';
 import { useSourceEdits } from './SourceEditTools.jsx';
 // Argent converts one actor at a time into SilverScript. An answer belongs
 // only to the exact editor request that started it, even after a retry.
@@ -182,13 +182,15 @@ export default function ArgentPanel({ active = true, source = '', onSource, onLo
       if (!tabIndents.current) { tabIndents.current = true; return; }
       e.preventDefault();
       const ta = e.currentTarget;
-      ta.setRangeText('    ', ta.selectionStart, ta.selectionEnd, 'end');
-      changeSource(ta.value);
+      const block = ta.value.slice(ta.selectionStart,ta.selectionEnd);
+      const next = '    ' + block.replace(/\n(?!$)/g,'\n    ');
+      edits.edit(ta.selectionStart,ta.selectionEnd,next,block ? 0 : next.length,block ? next.length : 0);
     }
   };
 
   const selectedActor = lowered ? lowered.actors.find((a) => a.name === lowered.selected) : null;
   const blank = !source.trim();
+  const issue = lineRange(source.replace(/\r\n?/g,'\n'),diagnosticLine(diagnostic));
   const sourceBytes = typeof TextEncoder === 'function' ? new TextEncoder().encode(source || '').length : (source || '').length;
   const sourceBytesHint = <span className="silver-bytes-long"> source</span>;
 
@@ -212,6 +214,7 @@ export default function ArgentPanel({ active = true, source = '', onSource, onLo
           bytesTestid="argent-live-bytes"
           starter={null}
         >
+          {edits.trigger}
           {cleared && blank ? (
             <button
               type="button"
@@ -298,6 +301,7 @@ export default function ArgentPanel({ active = true, source = '', onSource, onLo
         {error ? (
           <div id="argent-error" className="argent-error" role="alert" data-testid="argent-error">
             <p className="argent-error-text">{error}</p>
+            {issue && <button className="studio-error-jump" type="button" onClick={()=>edits.select(issue.start,issue.end)}>Go to line {diagnosticLine(diagnostic)}</button>}
             {diagnostic ? <pre className="argent-error-diag" data-testid="argent-error-diagnostic">{diagnostic}</pre> : null}
           </div>
         ) : null}

@@ -1,49 +1,65 @@
 import { useRef, useState } from 'react';
-import { opcodeLibrary } from '../lib/opcodeChoices.js';
+import { MoreHorizontal } from '../lib/routeIcons.js';
+import { completions, declarations, disassembly, inspectSource, partner, reindent } from '../lib/sourceTools.js';
+import { lineRange } from '../lib/silverContract.js';
+import './sourceEditTools.css';
 
-const keywords = ['contract', 'entry', 'function', 'require', 'checkSig', 'checkMultiSig', 'pubkey', 'sig', 'int', 'bool', 'bytes', 'return', 'if', 'else', 'true', 'false'];
-const pairs = { '(':')', '{':'}', '[':']' };
+export { partner };
 
-// Jump to the paired delimiter, ignoring comments and quoted literals.
-export function partner(text, at) {
-  const stack = [];
-  for (const token of text.matchAll(/\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[()[\]{}]/g)) {
-    const key = token[0];
-    if (key.length !== 1) continue;
-    if (pairs[key]) stack.push(token);
-    else {
-      const open = stack.pop();
-      if (!open || pairs[open[0]] !== key) return -1;
-      if (open.index === at) return token.index;
-      if (token.index === at) return open.index;
-    }
+// Use the visible syntax layer to locate tabs, long lines and non-ASCII text.
+// The native textarea always measures offsets in LF-normalised UTF-16.
+function reveal(el,start) {
+  const box = el.closest('.silver-scroll');
+  const mirror = el.previousElementSibling;
+  if (!box || !mirror) return;
+  const nodes = document.createTreeWalker(mirror,NodeFilter.SHOW_TEXT);
+  let node;
+  while ((node=nodes.nextNode())) {
+    if (start >= node.length) { start -= node.length; continue; }
+    const range = document.createRange();
+    range.setStart(node,start);
+    range.setEnd(node,start+1);
+    const hit = range.getBoundingClientRect();
+    const area = box.getBoundingClientRect();
+    box.scrollTop += hit.top - area.top - box.clientHeight/2;
+    box.scrollLeft += hit.left - area.left - box.clientWidth/3;
+    return;
   }
-  return -1;
 }
 
-export function useSourceEdits(field, source, change, language) {
+export function useSourceEdits(field, value, change, language) {
+  const source = value.replace(/\r\n?/g,'\n');
   const [panel, show] = useState('');
   const [term, find] = useState('');
   const [replacement, setReplacement] = useState('');
   const [note, report] = useState('');
-  const [options, suggest] = useState([]);
+  const [details, display] = useState(null);
+  const [index, highlight] = useState(0);
+  const [line, go] = useState('');
   const search = useRef(null);
-  function select(start, end) {
+  const current = details?.source===source && details.language===language ? details : null;
+  const choices = current?.options || [];
+
+  function select(start,end) {
     const el = field.current;
+    if (!el || el.value!==source) return;
     el.focus({preventScroll:true});
     el.setSelectionRange(start,end);
-    const scroller = el.closest('.silver-scroll') || el;
-    const style = getComputedStyle(el);
-    const line = source.slice(0,start).split('\n');
-    scroller.scrollTop = Math.max(0,(line.length-1)*(parseFloat(style.lineHeight)||22)-scroller.clientHeight/2);
-    scroller.scrollLeft = Math.max(0,line.at(-1).length*parseFloat(style.fontSize)*0.6-scroller.clientWidth/2);
+    reveal(el,start);
   }
-  function edit(start,end,value,offset=value.length) {
+  function edit(start,end,text,offset=text.length,extent=0) {
     const el = field.current;
-    if (!el || el.value !== source) return;
-    select(start,end);
-    if (!document.execCommand?.('insertText',false,value)) change(source.slice(0,start)+value+source.slice(end));
-    requestAnimationFrame(()=>{if(field.current===el)el.setSelectionRange(start+offset,start+offset);});
+    if (!el || el.value!==source) return;
+    el.focus({preventScroll:true});
+    el.setSelectionRange(start,end);
+    const result = source.slice(0,start)+text+source.slice(end);
+    let ok = false;
+    try { ok = document.execCommand('insertText',false,text); } catch { /* Browser editing commands unavailable. */ }
+    if (!ok && el.value===source) change(result);
+    requestAnimationFrame(()=>{
+      if (field.current!==el || el.value!==result) return;
+      el.setSelectionRange(start+offset,start+offset+extent);
+    });
   }
   function next() {
     if (!term) return;
@@ -61,30 +77,89 @@ export function useSourceEdits(field, source, change, language) {
     show('search');
     requestAnimationFrame(()=>{search.current?.focus();search.current?.select();});
   }
-  function close() {show('');field.current?.focus();}
+  function close() {show('');field.current?.focus({preventScroll:true});}
+  function info(data) {
+    display({...data,source,language});
+    show('info');
+  }
+  function inspect() {info(inspectSource(source,language,field.current.selectionStart));}
+  function outline() {
+    if (language==='script') return info(disassembly(source, field.current.selectionStart));
+    const links = declarations(source,language).filter(row=>!row.scope);
+    info({note:links.length?'Declarations':'No recognised declarations.',links});
+  }
+  function openLine() {
+    report('');
+    go('');
+    show('line');
+    requestAnimationFrame(()=>search.current?.focus());
+  }
+  function jump() {
+    const row = /^\d+$/.test(line) && lineRange(source,Number(line));
+    if (!row) return report('Choose a line from 1 to '+source.split('\n').length+'.');
+    show('');
+    select(row.start,row.end);
+  }
+  function format() {
+    const result = reindent(source,language);
+    if (result.error) {
+      if (result.at != null) select(result.at,result.at+1);
+      return info({note:result.error});
+    }
+    if (result.text===source) return info({note:'Indentation is already consistent.'});
+    const before = source.slice(0,field.current.selectionStart).split('\n');
+    const start = lineRange(result.text,before.length).start;
+    const currentLine = result.text.slice(start).split('\n',1)[0];
+    const column = currentLine.match(/^[ \t]*/)[0].length+before.at(-1).trimStart().length;
+    show('');
+    edit(0,source.length,result.text,start+Math.min(currentLine.length,column));
+  }
+  function history(command) {
+    close();
+    try { if (document.execCommand(command)) return; } catch { /* Native history is browser-owned. */ }
+    info({note:'No '+command+' available in this editor.'});
+  }
+  function suggest() {
+    const el=field.current;
+    const options = el.selectionStart===el.selectionEnd ? completions(source,language,el.selectionStart) : [];
+    if (!options.length) return info({note:'No completions here. Place the caret in an identifier or opcode.'});
+    el.focus({preventScroll:true});
+    highlight(0);
+    display({options,source,language,at:el.selectionStart});
+    show('suggest');
+  }
+  function accept(option) {
+    if (!option || !current) return;
+    if (field.current.selectionStart!==current.at || field.current.selectionEnd!==current.at) {
+      return info({note:'The cursor moved. Request completions again.'});
+    }
+    edit(option.start,option.end,option.name);
+    show('');
+  }
   function key(e) {
     if (e.nativeEvent.isComposing) return false;
     const el=e.currentTarget, at=el.selectionStart;
     const mod=e.ctrlKey||e.metaKey;
     if (e.key==='Escape' && panel) close();
+    else if (panel==='suggest' && choices.length && !mod && ['ArrowDown','ArrowUp'].includes(e.key))
+      highlight(i=>(i+choices.length+(e.key==='ArrowDown'?1:-1))%choices.length);
+    else if (panel==='suggest' && choices.length && !mod && e.key==='Enter') accept(choices[index]);
     else if (mod && e.key.toLowerCase()==='f') openSearch();
+    else if (mod && e.key.toLowerCase()==='g') openLine();
+    else if (mod && e.shiftKey && e.key.toLowerCase()==='o') outline();
+    else if (!mod && e.altKey && e.shiftKey && e.code==='KeyF') format();
     else if (mod && e.key===']') {
-      const pos=partner(source,/[()[\]{}]/.test(source.charAt(at))?at:at-1);
+      const pos=partner(source,/[()[\]{}]/.test(source.charAt(at))?at:at-1,language);
       if (pos>=0) select(pos,pos+1);
-      else {show('info');report('Place the caret beside a matching bracket.');}
+      else info({note:'Place the caret beside a matching bracket.'});
     } else if (mod && e.code==='Space') {
-      const word=source.slice(0,at).match(/[\w]+$/)?.[0]||'';
-      const names=language==='script' ? opcodeLibrary.filter(r=>r.fragment).map(r=>r.name) :
-        [...(language==='argent'?[]:keywords),...source.matchAll(/[A-Za-z_]\w*/g)].map(m=>typeof m==='string'?m:m[0]);
-      const matches=[...new Set(names)].filter(n=>n!==word && n.toLowerCase().startsWith(word.toLowerCase().replace(/^op_/,'op'))).slice(0,8);
-      suggest(matches.map(name=>({name,source,start:at-word.length,end:at})));
-      show('suggest');
+      if (e.shiftKey) inspect(); else suggest();
     } else if (!mod && !e.shiftKey && !e.altKey && e.key==='Enter' && at===el.selectionEnd && language!=='script') {
-      const line=source.slice(source.lastIndexOf('\n',at-1)+1,at);
-      const indent=line.match(/^[ \t]*/)[0];
-      const nested=line.trimEnd().endsWith('{');
+      const row=source.slice(source.lastIndexOf('\n',at-1)+1,at);
+      const indent=row.match(/^[ \t]*/)[0];
+      const nested=row.trimEnd().endsWith('{');
       if(!nested && !indent)return false;
-      const prefix='\n'+indent+(nested?'  ':'');
+      const prefix='\n'+indent+(nested?(language==='argent'?'    ':'  '):'');
       edit(at,at,prefix+(nested&&source[at]==='}'?'\n'+indent:''),prefix.length);
     } else {
       if(panel==='suggest'||panel==='info')show('');
@@ -93,8 +168,11 @@ export function useSourceEdits(field, source, change, language) {
     e.preventDefault();
     return true;
   }
-  const choices=options.filter(o=>o.source===source);
-  return {key,openSearch,bar:panel && <div className="source-edit-tools" role="group" aria-label="Source tools"
+  const expanded=Boolean(panel && (current || !['suggest','info'].includes(panel)));
+  const trigger=<button type="button" className="silver-clear silver-act source-tool-toggle"
+    aria-label="Editor tools" title="Editor tools" aria-expanded={expanded}
+    onClick={()=>expanded?close():show('tools')}><MoreHorizontal size={17} aria-hidden="true"/></button>;
+  const bar=expanded && <div className="source-edit-tools" role="group" aria-label="Source tools"
     onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();close();}}}>
     {panel==='search' ? <>
       <input ref={search} aria-label="Find text" placeholder="Find" value={term} onChange={e=>{find(e.target.value);report('');}}
@@ -106,9 +184,34 @@ export function useSourceEdits(field, source, change, language) {
         if(source.slice(a,b)===term)edit(a,b,replacement);
         else next();
       }}>Replace</button>
-    </> : panel==='suggest' ? choices.length ? choices.map(o=><button type="button" key={o.name}
-      onClick={()=>{edit(o.start,o.end,o.name);show('');}}>{o.name}</button>) : 'No completions' : null}
-    {panel!=='suggest'&&<span role="status">{note}</span>}
+    </> : panel==='tools' ? <>
+      <button type="button" onClick={openSearch} title="Ctrl or Cmd + F">Find and replace</button>
+      <button type="button" onClick={openLine} title="Ctrl or Cmd + G">Go to line</button>
+      <button type="button" onClick={outline} title="Ctrl or Cmd + Shift + O">{language==='script'?'Disassembly':'Symbols'}</button>
+      <button type="button" onClick={inspect} title="Ctrl or Cmd + Shift + Space">Inspect at cursor</button>
+      <button type="button" onClick={suggest} title="Ctrl or Cmd + Space">Complete</button>
+      <button type="button" disabled={!source} onClick={format} title="Alt + Shift + F">Format indentation</button>
+      <button type="button" onClick={()=>history('undo')}>Undo</button>
+      <button type="button" onClick={()=>history('redo')}>Redo</button>
+    </> : panel==='line' ? <>
+      <input ref={search} inputMode="numeric" aria-label="Line number" placeholder="Line number" value={line} onChange={e=>go(e.target.value)}
+        onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();jump();}}}/>
+      <button type="button" onClick={jump}>Go</button>
+    </> : panel==='suggest' ? choices.map((option,i)=><button type="button" key={option.name} aria-pressed={i===index}
+      onClick={()=>accept(option)}>{option.name}</button>) : current && <>
+        <span role="status">{current.note}</span>
+        {current.bytes && <code>{current.bytes}</code>}
+        {current.page!=null && current.links.length>8 && <>
+          <button type="button" disabled={!current.page} onClick={()=>display({...current,page:current.page-1})}>Previous</button>
+          <span>{current.page+1} / {Math.ceil(current.links.length/8)}</span>
+          <button type="button" disabled={(current.page+1)*8>=current.links.length} onClick={()=>display({...current,page:current.page+1})}>Next</button>
+        </>}
+        {(current.page==null ? current.links : current.links.slice(8*current.page,8*current.page+8))?.map(row=><button type="button" key={row.start} onClick={()=>{show('');select(row.start,row.end);}}>
+          {row.label || (row.kind+' '+row.signature+' · line '+row.line)}
+        </button>)}
+      </>}
+    {['search','line'].includes(panel)&&<span role="status">{note}</span>}
     <button type="button" onClick={close}>Close</button>
-  </div>};
+  </div>;
+  return {key,openSearch,bar,trigger,edit,select};
 }

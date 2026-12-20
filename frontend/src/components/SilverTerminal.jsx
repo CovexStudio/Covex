@@ -319,7 +319,8 @@ export default function SilverTerminal({
   navigationRef,
   opcodeRef,
 }) {
-  const { address } = useWallet();
+  const { address, appNetwork, networkMismatch } = useWallet();
+  const compileOwner = useRef(null);
   const walletXonly = useMemo(() => schnorrXonlyHexFromAddress(address || ''), [address]);
   // Restore one immutable source + arguments snapshot on mount only.
   const [initial] = useState(() => {
@@ -637,6 +638,7 @@ export default function SilverTerminal({
     // first shortcut a developer tries with an amber compile error. It also stops a second
     // request starting over one in flight, where whichever finished last would win the panel.
     if (loading || !code.trim()) return;
+    compileOwner.current = networkMismatch ? null : {address,appNetwork};
     supersede();
     setExecRunning(false);
     const request = revision.current;
@@ -1009,6 +1011,7 @@ export default function SilverTerminal({
   useEffect(() => {
     onCompiled(stale ? { result: null, compiledFor, error: null, deploy: null, stale: true } : {
       result: state.result,
+      initiatedBy: compileOwner.current,
       // 2026-11-23 v4: a refused compile reaches the Build progress line.
       error: state.loading ? null : (state.error || null),
       compiledFor,
@@ -1051,9 +1054,19 @@ export default function SilverTerminal({
    * (the check rule). The fallbacks are that rule's current values.
    */
   const jumpToLine = (line) => {
-    const range = lineRange(code, line);
     const ta = taRef.current;
-    if (!range || !ta) return;
+    if (!ta) return;
+    const range = lineRange(ta.value, line);
+    if (!range) return;
+    const raw = lane === 'script' && scriptDiagnostic(ta.value,error);
+    if (raw?.line === line) return edits.select(raw.at,raw.at+raw.length);
+    // Pest columns count Unicode characters. Native textarea offsets use UTF-16.
+    const column = diagnostic && formatCompileError(diagnostic).column;
+    const row = Array.from(ta.value.slice(range.start,range.end));
+    if (column > 0 && column <= row.length + 1) {
+      const start = range.start + row.slice(0,column-1).join('').length;
+      return edits.select(start,start+(row[column-1]?.length||0));
+    }
     // Selection first, so nothing below can undo the position.
     ta.focus();
     ta.setSelectionRange(range.start, range.end);
@@ -1226,7 +1239,8 @@ export default function SilverTerminal({
           bytesTestid="build-live-bytes"
           starter={loweredMode ? null : barLead}
         >
-            {isolated && !loweredMode && <button type="button" className="silver-clear silver-act" title="Find and replace (Ctrl or Cmd + F)" onClick={edits.openSearch}>Find</button>}
+            {isolated && !loweredMode && edits.trigger}
+            {isolated && !loweredMode && <button type="button" className="silver-clear silver-act source-find-direct" title="Find and replace (Ctrl or Cmd + F)" onClick={edits.openSearch}>Find</button>}
             {loweredMode ? (
               <button
                 type="button"
@@ -1325,7 +1339,7 @@ export default function SilverTerminal({
         {draftIssue ? <p role="alert" className="rule-warning">Correct the highlighted rule to update the source. The editor still shows the last valid version.</p> : null}
         {/* One status line in the terminal's own voice: compiling, compiled,
             refused, and the closed-fund sentence all read here, in one style. */}
-        <p id="silver-tab-hint" hidden>Ctrl or Cmd + Enter compiles. Tab indents. Escape, then Tab, leaves the editor. Ctrl + Space suggests completions. Ctrl + ] jumps to the matching bracket.</p>
+        <p id="silver-tab-hint" hidden>Ctrl or Cmd + Enter compiles. Tab indents. Escape, then Tab, leaves the editor. Ctrl + Space suggests completions. Ctrl + ] jumps to the matching bracket. Ctrl + G goes to a line. Ctrl + Shift + Space inspects the symbol.</p>
         {statusLine && (
           <div className="silver-foot">
             <div className="silver-status" role="status" aria-live="polite" data-status={statusLine.kind}>
