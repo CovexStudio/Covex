@@ -93,7 +93,12 @@ describe('Recover page - key-no-leak posture', () => {
   it('states the trustless / never-transmits-a-private-key guarantee', () => {
     const html = renderRecover();
     expect(html).toMatch(/never transmits a private key/i);
-    expect(html).toMatch(/DAG-enforced, not Covex-enforced/);
+    expect(html).toMatch(/Kaspa enforces the spending rules/);
+    expect(html).toContain('A kit cannot replace a required signature, secret or oracle response');
+    expect(html).toContain('Never paste a private key here');
+    expect(html).toContain('for="recovery-transaction"');
+    expect(html).toContain('for="recovery-kit"');
+    expect(html).not.toContain('cx-step-n');
     // Covex holds NO keys of any kind: server-side signing was removed outright and the
     // backend refuses to boot if a signing-key variable is even set. The old "no user
     // keys" qualifier dated from a co-sign key that no longer exists anywhere.

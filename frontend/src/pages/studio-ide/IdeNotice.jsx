@@ -1,10 +1,10 @@
 // Use the in-workspace terms notice so it remains reachable above the editor.
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { WELCOME_DOCUMENTS, readWelcomeAcceptance, welcomeNoticeDismissed, dismissWelcomeNotice } from '../../lib/welcomeConsent.js';
 
-/** Marks the page while Studio is open so the footer under it is hidden and out of tab order. */
+/** Reserve the navigation height and hide the footer before the first editor paint. */
 export function useIdeOpen() {
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
     root.classList.add('covex-ide-open');
     return () => root.classList.remove('covex-ide-open');

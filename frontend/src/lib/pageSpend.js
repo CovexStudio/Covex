@@ -9,8 +9,8 @@ import { acceptedRow, pagePoint, rowPoint, samePoint } from './pageOutpoint.js';
 
 export const PAGE_SPEND_CLOSED = Object.freeze({
   pari_settle: 'This page will not broadcast a market settlement. Return the ticket after it ages.',
-  pay_listed: 'Pay list stays closed until Kaspa output binding is on.',
-  refresh_lock: 'A refreshing lock stays closed until Kaspa output binding is on.',
+  pay_listed: 'This page cannot spend a pay list.',
+  refresh_lock: 'This page cannot spend a refreshing lock.',
   resolver_settle: 'This page has no resolver co-sign. It will not settle that path.',
   pool_claim: 'A pooled claim is not offered from this page.',
   pool_concede: 'A pooled concede is not offered from this page.',

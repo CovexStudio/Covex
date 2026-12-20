@@ -446,24 +446,17 @@ export function deployLockIdFromQuery(kind) {
 /** The default lock: the one that needs no parameters and no warnings. */
 export const DEFAULT_LOCK_ID = 'singlesig';
 
-// These two stay on the product list so the picker and the local rebuilder still agree.
-// The fund action stays closed until output binding is enabled. buildDeploySpec still
-// returns a spec. It does not throw for these ids.
-// Kaspa already runs the output opcodes. A user may fund these two templates.
-// Pay list, a refreshing lock, and a ticket draw stay closed because those scripts
-// are not prepared.
+// A bound payment still requires the correct script, amount and signature.
 export const OUTPUT_BINDING_CLOSED = Object.freeze({});
 
 export function outputBindingClosed(id) {
   return OUTPUT_BINDING_CLOSED[id] || '';
 }
 
-// The picker still lists these. The running API returns unknown redeem kind for both,
-// and output binding is off, so the fund action stays closed. buildDeploySpec still
-// returns a spec. It does not throw for these ids.
+// These two specs are inspectable, but the preparation API lacks their redeem kinds.
 export const PREPARED_KIND_CLOSED = Object.freeze({
-  whitelist: 'Pay list stays closed on mainnet until this lock is prepared and output binding is enabled.',
-  keep: 'Refreshing lock stays closed on mainnet until this lock is prepared and output binding is enabled.',
+  whitelist: 'Pay list stays closed on mainnet because Covex cannot prepare this lock.',
+  keep: 'Refreshing lock stays closed on mainnet because Covex cannot prepare this lock.',
 });
 
 export function preparedKindClosed(id) {

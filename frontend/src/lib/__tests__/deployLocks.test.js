@@ -36,8 +36,8 @@ describe('every offered lock is one Kaspa can enforce, this browser can rebuild,
     expect(outputBindingClosed('escrow_bound')).toBe('');
     expect(outputBindingClosed('keep')).toBe('');
     expect(outputBindingClosed('singlesig')).toBe('');
-    expect(preparedKindClosed('whitelist')).toBe('Pay list stays closed on mainnet until this lock is prepared and output binding is enabled.');
-    expect(preparedKindClosed('keep')).toBe('Refreshing lock stays closed on mainnet until this lock is prepared and output binding is enabled.');
+    expect(preparedKindClosed('whitelist')).toBe('Pay list stays closed on mainnet because Covex cannot prepare this lock.');
+    expect(preparedKindClosed('keep')).toBe('Refreshing lock stays closed on mainnet because Covex cannot prepare this lock.');
     expect(preparedKindClosed('winner_bound')).toBe('');
     expect(preparedKindClosed('singlesig')).toBe('');
     expect(rosterFundClosed('parimutuel_bid')).toBe('This kind is recovery-only. New locks, joins and settlement broadcasts are disabled. Locked holders keep the CSV refund path.');

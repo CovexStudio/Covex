@@ -56,8 +56,8 @@ export const AUTHORING_OPEN = Object.freeze([
 export const OFF_LIST = Object.freeze({
   whitelist: 'This bench does not offer that lock.',
   parimutuel_bid: 'This kind is recovery-only. New locks, joins and settlement broadcasts are disabled. Locked holders keep the CSV refund path.',
-  winner_bound: 'Pay one named key stays closed on mainnet until output binding is enabled.',
-  escrow_bound: 'An escrow that pays one of two named keys stays closed on mainnet until output binding is enabled.',
+  winner_bound: 'Pay one named key is unavailable in this editor.',
+  escrow_bound: 'An escrow that pays one of two named keys is unavailable in this editor.',
   keep: 'This bench does not offer that lock.',
   conditional_pool: 'This bench does not offer that lock.',
   zk_market_escrow: 'Parked. This bench does not build a proof.',

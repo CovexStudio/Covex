@@ -125,7 +125,8 @@ describe('CovenantFactsHeader - the above-the-fold fact contract', () => {
     expect(SRC).toContain('The coin at the lock address is a continuation. The script on the indexed record does not open that coin.');
     expect(SRC).toContain('Kaspa consensus enforces this covenant, the strongest guarantee.');
     expect(SRC).not.toContain('KIP-10 is not on');
-    expect(SRC).toContain('Output binding stays off.');
+    expect(SRC).toContain('This script does not enforce the individual payout amounts.');
+    expect(SRC).not.toContain('Output binding stays off.');
   });
 
   it('puts the first fact within one small margin of the identity row (no decorative band)', () => {

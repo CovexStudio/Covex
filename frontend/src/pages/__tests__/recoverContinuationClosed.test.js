@@ -23,7 +23,9 @@ describe('pay list and refreshing lock stay closed on Recover', () => {
     for (const item of ['your key', 'a hash', 'a time lock', 'output age', 'a sealed payment', 'a two-key channel', 'several keys', 'a dead man&apos;s switch', 'a time-decaying lock', 'a conditional outcome', 'a ticket refund']) {
       expect(recover).toContain(item);
     }
-    expect(recover).toContain('Pay list, refreshing lock, pay one key, and two-key escrow stay closed until output binding is on.');
+    expect(recover).toContain('This page cannot spend a pay list or a refreshing lock.');
+    expect(recover).toContain('pay one key and two-key escrow');
+    expect(recover).not.toContain('stay closed until output binding is on');
     expect(recover).toContain("keep: 'Refreshing lock stays closed on this page. This page will not move that coin.'");
     expect(recover).toContain("whitelist: 'Pay list stays closed on this page. This page will not move that coin.'");
 

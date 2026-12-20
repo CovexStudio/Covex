@@ -201,24 +201,12 @@ function CopyRow({ label, value }) {
   );
 }
 
-// One numbered station of the recovery path. Recovery is a sequence, so the page states the
-// sequence instead of implying it: find the covenant, look at the coins, claim them. The step
-// header owns no fill of its own, so the cards it introduces stay the only surfaces on screen.
-//
-// TYPE SCALE. The title was a 13px uppercase micro-label, which put every word on this page
-// between 10px and 13px and left the 24px h1 with nothing beneath it: a two-step scale reads as
-// one shouted line followed by fine print. It is.h-section now (index.css, the canonical scale
-// the rest of the site pulls from), so the page runs h-page -> h-section -> body -> label
-// instead of hand-rolled text-[11.5px] fractions.
-function Step({ n, title, hint, children }) {
+function RecoverySection({ title, hint, children }) {
   return (
     <section className="space-y-4">
-      <div className="relative isolate flex items-start gap-3.5">
-        <span className="cx-step-n mt-0.5 shrink-0 font-mono text-[13px] tabular-nums light:text-slate-500">{n}</span>
-        <div className="relative z-10 min-w-0 flex-1">
-          <h2 className="h-section text-white light:text-slate-900">{title}</h2>
-          {hint && <p className="body-sm text-gray-400 light:text-slate-600 mt-1.5 max-w-[72ch]">{hint}</p>}
-        </div>
+      <div>
+        <h2 className="h-section text-white light:text-slate-900">{title}</h2>
+        {hint && <p className="body-sm text-gray-400 light:text-slate-600 mt-1.5 max-w-[72ch]">{hint}</p>}
       </div>
       {children}
     </section>
@@ -1508,47 +1496,21 @@ export default function Recover() {
   return (
     <div className="relative mx-auto max-w-5xl px-5 pb-24 sm:px-8">
       <div className="relative z-10">
-        {/* ICONOGRAPHY RULING: the 20px ring-buoy in a 44px tinted tile decorated the
-            heading and said nothing the heading did not. It is gone; the word stays. */}
-        {/* MEASURE. The heading and the lede are held to ~62 and ~76 characters while the
-            page itself is wide, because a line of text that runs the full 1024px is not
-            "using the space", it is unreadable. The width buys the two-column step below. */}
-        <header className="max-w-3xl pt-10 sm:pt-14">
-          <p className="mb-4 text-[11px] font-bold uppercase tracking-[0.22em] text-kaspa-green light:text-teal-700">Recover</p>
-          <h1 className="h-display text-white light:text-slate-900">Recover funds from a <span className="text-kaspa-green light:text-teal-700">covenant</span>.</h1>
-          <p className="lede mt-5 max-w-2xl">Paste the redeem script and the witness this lock asks for. This browser signs the spend. The chain checks the script. This page does not receive a key.</p>
-          <div className="cx-recover-scope mt-7 grid max-w-[48rem] grid-cols-1 gap-3 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <div className="cx-glass p-5">
-              <p className="mb-3 text-[13px] font-semibold uppercase tracking-[0.14em] text-[#8b919a]">This page can spend</p>
-              <p className="text-[15px] leading-relaxed text-[#c5cad3] light:text-slate-700">
-                Locks that ask for your key, a hash, a time lock, output age, a sealed payment, a two-key channel, several keys, a dead man&apos;s switch, a time-decaying lock, a conditional outcome or a ticket refund.
-              </p>
-            </div>
-            <div className="cx-glass cx-note-amber p-5">
-              <p className="mb-2 text-[13px] font-semibold uppercase tracking-[0.14em] text-[#8b919a]">Closed for now</p>
-              <p className="text-[15px] leading-relaxed text-[#c5cad3] light:text-slate-700">Pay list, refreshing lock, pay one key, and two-key escrow stay closed until output binding is on.</p>
-            </div>
-          </div>
+        <header className="max-w-4xl pt-10 sm:pt-14">
+          <h1 className="h-display text-balance text-white light:text-slate-900">Recover funds from a <span className="text-kaspa-green light:text-teal-700">covenant</span></h1>
+          <p className="lede mt-5 max-w-2xl">Look up the funding transaction or load your saved kit. Never paste a private key here.</p>
+          <details className="cx-recover-scope mt-5 max-w-2xl text-[15px] leading-relaxed text-[#c5cad3] light:text-slate-700">
+            <summary className="cursor-pointer py-3 font-semibold">Supported locks and signing</summary>
+            <p>Locks can require your key, a hash, a time lock, output age or several keys. Other supported paths include a sealed payment, a two-key channel, a dead man&apos;s switch, a time-decaying lock, a conditional outcome, a ticket refund, pay one key and two-key escrow.</p>
+            <p className="mt-3">This page cannot spend a pay list or a refreshing lock.</p>
+            <p className="mt-3">Kaspa enforces the spending rules. A kit cannot replace a required signature, secret or oracle response. Refunds require a valid refund branch and any applicable delay.</p>
+            <p className="mt-3">This page never transmits a private key. The Covex server holds no keys of any kind for signing your spend. For local signing with your own key, use the <a href="/tools/cold-recovery/" target="_blank" rel="noreferrer" className="text-kaspa-green hover:underline">standalone cold-recovery tool</a>.</p>
+          </details>
         </header>
 
         {!kit ? (
           <div className="mt-8 space-y-10">
-            <Step
-              n={1}
-              title="Find your covenant"
-              hint="Both options load the redeem script for your covenant. The saved kit still works when Covex is down."
-            >
-              {/* TWO WAYS IN, SIDE BY SIDE. These are alternatives, not a sequence, and
-                  stacking them read as one long queue of small boxes down a narrow strip
-                  with the rest of the screen empty. On lg they sit as a pair, which is what
-                  "either way loads the same thing" actually looks like. They stack below
-                  that, so the phrasing of each note stays true in both layouts (this is why
-                  neither says "below" any more). */}
-              {/* ONE surface split by a rule, not two cards in an equal-height grid.
-                  Two cards stretched to match left a 131px hole in the shorter one,
-                  measured; a divider lets each column simply be as tall as it is. */}
-              <div className="rounded-2xl border border-white/10 light:border-slate-200 bg-white/[0.02] light:bg-white p-5 sm:p-6">
-              <div className="grid lg:grid-cols-2">
+            <section aria-label="Find your covenant" className="grid gap-8 lg:grid-cols-2 lg:gap-12">
               {/* Lookup by tx id (works while the API is reachable).
                   min-w-0 on both columns is load-bearing, not decoration: a grid item's
                   min-width is auto, so the textarea's intrinsic size (cols defaults to 20)
@@ -1556,8 +1518,8 @@ export default function Recover() {
                   375px wide. Measured: the card's right edge sat at 359 and the column ran
                   to 395, clipped rather than scrolled, so the paste box lost its right edge
                   on a phone. */}
-              <div className="min-w-0 lg:pr-7">
-                <div className="label-xs text-gray-400 light:text-slate-600 mb-2.5">Look up by transaction id</div>
+              <div className="min-w-0">
+                <label htmlFor="recovery-transaction" className="label-xs block text-gray-400 light:text-slate-600 mb-2.5">Funding transaction ID</label>
                 {/* field-shell: this row is the field (icon + input + button), so it
                     owns the border. Without the class, light mode paints the inner
                     input its own hard border and fill, which drew a box inside a box
@@ -1568,7 +1530,8 @@ export default function Recover() {
                     value={txid}
                     onChange={(e) => setTxid(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter') lookup(); }}
-                    placeholder="covenant tx id"
+                    id="recovery-transaction"
+                    placeholder="Transaction ID"
                     className="flex-1 min-w-0 bg-transparent text-sm text-white light:text-slate-800 placeholder:text-gray-500 outline-none font-mono"
                   />
                   {/* Wrapped, never bound bare: Button spreads props straight onto the
@@ -1582,17 +1545,10 @@ export default function Recover() {
                     <AlertTriangle size={14} className="shrink-0 mt-0.5" /> {lookupError}
                   </div>
                 )}
-                <p className="body-xs text-gray-500 light:text-slate-600 mt-3">Convenient when Covex is online. If it is down, use your saved kit instead.</p>
               </div>
-
-              {/* Paste / upload saved kit (works fully offline).
-                  The rule is a left border at lg and a top border below it. The colour
-                  utilities carry no variant of their own because a border-COLOUR class
-                  paints nothing until some border-WIDTH class turns an edge on, which
-                  keeps this to one flat set of classes instead of stacked light:lg:. */}
-              <div className="min-w-0 mt-7 pt-7 border-t lg:mt-0 lg:pt-0 lg:border-t-0 lg:pl-7 lg:border-l border-white/[0.07] light:border-slate-200">
+              <div className="min-w-0">
                 <div className="flex items-center justify-between mb-2.5 gap-2 flex-wrap">
-                  <div className="label-xs text-gray-400 light:text-slate-600">Paste your recovery kit</div>
+                  <label htmlFor="recovery-kit" className="label-xs text-gray-400 light:text-slate-600">Paste your recovery kit</label>
                   <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-kaspa-green cursor-pointer hover:text-kaspa-green/80">
                     <Upload size={12} className="shrink-0" /> Upload .json
                     <input type="file" accept="application/json,.json" onChange={onFile} className="hidden" />
@@ -1601,7 +1557,8 @@ export default function Recover() {
                 <textarea
                   value={raw}
                   onChange={(e) => setRaw(e.target.value)}
-                  placeholder='Paste the contents of your covex-recovery-*.json file here'
+                  id="recovery-kit"
+                  placeholder="Recovery kit JSON"
                   rows={5}
                   className="w-full flex-1 min-h-[112px] rounded-xl border border-white/10 light:border-slate-300 bg-black/40 light:bg-slate-50 px-3 py-2.5 text-[11px] font-mono text-white light:text-slate-800 placeholder:text-gray-500 outline-none focus:border-kaspa-green/40 resize-y"
                 />
@@ -1613,24 +1570,9 @@ export default function Recover() {
                 <Button shimmer onClick={() => loadFromText(raw)} disabled={!raw.trim()} className="mt-3 w-full">
                   Load recovery kit
                 </Button>
-                <p className="body-xs text-gray-500 light:text-slate-600 mt-3">No kit yet? Open any of your covenants on Covex, use <span className="text-gray-300 light:text-slate-700 font-semibold">Recover</span>, then Download recovery kit, and keep it somewhere safe.</p>
+                <p className="body-xs text-gray-400 light:text-slate-600 mt-3">To save a kit, open your covenant and choose Recover, then Download recovery kit.</p>
               </div>
-              </div>
-              </div>
-            </Step>
-
-            <details className="rounded-2xl border border-kaspa-green/20 bg-kaspa-green/[0.05] p-5 sm:px-6 sm:py-4">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2.5 text-kaspa-green font-bold text-base outline-none focus-visible:ring-2 focus-visible:ring-kaspa-green/50 [&::-webkit-details-marker]:hidden">
-                <ShieldCheck size={17} className="shrink-0" /> DAG-enforced, not Covex-enforced
-              </summary>
-              <p className="mt-3 max-w-[76ch] text-sm text-gray-300 light:text-slate-600 leading-relaxed">
-                Every Covex covenant is a script-locked P2SH commitment on Kaspa. The DAG itself enforces the spend
-                rules; Covex only helps build transactions and holds no keys of any kind. For deterministic kinds, your redeem script and your own key(s) settle through <span className="text-white light:text-slate-900 font-semibold">any Kaspa node</span> even if
-                Covex disappears. Co-signed kinds (resolver-attested) additionally need the deployer-bound
-                external resolver's half-signature or a revealed secret until any CSV timeout refund branch opens. This page never
-                transmits a private key and signs every spend in your browser.
-              </p>
-            </details>
+            </section>
 
             {/* I8: the co-signer verify-then-sign surface. A remote multisig member
                 who was handed a portable signing request needs NO kit and NO Covex
@@ -1649,10 +1591,9 @@ export default function Recover() {
               <ArrowLeft size={13} className="shrink-0" /> Load a different kit
             </button>
 
-            <Step
-              n={1}
+            <RecoverySection
               title="The covenant"
-              hint="These values are the covenant. Keep a copy: with the redeem script and your key, any Kaspa node can settle it."
+              hint="Keep the redeem script and any required witness information. Check the network and funding output against your own records."
             >
               <div className="rounded-2xl border border-white/10 light:border-slate-200 bg-white/[0.02] light:bg-white p-5 space-y-3.5">
                 <div className="flex items-center gap-2.5 mb-0.5">
@@ -1680,12 +1621,11 @@ export default function Recover() {
                   )}
                 </div>
               </div>
-            </Step>
+            </RecoverySection>
 
-            <Step
-              n={2}
-              title="The coins locked here"
-              hint="Read from the Covex node, or a public node when Covex cannot answer. The explorer link above works even if Covex is down."
+            <RecoverySection
+              title="Locked outputs"
+              hint="Check the unspent outputs with a current node before signing."
             >
               {bal.available ? (
                 <div className="rounded-2xl border border-kaspa-green/25 bg-kaspa-green/[0.05] p-5">
@@ -1708,7 +1648,7 @@ export default function Recover() {
                     </div>
                   )}
                   {Array.isArray(bal.utxos) && bal.utxos.length > 0 && (
-                    <div className="mt-3 pt-3 border-t border-white/[0.06] light:border-slate-200">
+                    <div className="mt-5">
                       <div className="text-[10px] uppercase tracking-wider text-gray-500 light:text-slate-600 mb-1.5">Coins at this address ({bal.utxos.length} UTXO{bal.utxos.length === 1 ? '' : 's'})</div>
                       <div className="space-y-1">
                         {bal.utxos.slice(0, 6).map((u, i) => (
@@ -1745,12 +1685,11 @@ export default function Recover() {
                   </p>
                 </div>
               )}
-            </Step>
+            </RecoverySection>
 
-            <Step
-              n={3}
-              title="Claim them"
-              hint={CONTINUATION_RECOVERY_CLOSED[kind] || "Built and signed entirely in this browser, then broadcast through the Covex node (or a public node when Covex is down), or exported for you to submit elsewhere. Your key is never transmitted."}
+            <RecoverySection
+              title="Review the spend"
+              hint={CONTINUATION_RECOVERY_CLOSED[kind] || "Check the destination, amount and fee. Signing locally and submitting to a node are separate actions."}
             >
               <ClaimFlow
                 kit={kit}
@@ -1758,17 +1697,17 @@ export default function Recover() {
                 utxoStatus={{ loading: bal.loading, error: bal.error, available: bal.available }}
                 initialBranch={recoveryBranch}
               />
-            </Step>
+            </RecoverySection>
 
             {/* What the rule means, for orientation. */}
             <div className="rounded-2xl border border-white/10 light:border-slate-200 bg-white/[0.02] light:bg-white p-5">
               <div className="label-xs text-gray-400 light:text-slate-600 mb-2.5">What this covenant&apos;s rule means</div>
               <p className="max-w-[76ch] text-sm text-gray-300 light:text-slate-600 leading-relaxed"><span className="text-white light:text-slate-900 font-semibold">{kindLabel}:</span> {hint}</p>
-              <p className="body-xs max-w-[76ch] text-gray-500 light:text-slate-600 mt-4 pt-4 border-t border-white/[0.06] light:border-slate-200">
-                {CONTINUATION_RECOVERY_CLOSED[kind]
-                  ? CONTINUATION_RECOVERY_CLOSED[kind]
-                  : <>The claim builder above assembles the spend with kaspa-wasm and signs it in your browser; your key never leaves it. Submitting hands that finished transaction to Covex&apos;s node first, and to a public Kaspa node when Covex cannot take it, so the claim still works when Covex is down. Nothing here needs Covex to agree: the covenant rule is enforced by the chain, and Sign &amp; export gives you the same signed transaction to submit anywhere. For a fully air-gapped flow, use the <a href="/tools/cold-recovery/" target="_blank" rel="noreferrer" className="text-kaspa-green hover:underline">standalone cold-recovery tool</a>.</>}
-              </p>
+              {!CONTINUATION_RECOVERY_CLOSED[kind] && (
+                <p className="body-xs max-w-[76ch] text-gray-400 light:text-slate-600 mt-4">
+                  Sign &amp; export saves the signed transaction for separate submission. If a submission is uncertain, check the transaction ID and unspent outputs before trying again.
+                </p>
+              )}
             </div>
           </div>
         )}
