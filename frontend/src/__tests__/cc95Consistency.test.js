@@ -30,7 +30,9 @@ describe('consistency: consistency pass', () => {
     expect(btn).toContain('vw <= 767 || (vh <= 480 && vw <= 1023)');
     const css = src('components/walletMenuPortal.css');
     expect(css).toMatch(/@media \(max-height: 480px\) and \(orientation: landscape\) and \(max-width: 1023px\)/);
-    expect(css).toMatch(/is-sheet \.wallet-menu > \.wallet-menu-disconnect \{ grid-row: 6; \}/);
+    expect(btn).toMatch(/className="wallet-menu-controls"[\s\S]*className="wallet-menu-disconnect"/);
+    expect(css).toMatch(/is-sheet \.wallet-menu-controls \{[^}]*grid-column: 2; grid-row: 2 \/ span 5;/);
+    expect(css).toMatch(/is-sheet \.wallet-menu :is\(\.wallet-menu-switch, \.wallet-menu-disconnect\) \{\s*min-height: 44px;/);
   });
 });
 

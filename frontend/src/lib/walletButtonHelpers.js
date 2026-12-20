@@ -1,13 +1,46 @@
-import { formatHoldingKas, holdingKas } from './explorerResponse.js';
+import { holdingKas } from './explorerResponse.js';
+import { uint64, safeUint } from './exactUint.js';
 
-// Keep tiny nonzero holdings visible on the compact trigger. The open panel
-// always shows the exact amount, including the last sompi.
+// Only the header shortens amounts. Drop excess digits in integer sompi, so
+// the displayed number never exceeds the reported balance by even one sompi.
 export function walletBalanceText(sompi) {
-  if (!Number.isSafeInteger(sompi) || sompi < 0) return null;
-  const exact = holdingKas(sompi);
-  const compact = sompi > 0 && sompi < 1000000 ? '<0.01'
-    : (sompi % 1000000 ? '≈' : '') + formatHoldingKas(sompi);
+  const amount = uint64(sompi);
+  if (amount === null) return null;
+  const exact = holdingKas(amount);
+  const compact = amount > 0n && amount < 1000000n ? '<0.01'
+    : holdingKas(amount - amount % 1000000n);
   return { compact, exact };
+}
+
+export function narrowBalanceText(sompi) {
+  const amount = uint64(sompi);
+  if (amount === null) return null;
+  for (const [scale, suffix] of [[1000000000n,'B'],[1000000n,'M'],[1000n,'K']]) {
+    if (amount >= scale * 100000000n) return walletBalanceText(amount / scale).compact + suffix;
+  }
+  return walletBalanceText(amount).compact;
+}
+
+// Providers may report separate categories. They can overlap, so never add
+// pending receipts or subtract reservations from a provider's available value.
+// The node reports an address total, not a wallet's spendable balance.
+export function walletBalanceReport(data, node = false) {
+  if (!data || data.error || data.network_unsupported || data.stale || data.unavailable) return null;
+  const source = node ? 'balance' : data.available != null ? 'available' : 'confirmed';
+  const amount = uint64(node ? data.balance ?? data.balance_sompi : data[source]);
+  const estimated = data.estimated === true || data.is_estimate === true;
+  const label = { balance:'On-chain balance', available:'Available', confirmed:'Confirmed' }[source];
+  const details = [];
+  if (!node) {
+    for (const [key, name] of [['pending','Pending'],['reserved','Reserved'],['unconfirmed','Unconfirmed']]) {
+      if (!Object.hasOwn(data, key)) continue;
+      const value = uint64(data[key]);
+      details.push({ label:name, amount:value === null ? null : holdingKas(value) });
+    }
+  }
+  if (amount === null && !details.length) return null;
+  return { label, estimated, details, sompi:amount?.toString() ?? null,
+    numeric:estimated ? null : safeUint(amount) };
 }
 
 // One drawer per open request. Exported for the unit test.

@@ -1,3 +1,5 @@
+import { walletBalanceReport } from '../lib/walletButtonHelpers.js';
+import { balancePayload } from '../lib/savedCovenants.js';
 import { walletReviewRequest } from '../lib/walletReviewRequest.js';
 import { connectOnce } from '../lib/walletConnectAttempt.js';
 import { boundedApproval, boundedPayment, mobileCovexBridge, paymentSompi, planInputGuard, requestPlanSignature, reviewedSigner, withWalletApproval } from '../lib/signingRequest.js';
@@ -1016,10 +1018,8 @@ function WalletBridge({ children }) {
         ? provider.getBalance() : provider.request?.({ method: 'getBalance' }),
       8000, 'Balance lookup timed out.');
       if (!current() || (provider.isCovex && provider !== getActiveProvider())) return false;
-      const raw = bal?.available ?? bal?.confirmed;
-      if (!['bigint', 'string', 'number'].includes(typeof raw) || !/^\d+$/.test(String(raw))) return false;
-      const available = Number(raw);
-      if (Number.isSafeInteger(available)) { setActiveBalance(available); return true; }
+      const report = walletBalanceReport(bal);
+      if (report) { setActiveBalance(report); return true; }
     } catch { /* non-fatal: provider getBalance failed - caller falls back to the backend balance */ }
     return false;
   }, [getActiveProvider]);
@@ -1033,13 +1033,13 @@ function WalletBridge({ children }) {
     try {
       const net = appNetwork || 'mainnet';
       const r = await pacedFetch(apiUrl(`/balance/${encodeURIComponent(addr)}?network=${encodeURIComponent(net)}`), {}, { timeoutMs: 12000 });
-      if (!r.ok) return;
-      const d = await r.json();
-      // GET /balance/:address returns { balance: <sompi> } (broadcast.rs get_balance_by_address).
-      const sompi = (d && typeof d.balance === 'number') ? d.balance
-        : (d && typeof d.balance_sompi === 'number') ? d.balance_sompi : null;
-      if (current() && Number.isSafeInteger(sompi) && sompi >= 0) setActiveBalance(sompi);
-    } catch { /* node briefly unreachable; keep last known balance */ }
+      const data = r.ok ? await balancePayload(r) : null;
+      if (!current()) return;
+      const sameAccount = data?.address === addr && data?.network === net;
+      setActiveBalance(sameAccount ? walletBalanceReport(data, true) : null);
+    } catch {
+      if (current()) setActiveBalance(null);
+    }
   }, [appNetwork]);
 
   // Unified balance refresh: extension provider first, backend fallback, dev-mode straight to backend.
@@ -2087,7 +2087,10 @@ function WalletBridge({ children }) {
   const value = {
     activeWalletId,
     address: activeAddress,
-    balance: activeBalance,
+    // Keep the existing safe integer interface for transaction forms.
+    // Header amounts can also represent exact u64 balances and named states.
+    balance: activeBalance?.numeric ?? null,
+    balanceDetails: activeBalance,
     balanceLoading,
     connecting,
     error,

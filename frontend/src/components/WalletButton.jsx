@@ -2,10 +2,10 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react
 import { createPortal } from 'react-dom';
 import './walletMenuPortal.css';
 import { explorerAddressUrl } from '../lib/explorer';
-import { registerDrawerOpener, walletBalanceText } from '../lib/walletButtonHelpers.js';
+import { registerDrawerOpener, walletBalanceText, narrowBalanceText } from '../lib/walletButtonHelpers.js';
 import { Link } from 'react-router-dom';
 import { useWallet, NETWORK_LABELS, walletCovenantBadge, walletsForDevice, IN_BROWSER_KEY_EVIDENCE } from './WalletContext';
-import { ChainId } from './ChainId.jsx';
+import { truncateMiddle } from './ChainId.jsx';
 import { isAccepted } from '../lib/legalGate';
 import { Wallet, AlertTriangle, ExternalLink, RefreshCw, X, Loader2, KeyRound, ShieldCheck, ChevronDown } from '../lib/icons.js';
 import { useDialog } from '../lib/useDialog.js';
@@ -176,8 +176,32 @@ function EventLinkHelp() {
   );
 }
 
+function AccountAddress({ address }) {
+  const [result, setResult] = useState('');
+  useEffect(() => {
+    if (!result) return;
+    const timer = setTimeout(() => setResult(''), 3500);
+    return () => clearTimeout(timer);
+  }, [result]);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(address);
+      setResult('Address copied');
+    } catch {
+      setResult('Select the address to copy it manually.');
+    }
+  }
+  return <div className="wallet-menu-address">
+    <code dir="ltr" tabIndex={0} aria-label="Wallet address">{address}</code>
+    <button type="button" className="cvx-id-copy" aria-label="Copy address" onClick={copy}>
+      {result === 'Address copied' ? 'Copied' : 'Copy'}
+    </button>
+    <span role="status" className={result === 'Address copied' ? 'sr-only' : undefined}>{result}</span>
+  </div>;
+}
+
 export default function WalletButton({ fullLabel = false, prominent = false } = {}) {
-  const { address, balance, balanceLoading, activeWalletId, walletMeta, connecting, error, clearError, wallets, connect, disconnect, refreshBalance, networkMismatch, prepareWalletWindow } = useWallet();
+  const { address, balance, balanceDetails, balanceLoading, activeWalletId, walletMeta, connecting, error, clearError, wallets, connect, disconnect, refreshBalance, networkMismatch, prepareWalletWindow } = useWallet();
   // Recompute the roster on this component's late-injection detection ticks. The context's
   // wallet array does not change merely because an extension injects window.covex/kasware.
   const currentWallets = walletsForDevice();
@@ -425,7 +449,13 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
       });
   };
 
-  const amounts = walletBalanceText(balance);
+  const report = networkMismatch ? null : balanceDetails;
+  const sompi = networkMismatch ? null : report?.sompi ?? balance;
+  const amounts = walletBalanceText(sompi);
+  const label = report?.estimated ? 'Estimated ' + report.label.toLowerCase() : report?.label || 'Balance';
+  const status = networkMismatch ? 'Wrong network' : balanceLoading ? 'Checking…' : 'Unavailable';
+  const description = amounts ? label + ' ' + amounts.exact + ' KAS' : status;
+  const compact = amounts && amounts.compact.length > 8 ? narrowBalanceText(sompi) : amounts?.compact;
   const meta = wallets?.find((w) => w.id === activeWalletId) || walletMeta;
 
   // ── Disconnected: connect button + wallet drawer ──
@@ -455,22 +485,33 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
       <div className="header-wallet-anchor relative" ref={panelRef}>
         <button
           ref={accountBtnRef}
+          type="button"
           onClick={() => setPanel((p) => !p)}
           aria-controls="wallet-account-popover"
           aria-expanded={panel}
-          className="header-wallet-btn covex-look-5 btn-transition flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-2 text-sm font-medium whitespace-nowrap text-white hover:border-white/20 sm:justify-start sm:px-4"
-          title="Account"
+          className="header-wallet-btn wallet-account-trigger covex-look-5 btn-transition flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-2 text-sm font-medium whitespace-nowrap text-white hover:border-white/20 sm:justify-start sm:px-4"
+          aria-label={`Account ${address}, ${description}`}
+          title={`${address} · ${description}`}
         >
           {activeWalletId === 'CovexWeb' || meta?.hosted
             ? <CovexMark size={16} decorative />
             : meta?.logo
               ? <img src={meta.logo} alt="" className="w-4 h-4 rounded shrink-0" />
               : null}
-          <span className="header-wallet-label header-wallet-id min-w-0 sm:hidden"><ChainId value={address} kind="address" copy={false} /></span>
-          <span className="header-wallet-id hidden min-w-0 sm:inline-flex" style={{ maxWidth: "11rem" }}><ChainId value={address} kind="address" copy={false} /></span>
-          {amounts ? (
-            <span title={amounts.exact + ' KAS'} className="hidden sm:inline text-gray-300 light:text-slate-600 text-xs tabular-nums shrink-0">{amounts.compact} KAS</span>
-          ) : null}
+          <span className="wallet-account-data" aria-hidden="true">
+            <span className="wallet-account-id" dir="ltr">{truncateMiddle(address, 17, 5)}</span>
+            <span className="wallet-account-tail" dir="ltr">{truncateMiddle(address.split(':').pop(), 10, 5)}</span>
+            <span className="wallet-account-value">
+              {amounts ? <>
+                {report?.estimated ? 'Est. ' : null}
+                {compact === amounts.compact ? compact : <>
+                  <span className="wallet-account-full">{amounts.compact}</span>
+                  <span className="wallet-account-short">{compact}</span>
+                </>}
+                {' '}<span className="wallet-account-unit">KAS</span>
+              </> : status}
+            </span>
+          </span>
         </button>
 
         {panel && popBox && typeof document !== 'undefined' && createPortal(
@@ -481,7 +522,7 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
             aria-label="Account"
             className={'wallet-menu-pop wallet-menu-portal absolute right-0 top-[calc(100%+8px)] z-[90] w-[min(21rem,calc(100vw-1.5rem))] overflow-visible' + (popBox.sheet ? ' is-sheet' : '')}
             style={popBox.sheet
-              ? { position: 'fixed', left: 12, right: 12, bottom: 'max(12px, env(safe-area-inset-bottom, 0px))', top: 'auto', width: 'auto', maxHeight: 'min(78dvh, 34rem)', overflowY: 'auto', zIndex: 100050 }
+              ? { position: 'fixed', left: 12, right: 12, bottom: 'max(12px, env(safe-area-inset-bottom, 0px))', top: 'auto', width: 'auto', maxHeight: 'min(88dvh, 41rem, calc(100dvh - 24px - env(safe-area-inset-bottom, 0px)))', overflowY: 'auto', zIndex: 100050 }
               : { position: 'fixed', left: popBox.left, right: 'auto', width: popBox.width, top: popBox.top ?? 'auto', bottom: popBox.bottom ?? 'auto', maxHeight: popBox.maxHeight, overflowY: 'auto', zIndex: 100050 }}
           >
             <div className="wallet-menu">
@@ -496,6 +537,7 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
                   type="button"
                   onClick={() => { refreshBalance && refreshBalance(); }}
                   className="wallet-menu-refresh"
+                  disabled={!refreshBalance || !!networkMismatch || balanceLoading}
                   title="Refresh balance"
                   aria-label="Refresh balance"
                 >
@@ -516,44 +558,55 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
               <NetworkMismatchNotice mismatch={networkMismatch} />
               <HeaderTierMark variant="panel" />
 
-              <div className="wallet-menu-balance" aria-label="Balance">
-                <img src="/kaspa-icon-green.svg" alt="" aria-hidden="true" className="wallet-menu-kas" width="30" height="30" />
-                {amounts ? <>
-                  <span className="wallet-menu-amount tabular-nums"
-                    style={{ fontSize: amounts.exact.length > 13 ? 17 : amounts.exact.length > 9 ? 24 : undefined, overflowWrap: 'anywhere' }}>
-                    {amounts.exact}
-                  </span>
-                  <span className="wallet-menu-unit">KAS</span>
-                </> : <span role="status">{balanceLoading ? 'Checking balance…' : 'Balance unavailable'}</span>}
+              <div className="wallet-report" role="status" aria-busy={balanceLoading}>
+                <p className="wallet-report-label">
+                  <img src="/kaspa-icon-green.svg" alt="" aria-hidden="true" className="wallet-menu-kas" width="17" height="17" />
+                  {label}
+                </p>
+                <div className="wallet-menu-balance">
+                  {amounts ? <>
+                    <span className="wallet-menu-amount" data-long={amounts.exact.length > 12}>{amounts.exact}</span>
+                    <span className="wallet-menu-unit">KAS</span>
+                  </> : <span>{status}</span>}
+                </div>
+                {report?.details?.length > 0 && <dl className="wallet-report-details">
+                  {report.details.map(row => <div key={row.label}>
+                    <dt>{row.label}</dt>
+                    <dd>{row.amount === null ? 'Unavailable' : row.amount + ' KAS'}</dd>
+                  </div>)}
+                </dl>}
+                {amounts && report?.label !== 'Available' && <p className="wallet-report-note">
+                  Pending payments or reserved funds can reduce what you can spend.
+                </p>}
               </div>
 
-              <div className="wallet-menu-address">
-                <ChainId value={address} kind="address" />
-              </div>
+              <AccountAddress key={address} address={address} />
 
-              <nav className="wallet-menu-links" aria-label="Account">
-                <Link to={`/address/${encodeURIComponent(address)}`} onClick={() => setPanel(false)}>My portfolio and covenants</Link>
-                <Link to="/treasury" onClick={() => setPanel(false)}>Placement payments</Link>
-                <a href={explorerAddressUrl(address)} target="_blank" rel="noreferrer">View on explorer<ExternalLink size={12} aria-hidden="true" className="wallet-menu-ext" /></a>
-              </nav>
-              <p className="wallet-menu-switch-note">To use another account, open it in your wallet, then tap Use another account and connect again.</p>
-              <button
-                type="button"
-                onClick={(e) => { handleDisconnect(e); setTimeout(() => window.dispatchEvent(new CustomEvent('covex:open-wallet-drawer')), 350); }}
-                disabled={disconnecting}
-                className="wallet-menu-switch"
-                data-testid="wallet-use-another"
-              >
-                Use another account
-              </button>
-              <button
-                type="button"
-                onClick={handleDisconnect}
-                disabled={disconnecting}
-                className="wallet-menu-disconnect"
-              >
-                {disconnecting ? 'Disconnecting...' : 'Disconnect'}
-              </button>
+              <p className="wallet-menu-switch-note">Select the new account in your wallet before reconnecting.</p>
+              <div className="wallet-menu-controls">
+                <nav className="wallet-menu-links" aria-label="Account">
+                  <Link to={`/address/${encodeURIComponent(address)}`} onClick={() => setPanel(false)}>My portfolio and covenants</Link>
+                  <Link to="/treasury" onClick={() => setPanel(false)}>Placement payments</Link>
+                  <a href={explorerAddressUrl(address)} target="_blank" rel="noreferrer">View on explorer<ExternalLink size={12} aria-hidden="true" className="wallet-menu-ext" /></a>
+                </nav>
+                <button
+                  type="button"
+                  onClick={(e) => { handleDisconnect(e); setTimeout(() => window.dispatchEvent(new CustomEvent('covex:open-wallet-drawer')), 350); }}
+                  disabled={disconnecting}
+                  className="wallet-menu-switch"
+                  data-testid="wallet-use-another"
+                >
+                  Use another account
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDisconnect}
+                  disabled={disconnecting}
+                  className="wallet-menu-disconnect"
+                >
+                  {disconnecting ? 'Disconnecting...' : 'Disconnect'}
+                </button>
+              </div>
             </div>
           </div>
         , document.body)}
@@ -666,6 +719,7 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
     <>
       <button
         ref={connectBtnRef}
+        type="button"
         onClick={() => {
           // with Covex Wallet as the only offered path this opens
           // it on the same tap; the drawer appears when there is a choice or an error to show.
