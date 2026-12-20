@@ -16,6 +16,7 @@ const base = '/tools/cold-recovery/';
 const release = base + '20261220/';
 const signer = 'covex-cold-recovery.html';
 const companion = 'family-project.js';
+const archive = 'covex-signer-20261220.zip';
 const sizes = [320, 360, 375, 390, 393, 412, 430, 568, 768, 820, 844, 1024, 1280, 1440, 1920];
 const names = ['Open the tool', 'Save the file', 'In-app recovery'];
 
@@ -81,10 +82,10 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.keyboard.press('Tab');
     assert(await actions.first().evaluate(el => el === document.activeElement));
-    for (const [name, filename] of [[names[1], signer], ['family project companion', companion]]) {
+    for (const [name, filename] of [[names[1], signer], ['Project reader', companion], ['Download both files (ZIP)', archive]]) {
       const [download] = await Promise.all([
         page.waitForEvent('download'),
-        page.getByRole('link', { name }).tap(),
+        page.getByRole('link', { name, exact:true }).tap(),
       ]);
       assert.equal(download.suggestedFilename(), filename);
       const path = join(dir, filename);
@@ -92,7 +93,9 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
       const hash = async file => createHash('sha256').update(await readFile(file)).digest('hex');
       const digest = await hash(path);
       assert.equal(digest, await hash(join(dist, release, filename)));
-      assert(manifest.split('\n').includes(digest + '  ' + filename));
+      const pin = filename === archive
+        ? await readFile('tools/cold-recovery/' + archive + '.sha256', 'utf8') : manifest;
+      assert(pin.split('\n').includes(digest + '  ' + filename));
       console.log(engine, filename, digest);
     }
     await actions.first().tap();

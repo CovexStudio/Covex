@@ -27,4 +27,4 @@
 }
 .cosign-page .cosign-connect button.cs-btn.cs-btn-ghost {border:0!important;padding:0 6px;min-height:44px;}
 .cosign-page .cosign-open button.cs-btn:disabled {opacity:1;background:#15191c;color:#aab8c5;}
-.cosign-page a[download]+p code {display:inline-block;max-width:100%;word-break:normal;}
+.cosign-page a[download]+p code {display:inline-block;max-width:100%;word-break:normal;overflow-wrap:anywhere;}

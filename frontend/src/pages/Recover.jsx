@@ -1343,7 +1343,7 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
         <a href="/tools/cold-recovery/" target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 rounded-xl bg-white/[0.06] text-kaspa-green">
           <Snowflake size={16} aria-hidden="true" /> Open the cold-recovery tool
         </a>
-        <p>Save the HTML and family project companion together. Verify both files before opening the local copy offline.</p>
+        <p>Download the signer ZIP or save the HTML and Project reader together. Verify both files before opening the local copy offline.</p>
       </div>
     </div>
   );

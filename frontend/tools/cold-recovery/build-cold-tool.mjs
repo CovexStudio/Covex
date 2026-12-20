@@ -48,6 +48,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
+import { writeZip } from '../../src/pages/studio-ide/ideZip.js';
 import { currentTemplate } from './20261220.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -365,6 +366,17 @@ async function main() {
   if (manifest(historical) !== pin('original.sha256')) throw Error('Original signer drift. No files written.');
   if (manifest(current) !== pin('20261220.sha256')) throw Error('December 20 signer drift. No files written.');
 
+  // The signer requires the adjacent reader. Package only the two pinned
+  // public files and their original manifest, never a browsing session or kit.
+  const archiveName = 'covex-signer-20261220.zip';
+  const archive = writeZip({
+    'covex-cold-recovery.html': current,
+    'family-project.js': familyJs,
+    SHA256SUMS: manifest(current),
+  }, new Date(2026, 11, 20, 12)); // ZIP stores local fields without a time zone.
+  const archivePin = pin(archiveName + '.sha256');
+  if (hash(archive) + '  ' + archiveName + '\n' !== archivePin) throw Error('Signer ZIP drift. No files written.');
+
   function emit(file, data) {
     if (existsSync(file) && hash(readFileSync(file)) === hash(data)) return;
     if (check || existsSync(file)) throw Error('Cold recovery mismatch at ' + file);
@@ -376,6 +388,8 @@ async function main() {
   emit(join(folder, 'covex-cold-recovery.html'), current);
   emit(join(folder, 'family-project.js'), familyJs);
   emit(join(folder, 'SHA256SUMS'), manifest(current));
+  emit(join(folder, archiveName), archive);
+  emit(join(folder, archiveName + '.sha256'), archivePin);
   console.log('Historical and December 20 cold tools ' + (check ? 'verified' : 'built') + '.');
   console.log('Historical signer SHA-256', hash(historical));
   console.log('December 20 release\n' + manifest(current));

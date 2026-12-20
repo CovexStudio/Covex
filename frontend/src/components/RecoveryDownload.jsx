@@ -10,7 +10,7 @@ export default function RecoveryDownload({ partial = false }) {
       <a className="underline underline-offset-4"
         href="https://github.com/CovexStudio/covex-recovery/blob/main/docs/offline-kit.md"
         target="_blank" rel="noopener noreferrer">Verify the download</a>, then open{' '}
-      <code className="break-all">{partial ? 'partial-recovery.html' : 'project-recovery.html'}</code> offline.
+      <code className="inline-block max-w-full [overflow-wrap:anywhere]">{partial ? 'partial-recovery.html' : 'project-recovery.html'}</code> offline.
       Keep your {partial ? 'Co-sign file' : 'project'} and coin records separately.
     </p>
   </div>;
