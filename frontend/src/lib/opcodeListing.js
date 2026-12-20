@@ -38,8 +38,10 @@ export function listOpcodes(scriptHex) {
     else if (op === 0x4c) { head = 2; len = bytes[i + 1]; }
     else if (op === 0x4d) { head = 3; len = bytes[i + 1] | (bytes[i + 2] << 8); }
     else if (op === 0x4e) { head = 5; len = (bytes[i + 1] | (bytes[i + 2] << 8) | (bytes[i + 3] << 16)) + bytes[i + 4] * 0x1000000; }
+    // A missing length byte is a truncated push, never a stand-alone op.
+    if (i + head > bytes.length) { cut = true; break; }
     if (len >= 0) {
-      if (i + head > bytes.length || Number.isNaN(len) || i + head + len > bytes.length) { cut = true; break; }
+      if (i + head + len > bytes.length) { cut = true; break; }
       const data = bytes.slice(i + head, i + head + len);
       rows.push({ offset, byte: op, name: opcodeNameForByte(op), kind: 'push', data: toHex(data), size: len, depth });
       i += head + len;

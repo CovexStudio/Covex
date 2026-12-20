@@ -183,6 +183,59 @@ def matrix(path):
     return rows
 
 
+def capability_document(rows):
+    """Public v1 export. Keep the existing --json probe format for native test runners."""
+    profiles = {
+        'refused': ['No editor plan', 'Refused as an instruction', 'No supported executable path'],
+        'untaken-branch': ['Conditional script', 'Requires an alternative path', 'Fails if reached'],
+        'ordinary-fixture': ['P2SH commitment', 'Requires a reviewed plan', 'Requires the correct witness and transaction'],
+        'bound-fixture': ['P2SH with v1 context in probe', 'Check covenant bindings', 'Requires matching authorization and state for the demonstrated path'],
+        'context-required': ['P2SH commitment only in SDK test', 'No general deployment proof', 'Requires external context or signature. Raw passing probe skips this byte'],
+    }
+    instructions = []
+    for row in rows:
+        i, gate, support = row['byte'], row['gate'], row['support']
+        active = gate in ('Base', 'Crescendo', 'Toccata')
+        left, _, right = row['stack'].partition('→')
+        if row['stack'] == 'no change':
+            left = right = ''
+        profile = ('refused' if not row['admitted'] else 'untaken-branch' if gate == 'Trap'
+                   else 'bound-fixture' if i in COVENANT else 'context-required' if i in SPECIAL else 'ordinary-fixture')
+        construction, deployment, spending = profiles[profile]
+        instructions.append({
+            'byte': i, 'hex': row['hex'], 'name': row['name'],
+            'consensus': gate, 'activation': gate if active else None,
+            'canSucceedWhenReached': active, 'context': support['mode'], 'behavior': row['text'],
+            'stack': {'input': left.strip() if active else None, 'output': right.strip() if active else None,
+                      'minMain': support['mainItems'], 'minAlt': support['altItems'] if active else None},
+            'limits': support['constraints'] or 'Global limits apply.',
+            'compiler': {'fixtures': support['fixtures'], 'compileOnly': row['evidence']['compileOnly'],
+                         'lessons': row['evidence']['lessons']},
+            'assembly': row['admitted'], 'raw': support['raw'], 'simulation': support['simulation'],
+            'construction': construction, 'deployment': deployment, 'spending': spending,
+            'wallet': support['wallet'], 'relay': support['relay'], 'recovery': support['recovery'],
+            'evidence': {'nativeSource': row['source'], 'sdkEnum': row['wasmName'],
+                         'sdkP2sh': True, 'mode': row['mode'], 'accept': row['accept'],
+                         'reject': row['reject'], 'rejectedWith': row['evidence']['rejectedWith']},
+        })
+    # Keep one instruction per line so changes to a byte are easy to review.
+    meta = {
+        'schema': 'covex.opcode-capabilities.v1',
+        'network': {'id': 'mainnet', 'node': '2.1.0', 'era': 'post-Toccata',
+                    'activationDaa': {'Base': None, 'Crescendo': 110165000, 'Toccata': 474165565}},
+        'nativeSourceSha256': next(pin for pin, version in PINS.items() if version == '2.1.0'),
+        'referenceVm': '2.0.1', 'sdk': '@onekeyfe/kaspa-wasm@1.0.2',
+        'limits': {'editorRedeemBytes': 10000, 'combinedStackItems': 244, 'engineScriptBytes': 1000000,
+                   'engineItemBytes': 1000000, 'signatureScriptBytes': 250000, 'scriptPublicKeyBytes': 10000,
+                   'standardP2shScannedSigops': 15},
+        'scope': 'Isolated evidence. No per-byte funding, relay, spending or independent recovery guarantee.',
+    }
+    prefix = json.dumps(meta, ensure_ascii=False, indent=2)[:-2]
+    return prefix + ',\n  "instructions": [\n    ' + ',\n    '.join(
+        json.dumps(item, ensure_ascii=False, separators=(',', ':')) for item in instructions
+    ) + '\n  ]\n}\n'
+
+
 def render(rows):
     yield 'Hex | Instruction | Gate · context | Main / alt | Stack | Meaning | SilverScript | Argent | Visual | Example'
     yield '---|---|---|---|---|---|---|---|---|---'
@@ -231,10 +284,13 @@ if __name__ == '__main__':
         for record in table:
             vectors += '  ' + json.dumps([record[key] for key in ('mode', 'accept', 'reject')]) + ',\n'
         vectors += '];\n'
+        public = ROOT / 'docs/opcode-capabilities.json'
+        export = capability_document(table)
         if config.write:
+            public.write_text(export)
             doc.write_text(updated)
             target.write_text(vectors)
-        elif before != updated or target.read_text() != vectors:
+        elif before != updated or target.read_text() != vectors or public.read_text() != export:
             raise SystemExit('Capability matrix differs from the checked Atlas and UI. Review before running --write.')
         print('Matched 256 engine instructions, Atlas rows, UI references and WASM P2SH locks')
     else:

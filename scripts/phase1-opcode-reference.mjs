@@ -8,7 +8,10 @@ import { opcodeReference, opcodeCategory, FAILS_WHEN_RUN } from '../frontend/src
 import { opcodeCapabilities } from '../frontend/src/lib/opcodeCapabilities.js';
 import { OPCODE_SAME_LOGIC } from '../frontend/src/lib/opcodeSameLogic.js';
 
+import lessons from '../frontend/src/lib/opcodeLessonsData.js';
+
 const read = p => readFileSync(new URL('../' + p, import.meta.url));
+assert.equal(JSON.parse(read('frontend/node_modules/@onekeyfe/kaspa-wasm/package.json')).version, '1.0.2');
 const atlas = JSON.parse(read('docs/covenant-lab/covenant-atlas.json'));
 const palette = JSON.parse(read('frontend/src/lib/buildPaletteOpcodes.json'));
 const copy = JSON.parse(read('frontend/src/generated/covenant-atlas.json'));
@@ -39,6 +42,12 @@ const rows = atlas.opcodes.table.map(row => {
   builder.free();
   return {
     byte: row.byte, hex: row.hex, name, family, stack, text, wasmName, rules, support,
+    evidence: {
+      rejectedWith: lessons.errors[row.byte],
+      compileOnly: lessons.compileOnly[row.byte]?.id || null,
+      lessons: lessons.examples.filter(ex => Object.hasOwn(ex.anchors, row.byte))
+        .map(ex => ({id:ex.id, actor:ex.actor || null, offset:ex.anchors[row.byte], version:ex.binding ? 1 : 0})),
+    },
     fails: FAILS_WHEN_RUN.has(name), admitted: row.engine_executable,
     activation: row.covenant_era_overlay?.mainnet_live,
     studio: alternative?.kind, equivalents: alternative?.uses,

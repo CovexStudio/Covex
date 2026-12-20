@@ -1,5 +1,6 @@
 // Treat a replay digest as transaction correlation only. Inspection can
 // explain an ordinary VM result, never grant permission or replace it.
+import { normalizeScriptHex } from './kaspaScript.js';
 import { disassemble } from './scriptBench.js';
 import { isRawRedeemHex, resolveKaspaScript } from './opcodeScript.js';
 
@@ -86,7 +87,7 @@ export function readInspection(raw,{index,digest,redeem,verdict,items,sigops}){
 // complete source and every individual token round-trip or use offsets only.
 // Preserve the recovery kit's existing assembler and authorization surface.
 function rawPositions(source,redeem,ops){
-  if(typeof source!=='string'||source.length>40000)return [];
+  if(typeof source!=='string'||source.length>100000)return [];
   // Offsets are measured in original UTF-16 code units. The assembler
   // normalizes CRLF. Keep the corresponding source index at every boundary.
   let text='';
@@ -99,15 +100,18 @@ function rawPositions(source,redeem,ops){
     }else text+=source[i];
   }
   positions.push(source.length);
-  if(resolveKaspaScript(text).hex!==redeem)return [];
   const offsets=[],spans=[];
   if(isRawRedeemHex(text)){
+    // Read-only disassembly is available even for a refused instruction.
+    // The full bytes must still match. No compile or funding rule changes.
+    if(normalizeScriptHex(text)!==redeem)return [];
     let start=text.search(/\S/);
     if(/^0x/i.test(text.slice(start)))start+=2;
     for(let i=start;i<text.length;i++)if(!/\s/.test(text[i]))offsets.push(i);
     if(offsets.length!==redeem.length)return [];
     for(const op of ops)spans.push([offsets[op.offset*2],offsets[(op.offset+op.length)*2-1]+1]);
   }else{
+    if(resolveKaspaScript(text).hex!==redeem)return [];
     const token=/[\s,]+|\/\/[^\n]*|#[^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|<[^>\n]*>|0[xX][0-9a-fA-F]+|-?\d+|[A-Za-z_][A-Za-z0-9_]*|./g;
     let i=0;
     for(const match of text.matchAll(token)){
