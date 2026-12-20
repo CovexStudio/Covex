@@ -4,7 +4,7 @@ import { schnorr } from '@noble/curves/secp256k1';
 import { bytesToHex, p2shSpkHex, push } from './platform/codec.js';
 import { readPushes } from './platform/covenantKit.js';
 import {
-  readPartial, mergePartials, requestFor, addSignatures, finalBody, toPortable,
+  readPartial, isContractInput, mergePartials, requestFor, addSignatures, finalBody, toPortable,
 } from './platform/partialSpend.js';
 import { addressFromScriptHex } from '../wallet/core/txReview.js';
 import { callFeeMass, tightCallFee } from './claim/claimCall.js';
@@ -36,7 +36,7 @@ function verifyFile(data) {
   let read;
   try { read = readPartial(data); }
   catch { throw new Error('The spend ID, transaction or signing slots failed verification.'); }
-  check(fields(read.u, ['v','network','tx','plan_inputs','slots','need','meta']) &&
+  check(fields(read.u, ['v','network','tx','plan_inputs','contract_inputs','slots','need','meta']) &&
     Array.isArray(read.u.need) && read.u.need.every(c => fields(c, ['input','min'])) &&
     read.u.slots.every(s => fields(s, ['input','offset','signer','param','sighash','scheme','by','optional'])) &&
     fields(read.u.meta, ['entry','project_id','project','note','made_by','source_address','genesis_ids','created_ms']) &&
@@ -75,11 +75,14 @@ function checkWitness(input, slots) {
 
 function verifyCoins(read, evidence) {
   const { tx, plan_inputs:contracts } = read.u;
-  check(fields(evidence, ['network','spendId','coins']) && evidence.network === 'mainnet' && evidence.spendId === read.id,
+  check(fields(evidence, ['network','spendId','coins','payloadHex']) && evidence.network === 'mainnet' && evidence.spendId === read.id,
     'The independent record must name this spend ID on Kaspa mainnet.');
   check(fields(tx, ['version','inputs','outputs','subnetworkId','gas','lockTime','payload']) &&
-    tx.version === 1 && tx.subnetworkId === '00'.repeat(20) && tx.gas === '0' && tx.payload === '' && exact(tx.lockTime),
-    'Only native version 1 transactions with no payload and an exact lock time are supported.');
+    tx.version === 1 && tx.subnetworkId === '00'.repeat(20) && tx.gas === '0' && exact(tx.lockTime),
+    'Only native version 1 transactions with an exact lock time are supported.');
+  check(typeof tx.payload === 'string' && /^(?:[0-9a-f]{2}){0,8192}$/.test(tx.payload) &&
+    tx.payload === (evidence.payloadHex === undefined ? '' : evidence.payloadHex),
+    'Public payload mismatch. Confirm the exact payloadHex independently before reviewing.');
   check(integer(contracts, 48) && contracts > 0 && tx.inputs.length <= 60 && tx.outputs.length <= 49,
     'Select a spend with 1 to 48 contract inputs and at most 60 total inputs and 49 outputs.');
   check(Array.isArray(evidence.coins) && evidence.coins.length === tx.inputs.length,
@@ -113,10 +116,11 @@ function verifyCoins(read, evidence) {
     const address = addressFromScriptHex(c.scriptHex);
     check(address && (i.utxo.address === null || i.utxo.address === address), 'The input address differs from its script.');
     const slots = read.slots.filter(s => s.input === n);
-    if (n < contracts) checkWitness(i, slots);
+    const contract = isContractInput(read.u, n);
+    if (contract) checkWitness(i, slots);
     else check(!c.covenantId && i.signatureScript === '' && slots.length === 1 && !slots[0].optional,
       'Each fee coin must be unbound and require one signature.');
-    return { point:key, address, value:c.amountSompi, scriptHex:c.scriptHex, covenant:c.covenantId, sequence:i.sequence, budget:i.computeBudget, unsignedWitness:i.signatureScript };
+    return { point:key, contract, address, value:c.amountSompi, scriptHex:c.scriptHex, covenant:c.covenantId, sequence:i.sequence, budget:i.computeBudget, unsignedWitness:i.signatureScript };
   });
   const outputs = tx.outputs.map(o => {
     check(fields(o, ['value','scriptPublicKey','covenant']) && amount(o.value) &&
@@ -126,7 +130,8 @@ function verifyCoins(read, evidence) {
     check(address, 'An output cannot be decoded into a standard Kaspa address.');
     const c = o.covenant;
     if (c !== undefined) {
-      check(fields(c, ['authorizingInput','covenantId']) && integer(c.authorizingInput, contracts - 1) &&
+      check(fields(c, ['authorizingInput','covenantId']) && integer(c.authorizingInput, inputs.length - 1) &&
+        inputs[c.authorizingInput].contract &&
         hash(c.covenantId) && inputs[c.authorizingInput].covenant === c.covenantId,
         'Only continuing bindings to the matching contract input are supported.');
     }
@@ -138,7 +143,8 @@ function verifyCoins(read, evidence) {
   check(inputValue <= 2100000000000000000n, 'Input total exceeds the supported amount.');
   const fee = inputValue - outputValue;
   const model = {
-    inputs:tx.inputs.map((i, n) => ({ signature_script_hex:n < contracts ? i.signatureScript : '00'.repeat(66), compute_budget:i.computeBudget })),
+    payload_hex:tx.payload,
+    inputs:tx.inputs.map((i, n) => ({ signature_script_hex:inputs[n].contract ? i.signatureScript : '00'.repeat(66), compute_budget:i.computeBudget })),
     outputs:outputs.map(o => ({ script_public_key_hex:o.scriptHex, covenant:o.covenant })),
   };
   const mass = callFeeMass(model).mass;
@@ -146,7 +152,7 @@ function verifyCoins(read, evidence) {
   check(mass <= 100000n && storage <= MAX_STORAGE_MASS, 'Estimated mass exceeds the offline tool limit.');
   check(fee >= tightCallFee(model) && fee <= 5000000n && fee * 10n <= inputValue,
     'Fee outside the offline review limits. Check inputs, outputs and the estimated relay fee.');
-  return { inputs, outputs, inputValue:String(inputValue), outputValue:String(outputValue), fee:String(fee), mass:String(mass), storage:String(storage), lockTime:tx.lockTime };
+  return { inputs, outputs, inputValue:String(inputValue), outputValue:String(outputValue), fee:String(fee), mass:String(mass), storage:String(storage), lockTime:tx.lockTime, payloadHex:tx.payload };
 }
 
 function join(read, incoming) {
@@ -200,7 +206,7 @@ export function reviewPartial(spendText, evidenceText) {
       // Never pass a source-address hint from untrusted metadata.
       delete body.source_addresses;
       if (read.u.tx.inputs.length > read.u.plan_inputs) {
-        body.source_addresses = read.u.tx.inputs.map((i,n) => n < read.u.plan_inputs ? '' : addressFromScriptHex(i.utxo.scriptPublicKey.slice(4)));
+        body.source_addresses = read.u.tx.inputs.map((i,n) => isContractInput(read.u,n) ? '' : addressFromScriptHex(i.utxo.scriptPublicKey.slice(4)));
       }
       return body;
     },

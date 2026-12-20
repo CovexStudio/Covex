@@ -1,5 +1,5 @@
 Covex | Offline recovery tools
-Release 2026-12-19, revision 2
+Release 2026-12-20
 
 First verify the ZIP against a trusted copy of the release reference from
 CovexStudio/covex-recovery. A checksum inside the ZIP cannot authenticate it.
@@ -23,6 +23,9 @@ output records. Check every input, amount, fee and output. Exchange public
 requests and external signatures privately with the intended participants.
 The tool accepts supported Schnorr SIGHASH_ALL slots. It cannot infer missing
 branches or unlock a script using the wrong participant.
+Verify fee and contract inputs in their original order. If a transaction
+has a payload, include its independently verified public bytes as lowercase
+hex in the payloadHex field of the evidence file. Reject unexplained bytes.
 
 Both tools check and prepare data locally. Neither tool can find coins, sign
 with a private key, check the current chain, bypass a condition or broadcast.

@@ -17,7 +17,7 @@
     <label>Independent coin records<input id="evidence" type="file" accept=".json,application/json"></label>
   </div>
   <details><summary>Which records do I need?</summary>
-    <p>Confirm the spend ID with the participants using a separate channel. Get each previous output from your own node or a trusted record. Include fee coins. Use decimal sompi strings, lowercase hex, the raw locking script without its version, and a covenant ID or null.</p>
+    <p>Confirm the spend ID with the participants using a separate channel. Get each previous output from your own node or a trusted record. Include fee coins. Use decimal sompi strings, lowercase hex, the raw locking script without its version, and a covenant ID or null. For a public payload include the independently verified lowercase hex in the top-level payloadHex field.</p>
     <code>{"network":"mainnet","spendId":"…","coins":[{"txid":"…","index":0,"amountSompi":"…","version":0,"scriptHex":"…","isCoinbase":false,"covenantId":null}]}</code>
   </details>
   <div class="row"><button id="check" class="primary">Review spend</button><button id="reset">Clear all</button></div>

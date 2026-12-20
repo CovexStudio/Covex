@@ -44,7 +44,7 @@ function line(parent, label, value, tag = 'code') {
 }
 
 function render() {
-  const { fee, mass, storage, lockTime, inputs, outputs, slots, counts, contracts, signers, needed } = spend;
+  const { fee, mass, storage, lockTime, inputs, outputs, slots, counts, signers, needed } = spend;
   const summary = el('summary');
   summary.replaceChildren();
   line(summary, 'Spend ID · ', spend.id);
@@ -52,13 +52,14 @@ function render() {
   line(summary, 'Total out · ', spend.outputValue + ' sompi');
   line(summary, 'Network fee · ', fee + ' sompi', 'strong');
   line(summary, 'Lock time · ', lockTime);
+  if (spend.payloadHex) line(summary, 'Public payload (hex) · ', spend.payloadHex);
   line(summary, 'Estimated mass · ', mass + ' compute or transient / ' + storage + ' storage');
   for (const [id, coins] of [['inputs', inputs], ['outputs', outputs]]) {
     const list = el(id);
     list.replaceChildren();
     coins.forEach((coin, i) => {
       const row = document.createElement('article');
-      const kind = id === 'outputs' ? 'Output' : i < contracts ? 'Contract input' : 'Fee input';
+      const kind = id === 'outputs' ? 'Output' : coin.contract ? 'Contract input' : 'Fee input';
       line(row, kind + ' ' + i + ' · ', coin.value + ' sompi', 'strong');
       line(row, '', coin.address);
       if (coin.covenant) {
