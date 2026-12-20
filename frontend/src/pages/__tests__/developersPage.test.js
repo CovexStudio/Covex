@@ -9,7 +9,7 @@ describe('developer API page', () => {
   it('is a public Learn route that reuses the inventory module', () => {
     expect(APP).toContain("import Developers from './pages/Developers'");
     expect(APP).toContain('path="/developers"');
-    expect(APP).toContain("['Developer API', '/developers']");
+    expect(readFileSync(fileURLToPath(new URL('../../components/LearnMenu.jsx', import.meta.url)), 'utf8')).toContain("['Developer API', '/developers']");
     expect(SRC).toContain("from '../lib/developerApi.js'");
     expect(SRC).toContain('PUBLIC_API_PATHS');
     expect(SRC).toContain('EXPERIMENTAL_PATHS');

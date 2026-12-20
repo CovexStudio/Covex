@@ -307,7 +307,7 @@ describe('standing event marks', () => {
     expect(explorer).not.toContain('DRAW_POOL_ADDRESS');
     expect(explorer).toContain('hasStudioUI(c, studioCatalog)');
     expect(explorer).toContain('function isClosedPlayEvent(c)');
-    expect(explorer).toContain('.filter((c) => !isClosedPlayEvent(c))');
+    expect(explorer).toContain('.filter((c) => c.interactive && !isClosedPlayEvent(c))');
     expect(explorer).not.toContain('...standingRows,');
     expect(explorer).not.toContain('DRAW_CREATOR_ADDRESS');
     // Owner rule t55u: the standing door cards are gone from Explore.
@@ -318,7 +318,7 @@ describe('standing event marks', () => {
     expect(explorer).not.toContain('foot="10 KAS a ticket"');
     expect(explorer).toContain('grid grid-cols-1 items-stretch gap-4 md:grid-cols-3');
     expect(explorer).toMatch(/\[\.\.\.interactiveFeatured, \.\.\.interactiveStandard\]/);
-    expect(explorer).toContain('.filter((c) => !isClosedPlayEvent(c))');
+    expect(explorer).toContain('.filter((c) => c.interactive && !isClosedPlayEvent(c))');
     expect(face).not.toContain('10 KAS a ticket');
     expect(face).toContain('min-h-[13.5rem]');
     expect(face).not.toContain('data-event-chrome="creator"');

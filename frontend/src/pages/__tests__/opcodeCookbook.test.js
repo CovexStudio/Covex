@@ -15,7 +15,7 @@ describe('opcode cookbook', () => {
     expect(APP).toContain("const OpcodeCookbook = lazy(() => import('./pages/OpcodeCookbook'))");
     expect(APP).toContain('path="/opcodes"');
     expect(APP).toContain('<Route path="/cookbook" element={<Navigate to="/opcodes" replace />} />');
-    expect(APP).toContain("['Opcodes', '/opcodes']");
+    expect(readFileSync(fileURLToPath(new URL('../../components/LearnMenu.jsx', import.meta.url)), 'utf8')).toContain("['Opcodes', '/opcodes']");
     expect(SRC).toContain('Every opcode Kaspa');
     expect(SRC).toContain('text-kaspa-green light:text-teal-700">names');
     expect(SRC).toContain('Ten compiling locks');

@@ -56,9 +56,10 @@ describe('Docs pages have no in-page link bar', () => {
     expect(renderAt('/studio')).toBe('');
   });
 
-  it('names the header trigger and footer group Docs', () => {
+  it('shares Docs destinations between mobile and desktop', () => {
     const menu = read('../../LearnMenu.jsx');
-    expect(APP).toContain("['Docs', [");
+    expect(APP).toContain('LEARN_ITEMS.map');
+    expect(APP).toContain('<LearnMenu />');
     expect(APP).not.toContain("['Learn', [");
     expect(APP).toContain('Docs <ChevronDown');
     expect(APP).not.toMatch(/(^|[^a-zA-Z])Learn <ChevronDown/);

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 // Owner request (2026-12-17): consistency pass. Every page opens at the top, text pages sit on one shared
-// surface, and the Studio wallet sheet shows Disconnect without scrolling on short landscape phones.
+// surface, and the account menu stays reachable on short landscape phones.
 const src = (p) => fs.readFileSync(path.resolve(__dirname, '..', p), 'utf8');
 
 describe('consistency: consistency pass', () => {
@@ -25,14 +25,19 @@ describe('consistency: consistency pass', () => {
     expect(css).toMatch(/\.cx-surface \{/);
     expect(css).not.toMatch(/[\u2013\u2014]/);
   });
-  it('short landscape phones get the two column wallet sheet with Disconnect on screen', () => {
+  it('keeps the short landscape account menu anchored and scrollable with an accessible exit', () => {
     const btn = src('components/WalletButton.jsx');
-    expect(btn).toContain('vw <= 767 || (vh <= 480 && vw <= 1023)');
     const css = src('components/walletMenuPortal.css');
-    expect(css).toMatch(/@media \(max-height: 480px\) and \(orientation: landscape\) and \(max-width: 1023px\)/);
+    expect(btn).toContain('window.visualViewport');
+    expect(btn).toContain('r.bottom) + 6');
+    expect(btn).toContain('aria-label="Close account menu"');
+    expect(btn).toContain('aria-expanded={!!panel}');
+    expect(btn).not.toContain('wallet-account-tail');
     expect(btn).toMatch(/className="wallet-menu-controls"[\s\S]*className="wallet-menu-disconnect"/);
-    expect(css).toMatch(/is-sheet \.wallet-menu-controls \{[^}]*grid-column: 2; grid-row: 2 \/ span 5;/);
-    expect(css).toMatch(/is-sheet \.wallet-menu :is\(\.wallet-menu-switch, \.wallet-menu-disconnect\) \{\s*min-height: 44px;/);
+    expect(css).toContain('max-height: calc(var(--wallet-space)');
+    expect(css).toContain('env(safe-area-inset-bottom');
+    expect(css).toMatch(/\.wallet-menu-head \{\s*position: sticky/);
+    expect(css).not.toContain('is-sheet');
   });
 });
 

@@ -21,7 +21,7 @@ describe('card KAS figure matches the event page', () => {
     const src = readFileSync(fileURLToPath(new URL('../../lib/platform/useCreatorEvents.js', import.meta.url)), 'utf8');
     // Explore batch: the first read may come from the one Explore answer; the per event retry stays.
     expect(src).toContain("await coinsOf(p.id, isRemovedPage(removed, [p.id]),");
-    expect(src).toContain("await getInstancesFull(id).catch(() => null)");
+    expect(src).toContain("await getInstancesFull(id, request).catch(() => null)");
     expect(src).toContain("const prev = last.get(id) || stored[id] || null;");
   });
 });

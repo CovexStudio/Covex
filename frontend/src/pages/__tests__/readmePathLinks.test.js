@@ -16,6 +16,20 @@ describe('readme path links', () => {
     expect(SRC).toContain('Build your own Covenant');
   });
 
+  it('distinguishes score deadlines, clock estimates and submission', () => {
+    expect(SRC).toContain('For deadlines set by DAA score');
+    expect(SRC).toContain('The UTC time is an estimate');
+    expect(SRC).toContain('A deadline alone does not trigger a payment.');
+    expect(SRC).not.toContain('Kaspa counts time in DAA');
+  });
+
+  it('preserves the co-signing anchor and links to the transaction review', () => {
+    expect(SRC).toContain('id="cosign">Co-signing a transaction');
+    expect(SRC).toContain('to="/cosign"');
+    expect(SRC).toContain('which inputs and outputs your signature covers');
+    expect(SRC).toContain('before signing in Covex Wallet');
+  });
+
   it('explains the live product, not the old lock catalog', () => {
     expect(SRC).not.toContain("name: 'Conditional outcome'");
     expect(SRC).not.toContain("name: 'Ticket refund'");

@@ -13,7 +13,7 @@ const siteUrl = 'https://covex.studio';
 const walletUrl = 'https://wallet.covex.studio';
 const out = resolve(process.env.COVEX_REPORTS || '../../.phase1/browser-' + (live ? 'public' : 'local'));
 await fs.mkdir(out, { recursive: true, mode: 0o700 });
-const sizes = (process.env.WIDTHS || '320 360 375 390 393 412 430 768 1024 1280 1440 1920 2560').split(' ').map(Number);
+const sizes = (process.env.WIDTHS || '320 360 375 390 393 412 430 768 820 1024 1280 1440 1920 2560').split(' ').map(Number);
 const pages = (process.env.PATHS || '/ /wallet /explore /build /sandbox /design /studio /studio/manage /cosign /opcodes /pricing /about /developers /recover').split(' ');
 const engines = (process.env.ENGINES || 'chromium firefox webkit').split(' ');
 const report = [];

@@ -97,7 +97,9 @@ const COVERAGE = [
     check: (html) => {
       expect(html).toContain('Explore events');
       expect(html).toContain('0 listed events');
-      expect(html).toContain('Search all listings');
+      expect(html).toContain('aria-label="Sort events"');
+      expect(html).toContain('data-listed-count="0"');
+      expect(html).not.toMatch(/Search all listings|Saved · 0|Regional display|Copy filter link/);
     },
   },
   {
@@ -219,7 +221,7 @@ const COVERAGE = [
     load: () => import('../components/FooterRecoveryCard.jsx'),
     element: (m) => wrapAll(e(m.default)),
     check: (html) => {
-      expect(html).toContain('/tools/cold-recovery/covex-cold-recovery.html');
+      expect(html).toContain('/tools/cold-recovery/20261220/covex-cold-recovery.html');
       expect(html).toContain('download');
       expect(html).toContain('/tool');
     },
@@ -904,7 +906,7 @@ describe('the shell behind Welcome still renders the real wallet control', () =>
     expect(html).toContain('Connect wallet');
     expect(html).toContain('Explore');
     expect(html).toContain('covex-wordmark.svg');
-    expect(html).toContain('Funds sit in covenants');
+    expect(html).toContain('Kaspa enforces each covenant’s spending rules.');
     expect(html).not.toContain('Welcome to COVEX');
     expect(html).toContain('data-testid="dag-pow-cue"');
     expect(html).toContain('Fastest proof of work');
@@ -914,7 +916,7 @@ describe('the shell behind Welcome still renders the real wallet control', () =>
     expect(html).not.toContain('Still DAG');
     expect(html).not.toContain('Live DAG');
     expect(html).not.toContain('dag-live-toggle');
-    const afterCustody = html.slice(html.indexOf('Funds sit in covenants'));
+    const afterCustody = html.slice(html.indexOf('Kaspa enforces each covenant’s spending rules.'));
     expect(afterCustody).not.toContain('dag-pow-cue');
     expect(html.length).toBeGreaterThan(5000);
   }, 30000);
@@ -954,6 +956,7 @@ describe('coverage completeness: every eager component module has a smoke entry'
     // or the explicitly-required lazy-route extra (StickyActionRail).
     const eager = new Set(eagerRel);
     const LAZY_EXTRAS = new Set([
+      'components/GreenWord.jsx',
       'components/LocalLockReview.jsx',
       'components/ClaimSite.jsx',
       'components/DeployDisclosure.jsx',

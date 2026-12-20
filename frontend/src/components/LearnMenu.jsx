@@ -13,6 +13,10 @@ export const LEARN_ITEMS = [
   ['Placement payments', '/treasury'],
   ['Developer API', '/developers'],
   ['Recover funds', '/recover'],
+  ['Offline tool', '/tool'],
+  ['Terms', '/terms'],
+  ['Privacy', '/privacy'],
+  ['Risk disclosure', '/risk'],
 ];
 
 export const EDGE = 16;
@@ -83,7 +87,22 @@ export default function LearnMenu() {
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}
-      onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) {
+          e.preventDefault();
+          setOpen(false);
+          rootRef.current.querySelector('button').focus();
+        }
+        if (!open || !['ArrowUp','ArrowDown','Home','End'].includes(e.key)) return;
+        const links = [...rootRef.current.querySelectorAll('a')];
+        if (!links.length) return;
+        e.preventDefault();
+        const i = links.indexOf(e.target);
+        const first = e.key==='Home' || (i<0 && e.key==='ArrowDown');
+        const last = e.key==='End' || (i<0 && e.key==='ArrowUp');
+        links[first ? 0 : last ? links.length-1 :
+          (i+links.length+(e.key==='ArrowDown'?1:-1))%links.length].focus();
+      }}
     >
       {/* Disclosure-pattern nav (button + aria-expanded + link panel), NOT a menu:
           the old haspopup=menu claim promised arrow-key menu semantics this panel

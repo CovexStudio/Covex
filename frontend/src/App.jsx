@@ -1,6 +1,6 @@
 import { useStudioProjects } from './components/studioProjectContext.js';
 import { StudioProjectsProvider } from './components/StudioProjects.jsx';
-import { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Link, NavLink, Navigate, useLocation, useParams } from 'react-router-dom';
 import ShortSiteRedirect from './sites/ShortSiteRedirect.jsx';
 import { barePath, sectionOpenPath } from './lib/sectionOpen.js';
@@ -8,7 +8,6 @@ import EventShareRedirect from './sites/EventShareRedirect.jsx';
 import RouteMeta from './components/RouteMeta';
 import MintTitles from './components/MintTitles.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
-import { apiUrl } from './lib/apiBase';
 import {
   WELCOME_DOCUMENTS,
   isWelcomeOpenPath,
@@ -53,26 +52,12 @@ function FixToStudioRedirect() {
     : <Navigate to="/sandbox" replace />;
 }
 
-// A bookmark that used to bounce into Build with no explanation. The page stays
-// on the address the visitor opened and says what that address does not do.
-function ClosedNotice({ title, detail }) {
-  return (
-    <div className="mx-auto max-w-3xl px-5 py-16 sm:px-8">
-      <h1 className="h-display text-white light:text-slate-900"><GreenWord text={title} /></h1>
-      <p className="lede mt-5 max-w-2xl">{detail}</p>
-      <Link to="/sandbox" className="mt-6 inline-flex min-h-11 items-center text-sm font-semibold text-[#49eacb] light:text-teal-700">
-        Open Build
-      </Link>
-    </div>
-  );
-}
 import { WalletProvider, DEFAULT_NETWORK } from './components/WalletContext';
 // Fail-closed kill switch for the experimental covenant composer. The helper is
 // dependency-free, so this eager import adds nothing to the entry bundle.
 import WalletButton from './components/WalletButton';
 
 import DagBackground from './components/DagBackground';
-import GreenWord from './components/GreenWord.jsx';
 import DagPowCue from './components/DagPowCue';
 import DagLiveToggle from './components/DagLiveToggle';
 import KaspaDagEater from './components/KaspaDagEater';
@@ -98,7 +83,7 @@ import Risk from './pages/Risk';
 import Whitepaper from './pages/Whitepaper';
 const OpcodeCookbook = lazy(() => import('./pages/OpcodeCookbook'));
 import LearnNav from './components/learn/LearnNav.jsx';
-import LearnMenu from './components/LearnMenu.jsx';
+import LearnMenu, { LEARN_ITEMS } from './components/LearnMenu.jsx';
 import Treasury from './pages/Treasury';
 import Developers from './pages/Developers';
 import Readme from './pages/Readme';
@@ -220,57 +205,6 @@ function NetworkMigration() {
   return null;
 }
 
-function LiveStatus() {
-  // state.kind: 'live' (pulse green) | 'pending' (static amber) | 'none' (no mainnet text)
-  // Paint the footer line on first frame. Waiting on /status used to leave a hole in the
-  // footer until the COUNT-heavy payload returned (~0.5-0.8s), which read as a slow page
-  // even though the explorer shell was already up. 'none' is the honest pre-fetch state.
-  const [state, setState] = useState({ kind: 'none', git: '' });
-
-  useEffect(() => {
-    let mounted = true;
-    const load = () => {
-      const tryFetch = (url) => fetch(url).then(r => r.ok ? r.json() : null).catch(() => null);
-      Promise.all([
-        tryFetch(apiUrl('/status')),
-      ])
-        .then(([d]) => {
-          if (!mounted || !d) return;
-          const git = (d.git_commit || 'dev').slice(0, 7);
-          // Honest mainnet signal:
-          //   - pulse green ONLY when mainnet_ready (wRPC connected AND Toccata gate open
-          //     AND indexed tip DAA is non-zero, i.e. we are actually seeing blocks).
-          //   - static amber "mainnet node configured, sync pending" when the wRPC URL is
-          //     set but we have not yet ingested a non-zero tip.
-          //   - suppress all mainnet text otherwise.
-          const mainnetTip = Number(d?.node_sync?.mainnet?.tip_daa || 0);
-          let kind = 'none';
-          if (d.mainnet_ready && mainnetTip > 0) {
-            kind = 'live';
-          } else if (d.mainnet_wrpc_configured) {
-            kind = 'pending';
-          }
-          // The render below words the status from `kind`; no text is built here.
-          setState({ kind, git });
-        })
-        .catch(() => { /* silent; keep the already-painted shell */ });
-    };
-    load();
-    const id = setInterval(load, 90000); // light poll
-    const onNet = () => load();
-    window.addEventListener('kaspa-network-change', onNet);
-    return () => { mounted = false; clearInterval(id); window.removeEventListener('kaspa-network-change', onNet); };
-  }, []);
-
-
-  if (state.kind === 'none') return null;
-  return (
-    <div className="text-[11px] tracking-wide flex flex-wrap items-center gap-x-2 gap-y-1 text-gray-400 light:text-slate-500" title={`build ${state.git}`}>
-      <span>{state.kind === 'live' ? 'Mainnet' : 'Mainnet syncing'}</span>
-    </div>
-  );
-}
-
 // The acknowledgment gate is ACTION-TRIGGERED since 2026-08-12 (owner-approved
 // rework of the design review's top finding): browsing is read-only and free,
 // and LegalGateHost mounts the LegalModal only when a transactional entry
@@ -385,6 +319,18 @@ function AppChrome() {
   const [drawerLearnOpen, setDrawerLearnOpen] = useState(false);
   const location = useLocation();
   const {eligible} = useStudioProjects();
+  function homeTop(event) {
+    setMobileMenuOpen(false);
+    if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+    const same=location.pathname==='/'&&!location.search&&!location.hash;
+    if(same)event.preventDefault();
+    requestAnimationFrame(()=>{
+      if(window.location.pathname!=='/')return;
+      document.getElementById('main-content')?.focus({preventScroll:true});
+      const smooth=same&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({top:0,behavior:smooth?'smooth':'instant'});
+    });
+  }
   const navSec = navSection(location.pathname); // one table lights the nav item
   const { hosted, settled, pageChrome } = useHostedSiteChrome();
   const studioWork = (/\/studio(\/|$)/.test(location.pathname) && !location.pathname.startsWith('/studio/c/')) || location.pathname === '/build' || location.pathname === '/sandbox' || location.pathname.startsWith('/sandbox');
@@ -395,7 +341,7 @@ function AppChrome() {
     || /^\/studio\/[^/]+\/?$/.test(location.pathname);
   const routeSeen = useRef(location.pathname);
   const pathRef = useRef(location.pathname);
-  pathRef.current = location.pathname;
+  useLayoutEffect(() => { pathRef.current = location.pathname; }, [location.pathname]);
   const embed = String(location.pathname || '').startsWith('/embed/');
   const ideMode = /^\/studio\/w\/[0-9a-fA-F]{64}\/?$/.test(location.pathname);
   const siteMode = !pageChrome && (hosted
@@ -462,7 +408,7 @@ function AppChrome() {
     const warmFrom = (event) => {
       const node = event.target && event.target.closest ? event.target.closest('a[href]') : null;
       if (!node) return;
-      let path = '';
+      let path;
       try { path = barePath(new URL(node.href, window.location.origin).pathname); } catch { return; }
       warmRoute(path);
     };
@@ -494,7 +440,7 @@ function AppChrome() {
     routeSeen.current = location.pathname;
     const el = document.getElementById('main-content');
     if (!el) return;
-    let reduce = false;
+    let reduce;
     try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { reduce = false; }
     if (reduce) {
       el.style.animation = 'none';
@@ -534,7 +480,7 @@ function AppChrome() {
               {/* Desktop links sit on the right, with the same gaps, and the wallet stays at the edge. */}
               <div className="ml-auto hidden md:flex items-center">
                 <div className="flex items-center gap-1">
-                  <NavLink to="/explore" className={() => NL({ isActive: navSec === 'explore' })} aria-current={navSec === 'explore' ? 'page' : undefined}>Explore</NavLink>
+                  <NavLink to="/" end className={() => NL({ isActive: navSec === 'explore' })} aria-current={navSec === 'explore' ? 'page' : undefined} onClick={homeTop}>Explore</NavLink>
                   <NavLink to="/build" className={() => NL({ isActive: navSec === 'build' })} aria-current={navSec === 'build' ? 'page' : undefined} title="Write, test and fund a covenant" aria-label="Build covenants">Build</NavLink>
                   {eligible && <NavLink to="/studio" className={() => NL({ isActive: navSec === 'studio' })} aria-current={navSec === 'studio' ? 'page' : undefined} title="Design and publish a funded covenant interface">Studio</NavLink>}
                   <NavLink to="/pricing" className={() => NL({ isActive: navSec === 'pricing' })} aria-current={navSec === 'pricing' ? 'page' : undefined}>Pricing</NavLink>
@@ -569,7 +515,7 @@ function AppChrome() {
               <div id="mobile-nav-drawer" className="cx-drawer md:hidden overflow-hidden rounded-b-2xl shadow-[0_24px_48px_rgba(0,0,0,0.6)]">
                 <div className="max-w-6xl mx-auto px-4 pt-4 pb-5 text-sm">
                   <div className="cx-drawer-main">
-                    <NavLink to="/explore" className={() => NL_MOBILE({ isActive: navSec === 'explore' })} aria-current={navSec === 'explore' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)}>Explore</NavLink>
+                    <NavLink to="/" end className={() => NL_MOBILE({ isActive: navSec === 'explore' })} aria-current={navSec === 'explore' ? 'page' : undefined} onClick={homeTop}>Explore</NavLink>
                     <NavLink to="/build" className={() => NL_MOBILE({ isActive: navSec === 'build' })} aria-current={navSec === 'build' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)} title="Write, test and fund a covenant" aria-label="Build covenants">Build</NavLink>
                   {eligible && <NavLink to="/studio" className={() => NL_MOBILE({ isActive: navSec === 'studio' })} aria-current={navSec === 'studio' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)} title="Design and publish a funded covenant interface">Studio</NavLink>}
                     <NavLink to="/pricing" className={() => NL_MOBILE({ isActive: navSec === 'pricing' })} aria-current={navSec === 'pricing' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)}>Pricing</NavLink>
@@ -586,14 +532,9 @@ function AppChrome() {
                   </button>
                   {drawerLearnOpen ? (
                     <div className="cx-drawer-learn" id="mobile-learn-list">
-                      <NavLink to="/about" className={NL_MOBILE} onClick={() => setMobileMenuOpen(false)}>About Covex</NavLink>
-                      <NavLink to="/readme" className={NL_MOBILE} onClick={() => setMobileMenuOpen(false)}>How Covex works</NavLink>
-                      <NavLink to="/kaspa" className={NL_MOBILE} onClick={() => setMobileMenuOpen(false)}>What is Kaspa</NavLink>
-                      <NavLink to="/whitepaper" className={NL_MOBILE} onClick={() => setMobileMenuOpen(false)}>Whitepaper</NavLink>
-                      <NavLink to="/opcodes" className={NL_MOBILE} onClick={() => setMobileMenuOpen(false)}>Opcodes</NavLink>
-                      <NavLink to="/treasury" className={NL_MOBILE} onClick={() => setMobileMenuOpen(false)}>Placement payments</NavLink>
-                      <NavLink to="/developers" className={NL_MOBILE} onClick={() => setMobileMenuOpen(false)}>Developer API</NavLink>
-                      <NavLink to="/recover" className={NL_MOBILE} onClick={() => setMobileMenuOpen(false)}>Recover funds</NavLink>
+                      {LEARN_ITEMS.map(([label,to])=>(
+                        <NavLink key={to} to={to} className={NL_MOBILE} onClick={() => setMobileMenuOpen(false)}>{label}</NavLink>
+                      ))}
                     </div>
                   ) : null}
                 </div>
@@ -759,99 +700,28 @@ function AppChrome() {
           </div>
 
           {siteMode || studioWork ? null : (
-          <footer className="site-footer relative z-10 mt-16 text-xs text-white/80">
-            {/* Same Covex lockup as the header, as a quiet brand block above the columns. No line or back-to-top button. */}
+          <footer className="site-footer relative z-10">
             <div className="site-footer-bg" aria-hidden="true" />
-            <div className="relative max-w-6xl mx-auto px-5 sm:px-6 pt-14 pb-10 lg:pt-20 lg:pb-12">
-              <Link to="/" aria-label="Covex home" className="site-footer-brand mb-8 lg:mb-10 inline-flex min-h-11 items-center">
+            <div className="site-footer-inner">
+              <Link to="/" aria-label="Covex home" className="site-footer-brand" onClick={homeTop}>
                 <CovexLogo size={32} />
               </Link>
-              {/* Four groups, each a short list. Two columns on a phone, four on
-                  a wide screen; headings in Kaspa teal. The offline tool sits with the other
-                  ways to move coins, so there is no separate Offline column. */}
-              <div className="site-footer-groups grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-4 lg:gap-x-10 text-left">
-                {[
-                  ['Use Covex', [
-                    ['Explore', '/'],
-                    ['Build', '/build'],
-                    ...(eligible ? [['Studio', '/studio']] : []),
-                    ['Pricing', '/pricing'],
-                    ['Recover funds', '/recover'],
-                    ['Offline tool', '/tool'],
-                  ]],
-                  ['Docs', [
-                    ['About Covex', '/about'],
-                    ['How Covex works', '/readme'],
-                    ['What is Kaspa', '/kaspa'],
-                    ['Whitepaper', '/whitepaper'],
-                  ]],
-                  ['Reference', [
-                    ['Opcodes', '/opcodes'],
-                    ['Developer API', '/developers'],
-                    ['Placement payments', '/treasury'],
-                  ]],
-                  ['Legal', [
-                    ['Terms', '/terms'],
-                    ['Privacy', '/privacy'],
-                    ['Risk disclosure', '/risk'],
-                  ]],
-                ].map(([group, links]) => (
-                  <nav key={group} aria-label={group} className="min-w-0">
-                    <p className="site-footer-heading mb-2 lg:mb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#70C7BA] light:text-teal-700">{group}</p>
-                    <ul className="site-footer-links flex flex-col">
-                      {links.map(([label, to]) => (
-                        <li key={to + label}>
-                          <Link
-                            to={to}
-                            className="inline-flex min-h-11 min-w-11 lg:min-h-9 lg:min-w-0 items-center text-[14px] lg:text-[13px] text-white/55 hover:text-white light:text-slate-500 light:hover:text-slate-900 transition-colors"
-                          >
-                            {label}
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  </nav>
-                ))}
+              <p>Kaspa enforces each covenant’s spending rules.</p>
+              <div className="site-footer-social">
+                <a href="https://x.com/covexstudio" target="_blank" rel="noopener noreferrer" aria-label="Covex on X, @covexstudio">
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor">
+                  <path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z" />
+                </svg>
+                  @covexstudio
+                </a>
+                <a href="https://github.com/CovexStudio" target="_blank" rel="noopener noreferrer" aria-label="Covex on GitHub">
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor">
+                  <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
+                </svg>
+                  GitHub
+                </a>
               </div>
-
-              <div className="site-footer-base mt-12 lg:mt-16">
-                <div className="min-w-0">
-                  <p className="max-w-[48rem] text-[12px] leading-5 text-white/45 light:text-slate-500">
-                    Funds sit in covenants on Kaspa, and each covenant settles by its own rules. Covex never holds your keys and never decides an outcome.
-                  </p>
-                  <p className="site-footer-meta mt-2.5 flex flex-wrap items-center gap-x-4 sm:gap-x-6 gap-y-0 text-[11px] leading-none text-white/35 light:text-slate-400">
-                    <span className="inline-flex h-11 lg:h-9 items-center">© 2026 Covex</span>
-                    <span className="inline-flex h-11 lg:h-9 items-center">
-                      <a
-                        href="https://x.com/covexstudio"
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label="Covex on X"
-                        className="inline-flex h-11 lg:h-9 items-center gap-1.5 whitespace-nowrap text-white/35 hover:text-white light:text-slate-400 light:hover:text-slate-900 transition-colors"
-                      >
-                        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="currentColor">
-                          <path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z" />
-                        </svg>
-                        @covexstudio
-                      </a>
-                    </span>
-                    <span className="inline-flex h-11 lg:h-9 items-center">
-                      <a
-                        href="https://github.com/CovexStudio/Covex"
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label="Covex on GitHub"
-                        className="inline-flex h-11 lg:h-9 items-center gap-1.5 whitespace-nowrap text-white/35 hover:text-white light:text-slate-400 light:hover:text-slate-900 transition-colors"
-                      >
-                        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="currentColor">
-                          <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
-                        </svg>
-                        GitHub
-                      </a>
-                    </span>
-                  </p>
-                </div>
-              </div>
+              <small>© {new Date().getFullYear()} Covex</small>
             </div>
           </footer>
           )}

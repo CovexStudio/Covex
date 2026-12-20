@@ -41,7 +41,7 @@ const TRUST = [
 
 function Sequence({ steps, caption }) {
   return (
-    <figure className="mt-8 border-t border-white/10 light:border-slate-200" aria-label={caption}>
+    <figure className="mt-8" aria-label={caption}>
       <ol className="cx-timeline">
         {steps.map((step) => (
           <li key={step.title} className="py-6">
@@ -59,10 +59,10 @@ function Sequence({ steps, caption }) {
 
 function Roles({ steps, caption }) {
   return (
-    <figure className="mt-8 border-t border-white/10 light:border-slate-200" aria-label={caption}>
+    <figure className="mt-8" aria-label={caption}>
       <div className="cx-tiles cx-tiles-3">
         {steps.map((step) => (
-          <div key={step.title} className="border-b border-white/10 py-6 light:border-slate-200 lg:border-b-0 lg:px-5 lg:first:pl-0 lg:last:pr-0">
+          <div key={step.title} className="py-6 lg:px-5 lg:first:pl-0 lg:last:pr-0">
             <p className="text-[16px] font-semibold text-white">{step.title}</p>
             <p className="mt-2 text-[14px] leading-relaxed text-[#c5cad3] light:text-slate-700">{step.body}</p>
           </div>
@@ -153,8 +153,8 @@ export default function Whitepaper() {
                 KIP-20, KIP-21). Covex indexes outputs whose DAA score is at or after
                 that activation. A P2SH from before Toccata is an ordinary output, not a covenant.
               </P>
-              <div className="mt-6 border-t border-white/10 light:border-slate-200 lg:grid lg:grid-cols-2">
-                <article className="border-b border-white/10 py-5 light:border-slate-200 lg:border-b-0 lg:border-r lg:pr-8">
+              <div className="mt-6 lg:grid lg:grid-cols-2">
+                <article className="py-5 lg:pr-8">
                   <p className="font-mono text-[12px] text-[#f2f4f7] light:text-slate-500">5 May 2025, DAA 110,165,000</p>
                   <h3 className="mt-1 text-[17px] font-semibold text-white light:text-slate-900">Crescendo</h3>
                   <p className="mt-2 text-[15px] leading-relaxed text-[#c5cad3] light:text-slate-700">10 blocks per second (KIP-14). KIP-10 introspection opcodes joined the engine, so a script can read the outputs of the spend that runs it.</p>

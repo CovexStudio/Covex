@@ -1,8 +1,5 @@
-/* siteCraft.css. One calm surface per reading page, hairline rows inside it,
-   tighter display type, quiet nav states. No dots, no bullets, no bars before labels. */
-
-/* Reading pages: one glass column, sections separated by hairlines instead of a card each. */
-:is(.cx-about, .cx-readme, .cx-paper).cx-about.cx-about, :is(.cx-readme).cx-readme.cx-readme, :is(.cx-paper).cx-paper.cx-paper { --sc2-line: rgba(255, 255, 255, 0.085); }
+/* Educational pages use spacing and heading weight to separate chapters. */
+:is(.cx-about, .cx-readme, .cx-paper) { --sc2-line: rgba(255, 255, 255, 0.085); }
 html body :is(.cx-about, .cx-readme, .cx-paper) .max-w-\[40rem\] {
   width: min(100%, 46rem); max-width: 46rem;
   background: rgba(6, 9, 13, 0.68); -webkit-backdrop-filter: blur(16px) saturate(1.1); backdrop-filter: blur(16px) saturate(1.1);
@@ -12,14 +9,22 @@ html body :is(.cx-about, .cx-readme, .cx-paper) .max-w-\[40rem\] {
 }
 html body :is(.cx-about, .cx-readme, .cx-paper) .max-w-\[40rem\] section {
   background: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
-  margin: 0 !important; padding: 44px 0 6px !important; border-top: 1px solid var(--sc2-line, rgba(255, 255, 255, 0.085)) !important;
+  margin: 0 !important; padding: clamp(36px, 5vw, 48px) 0 0 !important;
 }
-html body :is(.cx-about, .cx-readme, .cx-paper) .max-w-\[40rem\] > section:first-child { border-top: 0 !important; padding-top: 34px !important; }
-html body :is(.cx-about, .cx-readme, .cx-paper) .max-w-\[40rem\] 
-html body :is(.cx-about, .cx-readme, .cx-paper) h2.h-page { font-size: clamp(1.7rem, 2.4vw + 0.6rem, 2.3rem); line-height: 1.08; letter-spacing: -0.03em; font-weight: 800; }
+html body :is(.cx-about, .cx-readme, .cx-paper) .max-w-\[40rem\] > section:first-child { padding-top: 34px !important; }
+html body :is(.cx-about, .cx-readme, .cx-paper) section > h2.h-page,
+html body .pricing-board #tier-principles-title {
+  font-size: clamp(1.5rem, 1rem + 1.2vw, 1.875rem);
+  line-height: 1.2;
+  letter-spacing: -0.024em;
+  font-weight: 700;
+  text-wrap: balance;
+  padding-inline: 0;
+}
+html body .cx-paper section > .wp-copy,
+html body .cx-paper figcaption.max-w-3xl { padding-inline: 0; }
 html body :is(.cx-about, .cx-readme, .cx-paper) h3 { letter-spacing: -0.012em; }
 html body :is(.cx-about, .cx-readme, .cx-paper) .max-w-\[40rem\] p { color: #cdd3db; }
-html body :is(.cx-about, .cx-readme, .cx-paper) .max-w-\[40rem\] :is(.cx-tiles, ol, ul) > :is(li, article, div) { border-bottom-color: var(--sc2-line, rgba(255, 255, 255, 0.085)); }
 html body :is(.cx-about, .cx-readme, .cx-paper) :is(.lede) { font-size: clamp(1.05rem, 0.5vw + 0.95rem, 1.2rem); line-height: 1.6; color: #b4bcc7; }
 html body :is(.cx-about, .cx-readme, .cx-paper) header h1 { letter-spacing: -0.04em; line-height: 1; }
 @media (max-width: 640px) {
@@ -33,11 +38,9 @@ html body .cx-nav-link:hover::after, html body .cx-nav-link:focus-visible::after
 html body .cx-nav-link[aria-current="page"] { background: transparent !important; }
 html body .cx-nav-link[aria-current="page"]::after { opacity: 0.9; transform: scaleX(1); }
 
-/* Pricing: glass tiers, a hairline in the tier colour on top, features as plain hairline rows. */
+/* Tier cards keep their outer boundary. Features use plain text. */
 html body .pricing-tier-card { background: linear-gradient(180deg, rgba(14, 18, 24, 0.78), rgba(8, 11, 15, 0.7)); -webkit-backdrop-filter: blur(16px) saturate(1.15); backdrop-filter: blur(16px) saturate(1.15); border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 18px; overflow: hidden; transition: border-color 180ms ease, transform 180ms ease; }
-html body .pricing-tier-card::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 1px; background: linear-gradient(90deg, transparent, var(--cx-tier, rgba(245, 247, 250, 0.4)) 50%, transparent); opacity: 0.9; }
 html body .pricing-tier-card:hover { border-color: color-mix(in srgb, var(--cx-tier, #49eacb) 42%, rgba(255, 255, 255, 0.09)); transform: translateY(-2px); }
-html body .pricing-tier-card .pricing-feature:first-child { border-top: 0; padding-top: 0; }
 html body .pricing-tier-card h3, html body .pricing-tier-card [class*="CardTitle"] { letter-spacing: -0.02em; }
 
 /* Text floor: nothing visible is set under 12px. Short wide screens (a TV at 960x540) raise the root

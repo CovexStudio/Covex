@@ -1,51 +1,36 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 
-const APP = readFileSync(fileURLToPath(new URL('../../App.jsx', import.meta.url)), 'utf8');
-const FOOT = APP.slice(APP.indexOf('site-footer-groups'), APP.indexOf('Funds sit in covenants'));
-
-// 2026-11-23: the Offline column folded into "Use Covex" as one
-// "Offline tool" link to /tool (which opens the offline page and its download). Four
-// groups, Kaspa teal headings, two columns on a phone, four on a wide screen.
-describe('footer groups', () => {
-  it('has one Offline tool link and no duplicate tool rows', () => {
-    expect(FOOT).toContain("['Offline tool', '/tool']");
-    expect(FOOT).not.toContain('Save the tool');
-    expect(FOOT).not.toContain('covex.studio/tool');
-    expect(FOOT).not.toContain('<FooterRecoveryCard />');
+const read = file=>readFileSync(new URL(file,import.meta.url),'utf8');
+const app = read('../../App.jsx');
+const foot = app.slice(app.indexOf('<footer'),app.indexOf('</footer>'));
+const css = read('../../styles/covex-ds.css');
+describe('Footer and site navigation',()=>{
+  it('keeps recovery and legal destinations in both Docs menus without duplicate tool rows',()=>{
+    const docs=read('../LearnMenu.jsx');
+    for(const to of ['/tool','/recover','/terms','/privacy','/risk','/opcodes','/treasury']){
+      expect(docs.split("'"+to+"'")).toHaveLength(2);
+      expect(app).toContain('path="'+to+'"');
+    }
+    expect(app).toContain('LEARN_ITEMS.map');
+    expect(app).toContain('<LearnMenu />');
+    expect(foot).not.toContain('FooterRecoveryCard');
+    expect(foot).not.toContain('site-footer-groups');
   });
-  it('groups and names read plainly', () => {
-    for (const g of ["['Use Covex',", "['Docs',", "['Reference',", "['Legal',"]) expect(FOOT).toContain(g);
-    expect(FOOT).not.toContain("'/claim'");
-    for (const l of ["['Recover funds', '/recover']", "['Opcodes', '/opcodes']", "['Placement payments', '/treasury']"]) expect(FOOT).toContain(l);
-  });
-  it('lays out in two columns on a phone and four on a wide screen, teal headings, 44px rows on a phone', () => {
-    expect(FOOT).toContain('grid-cols-2');
-    expect(FOOT).toContain('lg:grid-cols-4');
-    expect(FOOT).toContain('text-[#70C7BA]');
-    expect(FOOT).toContain('min-h-11');
-    expect(FOOT).toContain('lg:min-h-9');
-  });
-});
-
-const CSS = readFileSync(fileURLToPath(new URL('../../styles/covex-ds.css', import.meta.url)), 'utf8');
-
-describe('footer has no lines or back-to-top', () => {
-  const APP_FOOT = APP.slice(APP.indexOf('<footer'), APP.indexOf('</footer>'));
-  it('drops the divider, the top hairline and the back-to-top button', () => {
-    expect(APP_FOOT).not.toContain('border-t');
-    expect(APP_FOOT).not.toContain('cx-top-btn');
-    expect(APP_FOOT).not.toContain('Back to the top');
-    expect(APP_FOOT).not.toContain('ArrowUp');
-    expect(APP).not.toContain('ArrowUp');
-    expect(APP_FOOT).toContain('site-footer-bg');
-    expect(APP_FOOT).toContain('text-white/55');
-    expect(APP_FOOT).toContain('hover:text-white');
-    expect(CSS).not.toContain('cx-top-btn');
-    expect(CSS).not.toContain('site-footer-bg::before');
-    expect(APP_FOOT).toContain('site-footer-brand');
-    expect(APP_FOOT).toContain('<CovexLogo size={32} />');
-    expect(APP_FOOT).toContain('aria-label="Covex home"');
+  it('retains the lockup, social profiles, year and precise spending statement',()=>{
+    expect(foot).toContain('to="/" aria-label="Covex home"');
+    expect(foot).toContain('<CovexLogo size={32} />');
+    expect(foot).toContain('href="https://github.com/CovexStudio"');
+    expect(foot).toContain('href="https://x.com/covexstudio"');
+    expect(foot.match(/rel="noopener noreferrer"/g)).toHaveLength(2);
+    expect(foot).toContain('Kaspa enforces each covenant’s spending rules.');
+    expect(foot).toContain('new Date().getFullYear()');
+    expect(foot).not.toMatch(/border-t|Back to the top|ArrowUp|cx-top-btn/);
+    expect(css).not.toMatch(/cx-top-btn|site-footer-bg::before/);
+    expect(css).toContain('.site-footer-brand');
+    expect(css).toContain('min-height:44px');
+    expect(css).toContain('.site-footer-inner a:focus-visible');
+    expect(foot).toContain('onClick={homeTop}');
+    expect(app).toContain('prefers-reduced-motion: reduce');
   });
 });

@@ -10,7 +10,7 @@ const PRODUCT_RULES = [
     number: '01',
     label: 'Build',
     title: 'Every tool is free.',
-    body: 'Write and compile SilverScript, test it, build the event interface in Studio, publish it and lock any amount of KAS. None of it needs a paid tier. You pay only the Kaspa network fee on each transaction.',
+    body: 'Compile, test and fund a covenant in Build. Then design and publish its interface in Studio. No paid tier is required. Kaspa network fees apply to transactions.',
   },
   {
     number: '02',

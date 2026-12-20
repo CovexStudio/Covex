@@ -14,7 +14,7 @@ describe('footer kind summary', () => {
     expect(APP).not.toContain('list-none');
     expect(README).toContain('Details: what the code really does');
     expect(README).toContain('Covex never decides an outcome');
-    expect(APP).toContain('Covex never holds your keys and never decides an outcome.');
+    expect(APP).toContain('Kaspa enforces each covenant’s spending rules.');
     expect(APP).not.toContain('market settlement');
     expect(APP).not.toContain('fund and spend on mainnet');
     expect(APP).not.toContain('rejects mainnet developer signing');

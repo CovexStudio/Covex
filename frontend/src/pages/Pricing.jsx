@@ -545,7 +545,7 @@ const Pricing = () => {
         <p className="text-[12px] font-bold uppercase tracking-[0.22em] text-kaspa-green mb-4">Pricing</p>
         <h1 className="relative z-10 h-display text-white light:text-slate-900 mb-5">Build freely. Pay for <span className="text-kaspa-green light:text-teal-700">placement</span>.</h1>
         <p className="relative z-10 lede text-gray-300 light:text-slate-600 max-w-2xl">
-          Building, testing and publishing an event is free. A paid tier lists your events above lower tiers on Explore
+          Covex charges no fee to build, test or publish. Funding a covenant still requires KAS and a network fee. Paid placement ranks your listed events above lower tiers on Explore
           {validitySpan ? ` for ${validitySpan}.` : '.'}
         </p>
       </header>
@@ -606,7 +606,7 @@ const Pricing = () => {
                   </p>
                 )}
                 {shownFeatures.map((f) => (
-                  <p key={f} className="pricing-feature border-t border-white/[0.07] pt-2.5 text-[13px] leading-snug text-gray-200 light:text-slate-600">{f}</p>
+                  <p key={f} className="pricing-feature pt-1 text-[15px] leading-snug text-gray-200 light:text-slate-600">{f}</p>
                 ))}
               </div>
               <div className="mt-auto p-6 pt-0 sm:p-7 sm:pt-0">

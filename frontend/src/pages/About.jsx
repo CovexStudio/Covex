@@ -22,7 +22,7 @@ const PRODUCT_MAP = [
   {
     number: '04',
     label: 'Publish',
-    title: 'Review the publication and the funding separately.',
+    title: 'Review publication separately from funding.',
     body: 'The creator approves the publication record with one signature. Funding a new covenant requires a separate transaction. Check the amount, destination, change and fee in the wallet before approving.',
   },
 ];
@@ -50,14 +50,6 @@ const STUDIO_FACTS = [
   ['Live previews', 'Check how the page looks at phone, tablet and desktop widths.'],
   ['Funding record', 'Compare the network, transaction and output with your saved records.'],
   ['Pre-publish checks', 'Check links, contrast and layout. Inspect the result on a phone before publishing.'],
-];
-
-const SECTIONS = [
-  { id: 'product', n: 'The product' },
-  { id: 'enforcement', n: 'Enforcement' },
-  { id: 'studio', n: 'Studio' },
-  { id: 'wallet', n: 'Wallet' },
-  { id: 'indexed', n: 'Indexed' },
 ];
 
 function H2({ id, children }) {
@@ -89,7 +81,7 @@ export default function AboutPage() {
         <div className="mt-10">
           <div className="mt-8 max-w-[40rem] lg:mt-0">
             <section>
-              <H2 id="product" kicker="1.">What each part does</H2>
+              <H2 id="product">What each part does</H2>
               <ol className="cx-tiles cx-tiles-num mt-6">
                 {PRODUCT_MAP.map((item) => (
                   <li key={item.number} className="py-5">
@@ -104,13 +96,13 @@ export default function AboutPage() {
             </section>
 
             <section>
-              <H2 id="enforcement" kicker="2.">Who enforces what</H2>
+              <H2 id="enforcement">Who checks a transaction?</H2>
               <p className="mt-4 text-[16px] leading-[1.7] text-[#e6e8ed] light:text-slate-700">
-                A page describes an action. The wallet asks for approval. Kaspa checks the transaction against the rules of the coin being spent.
+                An event page describes an action. Review the actual transaction in your wallet before signing. Kaspa then checks the spend against the rules of each input.
               </p>
               <div className="cx-tiles cx-tiles-accent mt-6">
                 {ENFORCEMENT_ROWS.map((row) => (
-                  <article key={row.label} className="border-b border-white/10 py-5 light:border-slate-200">
+                  <article key={row.label} className="py-5">
                     <p className="text-[13px] text-[#8b919a] light:text-slate-500">{row.label}</p>
                     <h3 className="mt-1 text-[16px] font-semibold text-white light:text-slate-900">{row.title}</h3>
                     <p className="mt-2 text-[15px] leading-relaxed text-[#c5cad3] light:text-slate-700">{row.body}</p>
@@ -120,13 +112,13 @@ export default function AboutPage() {
             </section>
 
             <section>
-              <H2 id="studio" kicker="3.">Design the interface in Studio.</H2>
+              <H2 id="studio">Design in Studio</H2>
               <p className="mt-4 text-[16px] leading-[1.7] text-[#e6e8ed] light:text-slate-700">
                 There is no account required to test a rule. Start a <Link className="underline" to="/design">practice project</Link>, write a contract in Build or open an existing workspace in <Link className="underline" to="/studio">Studio</Link>.
               </p>
               <dl className="cx-tiles cx-tiles-2 mt-6">
                 {STUDIO_FACTS.map(([term, detail]) => (
-                  <div key={term} className="border-b border-white/10 py-4 light:border-slate-200">
+                  <div key={term} className="py-4">
                     <dt className="text-[15px] font-semibold text-white light:text-slate-900">{term}</dt>
                     <dd className="mt-1 text-[15px] leading-relaxed text-[#c5cad3] light:text-slate-700">{detail}</dd>
                   </div>
@@ -135,7 +127,7 @@ export default function AboutPage() {
             </section>
 
             <section>
-              <H2 id="wallet" kicker="4.">Covex Wallet signs. Covex never holds keys.</H2>
+              <H2 id="wallet">Covex Wallet signs. Covex never holds keys.</H2>
               <p className="mt-4 text-[16px] leading-[1.7] text-[#e6e8ed] light:text-slate-700">
                 Covex Wallet keeps its encrypted vault on your device, on its own web address, apart from every event. Each spend opens a plain-words review of what it does, where the KAS goes and the fee before you sign. Private keys never reach Covex servers.
               </p>
@@ -145,7 +137,7 @@ export default function AboutPage() {
             </section>
 
             <section id="indexed" className="scroll-mt-28">
-              <H2 kicker="5.">Listed events</H2>
+              <H2>Listed events</H2>
               <p className="mt-4 text-[16px] leading-[1.7] text-[#e6e8ed] light:text-slate-700">
                 Listing and funding are separate. A missing event card does not prove that a coin was spent. Keep the transaction ID, output index, script and recovery information so you can check the coin independently.
               </p>
@@ -154,7 +146,7 @@ export default function AboutPage() {
               </p>
             </section>
 
-            <section className="mt-12 border-t border-white/10 pt-8 light:border-slate-200">
+            <section>
               <Link to="/build" className="mt-2 inline-flex min-h-11 items-center text-[15px] text-[#d7dbe2] underline-offset-4 hover:underline light:text-slate-800">
                 Build your own Covenant
               </Link>

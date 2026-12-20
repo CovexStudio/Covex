@@ -41,11 +41,12 @@ const PATH_STEPS = [
 ];
 
 const RESULT_ROWS = [
-  ['Several signers', 'Up to 7 signer keys, and you choose how many must agree. The same signer never counts twice.'],
-  ['Agreement', 'Signers can be asked for the exact same value, or values within a tolerance, settled on the middle, lowest, highest or average value.'],
-  ['Challenge window', 'A posted result waits a number of DAA before anyone can make it final. Signers who signed a different value can stop it in that time.'],
-  ['Backup signers and bond', 'A stopped result can go to a second set of signers or refund everyone. A challenger can be asked to lock a bond.'],
-  ['Refund deadline', 'If no result is final by a DAA score, anyone can send the refund.'],
+  ['Required signatures', 'Check which keys the covenant accepts and how many distinct signers must agree.'],
+  ['Agreement', 'Some rules require identical values. Others allow a range and specify how to combine the observations.'],
+  ['Challenge window', 'A proposed result may be open to a challenge. Check who can object, what evidence they need and when the window closes.'],
+  ['Backup signers and bonds', 'A dispute may require a second set of signers. Check whether a challenger must lock a bond and when they can reclaim it.'],
+  ['Refund deadline', 'If the result is still unresolved, check whether a refund path exists, who can use it and where the funds go.'],
+  ['DAA score and UTC', 'For deadlines set by DAA score, Kaspa enforces the score specified in the covenant. The UTC time is an estimate and can change as the network advances.'],
 ];
 
 export default function Readme() {
@@ -88,7 +89,7 @@ export default function Readme() {
           </section>
 
           <section>
-            <H2 id="path">One way onto Covex</H2>
+            <H2 id="path">From code to publication</H2>
             <p className={P}>
               Start in <Link to="/build" className={A}>Build</Link>. See the <Link to="/opcodes" className={A}>Opcode reference</Link> for instruction details. Use <Link to="/design" className={A}>Logic Studio</Link> for editable spending paths. Open <Link to="/studio" className={A}>Studio</Link> to return to a funded project.
             </p>
@@ -121,7 +122,7 @@ export default function Readme() {
               Connect Covex Wallet to join. Before anything is signed, the wallet shows in plain words what the spend does, where the KAS goes and the network fee. Some games give you a move key kept in your browser, so each move is signed in the page without a wallet prompt. A move key can only sign coins of that event, never your wallet coins.
             </p>
             <p className={P}>
-              Some steps of an event need no signature at all, such as closing a round after its deadline. Any visitor can run a step that is due, the fee comes out of the coin, and the covenant decides whether it is valid.
+              Some covenants let anyone submit a transaction to close a round after its deadline. Check the required inputs and fees before submitting.
             </p>
           </section>
 
@@ -138,28 +139,28 @@ export default function Readme() {
           <section>
             <H2 id="results">Results from outside the chain</H2>
             <p className={P}>
-              Kaspa cannot see a price or a match score. When an event depends on one, the creator names signers in the covenant. A signer only signs the result. The covenant checks the signature on chain and pays out by its own rules. Covex knows no signer of its own and has no link to any of them.
+              For a price or match score, an event may rely on external signers. Kaspa can verify their signatures against the covenant. It cannot verify that they reported the correct result.
             </p>
             <p className={P}>
-              To guard against a wrong result, creators can turn on these options in Build. Every event that uses them shows a card called How the result is settled in its Details.
+              Before participating, open Details and check which settlement rules the covenant actually enforces.
             </p>
             <dl className="cx-tiles cx-tiles-2 mt-6">
               {RESULT_ROWS.map(([t, d]) => (
-                <div key={t} className="border-b border-white/10 py-4 light:border-slate-200">
+                <div key={t} className="py-4">
                   <dt className="text-[15px] font-semibold text-white light:text-slate-900">{t}</dt>
                   <dd className="mt-1 text-[15px] leading-relaxed text-[#c5cad3] light:text-slate-700">{d}</dd>
                 </div>
               ))}
             </dl>
-            <p className={P}>
-              Times show as a DAA score with a UTC estimate, because Kaspa counts time in DAA.
-            </p>
           </section>
 
           <section>
-            <H2 id="cosign">Spends that need several people</H2>
+            <H2 id="cosign">Co-signing a transaction</H2>
             <p className={P}>
-              Escrows, shared treasuries and two-player games can need signatures from more than one person. One person builds the spend and signs their part in Covex Wallet, then passes it on as a link or a file. Each other signer opens it, reads the same plain-words review and adds only their own signature. Once enough signatures are in, anyone can send it. Keys never travel.
+              A treasury might require two of three signers to approve a payment. Open the shared link or file in <Link to="/cosign" className={A}>Co-sign</Link>. Compare the spend ID with the other signers and review which inputs and outputs your signature covers.
+            </p>
+            <p className={P}>
+              Check the recipients, amounts, change and fee before signing in Covex Wallet. Pass the updated file to the next signer privately. Once all requirements are met, review and submit the transaction.
             </p>
           </section>
 

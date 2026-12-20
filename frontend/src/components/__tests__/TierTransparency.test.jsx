@@ -19,7 +19,7 @@ describe('TierTransparency', () => {
     expect(html).not.toContain('Every technical creation tool is available on Free.');
     expect(html).not.toContain('Paid tiers change where a covenant appears');
     expect(html).toContain('Every tool is free.');
-    expect(html).toContain('build the event interface in Studio, publish it and lock any amount of KAS');
+    expect(html).toContain('Compile, test and fund a covenant in Build. Then design and publish its interface in Studio.');
     expect(html).not.toContain('Closed locks stay closed');
             expect(html).not.toContain('Builder</dt>');
     expect(html).not.toContain('Lists above Builder. Inside PRO, locked KAS comes before a newer row.');

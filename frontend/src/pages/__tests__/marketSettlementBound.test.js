@@ -18,7 +18,8 @@ describe('settlement bound stays on the explainer pages', () => {
       expect(text, file).not.toContain('relayer settlement');
     }
     const app = read('src/App.jsx');
-    expect(app).toContain('never decides an outcome');
+    expect(read('src/pages/Readme.jsx')).toContain('never decides an outcome');
+    expect(app).toContain('Kaspa enforces each covenant’s spending rules.');
     expect(app).not.toContain('market settlement');
   });
 

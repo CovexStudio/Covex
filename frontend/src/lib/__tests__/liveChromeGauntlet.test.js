@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
 const button = read('../../components/WalletButton.jsx');
-const manifest = read('../../../public/manifest.json');
 const walletCss = read('../../../../wallet/web/style.css');
 const walletManifest = read('../../../../wallet/web/manifest.webmanifest');
 const market = read('../marketOwnership.js');
@@ -51,9 +50,9 @@ describe('live chrome gauntlet', () => {
     expect(hosted).toContain('GET_BALANCE');
     expect(hosted).toContain('if (!create) return false');
     expect(hosted).toContain('userActivation');
-    expect(explorer).toContain('websiteRows');
+    expect(explorer).toContain('const creatorEventRows = creatorEvents.rows.map(');
     expect(explorer).toContain('hasStudioUI(c, studioCatalog)');
-    expect(explorer).toContain('c.interactive && !isClosedPlayEvent(c)');
+    expect(explorer).toContain('!c?.interactive || isClosedPlayEvent(c)');
     expect(explorer).toContain('exploreCardLive');
     expect(explorer).toContain('catalog={st}');
     expect(explorer).toContain('kind={c.redeem_kind}');
@@ -70,8 +69,8 @@ describe('live chrome gauntlet', () => {
     expect(button).toContain('id="wallet-account-popover"');
     expect(button).not.toContain('overflow-y-auto rounded-2xl border border-white/10 bg-[#0c0c12]');
     // 2026-11-30: the account menu is one quiet card (wallet-menu).
-    expect(button).toMatch(/wallet-menu-pop[a-z- ]* absolute/); // the menu is portaled (wallet-menu-portal) since the iPhone header pass
-    expect(button).toContain('overflow-visible');
+    expect(button).toContain('wallet-menu-pop wallet-menu-portal fixed overflow-y-auto');
+    expect(button).toContain('createPortal(');
     expect(button).not.toContain('max-h-[min(28rem,calc(100dvh-5.5rem))]');
     const ctx = read('../../components/WalletContext.jsx');
     expect(ctx).toContain("activeWalletId === 'CovexWeb'");

@@ -256,7 +256,7 @@ export default function PublishedSource({project,d,legacy}){
           {ev.files.length>0&&<button disabled={busy} onClick={()=>filesFor('zip')}><Download/>Download application</button>}
           <a href="/studio?pick=1" target="_blank" rel="noopener">Open Studio <ArrowUpRight/></a>
         </div>
-        {project&&<small>Remix opens a copy of eligible projects in Studio. The ZIP preserves public code and assets. It does not include signing material or hosted services.</small>}
+        {project&&<small>Remix opens a copy of eligible projects in Build. The ZIP preserves public code and assets. It does not include signing material or hosted services.</small>}
         {project&&<EventProtection key={project.id+':'+project.revision} project={project} evidence={ev} save={save}/>}
         {revisions.length>0&&<details><summary>Publication history</summary>
           {revisions.map((r,i)=><div key={i} className="psrc-step">{utcText(r.at)} · {r.kind} {r.version??r.rev}<code>{r.digest}</code></div>)}
