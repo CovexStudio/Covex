@@ -64,7 +64,8 @@
 
 .ev-directory.ev-discovery {gap:10px;padding-block:clamp(16px,2.4vw,32px) 18px}
 .ev-discovery .ev-dir-controls {
-  grid-template-columns:minmax(0,1fr) auto;gap:12px 20px;align-items:center;
+  grid-template-columns:minmax(0,clamp(320px,32vw,440px)) auto;
+  justify-content:start;gap:12px 20px;align-items:center;
 }
 .ev-discovery .ev-count {
   color:var(--ed-dim);font-size:14px;line-height:20px;font-variant-numeric:tabular-nums;
@@ -78,7 +79,7 @@
 }
 .ev-discovery .ev-search-shell>span {display:flex;align-items:center}
 .ev-discovery .ev-search-shell button {
-  min-width:40px;height:40px;min-height:40px;border:none;padding:0;background:transparent;
+  min-width:44px;height:44px;min-height:44px;border:none;padding:0;background:transparent;
 }
 .ev-discovery .ev-search-shell:focus-within {border:2px solid var(--ed-mint);padding-inline:13px 1px;}
 .ev-discovery #explorer-search,.ev-discovery #explorer-search:focus {
@@ -103,6 +104,7 @@
 /* Lift the complete tile once. Respect the creator's hover choice and
    keep its trusted actions inside the same hit-testing boundary. */
 .ev-dir-card > article.cs-xcard:hover {transform:none!important;}
+.ev-dir-card .cs-xcard .cx-pactions .cs-btn {transform:none;}
 @media (prefers-reduced-motion:no-preference) {
   .ev-discovery :is(button,select,.ev-search-shell),.ev-bookmark {
     transition:background-color .15s ease,color .15s ease,border-color .15s ease,opacity .12s ease;
@@ -115,7 +117,7 @@
   .ev-discovery button:enabled:active,.ev-bookmark:active {transform:translateY(1px);}
 }
 @media(max-width:540px){
-  .ev-discovery .ev-dir-controls {grid-template-columns:minmax(0,1fr);gap:8px;}
+  .ev-discovery .ev-dir-controls {grid-template-columns:minmax(0,1fr);justify-content:stretch;gap:8px;}
   .ev-discovery .ev-search {width:100%;}
   .ev-discovery .ev-count {text-align:left;font-size:13px;}
   .ev-discovery .ev-search-shell {padding-inline:10px 1px;gap:6px;}
@@ -129,3 +131,14 @@
 .ev-dir-card .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta .cx-pmeta-tier[data-event-tier="FREE"] {display:none;}
 .ev-dir-card .cx-pmeta .cx-pmeta-tvl {margin-inline-start:auto;}
 .ev-dir-card .cxc-code .cx-pmeta {background:#0b1118f2;padding:0 10px;border-radius:8px;}
+
+/* Keep the home prose inset out of the listing grid and its search bar.
+   Each tile already stretches to its own grid row in exploreUniform.css. */
+html body #explorer-results > .ev-directory.ev-discovery {
+  margin:0!important;padding:clamp(16px,2.4vw,32px) 0 18px!important;
+  background:transparent!important;
+}
+html body .explorer-live-sites > .ev-dir-card > article.cs-xcard {
+  margin:0!important;padding:0!important;
+}
+.explorer-live-sites > .ev-dir-card .cs-xcard-body {min-width:0;}

@@ -33,6 +33,9 @@ const sample = {ok:true,projects,removed:{success:true,removed:[]},instances:Obj
   ok:true,project:p.id,instances:[{txid:p.id,index:0,value:i===0?'1':i===2?'8900000000000000':String(i*1e8),unspent:true}],
 }]))};
 
+// Delayed bundle and a missing node observation must never look like a verified zero.
+sample.instances[id(11)].node_read=false;
+
 async function fixtures(page,connected) {
   await page.routeWebSocket('**/*',ws=>ws.close());
   if(connected){
@@ -98,6 +101,10 @@ function inspectCards(hit) {
     const actions=[...bar.querySelectorAll('a,button')];
     check(actions.length===3&&actions[2].matches('.ev-bookmark'),'action count');
     const rect=box(card),buttons=box(bar);
+    const style=getComputedStyle(card);
+    check([style.marginTop,style.marginBottom,style.paddingTop,style.paddingRight].every(v=>parseFloat(v)===0),'prose spacing');
+    const href='/studio/c/'+card.dataset.eventId;
+    check(art.getAttribute('href')===href&&actions[0].getAttribute('href')===href&&actions[1].getAttribute('href')===href+'?details','event links');
     const gap=rect.bottom-buttons.bottom;
     minBottom=Math.min(minBottom,gap);
     check(gap>=12,'padding '+gap);
@@ -117,10 +124,14 @@ function inspectCards(hit) {
       check(el.scrollHeight<=el.clientHeight+1&&el.scrollWidth<=el.clientWidth+1,'scroll '+el.className+' '+[el.scrollHeight,el.clientHeight,el.scrollWidth,el.clientWidth,getComputedStyle(el).overflowWrap,getComputedStyle(el).whiteSpace].join(' '));
     }
     for(const [j,el] of actions.entries()){
-      check(covers(buttons,box(el))&&box(el).height>=40&&box(el).width>=40,'button '+j);
+      check(covers(buttons,box(el))&&box(el).height>=44&&box(el).width>=44,'button '+j);
       for(const peer of actions.slice(0,j))check(!overlap(box(peer),box(el)),'actions overlap');
       for(let up=el.parentElement;up&&up!==document.body;up=up.parentElement){
-        if(getComputedStyle(up).overflow!=='visible')check(covers(box(up),box(el)),'clipped by '+up.className);
+        const {overflowX,overflowY}=getComputedStyle(up);
+        const outer=box(up),inner=box(el);
+        // Keep room for the 2px focus outline and 2px offset on every side.
+        if(overflowX!=='visible')check(inner.left>=outer.left+4&&inner.right<=outer.right-4,'clipped horizontally by '+up.className);
+        if(overflowY!=='visible')check(inner.top>=outer.top+4&&inner.bottom<=outer.bottom-4,'clipped vertically by '+up.className);
       }
     }
     if(hit){
@@ -140,9 +151,9 @@ function inspectCards(hit) {
 
 if(folder)await mkdir(folder,{recursive:true});
 for(const engine of (process.env.ENGINES||'chromium firefox webkit').split(' ')){
-  const browser=await {chromium,firefox,webkit}[engine].launch({executablePath:engine==='webkit'?process.env.WEBKIT_EXECUTABLE_PATH:undefined});
+  const browser=await {chromium,firefox,webkit}[engine].launch({executablePath:engine==='webkit'?process.env.WEBKIT_EXECUTABLE_PATH:engine==='chromium'?process.env.COVEX_CHROME:undefined});
   try {
-    for(const connected of (live?[false]:[false,true])){
+    for (const route of ['/explore','/']) for(const connected of (live?[false]:[false,true])){
       const page=await browser.newPage({reducedMotion:connected?'reduce':'no-preference',hasTouch:true,deviceScaleFactor:connected?2:1,viewport:{width:555,height:900}});
       const errors=[];
       page.on('pageerror',e=>errors.push(live ? e.name : e.message.slice(0,120)));
@@ -152,15 +163,21 @@ for(const engine of (process.env.ENGINES||'chromium firefox webkit').split(' '))
       const cards=page.locator('.ev-dir-card');
       const wait=async()=>{
         await cards.first().waitFor();
-        await page.locator('.ev-count[data-listed-count]').waitFor();
+        const count=page.locator('.ev-count[data-listed-count]');
+        await count.waitFor();
+        if (!live) {
+          assert.equal(await count.innerText(),projects.length+' listings');
+          assert.equal(await cards.locator('[data-event-id]').evaluateAll(nodes=>new Set(nodes.map(n=>n.dataset.eventId)).size),projects.length);
+          await page.getByText('Balance unavailable',{exact:true}).first().waitFor();
+        }
         if(connected)await page.locator('nav.site-header .wallet-account-trigger:visible').first().waitFor();
       };
       const measure=async(label,hit=true)=>{
         const result=await page.evaluate(inspectCards,hit);
         assert.deepEqual(result.fail,[],engine+' '+label+' '+result.fail.slice(0,6).join(', '));
-        console.log(engine,connected?'fixture wallet':'guest',label,result.cards,result.points,result.minBottom);
+        console.log(engine,route,connected?'fixture wallet':'guest',label,result.cards,result.points,result.minBottom);
       };
-      await page.goto(origin+'/explore?sort=name',{waitUntil:'domcontentloaded'});
+      await page.goto(origin+route+'?sort=name',{waitUntil:'domcontentloaded'});
       await wait();
       await measure('initial',false);
       await page.evaluate(()=>document.fonts.ready);
@@ -177,15 +194,37 @@ for(const engine of (process.env.ENGINES||'chromium firefox webkit').split(' '))
         await page.setViewportSize({width,height:width===844?390:width<600?844:960});
         await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
         await measure(String(width));
+        if (!live&&!connected&&width===390) {
+          const tile=cards.filter({has:page.locator('.cx-ev-listnote')}).first();
+          const save=tile.locator('.ev-bookmark');
+          const primary=tile.locator('.cx-pact-main');
+          await primary.hover();
+          await primary.evaluate(el=>Promise.all(el.getAnimations().map(anim=>anim.finished.catch(()=>{}))));
+          assert.equal(await primary.evaluate(el=>getComputedStyle(el).transform),'none','action lifted out of its row');
+          await primary.focus();
+          await page.keyboard.press('Tab');
+          assert(await tile.locator('.cx-pact-details').evaluate(el=>el===document.activeElement&&getComputedStyle(el).outlineStyle!=='none'));
+          await page.keyboard.press('Tab');
+          assert(await save.evaluate(el=>el===document.activeElement&&getComputedStyle(el).outlineStyle!=='none'));
+          await save.tap();
+          assert.equal(await save.getAttribute('aria-pressed'),'true');
+          await save.tap();
+          assert.equal(await save.getAttribute('aria-pressed'),'false');
+        }
+        if (folder&&!live&&!connected&&[390,1366].includes(width)) {
+          const note=page.locator('.cx-ev-listnote').first();
+          await note.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+          await page.screenshot({path:resolve(folder,engine+(route==='/'?'-home':'-explore')+'-notice-'+width+'.png')});
+        }
         if(folder&&live&&[390,540,555,632,820,1440].includes(width)){
           await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
-          await page.screenshot({path:resolve(folder,engine+'-grid-'+width+'.png'),fullPage:true});
+          await page.screenshot({path:resolve(folder,engine+(route==='/'?'-home':'')+'-grid-'+width+'.png'),fullPage:true});
           for(const [pattern,key] of [[/tic tac toe/i,'tic'],[/connect four/i,'connect']]){
             const card=cards.filter({hasText:pattern}).first();
             if(await card.count()){
               await card.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
               await page.waitForTimeout(150);
-              await card.screenshot({path:resolve(folder,engine+'-'+key+width+'.png')});
+              await card.screenshot({path:resolve(folder,engine+(route==='/'?'-home':'')+'-'+key+width+'.png')});
             }
           }
         }
@@ -195,15 +234,23 @@ for(const engine of (process.env.ENGINES||'chromium firefox webkit').split(' '))
         await cards.first().locator('.ev-bookmark').click();
         await input.fill('League');
         await page.waitForFunction(()=>document.querySelectorAll('.ev-dir-card').length===2);
+        assert.equal(await page.locator('.ev-count').innerText(),'2 of 12 listings');
         await measure('filtered');
         await input.fill('');
         await page.waitForFunction(n=>document.querySelectorAll('.ev-dir-card').length===n,projects.length);
         await page.reload({waitUntil:'domcontentloaded'});
         await wait();
         await page.setViewportSize({width:540,height:900});
-        await page.evaluate(()=>{document.documentElement.style.fontSize='20px'});
+        await page.evaluate(async()=>{
+          await document.fonts.ready;
+          document.documentElement.style.fontSize='20px';
+          await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+        });
         await measure('increased text');
-        await page.evaluate(()=>{document.body.style.zoom='1.25'});
+        await page.evaluate(async()=>{
+          document.body.style.zoom='1.25';
+          await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+        });
         await measure('zoom');
       }
       assert.deepEqual(errors,[]);

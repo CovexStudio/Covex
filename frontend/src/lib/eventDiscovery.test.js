@@ -1,5 +1,5 @@
 import { expect,it } from 'vitest';
-import { covenantCount,eventFilterLink,eventFilters,indexEvents,selectEvents,savedEvents,saveEvent,SAVED_EVENTS } from './eventDiscovery.js';
+import { listingCount,eventFilterLink,eventFilters,indexEvents,selectEvents,savedEvents,saveEvent,SAVED_EVENTS } from './eventDiscovery.js';
 import { encodeKaspaAddress } from './multiparty/kaspaAddress.js';
 
 const creator=encodeKaspaAddress(new Uint8Array(32).fill(1));
@@ -32,12 +32,12 @@ it('always preserves placement, including saved filters and old shared links',()
   }
 });
 it('counts all eligible projects independently of the visible window',()=>{
-  expect(covenantCount(0,0,false)).toBe('0 covenants');
-  expect(covenantCount(1,1,false)).toBe('1 covenant');
-  expect(covenantCount(11,3,true)).toBe('3 of 11 covenants');
-  expect(covenantCount(1,0,true)).toBe('0 of 1 covenant');
-  expect(covenantCount(243,243,false)).toBe('243 covenants');
-  expect(covenantCount(243,0,true)).toBe('0 of 243 covenants');
+  expect(listingCount(0,0,false)).toBe('0 listings');
+  expect(listingCount(1,1,false)).toBe('1 listing');
+  expect(listingCount(11,3,true)).toBe('3 of 11 listings');
+  expect(listingCount(1,0,true)).toBe('0 of 1 listing');
+  expect(listingCount(243,243,false)).toBe('243 listings');
+  expect(listingCount(243,0,true)).toBe('0 of 243 listings');
 });
 it('links only user-selected public filters in a fragment, excluding saved results, routes and private state',()=>{
   const filters=filter({query:'日 & chess',creator});

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { covenantCount } from '../lib/eventDiscovery.js';
+import { listingCount } from '../lib/eventDiscovery.js';
 import './discoveryTools.css';
 
 const short = address => address.slice(0,12)+'…'+address.slice(-7);
@@ -34,12 +34,12 @@ export function DiscoveryTools({directory,ready,failed,children,lookup,home}) {
   const {creator,query}=filters;
   const filtered=!!(query.trim()||creator||filters.saved||hiddenHere);
   const Heading=home?'h2':'h1';
-  return <section className="ev-directory ev-discovery" aria-label="Public covenants">
-    <Heading className="sr-only" data-title-plain>Explore covenants</Heading>
+  return <section className="ev-directory ev-discovery" aria-label="Public listings">
+    <Heading className="sr-only" data-title-plain>Explore listings</Heading>
     <div className="ev-dir-controls">
       {children}
       {!lookup&&<p className="ev-count" role="status" aria-atomic="true" data-listed-count={ready&&!failed?total:undefined}>
-        {ready&&!failed?covenantCount(total,matches,filtered,display.count):failed?'Count unavailable':'Loading covenants'}
+        {ready&&!failed?listingCount(total,matches,filtered,display.count):failed?'Count unavailable':'Loading listings'}
       </p>}
     </div>
     {!lookup&&<>
@@ -49,11 +49,11 @@ export function DiscoveryTools({directory,ready,failed,children,lookup,home}) {
       </div>}
       {!!mutes.ids?.size&&<MutedList mutes={mutes} display={display}/>}
       {failed&&!!rows.length&&<p role="alert">Listings could not refresh. Check current amounts before participating.</p>}
-      {filters.saved&&saved?.size>savedHere&&<p>Some saved events are outside the current list.</p>}
+      {filters.saved&&saved?.size>savedHere&&<p>Some saved listings are outside the current list.</p>}
       <span className="sr-only" role="status">{message}</span>
       {message && !/^(Saved|Removed)/.test(message)&&<p role="alert">{message}</p>}
       {ready&&!failed&&!rows.length&&<div className="ev-dir-empty">
-        <h2>{hiddenHere?'All matches are muted':filters.saved?'No saved covenants match':query||creator?'No matching covenants':'No covenants listed yet'}</h2>
+        <h2>{hiddenHere?'All matches are muted':filters.saved?'No saved listings match':query||creator?'No matching listings':'No listings yet'}</h2>
         {query&&!filters.saved&&<p>Press Enter to look up an address, name or ID.</p>}
       </div>}
     </>}
@@ -65,7 +65,7 @@ export function SavedFilter({directory}) {
   const {saved,filters,edit}=directory;
   if (!saved?.size&&!filters.saved) return null;
   return <button type="button" className="ev-saved" aria-pressed={filters.saved}
-    aria-label="Saved covenants" title={filters.saved?'Show all covenants':'Show saved covenants'}
+    aria-label="Saved listings" title={filters.saved?'Show all listings':'Show saved listings'}
     onClick={()=>edit({saved:!filters.saved})}><Bookmark active={filters.saved}/></button>;
 }
 
@@ -76,6 +76,6 @@ export function DiscoveryCard({directory,item,children}) {
   const active=!!saved?.has(id);
   return <div className="ev-dir-card">
     {children(saved&&<button type="button" className="ev-bookmark" aria-pressed={active} aria-label={'Save '+name}
-      title={active?'Remove from saved events':'Save event'} onClick={()=>toggle(id)}><Bookmark active={active}/></button>)}
+      title={active?'Remove from saved listings':'Save listing'} onClick={()=>toggle(id)}><Bookmark active={active}/></button>)}
   </div>;
 }

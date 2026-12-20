@@ -2219,7 +2219,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
                             ) : (
                               <p className="text-sm text-white/70">No live events in this view.</p>
                             )}
-                            {browseDirectory&&directory.more&&<button type="button" className="ev-show-more" onClick={directory.showMore}>Show more covenants</button>}
+                            {browseDirectory&&directory.more&&<button type="button" className="ev-show-more" onClick={directory.showMore}>Show more listings</button>}
                             <AutoLoadSentinel hasMore={interactiveHasMore} loading={loadingMore} onLoad={() => loadMoreSection('interactive')} countVisible={countExplorerCards} doneText="" />
                       </div>
                     ) : (

@@ -62,8 +62,8 @@ export function selectEvents(index, filters, saved) {
 }
 
 // Count the complete public set before limiting the number of mounted cards.
-export function covenantCount(total, matches, filtered, count=String) {
-  const noun = total === 1 ? 'covenant' : 'covenants';
+export function listingCount(total, matches, filtered, count=String) {
+  const noun = total === 1 ? 'listing' : 'listings';
   return (filtered ? count(matches)+' of ' : '') + count(total)+' '+noun;
 }
 

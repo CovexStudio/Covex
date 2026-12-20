@@ -231,7 +231,7 @@ describe('Explore chrome', () => {
     expect(filterRow).not.toMatch(/explorer-live-count|covex-mint-control|explorer-funding/);
     expect(directory).not.toMatch(/<select|Sort events|Newest first|Name, A to Z/);
     expect(directory).toContain('<Heading className="sr-only"');
-    expect(directory).toContain('covenantCount(total,matches,filtered,display.count)');
+    expect(directory).toContain('listingCount(total,matches,filtered,display.count)');
     expect(directory).toContain('data-listed-count={ready&&!failed?total:undefined}');
     expect(directory).not.toMatch(/Card estimate|Search all listings|How are listings ordered/);
     const css=read('pages/discoveryTools.css');
