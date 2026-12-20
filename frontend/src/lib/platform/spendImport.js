@@ -8,23 +8,29 @@ import { argentRequest } from '../argentStudio.js';
 import { requestJson } from '../submitCovenantSpend.js';
 import { inspectRedeem } from '../spendLookup.js';
 
-const psktError = 'This PSKT cannot be converted without risking the loss of compute budgets or covenant bindings. Keep the original and request a full Co-sign v1 file or an ordered plan with previous outputs and signer slots.';
+const psktError = 'PSKT files, PSKB bundles and wallet replies cannot replace the original spend. Conversion may lose compute budgets or covenant bindings. Keep the original and request a full Co-sign v1 file or an ordered plan with previous outputs and signer slots.';
+
+// Native bundles use PSKB followed by a hex-encoded JSON array. Recognize
+// the transport and decoded objects without selecting a transaction, trying
+// to restore missing fields or inspecting the contents of a script payload.
+const transport = text => typeof text === 'string' &&
+  /^\s*(?:psk[tb]|50534b(?:54|42)|70736b(?:74|62))/i.test(text);
+const pskt = data => data && typeof data === 'object' &&
+  ('pskt' in data || 'global' in data || 'globalMap' in data || 'txJsonString' in data || 'signedJson' in data ||
+    (data.version !== undefined && Array.isArray(data.inputs) && data.inputs.some(i => i?.utxo || i?.partialSigs)));
 
 export function readSpendPlan(text) {
-  if (/^\s*(?:pskt|70736b74)/i.test(text)) throw Error(psktError);
+  if (transport(text)) throw Error(psktError);
   const data = readJson(text);
-  if (data && typeof data === 'object' &&
-      ('pskt' in data || 'global' in data || 'globalMap' in data || 'txJsonString' in data ||
-       (data.version !== undefined && data.inputs?.some?.(i => i?.utxo || i?.partialSigs)))) {
-    throw Error(psktError);
-  }
+  if (transport(data) || pskt(data) || (Array.isArray(data) && data.some(pskt)) ||
+      (typeof data?.state === 'string' && pskt(data.payload))) throw Error(psktError);
   return data;
 }
 
 export async function readSpendFile(file) {
   if (!file || file.size > SPEND_PACKAGE_LIMIT) throw Error('Choose a file up to 512 KiB.');
   const ext = file.name.split('.').pop().toLowerCase();
-  if (ext === 'pskt') throw Error(psktError);
+  if (ext === 'pskt' || ext === 'pskb') throw Error(psktError);
   if (ext === 'json') {
     const text = new TextDecoder('utf-8', { fatal:true }).decode(await file.arrayBuffer());
     const data = readSpendPlan(text);

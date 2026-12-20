@@ -8,9 +8,10 @@ import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex } from '@noble/hashes/utils';
 import { contractOf, planInput, p2pkLock, push, scriptNum } from '../covenantKit.js';
 import { prepareCosignPlan } from '../advancedSpend.js';
+import { readSpendFile, readSpendPlan } from '../spendImport.js';
 import { transactionIdFor } from '../../../wallet/core/broadcast.js';
 import { cosignHandlers, openPartial } from '../cosign.js';
-import { canonical, partialId, readPartial } from '../partialSpend.js';
+import { canonical, partialId, readPartial, toPortable } from '../partialSpend.js';
 import { p2shSpkHex, hexToBytes } from '../codec.js';
 import { signingRequestFile, importSignatureReply, signatureReplyFile } from '../cosignExchange.js';
 import { signMine } from '../cosign.js';
@@ -198,6 +199,24 @@ it('exchanges different schemes for one account without signing another fee paye
   const signed = importSignatureReply(read, pub(role), JSON.stringify(walletFile(read, role)));
   expect(signed.stillNeeded).toBe(1);
   expect(signed.slots.map(s => s.signed)).toEqual([true,true,true,false]);
+});
+it('keeps ECDSA in the online request and refuses to downgrade it for a Schnorr-only reader', () => {
+  const { read, role, rows } = multiOwner();
+  const evidence = {
+    network:'mainnet', spendId:read.id,
+    coins:rows.map(({ outpoint, utxoEntry:c }) => ({
+      txid:outpoint.transactionId, index:outpoint.index, amountSompi:c.amount,
+      version:c.scriptPublicKey.version, scriptHex:c.scriptPublicKey.scriptPublicKey,
+      isCoinbase:c.isCoinbase, covenantId:c.covenantId ?? null,
+    })),
+  };
+  const supported = importSignatureReply(read, pub(role), JSON.stringify(walletFile(read, role)));
+  const file = signatureReplyFile(supported, pub(role));
+  expect(file.signatures.map(s => s.scheme)).toEqual(['schnorr','ecdsa','schnorr']);
+  expect(() => reviewPartial(JSON.stringify(toPortable(supported)), JSON.stringify(evidence))).toThrow(/Schnorr SIGHASH_ALL/);
+  file.signatures[1].scheme = 'schnorr';
+  expect(() => importSignatureReply(read, pub(role), JSON.stringify(file))).toThrow(/signature type/);
+  expect(read.sigs).toEqual({});
 });
 it('keeps alternate hash modes in the reviewed wallet flow and refuses detached conversion', async () => {
   const { read, rows, role } = multiOwner(129);
@@ -452,6 +471,22 @@ it.each([
 });
 
 it.each([
+  ['duplicate budget', '"computeBudget":60', '"computeBudget":0,"computeBudget":60'],
+  ['fractional budget', '"computeBudget":60', '"computeBudget":60.0000000000000001'],
+  ['escaped binding', '"authorizingInput":0', '"authorizing\\u0049nput":1,"authorizingInput":0'],
+  ['payload override', '"payload":""', '"payload":"ff","payload":""'],
+])('rejects an ambiguous signedJson %s even if ordinary JSON parsing hides it', (_label, original, changed) => {
+  const { read } = prepareCosignPlan({ plan:successorPlan() });
+  const reply = walletFile(read, 'seller');
+  const wire = reply.signedJson.replace(original, changed);
+  expect(wire).not.toEqual(reply.signedJson);
+  expect(JSON.parse(wire)).toEqual(JSON.parse(reply.signedJson));
+  expect(() => importSignatureReply(read, pub('seller'), JSON.stringify({ ...reply, signedJson:wire })))
+    .toThrow(/Duplicate|exact integer/);
+  expect(read.sigs).toEqual({});
+});
+
+it.each([
   ['wrong lock', p => { p.inputs[0].redeem_hex = '51'; }, /supplied lock/],
   ['wrong owner', p => { p.fee_inputs[0].script_public_key_hex = p2pkLock(pub('buyer')); }, /signer/],
   ['duplicate fee input', p => { p.fee_inputs[0] = p.fee_inputs[1]; }, /twice|Duplicate/],
@@ -529,6 +564,12 @@ it('keeps native PSKT conversion disabled while the pinned SDK drops budgets and
     expect(roundtrip.inputs[0].computeBudget).toBeUndefined();
     expect(roundtrip.inputs[0].utxo.covenantId).toBeUndefined();
     expect(roundtrip.outputs[1].covenant).toBeUndefined();
+    expect(() => readSpendPlan(JSON.stringify(roundtrip))).toThrow(/PSKT/);
+    const reply = walletFile(read, 'seller');
+    roundtrip.inputs[0].partialSigs = JSON.parse(reply.signedJson).inputs[0].partialSigs;
+    reply.signedJson = JSON.stringify(roundtrip);
+    expect(() => importSignatureReply(read, pub('seller'), JSON.stringify(reply))).toThrow(/changed the reviewed transaction/);
+    expect(read.sigs).toEqual({});
   } finally { tx.free(); }
 });
 
@@ -578,6 +619,75 @@ it.each([[0,2,1,3],[2,0,3,1],[2,3,1,0]].map(order => [order]))(
     expect(body.transaction.payload).toBe('0001aaff');
     expect(body).toEqual(cosignBody(online,{ checkOnly:true }));
     if (existsSync(replay)) for (const i of order) expect(runInput(body.transaction,read.u.tx.inputs,i)).toBe(true);
+  });
+
+it.skipIf(!existsSync(replay))('executes a fee-first wallet exchange after property reordering and rejects an altered witness', () => {
+  const { read } = prepareCosignPlan({ plan:interleaved([2,0,3,1]) });
+  let copy = read;
+  for (const role of ['buyer','erin','seller','payer']) {
+    const reply = walletFile(read, role);
+    const tx = JSON.parse(reply.signedJson);
+    reply.signedJson = JSON.stringify(Object.fromEntries(Object.entries(tx).reverse()), null, 2);
+    copy = importSignatureReply(copy, pub(role), JSON.stringify(reply));
+    expect(copy.unsigned).toBe(read.unsigned);
+  }
+  const { transaction } = cosignBody(copy, { checkOnly:true });
+  expect(transaction.inputs.map(i => i.computeBudget)).toEqual([11,60,11,60]);
+  expect(transaction.outputs.map(o => o.covenant.authorizingInput)).toEqual([1,3]);
+  expect(transaction.payload).toBe('0001aaff');
+  for (const index of [0,1,2,3]) expect(runInput(transaction, read.u.tx.inputs, index)).toBe(true);
+  transaction.inputs[1].signatureScript = transaction.inputs[3].signatureScript;
+  expect(runInput(transaction, read.u.tx.inputs, 1)).toBe(false);
+});
+
+// A public argument followed by a Schnorr signature. The original redeem
+// script checks the exact argument before CHECKSIG. The offline reader
+// supports a four-byte selector but cannot infer a larger argument's purpose.
+it.skipIf(!existsSync(replay)).each(['01020304','0102030405'])(
+  'keeps external script bytes and distinguishes the offline argument limit for %s', async argument => {
+    const redeem = '7c' + bytesToHex(push(hexToBytes(argument))) + '88' + p2pkLock(pub('seller'));
+    const bytes = hexToBytes(redeem);
+    const { record } = await readSpendFile(new File([bytes], 'covenant.bin'));
+    expect(record.redeem_hex).toBe(redeem);
+    const lock = p2shSpkHex(bytes);
+    expect(record.script_public_key).toBe(lock);
+    const plan = {
+      inputs:[{
+        previous_outpoint:{ transaction_id:'11'.repeat(32), index:0 }, value_sompi:'1000000000',
+        redeem_hex:record.redeem_hex, script_public_key_hex:lock, compute_budget:60, daa_score:'14',
+        unlocking_args:[argument, { signer:pub('seller') }],
+      }],
+      outputs:[{ script_public_key_hex:p2pkLock(pub('buyer')), value_sompi:'1000000000' }],
+      fee_inputs:[successorPlan().fee_inputs[0]], input_order:[1,0],
+    };
+    const planText = JSON.stringify(plan);
+    const { read, partial } = prepareCosignPlan({ plan:readSpendPlan(planText) });
+    const evidence = JSON.stringify({
+      network:'mainnet', spendId:read.id,
+      coins:[...plan.inputs,...plan.fee_inputs].map((c,n) => ({
+        txid:c.previous_outpoint.transaction_id, index:c.previous_outpoint.index,
+        amountSompi:c.value_sompi, version:0, scriptHex:n ? p2pkLock(c.signer) : lock,
+        isCoinbase:false, covenantId:null,
+      })),
+    });
+    let signed = read;
+    for (const role of ['seller','payer']) {
+      signed = importSignatureReply(signed, pub(role), JSON.stringify(walletFile(read, role)));
+    }
+    const body = cosignBody(signed, { checkOnly:true });
+    expect(body.source_addresses).toEqual([address('payer'),'']);
+    const portable = JSON.stringify({ ...partial, sigs:signed.sigs });
+    if (argument.length === 8) expect(reviewPartial(portable, evidence).checkBody()).toEqual(body);
+    else expect(() => reviewPartial(portable, evidence)).toThrow(/Unsupported witness arguments/);
+    const tx = body.transaction;
+    const witness = tx.inputs[1].signatureScript;
+    expect(witness.startsWith(bytesToHex(push(hexToBytes(argument))))).toBe(true);
+    expect(witness.endsWith(bytesToHex(push(bytes)))).toBe(true);
+    for (const index of [0,1]) expect(runInput(tx, read.u.tx.inputs, index)).toBe(true);
+    tx.inputs[1].signatureScript = witness.slice(0,2) + 'ff' + witness.slice(4);
+    expect(runInput(tx, read.u.tx.inputs, 1)).toBe(false);
+    expect(JSON.stringify(plan)).toBe(planText);
+    expect(read.sigs).toEqual({});
   });
 
 it('refuses ambiguous permutations, misplaced fee slots and changed authorizations', () => {

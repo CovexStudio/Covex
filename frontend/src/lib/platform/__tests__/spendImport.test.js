@@ -21,10 +21,24 @@ describe('local external spend import', () => {
   it.each([
     ['external.pskt','pskt'],
     ['external.json','{"global":{},"inputs":[]}'],
+    ['transport.PSKB','PSKB5b5d'],
+    ['bundle.json','[{"global":{},"inputs":[],"outputs":[]}]'],
+    ['wrapped.json','{"state":"Signer","payload":{"global":{},"inputs":[],"outputs":[]}}'],
+    ['reply.json','{"id":"abc","signedJson":"{}"}'],
     ['signed.json','{"txJsonString":"{}"}'],
     ['raw.json','{"version":1,"inputs":[{"utxo":{}}]}'],
   ])('detects %s before attempting a lossy PSKT conversion', async (name,text) => {
     await expect(readSpendFile(file(name,text))).rejects.toThrow(/PSKT.*Co-sign/);
+  });
+
+  it('recognizes PSKB transport in pasted text and never treats the first item as a spend', () => {
+    const inner = { global:{ txVersion:1 }, inputs:[], outputs:[] };
+    const transport = 'PSKB'+Buffer.from(JSON.stringify([inner, inner])).toString('hex');
+    for (const text of [transport, JSON.stringify(transport), Buffer.from(transport).toString('hex')]) {
+      expect(() => readSpendPlan(text)).toThrow(/PSKT.*Co-sign/);
+    }
+    const plan = { entry:'PSKB', inputs:[], payload_hex:Buffer.from(transport).toString('hex') };
+    expect(readSpendPlan(JSON.stringify(plan))).toEqual(plan);
   });
 
   it('preserves the original ordered file and refuses ambiguous values', async () => {

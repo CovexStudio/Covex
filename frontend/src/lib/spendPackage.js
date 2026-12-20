@@ -1,12 +1,13 @@
 // Public reconstruction records. Nothing here contacts a provider, saves a
 // draft, loads a dependency, supplies an unlocking argument or approves a spend.
+import { readSpendJson, SPEND_PACKAGE_LIMIT } from './spendJson.js';
 import { hexToBytes } from '@noble/hashes/utils';
 import { EDITOR_REDEEM_LIMIT, p2shLockHex, walkOpcodes } from './kaspaScript.js';
 import { resolveKaspaScript } from './opcodeScript.js';
 import { importProject, compileProject, explanation } from './logicProject.js';
 import { p2shAddressFromRedeem } from './studio/deadmanScript.js';
 
-export const SPEND_PACKAGE_LIMIT = 512 * 1024;
+export { SPEND_PACKAGE_LIMIT };
 export const SPEND_PACKAGE_FORMAT = 'covex.spend.v1';
 const fields = [
   'format',
@@ -40,37 +41,8 @@ const bytes = (value) => new TextEncoder().encode(value).length;
 const publicOnly =
   'Use only public records. Keep keys, secrets, signed transactions and unlocking arguments offline.';
 
-// JSON.parse alone accepts duplicate keys and can round a non-integer to an
-// integer. Validate the token spelling as well as the decoded JS values.
 export function readJson(input) {
-  check(
-    typeof input === 'string' && input.length <= SPEND_PACKAGE_LIMIT && bytes(input) <= SPEND_PACKAGE_LIMIT,
-    'Choose a JSON file up to 512 KiB.',
-  );
-  let value;
-  try {
-    value = JSON.parse(input);
-  } catch {
-    throw Error('Choose a valid UTF-8 JSON record.');
-  }
-  const stack = [];
-  for (const [token] of input.matchAll(/"(?:[^"\\]|\\.)*"\s*:?|[{}[\]]|-?[\d.eE+-]+/g)) {
-    if (token === '{' || token === '[') {
-      check(stack.length < 24, 'The record is nested too deeply.');
-      stack.push(new Set());
-    } else if (token === '}' || token === ']') stack.pop();
-    else if (token.endsWith(':')) {
-      const key = JSON.parse(token.slice(0, -1));
-      check(!stack.at(-1).has(key), 'Duplicate JSON field. Use one value per field.');
-      stack.at(-1).add(key);
-    } else if (/^[-\d]/.test(token)) {
-      check(
-        /^-?\d+$/.test(token) && Number.isSafeInteger(Number(token)),
-        'Use exact integer JSON values. Quote large integers.',
-      );
-    }
-  }
-  return value;
+  return readSpendJson(input);
 }
 
 export function publicData(value, depth = 0) {

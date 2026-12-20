@@ -53,6 +53,26 @@ describe('detached Co-sign files', () => {
     expect(Object.keys(read.sigs)).toHaveLength(0);
   });
 
+  it('refuses duplicate IDs and rounded or repeated input indexes before using any reply', () => {
+    const read = open(), original = JSON.stringify(reply());
+    for (const wire of [
+      original.replace('"id":','"\\u0069d":"other","id":'),
+      original.replace('"index":0','"index":1,"index":0'),
+      original.replace('"index":1','"index":1.00000000000000001'),
+    ]) {
+      expect(wire).not.toEqual(original);
+      expect(JSON.parse(wire)).toEqual(JSON.parse(original));
+      expect(() => importSignatureReply(read, alice, wire)).toThrow(/Duplicate|exact integer/);
+      expect(read.sigs).toEqual({});
+    }
+  });
+
+  it('enforces the reply limit in encoded bytes for pasted JSON', () => {
+    const original = JSON.stringify({ id:'é'.repeat(32768), signatures:[] });
+    expect(original.length).toBeLessThan(65536);
+    expect(() => importSignatureReply(open(), alice, original)).toThrow(/64 KiB/);
+  });
+
   it('rejects a signature transplanted to changed outputs even with an updated file ID', () => {
     const file = JSON.parse(spendText);
     const tx = JSON.parse(file.unsigned);

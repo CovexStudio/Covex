@@ -1,6 +1,7 @@
 // The same two public envelopes as the offline Co-sign utility. No SDK
 // conversion, key material, signature discovery, wallet prompts or network.
 import { addSignatures, canonical, keyX, readPartial, requestFor, toPortable } from './partialSpend.js';
+import { readSpendJson } from '../spendJson.js';
 import { inspectCosign, remainingSlots } from './cosignReview.js';
 import { p2pkSpkHex } from './codec.js';
 import { verifyPlanSignatures } from '../verifyPlanSignatures.js';
@@ -62,9 +63,9 @@ export function signatureReplyFile(read, account) {
 // instead of extracting compact signatures. Refuse conversion through a
 // different transaction model. Only partialSigs may differ from the request.
 function walletReply(file, request, slots) {
-  let wire;
-  try { wire = JSON.parse(file.signedJson); }
-  catch { throw new Error('The wallet response is not a readable signed transaction.'); }
+  // The inner transaction has its own JSON encoding. Reject duplicate
+  // fields and lossy numbers before comparing it with the original request.
+  const wire = readSpendJson(file.signedJson, 65536);
   if (!Array.isArray(wire?.inputs)) throw new Error('Use the complete signedJson transaction from the wallet.');
   const signatures = [];
   const inputs = wire.inputs.map((input, index) => {
@@ -86,10 +87,7 @@ function walletReply(file, request, slots) {
 }
 
 export function importSignatureReply(read, account, text) {
-  if (typeof text !== 'string' || text.length > 65536) throw new Error('Choose a JSON signature reply under 64 KiB.');
-  let file;
-  try { file = JSON.parse(text); }
-  catch { throw new Error('The reply is not readable JSON. Choose the original signature file.'); }
+  const file = readSpendJson(text, 65536);
   const wallet = fields(file, ['id','signedJson']) && typeof file.signedJson === 'string';
   if (!wallet && (!fields(file, ['id','signatures']) || !Array.isArray(file.signatures))) {
     throw new Error('Choose a signature reply. To import a full Co-sign file, use Join another copy.');
