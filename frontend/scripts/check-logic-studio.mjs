@@ -38,6 +38,13 @@ for(const engine of (process.env.ENGINES||'chromium').split(' ')){
     const studio=page.getByTestId('logic-studio');
     const btn=name=>studio.getByRole('button',{name,exact:true});
     const pick=name=>btn(name).click();
+    // Projects now open through their documented start links. Keep the
+    // browser context so Restore must still read the user's tab snapshot.
+    const openProject=async (id,title)=>{
+      await page.goto('https://covex.studio/design?start='+id,{waitUntil:'domcontentloaded'});
+      await studio.getByLabel('Project name').waitFor();
+      assert.equal(await studio.getByLabel('Project name').inputValue(),title);
+    };
     const snap=async name=>{
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'width overflow '+name);
       if(report)await page.screenshot({path:report+'/'+engine+'-'+name+'.png',fullPage:true});
@@ -52,7 +59,7 @@ for(const engine of (process.env.ENGINES||'chromium').split(' ')){
     };
     await run('Too early');
     await snap('savings-390');
-    await pick('Family vault');
+    await openProject('vault','Family vault');
     await studio.getByLabel('Project name').waitFor();
     assert.equal(await studio.getByLabel('Project name').inputValue(),'Family vault');
     assert.equal(await studio.locator('[data-mint-word]').count(),0);
@@ -68,22 +75,24 @@ for(const engine of (process.env.ENGINES||'chromium').split(' ')){
     await pick('Redo');
     await pick('Save draft');
     await pick('Guided');
-    await pick('Conditional escrow');
+    await openProject('escrow','Conditional escrow');
     await run('Incorrect secret');
+    if(await btn('File').isVisible() && !await btn('Restore').isVisible())await pick('File');
     await pick('Restore');
     assert.equal(await studio.getByLabel('Project name').inputValue(),'Family vault');
     await page.setViewportSize({width:1440,height:940});
-    await pick('Restricted payment');
+    await openProject('restricted','Restricted payment');
     await run('Different destination');
     await snap('output-1440');
-    await pick('Next contract');
+    await openProject('successor','Next contract');
     await run('Different destination');
-    await pick('Blank project');
+    await openProject('custom','Blank project');
     await pick('Multiple signatures');
     await pick('Relative delay');
     await pick('Pay only this participant');
     await run('Too early');
     await pick('Advanced');
+    if(await btn('Raw script').isVisible())await pick('Raw script');
     await studio.getByLabel('Redeem hex or assembly').fill('5253935587');
     await run();
     await snap('advanced-1440');
