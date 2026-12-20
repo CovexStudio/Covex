@@ -36,7 +36,7 @@ import {
   normalizeNetworkId,
 } from '../lib/kaspaNetworkIds.js';
 import { apiUrl } from '../lib/apiBase';
-import { pacedFetch } from '../lib/edgeReadPace.js';
+import { pacedFetch, READ_CACHE_MS } from '../lib/edgeReadPace.js';
 import { SITE_ORIGIN } from '../lib/siteOrigin.js';
 import { WALLET_ORIGIN } from '../lib/walletOrigin.js';
 import { loadKaspaWasm } from '../lib/kasSigner';
@@ -912,6 +912,7 @@ function WalletBridge({ children }) {
   const [networkMismatch, setNetworkMismatch] = useState(null);
   const balanceTimerRef = useRef(null);
   const balanceRequest = useRef(0);
+  const skipBalanceCacheUntil = useRef(0);
   // Unsubscribe handle for the active provider's account-change events.
   const accountsUnsubRef = useRef(null);
   // Unsubscribe handle for the active provider's network-change events.
@@ -1028,11 +1029,15 @@ function WalletBridge({ children }) {
   // balance source for dev-mode (mnemonic/hex) wallets (which have no extension provider) and a
   // fallback for extension wallets whose provider does not expose getBalance(). Works for ANY
   // address. Returns sompi (integer); WalletButton divides by 1e8 for KAS display.
-  const fetchBackendBalance = useCallback(async (addr, current) => {
+  const fetchBackendBalance = useCallback(async (addr, current, fresh) => {
     if (!addr) return;
     try {
       const net = appNetwork || 'mainnet';
-      const r = await pacedFetch(apiUrl(`/balance/${encodeURIComponent(addr)}?network=${encodeURIComponent(net)}`), {}, { timeoutMs: 12000 });
+      // A manual refresh bypasses the shared response cache. Do not let a
+      // following poll replace that result with a pre-refresh snapshot.
+      if (fresh) skipBalanceCacheUntil.current = Date.now() + READ_CACHE_MS;
+      const init = Date.now() < skipBalanceCacheUntil.current ? { cache: 'no-store' } : {};
+      const r = await pacedFetch(apiUrl(`/balance/${encodeURIComponent(addr)}?network=${encodeURIComponent(net)}`), init, { timeoutMs: 12000 });
       const data = r.ok ? await balancePayload(r) : null;
       if (!current()) return;
       const sameAccount = data?.address === addr && data?.network === net;
@@ -1043,7 +1048,7 @@ function WalletBridge({ children }) {
   }, [appNetwork]);
 
   // Unified balance refresh: extension provider first, backend fallback, dev-mode straight to backend.
-  const refreshAnyBalance = useCallback(async () => {
+  const refreshAnyBalance = useCallback(async (fresh = false) => {
     const matches = () => activeAddress && connectedSessionRef.current.address === activeAddress &&
       connectedSessionRef.current.walletId === activeWalletId && selectedNetwork.current === appNetwork &&
       !subscriptionRef.current?.wrongNetwork;
@@ -1057,12 +1062,12 @@ function WalletBridge({ children }) {
       // Hosted Covex Wallet balance is a public Kaspa read. Asking the wallet
       // window on a timer opens a blank popup and closes it again.
       if (devMode || activeWalletId === 'CovexWeb') {
-        await fetchBackendBalance(activeAddress, current);
+        await fetchBackendBalance(activeAddress, current, fresh);
       } else {
         const provider = getActiveProvider();
         const sameProvider = activeWalletId !== 'Covex' || provider === subscriptionRef.current?.provider;
         const got = provider && sameProvider ? await refreshBalanceForProvider(provider, current) : false;
-        if (!got && current()) await fetchBackendBalance(activeAddress, current);
+        if (!got && current()) await fetchBackendBalance(activeAddress, current, fresh);
       }
     } finally {
       if (current()) setBalanceLoading(false);
@@ -1450,10 +1455,15 @@ function WalletBridge({ children }) {
   useEffect(() => {
     if (balanceTimerRef.current) clearInterval(balanceTimerRef.current);
     if (!activeAddress) return;
-    const first = setTimeout(() => { refreshAnyBalance(); }, 0);
-    // A first read right after connect can meet a busy node; try once more soon instead of
-    // leaving the header balance blank for the whole poll interval.
-    const retry = setTimeout(() => { refreshAnyBalance(); }, 4000);
+    let initialRequest;
+    const first = setTimeout(() => {
+      refreshAnyBalance();
+      initialRequest = balanceRequest.current;
+    }, 0);
+    // Retry a busy connection once. Never supersede a newer explicit read.
+    const retry = setTimeout(() => {
+      if (balanceRequest.current === initialRequest) refreshAnyBalance();
+    }, 4000);
     balanceTimerRef.current = setInterval(() => { refreshAnyBalance(); }, 15000);
     return () => {
       clearTimeout(first);
@@ -2154,7 +2164,7 @@ function WalletBridge({ children }) {
       });
     },
     buildUri,
-    refreshBalance: async () => { await refreshAnyBalance(); },
+    refreshBalance: async ({ fresh } = {}) => { await refreshAnyBalance(fresh === true); },
     refreshConnection: async () => {
       setError(null);
       await refreshAnyBalance();

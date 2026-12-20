@@ -7,7 +7,7 @@ import { Link } from 'react-router-dom';
 import { useWallet, NETWORK_LABELS, walletCovenantBadge, walletsForDevice, IN_BROWSER_KEY_EVIDENCE } from './WalletContext';
 import { truncateMiddle } from './ChainId.jsx';
 import { isAccepted } from '../lib/legalGate';
-import { Wallet, AlertTriangle, ExternalLink, RefreshCw, X, Loader2, KeyRound, ShieldCheck, ChevronDown } from '../lib/icons.js';
+import { Wallet, AlertTriangle, ExternalLink, RefreshCw, X, Loader2, KeyRound, ShieldCheck, ChevronDown, Copy, Check, LayoutDashboard, Coins, LogOut, Repeat } from '../lib/icons.js';
 import { useDialog } from '../lib/useDialog.js';
 import HeaderTierMark from './HeaderTierMark';
 import { CovexMark } from './CovexLogo';
@@ -178,6 +178,14 @@ function EventLinkHelp() {
 
 function AccountAddress({ address }) {
   const [result, setResult] = useState('');
+  const [expanded, setExpanded] = useState(false);
+  const input = useRef(null);
+  useEffect(() => {
+    if (expanded) {
+      input.current?.focus();
+      input.current?.select();
+    }
+  }, [expanded]);
   useEffect(() => {
     if (!result) return;
     const timer = setTimeout(() => setResult(''), 3500);
@@ -188,16 +196,28 @@ function AccountAddress({ address }) {
       await navigator.clipboard.writeText(address);
       setResult('Address copied');
     } catch {
-      setResult('Select the address to copy it manually.');
+      setExpanded(true);
+      input.current?.focus();
+      input.current?.select();
+      setResult('Copy the selected address manually.');
     }
   }
-  return <div className="wallet-menu-address">
-    <code dir="ltr" tabIndex={0} aria-label="Wallet address">{address}</code>
-    <button type="button" className="cvx-id-copy" aria-label="Copy address" onClick={copy}>
-      {result === 'Address copied' ? 'Copied' : 'Copy'}
-    </button>
-    <span role="status" className={result === 'Address copied' ? 'sr-only' : undefined}>{result}</span>
-  </div>;
+  const copied = result === 'Address copied';
+  return <>
+    <div className="wallet-menu-address">
+      <button type="button" className="wallet-address-toggle" dir="ltr"
+        aria-label={`${expanded ? 'Hide' : 'Show'} full address ${address}`}
+        aria-expanded={expanded} title={address} onClick={() => setExpanded(!expanded)}>
+        {truncateMiddle(address, 22)}
+      </button>
+      <button type="button" className="wallet-copy" aria-label="Copy address" title="Copy address" onClick={copy}>
+        {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+      </button>
+      <span role="status" className={copied || !result ? 'sr-only' : undefined}>{result}</span>
+    </div>
+    {expanded && <input className="wallet-full-address" ref={input} aria-label="Full wallet address"
+      readOnly dir="ltr" value={address} onClick={e => e.currentTarget.select()} />}
+  </>;
 }
 
 export default function WalletButton({ fullLabel = false, prominent = false } = {}) {
@@ -208,6 +228,8 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
   const [open, setOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [panel, setPanel] = useState(false);
+  const [switching, setSwitching] = useState(false);
+  const [reconnectId, setReconnectId] = useState(null);
   const [pendingId, setPendingId] = useState(null);
   const [disconnecting, setDisconnecting] = useState(false);
 
@@ -249,6 +271,8 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
     const place = () => {
       const btn = accountBtnRef.current;
       if (!btn || typeof window === 'undefined') return;
+      // A breakpoint can replace the desktop trigger with the mobile one.
+      if (!btn.getClientRects().length) { setPanel(false); return; }
       const r = btn.getBoundingClientRect();
       const vw = window.innerWidth;
       const vh = window.innerHeight;
@@ -317,28 +341,40 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
     return () => clearTimeout(t);
   }, [leaving]);
 
-  useEffect(() => {
-    const onDoc = (e) => { if (popRef.current && popRef.current.contains(e.target)) return; if (panelRef.current && !panelRef.current.contains(e.target)) setPanel(false); };
-    if (panel) document.addEventListener('pointerdown', onDoc);
-    return () => document.removeEventListener('pointerdown', onDoc);
-  }, [panel]);
-
-  // Escape closes the account panel and restores focus to the address-pill trigger so
-  // keyboard users do not get dumped at <body>. The drawer's Escape handler lives in
-  // the disconnected branch because the trigger ref differs.
-  useEffect(() => {
-    if (!panel) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') setPanel(false); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [panel]);
-  // Restore focus to the trigger when the panel transitions from open to closed (not on mount).
-  const panelWasOpen = useRef(false);
-  useEffect(() => {
-    if (panel) { panelWasOpen.current = true; return; }
-    if (panelWasOpen.current && accountBtnRef.current) accountBtnRef.current.focus();
-    panelWasOpen.current = false;
-  }, [panel]);
+  // The account card is a non-modal disclosure. Enter it immediately, leave
+  // outside clicks alone and return to the opener on Escape or a keyboard exit.
+  const positioned = !!panel && !!popBox;
+  useLayoutEffect(() => {
+    if (!positioned) return;
+    const root = popRef.current;
+    const trigger = accountBtnRef.current;
+    if (!root || !trigger) return;
+    const outside = e => {
+      if (!root.contains(e.target) && !panelRef.current?.contains(e.target)) setPanel(false);
+    };
+    const close = e => {
+      if (e.key === 'Tab') {
+        const items = root.querySelectorAll('button:not(:disabled), a[href], input');
+        const edge = e.shiftKey ? items[0] : items[items.length - 1];
+        if (document.activeElement !== edge) return;
+      } else if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      setPanel(false);
+      trigger.focus({ preventScroll: true });
+    };
+    root.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    document.addEventListener('keydown', close, true);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+      document.removeEventListener('keydown', close, true);
+    };
+  }, [positioned]);
+  // Never reuse a previous account's open controls after a provider change.
+  if (panel && (panel.address !== address || panel.id !== activeWalletId)) setPanel(false);
 
   // Close the connect drawer the moment a wallet actually connects (covers the deep-link return
   // case: the in-app browser injects a provider, auto-connect fires, address appears). Applied
@@ -385,7 +421,10 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
       drawerWasOpen.current = true;
       return;
     }
-    if (drawerWasOpen.current) connectBtnRef.current?.focus();
+    if (drawerWasOpen.current) {
+      setReconnectId(null);
+      connectBtnRef.current?.focus();
+    }
     drawerWasOpen.current = false;
   }, [open]);
 
@@ -442,6 +481,14 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
     }
     setDisconnecting(true);
     Promise.resolve(disconnect())
+      .then(result => {
+        if (!result?.success || !switching) return;
+        // A delayed popup loses the original gesture. Keep the chosen
+        // transport and ask for an explicit new connection in the drawer.
+        setReconnectId(activeWalletId);
+        setLeaving(false);
+        setOpen(true);
+      })
       .catch(() => null)
       .finally(() => {
         setDisconnecting(false);
@@ -463,6 +510,8 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
   // KAS; a key from them spends on Recover. They are not listed here because none of
   // them has a proved full covenant path (fund and spend) on Covex.
   const offered = currentWallets.filter((w) => w.hosted);
+  const reconnect = open && reconnectId === 'Covex'
+    ? currentWallets.find(w => w.id === reconnectId) : null;
 
   // fewest taps. Covex Wallet is the only offered connect path, so
   // a Connect tap opens it straight away (same click, so the browser allows the window) instead
@@ -486,19 +535,18 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
         <button
           ref={accountBtnRef}
           type="button"
-          onClick={() => setPanel((p) => !p)}
+          onClick={() => { setSwitching(false); setPanel(panel ? false : { address, id: activeWalletId }); }}
           aria-controls="wallet-account-popover"
           aria-expanded={panel}
           className="header-wallet-btn wallet-account-trigger covex-look-5 btn-transition flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-2 text-sm font-medium whitespace-nowrap text-white hover:border-white/20 sm:justify-start sm:px-4"
-          aria-label={`Account ${address}, ${description}`}
-          title={`${address} · ${description}`}
+          title={`${address}\n${description}`}
         >
           {activeWalletId === 'CovexWeb' || meta?.hosted
             ? <CovexMark size={16} decorative />
             : meta?.logo
               ? <img src={meta.logo} alt="" className="w-4 h-4 rounded shrink-0" />
               : null}
-          <span className="wallet-account-data" aria-hidden="true">
+          <span className="wallet-account-data">
             <span className="wallet-account-id" dir="ltr">{truncateMiddle(address, 17, 5)}</span>
             <span className="wallet-account-tail" dir="ltr">{truncateMiddle(address.split(':').pop(), 10, 5)}</span>
             <span className="wallet-account-value">
@@ -512,6 +560,7 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
               </> : status}
             </span>
           </span>
+          <span className="sr-only">Account {address}, {description}</span>
         </button>
 
         {panel && popBox && typeof document !== 'undefined' && createPortal(
@@ -535,76 +584,72 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
                 <span className="wallet-menu-name">{meta?.name || 'Wallet'}</span>
                 <button
                   type="button"
-                  onClick={() => { refreshBalance && refreshBalance(); }}
+                  onClick={() => refreshBalance({ fresh: true })}
                   className="wallet-menu-refresh"
                   disabled={!refreshBalance || !!networkMismatch || balanceLoading}
                   title="Refresh balance"
                   aria-label="Refresh balance"
                 >
-                  <RefreshCw size={15} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPanel(false)}
-                  className="wallet-menu-close"
-                  title="Close"
-                  aria-label="Close account menu"
-                  data-testid="wallet-account-close"
-                >
-                  <X size={18} aria-hidden="true" />
+                  {balanceLoading ? <Loader2 className="animate-spin" size={16} aria-hidden="true" />
+                    : <RefreshCw size={16} aria-hidden="true" />}
                 </button>
               </div>
 
               <NetworkMismatchNotice mismatch={networkMismatch} />
-              <HeaderTierMark variant="panel" />
-
               <div className="wallet-report" role="status" aria-busy={balanceLoading}>
-                <p className="wallet-report-label">
-                  <img src="/kaspa-icon-green.svg" alt="" aria-hidden="true" className="wallet-menu-kas" width="17" height="17" />
-                  {label}
-                </p>
-                <div className="wallet-menu-balance">
+                <div className="wallet-menu-balance" title={description}>
                   {amounts ? <>
+                    <img src="/kaspa-icon-green.svg" alt="" className="wallet-menu-kas" width="18" height="18" />
                     <span className="wallet-menu-amount" data-long={amounts.exact.length > 12}>{amounts.exact}</span>
                     <span className="wallet-menu-unit">KAS</span>
                   </> : <span>{status}</span>}
                 </div>
+                {amounts && <p className={report?.estimated || report?.details?.length ? 'wallet-report-label' : 'sr-only'}>
+                  {label}
+                </p>}
                 {report?.details?.length > 0 && <dl className="wallet-report-details">
                   {report.details.map(row => <div key={row.label}>
                     <dt>{row.label}</dt>
                     <dd>{row.amount === null ? 'Unavailable' : row.amount + ' KAS'}</dd>
                   </div>)}
                 </dl>}
-                {amounts && report?.label !== 'Available' && <p className="wallet-report-note">
-                  Pending payments or reserved funds can reduce what you can spend.
-                </p>}
               </div>
-
               <AccountAddress key={address} address={address} />
+              <HeaderTierMark variant="panel" />
 
-              <p className="wallet-menu-switch-note">Select the new account in your wallet before reconnecting.</p>
               <div className="wallet-menu-controls">
                 <nav className="wallet-menu-links" aria-label="Account">
-                  <Link to={`/address/${encodeURIComponent(address)}`} onClick={() => setPanel(false)}>My portfolio and covenants</Link>
-                  <Link to="/treasury" onClick={() => setPanel(false)}>Placement payments</Link>
-                  <a href={explorerAddressUrl(address)} target="_blank" rel="noreferrer">View on explorer<ExternalLink size={12} aria-hidden="true" className="wallet-menu-ext" /></a>
+                  <Link to={`/address/${encodeURIComponent(address)}`} onClick={() => setPanel(false)}>
+                    <LayoutDashboard size={17} aria-hidden="true" />Portfolio &amp; covenants
+                  </Link>
+                  <Link to="/treasury" onClick={() => setPanel(false)}>
+                    <Coins size={17} aria-hidden="true" />Placement payments
+                  </Link>
+                  <a href={explorerAddressUrl(address)} target="_blank" rel="noreferrer" onClick={() => setPanel(false)}>
+                    <ExternalLink size={17} aria-hidden="true" />View on explorer
+                  </a>
                 </nav>
                 <button
                   type="button"
-                  onClick={(e) => { handleDisconnect(e); setTimeout(() => window.dispatchEvent(new CustomEvent('covex:open-wallet-drawer')), 350); }}
+                  onClick={() => setSwitching(!switching)}
+                  aria-expanded={switching}
                   disabled={disconnecting}
                   className="wallet-menu-switch"
                   data-testid="wallet-use-another"
                 >
-                  Use another account
+                  <Repeat size={17} aria-hidden="true" />{switching ? 'Cancel switch' : 'Switch account'}
                 </button>
+                {switching && <p className="wallet-switch-instructions" role="status">
+                  Disconnect here, then select another account in Covex Wallet and reconnect.
+                </p>}
                 <button
                   type="button"
                   onClick={handleDisconnect}
                   disabled={disconnecting}
                   className="wallet-menu-disconnect"
                 >
-                  {disconnecting ? 'Disconnecting...' : 'Disconnect'}
+                  <LogOut size={17} aria-hidden="true" />
+                  {disconnecting ? 'Disconnecting…' : switching ? 'Disconnect to switch' : 'Disconnect'}
                 </button>
               </div>
             </div>
@@ -684,7 +729,7 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
               {hostedWalletUsesFullTab(typeof window !== 'undefined' ? window : null) ? <EventLinkHelp /> : null}
               <section className="wallet-connect-section" aria-label="Covex Wallet">
                 <div className="wallet-choice-list">
-                  {offered.map((wallet) => {
+                  {(reconnect ? [reconnect] : offered).map((wallet) => {
                     const isPending = pendingId === wallet.id;
                     return (
                       <button
@@ -707,7 +752,9 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
                     );
                   })}
                 </div>
-                <p className="wallet-connect-hint">Opens in a new window. Approve there.</p>
+                <p className="wallet-connect-hint">{reconnectId
+                  ? 'Select your new account in Covex Wallet before approving the connection.'
+                  : 'Opens in a new window. Approve there.'}</p>
               </section>
             </div>
 

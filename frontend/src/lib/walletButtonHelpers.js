@@ -32,9 +32,18 @@ export function walletBalanceReport(data, node = false) {
   const label = { balance:'On-chain balance', available:'Available', confirmed:'Confirmed' }[source];
   const details = [];
   if (!node) {
+    // Providers can report a larger total than the spendable amount. Keep
+    // both exact readings without implying that the difference is pending.
+    for (const [key, name] of [['confirmed','Confirmed'],['total','Total']]) {
+      const other = uint64(data[key]);
+      if (amount !== null && other !== null && other !== amount) {
+        details.push({ label:name, amount:holdingKas(other) });
+      }
+    }
     for (const [key, name] of [['pending','Pending'],['reserved','Reserved'],['unconfirmed','Unconfirmed']]) {
       if (!Object.hasOwn(data, key)) continue;
       const value = uint64(data[key]);
+      if (value === 0n) continue;
       details.push({ label:name, amount:value === null ? null : holdingKas(value) });
     }
   }

@@ -64,7 +64,7 @@ describe('account amounts retain their source and exact precision', () => {
     const report = walletBalanceReport({ available:'447000000', confirmed:'500000000',
       pending:1, reserved:'53000000', unconfirmed:1000 });
     expect(report).toMatchObject({label:'Available',estimated:false,sompi:'447000000',numeric:447000000});
-    expect(report.details).toEqual([{label:'Pending',amount:'0.00000001'},
+    expect(report.details).toEqual([{label:'Confirmed',amount:'5'},{label:'Pending',amount:'0.00000001'},
       {label:'Reserved',amount:'0.53'},{label:'Unconfirmed',amount:'0.00001'}]);
     expect(walletBalanceReport({available:0,confirmed:500000000}).numeric).toBe(0);
     expect(walletBalanceReport({confirmed:'500000000'}).label).toBe('Confirmed');
@@ -79,5 +79,22 @@ describe('account amounts retain their source and exact precision', () => {
       details:[{label:'Pending',amount:'0.00000012'},{label:'Reserved',amount:null}]});
     expect(walletBalanceReport({available:42,estimated:true})).toMatchObject({estimated:true,numeric:null});
     expect(walletBalanceReport({balance:'9007199254740993'},true)).toMatchObject({sompi:'9007199254740993',numeric:null});
+  });
+});
+
+describe('account differences', () => {
+  it('keeps spendable funds separate from a different total without guessing why', () => {
+    const report = walletBalanceReport({ available:0, confirmed:1, total:'18446744073709551615' });
+    expect(report.numeric).toBe(0);
+    expect(report.details).toEqual([
+      {label:'Confirmed',amount:'0.00000001'}, {label:'Total',amount:'184467440737.09551615'},
+    ]);
+    expect(walletBalanceReport({confirmed:'447100000',total:447100000}).details).toEqual([]);
+  });
+  it('omits empty activity and keeps unknown reservations explicit', () => {
+    expect(walletBalanceReport({available:8,pending:0,reserved:'0',unconfirmed:0}).details).toEqual([]);
+    expect(walletBalanceReport({confirmed:8,pending:0,reserved:null}).details)
+      .toEqual([{label:'Reserved',amount:null}]);
+    expect(walletBalanceReport({balance:8,available:4,pending:1},true).details).toEqual([]);
   });
 });
