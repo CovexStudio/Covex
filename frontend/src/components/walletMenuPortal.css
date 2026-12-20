@@ -91,6 +91,7 @@ html.light :is(.wallet-account-id, .wallet-account-tail) { color: #455668; }
   html body nav.site-header .site-header-tools .header-wallet-anchor button.wallet-account-trigger { min-height: 40px !important; }
 }
 #wallet-account-popover .wallet-menu { color: #edf2f6; }
+#wallet-account-popover .wallet-menu-head > img { width: 18px; height: 18px; flex: 0 0 18px; object-fit: contain; }
 #wallet-account-popover .wallet-report { margin-top: 12px; }
 #wallet-account-popover .wallet-report-label,
 #wallet-account-popover .wallet-report-note,
