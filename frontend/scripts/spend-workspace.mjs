@@ -24,6 +24,13 @@ export async function verifySpend({page,engine,shot,settle,widths,address}) {
       await settle();
       const clipped=await work.evaluate(w=>[w,...w.querySelectorAll('h1,h2,code,button,label')].filter(e=>e.clientWidth && e.scrollWidth>e.clientWidth+2 && !e.classList.contains('sp-file')).map(e=>e.tagName));
       assert.deepEqual(clipped,[],engine+' '+label+' '+width+' '+clipped);
+      const cutHints=await work.locator('input[placeholder]').evaluateAll(inputs=>inputs.filter(input=>{
+        const style=getComputedStyle(input);
+        const context=document.createElement('canvas').getContext('2d');
+        context.font=style.fontSize+' '+style.fontFamily;
+        return context.measureText(input.placeholder).width>input.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+      }).map(input=>input.placeholder));
+      assert.deepEqual(cutHints,[],engine+' '+label+' '+width+' clipped hint');
       if([320,390,1440].includes(width))await shot('spend-'+label+'-'+width);
     }
   }

@@ -47,12 +47,13 @@ function Composer({coin,form,set}) {
       <p>One output. All remaining value goes to fees. Use an ordered plan for change or continuation outputs.</p>}
     <h2>Unlocking arguments</h2>
     <p>Enter public items in push order. Covex appends the redeem script.</p>
+    {args.some(item=>item.type==='signature')&&<p id="sp-signature-help">Use the signer’s 32-byte public key in hex. Never enter a private key.</p>}
     {args.map((item,i)=><div className="sp-arg" key={i}>
       <select aria-label={'Type '+(i+1)} value={item.type} onChange={e=>change(i,{type:e.target.value,value:e.target.value==='boolean'?'false':''})}>
         <option value="bytes">Hex bytes</option><option value="signature">Signature</option><option value="integer">Integer</option><option value="boolean">Boolean</option>
       </select>
       {item.type==='boolean'? <select aria-label={'Boolean '+(i+1)} value={item.value} onChange={e=>change(i,{...item,value:e.target.value})}><option>false</option><option>true</option></select> :
-        <input aria-label={'Argument '+(i+1)} autoComplete="off" spellCheck={false} placeholder={item.type==='signature'?'Public signer key (32 bytes)':item.type==='bytes'?'Hex or empty item':'Script number'}
+        <input aria-label={'Argument '+(i+1)} aria-describedby={item.type==='signature'?'sp-signature-help':undefined} autoComplete="off" spellCheck={false} placeholder={item.type==='signature'?'Public key':item.type==='bytes'?'Hex or empty':'Number'}
           value={item.value} onChange={e=>change(i,{...item,value:e.target.value})}/>}
       <button aria-label={'Remove argument '+(i+1)} onClick={()=>edit('args',args.filter((_,n)=>n!==i))}>×</button>
     </div>)}
@@ -196,9 +197,9 @@ export default function Spend() {
               const c=owned[+e.target.value];if(!c||!e.target.value)return;
               reset();ref(point(c));script(c.artifact?.script_hex||'');
             }}><option value="">Choose a funded output</option>{owned.map((c,i)=><option value={i} key={point(c)}>{c.project_name||c.contract||middleTruncate(c.txid)}</option>)}</select></label>}
-            <label>Public reference<input autoComplete="off" value={reference} placeholder="Covenant ID, txid:index or script address" onChange={e=>{reset();ref(e.target.value);}}/></label>
+            <label>Public reference<input autoComplete="off" value={reference} aria-describedby="sp-reference-help" placeholder="txid:index" onChange={e=>{reset();ref(e.target.value);}}/></label>
             <label>Redeem script in hex<textarea autoComplete="off" spellCheck={false} value={redeem} rows={3} onChange={e=>{reset();script(e.target.value);}}/></label>
-            <p>Use a reference, a redeem script or both. An outpoint alone may require a public index lookup. No publishing rights are granted.</p>
+            <p id="sp-reference-help">Use a covenant ID, txid:index, script address or redeem script. An outpoint alone may need a public index lookup. Import grants no publishing rights.</p>
             <button disabled={busy} className="sp-primary" onClick={find}>{busy?'Checking node…':'Find unspent outputs'}</button>
             {redeem&&<details><summary>Inspect script locally</summary><pre>{displayBytes(redeem.trim())}</pre></details>}
             {record&&<details><summary>Imported public metadata · unverified</summary><pre>{json(record)}</pre></details>}
