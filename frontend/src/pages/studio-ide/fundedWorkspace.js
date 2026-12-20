@@ -44,8 +44,8 @@ export function verifiedRoot(entry, facts, reading) {
   return importRoot(facts, facts.contract, {txid:output.txid, index:output.index}, cid);
 }
 
-export function inheritedPage(id) {
-  const prior = id && readDraft(id);
+export function inheritedPage(id, owner = '') {
+  const prior = id && readDraft(id, owner);
   if (!prior?.files?.['index.html']) return null;
   const { name, summary } = prior.meta || {};
   // Never bring a published id, signing authority or deployment data across.
@@ -58,7 +58,7 @@ export function transferPage(id, entry) {
   const draft = readDraftCovenant(id);
   if (!draft || draft.funded_as && draft.funded_as !== cid || draft.source !== entry.source ||
       JSON.stringify(draft.constructor_args) !== JSON.stringify(entry.constructor_args)) return false;
-  const page = inheritedPage(id);
+  const page = inheritedPage(id, entry.owner);
   if (page && !readDraft(cid) && !writeDraft(cid, page)) return false;
   return markDraftFunded(id, cid);
 }

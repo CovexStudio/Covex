@@ -11,6 +11,7 @@ export async function verifyLibrary({page,origin,engine,button,menu,other,addres
     localStorage.setItem('covex:my-covenants',JSON.stringify(list));
     window.dispatchEvent(new Event('covex:studio-projects'));
   },rows);
+  const screens=[...new Set([...widths,393,820])].sort((a,b)=>a-b);
   const resize=async width=>{
     await page.setViewportSize({width,height:width===568?320:width<600?844:960});
     await settle();
@@ -49,7 +50,7 @@ export async function verifyLibrary({page,origin,engine,button,menu,other,addres
   await project.getByLabel('Copy covenant ID').click();
   assert.equal(await page.evaluate(()=>window.copied),id);
   const layout=async label=>{
-    for(const width of widths) {
+    for(const width of screens) {
       await resize(width);
       const issues=await page.evaluate(()=>{
         const els=[...document.querySelectorAll('.project-list, .studio-project, .project-info, .project-actions a,.studio-project h2,.site-header,.library-tools, .library-tools label')];
@@ -62,6 +63,47 @@ export async function verifyLibrary({page,origin,engine,button,menu,other,addres
   };
   await page.reload();await project.getByText('Six rotate').waitFor();
   await layout('single');
+  await resize(1440);
+  assert.equal(await picker.getByRole('heading',{level:1}).innerText(),'Studio');
+  await project.getByText('Open in Studio').click();
+  const canvas=page.getByTestId('ide-canvas');
+  await canvas.waitFor();
+  await canvas.locator('.desk-library button').first().click();
+  const visibility=canvas.getByLabel('Layer visibility by screen width');
+  await visibility.selectOption('compact');
+  await shot('responsive-layer');
+  const layoutButton=name=>page.getByRole('group',{name:'Workspace layout'}).getByRole('button',{name,exact:true});
+  await layoutButton('Preview').click();
+  const staticFrame=page.locator('iframe[title="How your page looks, scripts off"]');
+  await staticFrame.waitFor();
+  assert.equal(await staticFrame.getAttribute('sandbox'),'');
+  const layer=staticFrame.contentFrame().getByText('Your words',{exact:true});
+  await layer.waitFor({state:'attached'});
+  for(const name of ['Desktop','Phone','Tablet']){
+    await page.getByRole('radio',{name,exact:true}).click();
+    await layer.waitFor({state:name==='Phone'?'visible':'hidden'});
+    await shot('preview-'+name);
+  }
+  await layoutButton('Code').click();
+  await layoutButton('Design').click();
+  await canvas.getByRole('button',{name:'Undo',exact:true}).click();
+  assert.equal(await visibility.inputValue(),'all');
+  await canvas.getByRole('button',{name:'Redo',exact:true}).click();
+  assert.equal(await visibility.inputValue(),'compact');
+  await page.reload();
+  await canvas.waitFor();
+  await canvas.locator('.cvs-layer-name').first().click();
+  assert.equal(await visibility.inputValue(),'compact');
+  await page.goto(origin+'/studio');
+  await picker.waitFor();
+  await project.frameLocator('iframe').locator('.cvx-canvas').waitFor();
+  await shot('draft');
+  await project.getByRole('button',{name:/Details for/}).click();
+  await project.getByText('Archive in this browser').click();
+  await project.getByText('Archived',{exact:true}).waitFor();
+  await project.getByText('Restore project').click();
+  await project.getByText('Archived',{exact:true}).waitFor({state:'detached'});
+  assert.equal(await picker.locator('input[type=search]').count(),0);
   await resize(390);
   await page.getByRole('button',{name:'Open menu'}).click();
   await page.locator('#mobile-nav-drawer a[href="/studio"]').waitFor();
@@ -83,7 +125,15 @@ export async function verifyLibrary({page,origin,engine,button,menu,other,addres
   const list=Array.from({length:128},(_,i)=>({...base,contract:'Project'+i,project_name:i===1?'Extraordinary'.repeat(7):names[i%5]+' '+i,
     covenant_id:(i+1).toString(16).padStart(64,'0'),submission:i%2?'accepted':'confirmed',saved_at:base.saved_at+i}));
   list.push({...base,project_id:'0'.repeat(32),source:'OpTrue'});
+  for(const count of [2,10]){
+    await data([...list.slice(0,count-1),list.at(-1)]);
+    await picker.locator('.studio-project').nth(count-1).waitFor();
+    assert.equal(await picker.locator('.studio-project').count(),count);
+    await resize(count===2?820:393);
+    await shot('collection-'+count);
+  }
   await data(list);
+  await picker.locator('.studio-project').nth(11).waitFor();
   await picker.getByRole('searchbox').waitFor();
   assert.equal(await picker.locator('.studio-project').count(),12);
   await picker.getByRole('button',{name:'Next'}).click();
@@ -117,5 +167,5 @@ export async function verifyLibrary({page,origin,engine,button,menu,other,addres
   await status('11 KAS');
   await page.getByText(/Connect the account and network/).waitFor();
   assert.equal(await page.getByTestId('ide-canvas').count(),0);
-  console.log(engine,'wallet association, reload, copy, inert preview, single and multi at',widths.length,'widths, pagination and account isolation passed');
+  console.log(engine,'wallet association, reload, copy, inert preview, single and multi at',screens.length,'widths, pagination and account isolation passed');
 }

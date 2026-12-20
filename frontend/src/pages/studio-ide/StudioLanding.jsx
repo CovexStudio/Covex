@@ -43,7 +43,12 @@ export default function StudioLanding({build = false}) {
   const spend = build && params.get('mode')==='spend';
   return createPortal(
     <div className={build ? "ide-root ide-picker-root ide-build" : "ide-root ide-picker-root"} data-testid="studio-ide">
-      {build && !spend && <h1 className="bd-heading">Build a <strong>covenant</strong></h1>}
+      {build && !spend && <h1 className="bd-heading">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m2 5 7 7-7 7m10 0h10"/>
+        </svg>
+        Build a <strong>covenant</strong>
+      </h1>}
       <IdeNotice />
       <div id="workspace-main" tabIndex={-1} className="ide-picker-stage">
         <Suspense fallback={<div role="status">Opening workspace…</div>}>

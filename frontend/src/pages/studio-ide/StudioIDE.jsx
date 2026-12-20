@@ -292,16 +292,18 @@ function Workspace({ cid }) {
   const coin = useMemo(() => JSON.parse(coinJson), [coinJson]);
   const coins = useMemo(() => chainRead?.value?.coins ?? [], [chainRead]);
   const tip = chainRead?.value?.tip ?? null;
+  const [localDraft] = useState(() => cid && readDraft(cid, me));
+  const [inherited] = useState(() => !localDraft && inheritedPage(entry?.draft_id, me));
   const [files, setFiles] = useState(() => {
-    const d = cid ? readDraft(cid) || inheritedPage(entry?.draft_id) : null;
+    const d = localDraft || inherited;
     if (d?.files) return localFiles(d);
     const title = plainName(entry?.project_name || entry?.contract);
     return Object.fromEntries(Object.entries(editable ? fundedPage(title, entry) : starterFiles(title)).map(([p, text]) => [p, { text }]));
   });
-  const [meta, setMeta] = useState(() => ({ steps: [], feeds: [], fee_vault: '', ...((cid ? readDraft(cid)?.meta || inheritedPage(entry?.draft_id)?.meta : null) || { name: entry?.project_name || '', summary: '', event_id: '' }) }));
+  const [meta, setMeta] = useState(() => ({ steps: [], feeds: [], fee_vault: '', ...(localDraft?.meta || inherited?.meta || { name: entry?.project_name || '', summary: '', event_id: '' }) }));
   // A published event opened signed out with no files in this browser shows its live site, never a blank starter.
-  const [noLocalFiles] = useState(() => !(cid && readDraft(cid)?.files));
-  const [initial] = useState(() => ({ files, meta, generated:noLocalFiles && !inheritedPage(entry?.draft_id) }));
+  const noLocalFiles = !localDraft?.files;
+  const [initial] = useState(() => ({ files, meta, generated:noLocalFiles && !inherited }));
   const [starterShown, setStarterShown] = useState(false);
   const metaRef = useRef(meta);
   metaRef.current = meta;
@@ -331,6 +333,8 @@ function Workspace({ cid }) {
   const [frameKey, setFrameKey] = useState(0);
   const [scene, setScene] = useState('');
   useEffect(() => { if (!files['index.html']?.text) setScene(''); }, [files]);
+  const canvasMemory = useRef(null);
+  const rememberDesign = useCallback(state => { canvasMemory.current = state; }, []);
   const [startCanvas] = useState(() => editable && !!(files['covex-canvas.json'] || noLocalFiles));
   const [activity, setActivity] = useState(startCanvas ? 'canvas' : 'files');
   const [sideOpen, setSideOpen] = useState(() => startCanvas || layoutWidth() >= 1120);
@@ -668,7 +672,7 @@ function Workspace({ cid }) {
   useEffect(() => {
     if (!editable) return;
     const preserve = () => {
-      if (dirtyRef.current.size) saveLocalFiles(cid, filesRef.current, metaRef.current);
+      if (dirtyRef.current.size) saveLocalFiles(cid, filesRef.current, metaRef.current, me);
     };
     const hidden = () => { if (document.hidden) preserve(); };
     window.addEventListener('pagehide', preserve);
@@ -678,12 +682,12 @@ function Workspace({ cid }) {
       document.removeEventListener('visibilitychange', hidden);
       preserve();
     };
-  }, [cid, editable]);
+  }, [cid, editable, me]);
 
   const flush = useCallback(async () => {
     const s = sessionRef.current;
     if (!editable) return;
-    const localSaved = saveLocalFiles(cid, filesRef.current, meta);
+    const localSaved = saveLocalFiles(cid, filesRef.current, meta, me);
     if (savingRef.current) { againRef.current = true; return; }
     const todo = [...dirtyRef.current];
     if (!s || s.address !== activeAddress.current || !todo.length || !view) { if (!s || !view) setSaveState(localSaved ? 'local' : 'error'); return; }
@@ -711,7 +715,7 @@ function Workspace({ cid }) {
     }
     if (ok && againRef.current) { againRef.current = false; setTimeout(() => flushRef.current?.(), 200); }
     else if (ok) setSaveState('saved');
-  }, [cid, meta, view, rev, log, editable]);
+  }, [cid, meta, view, rev, log, editable, me]);
   flushRef.current = flush;
   const flushAll = useCallback(async () => {
     await flushRef.current?.();
@@ -1510,7 +1514,7 @@ function Workspace({ cid }) {
             {styleMode === 'element' ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeInspect repl={(code, mode) => termCtx.repl(code, mode)} files={files} onWrite={writeTextFile} hasPreview={!!(view && rev > 0)} onPicking={(on) => { if (phone) setMTab(on ? 'preview' : 'side'); }} openPreview={() => { openPreview(previewPage || HOME); if (phone) setMTab('preview'); }} /></Suspense> : styleMode === 'tokens' ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeTokens files={files} onWrite={writeQuiet} setToast={setToast} onJump={(p, t) => { const col = t.start - (files[p]?.text || '').lastIndexOf('\n', t.start - 1); jumpTo(p, t.line, col, t.value.length); if (phone) setMTab('code'); }} /></Suspense> : <IdeStyle files={files} activePath={active} onInsert={insertCode} />}
           </>
         ) : null}
-        {activity === 'canvas' && phone ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeCanvas key={cid} files={files} onWrite={writeQuiet} onSaveAsset={putAsset} creator={me} setToast={setToast} phone={true} openAssets={() => go('assets')} openFile={(p) => { if (files[p]) { openTab(p); if (phone) setMTab('code'); } }} /></Suspense> : null}
+        {activity === 'canvas' && phone ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeCanvas key={cid} memory={canvasMemory} rememberDesign={rememberDesign} files={files} onWrite={writeQuiet} onSaveAsset={putAsset} creator={me} setToast={setToast} phone={true} openAssets={() => go('assets')} openFile={(p) => { if (files[p]) { openTab(p); if (phone) setMTab('code'); } }} /></Suspense> : null}
         {activity === 'canvas' && !phone ? <p className="ide-fine">The canvas is open in the main area.</p> : null}
         {activity === 'parts' ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeParts facts={facts} covenantId={root?.covenant_id || ''} files={files} onWrite={writeQuiet} openFile={(p) => { if (files[p]) openTab(p); }} setToast={setToast} /></Suspense> : null}
         {activity === 'inspect' ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeInspector facts={facts} coin={coin} isDraft={false} onRefresh={refreshChain} /></Suspense> : null}
@@ -2062,7 +2066,7 @@ function Workspace({ cid }) {
           {sideOpen && activity !== 'canvas' ? (<>{sidePanel}<Splitter axis="x" value={sideW} min={220} max={560} onChange={setSideW} label="Resize side panel" /></>) : null}
           <div className="ide-center">
             <div className={'ide-work' + (activity === 'canvas' && sideOpen ? ' is-canvas' : '')}>
-              {activity === 'canvas' && sideOpen ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeCanvas key={cid} files={files} onWrite={writeQuiet} onSaveAsset={putAsset} creator={me} setToast={setToast} phone={false} openAssets={() => go('assets')} openFile={(p) => { if (files[p]) { openTab(p); if (phone) setMTab('code'); } }} /></Suspense> : (<>
+              {activity === 'canvas' && sideOpen ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeCanvas key={cid} memory={canvasMemory} rememberDesign={rememberDesign} files={files} onWrite={writeQuiet} onSaveAsset={putAsset} creator={me} setToast={setToast} phone={false} openAssets={() => go('assets')} openFile={(p) => { if (files[p]) { openTab(p); if (phone) setMTab('code'); } }} /></Suspense> : (<>
               {editor}
               {layout === 'split' ? <Splitter axis="x" value={-previewW} min={-Math.round(layoutWidth() * 0.7)} max={-300} onChange={(v) => setPreviewW(-v)} label="Resize preview" /> : null}
               </>)}

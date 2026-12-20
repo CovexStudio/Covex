@@ -119,10 +119,23 @@ export function fromBase64(s) {
   return out;
 }
 
-export function readDraft(cid) {
+// Legacy drafts may have no scope. Respect any recorded owner and
+// network, including in files created before the explicit scope fields.
+function forWorkspace(draft, cid, owner) {
+  const original = draft?.meta?.covenant;
+  return (!draft?.network || draft.network === 'mainnet') &&
+    (!original?.network || original.network === 'mainnet') &&
+    (!draft?.owner || draft.owner === owner) &&
+    (!original?.owner || original.owner === owner) &&
+    (!original?.covenant_id || original.covenant_id === cid || original.txid === cid);
+}
+export function readDraft(cid, owner) {
   const s = store();
   if (!s) return null;
-  try { return JSON.parse(s.getItem(DRAFT_KEY + cid) || 'null'); } catch { return null; }
+  try {
+    const draft = JSON.parse(s.getItem(DRAFT_KEY + cid) || 'null');
+    return owner === undefined || forWorkspace(draft, cid, owner) ? draft : null;
+  } catch { return null; }
 }
 
 export function writeDraft(cid, draft) {
@@ -143,7 +156,7 @@ export function localFiles(draft) {
   return files;
 }
 
-export function saveLocalFiles(cid, workspace, meta) {
+export function saveLocalFiles(cid, workspace, meta, owner = '') {
   const files = Object.create(null);
   const assets = Object.create(null);
   let size = 0;
@@ -157,7 +170,9 @@ export function saveLocalFiles(cid, workspace, meta) {
         assets[path] = toBase64(file.bytes);
       } else files[path] = file.text ?? '';
     }
-    return writeDraft(cid, { files, assets, meta });
+    const previous = JSON.parse(store()?.getItem(DRAFT_KEY + cid) || 'null');
+    if (!forWorkspace(previous, cid, owner)) return false;
+    return writeDraft(cid, { files, assets, meta, ...(owner ? { owner, network:'mainnet' } : {}) });
   } catch { return false; }
 }
 

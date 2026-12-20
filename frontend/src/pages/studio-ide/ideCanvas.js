@@ -68,6 +68,7 @@ function cleanItem(it, i) {
     align: ['left', 'center', 'right', 'justify'].includes(it?.align) ? it.align : 'left', valign: ['top', 'middle', 'bottom'].includes(it?.valign) ? it.valign : 'top',
     lh: clamp(num(it?.lh, 1.15), 0.5, 4), ls: clamp(num(it?.ls), -20, 100), italic: !!it?.italic, upper: !!it?.upper, underline: !!it?.underline,
   });
+  if (['compact','wide'].includes(it?.viewport)) o.viewport = it.viewport;
   if (Number.isFinite(it?.ratio) && it.ratio > 0 && it.ratio <= 100000) o.ratio = it.ratio;
   Object.assign(o, cleanFx(it, type));
   if (type === 'image' || type === 'video') Object.assign(o, { src: /^assets\/[A-Za-z0-9._/-]+$/.test(String(it?.src || '')) ? it.src : '', fit: it?.fit === 'contain' ? 'contain' : 'cover', alt: String(it?.alt || '').slice(0, 200) });
@@ -209,8 +210,6 @@ export function withGroups(items, ids) {
 const pct = (v, of) => +((v / of) * 100).toFixed(4) + '%';
 const cq = (v, of) => +((v / of) * 100).toFixed(4) + 'cqw';
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const rgba = (hex, a) => 'rgba(' + parseInt(hex.slice(1, 3), 16) + ', ' + parseInt(hex.slice(3, 5), 16) + ', ' + parseInt(hex.slice(5, 7), 16) + ', ' + a + ')';
-
 export function canvasHtml(board) {
   const kids = board.items.filter((i) => !i.hidden).map((i) => {
     const cls = 'cvx-c cvx-c-' + i.id;
@@ -219,7 +218,7 @@ export function canvasHtml(board) {
     else if (i.type === 'image') el = !i.src ? '' : i.zoom > 1 ? '<div class="' + cls + ' cvx-c-crop"><img src="' + esc(i.src) + '" alt="' + esc(i.alt || '') + '" loading="lazy" decoding="async"></div>' : '<img class="' + cls + '" src="' + esc(i.src) + '" alt="' + esc(i.alt || '') + '" loading="lazy" decoding="async">';
     else if (i.type === 'video') el = i.src ? '<video class="' + cls + '" src="' + esc(i.src) + '" autoplay muted loop playsinline></video>' : '';
     else el = '<div class="' + cls + '" aria-hidden="true"></div>';
-    if (el && i.link) el = '<a class="cvx-c-link" href="' + esc(i.link) + '">' + el + '</a>';
+    if (el && i.link) el = '<a class="cvx-c-link' + (i.viewport ? ' cvx-link-' + i.id : '') + '" href="' + esc(i.link) + '">' + el + '</a>';
     return el ? '  ' + el : '';
   }).filter(Boolean);
   return HTML_START + '\n<section class="cvx-canvas" aria-label="Design">\n' + kids.join('\n') + (kids.length ? '\n' : '') + '</section>\n' + HTML_END;
@@ -261,6 +260,12 @@ export function canvasCss(board, fonts = []) {
     }
     L.push('.cvx-canvas .cvx-c-' + i.id + ' { ' + d.join('; ') + '; }');
     if (i.type === 'image' && i.zoom > 1) L.push('.cvx-canvas .cvx-c-' + i.id + ' img { object-fit: ' + i.fit + '; object-position: ' + i.ox + '% ' + i.oy + '%; transform: scale(' + i.zoom + '); transform-origin: ' + i.ox + '% ' + i.oy + '%; }');
+    if (i.viewport) {
+      // Hide the link too. Keyboard users must not reach an invisible target.
+      const selector = '.cvx-canvas .' + (i.link ? 'cvx-link-' : 'cvx-c-') + i.id;
+      const media = (i.viewport === 'compact' ? 'not all and ' : '') + '(max-width: 600px)';
+      L.push('@media ' + media + ' { ' + selector + ' { display: none; } }');
+    }
     if (i.anim?.k) L.push(animRule(i, '.cvx-canvas .cvx-c-' + i.id, 'css', (v) => v + 'cqw', 'cvx-a-' + i.id, String(i.text || '').length));
   });
   L.push('@media (prefers-reduced-motion: reduce) { .cvx-canvas video, .cvx-canvas .cvx-c { animation: none !important; } }');

@@ -20,14 +20,14 @@ export function projectLibrary(owner, mine, workspaces, published, network='main
     const id = fundedIdentity(c);
     const pending = c.submission==='accepted';
     const kind = c.spent===true || c.unspent===false ? 'Spent' : pending ? 'Pending confirmation' : c.claimed ? 'Claimed' : 'Funded';
-    byId.set(id,{id,kind,amount:kas(c.sompi),tx:!c.covenant_id,at:c.saved_at,created:c.saved_at,
+    byId.set(id,{id,kind,funding:kind,amount:kas(c.sompi),tx:!c.covenant_id,at:c.saved_at,created:c.saved_at,
       name:c.project_name && c.project_name!=='Untitled' ? c.project_name : plainName(c.contract) || 'Covenant',local:true,address:c.address,txid:c.txid,index:c.index,lock:c.script_hash});
   }
   for (const w of workspaces) {
     const id=pickerId(w?.cid);
     if (!id || (w.owner && w.owner!==owner) || (w.network && w.network!==network)) continue;
     const local=byId.get(id);
-    byId.set(id,{kind:'Saved workspace',created:w.created*1000,...local,id,
+    byId.set(id,{kind:'Saved workspace',created:w.created*1000,...local,id,edited:w.updated*1000,
       name:String(w.name || local?.name || w.title || plainName(w.contract) || 'Workspace'),
       at:Math.max(Number(w.updated)*1000||0,local?.at||0)});
   }
@@ -37,11 +37,12 @@ export function projectLibrary(owner, mine, workspaces, published, network='main
     for (const {id,name,at} of walletRows([p],owner)) {
       const current=byId.get(id);
       if (current?.event && current.eventAt>=at) continue;
-      byId.set(id,{created:p.created_at*1000,...current,id,event,eventAt:at,name:String(name),
+      byId.set(id,{...current,id,event,eventAt:at,published:p.created_at*1000,name:String(name),
+        edited:Math.max(current?.edited||0, at>p.created_at*1000 ? at : 0),
         kind:current?.kind==='Spent'?'Spent':'Published',at:Math.max(at,current?.at||0)});
     }
   }
-  return [...byId.values(),...associatedSources(owner,network,visible)];
+  return [...byId.values(),...associatedSources(owner,network,visible).map(r=>({...r,created:r.at}))];
 }
 
 export function localRows(owner,network,remote) {

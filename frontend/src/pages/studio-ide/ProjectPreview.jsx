@@ -1,28 +1,41 @@
 import { useEffect, useState, useRef, useLayoutEffect } from 'react';
-import { readDraft } from './ideApi.js';
 import { staticLook } from './ideLifecycle.js';
 import { getProject } from '../../lib/platform/api.js';
 import { fingerprint, publicFiles, publishedBytes, creatorProof } from '../../lib/platform/publication.js';
 
-// A mark generated from the public ID, never a depiction of the interface.
+// Acyclic, left-to-right design generated solely from the public ID.
+// It does not represent confirmations, transaction flow or live block data.
 function ProjectMark({id}) {
-  const tones=['#47ebcc','#90f4df','#31cbb3','#159c92','#1a746f','#235552'];
-  const seed=fingerprint(id);
-  const n=i=>parseInt(seed[i%seed.length],16);
-  const cells=[];
-  for(let i=0;i<7;i++)for(let j=0;j<7;j++){
-    const k=i*7+j, r=Math.abs(i-3)+Math.abs(j-3);
-    const x=260+(i-j)*32, y=55+(i+j)*17;
-    if((r>=4 && n(k)<9) || (r>1 && n(k+5)===0))continue;
-    const h=7+(n(k+2)%4)*5;
-    cells.push(<g key={k} transform={`translate(${x} ${y-h})`}>
-      <path fill="#0b6662" d={`M-30 0L0 16v${h}l-30 -16Z`}/>
-      <path fill="#104641" d={`M30 0L0 16v${h}l30 -16Z`}/>
-      <path fill={tones[(n(k)+r)%6]} d="M-30 0L0 -16L30 0L0 16Z"/>
-      <path fill="#fff" opacity=".12" d="M-30 0L0 -16V16Z"/>
-    </g>);
+  const seed = fingerprint(id);
+  const digit = index => parseInt(seed[index % seed.length],16);
+  const tones = ['#35dfc6','#68e9d8','#1f908c','#1a777c','#49bea8','#288687'];
+  const nodes = [], edges = [];
+  let previous = [];
+  for (let col=0; col<7; col++) {
+    const count = col===0 || col===6 ? 1 : 2 + digit(col)%3;
+    const x = 35 + col*75;
+    const next = Array.from({length:count}, (_,j) => {
+      const k = col*5+j;
+      const y = 142 + (j-(count-1)/2)*60 + (digit(7+k)-7)*1.6;
+      const size = col===0 || col===6 ? 17 : 10 + digit(25+k)%7;
+      const color = tones[digit(35+k)%tones.length];
+      nodes.push(<g key={k} transform={`translate(${x} ${y}) scale(${size/16})`}>
+        <path d="M-16 -7 0 2 16 -7V10L0 19 -16 10Z" fill="#125058"/>
+        <path d="M-16 -7 0 2V19L-16 10Z" fill={color} opacity=".53"/>
+        <path d="M-16 -7 0 -16 16 -7 0 2Z" fill={color}/>
+      </g>);
+      return y;
+    });
+    const tracks = Math.max(previous.length,next.length);
+    for(let i=0;previous.length && i<tracks;i++) {
+      const a = previous[Math.floor(i*previous.length/tracks)], b = next[Math.floor(i*next.length/tracks)];
+      edges.push(<path key={col*5+i} d={`M${x-75} ${a} C${x-37} ${a} ${x-38} ${b} ${x} ${b}`}/>);
+    }
+    previous=next;
   }
-  return <svg viewBox="0 0 520 300" role="img" aria-label="Geometric mark generated from the project ID">{cells}</svg>;
+  return <svg viewBox="0 0 520 284" role="img" aria-label="Project pattern generated from the ID">
+    <g fill="none" stroke="#41958e" strokeWidth="1.7">{edges}</g>{nodes}
+  </svg>;
 }
 
 async function publicationPreview(row,owner,signal) {
@@ -41,12 +54,12 @@ async function publicationPreview(row,owner,signal) {
   return staticLook(files);
 }
 
-export default function ProjectPreview({row,owner}) {
-  const identity=JSON.stringify([row.id,row.event,owner]);
-  return <Thumbnail key={identity} id={row.id} event={row.event} local={row.local} owner={owner}/>;
+export default function ProjectPreview({row,owner,draft}) {
+  const identity=JSON.stringify([row.id,row.event,row.eventAt,draft?.at,owner]);
+  return <Thumbnail key={identity} id={row.id} event={row.event} draft={draft} owner={owner}/>;
 }
 
-function Thumbnail({id,event,local,owner}) {
+function Thumbnail({id,event,draft,owner}) {
   const [snapshot,show]=useState(null);
   const surface=useRef(null);
   useLayoutEffect(()=>{
@@ -63,8 +76,7 @@ function Thumbnail({id,event,local,owner}) {
       if(event) {
         const html=await publicationPreview({event,id},owner,request.signal);
         if(html && !request.signal.aborted) show({html,label:'Published · static preview'});
-      } else if(local) {
-        const draft=readDraft(id);
+      } else if(draft) {
         if(!draft?.files?.['index.html'] || (draft.meta?.covenant?.owner && draft.meta.covenant.owner!==owner))return;
         const files=Object.fromEntries(Object.entries(draft.files).filter(([k])=>k==='index.html'||k.endsWith('.css')).map(([path,text])=>[path,{text}]));
         const html=staticLook(files);
@@ -73,7 +85,7 @@ function Thumbnail({id,event,local,owner}) {
     }
     read().catch(()=>{}).finally(()=>clearTimeout(timer));
     return ()=>{clearTimeout(timer);request.abort();};
-  },[id,event,local,owner]);
+  },[id,event,draft,owner]);
   return <div ref={surface} className="project-preview">{snapshot ?
     <><iframe sandbox="" inert tabIndex={-1} title={snapshot.label} referrerPolicy="no-referrer" srcDoc={snapshot.html}/><small>{snapshot.label}</small></> :
     <ProjectMark id={id}/>}</div>;

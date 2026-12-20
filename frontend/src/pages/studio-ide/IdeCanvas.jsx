@@ -4,7 +4,7 @@
 // properties panel and keyboard shortcuts. Every change is written as the creator's own plain HTML, CSS
 // and cover.svg. Boards start empty.
 import { flushSync } from 'react-dom';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CANVAS_FILE, HTML_START, HTML_END, CSS_START, CSS_END, BOARD_SIZES, FONT_STACKS, readCanvas, writeCanvas, newItem, libraryItem, align, distribute, snap, reorder, duplicate, group, ungroup, withGroups, boundsOf, canvasHtml, canvasCss, canvasSvg, putBlock, removeBlock } from './ideCanvas.js';
 import { familyFromFile } from './fontConvert.js';
 import { SHAPES, BLENDS, FILTERS, LOOKS, ANIMS, EASE_NAMES, animRule, animTiming, measure, snapTo, moveLayers, rangeIds, readKit, saveKit, emptyKit, KIT_MAX, LOGO_MAX_BYTES, safeName, filterCss, boxShadowCss, shapeCss, textFxCss } from './ideCanvasFx.js';
@@ -12,7 +12,7 @@ import { exportSvg, svgToPng, download, b64, mimeOf } from './ideCanvasExport.js
 import { isFontFile } from './ideStyle.js';
 import { useHexField } from './ideCanvasColor.js';
 import { resizeLayer, rotationFromDrag, sizePatch, resizedBoard } from './ideCanvasGeometry.js';
-import { emptyHistory, recordEdit, replayEdit } from './ideCanvasHistory.js';
+import { emptyHistory, recordEdit, replayEdit, rememberCanvas, resumeCanvas } from './ideCanvasHistory.js';
 import './ideCanvas.css';
 
 const COVER_MARK = '<!-- covex-canvas -->';
@@ -135,14 +135,15 @@ function PanelHandle({ label, value, onChange, min, max, right }) {
   />;
 }
 
-export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets, openFile, onSaveAsset, creator }) {
+export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setToast, phone, openAssets, openFile, onSaveAsset, creator }) {
   const fileText = files?.[CANVAS_FILE]?.text;
   const { doc: fileDoc, problem } = useMemo(() => readCanvas(fileText), [fileText]);
-  const [boardKey, setBoardKey] = useState('page');
+  const [previous] = useState(() => resumeCanvas(memory?.current, files));
+  const [boardKey, setBoardKey] = useState(previous?.boardKey || 'page');
   const [draft, setDraft] = useState(null);
   const doc = draft || fileDoc;
   const board = doc.boards[boardKey];
-  const [sel, setSel] = useState([]);
+  const [sel, setSel] = useState(previous?.selected || []);
   const [tool, setTool] = useState('select');
   const [viewOpen, setViewOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(true);
@@ -163,7 +164,10 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
   const [guides, setGuides] = useState({ x: null, y: null });
   const [marquee, setMarquee] = useState(null);
   const [pickMedia, setPickMedia] = useState('');
-  const [hist, setHist] = useState(emptyHistory);
+  const [hist, setHist] = useState(() => previous?.history || emptyHistory());
+  useLayoutEffect(() => {
+    rememberDesign?.(rememberCanvas(files, hist, boardKey, sel));
+  }, [files, rememberDesign, hist, boardKey, sel]);
   const expectedText = useRef(fileText);
   const [rtab, setRtab] = useState('design');
   const [grid, setGridState] = useState(() => readPref('grid', { on: false, size: 20, snap: true }));
@@ -693,7 +697,7 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
                     <input className="cvs-rename" autoFocus onFocus={(e) => e.target.select()} defaultValue={i.name || label(i)} aria-label="Layer name" onBlur={(e) => rename(i.id, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') rename(i.id, e.currentTarget.value); else if (e.key === 'Escape') setRenaming(null); e.stopPropagation(); }} />
                   ) : (
                     <button type="button" className="cvs-layer-name" aria-pressed={sel.includes(i.id)} onClick={(e) => pickLayer(e, i)} onDoubleClick={() => setRenaming(i.id)} onKeyDown={(e) => { if (e.key === 'F2') { e.preventDefault(); setRenaming(i.id); } }} title={label(i) + '. Double click to rename.'}>
-                      <span className="cvs-layer-ic">{I[i.type] || I.rect}</span><span className="cvs-layer-t">{label(i)}</span>{i.anim?.k ? <span className="cvs-layer-tag" title="Moves">{I.play}</span> : null}
+                      <span className="cvs-layer-ic">{I[i.type] || I.rect}</span><span className="cvs-layer-t">{label(i)}</span>{boardKey === 'page' && i.viewport && <span className="cvs-width-note" title={i.viewport === 'wide' ? 'Above 600 px' : 'Up to 600 px'}>{i.viewport === 'wide' ? '>600' : '≤600'}</span>}{i.anim?.k ? <span className="cvs-layer-tag" title="Moves">{I.play}</span> : null}
                     </button>
                   )}
                   <button type="button" className={'cvs-mini-ic' + (i.hidden ? ' is-off' : '')} aria-label={(i.hidden ? 'Show ' : 'Hide ') + label(i)} onClick={() => setItems(board.items.map((x) => (x.id === i.id ? { ...x, hidden: !x.hidden } : x)))}>{i.hidden ? I.eyeOff : I.eye}</button>
@@ -829,6 +833,19 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
             <textarea className="cvs-text" rows={3} value={one.text} aria-label="Text" onChange={(e) => setItems(board.items.map((i) => (i.id === one.id ? { ...i, text: e.target.value } : i)), true)} onBlur={finishText} />
           </label>
         ) : null}
+        {boardKey === 'page' && one && !one.locked ? (
+          <div className="cvs-viewport">
+            <label className="cvs-sel"><span>Show on</span>
+              <select aria-label="Layer visibility by screen width" value={one.viewport || 'all'}
+                onChange={event => patchSel({ viewport:event.target.value })}>
+                <option value="all">All screens</option>
+                <option value="compact">Up to 600 px</option>
+                <option value="wide">Above 600 px</option>
+              </select>
+            </label>
+            {one.viewport && <p className="cvs-fine">Design shows both sizes. Switch devices in Preview to check visibility.</p>}
+          </div>
+        ) : null}
         {one && !one.locked ? (
           <div className="cvs-sec cvs-geometry">
             <div className="cvs-sec-head">
@@ -954,8 +971,8 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
         <div className="cvs-sec">
           <p className="cvs-h5">Where it goes</p>
           {boardKey === 'page'
-            ? <p className="cvs-fine">Written into index.html and style.css between covex-canvas markers, as plain HTML and CSS you can read and change. The layout lives in {CANVAS_FILE}.</p>
-            : <p className="cvs-fine">Written to cover.svg. In Deploy, turn on Draw the cover from cover.svg.</p>}
+            ? <p className="cvs-fine">Layout changes update the marked sections of index.html and style.css. Keep custom code outside those sections.</p>
+            : <p className="cvs-fine">Saved to cover.svg. Choose the drawn cover when publishing.</p>}
           <div className="cvs-btnrow">
             <button type="button" className="cvs-btn" onClick={() => openFile?.(boardKey === 'page' ? 'index.html' : 'cover.svg')}>Open the code</button>
             {boardKey === 'page' && (files['index.html']?.text || '').includes(HTML_START) ? <button type="button" className="cvs-btn" onClick={() => { if (typeof window !== 'undefined' && !window.confirm('Take the design off the page? The board stays here and can be written again.')) return; onWrite('index.html', removeBlock(files['index.html']?.text || '', HTML_START, HTML_END)); onWrite('style.css', removeBlock(files['style.css']?.text || '', CSS_START, CSS_END)); setToast?.('Took the design off the page. The board is kept.'); }}>Take off the page</button> : null}
@@ -1092,7 +1109,7 @@ export default function IdeCanvas({ files, onWrite, setToast, phone, openAssets,
     </div>
     <div className="cvs-sec">
       <p className="cvs-h5">SVG</p>
-      <p className="cvs-fine">Sharp at any size, with the motion kept. Pictures and your fonts are embedded{board.items.some((i) => i.type === 'video') ? ', and videos are left out' : ''}.</p>
+      <p className="cvs-fine">Includes all visible layers at both screen sizes. Pictures and your fonts are embedded{board.items.some((i) => i.type === 'video') ? ', and videos are left out' : ''}.</p>
       <div className="cvs-btnrow"><button type="button" className="cvs-btn" data-testid="cvs-export-svg" disabled={!!busy || !board.items.length} onClick={() => doExport('svg')}>{I.down}<span>Download SVG</span></button></div>
     </div>
     {busy ? <p className="cvs-fine" role="status">{busy}</p> : null}

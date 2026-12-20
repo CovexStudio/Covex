@@ -1,22 +1,31 @@
-import { useState, useMemo, useRef } from 'react';
+import { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import { Check, Copy, Ellipsis, Plus, Search, X } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useWallet } from '../../components/WalletContext';
 import { useStudioProjects } from '../../components/studioProjectContext.js';
 import { buildClaimPath } from '../../lib/claim/publishHandoff.js';
 import { eventPath } from '../../lib/platform/creatorEvents.js';
-import { pickerId } from './projectRows.js';
+import { pickerId, kas } from './projectRows.js';
 import { useObservedRead } from '../../components/useObservedRead.js';
-import { useCallback } from 'react';
 import { readWorkspaceCoin } from './ideChain.js';
-import { kas } from './projectRows.js';
+import { readDraft } from './ideApi.js';
+import { readArchive, changeArchive, selectProjects } from './projectGallery.js';
 import ProjectPreview from './ProjectPreview.jsx';
 
 const size=12;
 const dateFormat = new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'long',year:'numeric'});
+const editFormat = new Intl.DateTimeFormat('en-GB',{day:'numeric', month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZoneName:'short'});
 const short = id=>id.slice(0,8)+'…'+id.slice(-6);
 
-function Covenant({row,owner,single}) {
+function ProjectDate({label,stamp}) {
+  const date = new Date(stamp);
+  if (!Number.isFinite(date.getTime()) || date.getTime() <= 0) return null;
+  const format = label==='Last updated' ? editFormat : dateFormat;
+  return <p className="project-date">{label} <time title={date.toLocaleString()} dateTime={date.toISOString()}>{format.format(date)}</time></p>;
+}
+
+function Covenant({row,owner,single,archived,archive}) {
+  const {draft,edited}=row;
   const [expanded,toggle]=useState(false);
   const read=useCallback(signal=>readWorkspaceCoin(row.id,row.address,false,signal),[row.id,row.address]);
   const observed=useObservedRead(read,(single || row.kind==="Pending confirmation" || expanded) && row.local && row.address ? row.id : false,15000,30000);
@@ -26,25 +35,30 @@ function Covenant({row,owner,single}) {
     (!row.lock || c.script==='aa20'+row.lock+'87') && c.daa);
   const bound=current?.observed && current.covenant_id===row.id && current.daa_score;
   const amount=bound?kas(current.value_sompi):match?kas(match.amount):'';
-  const stage=amount && row.kind==='Pending confirmation'?'Funded':current?.unspent===false && !match?'Recorded output spent':row.kind;
+  const state=row.funding || row.kind;
+  const stage=amount && state==='Pending confirmation'?'Funded':current?.unspent===false && !match?'Recorded output spent':state;
   const [copied,result]=useState('');
   const label=row.tx?'Transaction ID':'Covenant ID';
-  const date=new Date(row.created);
   async function copy(){
     try { await navigator.clipboard.writeText(row.id);result('Copied'); }
     catch { result('Select and copy the full ID');toggle(true); }
   }
   return <li className="studio-project">
-    <ProjectPreview key={row.event || row.id} row={row} owner={owner}/>
+    <ProjectPreview key={row.event || row.id} row={row} owner={owner} draft={draft}/>
     <div className="project-info">
-      <div className="project-stage"><span>{stage}</span>
+      <div className="project-stage"><div>
+        <span>{stage}</span>
+        {row.event && stage!=='Published' && <span>Published</span>}
+        {archived && <span>Archived</span>}
+        </div>
         {!row.compiled && <button aria-expanded={expanded} onClick={()=>toggle(!expanded)} aria-label={'Details for '+row.name}><Ellipsis size={19}/></button>}
       </div>
       <h2 dir="auto">{row.name}</h2>
-      {row.amount && <p className="initial-amount">{row.amount}<small>{row.kind==='Claimed'?'At claim':'At funding'}</small></p>}
-      {amount && amount!==row.amount && <p className="project-date">Current output · {amount}</p>}
-      {Number.isFinite(date.getTime()) && date.getTime()>0 &&
-        <p className="project-date">{row.compiled?'Compiled':row.local?'Saved':row.event?'Published':'Created'} <time dateTime={date.toISOString()}>{dateFormat.format(date)}</time></p>}
+      {row.amount && <p className="initial-amount">{row.amount}<small>{row.funding==='Claimed'?'At claim':'At funding'}</small></p>}
+      {amount && <p className="project-date">Current output · {amount}</p>}
+      <ProjectDate label={row.compiled?'Compiled':row.local?'Saved':'Created'} stamp={row.created}/>
+      <ProjectDate label="Published" stamp={row.published}/>
+      {edited>0 && edited!==row.published && edited!==row.created && <ProjectDate label="Last updated" stamp={edited}/>}
       {!row.compiled && <div className="project-identity">
         <code title={row.id}>{short(row.id)}</code>
         <button type="button" aria-label={'Copy '+label.toLowerCase()} onClick={copy}>{copied==='Copied'?<Check size={16}/>:<Copy size={16}/>}</button>
@@ -54,6 +68,8 @@ function Covenant({row,owner,single}) {
         {row.local && row.kind!=='Spent' && <Link to="/build?mode=spend">Inspect a spend</Link>}
         <Link to="/studio/my-covenants">Inspect saved covenants</Link>
         {row.event && <Link to="/studio/manage">Manage events</Link>}
+        <button type="button" onClick={()=>archive(row.id,!archived)}>{archived?'Restore project':'Archive in this browser'}</button>
+        <small>Archived projects appear last. This keeps the design and any published event in place.</small>
       </div>}
       <div className="project-actions">
         <Link className="open-work" to={row.to || '/studio/w/'+row.id}>
@@ -92,32 +108,66 @@ function ProjectAccess() {
   </>;
 }
 
-function Collection({owner,rows,status,retry}) {
+function Collection({owner,network,rows,status,retry}) {
+  const [archived,setArchived] = useState(()=>readArchive(owner,network));
+  // Read only this owner's local designs, and only on the gallery route.
+  // Never send browser files through the shared navigation provider.
+  const [draftEdits,setDraftEdits]=useState(()=>new Map());
+  useEffect(()=>{
+    const sync=event=>{
+      if(!event.key) setDraftEdits(new Map());
+      if(event.key?.startsWith('covex:studio-draft:')) {
+        const id=event.key.slice('covex:studio-draft:'.length);
+        if(rows.some(row=>row.local && row.id===id)) {
+          const draft=readDraft(id,owner);
+          setDraftEdits(current=>new Map(current).set(id,draft));
+        }
+      }
+      if(!event.key || event.key.startsWith('covex.studio.archive.')) setArchived(readArchive(owner,network));
+    };
+    window.addEventListener('storage',sync);
+    return ()=>window.removeEventListener('storage',sync);
+  },[owner,network,rows]);
+  const localRows=useMemo(()=>rows.map(row=>{
+    if(!row.local)return row;
+    const draft=draftEdits.has(row.id)?draftEdits.get(row.id):readDraft(row.id,owner);
+    if(!draft)return row;
+    const edited=Math.max(row.edited||0,Number(draft.at)||0);
+    return {...row,draft,edited,at:Math.max(row.at||0,edited)};
+  }),[rows,owner,draftEdits]);
+  const [notice,announce] = useState('');
+  function archive(id,value) {
+    const next = changeArchive(owner,network,id,value);
+    if (!next) return announce('Browser storage is unavailable. The project list is unchanged.');
+    setArchived(next);
+    announce(value?'Archived in this browser.':'Restored to the list.');
+  }
   const [term,search]=useState('');
   const [kind,filter]=useState('');
   const [sort,order]=useState('at');
   const [page,go]=useState(0);
-  const kinds=[...new Set(rows.map(r=>r.kind))];
+  const kinds=[...new Set(rows.flatMap(r=>[r.kind,r.funding,archived.has(r.id)?'Archived':'']).filter(Boolean))];
   const activeKind=kinds.includes(kind)?kind:'';
-  const matches=useMemo(()=>{
-    const query=term.toLowerCase().trim();
-    return rows.filter(r=>rows.length===1 || ((!activeKind||r.kind===activeKind)&&
-      [r.name,r.id,r.kind].some(s=>s.toLowerCase().includes(query))))
-      .sort((a,b)=>(b[sort]||b.at||0)-(a[sort]||a.at||0)||a.id.localeCompare(b.id));
-  },[rows,term,activeKind,sort]);
+  const matches=useMemo(()=>selectProjects(localRows,term,activeKind,sort,archived),[localRows,term,activeKind,sort,archived]);
   const last=Math.max(0,Math.ceil(matches.length/size)-1);
   const index=Math.min(page,last);
   const turn=n=>{go(n);document.querySelector('.library-title h1')?.focus();};
   return <section className="studio-library" aria-labelledby="ide-picker-title" data-testid="ide-picker">
-    <div className="library-title"><h1 id="ide-picker-title" tabIndex={-1}>Studio</h1><ProjectAccess/></div>
+    <div className="library-title"><h1 id="ide-picker-title" tabIndex={-1}>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="3" width="18" height="18" rx="3"/>
+        <path d="M3 9h18M10 9v12m4-8h3m-3 4h3"/>
+      </svg>
+      Studio</h1><ProjectAccess/></div>
     {rows.length>1 && <div className="library-tools">
       <label><Search size={17} aria-hidden/><input type="search" value={term} onChange={e=>{search(e.target.value);go(0);}} aria-label="Find a workspace" placeholder="Search projects"/></label>
       {kinds.length>1 && <select value={activeKind} aria-label="Project status" onChange={e=>{filter(e.target.value);go(0);}}>
         <option value="">All statuses</option>{kinds.map(k=><option key={k}>{k}</option>)}</select>}
       <select aria-label="Sort projects" value={sort} onChange={e=>{order(e.target.value);go(0);}}>
-        <option value="at">Recent activity</option><option value="created">Newest first</option></select>
+        <option value="at">Recent activity</option><option value="created">Newest first</option><option value="name">Name A to Z</option></select>
     </div>}
     <div role="status">
+      {notice && <p>{notice}</p>}
       {status==='checking' && !rows.length && <p>Checking your projects…</p>}
       {status==='error' && <p>Some projects could not be refreshed. <button onClick={retry}>Retry</button></p>}
       {!!rows.length && !matches.length && <p>No matching projects. <button onClick={()=>{search('');filter('');}}>Clear filters</button></p>}
@@ -128,7 +178,7 @@ function Collection({owner,rows,status,retry}) {
       <Link to="/build" className="open-work">Open Build</Link>
     </div>}
     {!!matches.length && <ul aria-label="Your projects" className={rows.length===1?'project-list single':'project-list'}>
-      {matches.slice(index*size,index*size+size).map(r=><Covenant owner={owner} single={rows.length===1} row={r} key={r.id}/>)}
+      {matches.slice(index*size,index*size+size).map(r=><Covenant owner={owner} single={rows.length===1} row={r} key={r.id} archived={archived.has(r.id)} archive={archive}/>)}
     </ul>}
     {last>0 && <nav aria-label="Project pages"><button disabled={index===0} onClick={()=>turn(index-1)}>Previous</button>
       <span>{index+1} of {last+1}</span><button disabled={index===last} onClick={()=>turn(index+1)}>Next</button></nav>}
@@ -138,5 +188,5 @@ function Collection({owner,rows,status,retry}) {
 export default function IdePicker(){
   const {address,appNetwork,networkMismatch}=useWallet();
   const projects=useStudioProjects();
-  return <Collection key={[address,appNetwork,networkMismatch].join('/')} owner={address} {...projects}/>;
+  return <Collection key={[address,appNetwork,networkMismatch].join('/')} owner={address} network={appNetwork} {...projects}/>;
 }

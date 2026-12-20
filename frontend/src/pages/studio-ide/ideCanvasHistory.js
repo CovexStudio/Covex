@@ -37,3 +37,15 @@ export function replayEdit(history, doc, currentKey, selected, redo = false) {
     },
   };
 }
+
+// The containing workspace survives switching between Design, Code and
+// Preview. Retain undo across those switches only while the generated files
+// are the same objects. Restoring a version or editing one invalidates it.
+const generated = ['covex-canvas.json', 'index.html', 'style.css', 'cover.svg'];
+export function resumeCanvas(memory, files) {
+  if (!memory || !generated.every(path => files[path] === memory.files[path])) return null;
+  return memory;
+}
+export function rememberCanvas(files, history, boardKey, selected) {
+  return { files:Object.fromEntries(generated.map(path => [path, files[path]])), history, boardKey, selected };
+}

@@ -320,3 +320,9 @@
 .cvs-root.is-phone .cvs-stage-wrap {
   height: clamp(180px, calc((100vw - 74px) * var(--board-aspect) + 74px), 46dvh);
 }
+
+.cvs-root .cvs-width-note { color:#96ded1; font:11px/1.3 ui-monospace,monospace }
+.cvs-root .cvs-viewport { display:grid; gap:5px; margin-block:10px }
+.cvs-root .cvs-viewport .cvs-sel { min-height:38px }
+.cvs-root .cvs-viewport select { flex:1; min-width:0 }
+.cvs-root.is-phone .cvs-viewport .cvs-sel { min-height:44px }
