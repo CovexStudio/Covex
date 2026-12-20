@@ -165,10 +165,34 @@ async function suite() {
       console.log(name,accepted+' accepted, '+rejected+' rejected, independent bytes and import guards match');
     }
     console.log(tests+' native decisions. No submitted transactions.');
-    if(process.argv.includes('--browser')) {
+    const exercisesMode=process.argv.includes('--examples');
+    let exercises;
+    if(exercisesMode){
+      stage='guided practice';
+      const library=await server.ssrLoadModule('/src/lib/studioExercises.js');
+      const {caseRequest}=await server.ssrLoadModule('/src/lib/scenarioLab.js');
+      exercises=library.exercises;
+      assert.deepEqual(exercises.map(x=>x.id),projects);
+      let count=0;
+      for(const exercise of exercises){
+        stage='practice '+exercise.id;
+        const project=load(exercise.id);
+        const query=new URL(library.exercisePath(exercise.id,'test'),'http://localhost').searchParams;
+        const source=library.openExercise(query,network);
+        assert.deepEqual(project,source.project);
+        const view=compileProject(project,network,fixture.pub);
+        for(const row of library.exerciseCases(exercise,view)){
+          const request=caseRequest({project,network,fixture,view,items:[],rawConsent:true},row);
+          assert.equal(replay(request),row.expected);
+          count++;
+        }
+      }
+      console.log(count+' prepared comparisons matched the native verdicts across all nine Studio examples.');
+    }
+    if(process.argv.includes('--browser') || process.argv.includes('--rules')) {
       stage='browser checks';
       const {browserChecks}=await import('./studio-browser.mjs');
-      await browserChecks({root,local,createServer,projects,pack,load,importProject,network,replay});
+      await browserChecks({root,local,createServer,projects,pack,load,importProject,network,replay,exercises});
     }
   } finally {await server.close();}
 }

@@ -4,7 +4,8 @@ import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
-export async function browserChecks({root,local,createServer,projects,pack,load,importProject,network,replay}) {
+export async function browserChecks({root,local,createServer,projects,pack,load,importProject,network,replay,exercises}) {
+  const rules=process.argv.includes('--rules');
   const pw=local('@playwright/test');
   const react=(await import(local.resolve('@vitejs/plugin-react'))).default;
   const tailwind=(await import(local.resolve('@tailwindcss/vite'))).default;
@@ -23,19 +24,21 @@ export async function browserChecks({root,local,createServer,projects,pack,load,
         executablePath:browserName==='webkit'?process.env.WEBKIT_EXECUTABLE_PATH:undefined
       });
       try{
-        for(const width of [1440,390]) {
-          const p=await browser.newPage({viewport:{width,height:width===390?820:910},
-            reducedMotion:'reduce',serviceWorkers:'block',hasTouch:width===390});
+        for(const width of exercises?[390,1440]:rules?[1440,390,320]:[1440,390]) {
+          const p=await browser.newPage({viewport:{width,height:width<=390?820:910},
+            reducedMotion:'reduce',serviceWorkers:'block',hasTouch:width<=390});
           p.setDefaultTimeout(9500);
           const receipts=[];
-          let errors=0,unexpected=0,step='starting',id='setup';
+          let raw='',errors=0,unexpected=0,step='starting',id='setup';
           p.on('pageerror',()=>errors++);
-          await p.routeWebSocket('**/*',ws=>ws.close());
-          await p.route('**/*',async r=>{
+          await p.context().routeWebSocket('**/*',ws=>ws.close());
+          await p.context().route('**/*',async r=>{
             const req=r.request(),url=new URL(req.url());
             if(url.origin===origin&&req.method()==='POST'&&url.pathname.endsWith('/script/scenario')){
               try {
-                const result=replay(req.postDataJSON());
+                const body=req.postDataJSON();
+                const result=replay(body);
+                if(rules)raw=body.redeem;
                 receipts.push(result);
                 return r.fulfill({status:200,json:{context:'p2sh-v0-synthetic',result,broadcast:false}});
               }catch{errors++;return r.fulfill({status:400,json:{error:'invalid sample'}});}
@@ -46,7 +49,16 @@ export async function browserChecks({root,local,createServer,projects,pack,load,
             return r.continue();
           });
           try {
-            await p.goto(origin+'/design?view=test&start=vault');
+            if(exercises){
+              const {guidedChecks}=await import('./guided-browser.mjs');
+              await guidedChecks({p,pw,origin,exercises,load,importProject,network,receipts,browserName,width,
+                error:()=>errors++,stage:(name,phase)=>{id=name;step=phase;}});
+              assert.equal(errors,0);
+              assert.equal(unexpected,0);
+              console.log(browserName,width+'px',exercises.length+' example tabs, '+receipts.length+' matching native comparisons, exact exports');
+              continue;
+            }
+            await p.goto(origin+'/design?view=test&start='+(rules?'guarded':'vault'));
             const studio=p.getByTestId('logic-studio');
             await studio.waitFor({timeout:30000});
             const btn=name=>studio.getByRole('button',{name,exact:true});
@@ -56,6 +68,63 @@ export async function browserChecks({root,local,createServer,projects,pack,load,
               if(await file.isVisible()&&((await file.getAttribute('aria-expanded'))==='true')!==show)
                 await file.click();
             };
+            if(rules){
+              id='guarded';
+              const compare=async expected=>{
+                const count=receipts.length;
+                await btn('Run 1 case').click();
+                await studio.locator('.sb-result').filter({hasText:expected}).waitFor();
+                assert.equal(receipts.length,count+1);
+                assert.equal(receipts.at(-1),expected.toLowerCase());
+              };
+              step='fee and witness checks';
+              assert.equal(await field('Output in sompi').inputValue(),'99000000');
+              await compare('Accepted');
+              await field('Output in sompi').fill('98999999');
+              await compare('Rejected');
+              await studio.getByRole('combobox',{name:'Spending path'}).selectOption('1');
+              await compare('Accepted');
+              await studio.getByRole('combobox',{name:'Test inputs'}).selectOption('secret');
+              await compare('Rejected');
+              step='reconstruct';
+              await btn('Code').click();
+              await btn('Raw script').click();
+              const editor=field('Redeem hex or assembly');
+              await editor.fill(raw);
+              await btn('Logic').click();
+              const details=studio.locator('.ls-inspect .ls-swap');
+              await details.locator('summary').click();
+              await pw.expect(details.getByText('Path 3')).toBeVisible();
+              assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+              step='links';
+              await details.getByRole('button',{name:'Path 3'}).click();
+              await details.getByRole('button',{name:/Participant 4 must sign/}).click();
+              await studio.locator('.ls-flow details[open] summary:focus').waitFor();
+              step='confirmation';
+              let count=0;
+              p.on('download',()=>count++);
+              p.once('dialog',d=>d.dismiss());
+              await btn('Export rule copy').click();
+              assert.equal(count,0);
+              p.once('dialog',d=>d.accept());
+              const [d]=await Promise.all([p.waitForEvent('download'),btn('Export rule copy').click()]);
+              const file=readFileSync(await d.path(),'utf8');
+              const copy=importProject(file,network);
+              assert.ok(copy.analysisOnly&&copy.paths.length===3&&JSON.parse(file).artifact.bytes===raw);
+              assert.equal(count,1);
+              await d.delete();
+              step='preserved original';
+              await btn('Code').click();
+              assert.ok(await editor.inputValue()===raw);
+              await editor.fill('0351b05151');
+              await btn('Logic').click();
+              await studio.getByText(/Unverified raw script/).waitFor();
+              assert.equal(await btn('Export rule copy').count(),0);
+              assert.equal(errors,0);
+              assert.equal(unexpected,0);
+              console.log(browserName,width+'px',receipts.length+' native results, matching reconstructed lock, confirmation and opaque checks passed');
+              continue;
+            }
             for(const name of projects){
               id=name;
               const project=load(name);

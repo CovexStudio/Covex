@@ -119,6 +119,13 @@ def run_private():
                     time.sleep(.15)
             else:
                 raise RuntimeError('API did not start')
+            if os.environ.get('LAB_TRANSITIONS') == '1':
+                suite = dict(os.environ, COVEX_FIXTURE_REPLAY_URL=f'http://{BIND}:{PORT}')
+                sp.run([suite['LAB_NODE'], 'node_modules/vitest/vitest.mjs', 'run',
+                        'src/lib/platform/__tests__/boundReplay.test.js',
+                        '--maxWorkers=1', '--no-cache'], cwd=ROOT/'frontend',
+                       env=suite, check=True, timeout=90)
+                return
             if os.environ.get('LAB_COMPILER') == '1':
                 # The only client address is loopback, from the isolated namespace.
                 suite = dict(os.environ, COVEX_API=f'http://{BIND}:{PORT}',
@@ -164,7 +171,10 @@ def main():
     parser.add_argument('--compiler', action='store_true', help='exercise HTTP compiler tests against an isolated API')
     parser.add_argument('--writes', action='store_true', help='bounded isolated SQL writes, feed reads and API restart')
     parser.add_argument('--legacy-activity', action='store_true', help='compare the previous activity SQL in --writes')
+    parser.add_argument('--transitions', action='store_true', help='check exact v1 transitions against the local replay engine')
     args = parser.parse_args()
+    if args.transitions and sum(vars(args).values()) != 1:
+        parser.error('Use --transitions alone')
     if args.legacy_activity and not args.writes:
         parser.error('Use --legacy-activity with --writes')
     if args.writes and any([args.studio,args.compiler,args.smoke,args.explorer,args.activity,args.without_index]):
@@ -202,6 +212,12 @@ def main():
             if not node or not silverc.is_file() or hashlib.sha256(silverc.read_bytes()).hexdigest()!=expected:
                 parser.error('Configure Node and SILVERC_PATH pointing at the pinned silverc binary')
             env.update(LAB_COMPILER='1', LAB_NODE=node, SILVERC_PATH=str(silverc.resolve()))
+        if args.transitions:
+            node = shutil.which('node')
+            engine = os.environ.get('COVEX_TOCCATA_REPLAY2') or shutil.which('toccata-replay2')
+            if not node or not engine or not os.access(engine, os.X_OK):
+                parser.error('Install Node and configure COVEX_TOCCATA_REPLAY2 first')
+            env.update(LAB_TRANSITIONS='1', LAB_NODE=node, COVEX_TOCCATA_REPLAY2=str(Path(engine).resolve()))
         if args.studio:
             node = shutil.which('node')
             engine = os.environ.get('COVEX_TOCCATA_EXEC') or shutil.which('toccata-exec')

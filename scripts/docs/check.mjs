@@ -1,3 +1,4 @@
+import { recoveryReleases, recoveryArchive } from '../../frontend/src/lib/recoveryReleases.js';
 // Offline link, accessibility, fingerprint and layout checks for the three guides.
 // Needs frontend dependencies, Playwright Chromium and Python markdown-it-py.
 import assert from 'node:assert/strict';
@@ -38,7 +39,7 @@ await context.route('**/*',route=>{
   const url=route.request().url();
   const path=url.slice(local.length);
   if(url===local+'Covex/docs/capacity/writes.svg')return route.fulfill({ path:resolve(workspace,path) });
-  if (url.startsWith(local) && /^(Covex|Covex-Wallet|covex-recovery)\/assets\/guide\/[a-z-]+\.(jpg|svg)$/.test(path)) {
+  if (url.startsWith(local) && /^(Covex|Covex-Wallet|covex-recovery)\/assets\/guide\/[a-z-]+\.(jpg|svg|png)$/.test(path)) {
     return route.fulfill({ path:resolve(workspace,path) });
   }
   issues.push('Unexpected request outside the local guide assets');
@@ -150,16 +151,20 @@ try {
     const digest=createHash('sha256').update(read('covex-recovery/'+file)).digest('hex');
     assert(read('covex-recovery/SHA256SUMS').toString().split(/\r?\n/).includes(digest+'  '+file));
   }
-  const root='covex-recovery/releases/20261219/';
-  const checks=read(root+'SHA256SUMS').toString();
-  assert.equal(checks,read('Covex/frontend/tools/checksums/20261219.sha256').toString());
-  const zip='covex-recovery-20261219.zip';
-  const releaseHash=createHash('sha256').update(read(root+zip)).digest('hex');
-  assert.equal(checks.split('\n')[0],releaseHash+'  '+zip);
-  assert(read('covex-recovery/docs/offline-kit.md').toString().includes(releaseHash));
+  for (const id of recoveryReleases) {
+    const root='covex-recovery/releases/'+id+'/';
+    const checks=read(root+'SHA256SUMS').toString();
+    assert.equal(checks,read('Covex/frontend/tools/checksums/'+id+'.sha256').toString());
+    const zip='covex-recovery-'+id+'.zip';
+    const releaseHash=createHash('sha256').update(read(root+zip)).digest('hex');
+    assert.equal(checks.split('\n')[0],releaseHash+'  '+zip);
+    assert(read('covex-recovery/docs/offline-kit.md').toString().includes(releaseHash));
+    execFileSync(process.execPath,['scripts/verify-kit.mjs','--release',id],{cwd:resolve(workspace,'covex-recovery')});
+  }
+  assert(read('covex-recovery/README.md').toString().includes(recoveryArchive));
   const historical='project-recovery.html';
   assert.equal(read('covex-recovery/project-recovery.sha256').toString().trim(),
     createHash('sha256').update(read('Covex/frontend/public/tools/'+historical)).digest('hex')+'  '+historical);
-  console.log(documents.length+' documents, '+checked+' local references, 9 viewport widths, 18 SVGs, 3 social previews and 4 recovery hashes');
+  console.log(documents.length+' documents, '+checked+' local references, 9 viewport widths, 18 SVGs, 3 social previews and '+(3+recoveryReleases.length)+' recovery file checksums');
   assert.deepEqual(issues,[]);
 } finally { await browser.close(); }
