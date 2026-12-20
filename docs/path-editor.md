@@ -1,15 +1,15 @@
 # Recovering edits in Code
 
-Open **Studio → Code → paths.json**. Change a rule and check the message above the editor. The saved project stays unchanged until you choose **Apply rules** or press **Ctrl+Enter** (**Cmd+Enter** on macOS). Applying replaces the public rules in the current project. Review the refreshed script and run your tests before using it.
+Open the [rule editor](https://covex.studio/design?view=code) and select **Code → paths.json**. Change a rule and check the message above the editor. The saved project stays unchanged until you choose **Apply rules** or press **Ctrl+Enter** (**Cmd+Enter** on macOS). Applying replaces the public rules in the current project. Review the refreshed script and run your tests before using it.
 
 - **Undo code edit** and **Redo code edit** operate on the open buffer. The project history controls operate on applied edits.
-- **Pause edits** sets the draft aside. Logic, Design and Test show the applied rules. Choose **Resume edits** to reopen the draft. Changing the underlying rules or participants creates a different version. Return to the original version before resuming.
+- **Pause edits** sets the draft aside. Logic and Test show the applied rules. Choose **Resume edits** to reopen the draft. Changing the underlying rules or participants creates a different version. Return to the original version before resuming.
 - **Export paths** downloads an array of public conditions. To reopen it, inspect the file, paste the array into Code and check the participant letters against the project. This file omits participants, designs and project metadata. Use **Export application** after applying to keep the [complete project](studio-projects.md).
 - **Discard edits** removes the separate checkpoint for this version and returns to the applied code.
 
 ## What survives a reload
 
-Studio keeps the latest eligible typed rules in session storage. Reopen the same project version and network in the same tab. Studio rebuilds the formatted source and checks it again. A recovered edit still needs explicit application. Whitespace, cursor position and editor undo history stay in the open editor.
+The editor keeps the latest eligible typed rules in session storage. Reopen the same project version and network in the same tab. The editor rebuilds the formatted source and checks it again. A recovered edit still needs explicit application. Whitespace, cursor position and editor undo history stay in the open editor.
 
 Save the underlying project before editing. An unsaved base or a regenerated example can change on reload, leaving the checkpoint unmatched. Export paths before closing the tab, clearing browser storage or changing versions. The browser may deny storage or run out of space. The editor reports this and still allows export of eligible rules.
 
@@ -31,4 +31,4 @@ node scripts/check-build-workspace.mjs
 BROWSERS="chromium firefox webkit" WIDTHS="320 1440" node scripts/check-path-recovery.mjs
 ```
 
-The browser check uses local static assets and intercepted requests. It covers undo, redo, export contents, invalid input, reload, review and test invalidation, pause, Design handoff, second reload, discard, keyboard application, raw suggestions and hex byte counts. The Build check also measures editor and library geometry after compilation and exercises refused appends. Narrow viewports use emulated touch. No wallet or live transaction is required.
+The browser check uses local static assets and intercepted requests. It covers undo, redo, export contents, invalid input, reload, review and test invalidation, pause, first save and transfer of the checkpoint to the saved project, Test, a second reload, discard, keyboard application, raw suggestions and hex byte counts. The Build check also measures editor and library geometry after compilation and exercises refused appends. Narrow viewports use emulated touch. No wallet or live transaction is required.

@@ -1,44 +1,35 @@
 # Covex handbook
 
-This is the longer runbook: what the product is, how a covenant page is built, the public API, tiers, and how to run the stack. The repository front door is [README.md](../README.md). Where a sentence here and the code disagree, the code is the one to trust. Live numbers move. Read them from [covex.studio](https://covex.studio) and `GET /api/status`.
+Use this guide alongside the [repository overview](../README.md) and [developer reference](index.md). Check [production health](production-health.md) for the running network, sync and release information. The website and [wallet](https://github.com/CovexStudio/Covex-Wallet) have distinct version identities. [Recovery tools](https://github.com/CovexStudio/covex-recovery) have their own compatibility and checksum checks.
 
-> **Status.** Covex runs on Kaspa mainnet. The live backend, covenant indexer, site, hosted wallet, and Studio are deployed together from one identified commit. `/api/status` is the live source for node connection, sync, network, and build identity.
-
-> **Move the origin.** To stand this stack up on Azure (or any new VM) after the current box is gone, follow [deploy/HOSTING.md](../deploy/HOSTING.md). Live nginx and systemd as of 29 Oct 2026 are under [deploy/live-box/](../deploy/live-box/).
-
-> **Product scope.** Covex ships chain-enforced covenant primitives, an Explorer, a compiler and deploy flow, a creator-controlled Studio page for each deployed covenant, and a first-party hosted wallet. Historical parimutuel tickets remain visible only for status and buyer recovery; new market funding and settlement broadcasting are disabled on mainnet.
+> **Product scope.** Covex ships chain-enforced covenant primitives, an Explorer, a compiler and funding workflow, a Studio designer for funded covenants, and a first-party hosted wallet. Historical parimutuel tickets remain visible only for status and buyer recovery; new market funding and settlement broadcasting are disabled on mainnet.
 
 > **What ships with real funds today.** Mainnet support is decided by the selected route and its live preflight. Supported built-in scripts and a freshly compiled SilverScript redeem can be funded when that exact route passes. Paying never widens deploy policy, wallet compatibility, or recovery support. Save the exact script and every required key, secret, witness, and delay before funding.
 
-> **What the explorer shows.** No placeholder data, ever, but "real" is not the same as "created on Covex". Archival imports carry their provenance and conservative enforcement label. Counts and balances move, so use the live API rather than a dated README snapshot.
-
-> **Script engine.** The in-tree Atlas is 256 opcode bytes: 210 engine-executable, 6 disabled (`OpLeft`, `OpRight`, `Op2Mul`, `Op2Div`, `OpLShift`, `OpRShift`), 38 reserved-unknown, and 2 always-illegal (`OpVerIf`, `OpVerNotIf`). The execution oracle is rusty-kaspa v2.0.1 with covenants enabled. The production node binary is kaspad 2.1.0 as of 2026-09-30. Script construction stays on kaspa-txscript 0.15.0. The changelog is [frontend/public/changelog.md](../frontend/public/changelog.md). It is a record of the site, not a second copy of the code.
+> **Script engine.** The [capability matrix](kaspa-capability-matrix.md) distinguishes opcode recognition, execution, activation and the transaction paths Covex supports. Check current node and compiler information separately before relying on a program.
 
 ---
 
 ## 1. What Covex is 
 
-Covex is the place where **Kaspa covenants live, get used, and get built**. A covenant is a script program embedded in a Kaspa UTXO that constrains how that UTXO may be spent: non-custodial, chain-enforced escrows (Covex never holds funds), vaults, vesting, fundraisers, multisig, atomic swaps, conditional payments, custom logic, and more. On Kaspa they are a first-class L1 smart-contract surface.
+A Kaspa covenant constrains how an output may be spent. Covex provides tools for working with those conditions and publishing a website that exposes supported actions.
 
-Covex has three jobs, and a fourth that ties them together:
-
-| Pillar | What it means | Free? |
-|--------|---------------|-------|
-| **Explore** | Every covenant on the chain, discovered on-chain by independent indexers. Paginated API, keyword search, categories, a live activity feed and ticker, per-covenant lifecycle and action history, and address portfolios. | Free forever |
+| Area | Purpose | Access |
+| --- | --- | --- |
+| **Explore** | Find events, open their details and inspect available source, outputs and history. Check archival provenance and missing evidence separately. | Free |
 | **Interact** | Connect a Kaspa wallet and use the actions supported by the covenant's exact script and the current client. Review each funding, transfer, or supported recovery request before signing. | Free forever |
-| **Create** | Free authoring, compiling, deployment review, and Covenant Studio. Start from a blank canvas, compose structured blocks and design tokens, or add isolated HTML, CSS, and JavaScript. Paid tiers affect labeled Explorer placement only. | Free |
-| **Trust** | Every covenant page shows its lifecycle, finality, and an honest enforcement-reality badge (on-chain / hybrid / oracle-attested / decorative). The platform treasury, ranking formula, and payment history are public. | Always on |
+| **Build** | Write, import, inspect, compile, test and fund supported covenants. | Free tools. Funding commits KAS and incurs fees. |
+| **Studio** | Design, preview and publish the interface for a funded covenant. | Free tools. Publication requires a separate approval. |
 
-**The big idea: covenants become websites.** A covenant can have a full interface on its public page. Studio starts from a blank canvas and offers structured blocks, responsive controls, design tokens, live data bindings, smart tools, and an advanced code terminal. Structured pages serialize to validated JSON rendered through supported components. Creator-authored HTML, CSS, and JavaScript runs inside an opaque-origin sandboxed iframe with no same-origin or wallet access. Creator code can only propose a typed request to the parent; the parent validates it, shows a native review, and routes user-originated transactions to the wallet for approval.
+Creator-authored HTML, CSS and JavaScript run in a sandboxed frame with an opaque origin. The [site SDK](../frontend/public/site-sdk/v1.js) passes typed requests to the host. A site cannot approve a wallet request for a visitor. Review each financial request in the trusted application and wallet before proceeding.
 
 **Non-custodial key handling.** Covex servers and the operator do not receive or store wallet keys. The optional main-site signer keeps a key only in current-page memory while unlocked; the hosted wallet decrypts its device-local encrypted vault in the browser. Wallets approve user-originated funding, transfers, and buyer refunds. Some scripts intentionally allow a relayer spend once encoded conditions are met.
 
 ### Live on Kaspa
 
-Covex runs on Kaspa. Covenants are live, the covenant indexer runs behind the honesty gate, and the node is live and at tip. The explorer shows **only real objects that exist on the chain**. Nothing here is seeded, simulated, or projected, and no placeholder data is ever shown. Rows that came from an archival import rather than from the Covex crawler say so in their own record (`source`, `enforcement_reality`, and a description that names the provenance), so a real-but-unverified row can never be mistaken for a Covex deployment.
+Check the configured network, node sync and data freshness when evaluating a record. Historical source, output history or enforcement information can be incomplete. An accepted funding transaction can still be waiting for confirmation. A plain P2SH output can be identified by its transaction ID and output index without a covenant ID. See [pending outputs](pending-outputs.md) and [event inspection](event-inspection.md).
 
-| Component | Status |
-|---------|--------|
+---------|--------|
 | Covenant indexer | Live, running behind the honesty gate |
 | Kaspa node | Live and at tip (behind_daa 0) |
 | Covenants indexed | Real on-chain count, dominated today by archival imports labeled `decorative` |
@@ -95,13 +86,12 @@ The enforcement label advances only when the exact deployed script and live rout
 
 ## 3. How to build a covenant and its interactive website
 
-A full step-by-step guide with worked examples is not written yet. The short version:
-
-1. **Create the covenant.** Open the Build page at [covex.studio/sandbox](https://covex.studio/sandbox), write and compile SilverScript, review the exact route preflight, and approve the funding transaction in your wallet. Save the redeem script and recovery material. Claim supported paths later at [/claim](https://covex.studio/claim).
-2. **Design its website.** Open Covenant Studio for that covenant. Start from a blank canvas, then add, reorder, or remove structured blocks on desktop or mobile. Use responsive controls, design tokens, live `{{tokens}}`, typed action buttons, and the isolated code terminal when needed. The indexed covenant remains the source of truth for transaction targets.
-3. **Preview in dark, light, and mobile.** The builder has a device-preview toggle and a page-theme picker. Every block has light-mode parity and is tested at 375px wide with zero horizontal overflow.
-4. **Deploy the website.** Saving requires a server-issued single-use nonce signature from the covenant creator. The page serializes to validated JSON and renders to all visitors on the covenant page.
-5. **Others interact.** Anyone who opens the covenant page sees the published interface. Creator code can propose a typed action, but the parent validates it and shows a native review. Users must verify the exact script and enforcement disclosure before approving anything.
+1. In [Build](https://covex.studio/build), write or [import public source](source-projects.md). Compile the exact source and public constructor values. Use the [rule editor](logic-studio.md) for typed spending paths.
+2. Simulate a permitted spend and at least one failure. Check the recipient, timing, witnesses, alternatives and recovery procedure. Preserve the redeem script and recovery material separately.
+3. For an eligible route, choose **Review & Fund**. Compare the exact output, amount, fee, change and network with the wallet request. Approve only the intended transaction.
+4. After the configured node accepts the transaction and Covex identifies the output, Studio opens automatically. Save the transaction ID and output index. If the result is uncertain, check the wallet and existing submission before retrying.
+5. [Design the page](design-editor.md) and preview it across devices and lifecycle states. The interface cannot rewrite the funded rules. Publication requires compatible source and a verified output. Plain script outputs also require a matching creator claim.
+6. Review **Publish** separately. After publication, inspect [the public source and evidence](event-inspection.md). Each participant must review any proposed spend independently.
 
 ---
 
@@ -135,11 +125,10 @@ Covex hosts interfaces and records, routes wallet requests, charges disclosed pl
 
 Covex is a Rust indexing and transaction-planning backend, a React Explorer and Studio, a first-party hosted wallet, and the Kaspa node it reads. Outcome-dependent records use the configured provider disclosed for that exact flow.
 
-- **Frontend:** React 19 + Vite, Tailwind v4 (light mode via the `light:` variant), React Router 7, route-level code splitting, `@measured/puck` page builder, framer-motion. Deployed as a static SPA served by nginx on the box (`scripts/check-spa-only.sh` proves it stays browser-only, which is what justifies the audit exception documented in that script). `chess.js` and `react-chessboard` are still listed in `package.json` but no shipped module imports either: they are leftovers of the deferred games surface awaiting removal.
+- The [React frontend](../frontend/src/App.jsx) loads routes on demand. Build and Studio share the application shell. A funded workspace has its own designer, editor, preview and publication controls.
 - **Backend:** Rust, Axum, `kaspa-wrpc-client` (Borsh wRPC), Postgres via `sqlx` (schema `app`, startup migrations), Tokio background tasks, `secp256k1` Schnorr signing. Three independent background workers per network give defense in depth: a *crawler* that walks the selected-parent chain recognizing covenant envelopes and reconciles reorgs every cycle (fail-safe, never deletes), a *live indexer* polling seed addresses for fresh UTXOs, and a *payment guardian* watching the treasury to confirm tier payments. Finality is derived honestly at read time (final / confirming / pending) from the live virtual tip.
 - **Attestor integration:** hash-reveal and signature-dependent covenants are classified as hybrid or oracle-attested according to the exact script and record. The market detail API exposes the available identity, endpoint, relationship, committed hashes, fee terms, and status, or an explicit absence.
-- **Infra, one box behind Cloudflare.** Both the **API** (`api.covex.studio`) and the **site** (`covex.studio`, plus `www.`) are served from a single Hetzner box: systemd + nginx in front of the Rust binary, the static bundle served from disk by the same nginx, Postgres and the Kaspa node on the same host, the node provisioned on the data volume and at tip, nightly verified database backups with a weekly restore drill. Graceful shutdown drains in-flight HTTP and WebSocket connections on restart. `deploy/nginx-covex-site.conf` owns the security headers and proxies `/api` same-origin, WebSocket upgrades included. Cloudflare provides DNS and the edge proxy.
-- **Deploy state, and how drift is caught.** GitHub and the box used to drift silently: the site was once ten days behind `main` and the backend fifty commits behind, with nothing red anywhere. Since 2026-08-10 hosted CI is retired by owner decision and the whole ship path is the box pulling from GitHub: `ops/land.ps1` merges locally, runs the full local gate (`ops/ci-full.ps1`) on the merged tree, and pushes `main` with an annotated `gate-pass/<sha12>` tag only on exit 0; `covex-autodeploy.timer` on the box polls `main` every five minutes, verifies the tag, builds backend and frontend from that exact source and installs what it built ([deploy/server/AUTODEPLOY.md](../deploy/server/AUTODEPLOY.md)). No SSH credential for the box exists anywhere but the box's operator, and no compiled artifact travels to it. Drift is caught on the box itself: the deploy-freshness check in `deploy/server/covex-selfcheck.sh` compares what production serves against `origin/main` every 30 minutes and alerts once a gap outlasts a day (its selftest proves it can go red; `scripts/check-deploy-freshness.sh` is the same comparison runnable from any workstation). `/status` reports the exact commit the live backend is running in `git_commit_full`, baked in at build time; the legacy `git_commit` field stays eight characters for the installed deployer's one-release transition. `dist/build-info.json` stamps the full commit of a frontend build. Read the full fields rather than assuming the default branch is what is live.
+- See [deployment](deployment.md), [health checks](production-health.md) and [rollback](rollback.md). Verify the release actually served to browsers against the intended application and wallet commits.
 
 ### How it all works (live on Kaspa)
 
@@ -172,14 +161,17 @@ flowchart LR
   PUB --> MAIN
 ```
 
-**Covenant lifecycle.** Author and compile a supported script, design its page, review and deploy it, then use only the actions its script and available tooling support.
+**Covenant lifecycle.** Funding creates an output. Publication makes a reviewed interface public.
 
 ```mermaid
 flowchart TD
-  A["Author: write SilverScript and compile a supported route"] --> B["Design: build its page from a blank Studio canvas"]
-  B --> C["Review: inspect the script, amount, fees, and wallet request"]
-  C --> D["Deploy: your wallet signs and broadcasts the funding transaction"]
-  D --> E["Use: the public page exposes only supported actions"]
+  A["Build · Write or import and compile"] --> B["Simulate valid and rejected spends"]
+  B --> C["Review the script, wallet totals and recovery"]
+  C --> D["Approve funding and check node acceptance"]
+  D -->|Accepted output identified| S["Studio · Design and preview"]
+  D -->|Uncertain| U["Check the original transaction before retrying"]
+  S -->|Supported source and verified output| P["Review and approve publication"]
+  P --> E["Inspect the published event and available actions"]
   E --> F{"What does this exact script require?"}
   F -->|key, secret, or time condition| G["Build a compatible witness and spend"]
   F -->|disclosed outcome input| H["Wait for a valid committed secret or signature"]
@@ -265,7 +257,7 @@ A tier payment **per covenant** is verified on-chain against the public treasury
 
 `POST /api/auth-session` carries the same facts as `tier_status` and `tier_expires_at` on its success path.
 
-What a lapse costs, exactly: **priority placement stops**. Nothing else. A deployment credit that was already paid for is **not** revoked (`auth-session` mints its deploy token from the any-age read on purpose), every covenant already deployed stays on chain and stays claimable from its owner's own wallet, and no build capability was ever tier-gated in the first place. To carry on after the window, pay again.
+What a lapse costs, exactly: **priority placement stops**. Nothing else. A deployment credit that was already paid for is **not** revoked (`auth-session` mints its deploy token from the any-age read on purpose), existing spending rights depend on the exact script and current unspent output, and no build capability was ever tier-gated in the first place. To carry on after the window, pay again.
 
 Tier names, current prices, and validity come from the live `GET /api/tiers` response. Prices can change without a code release.
 

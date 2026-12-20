@@ -1,35 +1,51 @@
 # Editing a Studio page
 
-Open [Studio](https://covex.studio/studio?pick=1), select **Design** and choose a preview state. The state selector shows what a page would look like. It never advances an event or checks a live balance.
+Start in [Build](https://covex.studio/build). Write or import a covenant, compile it, test the spending conditions and review funding. Save the original source, constructor values, redeem script and recovery material before you approve a transaction. **Funding commits KAS. Publishing makes an interface public.** Each needs separate review.
+
+After the configured node accepts the funding transaction and Covex identifies its output, Studio opens automatically. If indexing takes longer, you can work on the page while Studio checks the output. To return later, open [Studio](https://covex.studio/studio) in the same browser with the original account. If the submission result is uncertain, check the existing transaction in your wallet before taking another action. Never fund again to reopen the editor.
 
 ## Check the layout
 
-**Fit** fills the available editing space. **Mobile**, **Tablet** and **Desktop** use 390, 768 and 1280 CSS pixels. Enter any whole width from 280 to 1920 and press Enter to inspect another size. Invalid widths revert to the last selection.
+A new page starts with editable title layers and space for the funding record. Existing workspaces can open saved files instead. Select **Design** on desktop or **Tools → Canvas** on a phone. The page and cover have separate boards. Changing the board size changes the saved design. In **Preview**, switching devices leaves that design untouched.
 
-When the chosen width exceeds the available space, pan inside the preview or focus the preview region and use the arrow keys. **Overview** scales the layout to show the full width. Use **Actual size** to judge text and touch targets. These controls test container layout. They do not emulate a device keyboard, browser chrome or operating system. Preview settings stay outside exported applications.
+| Control | Effect |
+| --- | --- |
+| Library and Properties | Collapse a panel or drag its divider. Focus a divider and press an arrow key for finer adjustments. |
+| View on a phone | Show pan, full screen, snapping, guides and zoom controls. Switch between Layers and Board or Edit selection below the canvas. |
+| Phone, Tablet, Desktop and TV | Preview at widths of 390, 768, 1440 and 3840 CSS pixels. Rotate a phone or tablet preview to inspect landscape. |
+| Fit, 50% and 100% | Scale the preview. Use 100% to judge text and touch targets. These previews cannot reproduce a physical keyboard or operating system. |
 
 ## Edit layers and reuse styles
 
-Select a layer in **Layers** or click a visible section on the preview. The inspector focuses that section. **All sections** returns to the list. Use **Up** and **Down**, drag a layer on desktop or press **Alt+Up** or **Alt+Down** on its layer button. In Properties, Left and Right move between tabs. Home and End select the first and last tab.
+Add a text layer from the library or draw it on the board. Select it to change its text, type, color and alignment. Drag the handles to resize. Use the layer list to rename, reorder, lock or hide elements. Select several layers to group, align or distribute them.
 
-Duplicate an Info, Notice, Steps or Questions section to edit its copy independently. The 12-section limit includes disabled sections. Give an Info section text before expecting it to appear. Notices render above the main content, and split layouts group side sections separately.
+- Arrow keys move a selection. Shift increases the step. Hold Alt while dragging to bypass snapping.
+- Ctrl or Cmd with D duplicates a selection. Use C and V with the same modifier to copy and paste. Z undoes an edit and Shift+Z redoes it.
+- Use **Effects**, **Motion** and **Brand** for supported filters, animation and reusable assets. Check contrast and motion in the finished page.
+- Edit the files directly for responsive grid or flex layouts, breakpoints, media queries and custom HTML. The board keeps its aspect ratio. Its generated HTML and CSS live between the `covex-canvas` markers in `index.html` and `style.css`. Keep custom code outside those markers to prevent a later board edit replacing it.
 
-To reuse a visual theme, customize one state, select another and open **Style → Reuse style from**. **Copy style** transfers the supported colors, type, layout, spacing and motion choices in one undoable edit. It leaves content, links, actions and section order alone. Later edits to the source state do not update a copied style. Export the application to preserve all states.
+Use **Preview → Screen** to try upcoming, active, signature, oracle, settlement, claim, refund and other states. Choose **Edit screen**, set the title, message and accent, then **Save screen**. Studio stores an inert template in `index.html`. This preview runs with scripts off. Your application must independently check the live state before using a template. A countdown reaching zero cannot establish maturity or eligibility.
 
 ## Check an action
 
-For a compiled typed path, **Actions** shows the original path number and label alongside its public signing requirements, minimum DAA score, relative delay, destination and output in sompi where specified. A renamed or moved action retains its original path. **Test path** opens the corresponding simulation. The main action is pinned first until you clear that option.
+**Covenant** shows available script and output information. **Parts** uses the compiled entries and state fields of a verified bound covenant. Add a value or a spending form, select the entry and configure its argument sources. Use **Add to index.html** to insert the part. **Apply changes** updates the generated code. Keep a backup of any custom edits to `covex-kit.js` or `covex-parts.js` before replacing them.
 
-The binding describes spending conditions. It provides no live time, available funds, signature, eligibility, attestation or settlement result. The preview does not accept or send a transaction. Opaque or unavailable scripts have no inferred typed action mapping. Wallet review and publication remain separate.
+Generated forms use a single continuing covenant output and deduct a fee. Final distributions or multiple payments need explicit transaction construction. Check the recipient, amount, fee, timing, witnesses and next state independently. A label, an opcode or a function name alone cannot establish that an event has resolved or that a payout is possible. The [site SDK](../frontend/public/site-sdk/v1.js) passes requests to the host. A creator's page cannot approve them for a visitor.
+
+## Save and publish
+
+Check save status before leaving. Browser storage can fill up, especially with video files. Use **Export ZIP** to preserve the website separately. **Files** accepts individual files and supported ZIP archives. Inspect imported code before running it. Signing in to save to Covex is separate from transaction approval. If local and saved files differ, keep them separate or save a version before updating.
+
+**Publish** checks the supported source, constructor values, current output, site files and connected wallet. A raw script project can open Studio and export a design, but this publisher requires compatible source that reproduces the script. A plain script output also requires a matching creator claim. Check the signed publication, page review and [public source](event-inspection.md) before sharing.
 
 ## Regression checks
 
-Run these commands from the frontend directory in an isolated environment with a local build and installed browser engines.
+Run from `frontend` with a local production build and installed Playwright engines.
 
 ```sh
-npx --no-install vitest run src/lib/designEditing.test.js
+npx --no-install vitest run src/pages/studio-ide/ src/lib/designEditing.test.js src/lib/designGroups.test.js
 BROWSERS="chromium firefox webkit" WIDTHS="320 768 1440" node scripts/check-design-tools.mjs
-BROWSERS=chromium WIDTHS="320 390 1440" node scripts/check-application-views.mjs
+BROWSERS="chromium firefox webkit" WIDTHS="320 390 1440" node scripts/check-application-views.mjs
 ```
 
-The design test checks width changes, overview, invalid input, duplication, undo and redo, keyboard and touch reordering, pinned actions, style reuse, a state-specific reload and the selected test path. The application test checks the export and import workflow and the other views. Browser tests use local files and synthetic examples.
+The design test checks the funded canvas using a synthetic receipt. A separate local component fixture exercises the historical declarative renderer, including responsive columns, tabs, countdowns and original action bindings. The application test checks legacy import and export, routing, draft restoration and pending publication restrictions. Neither test sends a transaction.

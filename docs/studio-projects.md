@@ -1,59 +1,51 @@
 # Covex Studio projects
 
-[Open Studio](https://covex.studio/studio?pick=1) · [Family vault example](examples/family-vault.application.json) · [Rule reference](logic-studio.md) · [Kaspa capability matrix](kaspa-capability-matrix.md)
+[Open Build](https://covex.studio/build) · [Family vault example](examples/family-vault.application.json) · [Rule reference](logic-studio.md) · [Kaspa capability matrix](kaspa-capability-matrix.md)
 
-A project can begin with code, an existing application file or a set of spending conditions. Keep the public definition separate from private recovery information.
+Develop the covenant in Build. Compile it, test successful and rejected spends, then review funding. Once the configured node accepts the funding transaction and its output is identified, Covex opens Studio automatically. Design the interface there, preview it and publish separately when the checks pass.
 
 ## Work on one project
 
-| View | What you can check |
+| Starting material | Where to work |
 | --- | --- |
-| Code | Edit spending paths in `paths.json` or switch to raw script and assembly. Build accepts SilverScript and Argent. Editing raw bytes creates a separate representation. |
-| Logic | Inspect spending alternatives and conditions. For opaque code, inspect instruction order and data pushes. A listed check may be skipped on a particular path. |
-| Design | Edit content, sections, layout and action labels. Use each preview state to try a variant. Your default design applies until that state is customized. |
-| Test | Select a spending path, choose sample participants and compare expected and actual execution results. No wallet approval or submission is involved. |
+| SilverScript, Argent, assembly, redeem bytes or a source JSON file | [Build](https://covex.studio/build) → **Import**. See the [source format](source-projects.md). |
+| Public spending rules or a v1 application | [Logic Studio](https://covex.studio/design?view=code), the rule editor at the historical `/design` address. Use **Code**, **Logic** and **Test**. |
+| A funded covenant | [Studio](https://covex.studio/studio). Select the saved workspace to edit its page and cover. Use **Preview** to check device sizes and states. |
+| A published event | [Review the public files](event-inspection.md) before creating an independent remix in Build. |
 
-For a first project, choose **Family vault** in the [Studio launcher](https://covex.studio/studio?pick=1). The approval path needs two of three participants. The alternative requires a separate signature and a transaction lock time of at least the configured score. Open **Design**, change the title, select **Active** and edit its subtitle. Switch back to **Default design** to compare. Open an action in the preview and choose **Test this path**. Try selecting just one of the three signers, then two. Check the returned script verdict in each case.
-
-A state preview is a design choice. It does not assert that a real event has reached that state. Preview labels cannot change the path reviewed by a wallet. A changed path or participant gets a separate presentation binding. The file editor and freeform canvas remain available for existing Studio workspaces. Public page publication still uses its own review and signatures.
+For a no-funds exercise, open [Family vault](https://covex.studio/design?start=vault&view=logic). Leave every participant key blank. **Approve** requires two of three participants. **Recover** needs Dana’s signature and a transaction lock time of at least the configured score. Open **Test** and compare one signer with two. Check the returned script verdict in each case.
 
 ## Read and change a rule
 
-A fresh [Studio](https://covex.studio/studio?pick=1) opens in Code. Existing file projects can reopen in their own workspace. On a phone, use **Projects** beside the project name to open the project list.
-
-![Code editor showing the family vault paths, four participant identifiers and a test payment preview](../assets/guide/paths.jpg)
+Open **Code** in the [rule editor](https://covex.studio/design?start=vault&view=code). A new source file in Build has its own language editor.
 
 The `paths.json` tab edits the public `paths` array inside the project. It uses the same rule definitions as Logic. Each object in the outer array is an alternative. Every rule inside one path must hold. The letters below the editor identify participant slots. The example uses temporary keys.
 
 Try changing the family vault’s `"required":2` to `"required":3`. **Apply rules** compiles the change, records it in the tab and refreshes the review. Put the cursor in the edited condition and choose **View in Logic**. Compare two signers with all three in **Test**. Use **Undo** to restore the previous threshold.
 
-Studio [keeps eligible public rules for review](path-editor.md) in this tab. Choose **Pause edits** to inspect the applied version in another view, then **Resume edits** to continue. Incomplete text stays in memory. While editing, review, simulation and financial actions are unavailable. **Export paths** downloads only the edited rules. Amounts in sompi and delay values are decimal strings. The threshold is an integer. A standalone array is only one part of a project. Export the application for portability.
+The editor [keeps eligible public rules for review](path-editor.md) in this tab. Choose **Pause edits** to inspect the applied version in another view, then **Resume edits** to continue. Incomplete text stays in memory. While editing, review, simulation and financial actions are unavailable. **Export paths** downloads only the edited rules. Amounts in sompi and delay values are decimal strings. The threshold is an integer. A standalone array is only one part of a project. Export the application for portability.
 
-Open **Logic**. Select **Multiple signatures** to see the actual range of bytes emitted for the threshold condition. Select **Edit condition** to change the quorum. On a phone, choose a path before tapping a condition. Choose **Rules** to add a constraint. **New project** starts an empty spending path.
+Open **Logic**. Select **Multiple signatures** to see the actual range of bytes emitted for the threshold condition. Select **Edit condition** to change the quorum. On a phone, choose a path before tapping a condition. Choose **Rules** to add a constraint. A [blank project](https://covex.studio/design?start=custom&view=logic) starts with one empty path.
 
-Open **Code → Raw script** to try separate raw bytes or assembly. Find and Replace matches literal text, including comments. Click a compiler location when available to jump to the token. Type an instruction prefix or press **Ctrl+Space**. Inline suggestions leave out pushes that require an explicit payload. Use the instruction library for those. For SilverScript or Argent, choose the [source terminal](https://covex.studio/sandbox). Compilation and execution have separate checks.
+Open **Code → Raw script** to try separate raw bytes or assembly. Find and Replace matches literal text, including comments. Click a compiler location when available to jump to the token. Type an instruction prefix or press **Ctrl+Space**. Inline suggestions leave out pushes that require an explicit payload. Use the instruction library for those. For SilverScript or Argent, choose the [source terminal](https://covex.studio/build). Compilation and execution have separate checks.
 
 ## Design for a state
 
-![A family vault application with an Active design, two actions and a purple accent](../assets/guide/designer.jpg)
-
-This isolated preview shows an example of a state override. Choose a layer to edit its properties or click the heading directly in the canvas. Drag a layer or use **Up** and **Down** in Sections. Notices render above the body. Split layouts group side sections separately. The divider accepts the left and right arrow keys on wide displays.
-
-**Style** controls the background, accent, type, heading alignment, spacing, panel corners and entrance motion. Reset a solid background to return to the backdrop controls. A custom background with a low-contrast accent uses black or white ink. Use [custom widths, layer controls and reusable styles](design-editor.md) to check layouts and action bindings. Visitors who request reduced motion skip the heading animation.
-
-**Resolved**, **Refunded** and **Refund available** are separate visual states. Editing a preview cannot resolve an event or refund funds. Existing file workspaces have a separate sandbox for custom interface code. Use **Split** to edit files next to their preview, or **Design** to work on the canvas. Save the ZIP separately from declarative page settings.
+Open a funded workspace and select **Preview → Screen**. Choose **Edit screen** to customize a heading, message and accent. Test the result at different widths. The screen is a design preview. It cannot change event status or authorize a transaction. See [Editing a Studio page](design-editor.md) for the canvas, custom code, state bindings, save options and publication checks.
 
 ## Compare scenarios
-
-![Generated signer cases for the family vault before execution](../assets/guide/cases.jpg)
 
 Choose **Add signer sets** to compare sufficient and insufficient groups. **Expected** is the prediction. **Observed** changes only when the engine returns a result. Rerun a single edited case or run the set. The example uses a synthetic input. Its output, fee difference and remaining locked amount describe that scenario alone. A rejected spend leaves the input in place. The test does not fetch oracle responses or model later transactions.
 
 ## Move a project
 
-Use **Project → Export application** to download a public JSON file. Use **Import project** on the opening screen to load either a rules file or a complete application as a new local copy. On a phone, open **Recent projects** to find saved tab designs. Within a project, opening another file asks for confirmation. Save an export before leaving a shared or temporary browser. Storage in a tab can disappear. A local project URL alone does not transfer your file.
+In the rule editor, use **Project → Export application** to download a public JSON file. **Project → Open application** checks a complete v1 file and asks before replacing your current project. **Import** and **Export** in the file toolbar handle rules-only project files. Open **File** first on smaller screens.
 
-The existing rules-only export works with the independent [recovery tool](https://github.com/CovexStudio/covex-recovery). Extract the complete `covenant` object from an application or export the rules separately. Test the recovery file before locking funds. A draft can have unbound participants. It cannot identify a funded output. Keep the redeem script, outpoint and any additional conditions separately.
+**Save draft** keeps the project in this tab. The Studio picker lists saved local projects under **Continue in Build**. Export before closing the tab. A local URL alone cannot transfer the file. Existing v1 designs remain in the application export. They do not automatically become the HTML or CSS of a new funded site.
+
+For older file-based Studio drafts, use the original browser and saved link. An unfunded project opens in Build for review. Where available, **Download saved design** exports a ZIP. After supported funding, Studio can inherit a copy while retaining the original draft. If a submission was interrupted, use **Recover funding status** with the original account before considering any new transaction.
+
+For supported rules, check the exported project with the independent [recovery tool](https://github.com/CovexStudio/covex-recovery). Extract the complete `covenant` object from an application or export the rules separately. Test the recovery file before locking funds. A draft can have unbound participants. It cannot identify a funded output. Keep the redeem script, outpoint and any additional conditions separately.
 
 ## Create and validate files locally
 
@@ -67,7 +59,7 @@ node scripts/studio-application.mjs pack mainnet input.json > packed.json
 node scripts/studio-application.mjs verify mainnet packed.json
 ```
 
-The example has two designs and two spending paths. Edit the public fields in `input.json` before packing. **Project → Copy developer instructions** copies a static guide. It does not send anything to an external service. Share only information you intend to make public.
+The example carries two historical page configurations and two spending paths. Edit the public fields in `input.json` before packing. **Project → Copy developer instructions** copies a static guide. It does not send anything to an external service. Share only information you intend to make public.
 
 ## Application v1
 

@@ -1,6 +1,6 @@
 # Inspect a published event
 
-Open [Explore](https://covex.studio/explore), choose a community event and open **Details → Inspect event**. You can read published files and check their hashes without connecting a wallet. Keep the event ID, revision and interface version together. An event title can be reused.
+Open [Explore](https://covex.studio/explore), choose a community event and open **Details → Overview**. Look for **Inspect**. On narrow screens the tabs use short names such as **Source**, **Website** and **Verify**. You can read published files and check their hashes without connecting a wallet. Keep the event ID, revision and interface version together. An event title can be reused.
 
 ## Which evidence answers my question?
 
@@ -20,10 +20,11 @@ Older events can lack a Studio interface, source, compiler identity or a complet
 
 ## Remix a project
 
-1. Select **Remix → Create local draft**. Covex checks the publication signature, source hash, file manifest and individual file bytes before opening a new workspace.
-2. Review the original participants, amounts, deadlines, destination locks and external calls. Check permission to reuse the work. Values embedded in the code can still refer to the original creator.
-3. Edit the covenant and interface. Review the changed rules separately from page edits. Recompile the modified source and check both successful and failing cases before considering a new deployment.
-4. Save the draft independently. Publication and funding require fresh approvals. The new project has no authority over the old coin.
+1. Choose **Remix → Create local draft**. Covex checks the signed publication, source digest, manifest and website files, then opens a separate draft in Build. No funds or approvals transfer.
+2. Check permission to reuse the work. Inspect the read-only **Page source**, then review the SilverScript, constructor values, participants, recipients, amounts, deadlines and external calls. The code can still name the original creator.
+3. Edit the covenant in Build and choose **Compile rules**. Compare the resulting address with your expected script. Test successful and rejected spends independently. The remix review alone cannot establish spendability.
+4. Choose **Save and review funding** only after reviewing the copy. A remix requires a new output even if you intend to change only the website. Save recovery material before approving any funding.
+5. Node acceptance opens the new Studio workspace. Edit the copied files there, preview the design and publish separately. Review all scripts before signing in to run them. The original coin and event remain independent.
 
 The automatic importer accepts one contract and one matching root, no declared external attesters and a text interface with `index.html` at its root. The limits are 128 files and 1 MiB total. Recreate automated actions separately. For linked contracts or binary assets use **Download application** to keep the files together. Do not remove a dependency just to pass the importer.
 

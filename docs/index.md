@@ -2,11 +2,14 @@
 
 ## Follow an event from its rules to its interface
 
-[Studio projects and application files](studio-projects.md) · [Example application](examples/family-vault.application.json)
+[Import source files](source-projects.md) · [Studio projects and application files](studio-projects.md) · [Example application](examples/family-vault.application.json)
 
-1. [Create two spending paths](logic-studio.md) and test what happens when a signature is missing.
-2. [Inspect a published event](event-inspection.md). Check its signed record, compare its script and download the exact interface files.
-3. [Make an independent draft](event-inspection.md#remix-a-project) or [embed a read-only event card](event-embed.md) on another site.
+1. Start in [Build](https://covex.studio/build). Import or write a covenant, compile it and simulate both allowed and rejected spends.
+2. For a supported project, review the script, wallet totals and recovery requirements before funding. Node acceptance opens Studio for the identified output.
+3. [Design and preview the page](design-editor.md). Check the publication contents before approving publication.
+4. [Inspect a published event](event-inspection.md). Check the signed record and download the interface files. You can [remix a supported event](event-inspection.md#remix-a-project) or [embed a read-only event card](event-embed.md).
+
+For a no-funds exercise, [create two spending paths](logic-studio.md) and test what happens when a signature is missing.
 
 [Wallet review recovery](wallet-resume.md) · [Pending outputs](pending-outputs.md) · [Project funding and spending](logic-studio.md#funding-and-spending-with-public-keys)
 

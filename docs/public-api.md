@@ -47,6 +47,50 @@ console.log(feed.returned, feed.total);
 
 Activity, list ranking and cached details cannot establish current spendability, a finalized outcome or a valid oracle signature. Verify current outpoints and signed evidence at the time of use. Keep wallet secrets, request payloads and private project data out of URLs. Never retry a submission on the strength of a failed read. See [transaction recovery](transaction-lifecycle.md).
 
+## Find a published Studio event
+
+The read-only catalog is separate from the recent activity feed at `GET /events`. Use `POST /platform/catalog` from the same origin when someone explicitly requests a public search. The 2 KiB JSON body accepts `q` (up to 96 characters, no control characters), `creator` (a canonical mainnet address) and an opaque `cursor`. All fields are optional. The server sees submitted search terms and public addresses. Keep private filters and saved addresses on the device.
+
+The following Node 22 example requests one page and checks the first public listing. It makes no wallet calls. A page may be empty.
+
+```js
+async function eventCard(filters = {}) {
+  const api = 'https://covex.studio/api';
+  const options = () => ({
+    credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error',
+    cache: 'no-store', signal: AbortSignal.timeout(12000),
+  });
+  const result = await fetch(api + '/platform/catalog', {
+    ...options(), method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(filters),
+  });
+  if (result.status === 409) throw new Error('Public listings changed. Restart the search.');
+  if (!result.ok) throw new Error('Catalog unavailable');
+  const page = await result.json();
+  if (page.ok !== true || page.version !== 1 || page.network !== 'mainnet' ||
+      !Array.isArray(page.items)) throw new Error('Unrecognized catalog');
+  if (!page.items.length) return null;
+  const { id } = page.items[0];
+  if (typeof id !== 'string' || !/^[0-9a-f]{64}$/.test(id)) throw new Error('Invalid event ID');
+  const response = await fetch(api + '/platform/projects/' + id + '/embed', options());
+  if (!response.ok) throw new Error('Event preview unavailable');
+  const { ok, version, project } = await response.json();
+  if (ok !== true || version !== 1 || project?.id !== id || project.listed_now !== true ||
+      project.ui?.review !== 'passed' || !Number.isSafeInteger(project.ui.version) ||
+      project.ui.version < 1 || typeof project.record?.name !== 'string' ||
+      !project.record.name.trim()) throw new Error('Check the current listing');
+  return { id, title: project.record.name, websiteVersion: project.ui.version,
+    link: 'https://covex.studio/covenant/e/' + id, next: page.next };
+}
+console.log(await eventCard());
+```
+
+The catalog returns at most 40 rows ordered by descending creation time then ascending ID. Rows contain `id`, `name`, `summary`, `creator` and `created_at`. Use `next` as `cursor` with unchanged filters until it is null. On HTTP 409 restart from the beginning. Do not mix pages from different snapshots.
+
+Only `GET /platform/projects/{id}/embed` is intended for third-party Studio event cards. It returns the checked listing ID, `listed_now`, `record` (name, summary, contracts with name, roots with contract), and `ui` (review and version) under `project`. The top-level `version` identifies the wire schema. Website edits change `project.ui.version`. The [standalone widget](event-embed.md) also understands the original unversioned envelope. Card metadata excludes source files, signatures and wallet controls.
+
+An HTTP 404 gives no public preview. A 409, 429 or 503 can signal changing data, capacity limits or incomplete coverage. Wait before retrying and never substitute an old title or zero balance. Hidden or withdrawn listings can remain reachable directly. Public historical events remain eligible while they meet the listing rules. The catalog excludes events classified as retired by the removal policy. No status here proves a final outcome.
+
 ## Verification
 
 Run the following checks from `frontend`. The first checks local source declarations and the second exercises the developer console's request builder, wallet consent and offline restrictions.

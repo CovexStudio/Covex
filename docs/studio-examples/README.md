@@ -1,10 +1,10 @@
 # Nine Studio exercises with no funds
 
-**Never fund these examples.** Keep every participant key blank. Each JSON file imports as an editable Studio v1 project. The scripts use sample data, disposable signers or intentionally public witnesses. Some allow anyone to spend. No example needs a wallet, identity, node or oracle connection.
+**Never fund these examples.** Keep every participant key blank. Each JSON file imports as a public rule project in [Logic Studio](https://covex.studio/design?view=test). These are simulation exercises. They do not open a website designer. The scripts use sample data, disposable signers or intentionally public witnesses. Some allow anyone to spend. No example needs a wallet, identity, node or oracle connection.
 
 ## First exercise
 
-1. Save [01-savings.json](01-savings.json) as a file. Open Studio at `/design?view=test` in a fresh tab. The files specify `mainnet` so the project importer can check the network. A different network should reject the file. Stay in simulation.
+1. Save [01-savings.json](01-savings.json) as a file. Open the rule editor at `/design?view=test` in a fresh tab. The files specify `mainnet` so the project importer can check the network. A different network should reject the file. Stay in simulation.
 2. Select **Import** and choose the file. On a narrow screen, open **File** first. Check the project name **Time-locked savings**.
 3. In **Test → Compare cases**, keep the sample signer Alice. Select **Run 1 case**. The report should show **Accepted** at lock time `700000000`. Check **Script and witness order** for the exact redeem script and P2SH lock of this session.
 4. Select **Duplicate**. Set **Lock time** to `699999999` in the copy, then set **Expected result** to **Reject**. Run both cases. The earlier spend should be rejected. A rejected input remains locked in this attempt.
@@ -33,7 +33,7 @@ The comparison uses a synthetic input of `100000000` sompi (1 KAS). Amounts in t
 
 In **05**, the sole output must match the P2SH lock of the exact **05b** bytes. To inspect the second condition separately, import 05b and use **Test → Transaction**. Set **Amount in sompi** to `99000000` and the single **Value in sompi** to `98000000`. Run the transaction with public samples only. Reducing either value by one fails its equality check. This script checks input zero and the only output's value. It leaves the recipient and signer unrestricted.
 
-The linked CLI case executes the signed first spend, computes its ID with Kaspa WASM, then uses that ID, output index zero, amount and matching P2SH lock in a second native replay. It checks wrong amounts and rejects substituted script bytes before replay. Separate Studio imports do not carry the previous transaction into a new project. This is a fixed two-state exercise without mempool, confirmation or reorganization handling.
+The linked CLI case executes the signed first spend, computes its ID with Kaspa WASM, then uses that ID, output index zero, amount and matching P2SH lock in a second native replay. It checks wrong amounts and rejects substituted script bytes before replay. Separate rule imports do not carry the previous transaction into a new project. This is a fixed two-state exercise without mempool, confirmation or reorganization handling.
 
 ### What the message exercise proves
 

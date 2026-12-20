@@ -1,0 +1,275 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="862" viewBox="0 0 1080 862" role="img" aria-labelledby="title desc">
+<title id="title">Covex isolated read lab · 30 min</title>
+<desc id="desc">HTTP request latency and median API resident memory in 60 windows. Highest window p95 66.720 milliseconds. Two reconnects were followed by a 30 second drain to 181.97 MiB and 23 open descriptors.</desc>
+<rect width="1080" height="862" fill="#0c1218"/>
+<g font-family="DejaVu Sans, sans-serif">
+<text x="42" y="44" text-anchor="start" font-weight="600" font-size="28" fill="#f4f7f9">Covex   /   Isolated API reads</text>
+<text x="1038" y="44" text-anchor="end" font-weight="400" font-size="19" fill="#51e4c6">30 min   +   2 reconnects</text>
+<text x="42" y="79" text-anchor="start" font-weight="400" font-size="17" fill="#b9c9d6">10,000 WebSockets    ·    2,000 active clients    ·    720,000 reads in the first run    ·    60 windows</text>
+<text x="42" y="124" text-anchor="start" font-weight="600" font-size="20" fill="#f4f7f9">HTTP latency · ms</text>
+<text x="1030" y="124" text-anchor="end" font-weight="400" font-size="16" fill="#b9c9d6">Highest p95   66.720 ms    /    1080–1110 s</text>
+<text x="492" y="124" text-anchor="start" font-weight="400" font-size="18" fill="#51e4c6">● p95</text>
+<text x="575" y="124" text-anchor="start" font-weight="400" font-size="18" fill="#8fb9ff">◆ p99</text>
+<text x="42" y="398" text-anchor="start" font-weight="600" font-size="20" fill="#f4f7f9">API resident memory · MiB</text>
+<text x="1030" y="398" text-anchor="end" font-weight="400" font-size="17" fill="#ffcb81">Window medians    /    164.34 → 175.44 MiB</text>
+<path d="M100 320.0L1018 320.0" stroke="#293542"/>
+<text x="85" y="326.0" text-anchor="end" font-weight="400" font-size="16" fill="#b9c9d6">0</text>
+<path d="M100 277.0L1018 277.0" stroke="#293542"/>
+<text x="85" y="283.0" text-anchor="end" font-weight="400" font-size="16" fill="#b9c9d6">50</text>
+<path d="M100 234.0L1018 234.0" stroke="#293542"/>
+<text x="85" y="240.0" text-anchor="end" font-weight="400" font-size="16" fill="#b9c9d6">100</text>
+<path d="M100 191.0L1018 191.0" stroke="#293542"/>
+<text x="85" y="197.0" text-anchor="end" font-weight="400" font-size="16" fill="#b9c9d6">150</text>
+<path d="M100 148.0L1018 148.0" stroke="#293542"/>
+<text x="85" y="154.0" text-anchor="end" font-weight="400" font-size="16" fill="#b9c9d6">200</text>
+<path d="M100.0 148L100.0 320" stroke="#293542"/>
+<text x="100.0" y="347" text-anchor="middle" font-weight="400" font-size="16" fill="#b9c9d6">0 min</text>
+<path d="M253.0 148L253.0 320" stroke="#293542"/>
+<text x="253.0" y="347" text-anchor="middle" font-weight="400" font-size="16" fill="#b9c9d6">5 min</text>
+<path d="M406.0 148L406.0 320" stroke="#293542"/>
+<text x="406.0" y="347" text-anchor="middle" font-weight="400" font-size="16" fill="#b9c9d6">10 min</text>
+<path d="M559.0 148L559.0 320" stroke="#293542"/>
+<text x="559.0" y="347" text-anchor="middle" font-weight="400" font-size="16" fill="#b9c9d6">15 min</text>
+<path d="M712.0 148L712.0 320" stroke="#293542"/>
+<text x="712.0" y="347" text-anchor="middle" font-weight="400" font-size="16" fill="#b9c9d6">20 min</text>
+<path d="M865.0 148L865.0 320" stroke="#293542"/>
+<text x="865.0" y="347" text-anchor="middle" font-weight="400" font-size="16" fill="#b9c9d6">25 min</text>
+<path d="M1018.0 148L1018.0 320" stroke="#293542"/>
+<text x="1018.0" y="347" text-anchor="middle" font-weight="400" font-size="16" fill="#b9c9d6">30 min</text>
+<polyline points="107.65,228.12 122.95,240.92 138.25,253.96 153.55,259.32 168.85,264.48 184.15,265.55 199.45,270.89 214.75,271.76 230.05,274.24 245.35,275.23 260.65,273.62 275.95,265.73 291.25,260.22 306.55,266.70 321.85,265.46 337.15,270.36 352.45,249.17 367.75,247.90 383.05,244.68 398.35,259.51 413.65,258.28 428.95,244.99 444.25,243.50 459.55,244.78 474.85,254.87 490.15,270.33 505.45,278.27 520.75,271.41 536.05,270.73 551.35,264.19 566.65,264.91 581.95,226.71 597.25,198.88 612.55,226.50 627.85,215.44 643.15,240.35 658.45,180.45 673.75,229.41 689.05,263.07 704.35,260.48 719.65,268.06 734.95,265.62 750.25,264.27 765.55,263.53 780.85,270.25 796.15,259.49 811.45,259.12 826.75,268.65 842.05,263.90 857.35,264.40 872.65,269.84 887.95,268.52 903.25,265.86 918.55,269.00 933.85,271.48 949.15,270.98 964.45,268.56 979.75,268.84 995.05,270.66 1010.35,267.82" fill="none" stroke="#8fb9ff" stroke-width="2.1" stroke-linejoin="round"/>
+<path d="M107.65 224.12l4 4-4 4-4-4z" fill="#8fb9ff"><title>0–30 s · p99 106.843</title></path>
+<path d="M122.95 236.92l4 4-4 4-4-4z" fill="#8fb9ff"><title>30–60 s · p99 91.953</title></path>
+<path d="M138.25 249.96l4 4-4 4-4-4z" fill="#8fb9ff"><title>60–90 s · p99 76.787</title></path>
+<path d="M153.55 255.32l4 4-4 4-4-4z" fill="#8fb9ff"><title>90–120 s · p99 70.554</title></path>
+<path d="M168.85 260.48l4 4-4 4-4-4z" fill="#8fb9ff"><title>120–150 s · p99 64.555</title></path>
+<path d="M184.15 261.55l4 4-4 4-4-4z" fill="#8fb9ff"><title>150–180 s · p99 63.315</title></path>
+<path d="M199.45 266.89l4 4-4 4-4-4z" fill="#8fb9ff"><title>180–210 s · p99 57.102</title></path>
+<path d="M214.75 267.76l4 4-4 4-4-4z" fill="#8fb9ff"><title>210–240 s · p99 56.088</title></path>
+<path d="M230.05 270.24l4 4-4 4-4-4z" fill="#8fb9ff"><title>240–270 s · p99 53.212</title></path>
+<path d="M245.35 271.23l4 4-4 4-4-4z" fill="#8fb9ff"><title>270–300 s · p99 52.054</title></path>
+<path d="M260.65 269.62l4 4-4 4-4-4z" fill="#8fb9ff"><title>300–330 s · p99 53.927</title></path>
+<path d="M275.95 261.73l4 4-4 4-4-4z" fill="#8fb9ff"><title>330–360 s · p99 63.108</title></path>
+<path d="M291.25 256.22l4 4-4 4-4-4z" fill="#8fb9ff"><title>360–390 s · p99 69.513</title></path>
+<path d="M306.55 262.70l4 4-4 4-4-4z" fill="#8fb9ff"><title>390–420 s · p99 61.976</title></path>
+<path d="M321.85 261.46l4 4-4 4-4-4z" fill="#8fb9ff"><title>420–450 s · p99 63.421</title></path>
+<path d="M337.15 266.36l4 4-4 4-4-4z" fill="#8fb9ff"><title>450–480 s · p99 57.717</title></path>
+<path d="M352.45 245.17l4 4-4 4-4-4z" fill="#8fb9ff"><title>480–510 s · p99 82.355</title></path>
+<path d="M367.75 243.90l4 4-4 4-4-4z" fill="#8fb9ff"><title>510–540 s · p99 83.832</title></path>
+<path d="M383.05 240.68l4 4-4 4-4-4z" fill="#8fb9ff"><title>540–570 s · p99 87.583</title></path>
+<path d="M398.35 255.51l4 4-4 4-4-4z" fill="#8fb9ff"><title>570–600 s · p99 70.335</title></path>
+<path d="M413.65 254.28l4 4-4 4-4-4z" fill="#8fb9ff"><title>600–630 s · p99 71.769</title></path>
+<path d="M428.95 240.99l4 4-4 4-4-4z" fill="#8fb9ff"><title>630–660 s · p99 87.219</title></path>
+<path d="M444.25 239.50l4 4-4 4-4-4z" fill="#8fb9ff"><title>660–690 s · p99 88.954</title></path>
+<path d="M459.55 240.78l4 4-4 4-4-4z" fill="#8fb9ff"><title>690–720 s · p99 87.463</title></path>
+<path d="M474.85 250.87l4 4-4 4-4-4z" fill="#8fb9ff"><title>720–750 s · p99 75.727</title></path>
+<path d="M490.15 266.33l4 4-4 4-4-4z" fill="#8fb9ff"><title>750–780 s · p99 57.754</title></path>
+<path d="M505.45 274.27l4 4-4 4-4-4z" fill="#8fb9ff"><title>780–810 s · p99 48.529</title></path>
+<path d="M520.75 267.41l4 4-4 4-4-4z" fill="#8fb9ff"><title>810–840 s · p99 56.501</title></path>
+<path d="M536.05 266.73l4 4-4 4-4-4z" fill="#8fb9ff"><title>840–870 s · p99 57.285</title></path>
+<path d="M551.35 260.19l4 4-4 4-4-4z" fill="#8fb9ff"><title>870–900 s · p99 64.890</title></path>
+<path d="M566.65 260.91l4 4-4 4-4-4z" fill="#8fb9ff"><title>900–930 s · p99 64.058</title></path>
+<path d="M581.95 222.71l4 4-4 4-4-4z" fill="#8fb9ff"><title>930–960 s · p99 108.482</title></path>
+<path d="M597.25 194.88l4 4-4 4-4-4z" fill="#8fb9ff"><title>960–990 s · p99 140.837</title></path>
+<path d="M612.55 222.50l4 4-4 4-4-4z" fill="#8fb9ff"><title>990–1020 s · p99 108.726</title></path>
+<path d="M627.85 211.44l4 4-4 4-4-4z" fill="#8fb9ff"><title>1020–1050 s · p99 121.586</title></path>
+<path d="M643.15 236.35l4 4-4 4-4-4z" fill="#8fb9ff"><title>1050–1080 s · p99 92.616</title></path>
+<path d="M658.45 176.45l4 4-4 4-4-4z" fill="#8fb9ff"><title>1080–1110 s · p99 162.265</title></path>
+<path d="M673.75 225.41l4 4-4 4-4-4z" fill="#8fb9ff"><title>1110–1140 s · p99 105.337</title></path>
+<path d="M689.05 259.07l4 4-4 4-4-4z" fill="#8fb9ff"><title>1140–1170 s · p99 66.196</title></path>
+<path d="M704.35 256.48l4 4-4 4-4-4z" fill="#8fb9ff"><title>1170–1200 s · p99 69.210</title></path>
+<path d="M719.65 264.06l4 4-4 4-4-4z" fill="#8fb9ff"><title>1200–1230 s · p99 60.390</title></path>
+<path d="M734.95 261.62l4 4-4 4-4-4z" fill="#8fb9ff"><title>1230–1260 s · p99 63.233</title></path>
+<path d="M750.25 260.27l4 4-4 4-4-4z" fill="#8fb9ff"><title>1260–1290 s · p99 64.798</title></path>
+<path d="M765.55 259.53l4 4-4 4-4-4z" fill="#8fb9ff"><title>1290–1320 s · p99 65.661</title></path>
+<path d="M780.85 266.25l4 4-4 4-4-4z" fill="#8fb9ff"><title>1320–1350 s · p99 57.847</title></path>
+<path d="M796.15 255.49l4 4-4 4-4-4z" fill="#8fb9ff"><title>1350–1380 s · p99 70.357</title></path>
+<path d="M811.45 255.12l4 4-4 4-4-4z" fill="#8fb9ff"><title>1380–1410 s · p99 70.795</title></path>
+<path d="M826.75 264.65l4 4-4 4-4-4z" fill="#8fb9ff"><title>1410–1440 s · p99 59.709</title></path>
+<path d="M842.05 259.90l4 4-4 4-4-4z" fill="#8fb9ff"><title>1440–1470 s · p99 65.234</title></path>
+<path d="M857.35 260.40l4 4-4 4-4-4z" fill="#8fb9ff"><title>1470–1500 s · p99 64.653</title></path>
+<path d="M872.65 265.84l4 4-4 4-4-4z" fill="#8fb9ff"><title>1500–1530 s · p99 58.324</title></path>
+<path d="M887.95 264.52l4 4-4 4-4-4z" fill="#8fb9ff"><title>1530–1560 s · p99 59.862</title></path>
+<path d="M903.25 261.86l4 4-4 4-4-4z" fill="#8fb9ff"><title>1560–1590 s · p99 62.957</title></path>
+<path d="M918.55 265.00l4 4-4 4-4-4z" fill="#8fb9ff"><title>1590–1620 s · p99 59.300</title></path>
+<path d="M933.85 267.48l4 4-4 4-4-4z" fill="#8fb9ff"><title>1620–1650 s · p99 56.422</title></path>
+<path d="M949.15 266.98l4 4-4 4-4-4z" fill="#8fb9ff"><title>1650–1680 s · p99 56.996</title></path>
+<path d="M964.45 264.56l4 4-4 4-4-4z" fill="#8fb9ff"><title>1680–1710 s · p99 59.811</title></path>
+<path d="M979.75 264.84l4 4-4 4-4-4z" fill="#8fb9ff"><title>1710–1740 s · p99 59.484</title></path>
+<path d="M995.05 266.66l4 4-4 4-4-4z" fill="#8fb9ff"><title>1740–1770 s · p99 57.367</title></path>
+<path d="M1010.35 263.82l4 4-4 4-4-4z" fill="#8fb9ff"><title>1770–1800 s · p99 60.679</title></path>
+<polyline points="107.65,282.03 122.95,302.87 138.25,306.52 153.55,307.47 168.85,309.37 184.15,308.96 199.45,309.94 214.75,311.14 230.05,312.02 245.35,311.87 260.65,310.82 275.95,308.32 291.25,307.04 306.55,308.30 321.85,308.47 337.15,310.64 352.45,305.09 367.75,303.34 383.05,303.72 398.35,305.47 413.65,304.51 428.95,300.48 444.25,301.50 459.55,300.23 474.85,305.61 490.15,310.59 505.45,312.61 520.75,311.11 536.05,310.99 551.35,308.69 566.65,308.28 581.95,292.16 597.25,276.40 612.55,295.21 627.85,290.46 643.15,300.18 658.45,262.62 673.75,292.88 689.05,306.89 704.35,307.52 719.65,309.43 734.95,308.77 750.25,308.53 765.55,307.75 780.85,309.58 796.15,307.19 811.45,307.78 826.75,309.25 842.05,308.10 857.35,307.67 872.65,310.80 887.95,309.93 903.25,309.03 918.55,310.27 933.85,311.12 949.15,310.22 964.45,310.41 979.75,310.23 995.05,310.26 1010.35,309.25" fill="none" stroke="#51e4c6" stroke-width="2.1" stroke-linejoin="round"/>
+<circle cx="107.65" cy="282.03" r="3.3" fill="#51e4c6"><title>0–30 s · p95 44.152</title></circle>
+<circle cx="122.95" cy="302.87" r="3.3" fill="#51e4c6"><title>30–60 s · p95 19.920</title></circle>
+<circle cx="138.25" cy="306.52" r="3.3" fill="#51e4c6"><title>60–90 s · p95 15.671</title></circle>
+<circle cx="153.55" cy="307.47" r="3.3" fill="#51e4c6"><title>90–120 s · p95 14.564</title></circle>
+<circle cx="168.85" cy="309.37" r="3.3" fill="#51e4c6"><title>120–150 s · p95 12.366</title></circle>
+<circle cx="184.15" cy="308.96" r="3.3" fill="#51e4c6"><title>150–180 s · p95 12.832</title></circle>
+<circle cx="199.45" cy="309.94" r="3.3" fill="#51e4c6"><title>180–210 s · p95 11.698</title></circle>
+<circle cx="214.75" cy="311.14" r="3.3" fill="#51e4c6"><title>210–240 s · p95 10.308</title></circle>
+<circle cx="230.05" cy="312.02" r="3.3" fill="#51e4c6"><title>240–270 s · p95 9.279</title></circle>
+<circle cx="245.35" cy="311.87" r="3.3" fill="#51e4c6"><title>270–300 s · p95 9.449</title></circle>
+<circle cx="260.65" cy="310.82" r="3.3" fill="#51e4c6"><title>300–330 s · p95 10.674</title></circle>
+<circle cx="275.95" cy="308.32" r="3.3" fill="#51e4c6"><title>330–360 s · p95 13.582</title></circle>
+<circle cx="291.25" cy="307.04" r="3.3" fill="#51e4c6"><title>360–390 s · p95 15.074</title></circle>
+<circle cx="306.55" cy="308.30" r="3.3" fill="#51e4c6"><title>390–420 s · p95 13.604</title></circle>
+<circle cx="321.85" cy="308.47" r="3.3" fill="#51e4c6"><title>420–450 s · p95 13.409</title></circle>
+<circle cx="337.15" cy="310.64" r="3.3" fill="#51e4c6"><title>450–480 s · p95 10.881</title></circle>
+<circle cx="352.45" cy="305.09" r="3.3" fill="#51e4c6"><title>480–510 s · p95 17.332</title></circle>
+<circle cx="367.75" cy="303.34" r="3.3" fill="#51e4c6"><title>510–540 s · p95 19.370</title></circle>
+<circle cx="383.05" cy="303.72" r="3.3" fill="#51e4c6"><title>540–570 s · p95 18.927</title></circle>
+<circle cx="398.35" cy="305.47" r="3.3" fill="#51e4c6"><title>570–600 s · p95 16.898</title></circle>
+<circle cx="413.65" cy="304.51" r="3.3" fill="#51e4c6"><title>600–630 s · p95 18.006</title></circle>
+<circle cx="428.95" cy="300.48" r="3.3" fill="#51e4c6"><title>630–660 s · p95 22.698</title></circle>
+<circle cx="444.25" cy="301.50" r="3.3" fill="#51e4c6"><title>660–690 s · p95 21.511</title></circle>
+<circle cx="459.55" cy="300.23" r="3.3" fill="#51e4c6"><title>690–720 s · p95 22.992</title></circle>
+<circle cx="474.85" cy="305.61" r="3.3" fill="#51e4c6"><title>720–750 s · p95 16.729</title></circle>
+<circle cx="490.15" cy="310.59" r="3.3" fill="#51e4c6"><title>750–780 s · p95 10.942</title></circle>
+<circle cx="505.45" cy="312.61" r="3.3" fill="#51e4c6"><title>780–810 s · p95 8.596</title></circle>
+<circle cx="520.75" cy="311.11" r="3.3" fill="#51e4c6"><title>810–840 s · p95 10.333</title></circle>
+<circle cx="536.05" cy="310.99" r="3.3" fill="#51e4c6"><title>840–870 s · p95 10.477</title></circle>
+<circle cx="551.35" cy="308.69" r="3.3" fill="#51e4c6"><title>870–900 s · p95 13.152</title></circle>
+<circle cx="566.65" cy="308.28" r="3.3" fill="#51e4c6"><title>900–930 s · p95 13.627</title></circle>
+<circle cx="581.95" cy="292.16" r="3.3" fill="#51e4c6"><title>930–960 s · p95 32.371</title></circle>
+<circle cx="597.25" cy="276.40" r="3.3" fill="#51e4c6"><title>960–990 s · p95 50.695</title></circle>
+<circle cx="612.55" cy="295.21" r="3.3" fill="#51e4c6"><title>990–1020 s · p95 28.820</title></circle>
+<circle cx="627.85" cy="290.46" r="3.3" fill="#51e4c6"><title>1020–1050 s · p95 34.351</title></circle>
+<circle cx="643.15" cy="300.18" r="3.3" fill="#51e4c6"><title>1050–1080 s · p95 23.046</title></circle>
+<circle cx="658.45" cy="262.62" r="3.3" fill="#51e4c6"><title>1080–1110 s · p95 66.720</title></circle>
+<circle cx="673.75" cy="292.88" r="3.3" fill="#51e4c6"><title>1110–1140 s · p95 31.534</title></circle>
+<circle cx="689.05" cy="306.89" r="3.3" fill="#51e4c6"><title>1140–1170 s · p95 15.244</title></circle>
+<circle cx="704.35" cy="307.52" r="3.3" fill="#51e4c6"><title>1170–1200 s · p95 14.515</title></circle>
+<circle cx="719.65" cy="309.43" r="3.3" fill="#51e4c6"><title>1200–1230 s · p95 12.295</title></circle>
+<circle cx="734.95" cy="308.77" r="3.3" fill="#51e4c6"><title>1230–1260 s · p95 13.060</title></circle>
+<circle cx="750.25" cy="308.53" r="3.3" fill="#51e4c6"><title>1260–1290 s · p95 13.334</title></circle>
+<circle cx="765.55" cy="307.75" r="3.3" fill="#51e4c6"><title>1290–1320 s · p95 14.250</title></circle>
+<circle cx="780.85" cy="309.58" r="3.3" fill="#51e4c6"><title>1320–1350 s · p95 12.114</title></circle>
+<circle cx="796.15" cy="307.19" r="3.3" fill="#51e4c6"><title>1350–1380 s · p95 14.890</title></circle>
+<circle cx="811.45" cy="307.78" r="3.3" fill="#51e4c6"><title>1380–1410 s · p95 14.206</title></circle>
+<circle cx="826.75" cy="309.25" r="3.3" fill="#51e4c6"><title>1410–1440 s · p95 12.496</title></circle>
+<circle cx="842.05" cy="308.10" r="3.3" fill="#51e4c6"><title>1440–1470 s · p95 13.839</title></circle>
+<circle cx="857.35" cy="307.67" r="3.3" fill="#51e4c6"><title>1470–1500 s · p95 14.333</title></circle>
+<circle cx="872.65" cy="310.80" r="3.3" fill="#51e4c6"><title>1500–1530 s · p95 10.701</title></circle>
+<circle cx="887.95" cy="309.93" r="3.3" fill="#51e4c6"><title>1530–1560 s · p95 11.712</title></circle>
+<circle cx="903.25" cy="309.03" r="3.3" fill="#51e4c6"><title>1560–1590 s · p95 12.761</title></circle>
+<circle cx="918.55" cy="310.27" r="3.3" fill="#51e4c6"><title>1590–1620 s · p95 11.318</title></circle>
+<circle cx="933.85" cy="311.12" r="3.3" fill="#51e4c6"><title>1620–1650 s · p95 10.328</title></circle>
+<circle cx="949.15" cy="310.22" r="3.3" fill="#51e4c6"><title>1650–1680 s · p95 11.373</title></circle>
+<circle cx="964.45" cy="310.41" r="3.3" fill="#51e4c6"><title>1680–1710 s · p95 11.151</title></circle>
+<circle cx="979.75" cy="310.23" r="3.3" fill="#51e4c6"><title>1710–1740 s · p95 11.356</title></circle>
+<circle cx="995.05" cy="310.26" r="3.3" fill="#51e4c6"><title>1740–1770 s · p95 11.321</title></circle>
+<circle cx="1010.35" cy="309.25" r="3.3" fill="#51e4c6"><title>1770–1800 s · p95 12.496</title></circle>
+<path d="M100 596.0L1018 596.0" stroke="#293542"/>
+<text x="85" y="602.0" text-anchor="end" font-weight="400" font-size="16" fill="#b9c9d6">160</text>
+<path d="M100 553.0L1018 553.0" stroke="#293542"/>
+<text x="85" y="559.0" text-anchor="end" font-weight="400" font-size="16" fill="#b9c9d6">165</text>
+<path d="M100 510.0L1018 510.0" stroke="#293542"/>
+<text x="85" y="516.0" text-anchor="end" font-weight="400" font-size="16" fill="#b9c9d6">170</text>
+<path d="M100 467.0L1018 467.0" stroke="#293542"/>
+<text x="85" y="473.0" text-anchor="end" font-weight="400" font-size="16" fill="#b9c9d6">175</text>
+<path d="M100 424.0L1018 424.0" stroke="#293542"/>
+<text x="85" y="430.0" text-anchor="end" font-weight="400" font-size="16" fill="#b9c9d6">180</text>
+<path d="M100.0 424L100.0 596" stroke="#293542"/>
+<text x="100.0" y="623" text-anchor="middle" font-weight="400" font-size="16" fill="#b9c9d6">0 min</text>
+<path d="M253.0 424L253.0 596" stroke="#293542"/>
+<text x="253.0" y="623" text-anchor="middle" font-weight="400" font-size="16" fill="#b9c9d6">5 min</text>
+<path d="M406.0 424L406.0 596" stroke="#293542"/>
+<text x="406.0" y="623" text-anchor="middle" font-weight="400" font-size="16" fill="#b9c9d6">10 min</text>
+<path d="M559.0 424L559.0 596" stroke="#293542"/>
+<text x="559.0" y="623" text-anchor="middle" font-weight="400" font-size="16" fill="#b9c9d6">15 min</text>
+<path d="M712.0 424L712.0 596" stroke="#293542"/>
+<text x="712.0" y="623" text-anchor="middle" font-weight="400" font-size="16" fill="#b9c9d6">20 min</text>
+<path d="M865.0 424L865.0 596" stroke="#293542"/>
+<text x="865.0" y="623" text-anchor="middle" font-weight="400" font-size="16" fill="#b9c9d6">25 min</text>
+<path d="M1018.0 424L1018.0 596" stroke="#293542"/>
+<text x="1018.0" y="623" text-anchor="middle" font-weight="400" font-size="16" fill="#b9c9d6">30 min</text>
+<polyline points="107.65,558.68 122.95,546.12 138.25,535.63 153.55,525.39 168.85,522.21 184.15,514.94 199.45,514.73 214.75,511.33 230.05,514.21 245.35,513.53 260.65,515.50 275.95,468.81 291.25,467.17 306.55,463.90 321.85,463.90 337.15,463.90 352.45,463.90 367.75,462.87 383.05,462.87 398.35,462.87 413.65,462.87 428.95,464.42 444.25,464.42 459.55,464.42 474.85,462.27 490.15,464.33 505.45,463.04 520.75,463.04 536.05,463.04 551.35,463.04 566.65,463.04 581.95,463.04 597.25,463.04 612.55,463.04 627.85,465.11 643.15,465.11 658.45,465.11 673.75,465.11 689.05,465.11 704.35,465.11 719.65,462.70 734.95,462.70 750.25,462.70 765.55,462.70 780.85,464.42 796.15,463.39 811.45,463.39 826.75,463.39 842.05,463.39 857.35,463.39 872.65,463.39 887.95,464.16 903.25,464.16 918.55,464.16 933.85,464.16 949.15,463.04 964.45,463.04 979.75,464.33 995.05,464.33 1010.35,463.22" fill="none" stroke="#ffcb81" stroke-width="2.1" stroke-linejoin="round"/>
+<circle cx="107.65" cy="558.68" r="3.3" fill="#ffcb81"><title>0–30 s · Median MiB 164.340</title></circle>
+<circle cx="122.95" cy="546.12" r="3.3" fill="#ffcb81"><title>30–60 s · Median MiB 165.800</title></circle>
+<circle cx="138.25" cy="535.63" r="3.3" fill="#ffcb81"><title>60–90 s · Median MiB 167.020</title></circle>
+<circle cx="153.55" cy="525.39" r="3.3" fill="#ffcb81"><title>90–120 s · Median MiB 168.210</title></circle>
+<circle cx="168.85" cy="522.21" r="3.3" fill="#ffcb81"><title>120–150 s · Median MiB 168.580</title></circle>
+<circle cx="184.15" cy="514.94" r="3.3" fill="#ffcb81"><title>150–180 s · Median MiB 169.425</title></circle>
+<circle cx="199.45" cy="514.73" r="3.3" fill="#ffcb81"><title>180–210 s · Median MiB 169.450</title></circle>
+<circle cx="214.75" cy="511.33" r="3.3" fill="#ffcb81"><title>210–240 s · Median MiB 169.845</title></circle>
+<circle cx="230.05" cy="514.21" r="3.3" fill="#ffcb81"><title>240–270 s · Median MiB 169.510</title></circle>
+<circle cx="245.35" cy="513.53" r="3.3" fill="#ffcb81"><title>270–300 s · Median MiB 169.590</title></circle>
+<circle cx="260.65" cy="515.50" r="3.3" fill="#ffcb81"><title>300–330 s · Median MiB 169.360</title></circle>
+<circle cx="275.95" cy="468.81" r="3.3" fill="#ffcb81"><title>330–360 s · Median MiB 174.790</title></circle>
+<circle cx="291.25" cy="467.17" r="3.3" fill="#ffcb81"><title>360–390 s · Median MiB 174.980</title></circle>
+<circle cx="306.55" cy="463.90" r="3.3" fill="#ffcb81"><title>390–420 s · Median MiB 175.360</title></circle>
+<circle cx="321.85" cy="463.90" r="3.3" fill="#ffcb81"><title>420–450 s · Median MiB 175.360</title></circle>
+<circle cx="337.15" cy="463.90" r="3.3" fill="#ffcb81"><title>450–480 s · Median MiB 175.360</title></circle>
+<circle cx="352.45" cy="463.90" r="3.3" fill="#ffcb81"><title>480–510 s · Median MiB 175.360</title></circle>
+<circle cx="367.75" cy="462.87" r="3.3" fill="#ffcb81"><title>510–540 s · Median MiB 175.480</title></circle>
+<circle cx="383.05" cy="462.87" r="3.3" fill="#ffcb81"><title>540–570 s · Median MiB 175.480</title></circle>
+<circle cx="398.35" cy="462.87" r="3.3" fill="#ffcb81"><title>570–600 s · Median MiB 175.480</title></circle>
+<circle cx="413.65" cy="462.87" r="3.3" fill="#ffcb81"><title>600–630 s · Median MiB 175.480</title></circle>
+<circle cx="428.95" cy="464.42" r="3.3" fill="#ffcb81"><title>630–660 s · Median MiB 175.300</title></circle>
+<circle cx="444.25" cy="464.42" r="3.3" fill="#ffcb81"><title>660–690 s · Median MiB 175.300</title></circle>
+<circle cx="459.55" cy="464.42" r="3.3" fill="#ffcb81"><title>690–720 s · Median MiB 175.300</title></circle>
+<circle cx="474.85" cy="462.27" r="3.3" fill="#ffcb81"><title>720–750 s · Median MiB 175.550</title></circle>
+<circle cx="490.15" cy="464.33" r="3.3" fill="#ffcb81"><title>750–780 s · Median MiB 175.310</title></circle>
+<circle cx="505.45" cy="463.04" r="3.3" fill="#ffcb81"><title>780–810 s · Median MiB 175.460</title></circle>
+<circle cx="520.75" cy="463.04" r="3.3" fill="#ffcb81"><title>810–840 s · Median MiB 175.460</title></circle>
+<circle cx="536.05" cy="463.04" r="3.3" fill="#ffcb81"><title>840–870 s · Median MiB 175.460</title></circle>
+<circle cx="551.35" cy="463.04" r="3.3" fill="#ffcb81"><title>870–900 s · Median MiB 175.460</title></circle>
+<circle cx="566.65" cy="463.04" r="3.3" fill="#ffcb81"><title>900–930 s · Median MiB 175.460</title></circle>
+<circle cx="581.95" cy="463.04" r="3.3" fill="#ffcb81"><title>930–960 s · Median MiB 175.460</title></circle>
+<circle cx="597.25" cy="463.04" r="3.3" fill="#ffcb81"><title>960–990 s · Median MiB 175.460</title></circle>
+<circle cx="612.55" cy="463.04" r="3.3" fill="#ffcb81"><title>990–1020 s · Median MiB 175.460</title></circle>
+<circle cx="627.85" cy="465.11" r="3.3" fill="#ffcb81"><title>1020–1050 s · Median MiB 175.220</title></circle>
+<circle cx="643.15" cy="465.11" r="3.3" fill="#ffcb81"><title>1050–1080 s · Median MiB 175.220</title></circle>
+<circle cx="658.45" cy="465.11" r="3.3" fill="#ffcb81"><title>1080–1110 s · Median MiB 175.220</title></circle>
+<circle cx="673.75" cy="465.11" r="3.3" fill="#ffcb81"><title>1110–1140 s · Median MiB 175.220</title></circle>
+<circle cx="689.05" cy="465.11" r="3.3" fill="#ffcb81"><title>1140–1170 s · Median MiB 175.220</title></circle>
+<circle cx="704.35" cy="465.11" r="3.3" fill="#ffcb81"><title>1170–1200 s · Median MiB 175.220</title></circle>
+<circle cx="719.65" cy="462.70" r="3.3" fill="#ffcb81"><title>1200–1230 s · Median MiB 175.500</title></circle>
+<circle cx="734.95" cy="462.70" r="3.3" fill="#ffcb81"><title>1230–1260 s · Median MiB 175.500</title></circle>
+<circle cx="750.25" cy="462.70" r="3.3" fill="#ffcb81"><title>1260–1290 s · Median MiB 175.500</title></circle>
+<circle cx="765.55" cy="462.70" r="3.3" fill="#ffcb81"><title>1290–1320 s · Median MiB 175.500</title></circle>
+<circle cx="780.85" cy="464.42" r="3.3" fill="#ffcb81"><title>1320–1350 s · Median MiB 175.300</title></circle>
+<circle cx="796.15" cy="463.39" r="3.3" fill="#ffcb81"><title>1350–1380 s · Median MiB 175.420</title></circle>
+<circle cx="811.45" cy="463.39" r="3.3" fill="#ffcb81"><title>1380–1410 s · Median MiB 175.420</title></circle>
+<circle cx="826.75" cy="463.39" r="3.3" fill="#ffcb81"><title>1410–1440 s · Median MiB 175.420</title></circle>
+<circle cx="842.05" cy="463.39" r="3.3" fill="#ffcb81"><title>1440–1470 s · Median MiB 175.420</title></circle>
+<circle cx="857.35" cy="463.39" r="3.3" fill="#ffcb81"><title>1470–1500 s · Median MiB 175.420</title></circle>
+<circle cx="872.65" cy="463.39" r="3.3" fill="#ffcb81"><title>1500–1530 s · Median MiB 175.420</title></circle>
+<circle cx="887.95" cy="464.16" r="3.3" fill="#ffcb81"><title>1530–1560 s · Median MiB 175.330</title></circle>
+<circle cx="903.25" cy="464.16" r="3.3" fill="#ffcb81"><title>1560–1590 s · Median MiB 175.330</title></circle>
+<circle cx="918.55" cy="464.16" r="3.3" fill="#ffcb81"><title>1590–1620 s · Median MiB 175.330</title></circle>
+<circle cx="933.85" cy="464.16" r="3.3" fill="#ffcb81"><title>1620–1650 s · Median MiB 175.330</title></circle>
+<circle cx="949.15" cy="463.04" r="3.3" fill="#ffcb81"><title>1650–1680 s · Median MiB 175.460</title></circle>
+<circle cx="964.45" cy="463.04" r="3.3" fill="#ffcb81"><title>1680–1710 s · Median MiB 175.460</title></circle>
+<circle cx="979.75" cy="464.33" r="3.3" fill="#ffcb81"><title>1710–1740 s · Median MiB 175.310</title></circle>
+<circle cx="995.05" cy="464.33" r="3.3" fill="#ffcb81"><title>1740–1770 s · Median MiB 175.310</title></circle>
+<circle cx="1010.35" cy="463.22" r="3.3" fill="#ffcb81"><title>1770–1800 s · Median MiB 175.440</title></circle>
+<text x="42" y="671" text-anchor="start" font-weight="400" font-size="17" fill="#b9c9d6">Run</text>
+<text x="368" y="671" text-anchor="end" font-weight="400" font-size="17" fill="#b9c9d6">Reads</text>
+<text x="552" y="671" text-anchor="end" font-weight="400" font-size="17" fill="#b9c9d6">p95 ms</text>
+<text x="720" y="671" text-anchor="end" font-weight="400" font-size="17" fill="#b9c9d6">Peak MiB</text>
+<text x="897" y="671" text-anchor="end" font-weight="400" font-size="17" fill="#b9c9d6">+5 s MiB</text>
+<text x="1030" y="671" text-anchor="end" font-weight="400" font-size="17" fill="#b9c9d6">+5 s FDs</text>
+<path d="M42 685L1030 685" stroke="#293542"/>
+<text x="42" y="709" text-anchor="start" font-weight="400" font-size="17" fill="#f4f7f9">First run · 1800 s</text>
+<text x="368" y="709" text-anchor="end" font-weight="400" font-size="17" fill="#f4f7f9">720,000</text>
+<text x="552" y="709" text-anchor="end" font-weight="400" font-size="17" fill="#f4f7f9">16.378</text>
+<text x="720" y="709" text-anchor="end" font-weight="400" font-size="17" fill="#f4f7f9">175.96</text>
+<text x="897" y="709" text-anchor="end" font-weight="400" font-size="17" fill="#f4f7f9">175.27</text>
+<text x="1030" y="709" text-anchor="end" font-weight="400" font-size="17" fill="#f4f7f9">23</text>
+<path d="M42 720L1030 720" stroke="#293542"/>
+<text x="42" y="744" text-anchor="start" font-weight="400" font-size="17" fill="#f4f7f9">Reconnect 1 · 10 s</text>
+<text x="368" y="744" text-anchor="end" font-weight="400" font-size="17" fill="#f4f7f9">4,000</text>
+<text x="552" y="744" text-anchor="end" font-weight="400" font-size="17" fill="#f4f7f9">46.638</text>
+<text x="720" y="744" text-anchor="end" font-weight="400" font-size="17" fill="#f4f7f9">181.74</text>
+<text x="897" y="744" text-anchor="end" font-weight="400" font-size="17" fill="#f4f7f9">181.55</text>
+<text x="1030" y="744" text-anchor="end" font-weight="400" font-size="17" fill="#f4f7f9">21</text>
+<path d="M42 755L1030 755" stroke="#293542"/>
+<text x="42" y="779" text-anchor="start" font-weight="400" font-size="17" fill="#f4f7f9">Reconnect 2 · 10 s</text>
+<text x="368" y="779" text-anchor="end" font-weight="400" font-size="17" fill="#f4f7f9">4,000</text>
+<text x="552" y="779" text-anchor="end" font-weight="400" font-size="17" fill="#f4f7f9">44.930</text>
+<text x="720" y="779" text-anchor="end" font-weight="400" font-size="17" fill="#f4f7f9">182.27</text>
+<text x="897" y="779" text-anchor="end" font-weight="400" font-size="17" fill="#f4f7f9">181.97</text>
+<text x="1030" y="779" text-anchor="end" font-weight="400" font-size="17" fill="#f4f7f9">23</text>
+<text x="42" y="830" text-anchor="start" font-weight="400" font-size="18" fill="#51e4c6">30 s after the last disconnect    ·    181.97 MiB resident    ·    23 open file descriptors</text>
+</g>
+</svg>
