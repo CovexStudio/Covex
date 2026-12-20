@@ -11,7 +11,7 @@ Write a spending rule in Build. Test a valid spend and a failure before committi
 
 [![Build with SilverScript, a compiler and the searchable opcode panel](assets/guide/build-source.png)](https://covex.studio/build)
 
-*Isolated editor session with a two-party escrow source. The public parameters still need review.*
+*A second signature is proposed for one entry. Compare the [SilverScript preview](docs/source-projects.md#configure-an-instruction) with the original before inserting it.*
 
 ## Already have a funded output?
 
@@ -30,7 +30,7 @@ Write a spending rule in Build. Test a valid spend and a failure before committi
 
 [![Explore with a ranked row of public listings and their actions](assets/guide/explore.jpg)](https://covex.studio/explore)
 
-[Homepage and live DAG](assets/guide/home.jpg)&emsp;[Oracle declaration in the opcode panel](assets/guide/oracle.png)
+[Homepage and live DAG](assets/guide/home.jpg)&emsp;[Oracle tools in the opcode panel](assets/guide/oracle.png)
 
 ## From funding to publication
 

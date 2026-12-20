@@ -19,7 +19,31 @@ Build retains three separate editor buffers in the current tab. **File → Downl
 
 The file name and size appear above the editor on desktop. Before compilation the SilverScript meter counts UTF-8 source bytes. Once a current compiled script is available it counts script bytes. In raw mode it measures assembled bytes. The gutter and the line and column indicator track the moving end of a selection. Long lines scroll horizontally within the editor.
 
-Choose **Opcodes** to toggle the reference or open it on a phone. Use **All**, **Favorites** and **Recent** to narrow the results. Select a name to inspect an instruction. In **Raw script**, use the plus control to append a supported fragment. The information button explains which bytes are available only for inspection. Use the arrow keys on the desktop divider to resize the reference.
+Choose **Opcodes** to toggle the reference or open it on a phone. Use **All**, **Favorites** and **Recent** to narrow the results. Select a name to inspect an instruction or configure a supported condition. In **Raw script**, use the plus control to append a supported fragment. The information button explains which bytes are available only for inspection. Use the arrow keys on the desktop divider to resize the reference.
+
+## Configure an instruction
+
+In SilverScript, open **Opcodes** and search for `0xac` to configure a signature check. Choose an entry if the contract has several. Review the whole file, including any new parameters. **Insert into editor** applies one undoable edit. Cancel leaves the source alone. If you edit the file while the preview is open, close it and start from the revised source.
+
+Use an empty buffer for a minimal example. In an existing contract, place the cursor between statements in the intended entry or review the proposed end-of-entry insertion. Complex scopes can require a manual edit. Supply any new public constructor arguments, compile again and test both acceptance and rejection. An additional condition can make an existing branch impossible to spend.
+
+**Time conditions.** For `0xb0`, choose the appropriate transaction lock time. An absolute DAA score and a Unix timestamp in milliseconds use different ranges. For `0xb1`, relative DAA age measures an interval from funding. Calendar projections are estimates. Check the network and refresh an expired reading explicitly. Use the [standalone converter](https://covex.studio/tools/daa/) for independent calculations.
+
+**Signed outcomes.** In an existing protected entry, open **Add Oracle → Verify a signed outcome**. Inspect the exact message and digest before insertion. The generated check requires signatures from all supplied providers (one to three) for that network, event and outcome. It does not expire, prevent reuse, validate the real-world result or constrain the payout. Keep separate authorization and output checks. A declaration in a preview comment alone enforces nothing.
+
+### Reproduce the coverage
+
+The [opcode table](opcode-capabilities.json) covers all 256 bytes. The contextual generator offers 38 choices across 32 target bytes. Some operations need surrounding code or stack state. Seeing a byte in compiler output doesn't establish that a standalone expression exists. Raw assembly, inspection and Argent compilation have separate coverage.
+
+From `frontend`, with Node 22.22.0, installed dependencies and absolute paths in `SILVERC_PATH` and `COVEX_TOCCATA_REPLAY2` for the supported compiler and native replay executable, run
+
+```sh
+node scripts/author-matrix.mjs
+node scripts/check-author-execution.mjs
+node scripts/check-observer-execution.mjs
+```
+
+The execution checks compile isolated examples, decode instruction boundaries and exercise valid and invalid spends in the native engine. They do not measure relay policy, wallet compatibility or live settlement.
 
 ## Try a script without funds
 
