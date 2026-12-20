@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useWallet } from './WalletContext';
 
 /** A page update is a new permission. Mounting this control never opens a wallet. */
@@ -21,7 +21,8 @@ function PageChange({ eligible, id, signer, lock, signMessage, prepareWalletWind
   const [reason, setReason] = useState('');
   const [version, setVersion] = useState(null);
   const pending = useRef(null);
-  useEffect(() => () => { pending.current?.abort(); }, []);
+  // Cancel at unmount commit, before a late wallet reply can publish for a previous account.
+  useLayoutEffect(() => () => { pending.current?.abort(); }, []);
 
   async function approve() {
     if (!eligible || pending.current || stage === 'done') return;

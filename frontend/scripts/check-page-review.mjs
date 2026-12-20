@@ -47,7 +47,7 @@ window.wallet={
     if(!/^covex-config-v2:/.test(message)||signal.aborted) throw Error('Inactive approval');
     status.signs++;
     if(window.choice==='reject')throw Error('Request rejected.');
-    if(window.choice==='hold')return new Promise(done=>{window.finish=()=>done('explicit');});
+    if(window.choice==='hold')return new Promise(done=>{window.finish=()=>{const aborted=signal.aborted;done('explicit');return aborted;};});
     return 'explicit';
   },
 };
@@ -124,7 +124,7 @@ try {
             await change(transition);
             await wait(/Reconnect the funding account/);
           }
-          await page.evaluate(()=>window.finish());
+          assert.equal(await page.evaluate(()=>window.finish()),true,'Pending request must be cancelled before the late reply');
           await change('active');
           await wait('Review page update');
           assert.equal((await count()).writes,0);
