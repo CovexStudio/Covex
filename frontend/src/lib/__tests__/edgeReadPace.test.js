@@ -119,3 +119,43 @@ describe('edge read pace', () => {
     expect(order[0]).toBe('list');
   });
 });
+
+describe('public reads during a second navigation', () => {
+  it.each(['/status','/events/templates','/explore/events','/covenants?state=funded'])('stops %s before the browser cancels it', async path => {
+    const host = new EventTarget();
+    vi.stubGlobal('window',host);
+    const remove = vi.spyOn(host,'removeEventListener');
+    const started = Promise.withResolvers();
+    const fetchImpl = vi.fn((_url,{signal}) => new Promise((_resolve,reject) => {
+      started.resolve(signal);
+      signal.addEventListener('abort', () => reject(new Error('interrupted')));
+    }));
+    try {
+      const read = createEdgeReadPacer({fetchImpl}).pacedFetch('/api'+path);
+      const signal = await started.promise;
+      host.dispatchEvent(new Event('beforeunload'));
+      await expect(read).rejects.toMatchObject({name:'AbortError'});
+      expect(signal.aborted).toBe(true);
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      expect(remove).toHaveBeenCalledWith('beforeunload',expect.any(Function));
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('detaches after success and never binds writes or other endpoints', async () => {
+    const host = new EventTarget();
+    vi.stubGlobal('window',host);
+    const add = vi.spyOn(host,'addEventListener');
+    const remove = vi.spyOn(host,'removeEventListener');
+    const fetchImpl = vi.fn(async () => new Response('{}'));
+    try {
+      const {pacedFetch} = createEdgeReadPacer({fetchImpl});
+      await pacedFetch('/api/status');
+      expect(remove).toHaveBeenCalledWith('beforeunload',add.mock.calls[0][1]);
+      await pacedFetch('/api/covenants', {method:'POST'});
+      await pacedFetch('/api/submit?next=/status');
+      expect(add).toHaveBeenCalledTimes(1);
+      host.dispatchEvent(new Event('beforeunload'));
+      for (const [,init] of fetchImpl.mock.calls) expect(init.signal.aborted).toBe(false);
+    } finally { vi.unstubAllGlobals(); }
+  });
+});
