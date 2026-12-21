@@ -21,13 +21,31 @@ const DEFAULT_UPSTREAM: &str = "http://127.0.0.1:3019";
 const TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_BYTES: usize = 4 * 1024 * 1024;
 
-fn upstream_base() -> String {
-    let raw = std::env::var("KORACLE_ARCHIVE_BASE").unwrap_or_default();
-    let trimmed = raw.trim().trim_end_matches('/');
-    if trimmed.is_empty() {
-        DEFAULT_UPSTREAM.to_string()
-    } else {
-        trimmed.to_string()
+// Keep historical routes for cached clients. A fresh standalone installation
+// explicitly opts out, while existing installations retain their local reader.
+fn archive_endpoint(raw: &str) -> Option<(reqwest::Url, bool)> {
+    let url = reqwest::Url::parse(raw.trim()).ok()?;
+    if !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return None;
+    }
+    let host = url.host_str()?.trim_matches(['[', ']']);
+    let local = host == "localhost"
+        || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback());
+    (url.scheme() == "https" || (local && url.scheme() == "http")).then_some((url, local))
+}
+
+fn upstream_base() -> Option<(reqwest::Url, bool)> {
+    match std::env::var("COVEX_PRICE_ARCHIVE_URL") {
+        Ok(value) => archive_endpoint(&value),
+        Err(std::env::VarError::NotPresent) => {
+            let legacy = std::env::var("KORACLE_ARCHIVE_BASE").unwrap_or_default();
+            archive_endpoint(if legacy.trim().is_empty() { DEFAULT_UPSTREAM } else { &legacy })
+        }
+        Err(_) => None,
     }
 }
 
@@ -84,21 +102,38 @@ fn refuse(status: StatusCode, reason: &str) -> Response {
 }
 
 async fn forward(path_and_query: String, cache: &'static str) -> Response {
-    let url = format!("{}{}", upstream_base(), path_and_query);
-    let client = match reqwest::Client::builder().timeout(TIMEOUT).build() {
+    let Some((base, local)) = upstream_base() else {
+        return refuse(StatusCode::SERVICE_UNAVAILABLE, "No price archive is configured.");
+    };
+    let url = format!("{}{}", base.as_str().trim_end_matches('/'), path_and_query);
+    let mut builder = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(TIMEOUT);
+    if local {
+        builder = builder.no_proxy();
+    }
+    let client = match builder.build() {
         Ok(c) => c,
         Err(_) => return refuse(StatusCode::BAD_GATEWAY, "The round archive could not be reached."),
     };
-    let resp = match client.get(&url).header("accept", "application/json").send().await {
+    let mut resp = match client.get(&url).header("accept", "application/json").send().await {
         Ok(r) => r,
         Err(_) => return refuse(StatusCode::BAD_GATEWAY, "The round archive did not answer."),
     };
     let status = StatusCode::from_u16(resp.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
-    let bytes = match resp.bytes().await {
-        Ok(b) if b.len() <= MAX_BYTES => b,
-        Ok(_) => return refuse(StatusCode::BAD_GATEWAY, "The round archive answer is too large."),
-        Err(_) => return refuse(StatusCode::BAD_GATEWAY, "The round archive answer could not be read."),
-    };
+    if status.is_redirection() {
+        return refuse(StatusCode::BAD_GATEWAY, "The archive attempted to redirect the request.");
+    }
+    // Enforce the limit during transfer, including chunked replies without a length.
+    let mut bytes = Vec::new();
+    loop {
+        match resp.chunk().await {
+            Ok(Some(chunk)) if chunk.len() <= MAX_BYTES - bytes.len() => bytes.extend_from_slice(&chunk),
+            Ok(Some(_)) => return refuse(StatusCode::BAD_GATEWAY, "The round archive answer is too large."),
+            Ok(None) => break,
+            Err(_) => return refuse(StatusCode::BAD_GATEWAY, "The round archive answer could not be read."),
+        }
+    }
     if serde_json::from_slice::<serde_json::Value>(&bytes).is_err() {
         return refuse(StatusCode::BAD_GATEWAY, "The round archive answer is not JSON.");
     }
@@ -145,6 +180,18 @@ mod tests {
     use tower::ServiceExt;
 
     #[test]
+    fn the_price_archive_is_optional_and_cleartext_stays_local() {
+        for raw in ["off", "", "http://example.org", "https://u@example.org",
+                    "https://example.org/a?query", "https://example.org/#other"] {
+            assert!(archive_endpoint(raw).is_none());
+        }
+        for raw in ["http://[::1]:3019", "http://localhost", DEFAULT_UPSTREAM] {
+            assert!(archive_endpoint(raw).unwrap().1);
+        }
+        assert!(!archive_endpoint("https://archive.example.org/v2").unwrap().1);
+    }
+
+    #[test]
     fn query_keeps_only_whole_numbers_on_named_keys() {
         let all = ["from_ts", "to_ts", "limit"];
         assert_eq!(clean_query(None, &all, &[]).unwrap(), "");
@@ -170,6 +217,8 @@ mod tests {
     async fn routes_forward_to_the_archive_and_refuse_bad_input() {
         let fake = Router::new()
             .route("/health", get(|| async { r#"{"ok":true,"rounds":256}"# }))
+            .route("/large/health", get(|| async { " ".repeat(MAX_BYTES) + "0" }))
+            .route("/redirect/health", get(|| async { axum::response::Redirect::temporary("/health") }))
             .route(
                 "/round/:n",
                 get(|Path(n): Path<u64>| async move {
@@ -232,6 +281,14 @@ mod tests {
         );
         std::env::set_var("KORACLE_ARCHIVE_BASE", "http://127.0.0.1:9");
         assert_eq!(call("/koracle/kas-usd/health").await.0, StatusCode::BAD_GATEWAY);
+        std::env::set_var("COVEX_PRICE_ARCHIVE_URL", format!("http://{addr}/large"));
+        assert_eq!(call("/koracle/kas-usd/health").await.0, StatusCode::BAD_GATEWAY);
+        std::env::set_var("COVEX_PRICE_ARCHIVE_URL", format!("http://{addr}/redirect"));
+        assert_eq!(call("/koracle/kas-usd/health").await.0, StatusCode::BAD_GATEWAY);
+        std::env::set_var("KORACLE_ARCHIVE_BASE", format!("http://{addr}"));
+        std::env::set_var("COVEX_PRICE_ARCHIVE_URL", "off");
+        assert_eq!(call("/koracle/kas-usd/health").await.0, StatusCode::SERVICE_UNAVAILABLE);
+        std::env::remove_var("COVEX_PRICE_ARCHIVE_URL");
         std::env::remove_var("KORACLE_ARCHIVE_BASE");
     }
 }

@@ -188,3 +188,18 @@ html.light #wallet-account-popover {
 @media (prefers-reduced-motion: reduce) {
   html body button.header-wallet-btn, #wallet-account-popover :is(button,a) { transition: none !important; }
 }
+
+#wallet-account-popover .wallet-report { display:flex; flex-wrap:wrap; align-items:center; gap:0 6px; }
+#wallet-account-popover .wallet-menu-balance { flex:1 0 auto; max-width:100%; overflow-wrap:anywhere; }
+#wallet-account-popover button.wallet-receive {
+  width:auto; min-height:44px; margin-left:auto; padding:0 4px; gap:7px;
+  font-size:13px; font-weight:600; color:var(--wallet-accent);
+}
+#wallet-account-popover .wallet-report > :is(p:not(.sr-only), dl) { width:100%; }
+#wallet-receive-code:not([hidden]) {
+  order:1; width:100%; display:grid; justify-items:center; gap:8px;
+  margin:12px 0 6px; font-size:13px; color:var(--wallet-muted);
+}
+#wallet-receive-code svg, #wallet-receive-code .wallet-qr-loading {
+  display:grid; place-items:center; width:168px; height:168px; border-radius:10px;
+}

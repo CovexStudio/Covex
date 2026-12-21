@@ -62,6 +62,14 @@ export function useSourceEdits(field, value, change, language) {
       el.setSelectionRange(start+offset,start+offset+extent);
     }
   }
+  function insert(before, after = '') {
+    const el = field.current;
+    if (!el || el.value !== source) return;
+    const { selectionStart: start, selectionEnd: end } = el;
+    const selected = source.slice(start, end);
+    show('');
+    edit(start, end, before + selected + after, before.length, selected.length);
+  }
   function next() {
     if (!term) return;
     let start = source.indexOf(term,field.current.selectionEnd);
@@ -194,6 +202,15 @@ export function useSourceEdits(field, value, change, language) {
       <button type="button" disabled={!source} onClick={format} title="Alt + Shift + F">Format indentation</button>
       <button type="button" onClick={()=>history('undo')}>Undo</button>
       <button type="button" onClick={()=>history('redo')}>Redo</button>
+      {language==='silver' && <>
+        <button type="button" onClick={()=>insert('  ')} aria-label="Indent selection">Indent</button>
+        <button type="button" onClick={()=>show('insert')}>Insert punctuation</button>
+      </>}
+    </> : panel==='insert' && language==='silver' ? <>
+      <button type="button" onClick={()=>insert('{','}')} aria-label="Insert braces">Braces</button>
+      <button type="button" onClick={()=>insert('(',')')} aria-label="Insert parentheses">Parentheses</button>
+      <button type="button" onClick={()=>insert('[',']')} aria-label="Insert brackets">Brackets</button>
+      <button type="button" onClick={()=>insert(';')} aria-label="Insert semicolon">Semicolon</button>
     </> : panel==='line' ? <>
       <input ref={search} inputMode="numeric" aria-label="Line number" placeholder="Line number" value={line} onChange={e=>go(e.target.value)}
         onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();jump();}}}/>

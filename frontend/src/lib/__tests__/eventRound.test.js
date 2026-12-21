@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import { readPublicRound, verifyEventRound } from '../eventRound.js';
+import { eventStepBody, roundArgs } from '../eventSteps.js';
+
+// Already public KX2 round 4442 in backend/src/silverscript_spend.rs.
+// Only the time window and event context are simulated. No signer is used.
+const key = '579fc9cd25c7f61a52f44739fbba5db6fa4bd8fd6e29737698324c518d83f2ac';
+const signed = {
+  message: 'koracle-price:v2:KAS-USD:2766000:2500:1795461528:4442',
+  signature: '3f9d0c06f88007b83acf53740267d324a243482540c9f025be580ca2d76ca344e1c08979679662d8965848e04a39d807218a634b4360ccf959deddee6e3670bd',
+};
+const ts = 1795461528;
+const cv = { koracle_pk: Array.from(Buffer.from(key, 'hex')), threshold_e8: 5000000, resolve_ts: ts, resolve_window: 600 };
+const row = {
+  kind: 'price_event', covenant_id: 'ab'.repeat(32), state: { phase: 1 }, ctor_values: cv,
+  current_coin: { tx_id: 'de'.repeat(32), index: 0, unspent: true, value_sompi: 200000000 },
+  redeem_hex: '19' + Buffer.from('koracle-price:v2:KAS-USD:').toString('hex') + '20' + key + 'd7',
+};
+const review = (evidence = signed, event = row) => verifyEventRound('price_event', event, evidence);
+
+describe('signed event observation imported or retrieved from the archive', () => {
+  it('checks a public signature and forwards only the original witness fields', () => {
+    const json = JSON.stringify({ ...signed, symbol: 'KAS-USD', price_e8: 2766000, conf_e8: 2500,
+      pubkey: key, round: 4442, ts, verified: true, fetched_at: ts + 4 });
+    const checked = review(readPublicRound(json));
+    expect(checked.round).toEqual(signed);
+    const plan = eventStepBody(row.kind, row, 'propose', { round: checked.round });
+    expect(plan.args).toEqual(roundArgs(signed).args);
+    expect(plan.next_state).toMatchObject({ prop_ts: ts, prop_side: 1, phase: 2 });
+  });
+  it('accepts both endpoints and rejects observations outside the original window', () => {
+    const at = resolve_ts => review(signed, { ...row, ctor_values: { ...cv, resolve_ts } });
+    expect(at(ts).start).toBe(ts);
+    expect(at(ts - 600).end).toBe(ts);
+    for (const t of [ts - 601, ts + 1, 1798761600]) expect(() => at(t)).toThrow(/outside/);
+  });
+  it('only accepts an earlier signed time when replacing a proposal', () => {
+    const replace = prop_ts => review(signed, { ...row, state: { phase: 2, prop_ts } });
+    expect(replace(ts + 1).replaces).toBe(true);
+    for (const t of [undefined, ts, ts - 1]) expect(() => replace(t)).toThrow(/earlier/);
+  });
+  it('rejects duplicate keys, rounded numbers, oversized or non-public fields', () => {
+    for (const text of ['{"ts":1,"ts":2}', '{"ts":1.0}', '{"ts":1e4}', '{"extra":"unknown"}',
+      '{"round":{}}'.repeat(500), 'null', '[]']) expect(() => readPublicRound(text)).toThrow();
+  });
+  it('requires an exact signed domain and canonical integer fields', () => {
+    for (const [from, to] of [['KAS', 'BTC'], ['v2', 'v3'], ['2766000', '02766000'], ['2500', '-1'],
+      ['2500', '1e3'], ['4442', '4442\n'], ['4442', '1234567890123'], ['4442', '4442:0']]) {
+      expect(() => roundArgs({ ...signed, message: signed.message.replace(from, to) })).toThrow();
+    }
+  });
+  it('rejects metadata conflicts, altered signatures, framing bytes and altered signed values', () => {
+    for (const patch of [{ verified: false }, { round: 4443 }, { price_e8: '02766000' }, { conf_e8: true },
+      { pubkey: '11'.repeat(32) }, { digest: '22'.repeat(32) }, { symbol: 'BTC-USD' }, { ts: ts + 1 },
+      { signature: signed.signature + '01' }, { signature: '00'.repeat(64), verified: true },
+      { message: signed.message.replace('2500', '2501') }]) expect(() => review({ ...signed, ...patch })).toThrow();
+  });
+  it('never obtains the signing key from the receipt, a guessed default or malformed bytes', () => {
+    for (const koracle_pk of [null, [], [256 + cv.koracle_pk[0], ...cv.koracle_pk.slice(1)], '11'.repeat(32)]) {
+      expect(() => review({ ...signed, pubkey: key }, { ...row, ctor_values: { ...cv, koracle_pk } })).toThrow();
+    }
+    expect(() => review(signed, { ...row, redeem_hex: '20' + key })).toThrow();
+    expect(() => review(signed, { ...row, state: { phase: 1, oracle_pk: 'ff'.repeat(32) } })).toThrow();
+  });
+  it('rejects a stale, ambiguous, spent or wrong-network event context', () => {
+    for (const patch of [{ network: 'testnet-12' }, { current_coin: { ...row.current_coin, unspent: null } },
+      { current_coin: { ...row.current_coin, unspent: false } }, { state: { phase: 3 } },
+      { ctor_values: { ...cv, threshold_e8: undefined } }, { state: { phase: 1, resolve_from: ts - 1 } }]) {
+      expect(() => review(signed, { ...row, ...patch })).toThrow();
+    }
+  });
+  it('preserves the range boundaries and observation deadlines of the other supported shapes', () => {
+    const pool = { ...row, kind: 'pool_event', ctor_values: { ...cv, t1_e8: 2000000, t2_e8: 2766000, t3_e8: 5000000 } };
+    const proof = verifyEventRound(pool.kind, pool, signed);
+    expect(eventStepBody(pool.kind, pool, 'propose', proof).next_state.prop_side).toBe(2);
+    for (const kind of ['guess_cent', 'guess_pips']) {
+      const guess = { ...row, kind, ctor_values: { ...cv, attest_daa: 50 }, state: { phase: 1, pool: 120 } };
+      expect(() => verifyEventRound(kind, guess, signed, 49)).toThrow(/DAA/);
+      const accepted = verifyEventRound(kind, guess, signed, 50);
+      expect(eventStepBody(kind, guess, kind === 'guess_cent' ? 'attest' : 'propose', accepted).next_state.settled)
+        .toBe(kind === 'guess_cent' ? 3 : 277);
+    }
+  });
+});

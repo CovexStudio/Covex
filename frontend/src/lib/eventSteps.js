@@ -5,6 +5,7 @@
 // refuses any other next state or output, and the server engine replays every signed or keyless
 // transaction before a Send button appears. Nothing here decides an outcome.
 import { NETWORK_FEE_SOMPI, RECEIPT_VALUE_SOMPI, p2pkScript } from './gamePlay.js';
+import { roundFields } from './eventRound.js';
 import { keyHex } from './keyHex.js';
 /* * Keyless guess_pips propose verifies a price signature (~150k units, budget 17). */
 export const PIPS_PROPOSE_FEE_SOMPI = 3000000;
@@ -60,9 +61,7 @@ function textHex(s) {
 
 /* * The witness args of one signed koracle round ("koracle-price:v2:KAS-USD:price:conf:ts:round"). */
 export function roundArgs(round) {
-  const m = String(round?.message || '').split(':');
-  if (m.length !== 7 || m[0] !== 'koracle-price' || m[1] !== 'v2') throw new Error('This is not a signed price round.');
-  const [price, conf, ts, n] = m.slice(3);
+  const [price, conf, ts, n] = roundFields(round);
   return { price_e8: Number(price), ts: Number(ts), args: { price_s: textHex(price), conf_s: textHex(conf), ts_s: textHex(ts), round_s: textHex(n), rs: String(round.signature || '') } };
 }
 

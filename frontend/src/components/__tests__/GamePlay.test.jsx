@@ -6,7 +6,7 @@ const PK1 = 'dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659';
 const PK0 = 'f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9';
 vi.mock('../WalletContext', () => ({ useWallet: () => ({ address: 'kaspa:qtest', signTransactionInputs: async () => ({}) }) }));
 vi.mock('../../lib/multiparty/kaspaAddress.js', () => ({ schnorrXonlyHexFromAddress: () => 'dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659' }));
-import { TicPlayPanel, CreateSign, GameRunMessage } from '../GamePlay.jsx';
+import { TicPlayPanel, CreateSign, GameRunMessage, EventDepositPanel } from '../GamePlay.jsx';
 
 const row = (state) => ({ covenant_id: 'ab'.repeat(32), redeem_hex: '00', current_coin: { tx_id: 'cd'.repeat(32), index: 0, value_sompi: 200000000 }, state: { amount: 100, fee_bps: 200, join_deadline: 5000, play_deadline: 9000, turn: 1, moves: 0, winner: 0, c0: 0, c1: 0, c2: 0, c3: 0, c4: 0, c5: 0, c6: 0, c7: 0, c8: 0, x_pk: PK0, o_pk: '00'.repeat(32), ...state } });
 
@@ -52,5 +52,25 @@ describe('game submission feedback', () => {
     const html = renderToStaticMarkup(<GameRunMessage runner={{ message: 'Review declined.' }} />);
     expect(html).toContain('Review declined.');
     expect(html).not.toContain('Check confirmation');
+  });
+});
+
+describe('legacy event observation options', () => {
+  const panel = (phase, kind = 'price_event', daa = 20) => renderToStaticMarkup(
+    <EventDepositPanel kind={kind} title="Sample" daa={daa}
+      row={{ ...row({ phase }), ctor_values: { threshold_e8: 5000000, attest_daa: 20 } }} />,
+  );
+  it('keeps archive lookup and local import separate, with no pending transaction', () => {
+    const html = panel(1);
+    expect(html).toContain('Propose the signed price round');
+    expect(html).toContain('Import a signed round');
+    expect(html).toContain('Verify pasted round');
+    expect(html).not.toContain('Prepare transaction');
+    expect(html).not.toContain('>Send<');
+  });
+  it('removes import after resolution or before attestation is available', () => {
+    expect(panel(3)).not.toContain('Import a signed round');
+    expect(panel(1, 'guess_cent', 19)).not.toContain('Import a signed round');
+    expect(panel(1, 'guess_cent', 20)).toContain('Import a signed round');
   });
 });

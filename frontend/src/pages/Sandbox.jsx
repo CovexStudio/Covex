@@ -490,8 +490,7 @@ function useEditorViewport(work, editing, wide, language) {
         - desk.getBoundingClientRect().top - container.offsetHeight;
       // Results and constructor forms scroll below the source. Their content
       // must never resize the editor when a compile response arrives.
-      const keys = terminal.querySelector('.desk-edit-keys')?.offsetHeight || 0;
-      const overhead = Math.ceil(field.getBoundingClientRect().top - terminal.getBoundingClientRect().top) + keys + 1;
+      const overhead = Math.ceil(field.getBoundingClientRect().top - terminal.getBoundingClientRect().top) + 1;
       const actions = terminal.querySelector('.bd-footer');
       const actionHeight = actions ? actions.offsetHeight + parseFloat(getComputedStyle(actions).marginTop) : 0;
       const height = Math.max(136, Math.floor(available - fixed - overhead - actionHeight - 8));
@@ -952,6 +951,12 @@ export default function Sandbox({sourceProject=null}) {
                 setBuildStage('script');
               }}>{title}</button>)}
         </div>
+        <button type="button" title={wide?'Exit focus mode (Escape)':'Expand workspace'} aria-label={wide?'Exit full screen':'Full screen'} aria-pressed={wide}
+          onClick={changeFocus} className="bd-expand">
+          <svg width="17" height="17" stroke="currentColor" fill="none" strokeWidth="1.7" viewBox="0 0 20 20" aria-hidden="true">
+            <path d={wide?'M2 7h5V2m6 0v5h5m0 6h-5v5M7 18v-5H2':'M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5'}/>
+          </svg>
+        </button>
         <div className="cxb-actions">
           <Link className="build-spend-link" to="/build?mode=spend">Spend</Link>
           <SourceFiles key={address} owner={address} network={appNetwork} language={activeFile} name={sourceName} rename={setSourceName}
@@ -959,12 +964,6 @@ export default function Sandbox({sourceProject=null}) {
             witness={activeFile==='script'?witness:undefined} blocked={Boolean(saveError||storageFull)} report={tell}/>
           {editing&&<button type="button" className="bd-op-toggle" aria-expanded={small?undefined:reference}
             onClick={()=>{if(small)drawer.current?.showModal();else showReference(!reference);}}><PanelRight size={16} aria-hidden="true"/>Opcodes</button>}
-          <button type="button" title={wide?'Exit focus mode (Escape)':'Expand workspace'} aria-label={wide?'Exit full screen':'Full screen'} aria-pressed={wide}
-            onClick={changeFocus} className="bd-expand">
-            <svg width="17" height="17" stroke="currentColor" fill="none" strokeWidth="1.7" viewBox="0 0 20 20" aria-hidden="true">
-              <path d={wide?'M2 7h5V2m6 0v5h5m0 6h-5v5M7 18v-5H2':'M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5'}/>
-            </svg>
-          </button>
         </div>
       </header>
       {saveError&&<p role="alert" className="cv-project-problem">{saveError}</p>}

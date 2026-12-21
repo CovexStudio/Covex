@@ -328,7 +328,6 @@
   #build-desk .desk-shortcuts button svg { display: none; }
 }
 
-.desk-edit-keys { display: none; }
 #build-desk #build-editor .opcode-catalog {
   background: var(--desk-surface);
   color: var(--desk-ink);
@@ -357,7 +356,7 @@
 }
 #build-desk #build-editor .opcode-family[open] > summary { color: var(--desk-accent); }
 #build-desk .desk-opcode-views { display: flex; padding: 4px 0; gap: 4px; }
-#build-desk .desk-opcode-views button, #build-desk .desk-edit-keys button {
+#build-desk .desk-opcode-views button {
   min-height: 44px;
   border-radius: 7px;
   color: var(--desk-muted);
@@ -365,8 +364,7 @@
   flex: 1;
 }
 #build-desk .desk-opcode-views button[aria-pressed=true],
-#build-desk .desk-opcode-views button:hover,
-#build-desk .desk-edit-keys button:active {
+#build-desk .desk-opcode-views button:hover {
   background: var(--desk-hover);
   color: var(--desk-accent);
 }
@@ -390,17 +388,6 @@
 }
 #build-desk #build-editor .opcode-board .desk-opcode button[aria-pressed=true] { color: var(--desk-accent); }
 #build-desk #build-editor .opcode-board .desk-opcode button:hover { background: var(--desk-hover); }
-@media (max-width: 760px), (pointer: coarse) {
-  #build-desk .desk-edit-keys {
-    display: flex;
-    padding: 3px 8px;
-    background: #10151b;
-    border-top: 1px solid #29313a;
-  }
-  #build-desk .desk-edit-keys button { color: #d3dae2; min-width: 44px; }
-  #build-desk .desk-edit-keys button:first-child { flex: 1.4; }
-  #build-desk .desk-edit-keys button:not(:first-child) { font: 15px ui-monospace, monospace; }
-}
 @media (max-height: 580px) {
   #build-desk #build-editor .opcode-catalog-head { position: static; }
   #build-desk #build-editor .opcode-catalog { scroll-padding-top: 0; }

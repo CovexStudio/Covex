@@ -348,6 +348,19 @@ const COVERAGE = [
     },
   },
   {
+    file: 'components/EventRoundImport.jsx',
+    mode: 'ssr',
+    note: 'public evidence can be supplied before a transaction is prepared',
+    load: () => import('../components/EventRoundImport.jsx'),
+    element: (m) => e(m.default, {kind:'price_event',entry:'propose',row:{},busy:false}),
+    check: (html) => {
+      expect(html).toContain('Import a signed round');
+      expect(html).toContain('Verify pasted round');
+      expect(html).toContain('type="file"');
+      expect(html).not.toContain('Prepare transaction');
+    },
+  },
+  {
     file: 'components/GamePlay.jsx',
     mode: 'import',
     why: 'tic tac toe play panel and create signing; rendered inside the game sheet only',

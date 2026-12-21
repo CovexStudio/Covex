@@ -77,7 +77,7 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
         const hint = document.getElementById('silver-tab-hint');
         if (hint && hint.getBoundingClientRect().width > 1) bad.push('keyboard help visible');
         if (document.documentElement.scrollWidth > innerWidth + 1) bad.push('page overflow');
-        for (const el of document.querySelectorAll('.build-head-tools :is(a,button), .silver-title button,.desk-edit-keys button,.desk-opcode-views button,.desk-opcode button,.desk-shortcuts button,.rule-library button')) {
+        for (const el of document.querySelectorAll('.build-head-tools :is(a,button), .silver-title button,.source-edit-tools button,.desk-opcode-views button,.desk-opcode button,.desk-shortcuts button,.rule-library button')) {
           const r = el.getBoundingClientRect();
           if (!r.width || !r.height) continue;
           if (r.x < -1 || r.right > innerWidth+1 || el.scrollWidth > el.clientWidth+2 || el.scrollHeight > el.clientHeight+2) bad.push(el.textContent.slice(0,32));
@@ -510,6 +510,9 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       if (width === 390) {
         await input.fill('owner');
         await input.selectText();
+        assert.equal(await page.locator('.desk-edit-keys').count(), 0);
+        await page.getByRole('button', { name: 'Editor tools' }).click();
+        await page.getByRole('button', { name: 'Insert punctuation' }).click();
         await page.getByRole('button', { name: 'Insert parentheses' }).click();
         assert.equal(await input.inputValue(), '(owner)');
         await page.getByTestId('build-clear').click();

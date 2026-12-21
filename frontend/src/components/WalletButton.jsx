@@ -6,7 +6,7 @@ import { registerDrawerOpener, walletBalanceText, narrowBalanceText } from '../l
 import { Link } from 'react-router-dom';
 import { useWallet, NETWORK_LABELS, walletCovenantBadge, walletsForDevice, IN_BROWSER_KEY_EVIDENCE } from './WalletContext';
 import { isAccepted } from '../lib/legalGate';
-import { Wallet, AlertTriangle, ExternalLink, RefreshCw, X, Loader2, KeyRound, ShieldCheck, ChevronDown, Copy, Check, LayoutDashboard, Coins, LogOut, Repeat } from '../lib/icons.js';
+import { Wallet, QrCode, AlertTriangle, ExternalLink, RefreshCw, X, Loader2, KeyRound, ShieldCheck, ChevronDown, Copy, Check, LayoutDashboard, Coins, LogOut, Repeat } from '../lib/icons.js';
 import { useDialog } from '../lib/useDialog.js';
 import HeaderTierMark from './HeaderTierMark';
 import { CovexMark } from './CovexLogo';
@@ -173,6 +173,40 @@ function EventLinkHelp() {
       </div>
     </div>
   );
+}
+
+// Keep the amount and account identity visible without handing a receive
+// address to a remote QR encoder. This component remounts on wallet changes.
+function ReceiveAddress({ address }) {
+  const [expanded, setExpanded] = useState(false);
+  const [Code, setCode] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const toggle = () => {
+    setExpanded(!expanded);
+    if (!expanded && !Code) {
+      setFailed(false);
+      import('qrcode.react')
+        .then(({ QRCodeSVG }) => setCode(() => QRCodeSVG))
+        .catch(() => setFailed(true));
+    }
+  };
+  return <>
+    <button type="button" className="wallet-receive" onClick={toggle}
+      aria-label="Receive KAS" aria-expanded={expanded} aria-controls="wallet-receive-code">
+      <QrCode size={16} aria-hidden="true" />
+      {expanded ? 'Hide QR' : 'Receive'}
+    </button>
+    <div id="wallet-receive-code" hidden={!expanded}>
+      {expanded && (failed
+        ? <p role="status">QR unavailable. Copy the full address below.</p>
+        : <>
+          {Code ? <Code value={address} size={168} marginSize={4} level="M"
+            role="img" aria-label="Receive KAS on mainnet" />
+            : <span className="wallet-qr-loading" role="status">Preparing QR</span>}
+          <p>Kaspa mainnet</p>
+        </>)}
+    </div>
+  </>;
 }
 
 function AccountAddress({ address }) {
@@ -618,14 +652,17 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
               </div>
 
               <NetworkMismatchNotice mismatch={networkMismatch} />
-              <div className="wallet-report" role="status" aria-busy={balanceLoading}>
-                <div className="wallet-menu-balance" title={description}>
+              <div className="wallet-report">
+                <div className="wallet-menu-balance" role="status" aria-busy={balanceLoading} aria-label={description} title={description}>
                   {amounts ? <>
                     <img src="/kaspa-icon-green.svg" alt="" className="wallet-menu-kas" width="18" height="18" />
                     <span className="wallet-menu-amount" data-long={amounts.exact.length > 12}>{amounts.exact}</span>
                     <span className="wallet-menu-unit">KAS</span>
                   </> : <span>{status}</span>}
                 </div>
+                {accountExplorer && appNetwork === 'mainnet' && (
+                  <ReceiveAddress key={activeWalletId + address} address={address} />
+                )}
                 {amounts && <p className={report?.estimated || report?.details?.length ? 'wallet-report-label' : 'sr-only'}>
                   {label}
                 </p>}

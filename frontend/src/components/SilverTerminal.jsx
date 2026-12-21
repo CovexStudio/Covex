@@ -515,19 +515,6 @@ export default function SilverTerminal({
 
   useImperativeHandle(opcodeRef, () => insertOpcode);
 
-  const editSelection = (open, close) => {
-    const ta = taRef.current;
-    if (!ta) return;
-    ta.focus({ preventScroll: true });
-    const from = ta.selectionStart;
-    const to = ta.selectionEnd;
-    const inserted = open + code.slice(from, to) + close;
-    if (!insertAsUserEdit(ta, from, to, inserted)) {
-      flushSync(() => onCodeChange(code.slice(0, from) + inserted + code.slice(to)));
-    }
-    if (taRef.current === ta) ta.setSelectionRange(from + open.length, to + open.length);
-  };
-
   const onKeyDown = (e) => {
     if (edits.key(e)) return;
     // The shortcut every code surface has. Without it the only way to compile is
@@ -1345,14 +1332,6 @@ export default function SilverTerminal({
           </TerminalSource>
         </div>
 
-        {!loweredMode && lane === 'silver' && (
-          <div className="desk-edit-keys" role="group" aria-label="Source editing shortcuts">
-            {[['  ', '', 'Indent', 'Indent selection'], ['{', '}', '{ }', 'Insert braces'], ['(', ')', '( )', 'Insert parentheses'], ['[', ']', '[ ]', 'Insert brackets'], [';', '', ';', 'Insert semicolon']].map(([open, close, key, label]) => (
-              <button key={key} type="button" aria-label={label}
-                onMouseDown={event => event.preventDefault()} onClick={() => editSelection(open, close)}>{key}</button>
-            ))}
-          </div>
-        )}
         {!code ? blankTools : null}
         {draftIssue ? <p role="alert" className="rule-warning">Correct the highlighted rule to update the source. The editor still shows the last valid version.</p> : null}
         {/* One status line in the terminal's own voice: compiling, compiled,

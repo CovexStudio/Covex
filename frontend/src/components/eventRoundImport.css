@@ -1,0 +1,14 @@
+.cg-import-round { min-width: 0; color: #b8c5cb; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.cg-import-round summary { cursor: pointer; min-height: 44px; padding: 11px 0; color: #72dfc8; font-weight: 600; }
+.cg-import-round summary:focus-visible { outline: 2px solid #72dfc8; outline-offset: 2px; }
+.cg-round-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.cg-round-body p, .cg-round-body dd, .cg-round-body dl { margin: 0; }
+.cg-round-body label { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
+.cg-round-body input, .cg-round-body textarea { box-sizing: border-box; min-width: 0; width: 100%; }
+.cg-round-body input::file-selector-button { border: 1px solid #53676b; border-radius: 10px; background: transparent; padding: 0 12px; min-height: 44px; color: #e9f4f2; cursor: pointer; }
+.cg-round-body textarea.cg-input { resize: vertical; padding: 10px 12px; }
+.cg-round-body [role=alert] { color: #ffa9a9; }
+.cg-round-body dl { display: grid; gap: 8px 12px; grid-template-columns: max-content minmax(0, 1fr); }
+.cg-round-body dd, .cg-round-body strong { color: #eef4f7; }
+.cg-round-body code { display: block; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cg-round-body code + code { margin-top: 8px; }

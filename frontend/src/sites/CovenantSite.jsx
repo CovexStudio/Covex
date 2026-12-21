@@ -57,9 +57,10 @@ function useJson(path, { every = 0, enabled = true } = {}) {
         const res = await fetch(path.startsWith('http') ? path : apiUrl(path), { signal: ctrl.signal, headers: { accept: 'application/json' }, cache: 'no-store' });
         const body = await res.json().catch(() => null);
         if (!res.ok || !body) throw new Error('no answer');
+        if (ctrl.signal.aborted) return;
         setState({ body, error: '', at: Date.now() });
       } catch (e) {
-        if (e?.name !== 'AbortError') setState((s) => ({ ...s, error: 'did not answer' }));
+        if (!ctrl.signal.aborted && e?.name !== 'AbortError') setState((s) => ({ ...s, error: 'did not answer' }));
       }
     };
     load();
@@ -240,12 +241,33 @@ function StatePanel({ kind, row, daa }) {
   );
 }
 
-function useKoracle(enabled) {
-  const k = useJson('/koracle/kas-usd/rounds', { every: 60000, enabled });
-  return useMemo(() => koraclePoints(k.body), [k.body]);
+function EventVisual({ kind, row }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="cs-btn" aria-expanded={open} onClick={() => setOpen(value => !value)}>
+        {open ? 'Hide price history' : 'Show price history'}
+      </button>
+      {open ? <EventHistory kind={kind} row={row} /> : <EventStats kind={kind} row={row} points={[]} />}
+    </>
+  );
 }
 
-function EventVisual({ kind, row, points }) {
+// Unmount on close so reopening cannot show an earlier response during refresh.
+function EventHistory({ kind, row }) {
+  const archive = useJson('/koracle/kas-usd/rounds', { every: 60000 });
+  const points = useMemo(() => archive.error ? [] : koraclePoints(archive.body), [archive.error, archive.body]);
+  return (
+    <>
+      <EventStats kind={kind} row={row} points={points} />
+      {archive.error || !archive.at
+        ? <p className="cs-fine" role="status">{archive.error ? 'Price history unavailable.' : 'Loading price history'}</p>
+        : <KoracleNote points={points} />}
+    </>
+  );
+}
+
+function EventStats({ kind, row, points }) {
   const cv = row?.ctor_values || {};
   const st = row?.state || {};
   const last = points[points.length - 1];
@@ -254,7 +276,7 @@ function EventVisual({ kind, row, points }) {
     const hit = lines.length === 3 && last ? rangeOf(last[1], lines) : null;
     return (
       <>
-        <PriceChart points={points} lines={lines.length === 3 ? lines : []} hitIndex={hit} />
+        {points.length > 0 && <PriceChart points={points} lines={lines.length === 3 ? lines : []} hitIndex={hit} />}
         {row ? <PoolBars sizes={poolSizes(row)} labels={lines.length === 3 ? rangeLabels(lines) : ['Pool 1', 'Pool 2', 'Pool 3', 'Pool 4']} hitIndex={Number(st.phase) >= 2 ? Number(st.prop_side) : hit} /> : null}
       </>
     );
@@ -263,7 +285,7 @@ function EventVisual({ kind, row, points }) {
     const line = usdOfE8(cv.threshold_e8);
     return (
       <>
-        <PriceChart points={points} lines={line > 0 ? [line] : []} />
+        {points.length > 0 && <PriceChart points={points} lines={line > 0 ? [line] : []} />}
         {row ? <SideBar higher={Number(st.total_h || 0) * 1e6} lower={Number(st.total_b || 0) * 1e6} nHigh={Number(st.n_h || 0)} nLow={Number(st.n_b || 0)} /> : null}
       </>
     );
@@ -273,7 +295,7 @@ function EventVisual({ kind, row, points }) {
   const fixed = isPips && cv.stake != null ? Number(cv.stake) * 1e6 : 0;
   return (
     <>
-      <PriceChart points={points} lines={best ? [best] : []} label={best ? 'KAS-USD, signed price rounds, line = closest guess' : 'KAS-USD, signed price rounds'} />
+      {points.length > 0 && <PriceChart points={points} lines={best ? [best] : []} label={best ? 'KAS-USD, signed price rounds, line = closest guess' : 'KAS-USD, signed price rounds'} />}
       {row ? <div className="cs-guess"><span>Pool</span><strong className="cs-mono">{kasText(Number(st.pool || 0) * 1e6) || '0 KAS'}</strong>{fixed ? <span>{kasText(fixed)} / guess</span> : null}{best != null ? <span>closest guess ${best.toFixed(isPips ? 4 : 2)}</span> : <span>no closest guess yet</span>}</div> : null}
     </>
   );
@@ -283,7 +305,7 @@ function KoracleNote({ points }) {
   const last = points[points.length - 1];
   if (!last) return <p className="cs-fine">No signed price round is archived yet.</p>;
   const age = Math.max(0, Math.round(Date.now() / 1000 - last[0]));
-  return <p className="cs-fine">Latest signed round #{last[2]} at {chartPrice(last[1])}, {durationText(age * 10)} ago. The script checks the price signature itself; this chart is the same archive the settle step reads.</p>;
+  return <p className="cs-fine">Latest signed round #{last[2]} at {chartPrice(last[1])}, {durationText(age * 10)} ago. The script checks the signed price at settlement.</p>;
 }
 
 /** The Check in tab before a switch is opened: the connected wallet's own switches with their real
@@ -381,13 +403,13 @@ function JoinOffer({ offer, fee }) {
   );
 }
 
-function PlayTab({ kind, game, row, daa, points, history, onStart }) {
+function PlayTab({ kind, game, row, daa, history, onStart }) {
   if (row) {
     return (
       <div className="cs-play-grid">
         <div className="cs-play-main">
           {EVENT_KIND_SET.has(kind) ? (
-            <section className="cs-panel" aria-label="Price and pools"><EventVisual kind={kind} row={row} points={points} /><KoracleNote points={points} /></section>
+            <section className="cs-panel" aria-label="Price and pools"><EventVisual kind={kind} row={row} /></section>
           ) : null}
           {kind === 'dead_switch' ? <section className="cs-panel cs-center" aria-label="Countdown"><SwitchLive row={row} history={history} daa={daa} /></section> : null}
           <section className="cs-panel cs-actions-panel" aria-label="Your actions">
@@ -412,7 +434,7 @@ function PlayTab({ kind, game, row, daa, points, history, onStart }) {
     <div className="cs-play-grid">
       <div className="cs-play-main">
         <section className="cs-panel" aria-label={EVENT_KIND_SET.has(kind) ? 'KAS price' : kind === 'dead_switch' ? 'Check in' : isBoardGame(kind) ? 'Starting position' : 'Practice board'}>
-          {EVENT_KIND_SET.has(kind) ? <><EventVisual kind={kind} row={null} points={points} /><KoracleNote points={points} /></> : null}
+          {EVENT_KIND_SET.has(kind) ? <EventVisual kind={kind} row={null} /> : null}
           {isBoardGame(kind) ? <StartBoard kind={kind} /> : null}
           {kind === 'dead_switch' ? <SwitchCheckIn game={game} daa={daa} onStart={onStart} /> : null}
           {isBoardGame(kind) ? (
@@ -748,7 +770,6 @@ export default function CovenantSite() {
   }, [gameBase, coinDaa, kind]);
   const row = useMemo(() => (game ? findRow(game, covenantId) : null), [game, covenantId]);
   const daa = useLiveDaa(body?.virtual_daa_score);
-  const points = useKoracle(EVENT_KIND_SET.has(kind));
   // Details is the fixed control at the top right now, so the bar leaves it out.
   const tabs = siteTabLabels(kind, { instance: !!covenantId }).filter(([id]) => id !== 'terminal').filter(([id]) => id !== 'create');
   const homeTab = covenantId ? 'play' : 'games';
@@ -844,7 +865,7 @@ export default function CovenantSite() {
           </nav>
           <div className="cs-body" role="tabpanel">
             {covenantId && !row ? <GoneCoin kind={kind} game={game} covenantId={covenantId} /> : null}
-            {tab === 'play' && (!covenantId || row) ? <PlayTab kind={kind} game={game} row={row} daa={daa} points={points} history={history} onStart={() => go('create')} /> : null}
+            {tab === 'play' && (!covenantId || row) ? <PlayTab kind={kind} game={game} row={row} daa={daa} history={history} onStart={() => go('create')} /> : null}
             {tab === 'create' ? (
               <section className="cs-panel cs-panel-create" aria-label="New events" data-create-retired="1">
                 <p className="cs-label">New events are made in Studio</p>

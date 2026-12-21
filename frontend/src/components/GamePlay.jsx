@@ -4,7 +4,7 @@
 // signs it, the server engine replays the signed transaction (check only), and only then a
 // Send button appears. The script decides every outcome; this page only shows it.
 import { walletSignEntries } from '../lib/p2shSignInputs.js';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useWallet } from './WalletContext';
 import { schnorrXonlyHexFromAddress } from '../lib/multiparty/kaspaAddress.js';
 import {
@@ -20,6 +20,9 @@ import { kasText, shortId } from '../lib/covenantGames.js';
 import { ChainId } from './ChainId.jsx';
 import { SpendFeedback } from './SpendApproval.jsx';
 import { eventStepBody, availableSteps, stepNeedsFeeCoin, loadReceipts, saveReceipt, dropReceipt, stepNeedsReceipt, readReceipt, priceOwed, poolOwed } from '../lib/eventSteps.js';
+import EventRoundImport from './EventRoundImport.jsx';
+import { verifyEventRound } from '../lib/eventRound.js';
+import { requestJson } from '../lib/submitCovenantSpend.js';
 import { apiUrl } from '../lib/apiBase';
 import { keyHex } from '../lib/keyHex.js';
 import { postUntilOnChain, receiptPath, syncSavedReceipts } from '../lib/receiptSync.js';
@@ -517,18 +520,42 @@ async function getJson(path) {
 }
 
 /** Build one event step from the chain row, sign only when the plan has a slot or a fee input, check, then Send. */
-function useEventStep(kind, title, row, me, runner, onReceiptSpent) {
+function useEventStep(kind, title, row, me, runner, onReceiptSpent, daa, context) {
+  const latest = useRef(null);
+  useLayoutEffect(() => {
+    latest.current = { context, daa };
+    return () => { latest.current = null; };
+  }, [context, daa]);
   return useCallback((entry, label, opts = {}) => runner.run(label, async ({ signing, checking }) => {
     let round;
-    if (entry === 'propose' || entry === 'attest') {
-      const cv = row.ctor_values || {};
-      const q = await getJson(`/koracle/kas-usd/first-at-or-after?ts=${Number(cv.resolve_ts)}&window=${Number(cv.resolve_window)}`);
-      if (!q?.round || q.in_window === false) throw new Error('No signed price round is archived inside this event window yet.');
-      round = q.round;
+    const roundStep = entry === 'propose' || entry === 'attest';
+    const assertCurrent = () => {
+      if (!roundStep) return;
+      signing.signal.throwIfAborted();
+      if (latest.current?.context !== context || !availableSteps(kind, row, latest.current.daa).includes(entry)) {
+        throw new Error('The event changed. Check the latest output and review the round again.');
+      }
+    };
+    if (roundStep) {
+      assertCurrent();
+      let evidence = opts.round;
+      if (!Object.hasOwn(opts, 'round')) {
+        const cv = row.ctor_values || {};
+        const path = `/koracle/kas-usd/first-at-or-after?ts=${Number(cv.resolve_ts)}&window=${Number(cv.resolve_window)}`;
+        const response = await requestJson(path, { cache: 'no-store', headers: { accept: 'application/json' } },
+          { timeoutMs: 15000, signal: signing.signal }).catch(() => null);
+        const q = response?.ok ? response.body : null;
+        if (!q || q.ok === false) throw new Error('Archive unavailable. You can import a signed round for this event.');
+        if (!q.round || q.in_window === false) throw new Error('No signed price round is archived inside this event window yet.');
+        evidence = q.round;
+      }
+      assertCurrent();
+      round = verifyEventRound(kind, row, evidence, latest.current.daa).round;
     }
     const body = eventStepBody(kind, row, entry, { receipt: opts.receipt, round });
     const r = await postJson(`/events/templates/${kind}/prepare-move`, body);
     if (!r.ok || !r.body?.success) throw new Error(r.body?.error || 'The server did not build this step.');
+    assertCurrent();
     const plan = r.body;
     let check;
     if (stepNeedsFeeCoin(kind, entry, row) || planNeedsSignature(plan)) {
@@ -536,14 +563,17 @@ function useEventStep(kind, title, row, me, runner, onReceiptSpent) {
       const coins = [];
       if (stepNeedsFeeCoin(kind, entry, row)) {
         const feeCoins = await fetchWalletCoins(me.address, me.xonly);
+        assertCurrent();
         const feeNeed = estimateSpendFee(plan, { extraInputs: 1 });
         const fee = pickCoin(feeCoins, FEE_COIN_MIN_SOMPI) || pickCoin(feeCoins, feeNeed + SPLIT_MIN_CHANGE_SOMPI) || pickCoin(feeCoins, feeNeed);
         if (!fee) await mergeCoinsOrThrow(me, feeCoins, BigInt(feeNeed) + BigInt(SPLIT_MIN_CHANGE_SOMPI), { what: 'The network fee' });
         coins.push(fee);
       }
       const req = spendRequest(plan, { coins, xonly: me.xonly, coinCovenantId: row.covenant_id, game: title });
+      assertCurrent();
       signing();
       const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview }, signing.signal);
+      assertCurrent();
       checking();
       check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
     } else {
@@ -551,15 +581,20 @@ function useEventStep(kind, title, row, me, runner, onReceiptSpent) {
       check = plainBroadcastBody(plan, { checkOnly: true });
     }
     const succ = plan.outputs?.[0]?.covenant && plan.outputs[0].redeem_hex ? plan.outputs[0] : null;
+    const reply = await postJson('/covenant/broadcast', check);
+    assertCurrent();
     return {
-      reply: await postJson('/covenant/broadcast', check),
-      send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }),
+      reply,
+      send: () => {
+        assertCurrent();
+        return postJson('/covenant/broadcast', { ...check, check_only: undefined });
+      },
       after: async (txid) => {
         if (opts.receipt) { dropReceipt(opts.receipt); onReceiptSpent?.(); }
         if (txid && succ) await postJson(`/events/templates/${kind}/instances/${row.covenant_id}/observe`, { tx_id: txid, index: 0, redeem_hex: succ.redeem_hex, value_sompi: Number(succ.value_sompi) });
       },
     };
-  }), [kind, title, row, me, runner, onReceiptSpent]);
+  }), [kind, title, row, me, runner, onReceiptSpent, context]);
 }
 
 /** The creator fee withdraw or close (signed by the creator key; withdraw keeps at least 0.1 percent). */
@@ -585,7 +620,9 @@ function useOwnerClaim(path, body, title, me, runner, row) {
 
 /** Every step after the deposits: keeper steps anyone may send, payouts per receipt, and the owner fee claim. */
 function EventSteps({ kind, title, row, daa, me, runner, receipts, onReceiptSpent }) {
-  const step = useEventStep(kind, title, row, me, runner, onReceiptSpent);
+  // An imported observation belongs to one event output and one proposal state.
+  const context = JSON.stringify([kind, row?.covenant_id, row?.current_coin, row?.state, row?.ctor_values, row?.redeem_hex]);
+  const step = useEventStep(kind, title, row, me, runner, onReceiptSpent, daa, context);
   const st = row?.state || {};
   const cv = row?.ctor_values || {};
   const isPool = kind === 'pool_event';
@@ -623,6 +660,7 @@ function EventSteps({ kind, title, row, daa, me, runner, receipts, onReceiptSpen
     } catch { return false; }
   };
   const single = steps.filter((e) => !stepNeedsReceipt(kind, e));
+  const roundEntry = single.find(e => e === 'propose' || e === 'attest');
   const perReceipt = steps.filter((e) => stepNeedsReceipt(kind, e));
   const ownerOpen = isPool ? ((phase === 3 || phase === 4) && Number(st.claimed) >= Number(st.n))
     : isPrice ? ((phase === 3 || phase === 4) && Number(st.claimed) >= Number(st.n_h || 0) + Number(st.n_b || 0))
@@ -635,6 +673,8 @@ function EventSteps({ kind, title, row, daa, me, runner, receipts, onReceiptSpen
       {single.map((e) => (
         <button key={e} type="button" className="cg-btn cg-btn-ghost cg-btn-wide" disabled={runner.busy} onClick={() => step(e, label(e))}>{label(e)}</button>
       ))}
+      {roundEntry && <EventRoundImport key={context} kind={kind} row={row} entry={roundEntry} daa={daa}
+        busy={runner.busy} onPrepare={round => step(roundEntry, label(roundEntry), { round })} />}
       {perReceipt.length ? (receipts.length ? receipts.filter((r) => !perReceipt.includes('improve') || closer(r)).map((r) => perReceipt.map((e) => (
         <button key={`${e}-${r.tx_id}`} type="button" className="cg-btn cg-btn-solid cg-btn-wide" disabled={runner.busy} onClick={() => step(e, label(e), { receipt: r })}>
           {label(e)}: {describe(r)}

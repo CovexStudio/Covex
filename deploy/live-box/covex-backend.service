@@ -79,7 +79,9 @@ Environment=COVEX_KIP10_BOUND_ENABLED=1
 # /etc/systemd/system/covex-backend.service.d/markets.conf
 [Service]
 Environment=COVEX_MARKET_FEE_XONLY=71fb164d5bdfe0fb947a969d6a81abae083a456751fe797e4156a3cca02017aa
-Environment=ATTESTOR_BASE_URL=https://koracle.xyz
+# No hosted provider is assumed. Configure any existing market provider in
+# a private drop-in with the disclosures described in deploy/HOSTING.md.
+Environment=COVEX_PRICE_ARCHIVE_URL=off
 
 # /etc/systemd/system/covex-backend.service.d/onfailure.conf
 # Drop-in that makes a unit report its own failure instead of sitting silently failed.

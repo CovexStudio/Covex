@@ -296,7 +296,7 @@ function useMainnetTipDaa() {
 
 function useSignedQuotes(symbols) {
   const key = [...new Set((symbols || []).filter(Boolean))].sort().join(',');
-  const [quotes, setQuotes] = useState({});
+  const [snapshot, setSnapshot] = useState(null);
   useEffect(() => {
     if (!key) return undefined;
     let stop = false;
@@ -311,14 +311,14 @@ function useSignedQuotes(symbols) {
           .catch(() => [symbol, null])
       ))).then((rows) => {
         if (stop) return;
-        setQuotes(Object.fromEntries(rows.filter(([, quote]) => quote)));
+        setSnapshot({ key, quotes: Object.fromEntries(rows.filter(([, quote]) => quote?.fresh)) });
       }).finally(() => { pending = false; });
     };
     load();
     const timer = setInterval(load, 20000);
-    return () => { stop = true; ctrl.abort(); clearInterval(timer); };
+    return () => { stop = true; ctrl.abort(); clearInterval(timer); setSnapshot(null); };
   }, [key]);
-  return quotes;
+  return key && key === snapshot?.key ? snapshot.quotes : {};
 }
 
 function sameOriginPhoto(value) {
@@ -1799,16 +1799,15 @@ export default function Explorer({ exploreOnly = false } = {}) {
   const directory = useEventDiscovery(true, creatorEvents.rows, listedEvents);
   const browseDirectory = activeTab === 'explore';
   const publicEvents = browseDirectory ? directory.rows : listedEvents;
-  const feedSymbols = [...new Set(publicEvents.flatMap((item) => {
-    const name = item.kind === 'covenant'
-      ? explorerDisplayName(item.covenant, studioCatalog?.[bareTx(item.covenant.tx_id)])
-      : item.kind === 'market'
-        ? (item.market?.display_name || item.market?.question)
-        : '';
+  // A matching listing title is not permission to subscribe to a price feed.
+  const [showPrices, setShowPrices] = useState(false);
+  const feedSymbols = publicEvents.flatMap((item) => {
+    if (item.kind !== 'covenant') return [];
+    const name = explorerDisplayName(item.covenant, studioCatalog?.[bareTx(item.covenant.tx_id)]);
     const symbol = inferEventFeedSymbol({ name });
     return symbol ? [symbol] : [];
-  }))];
-  const quotes = useSignedQuotes(feedSymbols);
+  });
+  const quotes = useSignedQuotes(showPrices ? feedSymbols : []);
   const interactiveShown = publicEvents.length;
   const visibleSearchCovenants = !searchResults
     ? []
@@ -2238,6 +2237,11 @@ export default function Explorer({ exploreOnly = false } = {}) {
                               </div>
                             ) : (
                               <p className="text-sm text-white/70">No live events in this view.</p>
+                            )}
+                            {feedSymbols.length > 0 && (
+                              <button type="button" className="ev-show-more" aria-pressed={showPrices} onClick={() => setShowPrices(value => !value)}>
+                                {showPrices ? 'Hide market prices' : 'Show market prices'}
+                              </button>
                             )}
                             {browseDirectory&&directory.more&&<button type="button" className="ev-show-more" onClick={directory.showMore}>Show more listings</button>}
                             <AutoLoadSentinel hasMore={interactiveHasMore} loading={loadingMore} onLoad={() => loadMoreSection('interactive')} countVisible={countExplorerCards} doneText="" />

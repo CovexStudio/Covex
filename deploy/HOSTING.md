@@ -123,6 +123,12 @@ Plus systemd drop-ins (see `deploy/live-box/covex-backend.service`):
 
 Closed money paths stay closed unless you deliberately turn them on. Draw settlement, the zero-knowledge precompile, and market settlement stay off for a faithful copy.
 
+### Optional event evidence
+
+A fresh installation does not need an oracle account or provider endpoint. Leave `ATTESTOR_BASE_URL` unset for a standalone deployment. Existing markets may rely on a particular provider for the reveal of a committed secret. Preserve their original endpoint, network, authorization and operator disclosures. Check outstanding claims before any change. Never point an existing market at a different provider to make a status check pass.
+
+The sample service sets `COVEX_PRICE_ARCHIVE_URL=off`. This stops requests to the signed price archive even from older clients. To use an independently maintained local archive, set an explicit HTTP loopback origin in a private drop-in. A remote archive needs HTTPS. Credentials, URL parameters, fragments and redirects are refused. Existing installations without this setting retain the legacy archive setting or local loopback default. A historical route name or a valid JSON response does not authenticate a price. The original covenant key, signed message and observation window determine which evidence the script accepts.
+
 ## 8. DNS / Cloudflare
 
 A records (proxied) for `covex.studio`, `www.covex.studio`, `api.covex.studio` → the new public IPv4. `wallet.covex.studio` CNAME to the apex. After an origin IP change, update those A records the same day.

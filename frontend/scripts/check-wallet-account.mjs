@@ -216,6 +216,27 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
         await menu.waitFor();
         await menu.locator('.wallet-menu-amount').waitFor();
         await shot(width + '-panel');
+        const receive = menu.getByRole('button', { name: 'Receive KAS', exact: true });
+        assert.equal(await receive.getAttribute('aria-expanded'), 'false');
+        if ([320, 390, 568, 1440].includes(width)) {
+          const code = menu.getByRole('img', { name: 'Receive KAS on mainnet' });
+          await receive.tap();
+          await code.waitFor();
+          assert.equal(await receive.getAttribute('aria-expanded'), 'true');
+          assert.equal(await menu.locator('textarea.wallet-full-address').inputValue(), address);
+          await code.scrollIntoViewIfNeeded();
+          await settle();
+          const qr = await code.boundingBox();
+          assert(await code.evaluate(el => el.clientWidth === 168 && el.clientHeight === 168));
+          assert(qr && qr.width >= 144 && Math.abs(qr.width - qr.height) < 0.001 && qr.x >= 0 && qr.x + qr.width <= width);
+          assert(await code.evaluate(el => el.contains(document.elementFromPoint(
+            el.getBoundingClientRect().left + el.clientWidth / 2, el.getBoundingClientRect().top + el.clientHeight / 2))));
+          await shot(width + '-receive');
+          await receive.focus();
+          await page.keyboard.press('Enter');
+          await code.waitFor({state:'detached'});
+          assert.equal(await receive.getAttribute('aria-expanded'), 'false');
+        }
         assert(await menu.evaluate((el) => el.clientWidth >= el.scrollWidth - 1));
         const full=menu.getByLabel('Full wallet address');
         assert.equal(await full.inputValue(),address);
