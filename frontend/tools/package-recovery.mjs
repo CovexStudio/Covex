@@ -28,7 +28,7 @@ try {
   const checks = Object.entries(files).map(([file,data])=>digest(data)+'  '+file+'\n').join('');
   // writeZip encodes local DOS calendar fields. Fixed, local midnight makes
   // the exact bytes independent of wall clock and the builder's UTC offset.
-  const bytes = writeZip({...files, 'SHA256SUMS':checks}, new Date(2026, 11, 20, 0, 0, 0));
+  const bytes = writeZip({...files, 'SHA256SUMS':checks}, new Date(2026, 11, 21, 0, 0, 0));
   const manifest = digest(bytes)+'  '+name+'\n'+checks;
   const pinned = await readFile(resolve(import.meta.dirname,'checksums/'+currentKit+'.sha256'),'utf8');
   if (pinned !== manifest) throw Error('Recovery build differs from the release references. Preserve the old kit. Inspect the new candidate separately.\n'+manifest);

@@ -10,7 +10,7 @@ The tool cannot restore a lost key, discover UTXOs, execute arbitrary contracts,
 
 ### Compatibility with older copies
 
-The **20261220** reader accepts earlier Co-sign v1 documents as well as interleaved fee inputs. When fee coins appear between contract coins, the unsigned document includes a sorted `contract_inputs` array of zero-based contract positions. The reader checks the actual previous locks and signature positions before showing which inputs are fee coins. Older R2 readers reject this layout and public payloads. Keep historical copies unchanged and verify the dated reader before switching.
+The **20261220** and **20261221** archives share the same Co-sign reader. It accepts earlier Co-sign v1 documents as well as interleaved fee inputs. When fee coins appear between contract coins, the unsigned document includes a sorted `contract_inputs` array of zero-based contract positions. The reader checks the actual previous locks and signature positions before showing which inputs are fee coins. Older R2 readers reject this layout and public payloads. Keep historical copies unchanged and verify the dated reader before switching.
 
 If the reviewed transaction has a public payload, add a top-level `payloadHex` field to the independent records alongside `spendId`. For example, four public bytes can be recorded as `"payloadHex": "0001aaff"`. Obtain the agreed bytes independently. Missing or different evidence stops review. The maximum is 8,192 bytes. Omit the field for an empty payload.
 
