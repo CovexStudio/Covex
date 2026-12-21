@@ -37,18 +37,28 @@ function run(bin, args) {
   return result;
 }
 
+const argent=process.argv.includes('--argent');
 const keys = Array.from({length: 4}, () => schnorr.utils.randomPrivateKey());
 function compile(id, {input = {}, owners = 0, source = ''}) {
-  const rule = authorCondition({source, id, input});
+  if (argent && owners) {
+    const names=id==='owner'?['owner']:['a','b','c'].slice(0,owners);
+    input={...input,keySource:'inline',...Object.fromEntries(names.map((name,i)=>['key_'+name,hex(schnorr.getPublicKey(keys[i]))]))};
+  }
+  const rule = authorCondition({source, id, input, argent});
   assert(rule.ok, id + ' ' + rule.error);
   const ctor = keys.slice(0, owners).map(key => {
     const value = [...schnorr.getPublicKey(key)];
     return { kind: 'bytes', value, data: value };
   });
   const out = id + '.json';
-  writeFileSync(join(dir, 'rule.sil'), rule.source);
+  if(argent){
+    writeFileSync(join(dir,'Guard.ag'),rule.source);
+    const lower=run(process.env.ARGENTC_PATH,['build','Guard.ag','--out','actors']);
+    assert.equal(lower.status,0,id+' lower '+lower.stderr.slice(0,140));
+    ctor.length=0;
+  } else writeFileSync(join(dir, 'rule.sil'), rule.source);
   writeFileSync(join(dir, 'args.json'), JSON.stringify(ctor));
-  const result = run(compiler, ['rule.sil', '--ctor', 'args.json', '-o', out]);
+  const result = run(compiler, [argent?'actors/sil/Guard.sil':'rule.sil', '--ctor', 'args.json', '-o', out]);
   assert.equal(result.status, 0, id + ' compile ' + result.stderr.slice(0, 160));
   const contracts = Object.values(JSON.parse(readFileSync(join(dir, out))).contracts);
   assert.equal(contracts.length, 1);
@@ -87,7 +97,7 @@ function sign(n) {
 // See backend/src/toccata_oracle.rs replay_blob_v2. Extra inputs are synthetic
 // OP_TRUE prevouts. Only the selected P2SH input is executed by each replay.
 function replay({redeem, selector}, sigOps, {
-  payload=Buffer.alloc(0), prevId="23", prevIndex=0, coinbase=0, blockScore=1, outputScript, extraLock="51",
+  payload=Buffer.alloc(0), prevId="23", prevIndex=0, coinbase=0, blockScore=1, outputScript, extraLock="51", extraUnlock=Buffer.alloc(0),
   version = 0, lockTime = 0, sequence = 0, count = 1, inputIndex = 0, value = coin, values = [amount], args = [],
 }) {
   const lock = p2shSpkHex(redeem);
@@ -109,7 +119,7 @@ function replay({redeem, selector}, sigOps, {
     ...inputs.flatMap((i,slot) => [
       bytes(i.transactionId), le(i.index, 4), le(sequence, 8), le(i.sigOpCount, 1),
       ...(version ? [le(1, 1), le(1000, 2)] : [le(0, 1)]),
-      ...data(slot === inputIndex ? script : Buffer.alloc(0)),
+      ...data(slot === inputIndex ? script : extraUnlock),
       le(value, 8), le(0, 2), ...data(bytes(i.prevSpkHex)), le(blockScore, 8), le(coinbase, 1), le(0, 1),
     ]),
     le(outputs.length, 2),
@@ -135,6 +145,16 @@ const keyHex=hex(hashKey);
 const spkBytes=Buffer.from('000051','hex');
 const spkHash=hex(sha256(spkBytes));
 const cases = {
+  'two-keys':{owners:2,yes:[witness(a,b)],no:[witness(b,a),witness(a,a)]},
+  'pay-rest':fixed(two,outputs(40000000,159999999),{kas:'0.4'}),
+  even:fixed(outputs(100000000,100000000),two),
+  'sequence-hash':fixed({sequence:7},{sequence:8},{image:hex(sha256(le(7,8)))}),
+  'subnetwork-hash':{input:{image:hex(sha256(Buffer.alloc(20)))},yes:[one],no:[{alternateHash:true}]},
+  'unlock-prefix':fixed({count:2,extraUnlock:Buffer.from([0x51])},{count:2,extraUnlock:Buffer.from([0x52])},
+    {index:1,length:1,image:hex(sha256(Buffer.from([0x51])))}),
+  'binding-count':{input:{count:0},yes:[one],no:[{alternateCount:true}]},
+  'encode-number':compare(5,6,{length:8,image:hex(sha256(le(5,8)))}),
+  'boolean-not':compare(0,1),
   'same-value':fixed(outputs(coin),outputs(coin-1)),
   'larger-first':fixed(outputs(50,40),outputs(40,50)),
   'fee-room':fixed(two,outputs(coin,1)),
@@ -221,7 +241,9 @@ function verify(id, test) {
   for (const [expected, list] of [[0, test.yes], [1, test.no]]) {
     assert(list.length);
     for (const [i, fixture] of list.entries()) {
-      const target=fixture.alternateGas?compile(id,{input:{value:1}}):compiled;
+      const target=fixture.alternateHash?compile(id,{input:{image:hex(sha256(Buffer.alloc(20,1)))}}):
+        fixture.alternateCount?compile(id,{input:{count:1}}):
+        fixture.alternateGas?compile(id,{input:{value:1}}):compiled;
       const result = replay(target, test.sigOps ?? test.owners ?? 0, fixture);
       const reason = result.stderr.trim().split(/[ (]/)[0];
       const label = id + ' ' + (expected ? 'reject' : 'accept') + ' ' + (i + 1);
@@ -236,7 +258,7 @@ function verify(id, test) {
 try {
   assert.deepEqual(Object.keys(cases).sort(), Object.keys(RULE_OPS).sort(), 'Cover every author condition.');
   for (const [id, test] of Object.entries(cases)) verify(id, test);
-  for (const id of ['owner','either-fixed','any-of-3','all-of-3','two-of-3']) {
+  for (const id of ['owner','either-fixed','any-of-3','all-of-3','two-of-3','two-keys']) {
     const test=cases[id];
     const keyNames=id==='owner'?['owner']:['a','b','c'].slice(0,test.owners);
     const input={keySource:'inline',...Object.fromEntries(keyNames.map((name,i)=>['key_'+name,hex(schnorr.getPublicKey(keys[i]))]))};
@@ -246,9 +268,10 @@ try {
 
   // Editing existing source must retain earlier guards. Re-sign every altered
   // transaction to prove the time and value checks independently of ownership.
-  const owner = authorCondition({source: '', id: 'owner'});
+  const owner = authorCondition({source: '', id: 'owner', argent,
+    ...(argent?{input:{keySource:'inline',key_owner:hex(schnorr.getPublicKey(keys[0]))}}:{})});
   assert(owner.ok);
-  const locked = authorCondition({source: owner.source, id: 'deadline', input: cases.deadline.input});
+  const locked = authorCondition({source: owner.source, id: 'deadline', input: cases.deadline.input, argent});
   assert(locked.ok);
   console.log('Combined owner + deadline + exact amount');
   verify('exact', {

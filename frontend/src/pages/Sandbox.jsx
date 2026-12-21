@@ -50,7 +50,7 @@ import { opcodeCoverage } from '../lib/opcodeCoverage.js';
 
 // The DSL parser recognises the mode and first key line only. Keep these notes
 // separate from the opcode inventory and commit them as one regular source edit.
-function OraclePanel({ source, language, apply, observe }) {
+export function OraclePanel({ source, language, apply, embedded, onApplied }) {
   const mode = declaredResolution(source);
   const supported = language === 'silverscript' && (!source.trim() || hasCovenantBlock(source)) && mode !== 'custom';
   const [active, enable] = useState(true);
@@ -62,12 +62,11 @@ function OraclePanel({ source, language, apply, observe }) {
   const invalid = active && (invalidKeys || invalidCount);
   return (
     <details className="opcode-oracle">
-      <summary><KeyRound size={16} aria-hidden="true"/>Add Oracle<ChevronRight size={14} aria-hidden="true"/></summary>
+      <summary><KeyRound size={16} aria-hidden="true"/>{embedded?'Legacy DSL metadata':'Oracle compatibility'}<ChevronRight size={14} aria-hidden="true"/></summary>
       <div>
-        {observe && !supported && <button type="button" onClick={observe}>Verify a signed outcome</button>}
         <p>Covex DSL preview only. These source comments add no signature checks to the compiled script.</p>
         {!supported ? <p>{mode === 'custom' ? 'Edit the custom resolution directly in your source.'
-          : observe?'Use a signed message for an on-chain check.':'For other languages, write an explicit signature check.'}</p> : <>
+          : 'Use SilverScript for signed outcomes. A DSL comment cannot authorize a spend.'}</p> : <>
           {!source.trim() && <p>Applying starts a minimal DSL draft with a sample payout.</p>}
           {mode && <label>Keep declaration
             <button type="button" role="switch" aria-label="Keep oracle declaration" aria-checked={active}
@@ -92,7 +91,7 @@ function OraclePanel({ source, language, apply, observe }) {
           <button type="button" disabled={invalid} onClick={e => {
             const next = setResolution(source, active ? 'oracle' : null, { keys, threshold });
             e.currentTarget.closest('details').open = false;
-            apply(next);
+            if (apply(next)) onApplied?.();
           }}>{active ? 'Apply to source' : 'Remove declaration'}</button>
         </>}
         <details>
@@ -530,6 +529,7 @@ function CursorPosition({work}) {
 
 export default function Sandbox({sourceProject=null}) {
   const navigationRef=useRef(null);
+  const argentRef=useRef(null);
   const [pages]=useState(()=>sourceProject?.pages || {});
   const [states]=useState(()=>sourceProject?.states || {});
   const [witness,setWitness]=useState(()=>sourceProject?.witness || []);
@@ -866,20 +866,25 @@ export default function Sandbox({sourceProject=null}) {
           onClick={()=>openBuildStage(id)}><Icon size={16} aria-hidden="true"/>{text}</button>)}
     </nav>
   );
-  const catalog = <OpcodeCatalog author={editing && activeFile==='silverscript' ? {
-    source:code, network:appNetwork, project:sourceProject?.id,
-    cursor:()=>navigationRef.current?.cursor(),
+  const authorRef=showingArgent?argentRef:navigationRef;
+  const authored=showingArgent?agSource:code;
+  const catalog = <OpcodeCatalog key={activeFile} raw={editing && activeFile==='script' ? {source:code, project:sourceProject?.id} : null} author={editing ? {
+    raw:activeFile==='script',
+    source:authored, argent:showingArgent, network:appNetwork, project:sourceProject?.id,
+    cursor:()=>authorRef.current?.cursor(),
     apply:(next,before)=>{
-      if (before!==code) return false;
+      if (before!==authored) return false;
       drawer.current?.close();
-      const ok=navigationRef.current?.updateSource(next,before);
+      const ok=authorRef.current?.updateSource(next,before);
       if (!ok) tell('Source changed. Review it before inserting the condition.');
       return ok;
     },
-  }:null} oracle={observe=><OraclePanel observe={observe} key={activeFile + ':' + (code.match(/^[ \t]*;; (?:── Resolution|Key|Threshold):.*$/gm) || []).join('\n')} source={code} language={activeFile}
+  }:null} oracle={<OraclePanel embedded key={activeFile + ':' + (code.match(/^[ \t]*;; (?:── Resolution|Key|Threshold):.*$/gm) || []).join('\n')} source={code} language={activeFile}
     apply={next => {
       drawer.current?.close();
-      if (!navigationRef.current?.updateSource(next)) tell('The source has changed. Check the declaration and try again.');
+      const applied=navigationRef.current?.updateSource(next,code);
+      if (!applied) tell('The source has changed. Check the declaration and try again.');
+      return applied;
     }}/>} onPick={activeFile==='script' ? row=>{
     // A modal makes the editor inert. Restore focus before inserting so
     // the browser records the instruction in the editor's undo stack.
@@ -933,7 +938,7 @@ export default function Sandbox({sourceProject=null}) {
       <div ref={work} className="bd-work" data-reference={editing&&reference&&!small} style={{'--bd-width':width+'px'}}>
         <div className="bd-terminal" hidden={!editing}>
           <SourceTitle.Provider value={sourceName}>
-          <ArgentPanel
+          <ArgentPanel authorRef={argentRef}
             active={compilerMode === 'argent'}
             source={agSource}
             onSource={setAgSource}

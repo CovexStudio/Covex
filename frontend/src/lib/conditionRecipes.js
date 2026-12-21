@@ -14,6 +14,19 @@ function condition(id,label,ops,fields,expression,params=[]) {
   return {id,label,ops,contractName:'Condition',entryName:'spend',fields,params,lines:['require('+expression+');']};
 }
 const conditions = [
+  {...condition('two-keys','Both signatures',['OpCheckSig'],[],'checkSig(first, a) && checkSig(second, b)',
+      [{type:'sig',name:'first'},{type:'sig',name:'second'}]),ctor:[{type:'pubkey',name:'a'},{type:'pubkey',name:'b'}]},
+  condition('sequence-hash','Sequence commitment',['OpTxInputSeq'],[input,hash('SHA-256 of 8 little-endian sequence bytes')],
+    'sha256(byte[](OpTxInputSeq('+i+'))) == byte[32](0x{{image}})'),
+  condition('subnetwork-hash','Subnetwork commitment',['OpTxSubnetId'],[hash('SHA-256 of 20 subnetwork bytes')],
+    'sha256(byte[](OpTxSubnetId())) == byte[32](0x{{image}})'),
+  condition('unlock-prefix','Unlocking script prefix',['OpTxInputScriptSigSubstr'],[input,int('length','Prefix length in bytes',1,1,520),hash('SHA-256 of prefix')],
+    'sha256(OpTxInputScriptSigSubstr('+i+', 0, {{length}})) == byte[32](0x{{image}})'),
+  condition('binding-count','Authorized output count',['OpAuthOutputCount'],[input,int('count','Bound outputs',0,0,65535)],
+    'OpAuthOutputCount('+i+') == {{count}}'),
+  condition('encode-number','Encoded number commitment',['OpNum2Bin'],[int('length','Encoded length',8,1,8),hash('SHA-256 of encoded bytes')],
+    'sha256(OpNum2Bin(value, {{length}})) == byte[32](0x{{image}})',number),
+  condition('boolean-not','Require a false flag',['OpNot'],[],'!flag',[{type:'bool',name:'flag'}]),
   ...[['sum','Add','OpAdd','+'],['difference','Subtract','OpSub','-'],['product','Multiply','OpMul','*'],
     ['quotient','Divide','OpDiv','/'],['remainder','Remainder','OpMod','%']].map(([id,label,op,symbol])=>
     condition(id,label+' and compare',[op],[int('operand',symbol==='%'||symbol==='/'?'Divisor':'Operand',2,1),int('result','Required result',5)],

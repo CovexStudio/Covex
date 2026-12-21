@@ -132,8 +132,8 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       const catalog = page.locator('.opcode-catalog');
       await catalog.waitFor();
       assert.equal(await catalog.locator('[data-opcode-entry]').count(),256);
-      assert.equal(await page.locator('.opcode-oracle').count(),1);
-      await hit(catalog.locator('.opcode-oracle > summary'));
+      assert.equal(await catalog.getByRole('button',{name:'Add Oracle',exact:true}).count(),1);
+      await hit(catalog.getByRole('button',{name:'Add Oracle',exact:true}));
       if (mobile) {
         assert(await page.getByRole('dialog',{name:'Kaspa opcodes'}).isVisible());
         await page.keyboard.press('Escape');
@@ -156,6 +156,7 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       await input.fill(draft);
       await input.evaluate(el=>el.setSelectionRange(el.value.indexOf('recipient'),el.value.indexOf('recipient')+9));
       if(width<900) await button('Opcodes').click();
+      await button('Add Oracle').click();
       const oracle=page.locator('.opcode-oracle');
       await oracle.locator(':scope > summary').click();
       const keys=oracle.locator('textarea');
@@ -170,7 +171,7 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       if (width<900) {
         const drawer = page.getByRole('dialog',{name:'Kaspa opcodes'});
         assert(await drawer.evaluate(el=>el.scrollHeight<=el.clientHeight+1),'Only the opcode list should scroll');
-        await hit(drawer.getByRole('button',{name:'Close',exact:true}));
+        await hit(drawer.getByRole('button',{name:'Close configuration',exact:true}));
       }
       await capture('oracle-'+width);
       await apply.click();

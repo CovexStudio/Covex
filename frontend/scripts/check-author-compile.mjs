@@ -56,10 +56,42 @@ for(const engine of (process.env.ENGINES||'chromium firefox webkit').split(' '))
    await editor.waitFor();
    await page.getByRole('group',{name:'Source languages'}).getByRole('button',{name:'SilverScript'}).click();
    await page.evaluate(()=>document.fonts.ready);
+   async function direct(count,recovery=false){
+     if(width<900)await button('Opcodes').tap();
+     await button('Add Oracle').click();
+     await field('Event ID').waitFor();
+     assert.equal(await pane.locator('details.opcode-oracle[open]').count(),0);
+     if(!await editor.inputValue())await field('Spending public key').fill(owner);
+     await field('Event ID').fill('delivery.24');
+     await field('Expected outcome').fill('released');
+     await field('Provider 1 public key').fill(providers[0]);
+     await button('Add provider').click();
+     await field('Provider 2 public key').fill(providers[0]);
+     assert(await button('Insert into terminal').isDisabled());
+     await button('Remove provider 2').click();
+     for(let i=1;i<count;i++){
+       await button('Add provider').click();
+       await field('Provider '+(i+1)+' public key').fill(providers[i]);
+     }
+     if(count===3)await pane.getByRole('combobox',{name:'Signatures required',exact:true}).selectOption('2');
+     if(recovery){
+       await pane.locator('summary').filter({hasText:'Message context'}).click();
+       await field('Contract reference (optional)').fill('order-471');
+       await field('Allow a timed recovery key').check();
+       await field('Recovery public key').fill(providers[2]);
+       await field('Recovery DAA score').fill('500000000000');
+       assert(await button('Insert into terminal').isDisabled());
+       await field('Recovery DAA score').fill('500000123');
+     }
+     await pane.locator('.oa-fields').evaluate(el=>el.scrollTop=0);
+   }
    for(const [hex,op,configure] of [
+     ['direct','AddOracle',()=>direct(1)],
+     ['direct','OracleRecovery',()=>direct(2,true)],
+     ['direct','OracleExisting',()=>direct(3)],
      ['ac','OpCheckSig',async()=>{
        await field('Public key').fill('ff'.repeat(32));
-       assert(await button('Insert into editor').isDisabled());
+       assert(await button('Insert into terminal').isDisabled());
        await field('Public key').fill(owner);
        await field('Signature parameter').fill('approval');
      }],
@@ -71,25 +103,35 @@ for(const engine of (process.env.ENGINES||'chromium firefox webkit').split(' '))
      ['b1','OpCheckSequenceVerify',async()=>field('Age in DAA').fill('36000')],
      ['d7','OpCheckSigFromStack',async()=>{
        await field('Event ID').fill('fixture.23');await field('Expected outcome').fill('received');
-       await pane.locator('textarea').fill(providers.join('\n'));
+       for (let i=0;i<providers.length;i++) {
+         if(i)await button('Add provider').click();
+         await field('Provider '+(i+1)+' public key').fill(providers[i]);
+       }
        await pane.getByRole('combobox',{name:'Signatures required',exact:true}).selectOption('2');
      }],
    ]){
-     const before=hex==='ac'?'':draft;
-     if(before)await editor.fill(before);
+     const before=hex==='ac'||['AddOracle','OracleRecovery'].includes(op)?'':draft;
+     if(await editor.inputValue()!==before)await editor.fill(before);
      assert.equal(await editor.inputValue(),before);
-     await pick(hex);
+     if(hex!=='direct')await pick(hex);
      await configure();
      const preview=pane.locator('pre[aria-label="Resulting source"]');
      await preview.waitFor();
      expected=await preview.textContent();
      assert(expected.includes(before?'// Keep this text':owner));
+     if(hex==='direct'){
+       assert(expected.includes('require(checkMsgSig('));
+       assert(expected.includes('delivery.24|released'));
+       if(op==='OracleRecovery')assert(expected.includes('entry recover(')&&expected.includes('tx.daa >= 500000123'));
+       if(op==='OracleExisting')assert(expected.includes('observationGroup_spend'));
+     }
      if(hex==='ac')assert(expected.includes('checkSig(approval,'));
+     if(hex==='direct')await pane.locator('.oa-fields').evaluate(el=>el.scrollTop=0);
      await screen(op+'-config');
-     await preview.focus();
-     await preview.evaluate(el=>el.scrollIntoView({block:'center'}));
+     await pane.getByRole('button',{name:'Preview',exact:true}).click();
+     assert(await preview.evaluate(el=>el===document.activeElement&&el.getBoundingClientRect().top>=el.closest('.oa-fields').getBoundingClientRect().top));
      await screen(op+'-preview');
-     await button('Insert into editor').click();
+     await button('Insert into terminal').click();
      assert.equal(await editor.inputValue(),expected);
      await screen(op+'-insert');
      const received=page.waitForResponse(r=>r.url()===origin+'/api/compile');
@@ -97,7 +139,7 @@ for(const engine of (process.env.ENGINES||'chromium firefox webkit').split(' '))
      const result=await (await received).json();
      assert(result.success,op+' '+String(result.error).slice(0,120));
      assert.equal(result.language,'silverscript');
-     assert(instructionNames(Buffer.from(result.script_hex,'hex')).includes(op),op);
+     assert(instructionNames(Buffer.from(result.script_hex,'hex')).includes(hex==='direct'?'OpCheckSigFromStack':op),op);
      await page.locator('.bd-footer button:enabled').nth(1).waitFor();
      await screen(op+'-compiled');
      await page.locator('.bd-footer button').first().click();

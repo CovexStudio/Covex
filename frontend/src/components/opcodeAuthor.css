@@ -81,3 +81,33 @@
   resize: vertical;
   min-height: 5.4em;
 }
+#build-desk .op-author .oa-key{display:flex;align-items:end;gap:4px;margin-bottom:8px}
+#build-desk .op-author .oa-key label{flex:1;min-width:0;margin:0}
+#build-desk .op-author .oa-add{color:var(--desk-accent);margin-bottom:8px}
+#build-desk .op-author .oa-check{display:flex;align-items:center;gap:10px;cursor:pointer;min-height:44px}
+#build-desk .op-author .oa-check input{width:20px;min-height:20px;margin:0;accent-color:var(--desk-accent)}
+#build-desk .op-author .oa-fields details>label{margin-top:8px}
+#build-desk .op-author .oa-fields input[spellcheck=false]{font-family:ui-monospace,monospace}
+#build-desk .opcode-results .oa-direct{display:flex;align-items:center;gap:10px;min-height:44px;width:100%;padding:6px 10px;color:var(--desk-accent);font-size:14px;font-weight:550;border-radius:6px}
+#build-desk .opcode-results .oa-direct svg:last-child{margin-left:auto}
+#build-desk .opcode-results .oa-direct:hover{background:var(--desk-hover)}
+#build-desk .oa-raw {display:grid;gap:8px;min-width:0;margin-block:8px 14px;}
+#build-desk .oa-raw :is(pre,input) {
+  font:14px/1.5 'JetBrains Mono',monospace; color:var(--desk-ink);
+  white-space:pre-wrap; overflow-wrap:anywhere; max-height:11rem; overflow:auto;
+  width:100%; min-width:0; padding:9px; margin:4px 0; border-radius:8px; background:#060b0e;
+}
+#build-desk .oa-raw input {min-height:44px;border:1px solid var(--desk-rule);font-size:16px;}
+#build-desk .oa-raw div {display:flex;flex-wrap:wrap;gap:6px;}
+#build-desk .oa-raw button {min-height:44px;border-radius:8px;padding:6px 9px;}
+#build-desk .oa-raw .oa-insert {flex:auto;background:#68e0ce;color:#041311;}
+#build-desk .oa-raw .oa-insert:disabled {background:#233b3d;color:#c5d5d7;}
+#build-desk .oa-raw :focus-visible {outline:2px solid #61d9c6;outline-offset:2px;}
+
+#build-desk .op-author .oa-preview {color:var(--desk-mint,#77e9d8);margin-left:auto;}
+#build-desk .op-author header {gap:4px;}
+#build-desk .op-author header button {padding-inline:7px;flex-shrink:0;}
+@media (max-width:360px) {
+  #build-desk .op-author header {padding-inline:8px;}
+  #build-desk .op-author h3 {font-size:15px;}
+}

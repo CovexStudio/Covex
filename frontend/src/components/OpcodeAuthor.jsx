@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { authorCondition, authorScopes, choicesFor } from '../lib/opcodeAuthoring.js';
 import { conditionTime, units } from '../lib/conditionTime.js';
 import { fetchNowDaa, isNowDaaUsable, NOW_DAA_MAX_AGE_MS } from '../lib/composer/nowDaa.js';
-import { observerCondition } from '../lib/observerCondition.js';
+import { rawObservation } from '../lib/rawObservation.js';
+import { authorObservation } from '../lib/observerCondition.js';
 import ConditionInputs from './ConditionInputs.jsx';
 import { bindingOptions } from '../lib/conditionBindings.js';
 import ObservationFields from './ObservationFields.jsx';
@@ -77,8 +78,9 @@ function Timing({id,time,set,reading,refresh,conversion}) {
   </>;
 }
 
-export default function OpcodeAuthor({session,author,previous,complete,cancel,children}) {
-  const {row,source,network,cursor}=session;
+export default function OpcodeAuthor({session,author,previous,complete,cancel,children,metadata}) {
+  const {row,source,network,cursor,argent,raw}=session;
+  const language=raw?'Raw script':argent?'Argent':'SilverScript';
   const observing=row.name==='OpCheckSigFromStack';
   const choices=observing?[{id:'observation'}]:choicesFor(row.name);
   const [id,choose]=useState(choices[0].id);
@@ -88,10 +90,11 @@ export default function OpcodeAuthor({session,author,previous,complete,cancel,ch
   const [entry,select]=useState('');
   const [issue,warn]=useState('');
   const close=useRef(null);
+  const preview=useRef(null);
   const prior=previous?.after===source && previous.network===network && previous.row===row.name ? previous : null;
   const base=replace && prior?prior.before:source;
   const position=replace && prior?prior.cursor:cursor;
-  const scope=useMemo(()=>base.trim()?authorScopes(base):null,[base]);
+  const scope=useMemo(()=>!raw&&base.trim()?authorScopes(base,argent):null,[base,argent,raw]);
   const scopes=scope?.entries;
   const available=bindingOptions(scope,entry,position);
   const [reading,refresh]=useReading(network,id==='deadline');
@@ -100,12 +103,11 @@ export default function OpcodeAuthor({session,author,previous,complete,cancel,ch
   const conversion=timed?conditionTime(id,time,reading,reading?.fetchedAtMs):null;
   const input=conversion?.input||(rule.ctor?.length?{keySource:'inline',...values}:values);
   const stale=(replace && !prior) || source!==author.source || network!==author.network || session.project!==author.project;
-  const seed = observing && !base.trim() ? authorCondition({source:base,id:'owner',input:{keySource:'inline',key_owner:values.owner}}):null;
   const result=stale?{error:'Source or project changed. Close and reopen this instruction.'}:
-    conversion?.error?conversion:seed?.error?seed:observing ? observerCondition({
-      source:seed?.source??base, network, required:values.required?Number(values.required):undefined, event:values.event, outcome:values.outcome, keys:(values.providers||'').trim().split(/\r?\n/),
+    raw?rawObservation({source:base,network,values}):conversion?.error?conversion:observing ? authorObservation({
+      source:base, network, values, argent,
       entry:entry||scopes?.find(e=>position>e.open && position<=e.close)?.name,
-    }) : authorCondition({source:base,id,input,entry,cursor:position});
+    }) : authorCondition({source:base,id,input,entry,cursor:position,argent});
   useEffect(()=>{
     close.current?.focus({preventScroll:true});
     const drawer=close.current?.closest('dialog');
@@ -134,15 +136,21 @@ export default function OpcodeAuthor({session,author,previous,complete,cancel,ch
     }
     complete({after:result.source,before:base,cursor:position,network,row:row.name,id,input,entry:result.entry});
   };
-  return <section className="op-author" aria-label="Configure SilverScript" onKeyDown={e=>{
+  return <section className="op-author" aria-label={'Configure '+language} onKeyDown={e=>{
     if (e.key==='Escape' && !e.isComposing && !e.defaultPrevented) {e.preventDefault();e.stopPropagation();cancel();}
   }}>
     <header>
-      <h3>{row.name} <code>0x{row.hex}</code></h3>
+      <h3>{observing?'Signed outcome':row.name} <code>0x{row.hex}</code></h3>
+      {result.ok && <button type="button" className="oa-preview" onClick={()=>{
+        const el=preview.current;
+        el.focus({preventScroll:true});
+        const list=el.closest('.oa-fields');
+        list.scrollTop+=el.getBoundingClientRect().top-list.getBoundingClientRect().top-32;
+      }}>Preview</button>}
       <button ref={close} type="button" onClick={()=>{close.current?.closest('dialog')?.close();cancel();}} aria-label="Close configuration">Close</button>
     </header>
     <div className="oa-fields">
-      <p>{descriptions[row.name]||row.text}</p>
+      <p>{observing?'Verify a signed outcome on '+network+'.':descriptions[row.name]||row.text}</p>
       {prior && !replace && <button type="button" onClick={()=>{
         choose(prior.id);change(prior.input);select(prior.entry||'');reopen(true);
         set({mode:'manual',value:prior.input.score??prior.input.ms??prior.input.age??'',unit:'hours'});
@@ -165,31 +173,36 @@ export default function OpcodeAuthor({session,author,previous,complete,cancel,ch
         <input value={values.owner??''} onChange={e=>change({...values,owner:e.target.value})}
           placeholder="64 hex characters" autoComplete="off" autoCapitalize="none" spellCheck={false}/>
       </label>}
-      {observing?<ObservationFields value={values} change={change}/>:timed?<Timing id={id} time={time} set={value=>{set(value);warn('');}} reading={reading} refresh={()=>{warn('');refresh();}} conversion={conversion}/>:
+      {observing?<ObservationFields creating={!base.trim()} value={values} change={change}/>:timed?<Timing id={id} time={time} set={value=>{set(value);warn('');}} reading={reading} refresh={()=>{warn('');refresh();}} conversion={conversion}/>:
         rule.fields?.map(f=><label key={f.id}>{f.id==='index'?f.label+' (from 0)':f.id==='fee'?'Deduction (KAS)':f.label}
           <input value={values[f.id]??f.default} onChange={e=>change({...values,[f.id]:e.target.value})}
             inputMode={f.kind==='kas'?'decimal':f.kind==='int'?'numeric':'text'} placeholder={f.kind==='hex32'?'64 hex characters':undefined}
             autoCapitalize="none" spellCheck={false} autoComplete="off"/>
         </label>)}
-      {!timed&&!observing && <ConditionInputs scope={scope} rule={rule} values={values} available={available}
+      {!timed&&!observing && <ConditionInputs argent={argent} scope={scope} rule={rule} values={values} available={available}
         setValue={(key,value)=>change({...values,[key]:value})}/>}
+      {id==='binding-count' && argent && <p>An entry that emits none cannot authorize a successor. Only other inputs can authorize outputs here.</p>}
+      {['even','pay-rest'].includes(id) && <p>The outputs consume this input’s full value. Check recipients separately and allow for fees from another input.</p>}
       {id==='locktime' && <p>This checks the transaction field only. Use a time lock to enforce a deadline.</p>}
       {result.groups?.length>1 && <details><summary>Provider groups</summary>
         {result.groups.map((g,i)=><p key={i}>Group {i+1} requires {g.map(k=>'provider '+(k+1)).join(' and ')}.</p>)}
       </details>}
       {result.digest && <details><summary>Signed message and SHA-256</summary><code>{result.message}</code><pre>{result.digest}</pre></details>}
-      {result.ok?<><strong>SilverScript preview</strong>
-        <pre tabIndex={0} aria-label="Resulting source">{result.source}</pre>
+      {result.ok?<><strong>{language} preview</strong>
+        {raw && <p>Push {base.trim()?'the existing arguments':'the spending signature'}, then the provider signatures in group order{result.grouped?', then the group number':''}{values.fallback?', then true. For timed recovery push the recovery signature and false':''}.</p>}
+        {argent && <p>This entry emits no successor. The compiler requires zero authorized outputs for this input. Check the lowered SilverScript before funding.</p>}
+        <pre ref={preview} tabIndex={0} aria-label="Resulting source">{result.source}</pre>
         {result.entry && <p>{observing?'At start of ':result.placement==='cursor'?'At cursor in ':'At end of '}{result.entry}. Only this entry gains the condition.</p>}
         {result.placement==='new' && !rule.ctor?.length && !rule.params?.some(p=>p.type==='sig') && <p>This condition alone does not restrict who can spend.</p>}
       </>:<p role="status">{result.error}</p>}
       {issue && <p role="alert">{issue}</p>}
+      {observing&&!stale&&metadata}
       <details><summary>Instruction details</summary>{children}</details>
     </div>
     <footer>
       <button type="button" onClick={cancel}>Cancel</button>
       <button type="button" className="oa-insert" disabled={!result.ok || !!issue || result.source===source} onClick={submit}>
-        {replace?'Update in editor':'Insert into editor'}</button>
+        {replace?'Update in editor':'Insert into terminal'}</button>
     </footer>
   </section>;
 }

@@ -11,8 +11,8 @@
   },
   "compilerDigests": "1548bbdd442ae3bc",
   "scope": "Boilerplate and fixture observations do not imply a source mapping. An empty conditions list means no contextual generator. See opcode-capabilities.json for activation, limits and execution evidence.",
-  "targets": 54,
-  "rules": 80,
+  "targets": 60,
+  "rules": 89,
   "instructions": [
     {
       "byte": 0,
@@ -22,7 +22,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "same-value",
         "two-outputs",
@@ -106,7 +108,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "signature",
         "owner",
@@ -145,7 +149,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "constant"
       ],
@@ -161,7 +167,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "fee-left",
         "age",
@@ -177,7 +185,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "signature",
         "owner",
@@ -291,7 +301,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "age",
         "deadline",
@@ -308,7 +320,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -320,7 +334,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -332,7 +348,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "append-one"
       ],
@@ -350,7 +368,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -362,7 +382,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -374,7 +396,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -386,7 +410,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -398,7 +424,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -410,7 +438,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -422,7 +452,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -434,7 +466,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -446,7 +480,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -458,7 +494,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -470,7 +508,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -482,7 +522,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -494,7 +536,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -506,7 +550,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -518,7 +564,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -530,7 +578,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -542,7 +592,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -554,7 +606,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -566,7 +620,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -578,7 +634,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -590,7 +648,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -602,7 +662,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -614,7 +676,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -626,7 +690,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "owner",
         "oracle",
@@ -652,7 +718,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -664,7 +732,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -676,7 +746,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -688,7 +760,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -700,7 +774,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -712,7 +788,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -724,7 +802,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -736,7 +816,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -748,7 +830,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -760,7 +844,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -772,7 +858,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -784,7 +872,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -796,7 +886,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -808,7 +900,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -820,7 +914,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -832,7 +928,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -844,7 +942,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -856,7 +956,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -868,7 +970,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -880,7 +984,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -892,7 +998,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -904,7 +1012,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -916,7 +1026,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -928,7 +1040,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -940,7 +1054,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -952,7 +1068,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -964,7 +1082,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -976,7 +1096,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -988,7 +1110,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1000,7 +1124,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1012,7 +1138,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1024,7 +1152,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1036,7 +1166,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1048,7 +1180,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1060,7 +1194,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1072,7 +1208,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1084,7 +1222,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1096,7 +1236,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1108,7 +1250,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1120,7 +1264,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1132,7 +1278,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1144,7 +1292,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1156,7 +1306,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1168,7 +1320,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1180,7 +1334,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1192,7 +1348,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "hex payload",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1204,7 +1362,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1216,7 +1376,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "trap",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1228,7 +1390,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "signature",
         "owner",
@@ -1342,7 +1506,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "either",
         "both",
@@ -1392,7 +1558,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "either",
         "both",
@@ -1417,7 +1585,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "slice",
         "buried-int",
@@ -1435,7 +1605,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "pack-int",
         "pair-swap",
@@ -1453,7 +1625,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "pair-swap",
         "six-rotate"
@@ -1468,7 +1642,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "six-rotate"
       ],
@@ -1482,7 +1658,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "append-one",
         "input-seq",
@@ -1501,7 +1679,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "two-of-3",
         "branch",
@@ -1520,7 +1700,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "range"
       ],
@@ -1534,7 +1716,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": [
         "Counter"
@@ -1548,7 +1732,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1560,7 +1746,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": [
         "Counter"
@@ -1574,7 +1762,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1586,7 +1776,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1598,7 +1790,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1610,7 +1804,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1622,7 +1818,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "trap",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1634,6 +1832,7 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "branch",
@@ -1645,6 +1844,10 @@
           "parameterized": true,
           "construction": "composite"
         }
+      ],
+      "argentConditions": [
+        "branch",
+        "else-if"
       ],
       "compilerObserved": [
         "signature",
@@ -1759,7 +1962,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1771,7 +1976,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1783,7 +1990,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -1795,6 +2004,7 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "branch",
@@ -1806,6 +2016,10 @@
           "parameterized": true,
           "construction": "composite"
         }
+      ],
+      "argentConditions": [
+        "branch",
+        "else-if"
       ],
       "compilerObserved": [
         "signature",
@@ -1920,6 +2134,7 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "branch",
@@ -1931,6 +2146,10 @@
           "parameterized": true,
           "construction": "composite"
         }
+      ],
+      "argentConditions": [
+        "branch",
+        "else-if"
       ],
       "compilerObserved": [
         "signature",
@@ -2045,7 +2264,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "signature",
         "owner",
@@ -2158,7 +2379,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "trap",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "signature",
         "owner",
@@ -2272,7 +2495,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "alt-stack"
       ],
@@ -2290,7 +2515,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "alt-stack"
       ],
@@ -2308,7 +2535,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -2320,7 +2549,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -2332,7 +2563,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -2344,7 +2577,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -2356,7 +2591,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "six-rotate"
       ],
@@ -2370,7 +2607,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "pair-swap"
       ],
@@ -2384,7 +2623,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -2396,7 +2637,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -2408,7 +2651,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "signature",
         "owner",
@@ -2522,7 +2767,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "signature",
         "owner",
@@ -2636,7 +2883,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "append-one"
       ],
@@ -2650,7 +2899,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "signature",
         "either",
@@ -2686,7 +2937,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "either",
         "both",
@@ -2715,7 +2968,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "buried-int",
         "pair-swap",
@@ -2734,7 +2989,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "older-int"
       ],
@@ -2748,7 +3005,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "slice",
         "byte-len",
@@ -2778,7 +3037,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -2790,7 +3051,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "append-one",
         "template-hash"
@@ -2807,12 +3070,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "slice",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "slice"
       ],
       "compilerObserved": [
         "slice"
@@ -2827,7 +3094,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -2839,7 +3108,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -2851,12 +3122,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "byte-len",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "byte-len"
       ],
       "compilerObserved": [
         "signature",
@@ -2913,7 +3188,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -2925,12 +3202,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "bits-and",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "bits-and"
       ],
       "compilerObserved": [
         "byte-and"
@@ -2945,12 +3226,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "bits-or",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "bits-or"
       ],
       "compilerObserved": [
         "byte-or"
@@ -2965,12 +3250,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "bits-xor",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "bits-xor"
       ],
       "compilerObserved": [
         "byte-xor"
@@ -2985,6 +3274,7 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "known-bytes",
@@ -2996,6 +3286,10 @@
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "known-bytes",
+        "equal-bytes"
       ],
       "compilerObserved": [
         "signature",
@@ -3110,7 +3404,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": [
         "Counter"
@@ -3124,7 +3420,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "trap",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -3136,7 +3434,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "trap",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -3148,7 +3448,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -3160,7 +3462,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -3172,7 +3476,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -3184,7 +3490,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -3196,7 +3504,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "negate"
       ],
@@ -3210,7 +3520,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -3222,7 +3534,17 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
-      "conditions": [],
+      "rawConfiguration": "instruction",
+      "conditions": [
+        {
+          "rule": "boolean-not",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "argentConditions": [
+        "boolean-not"
+      ],
       "compilerObserved": [
         "logic-not"
       ],
@@ -3236,12 +3558,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "bool-flag",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "bool-flag"
       ],
       "compilerObserved": [
         "bool-flag"
@@ -3256,6 +3582,7 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "sum",
@@ -3278,10 +3605,29 @@
           "construction": "composite"
         },
         {
+          "rule": "pay-rest",
+          "parameterized": true,
+          "construction": "composite"
+        },
+        {
+          "rule": "even",
+          "parameterized": false,
+          "construction": "composite"
+        },
+        {
           "rule": "output-sum",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "sum",
+        "two-outputs",
+        "three-outputs",
+        "fee-room",
+        "pay-rest",
+        "even",
+        "output-sum"
       ],
       "compilerObserved": [
         "two-outputs",
@@ -3305,6 +3651,7 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "fee-left",
@@ -3316,6 +3663,10 @@
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "fee-left",
+        "difference"
       ],
       "compilerObserved": [
         "fee-left"
@@ -3332,6 +3683,7 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "arithmetic",
@@ -3343,6 +3695,10 @@
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "arithmetic",
+        "product"
       ],
       "compilerObserved": [
         "share",
@@ -3359,6 +3715,7 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "exact-fraction",
@@ -3370,6 +3727,10 @@
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "exact-fraction",
+        "quotient"
       ],
       "compilerObserved": [
         "exact-fraction",
@@ -3398,6 +3759,7 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "divisible",
@@ -3409,6 +3771,10 @@
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "divisible",
+        "remainder"
       ],
       "compilerObserved": [
         "divisible",
@@ -3437,7 +3803,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -3449,7 +3817,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -3461,12 +3831,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "range",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "range"
       ],
       "compilerObserved": [
         "range"
@@ -3481,6 +3855,7 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "either-fixed",
@@ -3498,6 +3873,11 @@
           "construction": "expression"
         }
       ],
+      "argentConditions": [
+        "either-fixed",
+        "any-of-3",
+        "either-count"
+      ],
       "compilerObserved": [
         "either",
         "either-fixed",
@@ -3514,6 +3894,7 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "number-eq",
@@ -3540,6 +3921,13 @@
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "number-eq",
+        "one-output",
+        "one-input",
+        "input-index",
+        "exact-at"
       ],
       "compilerObserved": [
         "two-of-3",
@@ -3613,7 +4001,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "signature",
         "owner",
@@ -3654,6 +4044,7 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "number-ne",
@@ -3665,6 +4056,10 @@
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "number-ne",
+        "not-this"
       ],
       "compilerObserved": [
         "not-this"
@@ -3679,6 +4074,7 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "number-lt",
@@ -3690,6 +4086,10 @@
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "number-lt",
+        "range"
       ],
       "compilerObserved": [
         "two-of-3",
@@ -3711,6 +4111,7 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "number-gt",
@@ -3733,6 +4134,12 @@
           "construction": "composite"
         }
       ],
+      "argentConditions": [
+        "number-gt",
+        "greater",
+        "range",
+        "larger-first"
+      ],
       "compilerObserved": [
         "larger-first",
         "range",
@@ -3751,6 +4158,7 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "at-most",
@@ -3778,6 +4186,13 @@
           "construction": "expression"
         }
       ],
+      "argentConditions": [
+        "at-most",
+        "arithmetic",
+        "fee-room",
+        "number-le",
+        "output-max"
+      ],
       "compilerObserved": [
         "at-most",
         "fee-room",
@@ -3794,6 +4209,7 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "at-least",
@@ -3820,6 +4236,13 @@
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "at-least",
+        "input-at-least",
+        "output-at",
+        "minimum",
+        "number-ge"
       ],
       "compilerObserved": [
         "minimum",
@@ -3852,7 +4275,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -3864,7 +4289,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -3876,7 +4303,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "age",
         "deadline",
@@ -3893,7 +4322,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "groth16-byte"
       ],
@@ -3907,12 +4338,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "blake2b-public-key",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "blake2b-public-key"
       ],
       "compilerObserved": [
         "blake2b-keyed"
@@ -3927,6 +4362,7 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "sha256",
@@ -3944,6 +4380,11 @@
           "construction": "expression"
         }
       ],
+      "argentConditions": [
+        "sha256",
+        "Input-hash",
+        "Output-hash"
+      ],
       "compilerObserved": [
         "sha256"
       ],
@@ -3957,7 +4398,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -3969,12 +4412,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "blake2b",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "blake2b"
       ],
       "compilerObserved": [
         "blake2b"
@@ -3991,7 +4438,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "ecdsa"
       ],
@@ -4005,6 +4454,7 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "owner",
@@ -4030,7 +4480,20 @@
           "rule": "two-of-3",
           "parameterized": true,
           "construction": "composite"
+        },
+        {
+          "rule": "two-keys",
+          "parameterized": true,
+          "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "owner",
+        "either-fixed",
+        "any-of-3",
+        "all-of-3",
+        "two-of-3",
+        "two-keys"
       ],
       "compilerObserved": [
         "signature",
@@ -4054,7 +4517,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -4066,7 +4531,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -4078,7 +4545,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -4090,6 +4559,7 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "deadline",
@@ -4101,6 +4571,10 @@
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "deadline",
+        "timestamp"
       ],
       "compilerObserved": [
         "deadline",
@@ -4116,12 +4590,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "age",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "age"
       ],
       "compilerObserved": [
         "age",
@@ -4137,12 +4615,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "version",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "version"
       ],
       "compilerObserved": [
         "version"
@@ -4157,6 +4639,7 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "input-count",
@@ -4168,6 +4651,10 @@
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "input-count",
+        "one-input"
       ],
       "compilerObserved": [
         "one-input",
@@ -4183,6 +4670,7 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "output-count",
@@ -4213,7 +4701,27 @@
           "rule": "branch",
           "parameterized": true,
           "construction": "composite"
+        },
+        {
+          "rule": "pay-rest",
+          "parameterized": true,
+          "construction": "composite"
+        },
+        {
+          "rule": "even",
+          "parameterized": false,
+          "construction": "composite"
         }
+      ],
+      "argentConditions": [
+        "output-count",
+        "one-output",
+        "at-most",
+        "at-least",
+        "either-count",
+        "branch",
+        "pay-rest",
+        "even"
       ],
       "compilerObserved": [
         "one-output",
@@ -4249,12 +4757,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "locktime",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "locktime"
       ],
       "compilerObserved": [
         "tx-locktime"
@@ -4269,7 +4781,17 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
-      "conditions": [],
+      "rawConfiguration": "instruction",
+      "conditions": [
+        {
+          "rule": "subnetwork-hash",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "argentConditions": [
+        "subnetwork-hash"
+      ],
       "compilerObserved": [
         "subnet-id"
       ],
@@ -4283,12 +4805,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "gas",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "gas"
       ],
       "compilerObserved": [
         "tx-gas"
@@ -4303,12 +4829,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "payload-prefix",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "payload-prefix"
       ],
       "compilerObserved": [
         "payload-slice"
@@ -4323,12 +4853,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "input-index",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "input-index"
       ],
       "compilerObserved": [
         "same-value",
@@ -4359,12 +4893,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "prev-id",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "prev-id"
       ],
       "compilerObserved": [
         "outpoint-id"
@@ -4379,12 +4917,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "prev-index",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "prev-index"
       ],
       "compilerObserved": [
         "outpoint-index"
@@ -4399,7 +4941,17 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
-      "conditions": [],
+      "rawConfiguration": "instruction",
+      "conditions": [
+        {
+          "rule": "unlock-prefix",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "argentConditions": [
+        "unlock-prefix"
+      ],
       "compilerObserved": [
         "sigscript-slice"
       ],
@@ -4415,7 +4967,17 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
-      "conditions": [],
+      "rawConfiguration": "instruction",
+      "conditions": [
+        {
+          "rule": "sequence-hash",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "argentConditions": [
+        "sequence-hash"
+      ],
       "compilerObserved": [
         "input-seq"
       ],
@@ -4429,6 +4991,7 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "input-exact",
@@ -4459,7 +5022,27 @@
           "rule": "same-value",
           "parameterized": false,
           "construction": "composite"
+        },
+        {
+          "rule": "pay-rest",
+          "parameterized": true,
+          "construction": "composite"
+        },
+        {
+          "rule": "even",
+          "parameterized": false,
+          "construction": "composite"
         }
+      ],
+      "argentConditions": [
+        "input-exact",
+        "input-at-least",
+        "fee-left",
+        "two-outputs",
+        "three-outputs",
+        "same-value",
+        "pay-rest",
+        "even"
       ],
       "compilerObserved": [
         "same-value",
@@ -4486,12 +5069,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "Input-hash",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "Input-hash"
       ],
       "compilerObserved": [
         "input-script"
@@ -4506,12 +5093,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "origin-score",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "origin-score"
       ],
       "compilerObserved": [
         "input-daa"
@@ -4526,12 +5117,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "no-coinbase",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "no-coinbase"
       ],
       "compilerObserved": [
         "coinbase-input"
@@ -4546,6 +5141,7 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "exact-at",
@@ -4603,6 +5199,16 @@
           "construction": "composite"
         },
         {
+          "rule": "pay-rest",
+          "parameterized": true,
+          "construction": "composite"
+        },
+        {
+          "rule": "even",
+          "parameterized": false,
+          "construction": "composite"
+        },
+        {
           "rule": "output-max",
           "parameterized": true,
           "construction": "expression"
@@ -4612,6 +5218,23 @@
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "exact-at",
+        "output-at",
+        "exact",
+        "minimum",
+        "fee-left",
+        "two-outputs",
+        "three-outputs",
+        "greater",
+        "not-this",
+        "same-value",
+        "larger-first",
+        "pay-rest",
+        "even",
+        "output-max",
+        "output-sum"
       ],
       "compilerObserved": [
         "same-value",
@@ -4646,12 +5269,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "Output-hash",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "Output-hash"
       ],
       "compilerObserved": [
         "output-script"
@@ -4668,12 +5295,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "payload-size",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "payload-size"
       ],
       "compilerObserved": [
         "payload-len"
@@ -4688,12 +5319,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "Input-length",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "Input-length"
       ],
       "compilerObserved": [
         "input-script-len"
@@ -4708,12 +5343,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "Input-slice",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "Input-slice"
       ],
       "compilerObserved": [
         "input-script-slice"
@@ -4728,12 +5367,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "Output-length",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "Output-length"
       ],
       "compilerObserved": [
         "output-script-len"
@@ -4748,12 +5391,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "Output-slice",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "Output-slice"
       ],
       "compilerObserved": [
         "output-script-slice"
@@ -4768,12 +5415,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "unlock-size",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "unlock-size"
       ],
       "compilerObserved": [
         "sigscript-len"
@@ -4790,7 +5441,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -4802,7 +5455,17 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
-      "conditions": [],
+      "rawConfiguration": "instruction",
+      "conditions": [
+        {
+          "rule": "binding-count",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "argentConditions": [
+        "binding-count"
+      ],
       "compilerObserved": [
         "auth-count"
       ],
@@ -4820,7 +5483,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "auth-index"
       ],
@@ -4836,7 +5501,17 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
-      "conditions": [],
+      "rawConfiguration": "instruction",
+      "conditions": [
+        {
+          "rule": "encode-number",
+          "parameterized": true,
+          "construction": "expression"
+        }
+      ],
+      "argentConditions": [
+        "encode-number"
+      ],
       "compilerObserved": [
         "pack-int",
         "template-hash"
@@ -4853,12 +5528,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "unpack",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "unpack"
       ],
       "compilerObserved": [
         "unpack-int"
@@ -4873,7 +5552,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": [
         "Counter"
@@ -4887,7 +5568,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": [
         "Counter"
@@ -4901,7 +5584,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": [
         "Counter"
@@ -4915,7 +5600,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": [
         "Counter"
@@ -4929,7 +5616,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -4941,7 +5630,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "seq-commit"
       ],
@@ -4955,7 +5646,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -4967,7 +5660,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -4979,12 +5674,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "signed outcome",
       "conditions": [
         {
           "rule": "signed-outcome",
           "parameterized": true,
           "construction": "composite"
         }
+      ],
+      "argentConditions": [
+        "signed-outcome"
       ],
       "compilerObserved": [
         "msg-sig"
@@ -4999,7 +5698,9 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [
         "msg-sig-ecdsa"
       ],
@@ -5013,12 +5714,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "blake3",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "blake3"
       ],
       "compilerObserved": [
         "blake3",
@@ -5034,12 +5739,16 @@
       "canSucceedWhenReached": true,
       "rawInsertion": true,
       "inspectionOnly": false,
+      "rawConfiguration": "instruction",
       "conditions": [
         {
           "rule": "blake3-public-key",
           "parameterized": true,
           "construction": "expression"
         }
+      ],
+      "argentConditions": [
+        "blake3-public-key"
       ],
       "compilerObserved": [
         "blake3-keyed"
@@ -5054,7 +5763,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5066,7 +5777,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5078,7 +5791,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5090,7 +5805,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5102,7 +5819,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5114,7 +5833,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5126,7 +5847,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5138,7 +5861,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5150,7 +5875,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5162,7 +5889,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5174,7 +5903,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5186,7 +5917,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5198,7 +5931,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5210,7 +5945,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5222,7 +5959,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5234,7 +5973,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5246,7 +5987,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5258,7 +6001,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5270,7 +6015,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5282,7 +6029,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5294,7 +6043,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5306,7 +6057,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5318,7 +6071,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5330,7 +6085,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5342,7 +6099,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5354,7 +6113,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5366,7 +6127,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5378,7 +6141,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5390,7 +6155,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5402,7 +6169,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5414,7 +6183,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5426,7 +6197,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5438,7 +6211,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5450,7 +6225,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5462,7 +6239,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5474,7 +6253,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     },
@@ -5486,7 +6267,9 @@
       "canSucceedWhenReached": false,
       "rawInsertion": false,
       "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
+      "argentConditions": [],
       "compilerObserved": [],
       "argentObserved": []
     }

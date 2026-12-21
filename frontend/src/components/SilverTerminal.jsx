@@ -1,6 +1,7 @@
 import { flushSync } from 'react-dom';
 import TerminalSource, { TerminalInk } from './TerminalSource.jsx';
 import { scriptDiagnostic } from '../lib/rawSearch.js';
+import { sourceEditRange } from '../lib/sourceEditRange.js';
 import { useSourceEdits } from './SourceEditTools.jsx';
 import SecretCommit from './SecretCommit.jsx';
 import CtorValueField from './CtorValueField.jsx';
@@ -415,18 +416,11 @@ export default function SilverTerminal({
     updateSource(next, expected = code) {
       if (expected !== code) return false;
       const field = taRef.current;
-      const before = code.replace(/\r\n?/g, '\n');
-      if (!field || field.value !== before || loweredMode || lane !== 'silver') return false;
-      const after = next.replace(/\r\n?/g, '\n');
-      if (before === after) { field.focus({preventScroll:true}); return true; }
-      // Replace only the changed range, preserving the selection in the body
-      // and the browser's native undo stack, including after closing a dialog.
-      let from = 0, end = before.length, to = after.length;
-      while (from < end && before[from] === after[from]) from++;
-      while (end > from && to > from && before[end-1] === after[to-1]) { end--; to--; }
-      const map = i => i < from ? i : i >= end ? i + to - end : to;
-      const start = map(field.selectionStart);
-      edits.edit(from,end,after.slice(from,to),start-from,map(field.selectionEnd)-start);
+      if (loweredMode || !['silver','script'].includes(lane)) return false;
+      const range=sourceEditRange(field,code,next);
+      if (!range) return false;
+      if (range[0]===range[1]&&!range[2]) field.focus({preventScroll:true});
+      else edits.edit(...range);
       return true;
     },
     selected() {
@@ -499,8 +493,12 @@ export default function SilverTerminal({
     }
     const next = code + suffix;
     const ta = taRef.current;
+    if (!ta || ta.value !== code.replace(/\r\n?/g,'\n') || lane !== 'script') {
+      setAppendError('Source changed. Review it before inserting the instruction.');
+      return false;
+    }
     ta?.focus({ preventScroll: true });
-    if (!ta || !insertAsUserEdit(ta, code.length, code.length, suffix)) onCodeChange(next);
+    if (!insertAsUserEdit(ta, ta.value.length, ta.value.length, suffix)) onCodeChange(next);
     const accepted = acceptKaspaScript(next);
     setCompiledFor(next);
     setExecReport(null);

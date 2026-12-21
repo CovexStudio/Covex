@@ -49,6 +49,8 @@ export const RULE_OPS = Object.freeze({
   'fee-room':['OpAdd','OpLessThanOrEqual'],
   'equal-bytes':['OpEqual'],
   'bool-flag':['Op0NotEqual'],
+  'pay-rest':['OpTxOutputAmount','OpTxOutputCount','OpAdd','OpTxInputAmount'],
+  even:['OpTxOutputAmount','OpTxOutputCount','OpAdd','OpTxInputAmount'],
   ...Object.fromEntries(recipes.map(f=>[f.id,f.ops])),
 });
 
@@ -119,16 +121,17 @@ function scan(source) {
   return {clean:clean+source.slice(start),pairs,hidden};
 }
 
-export function authorScopes(source) {
+export function authorScopes(source,argent=false) {
   const info=scan(source);
   if (!info) return null;
   const {clean,pairs}=info;
-  const contracts=[...clean.matchAll(/\bcontract\s+\w+\s*\(/g)];
+  const contracts=[...clean.matchAll(argent?/\bactor\s+\w+\s+owns\s+\w+\s*\{/g:/\bcontract\s+\w+\s*\(/g)];
+  if (argent && (clean.match(/\bactor\b/g)||[]).length!==1) return null;
   if (contracts.length!==1) return null;
-  const ctor=clean.indexOf('(',contracts[0].index);
-  const cend=pairs.get(ctor);
-  const body=clean.indexOf('{',cend);
-  if (body<0 || clean.slice(cend+1,body).trim() || clean.slice(pairs.get(body)+1).trim()) return null;
+  const ctor=argent?null:clean.indexOf('(',contracts[0].index);
+  const cend=argent?null:pairs.get(ctor);
+  const body=clean.indexOf('{',argent?contracts[0].index:cend);
+  if (body<0 || (!argent && clean.slice(cend+1,body).trim()) || clean.slice(pairs.get(body)+1).trim()) return null;
   const entries=[];
   const innerOpens = [...pairs].filter(([a])=>a>body && clean[a]==='{').sort((a,b)=>a[0]-b[0]);
   let nextBlock=0, closing=0;
@@ -140,11 +143,16 @@ export function authorScopes(source) {
     const param=clean.indexOf('(',match.index);
     const stop=pairs.get(param);
     const open=clean.indexOf('{',stop);
-    if (match.index<=body || open<0 || clean.slice(stop+1,open).trim() ||
+    if (match.index<=body || open<0) return null;
+    const clause=clean.slice(stop+1,open).trim();
+    // Other exit shapes can have a consumes block, successor actors or
+    // generated bindings. Do not edit them or mistake a consumes block for code.
+    if (argent && !/^emits\s+none$/.test(clause)) continue;
+    if ((!argent && clause) ||
         entries.some(e=>e.name===match[1] || e.close>match.index)) return null;
     entries.push({name:match[1],param,stop,open,close:pairs.get(open)});
   }
-  return {...info,ctor,cend,entries};
+  return {...info,ctor,cend,entries,argent};
 }
 
 function spliceCondition(source, fn, entry, cursor, info) {
@@ -183,7 +191,7 @@ function spliceCondition(source, fn, entry, cursor, info) {
   return {ok:true,source:next,entry:target.name,placement:at<close && clean.slice(at,close).trim()?'cursor':'end'};
 }
 
-export function authorCondition({source,id,input={},entry,cursor}) {
+export function authorCondition({source,id,input={},entry,cursor,argent=false}) {
   const rule=conditionFor(id);
   if (!rule || typeof source!=='string') return failed('No SilverScript condition for this instruction.');
   for (const field of rule.fields||[]) {
@@ -192,7 +200,9 @@ export function authorCondition({source,id,input={},entry,cursor}) {
   const filled=fillFunction(rule,input);
   if (!filled.ok) return filled;
   if (id==='output-sum' && Number(input.index??0)===Number(input.other??1)) return failed('Choose two different output indexes.');
-  const info=source.trim()?authorScopes(source):null;
+  const info=source.trim()?authorScopes(source,argent):null;
+  if (argent && source.trim() && !info?.entries.length) return failed('Select one Argent actor with an entry that emits none.');
+  if (argent && rule.ctor?.length && input.keySource!=='inline')return failed('Use inline public keys in this actor.');
   const bound=bindCondition(filled.fn,input,info,entry,cursor);
   if(!bound.ok)return bound;
   const fn=bound.fn;
@@ -200,8 +210,17 @@ export function authorCondition({source,id,input={},entry,cursor}) {
     return failed('Choose limits with at least one integer between them.');
   if (id==='else-if' && Number(input.first??rule.fields[0].default)===Number(input.second??rule.fields[2].default))
     return failed('Use distinct choices for the two branches.');
+  if(argent && fn.params?.some(p=>/^(actor|owns|fn|consumes|emits|none|self|next)$/.test(p.name)))return failed('Use a name outside the Argent keywords.');
   const result=!source.trim() ? {ok:true,source:source+renderContract(fn),placement:'new'} :
     spliceCondition(source,fn,entry,cursor,info);
+  if (argent && result.placement==='new') {
+    // Lift only our own generated single entry. Never rewrite a handwritten contract.
+    const generated=authorScopes(result.source);
+    if(generated?.entries.length!==1 || fn.ctor?.length) return failed('Use one entry with inline public keys.');
+    const {name,param,stop,open,close}=generated.entries[0];
+    result.source=source+'state GuardState {}\n\nactor Guard owns GuardState {\n    entry '+name+
+      result.source.slice(param,stop+1)+' emits none '+result.source.slice(open,close+1)+'\n}\n';
+  }
   if (result.ok && new TextEncoder().encode(result.source).length>100000)
     return failed('The result exceeds 100 KB. Shorten this file first.');
   return result;

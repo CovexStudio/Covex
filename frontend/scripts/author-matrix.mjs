@@ -33,7 +33,8 @@ function build() {
     if(name==='OpCheckSigFromStack')conditions.push({rule:'signed-outcome',parameterized:true,construction:'composite'});
     if (conditions.length) assert(canSucceedWhenReached && assembly,name);
     return {byte,hex,name,consensus,canSucceedWhenReached,rawInsertion:assembly,
-      inspectionOnly:!assembly,conditions,compilerObserved:compiler.fixtures.build,argentObserved:compiler.fixtures.argent};
+      inspectionOnly:!assembly,rawConfiguration:!assembly?'inspection':!canSucceedWhenReached?'trap':index===215?'signed outcome':index>0&&index<=78?'hex payload':'instruction',
+      conditions,argentConditions:conditions.map(c=>c.rule),compilerObserved:compiler.fixtures.build,argentObserved:compiler.fixtures.argent};
   });
   const targets=instructions.filter(row=>row.conditions.length);
   assert.deepEqual(new Set(targets.map(x=>x.name)),new Set([...Object.values(RULE_OPS).flat(),'OpCheckSigFromStack']));

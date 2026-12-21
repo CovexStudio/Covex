@@ -11,7 +11,7 @@ if [[ -n "${SILVERC_PATH:-}" || -n "${ARGENTC_PATH:-}" ]]; then
   export SILVERC_PATH="$(realpath "${SILVERC_PATH:?Set both compiler paths}")"
   export ARGENTC_PATH="$(realpath "${ARGENTC_PATH:?Set both compiler paths}")"
   test -x "$SILVERC_PATH" && test -x "$ARGENTC_PATH" || exit 1
-  modes+=(--compiled)
+  modes+=(--compiled --compiled-argent --compiled-raw)
 else
   echo 'Skipping compiled cases. Set both SILVERC_PATH and ARGENTC_PATH to run them.'
 fi

@@ -1,7 +1,8 @@
+import { encodeDataPush } from './rawInstruction.js';
 import ATLAS from '../generated/covenant-atlas.json';
 import { opcodeCapabilities } from './opcodeCapabilities.js';
 import { opcodeReference } from './opcodeReference.js';
-import { EXECUTABLE_OPCODES, opcodeFamily, opcodeLabel, isRawRedeemHex, fragmentHex, walkOpcodes } from './opcodeScript.js';
+import { EXECUTABLE_OPCODES, opcodeFamily, opcodeLabel, isRawRedeemHex, fragmentHex, walkOpcodes, resolveKaspaScript } from './opcodeScript.js';
 
 const known = new Map(EXECUTABLE_OPCODES.map(op => [op.hex, op]));
 
@@ -42,6 +43,19 @@ export function opcodeSuffix(text, row) {
   }
   if (/^\s*(?:pragma\s+silverscript\b|contract\s+\w+)/im.test(text)) {
     return { error: 'This looks like SilverScript. Copy it to Source before adding opcodes here.' };
+  }
+  if (row.payload !== undefined) {
+    const encoded = encodeDataPush(row.byte,row.payload);
+    if (encoded.error) return encoded;
+    const hex = Array.from(encoded.bytes,b=>b.toString(16).padStart(2,'0')).join('');
+    const raw = isRawRedeemHex(text);
+    const before = !text.trim() ? {hex:''} : resolveKaspaScript(text);
+    if (before.error) return before;
+    if (raw && !walkOpcodes(text)) return {error:'Complete the final data push first.'};
+    const suffix = raw ? hex : (text && !text.endsWith('\n')?'\n':'')+row.name+':'+row.payload+'\n';
+    const result = resolveKaspaScript(text+suffix);
+    if (result.error || result.hex !== before.hex+hex) return {error:result.error || 'Check the current script encoding.'};
+    return {suffix, hex, nonminimal:encoded.nonminimal};
   }
   if (isRawRedeemHex(text)) {
     if (!walkOpcodes(text)) {

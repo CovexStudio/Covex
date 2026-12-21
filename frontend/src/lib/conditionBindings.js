@@ -20,7 +20,7 @@ export function bindingOptions(info,entry,cursor) {
   if (!target) return [];
   const args=argumentsAt(clean,target.param,target.stop);
   const names=new Set(args.map(p=>p.name));
-  return [...argumentsAt(clean,ctor,cend).filter(p=>p.type==='pubkey'&&!names.has(p.name)),
+  return [...(info.argent?[]:argumentsAt(clean,ctor,cend)).filter(p=>p.type==='pubkey'&&!names.has(p.name)),
     ...args.filter(p=>p.type!=='pubkey')];
 }
 

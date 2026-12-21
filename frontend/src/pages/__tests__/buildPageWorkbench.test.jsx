@@ -10,7 +10,7 @@ vi.mock('../../components/WalletContext', () => ({
   getCurrentNetwork: () => 'mainnet',
 }));
 
-const { default: Sandbox } = await import('../Sandbox.jsx');
+const { default: Sandbox, OraclePanel } = await import('../Sandbox.jsx');
 const { default: SilverTerminal } = await import('../../components/SilverTerminal.jsx');
 
 const TERMINAL_SRC = readFileSync(new URL('../../components/SilverTerminal.jsx', import.meta.url), 'utf8');
@@ -68,7 +68,7 @@ describe('the Build page still starts as one empty editor', () => {
     expect(pageHtml).not.toContain('The shape of a covenant');
     expect(pageHtml).not.toContain('Every snippet here compiles');
     // Conversion is available within a supported opcode only.
-    expect(SANDBOX_SRC).toContain('OpcodeCatalog author=');
+    expect(SANDBOX_SRC).toMatch(/<OpcodeCatalog[^;]+ author=/);
     expect(SANDBOX_SRC).not.toContain('DaaCalculator');
     expect(pageHtml).not.toContain('Convert a moment to a DAA score');
     expect(pageHtml).not.toContain('Enter a moment to convert');
@@ -376,7 +376,7 @@ describe('the outcome-provider caveat is still on the page in full', () => {
       'off-chain metadata declaration',
       'Inspect the emitted script before funding',
     ]) {
-      expect(pageHtml, sentence).toContain(sentence);
+      expect(render(<OraclePanel embedded source="" language="silverscript" />), sentence).toContain(sentence);
     }
     expect(pageHtml).not.toMatch(/deployed covenant kinds available today commit to a single resolver key/i);
   });

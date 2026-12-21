@@ -25,7 +25,7 @@ import os
 mine(1015)
 coin=min(coins(addr),key=lambda c:c.utxoEntry.blockDaaScore)
 assert coin.utxoEntry.blockDaaScore+1000<call('GetServerInfo').virtualDaaScore
-fixture=dict(compile='--compiled' in sys.argv,interleaved='--interleaved' in sys.argv,witness='--witness' in sys.argv,
+fixture=dict(compile=any(m.startswith('--compiled') for m in sys.argv),raw='--compiled-raw' in sys.argv,argent='--compiled-argent' in sys.argv,interleaved='--interleaved' in sys.argv,witness='--witness' in sys.argv,
              network='simnet',value=str(coin.utxoEntry.amount),txid=coin.outpoint.transactionId,index=coin.outpoint.index)
 print('mature',fixture)
 result=json.loads(subprocess.check_output(['node','--no-warnings','--loader','../conformance/lib/loader.mjs','scripts/simnet-plan.mjs'],cwd=os.environ['FRONTEND'],input=json.dumps(fixture),text=True))
@@ -60,6 +60,10 @@ for n,row in enumerate(result['txs']):
    tx.inputs[0].signatureScript='00'+tx.inputs[0].signatureScript
    rejected(tx,'unexpected items')
    rejected(convert(result['negative']),'verification failed')
+   assert len(result['refusals'])==12
+   for case in result['refusals']:
+    print('oracle case',case['label'])
+    rejected(convert(case['row']),case['reason'])
   else:
    tx.lockTime-=1
    rejected(tx,'Unsatisfied lock time')

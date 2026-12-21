@@ -1,4 +1,4 @@
-import { lazy, Suspense, useId, useLayoutEffect, useRef, useState } from 'react';
+import { cloneElement, lazy, Suspense, useId, useLayoutEffect, useRef, useState } from 'react';
 import { matchOpcode, opcodeChoices, opcodeLibrary } from '../lib/opcodeChoices.js';
 import { EXECUTABLE_OPCODES } from '../lib/opcodeScript.js';
 import {
@@ -6,6 +6,7 @@ import {
   Link2, Plus, Rows3, Scissors, Search, Star, ToggleLeft,
 } from '../lib/routeIcons.js';
 import { choicesFor } from '../lib/opcodeAuthoring.js';
+import RawInstruction from './RawInstruction.jsx';
 import OpcodeAuthor from './OpcodeAuthor.jsx';
 import './opcodeExamples.css';
 import './opcodeCatalog.css';
@@ -37,7 +38,13 @@ function category({ byte, family, mode }) {
 const topics = {
   OpCheckLockTimeVerify:'lock time timelock date deadline duration daa score timestamp utc',
   OpCheckSequenceVerify:'relative timelock duration age from funding daa',
-  OpCheckSigFromStack:'signed oracle outcome provider message',
+  OpCheckSigFromStack:'signed oracle outcome provider message threshold add oracle observation',
+  OpCheckSig:'spend authorization owner signer public key signature',
+  OpTxOutputAmount:'payout minimum amount exact kas recipient change',
+  OpTxInputAmount:'payment balance input amount deduction fee',
+  OpTxOutputSpk:'recipient address destination output script',
+  OpSHA256:'hashlock hash comparison preimage commitment',
+  OpCheckMultiSig:'joint co-sign multiple keys threshold multisignature escrow',
 };
 const library = opcodeLibrary.map(row => ({ ...row, family: category(row) }));
 const known = new Map(library.map(op => [op.hex, op]));
@@ -45,7 +52,7 @@ const OpcodeExamples = lazy(() => import('./OpcodeExamples.jsx').catch(() => ({
   default: () => <p role="alert">Examples could not load. Check your connection and reload the page.</p>,
 })));
 
-function OpcodeNotes({ row, id }) {
+function OpcodeNotes({ row, id, children }) {
   const [expanded, setExpanded] = useState(false);
   const { build, studio, argent } = row.fixtures;
   const compilers = [build.length && 'SilverScript', studio.length && 'Studio', argent.length && 'Argent'].filter(Boolean);
@@ -53,7 +60,7 @@ function OpcodeNotes({ row, id }) {
     <div className="desk-opcode-notes" id={id}>
       <strong>Byte {row.byte}, {row.gate}, {row.mode}</strong>
       <code>{row.stack}</code>
-      <p>{row.text}</p>
+      {children || <p>{row.text}</p>}
       {row.constraints && <p>{row.constraints}</p>}
       {(!row.fragment || row.gate === 'Trap') && <p>{row.raw}</p>}
       {row.aliases.length > 0 && <p>Aliases {row.aliases.join(', ')}</p>}
@@ -91,12 +98,13 @@ function reveal(element) {
 function navigate(event) {
   const { key, target } = event;
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
+  if (target.closest('.oa-raw')) return;
   const search = target.matches('input[type=search]');
-  const current = target.closest('.opcode-family > summary, .desk-opcode');
+  const current = target.closest('.oa-direct, .opcode-family > summary, .desk-opcode');
   if (!search && !current) return;
   const panel = event.currentTarget;
   const inspect = current?.querySelector('button[aria-expanded]');
-  if (!search && (key === 'ArrowRight' || key === 'ArrowLeft')) {
+  if (!search && !current?.matches('.oa-direct') && (key === 'ArrowRight' || key === 'ArrowLeft')) {
     event.preventDefault();
     const open = key === 'ArrowRight';
     if (!inspect) current.parentElement.open = open;
@@ -107,7 +115,7 @@ function navigate(event) {
     return;
   }
   if (!(search ? ['ArrowDown','ArrowUp'] : ['ArrowDown','ArrowUp','Home','End']).includes(key)) return;
-  const controls = panel.querySelectorAll('.opcode-family > summary, .opcode-family[open] .desk-opcode, .opcode-results > .opcode-board .desk-opcode');
+  const controls = panel.querySelectorAll('.oa-direct, .opcode-family > summary, .opcode-family[open] .desk-opcode, .opcode-results > .opcode-board .desk-opcode');
   if (!controls.length) return;
   event.preventDefault();
   const i = Array.prototype.indexOf.call(controls, current);
@@ -122,7 +130,11 @@ function navigate(event) {
 }
 
 /** Only catalog byte IDs are saved. A favorite never inserts an instruction. */
-export default function OpcodeCatalog({ onPick, oracle, author }) {
+function MetadataEditor({editor,onApplied}) {
+  return cloneElement(editor,{onApplied});
+}
+
+export default function OpcodeCatalog({ onPick, oracle, author, raw }) {
   const [session,configure]=useState(null);
   const [previous,remember]=useState(null);
   const list = useRef(null);
@@ -166,19 +178,19 @@ export default function OpcodeCatalog({ onPick, oracle, author }) {
     try { window.localStorage.setItem(key, JSON.stringify(next)); } catch { /* Tab-only in private mode. */ }
   };
   const begin=(row,trigger)=>{
-    configure({row,trigger,scroll:trigger.closest(".opcode-results")?.scrollTop ?? 0,source:author.source,cursor:author.cursor(),network:author.network,project:author.project});
+    configure({row,trigger,raw:!!author.raw,argent:!!author.argent,scroll:trigger.closest(".opcode-results")?.scrollTop ?? 0,source:author.source,cursor:author.cursor(),network:author.network,project:author.project});
   };
   const board = members => (
     <div className="opcode-board">
       {members.map(row => {
-        const configurable=author && (row.name==='OpCheckSigFromStack'||choicesFor(row.name).length>0);
+        const configurable=author && (row.name==='OpCheckSigFromStack'||!author.raw&&choicesFor(row.name).length>0);
         const favorite = choices.favorites.includes(row.hex);
         const open = detail === row.hex;
         const id = prefix + row.hex;
         return (
           <div key={row.hex} data-opcode-entry={row.hex}>
             <div className="desk-opcode">
-              <button type="button" aria-expanded={open} title={configurable?'Configure '+row.name:undefined} aria-description={configurable?'Configure a SilverScript condition':undefined} aria-controls={open ? id : undefined}
+              <button type="button" aria-expanded={open} title={configurable?'Configure '+row.name:undefined} aria-description={configurable?(author.raw?'Configure a signed outcome':author.argent?'Configure an Argent condition':'Configure a SilverScript condition'):undefined} aria-controls={open ? id : undefined}
                 aria-label={`Inspect ${row.name} (0x${row.hex})`}
                 onClick={event => {
                   if (configurable) {
@@ -209,7 +221,18 @@ export default function OpcodeCatalog({ onPick, oracle, author }) {
                 </button>
               </>}
             </div>
-            {open && <OpcodeNotes row={row} id={id} />}
+            {open && <OpcodeNotes row={row} id={id}>
+              {raw && onPick && row.fragment && row.gate!=='Trap' && <RawInstruction row={row} raw={raw}
+                cancel={()=>{
+                  document.getElementById(id)?.parentElement.querySelector('.desk-opcode button')?.focus();
+                  setDetail('');
+                }}
+                apply={instruction=>{
+                  if (onPick(instruction)===false) return;
+                  save({recent:[row.hex,...choices.recent]});
+                  setDetail('');
+                }}/>}
+            </OpcodeNotes>}
           </div>
         );
       })}
@@ -220,6 +243,7 @@ export default function OpcodeCatalog({ onPick, oracle, author }) {
     <aside className="opcode-catalog" aria-label="Opcode library" onKeyDown={session && author ? undefined : navigate}
       data-opcode-catalog="1" data-opcode-count={EXECUTABLE_OPCODES.length} data-reference-count={library.length}>
       {session && author && <OpcodeAuthor session={session} author={author}
+        metadata={!session.raw && !session.argent && session.row.name==='OpCheckSigFromStack' && oracle ? <MetadataEditor editor={oracle} onApplied={()=>finish(true)}/> : null}
         previous={previous?.project===author.project?previous:null}
         cancel={()=>finish(false)} complete={record=>{
           if (!author.apply(record.after,session.source)) return;
@@ -257,10 +281,12 @@ export default function OpcodeCatalog({ onPick, oracle, author }) {
       <div className="opcode-results" ref={list}>
         <div hidden={!info} id={prefix + 'info'} className="opcode-guide">
           <p>Of {library.length} bytes, {EXECUTABLE_OPCODES.length} can be appended in Raw script. Five always fail when reached. The other {library.length - EXECUTABLE_OPCODES.length} are for inspection only.</p>
-          <p>Use ↑ and ↓ to browse, → to expand and ← to collapse. Select a name to inspect the instruction or configure a supported SilverScript condition.</p>
+          <p>Use ↑ and ↓ to browse, → to expand and ← to collapse. Select a name to inspect the instruction or configure a supported condition.</p>
         </div>
-        {view === 'All' && (!q || q === 'oracle') && (typeof oracle==='function' ? oracle(author && (event=>begin(
-          library.find(row=>row.name==='OpCheckSigFromStack'),event.currentTarget))) : oracle)}
+        {view === 'All' && (!q || 'add oracle'.includes(q) || q==='signed outcome') && oracle && (author ?
+          <button type="button" className="oa-direct" onClick={event=>begin(known.get('d7'),event.currentTarget)}>
+            <KeyRound size={16} aria-hidden="true"/>Add Oracle<ChevronRight size={14} aria-hidden="true"/>
+          </button> : oracle)}
         {view === 'All' ? Object.entries(families).map(([family, [title, Icon]]) => {
           const members = rows.filter(row => row.family === family);
           if (!members.length) return null;

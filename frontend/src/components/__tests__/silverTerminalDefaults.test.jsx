@@ -12,7 +12,7 @@ vi.mock('../../components/WalletContext', () => ({
 }));
 
 const { default: SilverTerminal } = await import('../SilverTerminal.jsx');
-const { default: Sandbox } = await import('../../pages/Sandbox.jsx');
+const { default: Sandbox, OraclePanel } = await import('../../pages/Sandbox.jsx');
 
 // Pin for the Build page's default editor state (successor to the iter-03 pin).
 //
@@ -115,7 +115,8 @@ describe('the Build page default state', () => {
     // compiled metadata, never on-chain enforcement by itself. The proof half of this
     // sentence went with the ZK on 2026-09-07; the resolver half is what remains, and it
     // has to keep saying it, because a switch that writes a directive reads as a control.
-    expect(pageHtml).toContain('compiled');
-    expect(pageHtml).toMatch(/On-chain enforcement comes only from the exact RedeemKind and redeem script you deploy/i);
+    const compatibility=renderToStaticMarkup(<OraclePanel embedded source="" language="silverscript" />);
+    expect(compatibility).toContain('compiled');
+    expect(compatibility).toMatch(/On-chain enforcement comes only from the exact RedeemKind and redeem script you deploy/i);
   });
 });

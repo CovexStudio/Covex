@@ -37,7 +37,7 @@ for (const engine of (process.env.ENGINES||'chromium firefox webkit').split(' ')
    const editor=page.getByTestId('build-editor-input');
    const author=page.locator('.op-author');
    const search=page.locator('.opcode-search input');
-   const insert=button('Insert into editor');
+   const insert=button('Insert into terminal');
    const open=async(name,hex)=>{
      if(width<900 && !await page.locator('.bd-drawer').isVisible())await button('Opcodes').tap();
      await search.fill(hex);
@@ -151,14 +151,12 @@ for (const engine of (process.env.ENGINES||'chromium firefox webkit').split(' ')
    await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')?.includes('OpCheckLockTimeVerify'));
    await search.fill('oracle');
    assert.equal(await search.inputValue(),'oracle');
-   const oracle=page.locator('.opcode-oracle');
-   await oracle.locator(':scope > summary').click();
-   await button('Verify a signed outcome').click();
+   await button('Add Oracle').click();
    await author.getByLabel('Event ID').fill('sample.42');
    await author.getByLabel('Expected outcome').fill('won');
-   await author.getByLabel('Public keys, one per line').fill('invalid');
+   await author.getByLabel('Provider 1 public key').fill('invalid');
    assert(await insert.isDisabled());
-   await author.getByLabel('Public keys, one per line').fill('79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798');
+   await author.getByLabel('Provider 1 public key').fill('79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798');
    await author.getByLabel('Entry',{exact:true}).selectOption('save');
    assert.match(await preview.textContent(),/checkMsgSig\(observationSignature_save_1/);
    await shot('observation');

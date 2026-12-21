@@ -5,6 +5,7 @@
 // bytes and the P2SH address. The page does not fund that address.
 // Disabled, reserved, and always-illegal bytes are absent from this list.
 
+import { encodeDataPush } from './rawInstruction.js';
 import ATLAS from '../generated/covenant-atlas.json';
 import { normalizeScriptHex, walkOpcodes, scriptDefect, EDITOR_REDEEM_LIMIT } from './kaspaScript.js';
 
@@ -301,7 +302,7 @@ export function resolveKaspaScript(source) {
   }
   // Recognize comments and separators outside strings. Removing them before
   // tokenizing would alter literal bytes and therefore the resulting lock.
-  const token = /[\s,]+|\/\/[^\n]*|#[^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|<[^>\n]*>|0[xX][0-9a-fA-F]+|-?\d+|[A-Za-z_][A-Za-z0-9_]*|./g;
+  const token = /[\s,]+|\/\/[^\n]*|#[^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|<[^>\n]*>|0[xX][0-9a-fA-F]+|-?\d+|[A-Za-z_][A-Za-z0-9_]*(?::[a-fA-F0-9]+)?|./g;
   const parts = [];
   let size = 0;
   let match;
@@ -334,10 +335,15 @@ export function resolveKaspaScript(source) {
       }
       parts.push(scriptNumberPush(word));
     } else if (/^[A-Za-z_]/.test(word)) {
-      const key = word.toLowerCase();
+      const [key,payload] = word.toLowerCase().split(':');
       const row = BY_NAME.get(key);
       if (!row) return fail(REFUSED.get(key) || ('No Kaspa opcode is named ' + word + '. Check the spelling in Opcodes.'));
-      parts.push(opcodeFragment(row));
+      if (payload === undefined) parts.push(opcodeFragment(row));
+      else {
+        const push = encodeDataPush(row.byte,payload);
+        if (push.error) return fail(push.error);
+        parts.push(push.bytes);
+      }
     } else {
       return fail('Unexpected character “' + word + '”. Use opcode names or enclose hex bytes in angle brackets.');
     }
@@ -348,7 +354,7 @@ export function resolveKaspaScript(source) {
   return { ok: true, hex: bytesToHex(concatBytes(parts)) };
 }
 
-const SCRIPT_TOKEN = /\/\/[^\n]*|#[^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|<[^>\n]*>|0[xX][0-9a-fA-F]+|-?\d+|[A-Za-z_][\w]*/g;
+const SCRIPT_TOKEN = /:[a-fA-F0-9]+|\/\/[^\n]*|#[^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|<[^>\n]*>|0[xX][0-9a-fA-F]+|-?\d+|[A-Za-z_][\w]*/g;
 
 /** Colour a Kaspa script without dropping a character. */
 export function highlightKaspaScript(source, { families = false } = {}) {
@@ -362,7 +368,7 @@ export function highlightKaspaScript(source, { families = false } = {}) {
     const word = match[0];
     let cls = 'sv-keyword';
     if (word.startsWith('//') || word.startsWith('#')) cls = 'sv-comment';
-    else if (word.startsWith('"') || word.startsWith("'") || word.startsWith('<') || /^0x/i.test(word)) cls = 'sv-string';
+    else if (word.startsWith('"') || word.startsWith("'") || word.startsWith('<') || word.startsWith(':') || /^0x/i.test(word)) cls = 'sv-string';
     else if (/^-?\d+$/.test(word)) cls = 'sv-number';
     else if (families) {
       const row = BY_NAME.get(word.toLowerCase());

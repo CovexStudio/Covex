@@ -3,7 +3,8 @@ import { diagnosticLine, lineRange } from '../lib/silverContract.js';
 import { useSourceEdits } from './SourceEditTools.jsx';
 // Argent converts one actor at a time into SilverScript. An answer belongs
 // only to the exact editor request that started it, even after a retry.
-import { useLayoutEffect, useRef, useState } from 'react';
+import { sourceEditRange } from '../lib/sourceEditRange.js';
+import { useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { apiUrl } from '../lib/apiBase';
 import TerminalBar from './TerminalBar.jsx';
 import { Button } from './ui/Button';
@@ -82,7 +83,7 @@ function startCompile(request, onTimeout) {
   return job;
 }
 
-export default function ArgentPanel({ active = true, source = '', onSource, onLoaded, onReset }) {
+export default function ArgentPanel({ authorRef, active = true, source = '', onSource, onLoaded, onReset }) {
   const [result, setResult] = useState(null);
   const [cleared, setCleared] = useState('');
   const taRef = useRef(null);
@@ -169,6 +170,16 @@ export default function ArgentPanel({ active = true, source = '', onSource, onLo
   };
 
   const edits = useSourceEdits(taRef,source,changeSource,'argent');
+  useImperativeHandle(authorRef,()=>({
+    cursor:()=>taRef.current?.selectionStart??null,
+    updateSource(next,expected){
+      if(!active||source!==expected)return false;
+      const range=sourceEditRange(taRef.current,source,next);
+      if(!range)return false;
+      edits.edit(...range);
+      return true;
+    },
+  }));
   const onKeyDown = (e) => {
     if (edits.key(e)) return;
     if (e.nativeEvent.isComposing || e.repeat && e.key === 'Enter') return;

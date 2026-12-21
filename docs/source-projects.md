@@ -23,23 +23,32 @@ Choose **Opcodes** to toggle the reference or open it on a phone. Use **All**, *
 
 ## Configure an instruction
 
-In SilverScript, open **Opcodes** and search for `0xac` to configure a signature check. Enter a public x-only key or choose a constructor key. Name the signature parameter or reuse a compatible one in the selected entry. A spender-supplied key cannot establish a fixed owner. Choose an entry if the contract has several. Review the whole file, including any new parameters. **Insert into editor** applies one undoable edit. Cancel leaves the source alone. If you edit the file while the preview is open, close it and start from the revised source.
+In SilverScript, open **Opcodes** and search for `0xac` to configure a signature check. Enter a public x-only key or choose a constructor key. Name the signature parameter or reuse a compatible one in the selected entry. A spender-supplied key cannot establish a fixed owner. Choose an entry if the contract has several. Review the whole file, including any new parameters. **Insert into terminal** applies one undoable edit. Cancel leaves the source alone. If you edit the file while the preview is open, close it and start from the revised source.
 
 Use an empty buffer for a minimal example. In an existing contract, place the cursor between statements in the intended entry or review the proposed end-of-entry insertion. Complex scopes can require a manual edit. Supply any new public constructor arguments, compile again and test both acceptance and rejection. An additional condition can make an existing branch impossible to spend.
 
 **Time conditions.** For `0xb0`, choose the appropriate transaction lock time. An absolute DAA score and a Unix timestamp in milliseconds use different ranges. For `0xb1`, relative DAA age measures an interval from funding. Calendar projections are estimates. Check the network and refresh an expired reading explicitly. Use the [standalone converter](https://covex.studio/tools/daa/) for independent calculations.
 
-**Signed outcomes.** Choose **OpCheckSigFromStack** in Opcodes. A new contract also requires a spending public key. Inspect the exact message and digest before insertion. Supply up to three distinct provider public keys. The default requires all of them. For a smaller threshold, inspect the eligible groups and supply the group selector and signatures in the exact parameter order. Each selected key must sign the same digest for the stated network, event and outcome. It does not expire, prevent reuse, validate the real-world result or constrain the payout. Keep separate authorization and output checks. A declaration in a preview comment alone enforces nothing.
+**Signed outcomes.** Choose **Opcodes → Add Oracle** or select **OpCheckSigFromStack**. A new contract also requires a spending public key. Inspect the exact message and digest before insertion. Supply up to three distinct provider public keys. The default requires all of them. For a smaller threshold, inspect the eligible groups and supply the group selector and signatures in the exact parameter order. Each selected key must sign the same digest for the stated network, event and outcome. It does not expire, prevent reuse, validate the real-world result or constrain the payout. Keep separate authorization and output checks. A declaration in a preview comment alone enforces nothing.
+
+**Message binding.** The default message is `covex-observation/v1|network|event|outcome`. Adding a unique contract reference changes it to `covex-observation/v2|network|reference|event|outcome`. Providers sign the SHA-256 digest of exactly those UTF-8 bytes with no newline. Use the values in the preview. The reference is supplied by the author. A different contract can reuse it. Check the actual transaction separately.
+
+**Recovery key.** On new source only, you can explicitly allow a separate signer to spend at or after a DAA score. This key can spend without the original owner or providers. The original signed path stays active. The recovery path sets no payment destination. Review the lock time and use a nonfinal input sequence.
+
+**Argent.** Start empty or select an entry that emits none in a single actor. Generated rules use inline public keys. Review the lowered code because the compiler also requires zero authorized successor outputs for that input. Edit actors with other output shapes manually. Preserve any required bindings.
+
+**Raw script.** Select a data push and enter complete hex bytes. For example, `OpData2:1234` assembles as `021234`. Length-prefixed forms keep the selected opcode, even when a shorter encoding exists. The editor checks the byte representation. Test execution and relay separately. A signed outcome guard runs before the existing program. Push the original arguments first, then provider signatures in group order and the group number when applicable. In a new script with recovery enabled, add a final true for the signed path. For recovery supply the recovery signature and false.
 
 ### Reproduce the coverage
 
-The [opcode table](opcode-capabilities.json) covers all 256 bytes. The contextual generator offers [80 choices across 54 target bytes](opcode-authoring.json). Some operations need surrounding code or stack state. Seeing a byte in compiler output doesn't establish that a standalone expression exists. Raw assembly, inspection and Argent compilation have separate coverage.
+The [opcode table](opcode-capabilities.json) covers all 256 bytes. The contextual generator offers [89 choices across 60 target bytes](opcode-authoring.json). Some operations need surrounding code or stack state. Seeing a byte in compiler output doesn't establish that a standalone expression exists. Raw assembly, inspection and Argent compilation have separate coverage.
 
-From `frontend`, with Node 22.22.0, installed dependencies and absolute paths in `SILVERC_PATH` and `COVEX_TOCCATA_REPLAY2` for the supported compiler and native replay executable, run
+From `frontend`, with Node 22.22.0, installed dependencies and absolute paths in `SILVERC_PATH` and `COVEX_TOCCATA_REPLAY2` for the supported compiler and native replay executable and `ARGENTC_PATH` for the Argent compiler, run
 
 ```sh
 node scripts/author-matrix.mjs
 node scripts/check-author-execution.mjs
+node scripts/check-author-execution.mjs --argent
 node scripts/check-observer-execution.mjs
 ```
 

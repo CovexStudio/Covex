@@ -2,6 +2,8 @@
 // No provider, wallet storage, network submission or mainnet address handling.
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
+import { rawObservation } from '../src/lib/rawObservation.js';
+import { authorObservation } from '../src/lib/observerCondition.js';
 import { redeemMultisig } from '../src/lib/composer/redeem.js';
 import { ARGENT_COUNTER, ARGENT_COUNTER_CTOR, ARGENT_COUNTER_SILVER } from '../src/lib/argentProbe.js';
 import assert from 'node:assert/strict';
@@ -125,6 +127,28 @@ function compiledCases() {
   assert.equal(readFileSync(generated,'utf8'),ARGENT_COUNTER_SILVER);
   const two=[bytes(0),bytes(1)];
   const escrow=entry=>compile(source('c12_refund_after_timeout'),[...two,number(395000000),number(395000000),number(3)],entry);
+  // Exercise precisely the source emitted by Add Oracle, including dispatch and witnesses.
+  const oracleValues={owner:pub(0), providers:[pub(1),pub(2),pub(3)].join('\n'),required:'2',
+    event:'delivery.24',outcome:'released',context:'order-471',fallback:true,recoveryKey:pub(4),recoveryDaa:'100'};
+  function observation(overrides={},network='simnet') {
+    const result=(seed.raw?rawObservation:authorObservation)({source:'',argent:seed.argent,network,values:{...oracleValues,...overrides}});
+    assert(result.ok,result.error);
+    return result;
+  }
+  let observationPath=join(work,'Observed.sil');
+  if(seed.argent) {
+    const path=join(work,'Guard.ag');
+    const lowered=join(work,'guard-output');
+    writeFileSync(path,observation().source);
+    execFileSync(process.env.ARGENTC_PATH,['build',path,'--out',lowered],{stdio:'pipe'});
+    observationPath=join(lowered,'sil','Guard.sil');
+  } else if(!seed.raw)writeFileSync(observationPath,observation().source);
+  const oracle=entry=>seed.raw ? {redeem:observation().hex,selector:entry==='spend'?'01':''} : compile(observationPath,[],entry);
+  const witness=(n,obs=observation())=>bytesToHex(schnorr.sign(hexToBytes(obs.digest),key(n)));
+  const signed=oracle('spend');
+  const recovered=oracle('recover');
+  assert.equal(signed.redeem,recovered.redeem);
+  const refusals=[];
   const cases=[
     ['signature',compile(source('c01_single_entry'),[bytes(0)],'release'),[slot(0)],[0]],
     ['joint branch',compile(source('c02_multi_entry'),[...two,bytes(2)],'jointRelease'),[slot(0),slot(1)],[1,0]],
@@ -133,16 +157,18 @@ function compiledCases() {
     ['timeout recovery',escrow('recover'),[slot(0)],[0]],
     ['Argent hold',compile(generated,ARGENT_COUNTER_CTOR,'hold'),[],[]],
     ['native two of three',{redeem:bytesToHex(redeemMultisig([pub(0),pub(1),pub(2)],2))},[slot(0),slot(2)],[2,0]],
+    ['signed outcome',signed,[slot(0),witness(1),witness(3),'02'],[0]],
+    ['timed key',recovered,[slot(4)],[4]],
   ];
   // The common funding transaction and each spend reserve 3,000,000 test sompi.
-  const values=['997000000','400000000','400000000','800000000','800000000','800000000','800000000'];
+  const values=['997000000','400000000','400000000','800000000','800000000','800000000','400000000','200000000','200000000'];
   assert.equal(values.length,cases.length);
   let negative;
   const funding=add({inputs:[input(seed.txid,seed.index,seed.value,'51')],
     outputs:cases.map(([,c],i)=>({script_public_key_hex:script(c.redeem),value_sompi:values[i]}))});
   for (const [i,[name,{redeem,selector},args,signers]] of cases.entries()) {
     const coin=input(funding,i,values[i],redeem);
-    coin.unlocking_args=selector?[...args,selector]:args;
+    coin.unlocking_args=selector!==undefined?[...args,selector]:args;
     if(name==='all three'){
       // In the pinned compiler a sig parameter must contain 65 bytes, even on a counted branch.
       const counted=compile(source('c03_multi_party_threshold'),[...two,bytes(2)],'approveTwo');
@@ -154,10 +180,33 @@ function compiledCases() {
     const refund=name==='timeout recovery';
     if(refund)coin.sequence='3';
     const payout=refund?['395000000','402000000']:[String(BigInt(values[i])-3000000n)];
-    add({inputs:[coin],outputs:payout.map((value_sompi,j)=>({script_public_key_hex:p2pkSpkHex(pub(j)),value_sompi}))},signers);
+    const transfer={inputs:[coin],outputs:payout.map((value_sompi,j)=>({script_public_key_hex:p2pkSpkHex(pub(j)),value_sompi}))};
+    if(name==='timed key')transfer.lock_time='100';
+    function deny(label,unlock,role=0,lock_time=transfer.lock_time,reason='verification failed') {
+      add({...transfer,lock_time,inputs:[{...coin,unlocking_args:[slot(role),...unlock,selector]}]},[role]);
+      refusals.push({label,reason,row:txs.pop()});
+    }
+    if(name==='signed outcome'){
+      const a=witness(1),b=witness(3);
+      deny('wrong provider',[a,witness(2),'02']);
+      deny('duplicated signature',[a,a,'02']);
+      deny('wrong outcome',[a,witness(3,observation({outcome:'denied'})),'02']);
+      deny('wrong event',[a,witness(3,observation({event:'delivery.25'})),'02']);
+      deny('different contract reference',[a,witness(3,observation({context:'order-472'})),'02']);
+      deny('foreign network',[a,witness(3,observation({},'devnet')),'02']);
+      deny('wrong group',[a,b,'03']);
+      deny('wrong owner',[a,b,'02'],2,undefined,seed.raw?'false stack entry':'verification failed');
+      deny('insufficient signatures',[a,'','02'],0,undefined,seed.raw?'malformed signature':'verification failed');
+      deny('missing signature',[a,'02'],0,undefined,seed.raw?'verification failed':'pick at an invalid location');
+    }
+    if(name==='timed key'){
+      deny('before recovery',[],4,'99','Unsatisfied lock time');
+      deny('unauthorized recovery',[],0,'100',seed.raw?'false stack entry':'verification failed');
+    }
+    add(transfer,signers);
     txs.at(-1).label=name;
   }
-  return {txs,negative};
+  return {txs,negative,refusals};
 }
 
 console.log(JSON.stringify(seed.compile ? compiledCases() : seed.witness ? publicWitnessCases() : continuationCases()));
