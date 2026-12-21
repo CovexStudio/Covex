@@ -1,4 +1,4 @@
-export const SHARE_TITLE = 'Covex: Build, publish and play covenant events on Kaspa';
+export const SHARE_TITLE = 'Build with Kaspa covenants';
 export const DEFAULT_DESC =
   'Write, compile, test and fund a Kaspa covenant in Build. Design, preview and publish its event interface in Studio.';
 export const EVENT_DESC = 'A live event on Kaspa. Its covenant holds the KAS, checks every move and pays out by its own rules.';
@@ -9,7 +9,7 @@ export const CARD_WIDTH = 1200;
 export const CARD_HEIGHT = 630;
 
 export const CARDS = {
-  main: { file: '/og/v3/main.png', alt: 'Covex: build covenants on Kaspa. Test and fund the rules in Build. Design and publish in Studio.' },
+  main: { file: '/og/v4/main.png', alt: 'A teal glass Covex logo above the Covex wordmark, framed by waves of light.' },
   explore: { file: '/og/v3/explore.png', alt: 'Covex Explore: live covenant events on Kaspa.' },
   build: { file: '/og/v3/build.png', alt: 'Covex Build: write rules for Kaspa in SilverScript, compile, test and review funding.' },
   studio: { file: '/og/v3/studio.png', alt: 'Covex Studio: build the interface for your covenant with live phone and desktop previews.' },

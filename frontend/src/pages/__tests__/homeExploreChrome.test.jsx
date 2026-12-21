@@ -285,19 +285,20 @@ describe('the share card matches the hero', () => {
     expect(themeScript).toContain("d.setAttribute('data-theme','dark')");
   });
 
-  it('keeps a short tab name and a real icon while the share title stays long', () => {
+  it('keeps the Covex tab name and icon separate from the share title', () => {
     expect(indexHtml).toContain('<title>Covex</title>');
     expect(indexHtml).toContain('name="apple-mobile-web-app-title" content="Covex"');
     expect(indexHtml).toContain('rel="icon" href="/favicon.ico?v=icon1004"');
     expect(indexHtml).toContain('href="/apple-touch-icon.png"');
-    expect(indexHtml).toContain('content="Covex: Build, publish and play covenant events on Kaspa"');
+    expect(indexHtml).toContain('property="og:title" content="Build with Kaspa covenants"');
+    expect(indexHtml).toContain('name="twitter:title" content="Build with Kaspa covenants"');
     expect(routeMeta).toContain("import { SITE_TAB_TITLE } from '../siteRules.js'");
     expect(read('siteRules.js')).toContain("export const SITE_TAB_TITLE = 'Covex'");
     // Pre-made pages are removed (t42u): no route meta for them.
     for (const gone of ['/vault', '/predict', '/raffle', '/raffle/', '/chess', '/markets', '/zk-market', '/pools']) {
       expect(shareCards).not.toContain(`{ p: '${gone}',`);
     }
-    expect(shareCards).toContain("export const SHARE_TITLE = 'Covex: Build, publish and play covenant events on Kaspa'");
+    expect(shareCards).toContain("export const SHARE_TITLE = 'Build with Kaspa covenants'");
     expect(routeMeta).toContain('document.title = SITE_TAB_TITLE;');
     expect(routeMeta).toContain("setAttribute('content', shareTitle)");
     expect(manifest).toContain('"theme_color": "#05050A"');
@@ -305,12 +306,11 @@ describe('the share card matches the hero', () => {
     expect(manifest).toContain('"protocol": "web+covex"');
     expect(manifest).toContain('focus-existing');
     expect(manifest).not.toContain('#49EACB');
-    expect(indexHtml).toContain('property="og:image" content="%SITE_ORIGIN%/og/v3/main.png"');
-    expect(indexHtml).toContain('name="twitter:image" content="%SITE_ORIGIN%/og/v3/main.png"');
+    expect(indexHtml).toContain('property="og:image" content="%SITE_ORIGIN%/og/v4/main.png"');
+    expect(indexHtml).toContain('name="twitter:image" content="%SITE_ORIGIN%/og/v4/main.png"');
     expect(indexHtml).toContain('name="twitter:card" content="summary_large_image"');
     expect(indexHtml).toContain('property="og:image:width" content="1200"');
     expect(indexHtml).toContain('property="og:image:height" content="630"');
-    expect(indexHtml).toContain('og/v3/main.png');
     expect(indexHtml).toContain('summary_large_image');
   });
 });
