@@ -121,6 +121,20 @@ export function libraryItem(type, board) {
     const x = layer.x + layer.w + 8;
     if (fits(x, layer.y)) return { ...item, x, y:layer.y };
   }
+  // The edges above are not enough when a wide layer occupies the bottom
+  // of the board. Scan the remaining horizontal gaps before falling back.
+  const sorted = visible.slice().sort((a, b) => a.x - b.x);
+  const starts = [8, ...visible.map(i => i.y + i.h + 8)];
+  for (const y of starts) {
+    if (y < 0 || y + item.h > board.h) continue;
+    let x = 8;
+    for (const i of sorted) {
+      if (i.x >= x + item.w + 8) break;
+      if (i.y + i.h <= y || i.y >= y + item.h) continue;
+      x = Math.max(x, i.x + i.w + 8);
+    }
+    if (fits(x, y)) return { ...item, x, y };
+  }
   return item;
 }
 

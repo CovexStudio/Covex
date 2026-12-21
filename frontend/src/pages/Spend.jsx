@@ -213,20 +213,35 @@ export default function Spend() {
     {offline?<p role="alert">Switch Covex and your wallet to mainnet to use Spend.</p>:prepared?
       <Review prepared={prepared} wallet={wallet} edit={()=>review(null)}/>:
       inspection?<section className="sp-panel" aria-label="External file inspection">
-        <h2>{inspection.extension.toUpperCase()} inspection</h2>
-        <p>Unverified fields in file order. Conversion can lose sequences, compute budgets or covenant bindings. Use the original signer or request a complete Co-sign file.</p>
+        <h2>{inspection.format} inspection</h2>
+        <p>These fields come from the file. No network, previous outputs or signatures have been verified. A signer may drop sequences, compute budgets or covenant bindings during conversion.</p>
         <div className="sp-line">
           <button onClick={()=>inspect(null)}>Return to Spend</button>
           <button onClick={()=>download(inspection.original,'original.'+inspection.extension)}>Save original file</button>
         </div>
-        {inspection.envelope && <details>
+        {inspection.summary.length===1&&inspection.summary[0].totals&&<p>
+          Reported input total <strong>{inspection.summary[0].totals.inputsSompi} sompi</strong>.
+          {' '}Output total <strong>{inspection.summary[0].totals.outputsSompi} sompi</strong>.
+          {' '}The difference of {inspection.summary[0].totals.differenceSompi} sompi is unverified.
+        </p>}
+        {inspection.envelope ? <details>
           <summary>Change file wrapper</summary>
-          <p>Copies the transaction JSON unchanged. This does not verify signatures or create a Covex spend. Check support in the receiving tool.</p>
-          <button onClick={()=>download(inspection.envelope.file,'transaction.'+inspection.envelope.extension)}>
-            {inspection.extension==='pskt'?'Wrap in PSKB':'Extract PSKT JSON'}
-          </button>
-        </details>}
+          <p>Copies the inner JSON without rebuilding the transaction. Check the receiving tool's support before sharing. All original fields, including any witnesses, travel with the file.</p>
+          <div className="sp-line">
+            {inspection.envelope.file&&<button onClick={()=>download(inspection.envelope.file,'transaction.'+inspection.envelope.extension)}>
+              {inspection.extension==='pskt'?'Wrap in PSKB':'Extract PSKT JSON'}
+            </button>}
+            {inspection.envelope.alternative&&<button onClick={()=>download(inspection.envelope.alternative,'transaction.pskt')}>
+              {inspection.envelope.alternativeLabel}
+            </button>}
+          </div>
+        </details>:<p role="status">{inspection.summary.length>1?
+          `This bundle contains ${inspection.summary.length} transactions. Keep the bundle together.`:
+          (inspection.summary[0].issues[0]||'Only a single complete PSKT v2 record for a version 1 transaction can change wrappers within the file size limit.')}
+          {' '}Keep the original file or ask for a complete Co-sign file.
+        </p>}
         <span>File SHA-256</span><code>{inspection.sha256}</code>
+        <p>Inputs and outputs follow file order. Input numbering starts at zero. Payloads, redeem scripts and final scripts are shown by byte count and SHA-256 only.</p>
         <pre tabIndex={0} aria-label="Reported transaction fields">{json(inspection.summary)}</pre>
       </section>:
       <>

@@ -353,3 +353,72 @@
 .cvs-spacing :is(.cvs-num,.cvs-btn,.cvs-seg button) {min-height:40px;}
 .cvs-root .cvs-stage.is-panning, .cvs-stage.is-panning .cvs-item {cursor:grab;}
 .cvs-stage.is-panning:active, .cvs-stage.is-panning:active .cvs-item {cursor:grabbing;}
+
+/* Search only affects the list. The board keeps its full composition. */
+.cvs-root .cvs-layer-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  flex: none;
+  padding-inline: 9px 2px;
+  margin-bottom: 8px;
+  color: var(--cv-soft);
+  background: var(--cv-panel-2);
+  border: 1px solid var(--cv-line-2);
+  border-radius: 8px;
+}
+.cvs-layer-search > svg { flex: none; }
+.cvs-root .cvs-layer-search input {
+  flex: 1;
+  min-width: 0;
+  width: 0;
+  min-height: 34px;
+  padding: 0;
+  color: var(--cv-text);
+  background: transparent;
+  border: 0;
+  outline: 0;
+  font: inherit;
+  font-size: 13px;
+}
+.cvs-layer-search input::placeholder { color: var(--cv-soft); opacity: 1; }
+.cvs-root .cvs-layer-search button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--cv-soft);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.cvs-root .cvs-layer-search button:hover { color: var(--cv-mint); }
+.cvs-root .cvs-layer-search:focus-within { border-color: var(--cv-mint); }
+.cvs-root .cvs-layer-name:focus-visible,
+.cvs-root .cvs-layer-search button:focus-visible {
+  outline: 2px solid var(--cv-mint);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+.cvs-root .cvs-layer-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.cvs-root .cvs-grip:empty { pointer-events: none; }
+.cvs-root.is-phone .cvs-layer-search button { width: 44px; height: 44px; }
+.cvs-root.is-phone .cvs-layer-search input,
+.cvs-root.is-phone .cvs-rename { min-height: 44px; font-size: 16px; }
+.cvs-root.is-phone .cvs-layer-list .cvs-layer-row {
+  grid-template-columns: 30px minmax(0, 1fr) repeat(3, 44px);
+}
+.cvs-root.is-phone .cvs-layer-row > :is(.cvs-layer-name,.cvs-rename) {
+  grid-column: 2;
+  min-height: 44px;
+}
+.cvs-root.is-phone .cvs-layer-row > .cvs-mini-ic { grid-column: auto; grid-row: 1; }

@@ -92,6 +92,48 @@ export async function verifySpend({page,engine,shot,settle,widths,address}) {
     await button('Return to Spend').click();
     assert.equal(await raw.inputValue(),bytes);
   }
+  const native=JSON.stringify({
+    global:{version:2,txVersion:1,fallbackLockTime:110,inputsModifiable:false,outputsModifiable:false,
+      inputCount:1,outputCount:1,xpubs:{},proprietaries:{},payload:'0001ff'},
+    inputs:[{previousOutpoint:{transactionId:txid,index:2},sequence:1,computeBudget:60,sighashType:1,
+      utxoEntry:{amount:50,scriptPublicKey:'000051',covenantId:cid,isCoinbase:false,blockDaaScore:0},
+      partialSigs:{},proprietaries:{},bip32Derivations:{},redeemScript:null,finalScriptSig:null}],
+    outputs:[{amount:45,scriptPublicKey:'000051',covenant:{authorizingInput:0,covenantId:cid},proprietaries:{},bip32Derivations:{},redeemScript:null}],
+  }).replace('"sequence":1','"sequence":18446744073709551615');
+  for(const hex of [true,false]){
+    const data=hex?'PSKT'+Buffer.from(native).toString('hex'):native;
+    await work.locator('input[type=file]').setInputFiles({name:'input.pskt',buffer:Buffer.from(data),mimeType:'application/octet-stream'});
+    const [item]=JSON.parse(await work.getByLabel('Reported transaction fields').innerText());
+    assert.deepEqual(item.inputs[0].previousOutpoint,{transactionId:txid,index:'2'});
+    assert.equal(item.inputs[0].sequence,'18446744073709551615');
+    assert.equal(item.outputs[0].covenantId,cid);
+    assert.equal(item.totals.differenceSompi,'5');
+    assert.equal(await button('Review transaction').count(),0);
+    await work.getByText('Change file wrapper',{exact:true}).click();
+    const [download]=await Promise.all([page.waitForEvent('download'),button(hex?'Extract PSKT JSON':'Save PSKT hex').click()]);
+    assert.equal(await readFile(await download.path(),'utf8'),hex?native:'PSKT'+Buffer.from(native).toString('hex'));
+    if(hex)await inspect('pskt-hex');
+    await button('Return to Spend').click();
+    assert.equal(await raw.inputValue(),bytes);
+  }
+  for(const [text,reason] of [
+    [native.replace(',"finalScriptSig":null',''),/finalScriptSig/],
+    [native.replace('"partialSigs":{}','"partialSigs":{"unverified":"opaque"}'),/partial signature map/],
+  ]){
+    await work.locator('input[type=file]').setInputFiles({name:'incomplete.pskt',buffer:Buffer.from(text),mimeType:'application/octet-stream'});
+    await work.getByRole('status').filter({hasText:reason}).waitFor();
+    assert.equal(await work.getByText('Change file wrapper',{exact:true}).count(),0);
+    assert.equal(await button('Review transaction').count(),0);
+    const [download]=await Promise.all([page.waitForEvent('download'),button('Save original file').click()]);
+    assert.equal(await readFile(await download.path(),'utf8'),text);
+    await button('Return to Spend').click();
+    assert.equal(await raw.inputValue(),bytes);
+  }
+  const ambiguous=native.replace('"computeBudget":60','"computeBudget":60,"compute_budget":9');
+  await work.locator('input[type=file]').setInputFiles({name:'ambiguous.pskt',buffer:Buffer.from(ambiguous),mimeType:'application/octet-stream'});
+  await work.getByRole('alert').filter({hasText:/ambiguous PSKT/}).waitFor();
+  assert.equal(await work.getByLabel('Reported transaction fields').count(),0);
+  assert.equal(await raw.inputValue(),bytes);
   assert.deepEqual(plan.inputs[0].unlocking_args,[{signer:key,param:'signature'}]);
   await button('Review transaction').click();
   await button('Continue to Co-sign').waitFor();
@@ -111,5 +153,5 @@ export async function verifySpend({page,engine,shot,settle,widths,address}) {
   assert.equal(await page.evaluate(tx=>JSON.stringify([history.state,sessionStorage,localStorage]).includes(tx),txid),false);
   assert.equal(checks,1);
   assert.equal(await page.evaluate(()=>window.faults),0);
-  console.log(engine,'Spend and Co-sign, 13 widths, no submission, plan',createHash('sha256').update(bytes).digest('hex').slice(0,12));
+  console.log(engine,'Spend and Co-sign,',widths.length,'widths, no submission, plan',createHash('sha256').update(bytes).digest('hex').slice(0,12));
 }

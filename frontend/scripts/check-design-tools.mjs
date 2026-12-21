@@ -177,6 +177,62 @@ for(const engine of (process.env.BROWSERS||'chromium').split(' ')){
       await page.reload({waitUntil:'domcontentloaded'});
       await board.getByText(text).first().waitFor();
       await waitLayers(count+2);
+      // Navigating the stack must never nudge the artwork, even when search
+      // skips unrelated layers between the two matching rows.
+      const list=page.locator('.cvs-layer-name');
+      const search=page.getByRole('searchbox',{name:'Find a layer'});
+      const originalStack=await layers();
+      const layersTab=page.locator('.cvs-pane-tabs button').first();
+      if(await layersTab.count() && !await list.count())await press(layersTab);
+      await list.first().press('Control+f');
+      assert(await search.evaluate(el=>el===document.activeElement));
+      await search.fill('no matching layer');
+      await page.getByText('No matching layers.',{exact:true}).waitFor();
+      await search.fill('WITHDRAWAL notes');
+      assert.equal(await list.count(),2);
+      await search.press('Enter');
+      await page.waitForFunction(()=>document.activeElement?.classList.contains('cvs-layer-name'));
+      assert(await list.first().evaluate(el=>el===document.activeElement));
+      // Focusing a second search match without selecting it must never cut
+      // or delete the previously selected artwork.
+      await list.last().focus();
+      await page.keyboard.press('Delete');
+      await page.keyboard.press('Control+x');
+      assert.deepEqual(await layers(),originalStack);
+      assert.equal(await list.count(),2);
+      await search.press('ArrowDown');
+      await page.keyboard.press('Shift+ArrowDown');
+      assert(await list.last().evaluate(el=>el===document.activeElement));
+      assert.equal(await page.locator('.cvs-layer-name[aria-pressed=true]').count(),2);
+      assert.equal(await board.locator('.cvs-item.is-sel').count(),2);
+      await page.keyboard.press('Home');
+      assert(await list.first().evaluate(el=>el===document.activeElement));
+      await page.keyboard.press('ArrowDown');
+      assert(await list.last().evaluate(el=>el===document.activeElement));
+      assert.deepEqual(await layers(),originalStack);
+      await shot('filtered-layers');
+      await press(button('Clear layer search'));
+      assert.equal(await list.count(),count+2);
+      const originalName=await list.first().innerText();
+      if(touch)await press(page.locator('.cvs-edit-name').first());
+      else await list.first().press('F2');
+      const rename=get('cvs-layer-list').getByRole('textbox',{name:'Layer name',exact:true});
+      await rename.fill('Do not keep');
+      await rename.press('Escape');
+      await page.waitForFunction(()=>document.activeElement?.classList.contains('cvs-layer-name'));
+      assert.equal(await list.first().innerText(),originalName);
+      await list.first().press('F2');
+      await rename.fill('Instructions title');
+      await rename.press('Enter');
+      await page.waitForFunction(()=>document.activeElement?.textContent?.trim()==='Instructions title');
+      assert.deepEqual(await layers(),originalStack);
+      await stage.press('ArrowDown');
+      assert.notDeepEqual(await layers(),originalStack);
+      await stage.press('Control+z');
+      assert.deepEqual(await layers(),originalStack);
+      await page.reload({waitUntil:'domcontentloaded'});
+      await page.locator('.cvs-layer-name').filter({hasText:'Instructions title'}).waitFor();
+      assert.deepEqual(await layers(),originalStack);
       await press(button('Preview').first());
       for(const device of ['Phone','Tablet','Desktop']) {
         const preset=page.getByRole('radio',{name:device,exact:true});

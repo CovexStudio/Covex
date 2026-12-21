@@ -3,7 +3,7 @@
   <img src="assets/guide/hero.svg" alt="Covex. The script is the rule. A studio for Kaspa covenants." width="1200">
 </picture>
 
-**[Open Build](https://covex.studio/build)**&emsp;[Explore events](https://covex.studio/explore)&emsp;[Studio](https://covex.studio/studio)&emsp;[Wallet](https://wallet.covex.studio)&emsp;**[Save recovery files](https://github.com/CovexStudio/covex-recovery)**
+**[Open Build](https://covex.studio/build)**&emsp;[Explore events](https://covex.studio/)&emsp;[Studio](https://covex.studio/studio)&emsp;[Wallet](https://wallet.covex.studio)&emsp;**[Save recovery files](https://github.com/CovexStudio/covex-recovery)**&emsp;[Report a security concern](SECURITY.md)
 
 # Covex
 

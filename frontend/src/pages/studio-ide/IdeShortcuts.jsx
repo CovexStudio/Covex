@@ -1,6 +1,6 @@
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
 const M = MAC ? 'Cmd' : 'Ctrl';
-export const SHORTCUTS = [
+const SHORTCUTS = [
   ['Studio', [[`${M} K`, 'Commands'], [`${M} P`, 'Open a file by name'], [`${M} /`, 'This sheet'], [`${M} B`, 'Show or hide the side panel'], [`${M} J`, 'Show or hide the console'], [`${M} Shift Enter`, 'Run the page checks'], ['Alt 1 to 0', 'Switch tools']]],
   ['Go to a tool', [['G F', 'Files'], ['G S', 'Search'], ['G A', 'Assets'], ['G P', 'Pages'], ['G D', 'Design'], ['G Y', 'Style'], ['G C', 'Covenant'], ['G T', 'Transactions'], ['G M', 'Simulate'], ['G E', 'Steps'], ['G R', 'Data'], ['G K', 'SDK'], ['G V', 'Versions'], ['G L', 'Deploy']]],
   ['Files', [[`${M} S`, 'Save and keep a version'], [`${M} Shift F`, 'Find in all files'], [`${M} Shift E`, 'Export the project as .zip']]],
@@ -10,7 +10,11 @@ export const SHORTCUTS = [
     ['Space + drag or arrows', 'Pan without moving layers'],
     ['+ / -', 'Zoom around the center'],
     ['Shift 1 / Shift 2', 'Fit board or selection'],
-    ['Arrows / Alt + arrows', 'Move or resize layers'],
+    ['Arrows / Alt + arrows', 'Move or resize on the board'],
+    ['Up / Down', 'Navigate the layer list'],
+    ['Shift + Up / Down', 'Extend the layer selection'],
+    [`${M} F`, 'Find in the layer list'],
+    ['F2', 'Rename the focused layer'],
     [`${M} D`, 'Duplicate selection'],
     [`${M} G / ${M} Shift G`, 'Group or ungroup layers'],
   ]],

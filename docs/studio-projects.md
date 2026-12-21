@@ -11,6 +11,12 @@ Develop the covenant in Build. Compile it, test successful and rejected spends, 
 Select an unlocked page layer in Design. Under **Show on**, choose all screens, widths up to 600 px, or widths above 600 px. Design keeps both sets editable. Use Preview to check what visitors will see. Layer visibility has no effect on a spending condition.
 
 
+## Find a layer without moving it
+
+In **Design**, open **Layers** and search by name, component type, text or file name. The canvas keeps its full composition. From a layer name, press Ctrl or Cmd with F to focus search. Press Enter to select a result. Use Up, Down, Home and End to navigate the stack. Hold Shift to extend the selection. Clear the search before dragging to reorder.
+
+Press F2 on a layer name or use its rename control on a phone. Enter saves the name and Escape cancels. Keyboard navigation in the layer list leaves positions unchanged. Focus the canvas to nudge artwork with an arrow key. Check new items for overlap when a board is crowded.
+
 ## Position layers on the canvas
 
 Focus the board. Hold Space and drag to pan temporarily. Use plus and minus to zoom about the center. Shift 2 frames selected layers and Shift 1 fits the board. Browser zoom shortcuts are unchanged.

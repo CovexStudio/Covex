@@ -4,7 +4,9 @@ import { searchFiles, replaceText, searchPattern } from '../ideSearch.js';
 import { writeZip, crc32 } from '../ideZip.js';
 import { kindOf, assetList, snippetFor, clampCrop, fitSize, ratioOf, freePath, derivedPath, clock } from '../ideAssets.js';
 import { readZip, LIMITS, fileLimit } from '../../../lib/platform/bundle.js';
-import { SHORTCUTS } from '../IdeShortcuts.jsx';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import IdeShortcuts from '../IdeShortcuts.jsx';
 
 const T = (text) => ({ text });
 const limits = { total: LIMITS.total, files: LIMITS.files, fileLimit };
@@ -138,8 +140,9 @@ describe('assets helpers', () => {
 
 describe('shortcut sheet', () => {
   it('lists every group and no dashes in the copy', () => {
-    expect(SHORTCUTS.map((g) => g[0])).toEqual(['Studio', 'Go to a tool', 'Files', 'Editor', 'Canvas', 'Preview']);
-    const all = JSON.stringify(SHORTCUTS);
+    const all = renderToStaticMarkup(createElement(IdeShortcuts));
+    const groups = [...all.matchAll(/<h3[^>]*>([^<]+)<\/h3>/g)].map(match => match[1]);
+    expect(groups).toEqual(['Studio', 'Go to a tool', 'Files', 'Editor', 'Canvas', 'Preview']);
     expect(all).not.toMatch(/[\u2013\u2014]/);
     expect(all).not.toMatch(/template/i);
     expect(all).toContain('Pan without moving layers');
