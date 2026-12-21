@@ -103,3 +103,9 @@ html body .cv-public .cv-contracts h3,html body .cv-public .cv-contracts p {min-
 html body .cv-public .cv-address button {min-width:44px;margin:0!important}
 .cv-public .cv-address summary {font:500 14px/1.5 Inter,system-ui,sans-serif}
 .cv-public > .cv-text-action {margin-right:20px}
+@media (max-width:439px) {
+  .cv-public .cv-identity {padding-inline:8px;column-gap:4px}
+  .cv-public .cv-identity>a {margin-left:auto}
+  .cv-public .cv-address {gap:0}
+  .cv-public .cv-address summary {gap:6px}
+}

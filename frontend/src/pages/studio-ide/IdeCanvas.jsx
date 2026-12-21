@@ -3,6 +3,7 @@
 // distribute, smart guides and rulers (Figma, Penpot), breakpoint sized boards (Framer, Webflow), a full
 // properties panel and keyboard shortcuts. Every change is written as the creator's own plain HTML, CSS
 // and cover.svg. Boards start empty.
+import { addressHint } from '../../lib/addressHint.js';
 import { flushSync } from 'react-dom';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CANVAS_FILE, HTML_START, HTML_END, CSS_START, CSS_END, BOARD_SIZES, FONT_STACKS, readCanvas, writeCanvas, newItem, libraryItem, align, distribute, snap, reorder, duplicateOnBoard, group, ungroup, withGroups, boundsOf, canvasHtml, canvasCss, canvasSvg, putBlock, removeBlock } from './ideCanvas.js';
@@ -1194,7 +1195,7 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
   </>);
   const brandPane = (<>
     <p className="cvs-h4">Brand kit</p>
-    <p className="cvs-fine">{creator ? 'Kept in this browser for ' + creator.slice(0, 12) + '…' + creator.slice(-6) + ', and ready in every event you build.' : 'Kept in this browser and ready in every event you build. Connect a wallet to keep a kit per creator wallet.'}</p>
+    <p className="cvs-fine">{creator ? 'Kept in this browser for ' + addressHint(creator) + ', and ready in every event you build.' : 'Kept in this browser and ready in every event you build. Connect a wallet to keep a kit per creator wallet.'}</p>
     <div className="cvs-sec">
       <div className="cvs-sec-head"><p className="cvs-h5">Colors</p><button type="button" className="cvs-mini" onClick={saveSelColors}>{chosen.length ? 'Save from selection' : 'Save background'}</button></div>
       <div className="cvs-swatches">

@@ -1,3 +1,4 @@
+import { addressHint } from '../../lib/addressHint.js';
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +10,7 @@ describe('address portfolio copy', () => {
     expect(SRC).toContain('No covenants yet.');
     expect(SRC).toContain('Build a covenant');
     expect(SRC).toContain('View on explorer');
-    expect(SRC).toContain('>{addr.slice(-8)}</summary>');
+    expect(SRC).toContain('>{addressHint(addr)}</summary>');
     expect(SRC).toContain('Full portfolio address ending in');
     expect(SRC).toContain('<code>{addr}</code>');
     expect(SRC).toContain('CopyButton value={addr} label="Copy address"');
@@ -28,4 +29,12 @@ describe('address portfolio copy', () => {
     expect(SRC).toContain('TIER_STATE_ACTIVE');
     expect(SRC).toMatch(/tier\.state !== TIER_STATE_ACTIVE/);
   });
+});
+
+it('identifies both ends without mutating short identifiers', () => {
+  for (const prefix of ['kaspa', 'kaspatest', 'kaspasim']) {
+    const address = prefix + ':q26fa' + 'p'.repeat(45) + 'h72ds9fq';
+    expect(addressHint(address)).toBe(prefix + ':q26fa\u2002h72ds9fq');
+  }
+  expect(addressHint('kaspa:short')).toBe('kaspa:short');
 });

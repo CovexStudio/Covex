@@ -1,3 +1,4 @@
+import { addressHint } from '../lib/addressHint.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext.jsx';
@@ -22,7 +23,7 @@ function WalletCard({account,part,display}) {
       <strong className="ac-amount"><ExactKas amount={part.data} display={display}/></strong>
       <p>Kaspa mainnet, checked <Stamp display={display} at={part.at}/></p>
     </>}
-    <details><summary><span className="sr-only">Wallet address ending in </span>{address.slice(-8)}</summary><code>{address}</code></details>
+    <details><summary><span className="sr-only">Wallet address </span>{addressHint(address)}</summary><code>{address}</code></details>
     <Go to={'/address/'+encodeURIComponent(address)}>Open address portfolio</Go>
     <div className="ac-balances">
       <h3>Contract balances</h3>

@@ -1,8 +1,7 @@
+import { addressHint } from '../lib/addressHint.js';
 import { Link } from 'react-router-dom';
 import { listingCount } from '../lib/eventDiscovery.js';
 import './discoveryTools.css';
-
-const short = address => address.slice(0,12)+'…'+address.slice(-7);
 
 function MutedList({mutes,display}) {
   const {ids,message,setMute}=mutes;
@@ -44,7 +43,7 @@ export function DiscoveryTools({directory,ready,failed,children,lookup,home}) {
     </div>
     {!lookup&&<>
       {creator&&<div className="ev-dir-info">
-        <Link to={'/address/'+encodeURIComponent(creator)}>Creator portfolio {short(creator)}</Link>
+        <Link to={'/address/'+encodeURIComponent(creator)}>Creator portfolio {addressHint(creator)}</Link>
         <button type="button" onClick={()=>edit({creator:''})}>All creators</button>
       </div>}
       {!!mutes.ids?.size&&<MutedList mutes={mutes} display={display}/>}

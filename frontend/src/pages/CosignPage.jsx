@@ -1,3 +1,4 @@
+import { addressHint } from '../lib/addressHint.js';
 import { receiveSpend, spendScope } from '../lib/spendTransfer.js';
 import RecoveryDownload from '../components/RecoveryDownload.jsx';
 import { kas } from '../lib/platform/txSign.js';
@@ -65,13 +66,13 @@ function FileExchange({ read, busy, connected, onExport, onImport }) {
       else coverage = signingCoverage(remainingRequest(read, account), read.u.tx.outputs.length);
     } catch (error) { reason = error.message; }
   }
-  return <details className="mt-4 border-t border-white/10 text-sm text-[#c9ced6]">
+  return <details className="mt-4 text-sm text-[#c9ced6]">
     <summary className="cursor-pointer py-3 font-medium text-white">Exchange signing files</summary>
     <p>Use a signer that supports Covex requests. Compare the spend ID and all inputs and outputs independently. A signature can authorize a spend. Share files privately.</p>
     <label className="mt-4 block">Participant
       <select value={account} onChange={event => setPicked(event.target.value)} disabled={busy}
         className="mt-1 block min-h-11 w-full rounded-lg border border-white/15 bg-[#15171a] px-3 text-white">
-        {accounts.map((key,i) => <option value={key} key={key}>Account {i+1} ending in {keyAddress(key).slice(-8)}</option>)}
+        {accounts.map((key,i) => <option value={key} key={key}>{i+1} {addressHint(keyAddress(key))}</option>)}
       </select>
     </label>
     <code className="mt-2 block break-all text-xs">{keyAddress(account)}</code>

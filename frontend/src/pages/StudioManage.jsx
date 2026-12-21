@@ -9,6 +9,7 @@
 //    it back, with one Covex Wallet message signature. No funds move. The server allows the hide only
 //    while nobody else has put KAS into the event. Its page and Details stay up at its own link so
 //    every coin can still settle, refund and claim.
+import { addressHint } from '../lib/addressHint.js';
 import { useSpendApproval } from '../lib/useSpendApproval.js';
 import { SpendFeedback } from '../components/SpendApproval.jsx';
 import { boundedApproval } from '../lib/signingRequest.js';
@@ -58,7 +59,7 @@ function WalletCard() {
         </>
       ) : (
         <details className="me-wallet-details">
-          <summary id="me-wallet-title">Signing with {name} <code dir="ltr"><span className="sr-only">Address ending in </span>{address.slice(-8)}</code></summary>
+          <summary id="me-wallet-title">Signing with {name} <code dir="ltr"><span className="sr-only">Address </span>{addressHint(address)}</code></summary>
           <dl className="me-ids">
             <div className="me-id"><dt>Address</dt><dd><ChainId value={address} kind="address" /></dd></div>
             {key ? <div className="me-id" data-testid="connected-account-key"><dt>Public signing key</dt><dd><ChainId value={key} kind="pubkey" /></dd></div> : null}

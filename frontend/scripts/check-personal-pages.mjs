@@ -120,7 +120,7 @@ for(const engine of (process.env.ENGINES||'chromium firefox webkit').split(' '))
     assert.equal(await home.locator('input[type=search]').count(),0);
     if(name==='events'){
       const identity=home.locator('#me-wallet-title');
-      assert.ok((await identity.textContent()).includes(address.slice(-8)));
+      assert.ok((await identity.textContent()).includes(address.slice(0,11)+'\u2002'+address.slice(-8)));
       await identity.press('Enter');
       await home.getByTestId('connected-account-switch').waitFor();
       assert.ok((await home.getByTestId('connected-account-key').textContent()).includes(key));
@@ -131,8 +131,8 @@ for(const engine of (process.env.ENGINES||'chromium firefox webkit').split(' '))
     }else{
       if(name==='activity'){
         const identity=home.locator('.ac-wallet summary');
-        assert.equal(await identity.evaluate(el=>el.lastChild.textContent),address.slice(-8));
-        assert.equal((await identity.locator('.sr-only').textContent()).trim(),'Wallet address ending in');
+        assert.equal(await identity.evaluate(el=>el.lastChild.textContent),address.slice(0,11)+'\u2002'+address.slice(-8));
+        assert.equal((await identity.locator('.sr-only').textContent()).trim(),'Wallet address');
         await identity.press('Enter');
         const full=home.locator('.ac-wallet details[open] code');
         await full.waitFor();

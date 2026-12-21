@@ -1,3 +1,4 @@
+import { addressHint } from '../lib/addressHint.js';
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, ExternalLink } from '../lib/routeIcons.js';
@@ -227,7 +228,7 @@ function AddressView({ network, addr, own }) {
       <section className="cv-identity" aria-label="Public address">
         <div className="cv-address">
           <details>
-            <summary title={addr} dir="ltr" aria-label={`Full portfolio address ending in ${addr.slice(-8)}`}>{addr.slice(-8)}</summary>
+            <summary title={addr} dir="ltr" aria-label={`Full portfolio address ending in ${addr.slice(-8)}`}>{addressHint(addr)}</summary>
             <code>{addr}</code>
           </details>
           <CopyButton value={addr} label="Copy address" size={16} />
@@ -236,10 +237,13 @@ function AddressView({ network, addr, own }) {
             href={explorerAddressUrl(addr, network)}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-11 items-center gap-1 text-[11px] text-gray-400 light:text-slate-500 hover:text-kaspa-green light:hover:text-kaspa-green transition-colors"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 text-[11px] text-gray-400 light:text-slate-500 hover:text-kaspa-green light:hover:text-kaspa-green transition-colors"
+            aria-label="View on explorer"
             title="Open this address on the Kaspa block explorer"
           >
-            View on explorer <ExternalLink size={14} aria-hidden="true" />
+            <span className="hidden min-[440px]:inline">View on explorer</span>
+            <span className="hidden min-[360px]:max-[440px]:inline">Explorer</span>
+            <ExternalLink size={16} aria-hidden="true" />
           </a>
         <ProfileNames view={presentNamesView(names)} />
         <TierLine tier={tier} display={display} />
