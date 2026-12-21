@@ -78,6 +78,20 @@ for (const engine of (process.env.ENGINES||'chromium firefox webkit').split(' ')
    const preview=author.locator('pre[aria-label="Resulting source"]');
    const projected=await preview.textContent();
    assert.match(projected,/tx.daa >= 631071982/);
+   if(width===390 || width===1366){
+     const duration=author.getByLabel('Duration',{exact:true});
+     await duration.focus();
+     const rotated=width<900 ? {width:915,height:412} : {width:412,height:915};
+     for(const viewport of [rotated,{width,height}]){
+       await page.setViewportSize(viewport);
+       const host=viewport.width<900 ? '.bd-drawer[open]' : '.bd-reference';
+       await page.locator(host+' .op-author').waitFor();
+       assert.equal(await author.count(),1);
+       assert.equal(await duration.inputValue(),'2');
+       assert(await duration.evaluate(el=>document.activeElement===el));
+       assert.equal(await preview.textContent(),projected,'Keep the reviewed deadline across rotation');
+     }
+   }
    await shot('deadline');
    await preview.scrollIntoViewIfNeeded();
    await shot('preview');

@@ -1,5 +1,6 @@
 import { rememberCompile, refreshAssociated } from '../lib/studioAssociation.js';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import './buildPolish.css';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowLeft, KeyRound, Terminal, Activity, PanelRight, Wallet, Users, Coins, Clock, GitBranch, Hash, Layers, Code2, BookOpen, ChevronRight, ChevronDown, Plus, Search } from '../lib/routeIcons.js';
@@ -577,13 +578,29 @@ export default function Sandbox({sourceProject=null}) {
   },[wide]);
   const [width,resize] = useState(340);
   const drawer = useRef(null);
+  const sidebar = useRef(null);
+  const resumeCatalog = useRef(null);
+  // Keep the catalogue, including uninserted values and reviewed deadlines,
+  // mounted when rotation moves it between the native dialog and sidebar.
+  const [dock] = useState(()=>typeof document==='undefined' ? null : document.createElement('section'));
   const work = useRef(null);
   const tools = useRef(null);
   const opcodes = useRef(null);
   const [small,narrow] = useState(()=>typeof window!=='undefined' && window.matchMedia?.('(max-width: 899px)').matches);
   useEffect(()=>{
     const media=window.matchMedia('(max-width: 899px)');
-    const update=()=>{ narrow(media.matches); if(!media.matches) drawer.current?.close(); };
+    const update=()=>{
+      const active=document.activeElement;
+      const focus=dock?.contains(active) ? active : null;
+      if(media.matches && sidebar.current?.contains(dock) && (focus || dock.querySelector('.op-author'))) {
+        resumeCatalog.current={focus};
+      } else if(!media.matches && drawer.current?.open) {
+        resumeCatalog.current={focus};
+        showReference(true);
+        drawer.current.close();
+      }
+      narrow(media.matches);
+    };
     update();
     media.addEventListener('change',update);
     const escape=e=>{
@@ -594,7 +611,7 @@ export default function Sandbox({sourceProject=null}) {
     };
     document.addEventListener('keydown',escape);
     return ()=>{media.removeEventListener('change',update);document.removeEventListener('keydown',escape);};
-  },[]);
+  },[dock]);
   const legacyRule=new URLSearchParams(location.search).get('rule');
   const [ruleGroup, setRuleGroup] = useState(() => {
     const id = new URLSearchParams(location.search).get('rule') || '';
@@ -852,6 +869,19 @@ export default function Sandbox({sourceProject=null}) {
   },[ready,previewOnly,compiled.result,compiled.initiatedBy,address,appNetwork,networkMismatch,sourceProject,activeFile,agSource,code]);
   const activeStage = ready ? (previewOnly && buildStage === 'fund' ? 'output' : buildStage) : 'script';
   const editing = activeStage==='script';
+  useLayoutEffect(()=>{
+    const host=small ? drawer.current : sidebar.current;
+    const pending=resumeCatalog.current;
+    resumeCatalog.current=null;
+    if(!host || !dock || !editing) return;
+    dock.style.display='contents';
+    host.appendChild(dock);
+    if(pending){
+      if(small && !host.open) host.showModal();
+      if(dock.contains(pending.focus)) pending.focus.focus({preventScroll:true});
+    }
+    return ()=>dock.remove();
+  },[dock,editing,small,reference]);
   useEditorViewport(work, editing, wide, activeFile);
   const project={id:sourceProject?.id,name:sourceName,active:activeFile,pages,states,witness,
     buffers:{silverscript:silverCode,argent:agSource,script:rawCode}};
@@ -994,12 +1024,12 @@ export default function Sandbox({sourceProject=null}) {
                 resize(n=>Math.max(288,Math.min(492,n+(e.key==='ArrowRight'?-16:16))));
               }
             }}/>
-          <div className="bd-reference">{catalog}</div>
+          <div ref={sidebar} className="bd-reference">{!dock && catalog}</div>
         </>}
         <dialog ref={drawer} aria-label="Kaspa opcodes" className="bd-drawer">
           <div><strong>Kaspa opcodes</strong><button type="button" onClick={()=>drawer.current.close()}>Close</button></div>
-          {small&&catalog}
         </dialog>
+        {dock && editing && (small || reference) && createPortal(catalog,dock)}
         {activeStage==='logic' && <div className="logic-studio">
           <Suspense fallback={<p role="status">Reading instructions</p>}>
             <Inspector key={compiled.result.script_hex} hex={compiled.result.script_hex} network={appNetwork} selection={selection}

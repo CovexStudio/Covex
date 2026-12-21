@@ -5,6 +5,7 @@
 // is still unknown stays hidden until the detail answers.
 import { useEffect, useState } from 'react';
 import { bareCovenantId } from './houseCovenants.js';
+import { listingReads } from './listingReads.js';
 
 const cache = new Map();
 
@@ -66,10 +67,11 @@ export function useCreatorResolution(rows, fetchDetail) {
   const key = (rows || []).filter(creatorPending).map((r) => bareCovenantId(r.tx_id || r.id)).sort().join(',');
   useEffect(() => {
     if (!key) return undefined;
-    let stopped = false;
-    resolveCreators(key.split(',').map((tx_id) => ({ tx_id })), fetchDetail, () => stopped)
-      .then((n) => { if (!stopped && n) setVersion((v) => v + 1); });
-    return () => { stopped = true; };
+    const pending = key.split(',').map((tx_id) => ({ tx_id }));
+    return listingReads(async signal => {
+      const n = await resolveCreators(pending, id => fetchDetail(id, signal), () => signal.aborted);
+      if (!signal.aborted && n) setVersion(v => v + 1);
+    });
     // fetchDetail is stable per page; the key carries the rows.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);

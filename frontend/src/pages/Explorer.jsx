@@ -28,6 +28,7 @@ import { Search, ChevronRight, KeyRound, Repeat, ArrowRight, AlertTriangle, X } 
 import Spinner from '../components/ui/Spinner';
 import { HOUSE_COVENANT_IDS, HOUSE_CREATOR_ADDRESSES, isHouseCovenant } from '../lib/houseCovenants.js';
 import { creatorPending, useCreatorResolution, withResolvedCreator } from '../lib/creatorResolve.js';
+import { listingReads } from '../lib/listingReads.js';
 import AutoLoadSentinel from '../components/AutoLoadSentinel.jsx';
 
 // Cards the visitor can see in the results; the sentinel pauses after pages that add none.
@@ -585,7 +586,7 @@ const EXPLORE_RETIRED_DEMO_IDS = new Set([
 // A row renders only once its creator is known, so a house row without
 // creator_addr cannot flash as a card before its detail answers.
 const isHouseRow = (row) => creatorPending(row) || isHouseCovenant(withResolvedCreator(row));
-const fetchCovenantDetail = (id) => pacedFetch(apiUrl(`/covenants/${encodeURIComponent(id)}`), {}, { priority: 1, timeoutMs: 5000 })
+const fetchCovenantDetail = (id, signal) => pacedFetch(apiUrl(`/covenants/${encodeURIComponent(id)}`), { signal }, { priority: 1, timeoutMs: 5000 })
   .then((r) => (r.ok ? r.json() : null))
   .then((d) => d?.covenant || null);
 
@@ -605,12 +606,10 @@ function useStudioCatalog(covenants, eventIndex) {
     const named = new Set(NAMED_STUDIO_COVENANT_IDS);
     // Read once per visit, never from storage: an id already read on this page
     // load is current, anything new is read now with the rest of its wave.
-    const pending = ids.filter((id) => !named.has(id) && !askedRef.current.has(id));
-    const controller = new AbortController();
-    const { signal } = controller;
     // Keep only a small wave in the pacer. Retain completed IDs on pagination,
     // never mark a cancelled or throttled lookup as an answered page.
-    (async () => {
+    return listingReads(async signal => {
+      const pending = ids.filter((id) => !named.has(id) && !askedRef.current.has(id));
       for (let i = 0; i < pending.length; i += 4) {
         const need = pending.slice(i, i + 4);
         const recs = {};
@@ -624,8 +623,7 @@ function useStudioCatalog(covenants, eventIndex) {
         setMap((prev) => ({ ...prev, ...recs }));
       }
       if (!signal.aborted) setSettledKey(key);
-    })();
-    return () => controller.abort();
+    });
   }, [key]);
   return useMemo(() => {
     const ids = key ? key.split(',').filter(Boolean) : [];
