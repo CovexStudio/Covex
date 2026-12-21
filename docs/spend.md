@@ -14,6 +14,8 @@ The index may know only a deployment transaction. If a covenant ID does not reso
 
 **Inspect a public file.** Choose Import file and open a JSON `.pskt` or a `.pskb` containing a PSKB-prefixed hex bundle. Spend reports ordered structural fields and the SHA-256 digest locally. The report lists each transaction. An absent field has no inferred value. Counts of signature entries say nothing about signature validity. Use **Save original file** to keep every byte, including unknown fields. **Return to Spend** restores your previous work. Keep private witnesses offline.
 
+**Change file wrapper.** A single unwrapped PSKT v2 transaction with explicit version 1 input data, sequences and budgets can be packaged as PSKB. A supported one-record bundle can be unpacked in the other direction. The wrapper carries the original inner JSON tokens, including large integer literals and unknown fields. The receiving tool may have different field support. Role wrappers, ambiguous input, multi-record bundles and over-limit exports stay inspection only. Keep the original file. This operation neither verifies signatures nor rebuilds or signs transactions.
+
 Standard PSKT files and signing requests cannot substitute for a full Co-sign file. The pinned SDK transaction adapter drops compute budgets and covenant bindings. The importer refuses these conversions before signing. Keep the original file and ask the sender for a lossless ordered plan or full Co-sign export. See [file compatibility](cosign.md#pskt-and-file-compatibility).
 
 ## Prepare and review

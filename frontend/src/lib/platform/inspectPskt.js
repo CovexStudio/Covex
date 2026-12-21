@@ -1,3 +1,4 @@
+import { singleEnvelope } from './psktEnvelope.js';
 // Inspection has no route to transaction construction or authorization.
 // Return a projection of structural fields only. Never reconstruct the file.
 import { readSpendJson, SPEND_PACKAGE_LIMIT } from '../spendJson.js';
@@ -51,6 +52,6 @@ export async function inspectPskt(file) {
   requireShape(Array.isArray(plans) && plans.length>0);
   const summary=plans.map(inspectPlan);
   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
-  return {summary,sha256:Array.from(digest,x=>x.toString(16).padStart(2,'0')).join(''),
+  return {summary,envelope:singleEnvelope(body,text,bundle),sha256:Array.from(digest,x=>x.toString(16).padStart(2,'0')).join(''),
     original:new Blob([bytes],{type:'application/octet-stream'}),extension:bundle?'pskb':'pskt'};
 }

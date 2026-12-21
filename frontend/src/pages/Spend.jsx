@@ -219,6 +219,13 @@ export default function Spend() {
           <button onClick={()=>inspect(null)}>Return to Spend</button>
           <button onClick={()=>download(inspection.original,'original.'+inspection.extension)}>Save original file</button>
         </div>
+        {inspection.envelope && <details>
+          <summary>Change file wrapper</summary>
+          <p>Copies the transaction JSON unchanged. This does not verify signatures or create a Covex spend. Check support in the receiving tool.</p>
+          <button onClick={()=>download(inspection.envelope.file,'transaction.'+inspection.envelope.extension)}>
+            {inspection.extension==='pskt'?'Wrap in PSKB':'Extract PSKT JSON'}
+          </button>
+        </details>}
         <span>File SHA-256</span><code>{inspection.sha256}</code>
         <pre tabIndex={0} aria-label="Reported transaction fields">{json(inspection.summary)}</pre>
       </section>:
