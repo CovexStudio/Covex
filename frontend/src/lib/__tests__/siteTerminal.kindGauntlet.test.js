@@ -232,7 +232,7 @@ describe('Site Terminal gauntlet: every open product lock after a new fund', () 
     expect(shownHash).not.toBe('ff'.repeat(20));
     expect(runSiteCommand('outpoint', ctx).copy).toMatch(/:0$/);
     expect(runSiteCommand('coverage', ctx).type).toBe('lines');
-    expect(runSiteCommand('explorer', ctx).lines[0].value).toContain("explorer.kaspa.org");
+    expect(runSiteCommand('explorer', ctx).lines[0].value).toContain('https://kaspa.stream/transactions/');
     const noted = probe(newLock(
       'singlesig',
       redeemLeaf('singlesig', { pubkey: KEY }),

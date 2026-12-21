@@ -4,7 +4,7 @@
 // the chain listing (GET /events/templates), the game limits (GET /games/kinds), or a signed
 // price round. Nothing here signs, sends, or decides. The covenant on Kaspa decides.
 import { DAY_DAA, feePercent, kasText } from '../lib/covenantGames.js';
-import { formatDaaDeadline, getDaaRate, spanText, tickDaa } from '../lib/daa.js';
+import { formatDaaDeadline, spanText, tickDaa } from '../lib/daa.js';
 
 export const DAA_PER_SECOND = 10;
 export const HOUR_DAA = 36000;
@@ -33,7 +33,7 @@ export function lobbyRow(kind, row, nowDaa) {
   const left = dl ? countdown(dl[1], nowDaa) : null;
   const waiting = row?.placement === 'waiting';
   const rowKind = row?.kind || kind;
-  let action = 'Open';
+  let action;
   if (row?.placement === 'finished') action = 'Payout';
   else if (EVENT_KIND_SET.has(rowKind)) action = Number(row?.state?.phase) === 0 ? 'Enter' : 'Follow';
   else if (kind === 'dead_switch') action = 'Open';
@@ -327,7 +327,7 @@ export function durationText(daa) {
 export function countdown(targetDaa, nowDaa) {
   const t = Number(targetDaa);
   const n = Number(nowDaa);
-  if (!Number.isFinite(t) || !Number.isFinite(n)) return { left: null, done: false, text: '' };
+  if (!Number.isSafeInteger(t) || !Number.isSafeInteger(n) || n <= 0) return { left: null, done: false, text: '' };
   const left = Math.max(0, Math.round(t - n));
   return { left, done: left === 0, text: left === 0 ? 'reached' : durationText(left) };
 }
@@ -428,7 +428,7 @@ export function nextDeadline(kind, row, nowDaa) {
   const pick = (list) => {
     for (const [label, key] of list) {
       const v = Number(cv[key] ?? st[key]);
-      if (Number.isFinite(v) && v > 0 && (nowDaa == null || v > nowDaa)) return [label, v];
+      if (Number.isSafeInteger(v) && v > 0 && (nowDaa == null || v > nowDaa)) return [label, v];
     }
     return null;
   };
@@ -461,7 +461,7 @@ export function nextDeadline(kind, row, nowDaa) {
     // The coin's own block DAA score (coin_daa, read from the node) plus the check-in interval.
     const base = Number(row?.coin_daa);
     const iv = Number(st.interval);
-    return base > 0 && iv > 0 && row?.placement !== 'finished' ? ['Heir can be paid from', base + iv] : null;
+    return base > 0 && iv > 0 && Number.isSafeInteger(base) && Number.isSafeInteger(iv) && Number.isSafeInteger(base + iv) && row?.placement !== 'finished' ? ['Heir can be paid from', base + iv] : null;
   }
   return null;
 }
@@ -470,8 +470,8 @@ export function nextDeadline(kind, row, nowDaa) {
 export function koraclePoints(body, limit = 240) {
   const list = Array.isArray(body?.rounds) ? body.rounds : [];
   const pts = list
-    .filter((r) => r && r.verified !== false && Number.isFinite(Number(r.ts)) && Number(r.price_e8) > 0)
-    .map((r) => [Number(r.ts), Number(r.price_e8) / 1e8, Number(r.round)])
+    .filter((r) => r && r.verified !== false && Number.isFinite(Number(r.ts)) && usdOfE8(r.price_e8) > 0)
+    .map((r) => [Number(r.ts), usdOfE8(r.price_e8), Number(r.round)])
     .sort((a, b) => a[0] - b[0]);
   return pts.slice(-limit);
 }
@@ -493,11 +493,21 @@ export function poolSizes(row) {
 
 /** The four range labels from three USD lines. */
 export function rangeLabels(lines) {
-  const [a, b, c] = lines.map((v) => `$${Number(v).toFixed(4).replace(/0+$/, '').replace(/\.$/, '')}`);
+  const [a, b, c] = lines.map(chartPrice);
   return [`below ${a}`, `${a} to ${b}`, `${b} to ${c}`, `${c} or more`];
 }
 
-export const usdOfE8 = (e8) => Number(e8) / 1e8;
+// The chart uses numbers for coordinates. Reject values that lose a price step.
+export function usdOfE8(e8) {
+  if (!/^\d{1,20}$/.test(String(e8)) || !['number', 'string', 'bigint'].includes(typeof e8)) return null;
+  const n = Number(e8);
+  const usd = n / 1e8;
+  return Number.isSafeInteger(n) && BigInt(usd.toFixed(8).replace('.', '')) === BigInt(n) ? usd : null;
+}
+
+export function chartPrice(value) {
+  return '$' + Number(value).toFixed(8).replace(/0+$/, '').replace(/\.$/, '');
+}
 
 // ── Create flow ────────────────────────────────────────────────────────────────
 

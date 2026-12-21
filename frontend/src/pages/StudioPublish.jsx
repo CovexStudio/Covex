@@ -25,7 +25,7 @@ import { xonlyOfAddress } from '../lib/claim/claimModel.js';
 import { renderCover, renderCoverSvg, sampleCoverValues, svgCoverProblem, svgViewBox, loadSvgCover, isSvgCover, SVG_COVER_TYPE } from '../lib/platform/movingCover.js';
 import VectorCover from '../lib/platform/VectorCover.jsx';
 import { readMine, factsBody } from '../lib/platform/myCovenants.js';
-import { explorerTxUrl } from '../lib/explorer.js';
+import { ExplorerLink } from '../components/ExplorerLink.jsx';
 import '../sites/projectSite.css';
 import './studioPublish.css';
 import ConnectedAccount from '../components/ConnectedAccount.jsx';
@@ -626,7 +626,7 @@ export default function StudioPublish() {
             <div className="sp-facts">
               {contracts[0]?.facts ? <ChainId value={contracts[0].facts.address} kind="address" label="Address" /> : null}
               {roots[0]?.covenant_id ? <ChainId value={roots[0].covenant_id} label="Covenant id" /> : null}
-              {roots[0]?.txid ? <div className="sp-fact"><span>Coin</span><b><a className="dk-link" href={explorerTxUrl(roots[0].txid)} target="_blank" rel="noreferrer">Output {roots[0].index} of <code className="break-all">{roots[0].txid}</code></a></b></div> : null}
+              {roots[0]?.txid ? <div className="sp-fact"><span>Coin</span><b><ExplorerLink className="dk-link" kind="txid" value={roots[0].txid} network={roots[0].network ?? wallet.appNetwork} fallback={<code className="break-all">{roots[0].txid}:{roots[0].index}</code>}>Output {roots[0].index} of <code className="break-all">{roots[0].txid}</code></ExplorerLink></b></div> : null}
             </div>
           </section>
         ) : null}

@@ -1236,8 +1236,8 @@ export const BUILD_FUNCTIONS = Object.freeze([
   {
     id: 'groth16-byte',
     group: 'data',
-    label: 'Groth16 check',
-    detail: 'Call g16.verify. The compiler emits OpZkPrecompile. A compile is not a checked proof. This page does not build one and does not send KAS.',
+    label: 'Historical Groth16 byte',
+    detail: 'Historical inspection only. Kaspa discourages new use of OpZkPrecompile. A compile is not a checked proof. This page does not build one and does not send KAS.',
     contractName: 'Groth16Byte',
     entryName: 'spend',
     params: [

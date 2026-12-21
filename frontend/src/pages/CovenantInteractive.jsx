@@ -52,7 +52,7 @@ import CovenantDetailSkeleton from '../components/ui/CovenantDetailSkeleton';
 import { motion, useReducedMotion } from 'framer-motion';
 import { toast } from '../components/ToastContext';
 import { useWallet } from '../components/WalletContext';
-import { explorerTxUrl } from '../lib/explorer';
+import { ExplorerLink } from '../components/ExplorerLink.jsx';
 import { fetchAddressBalanceSompi, fetchAddressTransactions, fetchAddressUtxos, fetchTransaction, hasPublicApi } from '../lib/kaspaPublicApi';
 import { followLiveP2sh } from '../lib/liveP2shFollow.js';
 import { fetchNowDaa } from '../lib/composer/nowDaa.js';
@@ -3358,14 +3358,11 @@ export default function CovenantInteractive() {
                         <p className="text-xs text-gray-400 mb-3 leading-relaxed">
                           This covenant has already been spent on-chain. The funds have moved and there is nothing left to redeem here.
                         </p>
-                        <a
-                          href={explorerTxUrl(covenant.spent_tx_id, covenant.network)}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                        <ExplorerLink kind="txid" value={covenant.spent_tx_id} network={covenant.network}
                           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/[0.06] border border-white/10 text-gray-200 text-sm font-bold hover:bg-white/[0.10] transition-colors"
                         >
                           <ExternalLink size={16} /> View the spend transaction
-                        </a>
+                        </ExplorerLink>
                       </div>
                     ) : redeemPath && !ownLockKind(covenant.redeem_kind) && !(hasCustomSurface && isLocallySignableRedeem(covenant.redeem_kind)) && (() => {
                       const redeemKindBase = String(covenant.redeem_kind).split(':')[0];
@@ -3576,15 +3573,12 @@ export default function CovenantInteractive() {
                     )}
                 </>
 
-                <a
-                  href={explorerTxUrl(covenant.tx_id, covenant.network)}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <ExplorerLink kind="txid" value={covenant.tx_id} network={covenant.network}
                   className="flex items-center justify-center gap-2 text-xs text-gray-300 hover:text-kaspa-green transition-colors font-mono"
                 >
                   <ExternalLink size={12} />
                   View on explorer
-                </a>
+                </ExplorerLink>
 
               </div>
             ) : activeTab === 'terminal' ? (

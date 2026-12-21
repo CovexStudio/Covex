@@ -261,9 +261,8 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
           '/treasury',
         );
         assert(
-          (await menu.getByRole('link', { name: 'View on explorer' }).getAttribute('href')).endsWith(
-            encodeURIComponent(address),
-          ),
+          await menu.getByRole('link', { name: 'View on explorer' }).getAttribute('href') ===
+            'https://kaspa.stream/addresses/' + address,
         );
         await close.tap();
         await menu.waitFor({ state: 'detached' });

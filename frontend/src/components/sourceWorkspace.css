@@ -154,7 +154,11 @@
   #build-desk :is(.bd-bar,.bd-footer) :is(button,summary) {font-size:13px;min-height:44px;padding-inline:6px;}
   #build-desk .bd-bar [role=group] button {flex:auto;min-height:40px;padding-inline:6px;}
   #build-desk.source-ide {--bd-height:max(146px,calc(100dvh - 420px));}
-  #build-desk .bd-footer button {gap:4px;}
+  #build-desk.source-ide .bd-footer button {gap:4px;min-height:44px;}
+  #build-desk .bd-tools {padding-top:var(--cx-gap-3);min-width:0;}
+  #build-desk .bd-tools>summary {min-height:44px;scroll-margin-block:var(--cx-gap-3);}
+  #build-desk .bd-tools:not([open])>summary {margin-bottom:env(safe-area-inset-bottom,0px);}
+  #build-desk .bd-position {line-height:20px;font-variant-numeric:tabular-nums;white-space:nowrap;}
 }
 @media(max-width:639px){
   .ide-root.ide-build .ide-top {min-height:52px;gap:8px;}
@@ -171,7 +175,6 @@
   #build-desk.source-ide :is(#build-editor#build-editor,.argent-panel) .silver-title {padding:4px 6px 4px 10px;gap:3px;}
   #build-desk.source-ide :is(#build-editor#build-editor,.argent-panel) .silver-act {min-height:42px!important;padding-inline:8px!important;}
   #build-desk.source-ide :is(#build-editor#build-editor,.argent-panel) .silver-compile {min-width:80px;}
-  #build-desk .bd-tools>summary {padding-bottom:env(safe-area-inset-bottom);}
 }
 @media(min-width:360px) and (max-width:639px){
   #build-desk.source-ide .bd-footer button {font-size:clamp(12px,3.3vw,14px);padding-inline:3px;min-height:44px;}

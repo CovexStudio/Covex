@@ -4,14 +4,14 @@ html body :is(.cx-about, .cx-readme, .cx-paper) .max-w-\[40rem\] {
   width: min(100%, 46rem); max-width: 46rem;
   background: rgba(6, 9, 13, 0.68); -webkit-backdrop-filter: blur(16px) saturate(1.1); backdrop-filter: blur(16px) saturate(1.1);
   border: 1px solid var(--sc2-line, rgba(255, 255, 255, 0.085)); border-radius: 20px;
-  padding: 6px clamp(20px, 4vw, 44px) 40px; margin-left: 0; margin-right: auto;
+  padding: 0 var(--cx-gap-8) var(--cx-gap-8); margin-left: 0; margin-right: auto;
   box-shadow: 0 34px 90px -46px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 html body :is(.cx-about, .cx-readme, .cx-paper) .max-w-\[40rem\] section {
   background: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
-  margin: 0 !important; padding: clamp(36px, 5vw, 48px) 0 0 !important;
+  margin: 0 !important; padding: var(--cx-gap-8) 0 0 !important;
 }
-html body :is(.cx-about, .cx-readme, .cx-paper) .max-w-\[40rem\] > section:first-child { padding-top: 34px !important; }
+html body :is(.cx-about, .cx-readme, .cx-paper) .max-w-\[40rem\] > section:first-child { padding-top: var(--cx-gap-6) !important; }
 html body :is(.cx-about, .cx-readme, .cx-paper) section > h2.h-page,
 html body .pricing-board #tier-principles-title {
   font-size: clamp(1.5rem, 1rem + 1.2vw, 1.875rem);
@@ -21,6 +21,7 @@ html body .pricing-board #tier-principles-title {
   text-wrap: balance;
   padding-inline: 0;
 }
+html body :is(.cx-about, .cx-readme, .cx-paper) :is(.cx-tiles, section > p) { margin-top: var(--cx-gap-4); }
 html body .cx-paper section > .wp-copy,
 html body .cx-paper figcaption.max-w-3xl { padding-inline: 0; }
 html body :is(.cx-about, .cx-readme, .cx-paper) h3 { letter-spacing: -0.012em; }
@@ -28,7 +29,7 @@ html body :is(.cx-about, .cx-readme, .cx-paper) .max-w-\[40rem\] p { color: #cdd
 html body :is(.cx-about, .cx-readme, .cx-paper) :is(.lede) { font-size: clamp(1.05rem, 0.5vw + 0.95rem, 1.2rem); line-height: 1.6; color: #b4bcc7; }
 html body :is(.cx-about, .cx-readme, .cx-paper) header h1 { letter-spacing: -0.04em; line-height: 1; }
 @media (max-width: 640px) {
-  html body :is(.cx-about, .cx-readme, .cx-paper) .max-w-\[40rem\] { border-radius: 16px; padding-left: 18px; padding-right: 18px; }
+  html body :is(.cx-about, .cx-readme, .cx-paper) .max-w-\[40rem\] { border-radius: 16px; padding-inline: var(--cx-gap-4); }
 }
 
 /* Top bar: active page is plain mint text with a hairline under it. No pill. */

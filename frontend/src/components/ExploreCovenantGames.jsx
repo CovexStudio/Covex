@@ -5,6 +5,7 @@
 // covenant id). A card with no coin says so; no row is ever made up. The detail sheet has
 // the games, a create form that asks the server for the unsigned covenant, and a terminal
 // view with the contract facts and the listed fee. Nothing here signs or sends KAS.
+import { ExplorerLink } from './ExplorerLink.jsx';
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { COIN_SENT_EVENT } from '../lib/coinActions.js';
 import { createPortal } from 'react-dom';
@@ -135,15 +136,14 @@ function GameRows({ title, rows, empty }) {
                 <span className="cg-row-id"><ChainId value={row.covenant_id} kind="id" /></span>
               </span>
               {row.current_coin?.tx_id ? (
-                <a
+                <ExplorerLink
                   className="cg-row-link"
-                  href={`https://explorer.kaspa.org/txs/${row.current_coin.tx_id}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={`Open the coin ${shortId(row.covenant_id)} on the explorer`}
+                  kind="txid" value={row.current_coin.tx_id}
+                  network={row.current_coin.network ?? row.network ?? 'mainnet'}
+                  label={`Open the coin ${shortId(row.covenant_id)} on the explorer`}
                 >
                   Coin
-                </a>
+                </ExplorerLink>
               ) : null}
             </li>
           ))}

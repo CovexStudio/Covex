@@ -9,7 +9,7 @@ import {
 // `what` bodies, which is where a real distinction belongs; the chip at the top of
 // the modal may only ever say one of the three words.
 import { BADGE_TEXT, BADGE_ACCENT, BADGE_TEXT_CLASS } from '../lib/enforcement-palette.js';
-import { explorerAddressUrl, explorerTxUrl } from '../lib/explorer';
+import { ExplorerLink } from './ExplorerLink.jsx';
 import { useDialog } from '../lib/useDialog';
 
 /**
@@ -219,17 +219,17 @@ export default function TransparencyModal({ covenant, onClose }) {
           {/* Verify on-chain (covenant mode) */}
           {covenant && (covenant.address || covenant.tx_id) && (
             <Section icon={ExternalLink} title="Verify on-chain" accent={ui.accent}>
-              <p className="mb-1">See the real UTXO and amounts on the Kaspa block explorer:</p>
+              <p className="mb-1">Check the address and transaction with an independent explorer or node.</p>
               <div className="flex flex-wrap gap-2">
                 {covenant.address && (
-                  <a href={explorerAddressUrl(covenant.address, network)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-kaspa-green hover:underline">
+                  <ExplorerLink kind="address" value={covenant.address} network={network} className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-kaspa-green hover:underline">
                     Address <ExternalLink size={11} />
-                  </a>
+                  </ExplorerLink>
                 )}
                 {covenant.tx_id && (
-                  <a href={explorerTxUrl(covenant.tx_id, network)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-kaspa-green hover:underline">
+                  <ExplorerLink kind="txid" value={covenant.tx_id} network={network} className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-kaspa-green hover:underline">
                     Transaction <ExternalLink size={11} />
-                  </a>
+                  </ExplorerLink>
                 )}
               </div>
             </Section>

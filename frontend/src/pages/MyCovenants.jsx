@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChainId } from '../components/ChainId.jsx';
 import { useWallet } from '../components/WalletContext';
-import { explorerTxUrl } from '../lib/explorer.js';
+import { ExplorerLink } from '../components/ExplorerLink.jsx';
 import { mainnetAddress, onMainnet, walletOnMainnet, timestamp, usePersonalDisplay } from '../lib/personalDisplay.js';
 import PersonalDisplay, { ExactKas, Stamp } from './PersonalDisplay.jsx';
 import { localCovenants, workspaceRows, findCovenants, savedScripts } from '../lib/savedCovenants.js';
@@ -106,7 +106,7 @@ function Library({ address,network }) {
           {timestamp(c.workspace?.updated)>0&&<div>Updated on Covex <Stamp display={display} at={timestamp(c.workspace.updated)}/></div>}
           <div>Studio ID <ChainId value={c.id}/></div>
           {c.address && <div>Address <ChainId value={c.address} kind="address" /></div>}
-          {c.txid && <div>Transaction <ChainId value={c.txid} /> <a className="cv-text-action" href={explorerTxUrl(c.txid)} target="_blank" rel="noreferrer">Explorer</a></div>}
+          {c.txid && <div>Transaction <ChainId value={c.txid} /> <ExplorerLink className="cv-text-action" kind="txid" value={c.txid} network={c.network ?? network} fallback={null}>Explorer</ExplorerLink></div>}
           <button type="button" className="cv-remove" onClick={()=>remove(c)}>Remove from list</button>
         </details>
       </li>)}

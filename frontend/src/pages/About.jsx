@@ -82,7 +82,7 @@ export default function AboutPage() {
           <div className="mt-8 max-w-[40rem] lg:mt-0">
             <section>
               <H2 id="product">What each part does</H2>
-              <ol className="cx-tiles cx-tiles-num mt-6">
+              <ol className="cx-tiles mt-6">
                 {PRODUCT_MAP.map((item) => (
                   <li key={item.number} className="py-5">
                     <div className="min-w-0">

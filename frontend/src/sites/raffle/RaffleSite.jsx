@@ -4,6 +4,7 @@
 // prize, tickets sold, the countdown, buy any number of tickets with your own Covex Wallet, your
 // tickets, the draw proof, the winner and the creator fee panel. The covenant on Kaspa sells the
 // tickets, draws the winner and pays it. This page only builds, shows and asks your wallet to sign.
+import { ExplorerLink } from '../../components/ExplorerLink.jsx';
 import { walletSignEntries } from '../../lib/p2shSignInputs.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -33,7 +34,6 @@ function drawDeadline(f, daa) {
   return { daa: '', utc: '', line: '' };
 }
 
-const EXPLORER = 'https://explorer.kaspa.org/addresses/';
 const MAX_BUY = 10000;
 
 function useMe() {
@@ -182,7 +182,7 @@ function MyTickets({ f, row, me }) {
   );
 }
 
-function Winner({ f }) {
+function Winner({ f, network }) {
   if (f.phase === 6) return (
     <section className="rf-card rf-winner" aria-label="Refund"><h2 className="rf-h2">Refunds open</h2><p className="rf-lede">{f.tickets < 2 ? 'Fewer than two tickets were sold, so there is nothing to draw.' : 'The draw did not complete in time.'} Every ticket goes back in full with its stub. The payout sender returns them one by one; nobody needs to sign.</p></section>
   );
@@ -191,7 +191,7 @@ function Winner({ f }) {
     <section className="rf-card rf-winner" aria-label="The winner">
       <p className="rf-kicker">The covenant drew</p>
       <p className="rf-win-no">Ticket #{f.win + 1}</p>
-      <p className="rf-lede">{f.winner ? <>held by <a href={`${EXPLORER}${f.winner.owner}`} className="rf-mono">{short(f.winner.owner, 8)}</a></> : 'held by the buyer of that ticket'}. {f.phase === 5 ? `Paid ${kas(f.prize)} to the winner's own key.` : `The payout of ${kas(f.prize)} goes to that key automatically.`}</p>
+      <p className="rf-lede">{f.winner ? <>held by <ExplorerLink kind="address" value={f.winner.owner} network={network} className="rf-mono">{short(f.winner.owner, 8)}</ExplorerLink></> : 'held by the buyer of that ticket'}. {f.phase === 5 ? `Paid ${kas(f.prize)} to the winner's own key.` : `The payout of ${kas(f.prize)} goes to that key automatically.`}</p>
     </section>
   );
 }
@@ -311,7 +311,7 @@ export default function RaffleSite() {
             <div className="rf-col">
               {f.phase === 0 ? <BuyPanel row={row} f={f} me={me} runner={runner} onBought={refresh} /> : null}
               <Status runner={runner} />
-              <Winner f={f} />
+              <Winner f={f} network={row?.network ?? 'mainnet'} />
               <MyTickets f={f} row={row} me={me} />
               <CreatorPanel row={row} f={f} me={me} rows={rows} />
             </div>

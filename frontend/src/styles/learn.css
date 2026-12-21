@@ -4,7 +4,7 @@
    Class names avoid the substrings the instrument sheet strips (border-, bg-[#0 ...). */
 
 :root {
-  --lx-mint: #49eacb;
+  --lx-mint: var(--cx-mint, #49eacb);
   --lx-cyan: #5cc8ff;
   --lx-violet: #a78bfa;
   --lx-amber: #f5b950;
@@ -85,7 +85,7 @@ html.dark main.learn-page:not(:has(.opx-root)) div[class*="border-t"] {
 html.dark main.learn-page:not(:has(.opx-root)) pre {
   background: rgba(0, 0, 0, 0.42) !important;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-  border-radius: 14px; padding: 14px 16px !important; overflow-x: auto; max-width: 100%;
+  border-radius: var(--cx-r-sm); padding: var(--cx-gap-4) !important; overflow-x: auto; max-width: 100%;
   font-size: 12.5px; line-height: 1.65;
 }
 html.dark main.learn-page:not(:has(.opx-root)) p code,
@@ -98,7 +98,12 @@ html.dark main.learn-page:not(:has(.opx-root)) p a:not([class*="btn"]):not([clas
 }
 html.dark main.learn-page:not(:has(.opx-root)) table { width: 100%; border-collapse: collapse; }
 html.dark main.learn-page:not(:has(.opx-root)) th,
-html.dark main.learn-page:not(:has(.opx-root)) td { padding: 10px 12px; box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.07); text-align: left; }
+html.dark main.learn-page:not(:has(.opx-root)) td { padding: var(--cx-gap-3) var(--cx-gap-4); box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.07); text-align: left; }
+
+@media (max-width: 639px) {
+  html.dark main.learn-page:not(:has(.opx-root)) pre { padding: var(--cx-gap-3) !important; }
+  html.dark main.learn-page:not(:has(.opx-root)) :is(th,td) { padding: var(--cx-gap-2); overflow-wrap: anywhere; }
+}
 
 /* ── Opcodes page ───────────────────────────────────────────── */
 .lx-page { color: var(--lx-ink) !important; }
@@ -107,12 +112,12 @@ html.dark main.learn-page:not(:has(.opx-root)) td { padding: 10px 12px; box-shad
 
 .lx-kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; color: var(--lx-mint) !important; }
 .lx-hero { padding: clamp(28px, 5vw, 56px) 0 8px; max-width: 60rem; }
-.lx-title { margin-top: 14px; color: #fff !important; }
-.lx-lede { margin-top: 18px; max-width: 46rem; font-size: clamp(16px, 1.4vw, 18.5px); line-height: 1.6; color: var(--lx-ink-2) !important; }
-.lx-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 28px; max-width: 52rem; }
+.lx-title { margin-top: var(--cx-gap-4); color: #fff !important; }
+.lx-lede { margin-top: var(--cx-gap-4); max-width: 46rem; font-size: clamp(16px, 1.4vw, 18.5px); line-height: 1.6; color: var(--lx-ink-2) !important; }
+.lx-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--cx-gap-3); margin-top: var(--cx-gap-6); max-width: 52rem; }
 @media (min-width: 720px) { .lx-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .lx-stat {
-  padding: 14px 16px; border-radius: 16px; background: var(--lx-glass);
+  padding: var(--cx-gap-3) var(--cx-gap-4); border-radius: 16px; background: var(--lx-glass);
   -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: inset 0 0 0 1px var(--lx-line);
 }
 .lx-stat-value { font-family: var(--font-mono); font-size: clamp(22px, 2.6vw, 28px); font-weight: 700; line-height: 1; color: #fff !important; }
@@ -121,7 +126,7 @@ html.dark main.learn-page:not(:has(.opx-root)) td { padding: 10px 12px; box-shad
 .lx-stat-accent .lx-stat-value { color: var(--lx-mint) !important; }
 .lx-jump { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 .lx-jump-link {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: var(--cx-gap-2); min-height: 44px; padding: 0 var(--cx-gap-3); border-radius: 999px;
   font-size: 13.5px; color: var(--lx-ink-2) !important; background: rgba(255, 255, 255, 0.04);
   box-shadow: inset 0 0 0 1px var(--lx-line); transition: all .18s ease;
 }

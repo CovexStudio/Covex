@@ -4320,9 +4320,9 @@
       "name": "OpZkPrecompile",
       "consensus": "Toccata",
       "canSucceedWhenReached": true,
-      "rawInsertion": true,
-      "inspectionOnly": false,
-      "rawConfiguration": "instruction",
+      "rawInsertion": false,
+      "inspectionOnly": true,
+      "rawConfiguration": "inspection",
       "conditions": [],
       "argentConditions": [],
       "compilerObserved": [

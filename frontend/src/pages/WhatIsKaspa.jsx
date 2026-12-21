@@ -1,3 +1,4 @@
+import { explorerBase } from '../lib/explorer.js';
 import BlockDagViz from '../components/BlockDagViz';
 import ToccataStatus from '../components/ToccataStatus';
 
@@ -70,7 +71,7 @@ const RESOURCES = [
   { title: 'Kaspa home', desc: 'The fair-launch proof and the project front door', href: 'https://kaspa.org' },
   { title: 'Publications', desc: "The project's list of papers", href: 'https://kaspa.org/publications/' },
   { title: 'Developments', desc: 'Protocol work in progress, kept separate from what has already activated', href: 'https://kaspa.org/developments/' },
-  { title: 'Explorer', desc: 'Blocks, transactions and addresses', href: 'https://explorer.kaspa.org' },
+  { title: 'Explorer', desc: 'Blocks, transactions and addresses', href: explorerBase('mainnet') },
   { title: 'Rusty Kaspa', desc: 'The Rust node. Consensus, RPC, and the UTXO index', href: 'https://github.com/kaspanet/rusty-kaspa' },
   { title: 'KIPs', desc: 'The proposal process. KIP-14 is the 10 block-per-second fork. KIP-17 is the covenant script. KIP-22 is the hidden-key receive convention', href: 'https://github.com/kaspanet/kips' },
   { title: 'Covex Wallet', desc: 'Hosted Kaspa wallet. Send and receive KAS, KIP-22 hidden-key receive, and sign any https page you approve', href: 'https://wallet.covex.studio' },

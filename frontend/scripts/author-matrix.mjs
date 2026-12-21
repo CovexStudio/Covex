@@ -32,8 +32,11 @@ function build() {
     }));
     if(name==='OpCheckSigFromStack')conditions.push({rule:'signed-outcome',parameterized:true,construction:'composite'});
     if (conditions.length) assert(canSucceedWhenReached && assembly,name);
-    return {byte,hex,name,consensus,canSucceedWhenReached,rawInsertion:assembly,
-      inspectionOnly:!assembly,rawConfiguration:!assembly?'inspection':!canSucceedWhenReached?'trap':index===215?'signed outcome':index>0&&index<=78?'hex payload':'instruction',
+    // The historical proof instruction can still be decoded, but the
+    // catalogue no longer offers to append it to a new program.
+    const rawInsertion = assembly && byte !== 0xa6;
+    return {byte,hex,name,consensus,canSucceedWhenReached,rawInsertion,
+      inspectionOnly:!rawInsertion,rawConfiguration:!rawInsertion?'inspection':!canSucceedWhenReached?'trap':index===215?'signed outcome':index>0&&index<=78?'hex payload':'instruction',
       conditions,argentConditions:conditions.map(c=>c.rule),compilerObserved:compiler.fixtures.build,argentObserved:compiler.fixtures.argent};
   });
   const targets=instructions.filter(row=>row.conditions.length);

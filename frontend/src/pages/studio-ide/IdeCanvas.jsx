@@ -246,7 +246,10 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
   }, [fileText, endGesture]);
   const switchBoard = (key, selected = []) => {
     endGesture();
-    setZoom('fit');
+    if (key !== boardKey) {
+      setZoom('fit');
+      setPan(false);
+    }
     setPlay(0); setDraft(null); setSel(selected); setDrag(null); setMulti(false);
     setRenaming(null); setPickMedia(''); setTool('select');
     anchor.current = ''; setBoardKey(key);
@@ -269,6 +272,19 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
   const gut = phone ? 30 : 22;
   const fit = Math.max(0.05, Math.min((stage.w - pad - gut) / board.w, (stage.h - pad - gut) / board.h));
   const scale = zoom === 'fit' ? fit : typeof zoom === 'object' ? zoom.scale : +zoom;
+  // Preserve the viewport center for presets as well as incremental zoom.
+  // Never apply a scale change while a pointer gesture still uses board units.
+  const zoomAtCenter = (next, preset) => {
+    const el = stageRef.current;
+    if (!el || act.current) return;
+    if (preset === 'fit') { setZoom('fit'); return; }
+    const rect = el.querySelector('.cvs-board').getBoundingClientRect();
+    const view = el.getBoundingClientRect();
+    setZoom({scale: next, preset, anchor: {
+      x: (view.left + el.clientWidth / 2 - rect.left) / scale,
+      y: (view.top + el.clientHeight / 2 - rect.top) / scale,
+    }});
+  };
   // Include rotation and multiple layers. Freeze the zoom at activation so
   // dragging, resizing or changing the selection never moves the viewport.
   const frameSelection = () => {
@@ -431,7 +447,11 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
     if (tool !== 'select' || e.button > 0 || act.current) return;
     e.stopPropagation(); stageRef.current?.focus({ preventScroll: true });
     let ids = sel;
-    if (e.shiftKey || multi) ids = sel.includes(it.id) ? sel.filter((x) => x !== it.id) : [...sel, it.id];
+    if (e.shiftKey || multi) {
+      // Removing one ID alone lets withGroups immediately select it again.
+      const unit = withGroups(board.items, [it.id]);
+      ids = sel.includes(it.id) ? sel.filter(id => !unit.includes(id)) : [...sel, it.id];
+    }
     else if (!sel.includes(it.id)) ids = [it.id];
     ids = withGroups(board.items, ids);
     setSel(ids);
@@ -465,12 +485,18 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
       const others = board.items.filter((i) => !a.ids.includes(i.id) && !i.hidden);
       if (snapOn && !e.altKey) { const s = snap({ ...B, x: B.x + dx, y: B.y + dy }, others, board, 6 / scale); dx = s.x - B.x; dy = s.y - B.y; gx = s.guides.x; gy = s.guides.y; }
       if (grid.on && grid.snap && !e.altKey) { if (gx == null) dx = snapTo(B.x + dx, grid.size) - B.x; if (gy == null) dy = snapTo(B.y + dy, grid.size) - B.y; }
-      if (e.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0; }
+      if (e.shiftKey) {
+        if (Math.abs(dx) > Math.abs(dy)) { dy = 0; gy = null; }
+        else { dx = 0; gx = null; }
+      }
       // Keep a piece of the selection on the board (24 screen px, or all of it when smaller), so
       // it can always be grabbed again and its handles stay in reach.
       const kx = Math.min(B.w, 24 / scale); const ky = Math.min(B.h, 24 / scale);
       if (B.x + B.w >= kx && B.x <= board.w - kx) dx = Math.min(Math.max(dx, kx - B.w - B.x), board.w - kx - B.x);
       if (B.y + B.h >= ky && B.y <= board.h - ky) dy = Math.min(Math.max(dy, ky - B.h - B.y), board.h - ky - B.y);
+      // Constraining a drag to one axis or a board edge invalidates a snap.
+      if (gx != null && ![B.x + dx, B.x + dx + B.w / 2, B.x + dx + B.w].some(v => Math.abs(v - gx) < 0.01)) gx = null;
+      if (gy != null && ![B.y + dy, B.y + dy + B.h / 2, B.y + dy + B.h].some(v => Math.abs(v - gy) < 0.01)) gy = null;
       setGuides({ x: gx, y: gy });
       setMeas(measureOn ? measure({ ...B, x: B.x + dx, y: B.y + dy }, others, board) : null);
       const at = Object.fromEntries(a.start.map((i) => [i.id, i]));
@@ -552,13 +578,23 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
     const inStage = e.target === stageRef.current;
     if(inStage && !isMod(e) && !e.altKey) {
       if(k===' '){e.preventDefault();setHand(true);return;}
+      if ((pan || hand) && k.startsWith('arrow')) {
+        const step = e.shiftKey ? 160 : 40;
+        const delta = { arrowleft: [-step, 0], arrowright: [step, 0], arrowup: [0, -step], arrowdown: [0, step] }[k];
+        if (delta) {
+          e.preventDefault();
+          stageRef.current.scrollBy(...delta);
+          return;
+        }
+      }
+      if (k === 'escape' && pan) {
+        e.preventDefault();
+        setPan(false);
+        return;
+      }
       if(['+','=','-'].includes(k)){
         e.preventDefault();
-        const el=stageRef.current;
-        const rect=el.querySelector('.cvs-board').getBoundingClientRect();
-        const view=el.getBoundingClientRect();
-        const next=Math.min(4,Math.max(0.05,scale*(k==='-'?0.8:1.25)));
-        setZoom({scale:next,anchor:{x:(view.left+el.clientWidth/2-rect.left)/scale,y:(view.top+el.clientHeight/2-rect.top)/scale}});
+        zoomAtCenter(Math.min(4, Math.max(0.05, scale * (k === '-' ? 0.8 : 1.25))));
         return;
       }
     }
@@ -607,8 +643,8 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
     }
     if (k === ']' && sel.length) { setItems(reorder(board.items, sel, isMod(e) ? 'top' : 'up')); return; }
     if (k === '[' && sel.length) { setItems(reorder(board.items, sel, isMod(e) ? 'bottom' : 'down')); return; }
-    if (!isMod(e) && !e.altKey) { const tl = TOOLS.find((x) => x[2] === k); if (tl) { setTool(tl[0]); return; } }
-    if (!isMod(e) && (k === '0' || k === '1')) setZoom(k === '1' ? '1' : 'fit');
+    if (!isMod(e) && !e.altKey) { const tl = TOOLS.find((x) => x[2] === k); if (tl) { setPan(false); setPickMedia(''); setTool(tl[0]); return; } }
+    if (!isMod(e) && (k === '0' || k === '1')) zoomAtCenter(1, k === '1' ? '1' : 'fit');
   };
 
   const label = (i) => i.name || (i.type === 'text' ? String(i.text).split('\n')[0].slice(0, 28) || 'Text' : i.type === 'image' || i.type === 'video' ? (i.src || '').split('/').pop() || i.type : { rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line' }[i.type] || i.type);
@@ -682,7 +718,7 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
           e.stopPropagation();
           e.currentTarget.focus({ preventScroll: true });
           startGesture(e, { kind: 'pan', x: e.clientX, y: e.clientY, left: e.currentTarget.scrollLeft, top: e.currentTarget.scrollTop });
-        }} tabIndex={0} aria-label="Canvas. Hold Space and drag to pan. Plus and minus zoom. Arrows move, Alt and arrows resize, Delete removes. V T R O L choose a tool. Enter places a layer." onKeyUp={(e) => { if (e.key === 'Alt') setAltDown(false); if(e.key===' ')setHand(false); }} onBlur={() => {setHand(false);setAltDown(false);}} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={(e) => { if (e.pointerId === act.current?.pointer) cancelGesture(); }} onLostPointerCapture={(e) => { if (e.pointerId === act.current?.pointer) cancelGesture(); }}>
+        }} tabIndex={0} aria-label="Canvas. Hold Space and drag or use the arrow keys to pan. Plus and minus zoom. Arrows move, Alt and arrows resize, Delete removes. V T R O L choose a tool. Enter places a layer." onKeyUp={(e) => { if (e.key === 'Alt') setAltDown(false); if(e.key===' ')setHand(false); }} onBlur={() => {setHand(false);setAltDown(false);}} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={(e) => { if (e.pointerId === act.current?.pointer) cancelGesture(); }} onLostPointerCapture={(e) => { if (e.pointerId === act.current?.pointer) cancelGesture(); }}>
         <div className="cvs-scroll" style={{ padding: pad + 'px ' + gut + 'px ' + gut + 'px ' + pad + 'px' }}>
           <div className="cvs-board-box" style={{ width: board.w * scale, height: board.h * scale }}>
             {rulers ? <div className="cvs-ruler is-x" aria-hidden="true">{ticks(board.w).map((t) => <span key={t} style={{ left: t * scale }}>{t}</span>)}</div> : null}
@@ -936,8 +972,8 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
         <div className="cvs-selection">
           <p className="cvs-h4">{one ? label(one) : chosen.length + ' selected'}</p>
           <button type="button" className="cvs-mini" title="Shift 2 to frame the selection. Shift 1 to fit the board."
-            onClick={typeof zoom === 'object' ? () => setZoom('fit') : frameSelection}>
-            {typeof zoom === 'object' ? 'Fit board' : 'Zoom to selection'}
+            onClick={typeof zoom === 'object' && !zoom.preset ? () => setZoom('fit') : frameSelection}>
+            {typeof zoom === 'object' && !zoom.preset ? 'Fit board' : 'Zoom to selection'}
           </button>
         </div>
         {chosen.some((i) => i.locked) ? (
@@ -1271,8 +1307,8 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
         {phone ? <button type="button" className="cvs-btn cvs-view" aria-expanded={viewOpen}
           onClick={() => setViewOpen(!viewOpen)}>View <span aria-hidden="true">{viewOpen ? '−' : '+'}</span></button> : null}
         {!phone || viewOpen ? <div className="cvs-view-options">
-        <button type="button" className="desk-inspector" aria-pressed={pan} title="Drag to pan, or hold Space on the board. Use + and − to zoom."
-          onClick={() => { setPan(!pan); setTool('select'); setPickMedia(''); }}>Pan</button>
+        <button type="button" className="desk-inspector" aria-pressed={pan} title="Drag or use arrows to pan. Hold Space to pan temporarily. Use + and − to zoom."
+          onClick={() => { setPan(!pan); setTool('select'); setPickMedia(''); stageRef.current?.focus({ preventScroll: true }); }}>Pan</button>
         <button type="button" className="desk-inspector" aria-pressed={focusBoard} title="Expand the design workspace. Escape to exit."
           onClick={() => setFocusBoard(!focusBoard)}>{focusBoard ? 'Exit full screen' : 'Full screen'}</button>
         <button type="button" className={'cvs-tool is-play' + (play ? ' is-on' : '')} aria-pressed={!!play} aria-label={play ? 'Stop motion' : 'Play motion'} title={(play ? 'Stop' : 'Play') + ' motion (P)'} disabled={!moving.length && !play} onClick={() => setPlay(play ? 0 : Date.now())} data-testid="cvs-play">{play ? I.stop : I.play}</button>
@@ -1285,7 +1321,7 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
           {grid.on ? <label className="cvs-gridsel" title="Grid size in px"><select aria-label="Grid size" value={grid.size} onChange={(e) => setGrid({ ...grid, size: +e.target.value })}>{GRID_SIZES.map((g) => <option key={g} value={g}>{g} px</option>)}</select></label> : null}
           {grid.on ? <button type="button" className={'cvs-tool' + (grid.snap ? ' is-soft' : '')} aria-pressed={grid.snap} aria-label="Snap to grid" title="Snap to grid" onClick={() => setGrid({ ...grid, snap: !grid.snap })}>{I.magnet}<span className="cvs-tool-sub">#</span></button> : null}
         </div>
-        <Seg label="Zoom" value={zoom} onChange={setZoom} options={[['fit', 'Fit'], ['0.5', '50%'], ['1', '100%']]} />
+        <Seg label="Zoom" value={zoom.preset || zoom} onChange={key => zoomAtCenter(Number(key), key)} options={[['fit', 'Fit'], ['0.5', '50%'], ['1', '100%']]} />
         {!phone ? <button type="button" className="desk-inspector" aria-pressed={propertiesOpen}
           onClick={() => setPropertiesOpen(!propertiesOpen)}>Properties</button> : null}
         </div> : null}

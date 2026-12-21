@@ -34,6 +34,19 @@ The mainnet journal in `wallet/core/pendingChain.js` reserves inputs before the 
 
 An accepted output is a short-lived, in-memory hint matched to the exact script. The direct P2SH path can spend such outputs and wallet change while the index catches up. Confirmed rows replace matching hints. A reload must obtain spendable outputs afresh. No witness, approval or signing material is restored from the reservation journal.
 
+## Public explorer links
+
+A mainnet explorer link opens [Kaspa.stream](https://kaspa.stream) in a new tab. Following the link shares the selected public identifier with that service. Preparing the link needs no external request. The shared wallet helpers check the network and identifier locally.
+
+| Reference | Detail path |
+| --- | --- |
+| Kaspa address | `/addresses/{address}` with the full `kaspa:` prefix |
+| Transaction | `/transactions/{transactionId}` |
+| Block | `/blocks/{blockHash}` |
+| Outpoint | The transaction page. Keep the original `transactionId:index` to identify the output. |
+
+Use the original identifier for unsupported networks or covenant IDs without a verified detail page. An explorer can lag or display an unknown status for an accepted transaction. Verify the exact outpoint and transaction state with a synced node before retrying an uncertain submission.
+
 ## Chess and deployment limits
 
 The board queries paginated game records and requests live node data for the target game. Chess.js supports local legal target hints, promotion, castling, en passant, checkmate and stalemate. Local position analysis does not settle a match. The contract, engine and network determine valid transitions. The old chess hall's deposit guard remains in place.

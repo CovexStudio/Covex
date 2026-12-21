@@ -1,23 +1,4 @@
-const BASE = {
-  mainnet: 'https://explorer.kaspa.org',
-  'mainnet-1': 'https://explorer.kaspa.org',
-};
-
-function resolveNet(network) {
-  let n = network;
-  if (!n && typeof localStorage !== 'undefined') n = localStorage.getItem('kaspaNetwork');
-  return BASE[n] ? n : 'mainnet';
-}
-
-export function explorerBase(network) {
-  return BASE[resolveNet(network)];
-}
-
-export function explorerTxUrl(txId, network) {
-  const tx = String(txId || '').split(':')[0];
-  return `${explorerBase(network)}/txs/${encodeURIComponent(tx)}`;
-}
-
-export function explorerAddressUrl(address, network) {
-  return `${explorerBase(network)}/addresses/${encodeURIComponent(address || '')}`;
-}
+// Keep site links and both wallet surfaces on the same validated destinations.
+export {
+  explorerAddressUrl, explorerBase, explorerBlockUrl, explorerOutpoint, explorerTxUrl,
+} from '../wallet/core/explorer.js';

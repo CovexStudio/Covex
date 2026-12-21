@@ -1613,7 +1613,7 @@ export default function SilverTerminal({
                       : ' The engine did not accept this satisfier.')
                   : ' Run the satisfier above to ask the engine.'}
                 {scriptExecutesZkPrecompile(result.script_hex)
-                  ? ' These bytes include opcode 0xa6. Kaspa checks a proof only when the spend also carries the tag, the verifying key, the proof, and the public inputs.'
+                  ? ' These bytes include opcode 0xa6. Kaspa discourages this proof instruction for security reasons. Do not fund new contracts that rely on it.'
                   : ' Kaspa runs the opcodes in these bytes.'}
                 {' '}An empty proof and a dummy proof are not a check.
               </p>

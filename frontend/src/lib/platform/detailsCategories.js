@@ -3,6 +3,8 @@
 // model (constructor values, contract roles, entries, declared steps, attesters) and never invents
 // a value. A fact that fits no category stays where it is shown today.
 
+import { LOCKTIME_THRESHOLD } from '../daa.js';
+import { eventUtc, priceTextE8, unsignedEventInteger } from '../eventNumbers.js';
 import { daaText, durationText, kasText } from './kindView.js';
 import { plainAmount, plainPayee } from './plainAmount.js';
 
@@ -23,14 +25,8 @@ function pct(bps) {
   return (Number.isInteger(p) ? String(p) : p.toFixed(2).replace(/0+$/, '')) + ' percent';
 }
 
-function unixUtc(sec) {
-  const n = Number(sec);
-  if (!Number.isFinite(n) || n <= 0) return '';
-  return new Date(n * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
-}
-
 const FEE_NAME = /fee_bps|keep_bps|(^|_)(fee|entry_fee|ticket)$/;
-const TIME_DAA = /_daa$/;
+const TIME_DAA = /(?:_daa|(?:^|_)deadline)$/;
 const TIME_WINDOW = /(^|_)(window|jwin|rw|abortw|base|inc|resolve_window|period|timeout)$/;
 const TIME_TS = /(^|_)resolve_ts$/;
 const SETTLE_KEY = /(^|_)(oracle_pk|referee_pk|attester|signer|signers)$/;
@@ -84,13 +80,13 @@ export function timingRows(d, tip) {
   const rows = [];
   for (const a of ctorAll(d)) {
     if (a.hex || a.items) continue;
-    const n = Number(a.text);
-    if (!Number.isFinite(n)) continue;
-    if (TIME_DAA.test(a.key) && n > 1e6) rows.push({ label: label(d, a.contract, cap(words(a.key).replace(/ daa$/, ''))), value: daaText(n, tip) });
-    else if (TIME_TS.test(a.key) && n > 1e9) rows.push({ label: label(d, a.contract, cap(words(a.key))), value: unixUtc(n) });
+    const n = unsignedEventInteger(a.text);
+    if (!n) continue;
+    if (TIME_DAA.test(a.key) && (a.key.endsWith('_daa') || n > 1000000n && n < BigInt(LOCKTIME_THRESHOLD))) rows.push({ label: label(d, a.contract, cap(words(a.key).replace(/ daa$/, ''))), value: daaText(n, tip) });
+    else if (TIME_TS.test(a.key)) rows.push({ label: label(d, a.contract, cap(words(a.key))), value: eventUtc(n) || String(n) + ' Unix seconds' });
     else if (TIME_WINDOW.test(a.key) && n > 0) {
       const secs = /resolve_window/.test(a.key);
-      rows.push({ label: label(d, a.contract, cap(words(a.key))), value: secs ? n + ' seconds' : n + ' DAA, about ' + durationText(n) });
+      rows.push({ label: label(d, a.contract, cap(words(a.key))), value: secs ? n + ' seconds' : n + ' DAA' + (n <= Number.MAX_SAFE_INTEGER ? ', about ' + durationText(n) : '') });
     }
   }
   const seen = new Set();
@@ -120,7 +116,10 @@ export function settlementRows(d) {
   }
   for (const a of ctorAll(d)) {
     if (a.hex && SETTLE_KEY.test(a.key) && !isZeroHex(a.text)) rows.push({ label: label(d, a.contract, /referee/.test(a.key) ? 'Referee key that signs results' : 'Oracle key that signs results'), value: a.text, kind: 'pubkey' });
-    else if (!a.hex && !a.items && /threshold_e8/.test(a.key)) rows.push({ label: label(d, a.contract, 'Price threshold'), value: (Number(a.text) / 1e8).toFixed(2) + ' USD per KAS' });
+    else if (!a.hex && !a.items && /(?:^|_)threshold_e8$/.test(a.key)) {
+      const price = priceTextE8(a.text, 2);
+      rows.push({ label: label(d, a.contract, 'Price threshold'), value: price ? price + ' USD per KAS' : 'Unavailable' });
+    }
   }
   for (const a of d.attesters || []) rows.push({ label: 'Signed data: ' + a.label, value: a.pubkey, kind: 'pubkey', note: 'BIP340 signature over the ' + a.hash + ' hash of each message.' });
   const seen = new Set();

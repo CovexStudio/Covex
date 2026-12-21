@@ -2,6 +2,14 @@
 
 Scope as of December 18, 2026 is the observed mainnet node running [Rusty Kaspa v2.1.0](https://github.com/kaspanet/rusty-kaspa/releases/tag/v2.1.0). The node reported synchronized mainnet with UTXO indexing and a virtual DAA score above 621,944,000. Covex reported mainnet covenant support enabled. The [v2.0.1 mainnet activation parameters](https://github.com/kaspanet/rusty-kaspa/blob/v2.0.1/consensus/core/src/config/params.rs) place Crescendo at DAA 110,165,000 and Toccata at 474,165,565. The [v2.1.0 parameters](https://github.com/kaspanet/rusty-kaspa/blob/v2.1.0/consensus/core/src/config/params.rs) apply the post-Toccata limits. No future activation or other network is inferred.
 
+## New projects and historical inspection
+
+The [interactive authoring matrix](opcode-authoring.json) identifies the conditions offered through Build for each byte. Compilation can emit additional instructions for program structure. Native execution, compiler emission and a safe authoring choice are separate checks.
+
+**Do not use the historical proof instruction 0xa6 to secure new funds.** [Rusty Kaspa 2.3.0](https://github.com/kaspanet/rusty-kaspa/releases/tag/v2.3.0) discourages its use and removed the ZK SDK. [SilverScript 1.0.3](https://github.com/kaspanet/silverscript/releases/tag/v1.0.3) removed proof support. The earlier compiler fixture remains here for byte identification. Build retains inspection, favorites and exact project import while omitting the insert action for this instruction.
+
+[Inspect external outputs through a local node](native-inventory.md) with the optional 2.3.0 client. The hosted stack and pinned compiler are separate from that utility. Enabling the covenant index requires a suitable database and storage plan.
+
 ## Machine-readable reference
 
 [Download the 256-row JSON matrix](opcode-capabilities.json). The schema is `covex.opcode-capabilities.v1`. Index `instructions` by unsigned byte. Each row links to the native implementation and records the SDK name separately. `sdkP2sh` checks only serialization of the one-byte commitment. A null activation indicates an instruction with no successful execution when reached. Base has no fork threshold in this table.

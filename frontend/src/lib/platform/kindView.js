@@ -1,6 +1,7 @@
 // kindView.js (creator platform, gap 3). Explore shows a creator's declared kind: which coins are
 // instances, which state fields to show and how, and which values mean open, live or done.
 // Everything comes from the declaration and the compiler's state layout. No kind is built in.
+import { unsignedEventInteger } from '../eventNumbers.js';
 import { decodeState } from './codec.js';
 
 export const DAA_PER_SECOND = 10;
@@ -27,9 +28,14 @@ export function durationText(daa) {
 
 /** A DAA score as "DAA n (about YYYY-MM-DD HH:MM UTC)" from the tip and the time it was read. */
 export function daaText(daa, tip) {
-  const d = BigInt(daa);
-  if (!tip?.daa || !tip?.at) return `DAA ${d}`;
-  const ms = tip.at + Number(d - BigInt(tip.daa)) * (1000 / DAA_PER_SECOND);
+  const d = unsignedEventInteger(daa);
+  if (d === null) return 'DAA unavailable';
+  const base = unsignedEventInteger(tip?.daa);
+  const at = tip?.at;
+  if (!base || !Number.isSafeInteger(at) || at <= 0 || at > 253402300799999 ||
+      (tip.expiresAt != null && (!Number.isFinite(tip.expiresAt) || tip.expiresAt <= Date.now()))) return `DAA ${d}`;
+  const ms = at + Number(d - base) * (1000 / DAA_PER_SECOND);
+  if (!Number.isSafeInteger(ms) || ms <= 0 || ms > 253402300799999) return `DAA ${d}`;
   const iso = new Date(ms).toISOString().slice(0, 16).replace('T', ' ');
   return `DAA ${d} (about ${iso} UTC)`;
 }

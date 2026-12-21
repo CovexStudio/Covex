@@ -18,7 +18,7 @@
 //!                the node MUST accept. The stake comes home; total cost is the two tx fees.
 //!
 //! Every accepted tx id is printed immediately with its explorer URL so the run can be verified
-//! live at https://explorer.kaspa.org while the test is still going.
+//! live at https://kaspa.stream while the test is still going.
 //!
 //! Required env (all three; the key alone is NOT enough - the acks are deliberate friction
 //! because this signs with real KAS):
@@ -38,8 +38,8 @@ use super::*;
 use kaspa_addresses::Version;
 use kaspa_consensus_core::tx::TransactionId;
 
-pub(crate) const EXPLORER_TX: &str = "https://explorer.kaspa.org/txs";
-pub(crate) const EXPLORER_ADDR: &str = "https://explorer.kaspa.org/addresses";
+pub(crate) const EXPLORER_TX: &str = "https://kaspa.stream/transactions";
+pub(crate) const EXPLORER_ADDR: &str = "https://kaspa.stream/addresses";
 
 /// 0.05 KAS locked into the covenant (returned by the claim, minus fees).
 pub(crate) const STAKE_SOMPI: u64 = 5_000_000;

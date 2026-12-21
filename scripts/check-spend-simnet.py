@@ -12,7 +12,8 @@ def call(name,**kwargs):
  return result
 s=call('GetServerInfo')
 print(s)
-assert s.networkId in ['kaspa-simnet','simnet'] and s.serverVersion=='2.1.0' and s.hasUtxoIndex
+expected_version='2.3.0' if '--native-inventory' in sys.argv else '2.1.0'
+assert s.networkId in ['kaspa-simnet','simnet'] and s.serverVersion==expected_version and s.hasUtxoIndex
 addr='kaspasim:pr89wgtzs5f9qphvrqvhhkqcggsua7j4nwc8npqsmxd9hwjmqlx36x509ft6l'
 def mine(n):
  for i in range(n):

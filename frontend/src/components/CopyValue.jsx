@@ -11,7 +11,7 @@ export default function CopyValue({ value, mono = true, href = '', hrefLabel = '
       <span className={mono ? 'cv-v cv-mono' : 'cv-v'}>{v}</span>
       <span className="cv-acts">
         <button type="button" className="cv-btn" onClick={copy} aria-label={`Copy ${v}`}>{copied ? 'Copied' : 'Copy'}</button>
-        {href ? <a className="cv-btn cv-link" href={href} target="_blank" rel="noreferrer">{hrefLabel}</a> : null}
+        {href ? <a className="cv-btn cv-link" href={href} target="_blank" rel="noopener noreferrer">{hrefLabel}</a> : null}
       </span>
     </span>
   );

@@ -1,3 +1,4 @@
+import { ExplorerLink } from '../components/ExplorerLink.jsx';
 import CoinNote from '../components/CoinNote.jsx';
 // CovenantSite.jsx - one full site per covenant kind (, 2026-11-25).
 //
@@ -23,7 +24,7 @@ import {
   CountdownRing, MiniBoard, PoolBars, PracticeCheckers, PracticeConnect4, PracticeTic, PriceChart, SideBar, Ticker,
 } from './siteBoards.jsx';
 import {
-  EVENT_KIND_SET, GAME_KIND_SET, SITE_COPY, allRows, contractFeeText, countdown, durationText, feeRangeText,
+  EVENT_KIND_SET, GAME_KIND_SET, SITE_COPY, allRows, contractFeeText, chartPrice, countdown, durationText, feeRangeText,
   eventTitle, findRow, koraclePoints, liveDaa, nextDeadline, phaseLabel, poolSizes, rangeLabels, rangeOf, rowStats, siteKindOf,
   sitePath, usdOfE8, joinOffer, ticBelowMinimum, heroCounts, kindLabel, lobbyRow,
   isPlayGame, listSectionLabel, actionSectionLabel, heroPrimaryLabel, heroSecondaryLabel, feeVaultLine, siteTabLabels,
@@ -45,7 +46,6 @@ import './eventPremium.css';
 import './eventPass4.css';
 import './eventLayout.css';
 
-const EXPLORER_TX = 'https://explorer.kaspa.org/txs/';
 
 function useJson(path, { every = 0, enabled = true } = {}) {
   const [state, setState] = useState({ body: null, error: '', at: 0 });
@@ -225,7 +225,7 @@ function StatePanel({ kind, row, daa }) {
       {dl ? (
         <div className="cs-deadline" aria-live="off">
           <span>{dl[0]}</span>
-          <strong className="cs-mono">{cd.text}</strong>
+          {cd.text && <strong className="cs-mono">{cd.text}</strong>}
           <span className="cs-fine cs-mono">{due.daa}</span>
           {due.utc ? <span className="cs-fine">{due.utc}</span> : null}
         </div>
@@ -233,7 +233,7 @@ function StatePanel({ kind, row, daa }) {
       {/* One labelled line per id, each middle-truncated with copy, instead of two ids wrapping in a sentence. */}
       <dl className="cs-ids">
         {creatorOf(kind, row) ? <div><dt>{kind === 'dead_switch' ? 'Holder' : EVENT_KIND_SET.has(kind) ? 'Created by' : 'Opened by'}</dt><dd><ChainId value={creatorOf(kind, row)} kind="pubkey" /></dd></div> : null}
-        <div><dt>Coin</dt><dd><a href={`${EXPLORER_TX}${row.current_coin?.tx_id}`} target="_blank" rel="noreferrer" className="cs-mono"><ChainId value={row.current_coin?.tx_id} kind="txid" copy={false} /></a></dd></div>
+        <div><dt>Coin</dt><dd><ExplorerLink kind="txid" value={row.current_coin?.tx_id} network={row.current_coin?.network ?? row.network ?? 'mainnet'} className="cs-mono"><ChainId value={row.current_coin?.tx_id} kind="txid" copy={false} /></ExplorerLink></dd></div>
         <div><dt>Covenant</dt><dd><ChainId value={row.covenant_id} kind="id" /></dd></div>
       </dl>
     </section>
@@ -283,7 +283,7 @@ function KoracleNote({ points }) {
   const last = points[points.length - 1];
   if (!last) return <p className="cs-fine">No signed price round is archived yet.</p>;
   const age = Math.max(0, Math.round(Date.now() / 1000 - last[0]));
-  return <p className="cs-fine">Latest signed round #{last[2]} at ${last[1].toFixed(4)}, {durationText(age * 10)} ago. The script checks the price signature itself; this chart is the same archive the settle step reads.</p>;
+  return <p className="cs-fine">Latest signed round #{last[2]} at {chartPrice(last[1])}, {durationText(age * 10)} ago. The script checks the price signature itself; this chart is the same archive the settle step reads.</p>;
 }
 
 /** The Check in tab before a switch is opened: the connected wallet's own switches with their real
@@ -567,7 +567,7 @@ function HistoryTab({ row, history }) {
             <li key={h.tx_id}>
               <span className="cs-history-n cs-mono">{history.hops.length - n}</span>
               <span className="cs-history-main">
-                <a href={`${EXPLORER_TX}${h.tx_id}`} target="_blank" rel="noreferrer"><ChainId value={h.tx_id} kind="txid" copy={false} /></a>
+                <ExplorerLink kind="txid" value={h.tx_id} network={h.network ?? row?.network ?? 'mainnet'}><ChainId value={h.tx_id} kind="txid" copy={false} /></ExplorerLink>
                 <span>{h.tx_id === row.genesis_tx_id ? 'Created' : n === 0 ? 'Current coin' : 'Move'}, {kasText(h.value) || '0 KAS'}, {h.inputs} in, {h.outputs} out</span>
               </span>
               <span className="cs-history-time">{h.time ? new Date(h.time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''}</span>
@@ -680,7 +680,7 @@ function GoneCoin({ kind, game, covenantId }) {
   const st = coinActionState(rec, now);
   const sw = kind === 'dead_switch';
   const what = sw ? 'switch' : isPlayGame(kind) ? 'game' : 'coin';
-  const txLink = rec ? <a href={`${EXPLORER_TX}${rec.txId}`} target="_blank" rel="noreferrer" className="cs-mono"><ChainId value={rec.txId} kind="txid" copy={false} /></a> : null;
+  const txLink = rec ? <ExplorerLink kind="txid" value={rec.txId} network={rec.network ?? 'mainnet'} className="cs-mono"><ChainId value={rec.txId} kind="txid" copy={false} /></ExplorerLink> : null;
   if (st === 'ended') {
     const cancelled = rec.action === 'cancel';
     const label = cancelled ? 'Cancelled' : rec.action === 'trigger' ? 'Paid to the heir' : 'Finished';

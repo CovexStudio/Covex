@@ -82,12 +82,12 @@ export function opcodeCapabilities({byte:i,name,klass,stack}) {
     version: sources.version,gate,mode,fixtures,
     mainItems:barrier ? null : depth(i,stack),altItems:i===0x6c?1:0,
     constraints:barrier ? 'An occurrence inside pushed data has no instruction effect.' : requirements(i),
-    raw:refused?'Inspection only. Covex refuses this instruction.':trap?'Keep in an untaken branch only.':
+    raw:i===0xa6?'Historical inspection only.':refused?'Inspection only. Covex refuses this instruction.':trap?'Keep in an untaken branch only.':
       'Raw instructions require a complete script and witness.',
     simulation:barrier?'No passing execution of this instruction.':specific[i] || (binding?
       'Bound cases use the v1 native harness. Studio v0 has no bindings.':
       'Synthetic v0 P2SH replay with the required stack and transaction context.'),
-    wallet:barrier?'No executable approval path.':i===0xa6?'Supply proof externally.':
+    wallet:barrier?'No executable approval path.':i===0xa6?'Historical inspection only. Do not fund new proof programs.':
       i===0xd7 || i===0xd8?'Supply a signed digest externally.':i===0xab || i===0xa9?
       'No ECDSA signature claim for Studio.':signature?'A recognized spend needs explicit input approval.':
       'No wallet action follows from a byte alone.',

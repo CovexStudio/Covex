@@ -114,6 +114,16 @@ for(const engine of (process.env.BROWSERS||'chromium').split(' ')){
       await stage.focus();
       await page.keyboard.down('Space');
       assert(await stage.evaluate(el=>el.classList.contains('is-panning')));
+      // Panning must never become a destructive nudge of a selected layer.
+      const panStart=await stage.evaluate(el=>({left:el.scrollLeft,remaining:el.scrollWidth-el.clientWidth-el.scrollLeft}));
+      const right=panStart.remaining>40;
+      await page.keyboard.press(right?'ArrowRight':'ArrowLeft');
+      if(right || panStart.left>40){
+        const end=await stage.evaluate(el=>el.scrollLeft);
+        assert(Math.abs(end-panStart.left-(right?40:-40))<=2,'Keyboard pan did not follow the arrow');
+      }
+      assert.deepEqual(await layers(),layerSnapshot);
+      await page.keyboard.press(right?'ArrowLeft':'ArrowRight');
       if(!touch){
         await stage.evaluate(el=>el.scrollIntoView({block:'center'}));
         const start=await stage.evaluate(el=>{

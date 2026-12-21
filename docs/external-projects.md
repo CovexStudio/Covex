@@ -6,6 +6,8 @@ Use **Build → Import** for a new program. Compile the exact source and public 
 
 For an existing lock, start with **Build → Spend**. Keep the original program, an independent record of the coin and its spending requirements. Importing public information alone cannot authorize spending or prove a coin is still available.
 
+To inspect public outputs by address or covenant ID, use the [local Kaspa inventory guide](native-inventory.md). A lookup cannot establish ownership or spending rights.
+
 ## Choose a format
 
 | Goal | Format and reader |

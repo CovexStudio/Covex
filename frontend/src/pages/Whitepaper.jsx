@@ -99,7 +99,7 @@ export default function Whitepaper() {
             Covenants on <span className="text-kaspa-green light:text-teal-700">Kaspa</span>
           </h1>
           <p className="mt-3 font-mono text-[12px] leading-relaxed text-[#f2f4f7] light:text-slate-500">
-            Covex on mainnet after Toccata. Updated 18 December 2026.
+            Covex on mainnet after Toccata. <time dateTime="2026-12-18">Updated 18 December 2026.</time>
           </p>
           <p className="lede mt-5 max-w-2xl">
             How Covex turns SilverScript into live events on Kaspa, and who is

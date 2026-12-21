@@ -5,7 +5,7 @@ import { kasText } from '../lib/claim/genesisPlan.js';
 import { studioPathOf } from '../lib/platform/myCovenants.js';
 import './buildDeploy.css';
 
-export default function DeployLaunch({ name, address, txid, covenantId, scriptHash, sompi, claimed = false, saved = '' }) {
+export default function DeployLaunch({ name, address, txid, covenantId, scriptHash, sompi, claimed = false, saved = '', network = 'mainnet' }) {
   const navigate = useNavigate();
   const to = studioPathOf({ covenant_id: covenantId || scriptHash, txid });
   return (
@@ -15,8 +15,8 @@ export default function DeployLaunch({ name, address, txid, covenantId, scriptHa
       <h2 id="bd-launch-title" className="bd-launch-title">{name} is live on <span className="text-kaspa-green light:text-teal-700">Kaspa</span></h2>
       <p className="bd-lead">{sompi ? `${kasText(BigInt(sompi))} KAS is locked in it. ` : ''}Only its own rules can move that coin.</p>
       <dl className="bd-rows">
-        {address ? <div className="bd-r"><dt>Address</dt><dd><CopyValue value={address} href={explorerAddressUrl(address)} /></dd></div> : null}
-        {txid ? <div className="bd-r"><dt>Transaction</dt><dd><CopyValue value={txid} href={explorerTxUrl(txid)} /></dd></div> : null}
+        {address ? <div className="bd-r"><dt>Address</dt><dd><CopyValue value={address} href={explorerAddressUrl(address, network)} /></dd></div> : null}
+        {txid ? <div className="bd-r"><dt>Transaction</dt><dd><CopyValue value={txid} href={explorerTxUrl(txid, network)} /></dd></div> : null}
         {covenantId ? <div className="bd-r"><dt>Covenant id</dt><dd><CopyValue value={covenantId} /></dd></div> : null}
       </dl>
       {saved ? <p className="bd-note">{saved}</p> : null}

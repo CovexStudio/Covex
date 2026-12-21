@@ -210,7 +210,7 @@ function FundingSession({ wallet, result, source, sourceProject, draftId, resume
       <h2 className="bd-title">{name}</h2>
       <p className="bd-note">First coin {kasText(BigInt(run.receipt.amount))} KAS</p>
       <p role={run.stage === 'uncertain' || run.error ? 'alert' : 'status'} className={run.stage === 'uncertain' || run.error ? 'bd-err' : 'bd-note'}>{run.error || run.msg}</p>
-      <CopyValue value={run.receipt.txid} href={explorerTxUrl(run.receipt.txid)} />
+      <CopyValue value={run.receipt.txid} href={explorerTxUrl(run.receipt.txid, run.receipt.network ?? wallet.appNetwork)} />
       {run.saved ? <>
         <Link className="bd-btn bd-btn-main" data-testid="deploy-open-studio" to={run.saved.path}>Resume in Studio</Link>
         {save.msg && <p role="status">{save.msg}</p>}
@@ -232,7 +232,7 @@ function FundingSession({ wallet, result, source, sourceProject, draftId, resume
     return <section className="bd-card" data-testid="build-custom-fund" aria-label="Previous covenant">
       <h2 className="bd-title">{name}</h2>
       <p className="bd-note">This tab has a previous covenant record. Check its current status before continuing.</p>
-      {/^[a-f0-9]{64}$/.test(txid) && <CopyValue value={txid} href={explorerTxUrl(txid)} />}
+      {/^[a-f0-9]{64}$/.test(txid) && <CopyValue value={txid} href={explorerTxUrl(txid, already.network ?? wallet.appNetwork)} />}
       <div className="bd-actions">
         {/^[a-f0-9]{64}$/.test(id) && <Link className="bd-btn bd-btn-main" to={studioPathOf({ covenant_id:id })} data-testid="deploy-open-studio">Open Studio</Link>}
         <Link className="bd-btn bd-btn-alt" to="/studio/my-covenants" data-testid="deploy-later">My covenants</Link>

@@ -67,7 +67,7 @@ for(const engine of (process.env.BROWSERS||'chromium').split(' ')){
     const link=page.getByRole('link',{name:'View on explorer',exact:true});
     const box=await link.boundingBox();
     assert.ok(box.width>=43.9 && box.height>=43.9);
-    assert.equal(await link.getAttribute('href'),'https://explorer.kaspa.org/addresses/'+encodeURIComponent(address));
+    assert.equal(await link.getAttribute('href'),'https://kaspa.stream/addresses/'+address);
     const label=await identity.boundingBox();
     assert.ok(Math.abs((box.y+box.height/2)-(label.y+label.height/2))<2,'Explorer link aligned with address');
     await identity.press('Enter');

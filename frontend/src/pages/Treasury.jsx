@@ -21,7 +21,7 @@ function PaymentRow({payment, network}) {
   const iso = Number.isFinite(time.getTime()) && time.getTime() > 0 ? time.toISOString() : '';
   return (
     <li>
-      <a href={explorerTxUrl(txid, payment.network || network)}
+      <a href={explorerTxUrl(txid, payment.network ?? network)}
         target="_blank" rel="noopener noreferrer" title="View payment in explorer">
         <strong className={`tier-text-${tierKeyFor(detail)}`}>{detail}</strong>
         <span className="payment-amount">{Number.isFinite(amount) ? paymentFormat.format(amount) + ' KAS' : 'Amount unavailable'}</span>
@@ -179,14 +179,14 @@ export default function Treasury() {
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1">
                 <CopyAddress text={treasury} />
-                <a
+                {explorerUrl && <a
                   href={explorerUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex min-h-11 items-center text-[13px] font-semibold text-[#49eacb] hover:underline"
                 >
                   Open in explorer
-                </a>
+                </a>}
               </div>
               <p className="mt-4 text-[15px] leading-relaxed text-[#c5cad3] light:text-slate-700">
                 KIP-22 hidden-key receive. The public key stays behind this script hash until you spend. Spending still reveals it. Use a fresh address after a spend.

@@ -29,7 +29,8 @@ const MARKER = {
   tier: 'PRO',
   id: 'pro',
   address: 'kaspa:qpz2payer',
-  txid: 'a'.repeat(64),
+  network: 'mainnet',
+  txid: 'ab'.repeat(28) + '12345678',
   broadcastAt: Date.now(),
 };
 
@@ -69,15 +70,23 @@ describe('PendingPaymentNotice', () => {
 
   it('links the transaction so the payer can check it themselves', () => {
     const html = withMarker(MARKER, () => renderToStaticMarkup(<PendingPaymentNotice />));
-    expect(html).toContain(MARKER.txid.slice(0, 20));
-    expect(html).toMatch(/href="https:\/\/[^"]+\/txs\//);
+    expect(html).toContain(MARKER.txid.slice(0, 12));
+    expect(html).toContain(MARKER.txid.slice(-8));
+    expect(html).toContain('href="https://kaspa.stream/transactions/' + MARKER.txid + '"');
+    expect(html).toContain('rel="noopener noreferrer"');
+  });
+
+  it.each([undefined, 'testnet-12', 'unknown'])('keeps a %s marker off the mainnet explorer after a network change', network => {
+    const html = withMarker({ ...MARKER, network }, () => renderToStaticMarkup(<PendingPaymentNotice network="mainnet" />));
+    expect(html).not.toContain('kaspa.stream');
+    expect(html).toContain(MARKER.txid.slice(-8));
   });
 
   it('does NOT link a synthetic local marker as if it were a real transaction', () => {
     const html = withMarker({ ...MARKER, txid: 'pricing-dev-1234567890' }, () =>
       renderToStaticMarkup(<PendingPaymentNotice />));
     expect(html).toContain('Payment approved');
-    expect(html).not.toMatch(/href="https:\/\/[^"]+\/txs\//);
+    expect(html).not.toContain('kaspa.stream');
   });
 
   it('warns when the payer is not the wallet currently connected', () => {

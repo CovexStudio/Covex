@@ -2,6 +2,8 @@
 // deployed from Studio. Everything here comes from what Covex already stores for the event (the
 // signed record with every contract source, the pinned compiler's output, the deploy log) and from
 // the chain. The creator writes none of it and cannot hide it. Nothing here knows any event or kind.
+import { LOCKTIME_THRESHOLD } from '../daa.js';
+import { eventUtc, priceTextE8 } from '../eventNumbers.js';
 import { extractSpec, summarize, creatorNote, thresholdWho, noDash, visitorWords } from '../covenantSpec/extract.js';
 import { decodeState, hexToBytes, bytesToHex, blake2b32, p2shSpkHex } from './codec.js';
 import { p2shAddressOf } from '../claim/claimModel.js';
@@ -303,7 +305,11 @@ function stateRow(name, v, comp, enums, tip) {
   if (kind !== 'int' && kind !== 'bool') return { name, hex: String(v) };
   let text = String(v);
   if (enums[name]?.[text] !== undefined) text = `${text} (${enums[name][text]})`;
-  else if (/daa|deadline|until|expir|timeout|lock/i.test(name) && /^\d{9,}$/.test(text)) text = daaText(text, tip);
+  else if (/(?:price|threshold)_e8$/i.test(name)) {
+    const price = priceTextE8(text, 2);
+    if (price) text = price + ' USD per KAS';
+  }
+  else if (/_daa$/i.test(name) || (/deadline|until|expir|timeout|lock/i.test(name) && /^\d{9,}$/.test(text) && BigInt(text) < BigInt(LOCKTIME_THRESHOLD))) text = daaText(text, tip);
   else if (/stake|amount|value|pot|pool|fee|price|tank/i.test(name) && /^\d{5,}$/.test(text)) text = `${text} sompi (${kasText(text)})`;
   else if (/base|inc|wait|window|period|dur/i.test(name) && /^\d{2,}$/.test(text) && Number(text) < 1e9) text = `${text} DAA, about ${durationText(text)}`;
   return { name, text };
@@ -338,8 +344,7 @@ export function expectedLock(project, root) {
 
 /** A unix time (seconds) as "YYYY-MM-DD HH:MM UTC". */
 export function utcText(sec) {
-  if (!sec) return '';
-  return `${new Date(Number(sec) * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+  return eventUtc(sec);
 }
 
 // ---- SilverScript highlighting: tokens only, the text stays exactly the creator's source ----

@@ -44,7 +44,7 @@ import ChessReplay from './details/ChessReplay.jsx';
 import { readMoveLog } from '../lib/covenantSpec/chessHistory.js';
 import { ChainId } from './ChainId.jsx';
 import { fetchAddressTransactions } from '../lib/kaspaPublicApi.js';
-import { explorerTxUrl } from '../lib/explorer';
+import { ExplorerLink } from './ExplorerLink.jsx';
 import SiteBackBar from '../sites/SiteBackBar.jsx';
 
 // a wallet action button is never dead when no wallet is connected; it opens the Covex Wallet drawer.
@@ -849,7 +849,7 @@ export function ChessGameView({ hash, gtx, data }) {
                   <p className="chg-paid">Payout unverified</p>
                   <p className="cg-fine">The final game coin is unavailable. Check the transaction history before taking another action.</p>
                   {spendingTx ? (
-                    <p className="cg-fine">Spending transaction <a href={explorerTxUrl(spendingTx, 'mainnet')} target="_blank" rel="noreferrer" className="cs-mono"><ChainId value={spendingTx} kind="txid" copy={false} /></a></p>
+                    <p className="cg-fine">Spending transaction <ExplorerLink kind="txid" value={spendingTx} network="mainnet" className="cs-mono"><ChainId value={spendingTx} kind="txid" copy={false} /></ExplorerLink></p>
                   ) : null}
                   <button type="button" className="cg-btn cg-btn-ghost cg-btn-wide" onClick={data.reload}>Refresh board</button>
                 </div>

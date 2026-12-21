@@ -1,3 +1,4 @@
+import { explorerTxUrl, explorerAddressUrl } from '../../lib/explorer.js';
 import { readEventHoldings, addressOutputs, rootLockMatch } from '../../lib/platform/eventCoins.js';
 import { inRequestWindow } from '../../lib/approvalWindow.js';
 import { readChainTip } from '../../lib/composer/nowDaa.js';
@@ -87,15 +88,19 @@ function Picker({ d, pick, setPick }) {
 // caller can bring one back. Copy and Download give the same comment-free code.
 function SourceView({ c, focus, open }) {
   const [copied, setCopied] = useState(false);
+  const selectedLine = useRef(null);
   const shown = useMemo(() => stripComments(c.source), [c.source]);
   const sha = useMemo(() => sha256Hex(new TextEncoder().encode(c.recordSource ?? c.source)), [c.recordSource, c.source]);
   useEffect(() => {
-    if (!focus) return;
-    const el = document.getElementById('ed-l-' + c.name + '-' + focus);
-    const box = el?.closest('details');
+    // The sheet lives in a shadow root. Target the actual line, including on repeated jumps.
+    const el = selectedLine.current;
+    if (!focus || !el) return;
+    const box = el.closest('details');
     if (box) box.open = true;
-    el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  }, [focus, c.name]);
+    el.focus({ preventScroll: true });
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ block: 'center', inline: 'start', behavior: reduce ? 'auto' : 'smooth' });
+  }, [focus]);
   const lines = shown.replace(/\n$/, '').split('\n');
   const copy = () => navigator.clipboard?.writeText(shown).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1400); }).catch(() => {});
   return (
@@ -113,7 +118,9 @@ function SourceView({ c, focus, open }) {
         {sha ? <Check ok={!c.sourceSha256 ? null : sha === c.sourceSha256} yes="The recorded file has the sha256 from the deploy." no="The recorded file does not have the sha256 from the deploy." wait="No source hash was recorded for this contract." /> : null}
         <pre className="ed-code" tabIndex={0} aria-label={c.file + ' source code'}>
           {lines.map((l, i) => (
-            <span key={i} id={'ed-l-' + c.name + '-' + (i + 1)} className={'ed-line' + (focus === i + 1 ? ' ed-line-on' : '')}>
+            <span key={i} id={'ed-l-' + c.name + '-' + (i + 1)}
+              ref={focus?.line === i + 1 ? selectedLine : null} tabIndex={focus?.line === i + 1 ? -1 : undefined}
+              className={'ed-line' + (focus?.line === i + 1 ? ' ed-line-on' : '')}>
               <span className="ed-ln" aria-hidden="true">{i + 1}</span>
               {tokenizeLine(noTpl(l)).map((t, k) => (t.c ? <span key={k} className={'ed-hl-' + t.c}>{t.t}</span> : t.t))}
               {'\n'}
@@ -450,8 +457,6 @@ function HistoryGroup({ d }) {
 
 
 
-const EXPLORER_TX = 'https://explorer.kaspa.org/txs/';
-const EXPLORER_ADDR = 'https://explorer.kaspa.org/addresses/';
 
 const SECTIONS = [
   ['overview', 'Overview'],
@@ -478,9 +483,9 @@ function Section({ id, title, children }) {
 }
 
 /** A chain value with its copy button (ChainId) and, where the explorer has a page, an explorer link. */
-function IdRow({ value, kind = 'id', label }) {
+function IdRow({ value, kind = 'id', label, network }) {
   if (!value) return null;
-  const href = kind === 'address' ? EXPLORER_ADDR + value : kind === 'txid' ? EXPLORER_TX + value : '';
+  const href = kind === 'address' ? explorerAddressUrl(value, network) : kind === 'txid' ? explorerTxUrl(value, network) : '';
   return (
     <span className="ed-idrow">
       <ChainId value={value} kind={kind} label={label} />
@@ -489,14 +494,14 @@ function IdRow({ value, kind = 'id', label }) {
   );
 }
 
-function CategoryRows({ rows }) {
+function CategoryRows({ rows, network }) {
   return (
     <dl className="ed-kv">
       {rows.map((r, i) => (
         <div key={r.label + i} className="ed-kv-row">
           <dt>{r.label}</dt>
           <dd>
-            {r.kind === 'address' || r.kind === 'pubkey' || r.kind === 'hash' ? <IdRow value={r.value} kind={r.kind === 'address' ? 'address' : r.kind === 'pubkey' ? 'pubkey' : 'id'} label={r.label} /> : <p className="ed-wrap">{r.value}</p>}
+            {r.kind === 'address' || r.kind === 'pubkey' || r.kind === 'hash' ? <IdRow network={network} value={r.value} kind={r.kind === 'address' ? 'address' : r.kind === 'pubkey' ? 'pubkey' : 'id'} label={r.label} /> : <p className="ed-wrap">{r.value}</p>}
             {r.note ? <p className="ed-dim ed-wrap">{r.note}</p> : null}
             {(r.keys || []).length ? (
               <div className="ed-res-keys">
@@ -527,6 +532,7 @@ function overviewText(d) {
 export default function EventDetails({ project, openSignal = 0, runSteps = null, deviceKeys = null, defaultOpen = false, embedded = false }) {
   const [openState, setOpen] = useState(!!defaultOpen);
   const open = embedded || openState;
+  const network = project?.network ?? project?.record?.network ?? 'mainnet';
   const [focus, setFocus] = useState(null);
   const active = open && !!project?.id;
   const readCoins = useCallback(async signal => {
@@ -638,7 +644,7 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
   const locked = fixed === null ? null : BigInt(d.lockedSompi) + fixed;
   const [pickState, setPick] = useState('');
   const pick = d.contracts.some((c) => c.name === pickState) ? pickState : (d.contracts[0]?.name || '');
-  const onLine = (c, line) => { setPick(c); setFocus({ c, line }); setTimeout(() => jump('source'), 20); };
+  const onLine = (c, line) => { setPick(c); setFocus({ c, line }); };
   const fees = useMemo(() => feeRows(d), [d]);
   const timing = useMemo(() => timingRows(d, tip), [d, tip]);
   const settle = useMemo(() => settlementRows(d), [d]);
@@ -712,19 +718,19 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
 
           {has('fees') ? (
             <Section id="fees" title="Fees and payouts">
-              <article className="ed-card"><CategoryRows rows={fees} /></article>
+              <article className="ed-card"><CategoryRows network={network} rows={fees} /></article>
             </Section>
           ) : null}
 
           {has('timing') ? (
             <Section id="timing" title="Timing">
-              <article className="ed-card"><CategoryRows rows={timing} /></article>
+              <article className="ed-card"><CategoryRows network={network} rows={timing} /></article>
             </Section>
           ) : null}
 
           {has('settlement') ? (
             <Section id="settlement" title="Settlement and protections">
-              <article className="ed-card"><CategoryRows rows={settle} /></article>
+              <article className="ed-card"><CategoryRows network={network} rows={settle} /></article>
             </Section>
           ) : null}
 
@@ -733,15 +739,15 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
               ['Event id', <IdRow key="i" value={d.id} label="Event id" />],
               ...d.roots.map((r) => [d.roots.length > 1 ? 'Covenant id, ' + r.contract : 'Covenant id', r.covenantId ? <IdRow key={'c' + r.txid} value={r.covenantId} label="Covenant id" /> : 'A plain script coin with no covenant id']),
               ...d.contracts.map((c) => [d.contracts.length > 1 ? 'Code hash, ' + c.name : 'Code hash', <IdRow key={'h' + c.name} value={c.codeHash || c.scriptHash} label="Code hash" />]),
-              d.creator.address ? ['Creator address', <IdRow key="c" value={d.creator.address} kind="address" label="Creator address" />] : null,
-              ...d.roots.map((r) => [d.roots.length > 1 ? 'Creation transaction, ' + r.contract : 'Creation transaction', <IdRow key={'t' + r.txid} value={r.txid} kind="txid" label="Creation transaction" />]),
+              d.creator.address ? ['Creator address', <IdRow key="c" value={d.creator.address} network={network} kind="address" label="Creator address" />] : null,
+              ...d.roots.map((r) => [d.roots.length > 1 ? 'Creation transaction, ' + r.contract : 'Creation transaction', <IdRow key={'t' + r.txid} value={r.txid} network={network} kind="txid" label="Creation transaction" />]),
             ]} />
             <HistoryGroup d={d} />
           </Section>
 
           <Section id="source" title="Source code">
             <CodeGroup project={project} d={d} pick={pick} setPick={setPick} />
-            {d.contracts.map((c) => <SourceView key={c.name} c={c} focus={focus?.c === c.name ? focus.line : 0} open={d.contracts.length === 1} />)}
+            {d.contracts.map((c) => <SourceView key={c.name} c={c} focus={focus?.c === c.name ? focus : null} open={d.contracts.length === 1} />)}
           </Section>
           <div className="ed-end" ref={endEl} aria-hidden="true" />
         </div>

@@ -219,7 +219,7 @@ function AccountAddress({ address }) {
 }
 
 export default function WalletButton({ fullLabel = false, prominent = false } = {}) {
-  const { address, balance, balanceDetails, balanceLoading, activeWalletId, walletMeta, connecting, error, clearError, wallets, connect, disconnect, refreshBalance, networkMismatch, prepareWalletWindow } = useWallet();
+  const { address, balance, balanceDetails, balanceLoading, activeWalletId, walletMeta, connecting, error, clearError, wallets, connect, disconnect, refreshBalance, appNetwork, networkMismatch, prepareWalletWindow } = useWallet();
   // Recompute the roster on this component's late-injection detection ticks. The context's
   // wallet array does not change merely because an extension injects window.covex/kasware.
   const currentWallets = walletsForDevice();
@@ -512,6 +512,7 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
       });
   };
 
+  const accountExplorer = !networkMismatch && explorerAddressUrl(address, appNetwork);
   const report = networkMismatch ? null : balanceDetails;
   const sompi = networkMismatch ? null : report?.sompi ?? balance;
   const amounts = walletBalanceText(sompi);
@@ -646,9 +647,9 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
                   <Link to="/treasury" onClick={() => setPanel(false)}>
                     <Coins size={17} aria-hidden="true" />Placement payments
                   </Link>
-                  <a href={explorerAddressUrl(address)} target="_blank" rel="noreferrer" onClick={() => setPanel(false)}>
+                  {accountExplorer && <a href={accountExplorer} target="_blank" rel="noopener noreferrer" onClick={() => setPanel(false)}>
                     <ExternalLink size={17} aria-hidden="true" />View on explorer
-                  </a>
+                  </a>}
                 </nav>
                 <button
                   type="button"

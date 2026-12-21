@@ -22,4 +22,4 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts --no-fund --no-audit
       - run: node scripts/author-matrix.mjs | cmp - ../docs/opcode-authoring.json
-      - run: npm test -- --maxWorkers=2 src/lib/__tests__/configuredInstructions.test.js src/lib/__tests__/opcodeAuthoring.test.js src/lib/platform/__tests__/inspectPskt.test.js
+      - run: npm test -- --maxWorkers=2 src/lib/__tests__/configuredInstructions.test.js src/lib/__tests__/opcodeAuthoring.test.js src/lib/platform/__tests__/inspectPskt.test.js src/lib/__tests__/explorer.test.js src/wallet/core/__tests__/explorerLinks.test.js src/__tests__/eventPrecision.test.jsx

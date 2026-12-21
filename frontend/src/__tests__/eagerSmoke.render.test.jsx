@@ -317,6 +317,16 @@ const COVERAGE = [
     check: (html) => expect(html).toBe(''),
   },
   {
+    file: 'components/ExplorerLink.jsx',
+    mode: 'ssr',
+    load: () => import('../components/ExplorerLink.jsx'),
+    element: (m) => e(m.ExplorerLink, { kind: 'txid', value: 'bb'.repeat(32), network: 'mainnet' }, 'Check transaction'),
+    check: (html) => {
+      expect(html).toContain('href="https://kaspa.stream/transactions/' + 'bb'.repeat(32) + '"');
+      expect(html).toContain('rel="noopener noreferrer"');
+    },
+  },
+  {
     file: 'components/ExploreCovenantGames.jsx',
     mode: 'ssr',
     note: 'covenant game cards inside the Explore list; no chain coin, no card',

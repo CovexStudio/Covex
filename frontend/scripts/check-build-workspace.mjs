@@ -128,7 +128,20 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       assert.equal(new Set(top).size,1,'Language controls must align');
       await capture('empty-'+width);
       const mobile = width < 900;
-      if (mobile) await page.getByRole('button',{name:'Opcodes',exact:true}).click();
+      if (mobile) {
+        const bounds=await page.evaluate(()=>{
+          const row=document.querySelector('.bd-tools > summary').getBoundingClientRect();
+          const cursor=document.querySelector('.bd-position').getBoundingClientRect();
+          const bar=document.querySelector('.bd-footer').getBoundingClientRect();
+          return {gap:row.top-bar.bottom, height:row.height,
+            offset:cursor.top+cursor.height/2-row.top-row.height/2,
+            targets:[...document.querySelectorAll('.bd-footer button')].map(el=>el.offsetHeight)};
+        });
+        assert(bounds.gap>=12 && bounds.gap<=16, 'Developer tools gap at '+width+' '+JSON.stringify(bounds));
+        assert(Math.abs(bounds.offset)<1 && bounds.height>=44 && bounds.targets.every(h=>h>=44),
+          'Touch controls and cursor alignment at '+width+' '+JSON.stringify(bounds));
+        await page.getByRole('button',{name:'Opcodes',exact:true}).click();
+      }
       const catalog = page.locator('.opcode-catalog');
       await catalog.waitFor();
       assert.equal(await catalog.locator('[data-opcode-entry]').count(),256);
@@ -231,6 +244,33 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       await hit(utility);
       assert.equal(await utility.getAttribute('href'),'/tools/daa/');
       assert.equal(await page.locator('#daa-current').count(),0);
+      const reference=button('Language reference');
+      await reference.click();
+      const lessons=page.locator('.sil-example');
+      assert.equal(await lessons.count(),7);
+      const previousSource=await input.inputValue();
+      await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{
+        configurable:true, value:{writeText:async text=>{window.lessonCopy=text;}},
+      }));
+      for(const title of ['A named constant','Wait before spending','Not before a date']){
+        const lesson=lessons.filter({has:page.getByRole('heading',{name:title,exact:true})});
+        const copy=button('Copy: '+title);
+        const code=lesson.locator('pre');
+        await hit(copy);
+        assert(await lesson.evaluate(el=>{
+          const b=el.querySelector('button').getBoundingClientRect();
+          const p=el.querySelector('p').getBoundingClientRect();
+          const pre=el.querySelector('pre');
+          return b.width>=44 && b.height>=44 && b.bottom<=p.top+1 &&
+            pre.tabIndex===0 && getComputedStyle(pre).overflowX==='auto' &&
+            el.scrollWidth<=el.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth+1;
+        }), 'Source, description and copy control must fit at '+width);
+        await copy.click();
+        assert.equal(await page.evaluate(()=>window.lessonCopy),await code.textContent());
+      }
+      assert.equal(await input.inputValue(),previousSource);
+      await page.evaluate(()=>{delete navigator.clipboard; delete window.lessonCopy;});
+      await reference.click();
       await page.locator('.bd-tools > summary').click();
       if(width<900) await button('Opcodes').click();
       const search=page.locator('.opcode-search input');

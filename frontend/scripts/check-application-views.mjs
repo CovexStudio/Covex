@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import {resolve,extname} from 'node:path';
 import assert from 'node:assert/strict';
+import { detailsFixture } from '../src/lib/platform/__tests__/eventDetailsFixture.js';
 
 const out=process.env.REPORT_DIR;
 const dir=resolve(process.env.FRONTEND_DIST || 'dist');
@@ -218,6 +219,29 @@ for (const engine of (process.env.BROWSERS||'chromium').split(' ')) {
   assert.ok(await publish.isDisabled());
   assert.ok(await page.locator('.ide-top .is-primary').evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
   await snapshot('publish');
+  // The trusted sheet uses a shadow root. A source link must reveal the entry,
+  // even when the visitor closed the code and follows the same link again.
+  const project=detailsFixture();
+  project.ui.review='pending';
+  await page.route(base+'/api/platform/projects/'+project.id,r=>r.fulfill({json:{ok:true,project}}));
+  await page.goto(base+'/studio/c/'+project.id,{waitUntil:'domcontentloaded'});
+  await page.locator('[data-covex-details-control]').press('Enter');
+  const jump=page.locator('.ed-entry').getByRole('button',{name:'Read it at line 11',exact:true});
+  const line=page.locator('.ed-line-on');
+  for(const repeat of [false,true]){
+    if(repeat)await page.locator('[data-source-box="Lock"] > summary').press('Enter');
+    await jump.press('Enter');
+    await line.waitFor();
+    assert.match(await line.textContent(),/entry push\(\)/);
+    assert.ok(await line.evaluate(el=>{
+      const rect=el.getBoundingClientRect();
+      return el.getRootNode().activeElement===el && ['.ed-code','.cxd-body'].every(selector=>{
+        const bounds=el.closest(selector).getBoundingClientRect();
+        return rect.top>=bounds.top && rect.bottom<=bounds.bottom;
+      });
+    }),'The linked line must have focus and be visible in the Details sheet');
+  }
+  await snapshot('event-source');
   assert.deepEqual(errors,[]);
   if(width===390 && engine==='chromium' && process.env.CHECK_RETRY){
     interrupt=true;await page.goto(base+'/sandbox');

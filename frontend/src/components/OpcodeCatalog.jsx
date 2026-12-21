@@ -47,6 +47,7 @@ const topics = {
   OpCheckMultiSig:'joint co-sign multiple keys threshold multisignature escrow',
 };
 const library = opcodeLibrary.map(row => ({ ...row, family: category(row) }));
+const appendable = library.filter(row => row.fragment && row.byte !== 0xa6).length;
 const known = new Map(library.map(op => [op.hex, op]));
 const OpcodeExamples = lazy(() => import('./OpcodeExamples.jsx').catch(() => ({
   default: () => <p role="alert">Examples could not load. Check your connection and reload the page.</p>,
@@ -60,11 +61,13 @@ function OpcodeNotes({ row, id, children }) {
     <div className="desk-opcode-notes" id={id}>
       <strong>Byte {row.byte}, {row.gate}, {row.mode}</strong>
       <code>{row.stack}</code>
-      {children || <p>{row.text}</p>}
+      {row.byte === 0xa6
+        ? <p>Historical proof verifier. Kaspa discourages this instruction for security reasons. Do not use it to secure new funds. SilverScript 1.0.3 removed proof authoring.</p>
+        : children || <p>{row.text}</p>}
       {row.constraints && <p>{row.constraints}</p>}
       {(!row.fragment || row.gate === 'Trap') && <p>{row.raw}</p>}
       {row.aliases.length > 0 && <p>Aliases {row.aliases.join(', ')}</p>}
-      {compilers.length > 0 && <p>Seen in examples, {compilers.join(', ')}</p>}
+      {compilers.length > 0 && <p>{row.byte === 0xa6 ? 'Historical example only' : 'Seen in examples'}, {compilers.join(', ')}</p>}
       <details className="op-lesson" onToggle={event => {
         setExpanded(event.currentTarget.open);
         if (event.currentTarget.open) reveal(event.currentTarget);
@@ -183,7 +186,8 @@ export default function OpcodeCatalog({ onPick, oracle, author, raw }) {
   const board = members => (
     <div className="opcode-board">
       {members.map(row => {
-        const configurable=author && (row.name==='OpCheckSigFromStack'||!author.raw&&choicesFor(row.name).length>0);
+        const historical = row.byte === 0xa6;
+        const configurable=!historical && author && (row.name==='OpCheckSigFromStack'||!author.raw&&choicesFor(row.name).length>0);
         const favorite = choices.favorites.includes(row.hex);
         const open = detail === row.hex;
         const id = prefix + row.hex;
@@ -203,7 +207,17 @@ export default function OpcodeCatalog({ onPick, oracle, author, raw }) {
                 <span>{row.name}</span><span className="desk-byte">{configurable && <ChevronRight className="oa-arrow" size={14} aria-hidden="true"/>}0x{row.hex}</span>
               </button>
               {row.fragment && <>
-                {onPick && (
+                {onPick && historical && (
+                  <button type="button" className="desk-append" data-script-opcode={row.name}
+                    aria-label="Proof opcode safety notice" title="Historical inspection only" aria-expanded={open}
+                    onClick={event => {
+                      setDetail(open ? '' : row.hex);
+                      if (!open) reveal(event.currentTarget.closest('[data-opcode-entry]'));
+                    }}>
+                    <Info size={16} aria-hidden="true" />
+                  </button>
+                )}
+                {onPick && !historical && (
                   <button type="button" className="desk-append" data-script-opcode={row.name}
                     aria-label={`Append ${row.name}`} title={`Append ${row.name} to the raw script`}
                     onClick={() => {
@@ -222,7 +236,7 @@ export default function OpcodeCatalog({ onPick, oracle, author, raw }) {
               </>}
             </div>
             {open && <OpcodeNotes row={row} id={id}>
-              {raw && onPick && row.fragment && row.gate!=='Trap' && <RawInstruction row={row} raw={raw}
+              {raw && onPick && !historical && row.fragment && row.gate!=='Trap' && <RawInstruction row={row} raw={raw}
                 cancel={()=>{
                   document.getElementById(id)?.parentElement.querySelector('.desk-opcode button')?.focus();
                   setDetail('');
@@ -280,7 +294,7 @@ export default function OpcodeCatalog({ onPick, oracle, author, raw }) {
       <p className="sr-only" role="status">{rows.length} {rows.length === 1 ? 'instruction' : 'instructions'}</p>
       <div className="opcode-results" ref={list}>
         <div hidden={!info} id={prefix + 'info'} className="opcode-guide">
-          <p>Of {library.length} bytes, {EXECUTABLE_OPCODES.length} can be appended in Raw script. Five always fail when reached. The other {library.length - EXECUTABLE_OPCODES.length} are for inspection only.</p>
+          <p>Of {library.length} bytes, {appendable} can be appended in Raw script. Five always fail when reached. The other {library.length - appendable} are for inspection only.</p>
           <p>Use ↑ and ↓ to browse, → to expand and ← to collapse. Select a name to inspect the instruction or configure a supported condition.</p>
         </div>
         {view === 'All' && (!q || 'add oracle'.includes(q) || q==='signed outcome') && oracle && (author ?

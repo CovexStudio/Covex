@@ -1,7 +1,7 @@
 import { FileKey, Lock, Check, AlertTriangle, ExternalLink } from '../lib/routeIcons.js';
 import { CopyChip, Section } from './TransparencyModal';
 import CovenantDecoder from './CovenantDecoder';
-import { explorerAddressUrl, explorerTxUrl } from '../lib/explorer';
+import { ExplorerLink } from './ExplorerLink.jsx';
 /**
  * OnChainLockSection - the same honest lock + verification disclosure that lives inside
  * TransparencyModal, surfaced ALWAYS-VISIBLE on the covenant detail page body. No modal,
@@ -98,14 +98,11 @@ export default function OnChainLockSection({ covenant, onIntent }) {
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#86868b]">Lock address</p>
             <CopyChip text={p2shAddress} />
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <a
-                href={explorerAddressUrl(p2shAddress, covenant?.network)}
-                target="_blank"
-                rel="noreferrer"
+              <ExplorerLink kind="address" value={p2shAddress} network={covenant?.network} fallback={null}
                 className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#49eacb] hover:underline"
               >
                 View on explorer <ExternalLink size={11} className="shrink-0" />
-              </a>
+              </ExplorerLink>
               {spendable === true && (
                 <span className="inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded-full bg-[#49eacb]/12 text-[#49eacb]">
                   <Check size={11} /> Spendable
@@ -120,14 +117,11 @@ export default function OnChainLockSection({ covenant, onIntent }) {
             {spendable === false && spentTxId && (
               <div className="text-[12px] text-[#86868b] mt-2">
                 Redeemed in tx{' '}
-                <a
-                  href={explorerTxUrl(spentTxId, covenant?.network)}
-                  target="_blank"
-                  rel="noreferrer"
+                <ExplorerLink kind="txid" value={spentTxId} network={covenant?.network}
                   className="font-mono text-[#f7f8fa] hover:text-[#49eacb] hover:underline break-all"
                 >
                   {spentTxId}
-                </a>
+                </ExplorerLink>
               </div>
             )}
           </div>

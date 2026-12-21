@@ -4,6 +4,13 @@
    so no event site picks up these looks by accident. */
 :root {
   --cx-mint: #49eacb;
+  --cx-gap-1: 4px;
+  --cx-gap-2: 8px;
+  --cx-gap-3: 12px;
+  --cx-gap-4: 16px;
+  --cx-gap-5: 20px;
+  --cx-gap-6: 24px;
+  --cx-gap-8: 32px;
   --cx-mint-2: #6ff0d8;
   --cx-mint-ink: #04120e;
   --cx-cyan: #5cc8ff;
@@ -550,7 +557,7 @@ html.dark main.legal-page section p, html.dark main.legal-page section li { colo
   font-weight: 700;
 }
 
-/* Learn pages, pass 4: tiles, numbered tiles, accent rows, a flow strip, a paper timeline. */
+/* Learn pages, pass 4: tiles, accent rows, a flow strip, a paper timeline. */
 .cx-tiles { display: grid; gap: 10px; margin-left: 0; padding: 0; list-style: none; border: 0 !important; }
 @media (min-width: 640px) {
   .cx-tiles-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -565,14 +572,6 @@ html.dark main.legal-page section p, html.dark main.legal-page section li { colo
 }
 .cx-tiles > li:hover, .cx-tiles > article:hover, .cx-tiles > div:hover {
   background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1px rgba(73, 234, 203, 0.28);
-}
-.cx-tiles-num { counter-reset: cxtile; }
-.cx-tiles-num > li { counter-increment: cxtile; position: relative; padding-left: 62px !important; }
-.cx-tiles-num > li::before {
-  content: counter(cxtile); position: absolute; left: 16px; top: 16px; width: 32px; height: 32px;
-  display: inline-flex; align-items: center; justify-content: center; border-radius: 10px;
-  font: 700 13px/1 "JetBrains Mono", ui-monospace, monospace; color: #49eacb;
-  background: rgba(73, 234, 203, 0.1); box-shadow: inset 0 0 0 1px rgba(73, 234, 203, 0.32);
 }
 .cx-tiles-accent > article { box-shadow: inset 0 0 0 1px var(--cx-line), inset 3px 0 0 var(--cx-acc, #49eacb); }
 .cx-tiles-accent > article:nth-child(2) { --cx-acc: #8ab4ff; }
@@ -784,7 +783,7 @@ ul > li::marker { content: none; }
 }
 
 /* covexx pass 4: Learn tiles read as one document. Rows with hairlines,
-   not boxes inside boxes; plain mono numbers; one accent, no rainbow side bars. */
+   not boxes inside boxes; one accent, no rainbow side bars. */
 .cx-tiles { gap: 0; }
 .cx-tiles > li, .cx-tiles > article, .cx-tiles > div, .cx-tiles > p {
   padding: 18px 0 !important; border-radius: 0; background: transparent !important;
@@ -793,11 +792,6 @@ ul > li::marker { content: none; }
 .cx-tiles > li:hover, .cx-tiles > article:hover, .cx-tiles > div:hover { background: transparent !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08) !important; }
 @media (min-width: 640px) { .cx-tiles-2 { column-gap: 36px; } }
 @media (min-width: 900px) { .cx-tiles-3 { column-gap: 32px; } }
-.cx-tiles-num > li { padding-left: 52px !important; }
-.cx-tiles-num > li::before {
-  content: counter(cxtile, decimal-leading-zero); left: 0; top: 20px; width: auto; height: auto; display: block;
-  border-radius: 0; background: none; box-shadow: none; font: 600 13px/1.4 "JetBrains Mono", ui-monospace, monospace; color: #49eacb; letter-spacing: 0.04em;
-}
 .cx-tiles-accent > article, .cx-tiles-accent > article:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08) !important; }
 .cx-flow-step:hover, .cx-flow-step:focus-visible { transform: none; }
 html.light .cx-tiles > li, html.light .cx-tiles > article, html.light .cx-tiles > div, html.light .cx-tiles > p { box-shadow: inset 0 1px 0 rgba(15, 23, 42, 0.1) !important; }

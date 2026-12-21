@@ -210,7 +210,6 @@ export default function Developers() {
             <ol className="dev-agent-steps">
               {AGENT_STEPS.map((step) => (
                 <li key={step.id} className="dev-agent-step" data-testid={`agent-step-${step.id}`}>
-                  <span className="dev-agent-n" aria-hidden="true">{String(step.n).padStart(2, '0')}</span>
                   <div className="dev-agent-route">
                     <span className="dev-agent-name">{step.title}</span>
                     <span className="dev-agent-method">{step.method}</span>

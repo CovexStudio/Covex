@@ -165,7 +165,11 @@ for (const name of process.argv.slice(2).length ? process.argv.slice(2) : ['chro
       if (state==='wallet') await page.getByText('1.23400001 KAS',{exact:true}).waitFor();
       if (state==='unknown') {
         assert.match(await page.getByRole('alert').innerText(),/Do not repeat this payment/);
-        assert.equal(await page.getByRole('link',{name:'Check on explorer'}).getAttribute('href'),'https://receipt.invalid/fixture');
+        // The untrusted fixture URL must never decide where a receipt opens.
+        const link=page.getByRole('link',{name:'Check on explorer'});
+        assert.equal(await link.getAttribute('href'),'https://kaspa.stream/transactions/'+'11'.repeat(32));
+        assert.equal(await link.getAttribute('target'),'_blank');
+        assert.equal(await link.getAttribute('rel'),'noopener noreferrer');
       }
       if (state==='interrupted' || state==='locked-request') {
         assert(await yes.isDisabled());

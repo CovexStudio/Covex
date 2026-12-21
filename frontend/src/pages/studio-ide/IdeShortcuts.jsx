@@ -5,6 +5,15 @@ export const SHORTCUTS = [
   ['Go to a tool', [['G F', 'Files'], ['G S', 'Search'], ['G A', 'Assets'], ['G P', 'Pages'], ['G D', 'Design'], ['G Y', 'Style'], ['G C', 'Covenant'], ['G T', 'Transactions'], ['G M', 'Simulate'], ['G E', 'Steps'], ['G R', 'Data'], ['G K', 'SDK'], ['G V', 'Versions'], ['G L', 'Deploy']]],
   ['Files', [[`${M} S`, 'Save and keep a version'], [`${M} Shift F`, 'Find in all files'], [`${M} Shift E`, 'Export the project as .zip']]],
   ['Editor', [[`${M} F`, 'Find and replace in this file'], ['Shift Alt F', 'Format this file'], [`${M} Alt G`, 'Go to a line'], [`${M} G`, 'Next match'], [`${M} D`, 'Select the next match too'], [`${M} Z`, 'Undo'], [`${M} Shift Z`, 'Redo'], ['Alt Up or Down', 'Move a line'], [`${M} ]`, 'Indent'], ['Ctrl Space', 'Suggest'], [`${M} Shift [`, 'Fold']]],
+  ['Canvas', [
+    ['V T R O L', 'Select, text, rectangle, ellipse or line'],
+    ['Space + drag or arrows', 'Pan without moving layers'],
+    ['+ / -', 'Zoom around the center'],
+    ['Shift 1 / Shift 2', 'Fit board or selection'],
+    ['Arrows / Alt + arrows', 'Move or resize layers'],
+    [`${M} D`, 'Duplicate selection'],
+    [`${M} G / ${M} Shift G`, 'Group or ungroup layers'],
+  ]],
   ['Preview', [[`${M} Enter`, 'Reload the preview'], ['Alt R', 'Turn the phone or tablet sideways'], ['Alt Z', 'Fit, half size or full size']]],
 ];
 

@@ -1,3 +1,5 @@
+import { unsignedEventInteger } from './eventNumbers.js';
+
 // daa.js - the Kaspa time <-> DAA score math, in one tested place.
 //
 // WHY THIS EXISTS. A covenant that has to open or close at a moment in the
@@ -397,7 +399,7 @@ export function formatDuration(totalSeconds) {
 /** UTC, always: a covenant deadline discussed in local time is a bug factory. */
 export function formatUtc(ms) {
   const n = Number(ms);
-  if (!Number.isFinite(n)) return '';
+  if (!Number.isFinite(n) || Math.abs(n) > 8640000000000000) return '';
   // Strip ANY millisecond part, not just '.000': a moment derived from Date.now()
   // almost never lands on a whole second, and leaving '.758Z' on the end of a
   // covenant deadline reads as noise.
@@ -424,9 +426,11 @@ export function formatUtcEstimate(when) {
 
 /** Primary label for an on-chain DAA target. */
 export function formatDaaTarget(targetDaa) {
-  const n = Number(targetDaa);
-  if (!Number.isFinite(n) || n <= 0) return '';
-  return `DAA score ${formatNumber(Math.round(n))}`;
+  const n = unsignedEventInteger(targetDaa);
+  if (n) return 'DAA score ' + n.toLocaleString('en-US');
+  // Calculated projections may be fractional. Imported integer strings must be exact.
+  return typeof targetDaa === 'number' && targetDaa >= 1 && targetDaa < Number.MAX_SAFE_INTEGER
+    ? 'DAA score ' + formatNumber(targetDaa) : '';
 }
 
 /**
@@ -438,8 +442,9 @@ export function formatDaaDeadline(targetDaa, currentDaa, nowMs = Date.now(), rat
   const daa = formatDaaTarget(targetDaa);
   if (!daa) return { daa: '', utc: '', line: '' };
   const cur = Number(currentDaa);
-  const ms = Number.isFinite(cur) && cur > 0 ? timestampForDaa(cur, targetDaa, nowMs, rate) : msOfDaa(targetDaa, daaClockBase(), rate);
-  const utc = ms != null && ms > 0 ? formatUtcEstimate(ms) : '';
+  const ms = Number.isSafeInteger(cur) && cur > 0 && Number(targetDaa) <= Number.MAX_SAFE_INTEGER && rate > 0 && Number.isFinite(rate)
+    ? timestampForDaa(cur, targetDaa, nowMs, rate) : null;
+  const utc = ms != null && ms >= 1e12 && ms <= 253402300799999 ? formatUtcEstimate(ms) : '';
   return { daa, utc, line: utc ? `${daa} (${utc})` : daa };
 }
 

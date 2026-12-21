@@ -47,6 +47,10 @@ and never calls it) and copies the static shell into `wallet/web/dist/`. The bui
 if any URL string literal other than the read-only Kaspa API or the explorer link-out appears in
 the bundle. `dist/` is a build artifact (gitignored).
 
+## Explorer links
+
+The hosted wallet and extension use the same local checks for mainnet links to [Kaspa.stream](https://kaspa.stream). Following a link shares the selected public address or transaction ID with the explorer. The wallet constructs the link locally from the identifier, including when a payment outcome is uncertain. Check the original transaction ID and output index before acting. A missing entry or an unknown status does not establish that a payment failed.
+
 ## How it reaches production
 
 The wallet is built and shipped BY THE AUTODEPLOY, from the same commit as the site. There is no

@@ -9,7 +9,7 @@ import { covenantDisplayName, creatorConfig, humanCovenantName } from './covenan
 import { formatKasExact, truncateHash, truncateMiddle } from './format.js';
 import { prepareSpendBranch, spendNeedsPreimage } from './opcodeSpend.js';
 import { recoveryKind, recoveryIntentUrl } from './recoveryIntent.js';
-import { explorerTxUrl, explorerAddressUrl } from './explorer.js';
+import { explorerOutpoint, explorerTxUrl, explorerAddressUrl } from './explorer.js';
 import { deployTimeKas, fundingState } from './covenantFunding.js';
 import { lockHashFromScript, recordLockHash } from './lockHash.js';
 import { encodeKaspaAddress, ADDRESS_VERSION } from './multiparty/kaspaAddress.js';
@@ -537,11 +537,12 @@ function recoverFacts(ctx) {
 
 function explorerFacts(ctx) {
   const cov = ctx?.covenant || {};
-  const tx = bareTx(cov);
+  const tx = cov.tx_id;
   const addr = p2shAddress(cov);
   const rows = [];
-  if (tx) rows.push(line('Transaction', explorerTxUrl(tx, cov.network)));
-  if (addr) rows.push(line('Address', explorerAddressUrl(addr, cov.network)));
+  if (tx) rows.push(line('Transaction', explorerTxUrl(tx, cov.network) || tx));
+  if (explorerOutpoint(tx)) rows.push(line('Outpoint', tx));
+  if (addr) rows.push(line('Address', explorerAddressUrl(addr, cov.network) || addr));
   if (!rows.length) rows.push(line('Explorer', 'No transaction or address is on record.'));
   return rows;
 }

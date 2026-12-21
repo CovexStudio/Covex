@@ -93,7 +93,7 @@ export default function Readme() {
             <p className={P}>
               Start in <Link to="/build" className={A}>Build</Link>. See the <Link to="/opcodes" className={A}>Opcode reference</Link> for instruction details. Use <Link to="/design" className={A}>Logic Studio</Link> for editable spending paths. Open <Link to="/studio" className={A}>Studio</Link> to return to a funded project.
             </p>
-            <ol className="cx-tiles cx-tiles-num mt-6">
+            <ol className="cx-tiles mt-6">
               {PATH_STEPS.map(([t, d]) => (
                 <li key={t} className="py-4">
                   <h3 className="text-[16px] font-semibold text-white light:text-slate-900">{t}</h3>

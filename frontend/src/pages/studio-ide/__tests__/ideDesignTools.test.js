@@ -138,9 +138,11 @@ describe('assets helpers', () => {
 
 describe('shortcut sheet', () => {
   it('lists every group and no dashes in the copy', () => {
-    expect(SHORTCUTS.map((g) => g[0])).toEqual(['Studio', 'Go to a tool', 'Files', 'Editor', 'Preview']);
+    expect(SHORTCUTS.map((g) => g[0])).toEqual(['Studio', 'Go to a tool', 'Files', 'Editor', 'Canvas', 'Preview']);
     const all = JSON.stringify(SHORTCUTS);
     expect(all).not.toMatch(/[\u2013\u2014]/);
     expect(all).not.toMatch(/template/i);
+    expect(all).toContain('Pan without moving layers');
+    expect(all).toContain('Fit board or selection');
   });
 });

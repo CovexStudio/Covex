@@ -7,6 +7,7 @@ import {
   C4_COLS, C4_ROWS, boardBytes, c4DropRow, c4LineAt, checkersMoves, checkersStartHex, owner,
 } from '../lib/covexGames.js';
 import { ticWinner } from '../lib/gamePlay.js';
+import { chartPrice } from './siteKinds.js';
 import { kasText } from '../lib/covenantGames.js';
 
 const fmtUsd = (v) => (v >= 1 ? `$${v.toFixed(2)}` : `$${v.toFixed(4)}`);
@@ -15,7 +16,7 @@ const fmtUsd = (v) => (v >= 1 ? `$${v.toFixed(2)}` : `$${v.toFixed(4)}`);
 export function PriceChart({ points = [], lines = [], hitIndex = null, height = 220, label = 'KAS-USD, signed price rounds' }) {
   const W = 640;
   const H = height;
-  const pad = { l: 8, r: 64, t: 16, b: 26 };
+  const pad = { l: 8, r: Math.max(64, ...lines.map(v => chartPrice(v).length * 8 + 14)), t: 16, b: 26 };
   const data = points.length ? points : [];
   const ys = [...data.map((p) => p[1]), ...lines.map(Number)].filter((v) => Number.isFinite(v) && v > 0);
   const lo = ys.length ? Math.min(...ys) : 0;
@@ -31,9 +32,10 @@ export function PriceChart({ points = [], lines = [], hitIndex = null, height = 
   const area = data.length ? `${path} L${X(x1).toFixed(1)},${H - pad.b} L${X(x0).toFixed(1)},${H - pad.b} Z` : '';
   const last = data[data.length - 1];
   const bands = lines.length === 3 ? [yMax, ...lines.map(Number).sort((a, b) => b - a), yMin] : null;
+  const dense = lines.some((v, i) => lines.slice(i+1).some(other => Math.abs(Y(v) - Y(other)) < 16));
   return (
     <figure className="cs-chart" aria-label={label}>
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={last ? `${label}. Latest ${fmtUsd(last[1])}.` : `${label}. No round yet.`}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={last ? `${label}. Latest ${chartPrice(last[1])}.` : `${label}. No round yet.`}>
         <defs>
           <linearGradient id="cs-area" x1="0" x2="0" y1="0" y2="1">
             <stop offset="0" stopColor="var(--cs-accent)" stopOpacity="0.35" />
@@ -51,7 +53,7 @@ export function PriceChart({ points = [], lines = [], hitIndex = null, height = 
         {lines.map((v) => (
           <g key={v}>
             <line x1={pad.l} x2={W - pad.r} y1={Y(Number(v))} y2={Y(Number(v))} className="cs-threshold" />
-            <text x={W - pad.r + 6} y={Y(Number(v)) + 4} className="cs-axis cs-axis-line">{fmtUsd(Number(v))}</text>
+            {!dense && <text x={W - pad.r + 6} y={Y(Number(v)) + 4} className="cs-axis cs-axis-line">{chartPrice(v)}</text>}
           </g>
         ))}
         {last ? (
@@ -63,9 +65,10 @@ export function PriceChart({ points = [], lines = [], hitIndex = null, height = 
         {lines.every((l) => Math.abs(Y(Number(l)) - (pad.t + 4)) > 16) ? <text x={W - pad.r + 6} y={pad.t + 8} className="cs-axis">{fmtUsd(yMax)}</text> : null}
         <text x={W - pad.r + 6} y={H - pad.b} className="cs-axis">{fmtUsd(Math.max(0, yMin))}</text>
       </svg>
+      {dense && <div className="cs-fine cs-mono">Thresholds {lines.map(chartPrice).join(', ')}</div>}
       <figcaption className="cs-chart-cap">
         <span>{label}</span>
-        {last ? <strong className="cs-mono">{fmtUsd(last[1])}</strong> : <span>No round yet</span>}
+        {last ? <strong className="cs-mono">{chartPrice(last[1])}</strong> : <span>No round yet</span>}
       </figcaption>
     </figure>
   );

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { ExternalLink, AlertTriangle, Clock, X, CheckCircle2 } from '../lib/routeIcons.js';
 import { apiUrl } from '../lib/apiBase';
-import { explorerTxUrl } from '../lib/explorer';
+import { ExplorerLink } from './ExplorerLink.jsx';
 import { isRealTxId } from '../lib/walletSendAdapters.js';
 import { getCurrentNetwork } from './WalletContext';
 
@@ -258,10 +258,10 @@ export default function PendingPaymentNotice({
             {/* Link only a REAL transaction id, never the synthetic local marker used
                 to correlate a broadcast that reported no id. */}
             {isRealTxId(pending.txid) && (
-              <a href={explorerTxUrl(pending.txid, net)} target="_blank" rel="noreferrer"
+              <ExplorerLink kind="txid" value={pending.txid} network={pending.network}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[11px] font-mono text-amber-300 hover:text-amber-200 hover:border-amber-500/50 transition-colors light:bg-amber-100 light:text-amber-800 light:border-amber-400/60 light:hover:text-amber-900">
-                <ExternalLink size={12} /> {timedOut ? 'Check explorer' : 'View transaction'}: {String(pending.txid).slice(0, 20)}{String(pending.txid).length > 20 ? '...' : ''}
-              </a>
+                <ExternalLink size={12} /> {timedOut ? 'Check explorer' : 'View transaction'}: {String(pending.txid).slice(0, 12)} <span>{String(pending.txid).slice(-8)}</span>
+              </ExplorerLink>
             )}
             {connectedAddress && pending.address && connectedAddress !== pending.address && (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/[0.04] border border-white/10 text-[11px] text-gray-300 light:bg-slate-100 light:border-slate-200 light:text-slate-700">

@@ -3950,7 +3950,7 @@ mod tests {
         assert!(has_inline_script(r#"<script type="text/javascript">1</script>"#));
         assert!(has_inline_script(r#"<script type="speculationrules">{"prefetch":[]}</script>"#));
         let mut files = BTreeMap::new();
-        files.insert("index.html".to_string(), br#"<a href="https://explorer.kaspa.org/x">Explorer</a><a href='mailto:a@b.c'>Mail</a><img src="a.png">"#.to_vec());
+        files.insert("index.html".to_string(), br#"<a href="https://kaspa.stream/blocks">Explorer</a><a href='mailto:a@b.c'>Mail</a><img src="a.png">"#.to_vec());
         assert!(review_bundle(&files, "index.html").is_ok());
         for bad in [r#"<img src="https://e.x/a.png">"#, r#"<link rel=stylesheet href="https://e.x/a.css">"#, r#"<form action="https://e.x"></form>"#, r#"<video poster="//e.x/p.png"></video>"#, r#"<a href="javascript:alert(1)">x</a>"#] {
             files.insert("index.html".to_string(), bad.as_bytes().to_vec());

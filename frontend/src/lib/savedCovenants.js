@@ -43,7 +43,7 @@ export function localCovenants(host=globalThis, owner) {
       const id = text(c?.covenant_id || c?.txid).toLowerCase();
       if (!HEX64.test(id)) return null;
       const txid = text(c.txid).toLowerCase();
-      records.push({id,covenant_id:id,contract:text(c.contract),address:text(c.address),
+      records.push({id,covenant_id:id,...(Object.hasOwn(c,'network') ? {network:text(c.network)} : {}),contract:text(c.contract),address:text(c.address),
         updated:integer(c.saved_at), rev:0,txid:HEX64.test(txid)?txid:'',
         claimed:c.claimed===true, unlinked:!c.owner, amount:sompiValue(c.sompi)});
     }

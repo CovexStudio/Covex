@@ -5,7 +5,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext';
 import { ChainId } from '../components/ChainId.jsx';
 import { apiUrl } from '../lib/apiBase.js';
-import { explorerTxUrl, explorerAddressUrl } from '../lib/explorer.js';
+import { ExplorerLink } from '../components/ExplorerLink.jsx';
 import { cleanPlan, chooseFunding, summarize, walletRequest, broadcastBody, kas } from '../lib/platform/txSign.js';
 import { compileFacts, rootPlan, kasToSompi, ctorParams } from '../lib/platform/workbench.js';
 import { readBuildForDeploy } from '../lib/claim/publishHandoff.js';
@@ -79,8 +79,8 @@ function Done({ item, done }) {
       <h2 id="dk-done-title" className="dk-h2" data-title-plain>{item.contract}</h2>
       <p className="dk-line">{done.claimed ? 'You claimed it. It is saved under My covenants.' : 'The funding transaction is in. It is saved under My covenants.'}</p>
       <dl className="dk-facts">
-        {done.address ? <div className="dk-fact"><dt>Address</dt><dd><ChainId value={done.address} kind="address" /> <a className="dk-link" href={explorerAddressUrl(done.address)} target="_blank" rel="noreferrer">Explorer</a></dd></div> : null}
-        {done.txid ? <div className="dk-fact"><dt>Transaction</dt><dd><ChainId value={done.txid} /> <a className="dk-link" href={explorerTxUrl(done.txid)} target="_blank" rel="noreferrer">Explorer</a></dd></div> : null}
+        {done.address ? <div className="dk-fact"><dt>Address</dt><dd><ChainId value={done.address} kind="address" /> <ExplorerLink className="dk-link" kind="address" value={done.address} network={done.network ?? item.network ?? 'mainnet'} fallback={null}>Explorer</ExplorerLink></dd></div> : null}
+        {done.txid ? <div className="dk-fact"><dt>Transaction</dt><dd><ChainId value={done.txid} /> <ExplorerLink className="dk-link" kind="txid" value={done.txid} network={done.network ?? item.network ?? 'mainnet'} fallback={null}>Explorer</ExplorerLink></dd></div> : null}
         <div className="dk-fact"><dt>Coin</dt><dd>{amount ? `${amount} at output ${done.index}` : `Output ${done.index}`}</dd></div>
         {done.covenant_id ? <div className="dk-fact"><dt>Covenant id</dt><dd><ChainId value={done.covenant_id} /></dd></div> : null}
       </dl>

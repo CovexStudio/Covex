@@ -25,7 +25,7 @@ describe('Kaspa inline history links', () => {
     expect(SRC).not.toContain('kaspalytics');
     expect(SRC).not.toContain('cointribune');
     expect(SRC).not.toContain('kas-smiths');
-    expect(SRC).not.toContain('kaspa.stream');
+    expect(SRC).toContain("href: explorerBase('mainnet')");
     expect(SRC).not.toContain('medium.com');
     expect(SRC).not.toContain('discord.gg');
     const chips = SRC.match(/className="inline-flex min-h-11 items-center gap-1\.5 px-3 py-1 rounded-full[^"]*"/g) || [];

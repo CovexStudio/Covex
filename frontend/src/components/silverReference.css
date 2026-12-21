@@ -1,0 +1,69 @@
+/* One reading column. Only the source can scroll horizontally. */
+.sil-reference {
+  min-width: 0;
+  background: #10161c;
+  border-radius: var(--cx-r-sm);
+  color: #cdd7df;
+}
+.sil-content {
+  display: grid;
+  gap: var(--cx-gap-6);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 55ch), 1fr));
+  column-gap: var(--cx-gap-8);
+  padding: var(--cx-gap-2) var(--cx-gap-4) var(--cx-gap-6);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.sil-content > p { grid-column: 1 / -1; }
+.sil-title, .sil-glossary dl > div {
+  display: flex;
+  align-items: center;
+  gap: var(--cx-gap-2);
+}
+.sil-title { justify-content: space-between; }
+.sil-content h3 { font-size: 16px; font-weight: 650; color: var(--desk-accent); }
+#build-desk .sil-reference button.sil-copy {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: inherit;
+}
+#build-desk .sil-reference button.sil-copy:is(:hover, :focus-visible) {
+  color: var(--desk-accent);
+  background: var(--desk-hover);
+}
+.sil-example pre.silver-code {
+  margin-top: var(--cx-gap-3);
+  padding: var(--cx-gap-4);
+  border: 0;
+  border-radius: var(--cx-gap-2);
+  background: #090e13;
+  color: #e4ecf1;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  max-width: 100%;
+  white-space: pre;
+  font: 13px/1.6 var(--cx-font-mono);
+}
+.sil-glossary dl > div {
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin-top: var(--cx-gap-2);
+  row-gap: var(--cx-gap-1);
+}
+.sil-glossary dt { flex-basis: 21ch; color: var(--desk-accent); }
+.sil-glossary dd { flex: 1 1 16ch; }
+.light .sil-reference { background: white; color: #31424d; }
+.light .sil-example pre.silver-code { background: #f1f5f9; color: #0e2230; }
+@media (max-width: 639px) {
+  .sil-content { padding-inline: var(--cx-gap-3); gap: var(--cx-gap-4); }
+  .sil-example pre.silver-code { font-size: 12px; padding: var(--cx-gap-3); }
+  .sil-content h3 { font-size: 15px; }
+}

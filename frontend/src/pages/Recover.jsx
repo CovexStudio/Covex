@@ -1,3 +1,4 @@
+import { ExplorerLink } from '../components/ExplorerLink.jsx';
 import './recover.css';
 import { holdingKas } from '../lib/explorerResponse.js';
 import { useState, useEffect, useMemo } from 'react';
@@ -1328,7 +1329,7 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
         <div className={`rounded-xl border p-3 text-[12px] leading-relaxed ${status.kind === 'ok' ? 'border-kaspa-green/30 bg-kaspa-green/[0.06] text-kaspa-green' : status.kind === 'err' ? 'border-red-500/30 bg-red-500/[0.06] text-red-300' : 'border-white/10 light:border-slate-200 status-info text-gray-300 light:text-slate-600'}`}>
           {status.msg}
           {result?.txid && (
-            <a href={explorerTxUrl(result.txid, kit.network)} target="_blank" rel="noreferrer" className="block mt-1 font-mono break-all underline">{result.txid}</a>
+            <ExplorerLink kind="txid" value={result.txid} network={kit.network} className="block mt-1 font-mono break-all underline">{result.txid}</ExplorerLink>
           )}
         </div>
       )}
@@ -1604,13 +1605,13 @@ export default function Recover() {
                   </div>
                 )}
                 <div className="flex flex-wrap gap-3 pt-1">
-                  {kit.address && (
-                    <a href={explorerAddressUrl(kit.address, kit.network)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-kaspa-green hover:underline">
+                  {explorerAddressUrl(kit.address, kit.network) && (
+                    <a href={explorerAddressUrl(kit.address, kit.network)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-kaspa-green hover:underline">
                       View funds on explorer <ExternalLink size={11} className="shrink-0" />
                     </a>
                   )}
-                  {kit.tx_id && (
-                    <a href={explorerTxUrl(kit.tx_id, kit.network)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-kaspa-green hover:underline">
+                  {explorerTxUrl(kit.tx_id, kit.network) && (
+                    <a href={explorerTxUrl(kit.tx_id, kit.network)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-kaspa-green hover:underline">
                       Deploy transaction <ExternalLink size={11} className="shrink-0" />
                     </a>
                   )}

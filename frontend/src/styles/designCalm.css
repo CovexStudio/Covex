@@ -39,7 +39,8 @@ html body .pricing-tier-card.glass-panel::before,
 html body .pricing-tier-card.glass-panel::after { display: none !important; content: none !important; }
 
 /* Text lists (About, How Covex works, Whitepaper, Kaspa): spacing, not hairlines. */
-html body .cx-tiles { row-gap: 0.5rem !important; }
+html body .cx-tiles { row-gap: var(--cx-gap-5) !important; }
+html body .cx-tiles > :is(li, article, div, p) { padding: 0 !important; }
 html body .cx-tiles > :is(li, article, div, p),
 html body .cx-tiles > :is(li, article, div, p):hover { box-shadow: none !important; border-top: 0 !important; border-bottom: 0 !important; background: transparent !important; }
 html body :is(.cx-about, .cx-readme, .cx-paper) section { border-top: 0 !important; }
@@ -51,9 +52,9 @@ html body .cx-paper-head::before { display: none !important; content: none !impo
 /* Developers: one panel, no box inside a box, no gradient rule. */
 html body .dev-agent-card { border: 0 !important; background: transparent !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; padding: 0.25rem 0 0 !important; }
 html body .dev-agent-card::before { display: none !important; content: none !important; }
-html body .dev-agent-steps { border-top: 0 !important; gap: 0.25rem !important; margin-top: 1.5rem !important; }
-html body .dev-agent-step { border-bottom: 0 !important; padding: 0.75rem 0 !important; }
-html body .dev-agent-path { overflow-wrap: normal !important; word-break: normal !important; }
+html body .dev-agent-steps { border-top: 0 !important; gap: var(--cx-gap-6) !important; margin-top: var(--cx-gap-6) !important; }
+html body .dev-agent-step { padding: 0 !important; }
+html body .dev-agent-path { overflow-wrap: anywhere !important; word-break: normal !important; }
 html.dark body .instrument-page section.api-section ol > li { box-shadow: none !important; }
 html.dark body .instrument-page button.api-path { border-color: transparent !important; background: transparent !important; box-shadow: none !important; }
 html.dark body .instrument-page button.api-path:hover { background: var(--dc-fill-hover) !important; }

@@ -1,3 +1,4 @@
+import { explorerTxUrl } from '../lib/explorer.js';
 import { prepareFunding, requestDeploySignature, submitPreparedDeploy } from '../lib/deploySubmission.js';
 import { localRecordUnsaved, unsavedRecordMessage } from '../lib/ledger/broadcastRecord.js';
 import { uint64 } from '../lib/exactUint.js';
@@ -81,11 +82,6 @@ function shortId(v, n = 10) {
   const s = String(v || '');
   if (s.length <= n * 2) return s;
   return `${s.slice(0, n)}…${s.slice(-6)}`;
-}
-
-function explorerTx(id) {
-  if (!id) return null;
-  return `https://explorer.kaspa.org/txs/${id}`;
 }
 
 async function lockMarketTicket({
@@ -755,7 +751,7 @@ function MarketDetail({ id }) {
   if (!m || m.ok === false) return <div className="max-w-3xl mx-auto px-4 py-10 text-gray-400">{m?.error || detailRefreshError || 'Loading'}</div>;
   const pools = verifiedMarketPools(m);
   const { yesN, noN } = pools || {};
-  const settleUrl = explorerTx(m.settle_tx_id);
+  const settleUrl = explorerTxUrl(m.settle_tx_id, m.network ?? 'mainnet');
   const studioPage = parseMarketPuck(m.ui_html);
   // Keep legacy creator documents inside a fixed execution boundary. Their scripts may run,
   // while forms, popups, downloads, top navigation, storage and parent-origin access remain
@@ -945,7 +941,7 @@ function MarketDetail({ id }) {
         {m.settle_tx_id ? (
           <>
             {', settled '}
-            {settleUrl ? <a className="text-[#49EACB]" href={settleUrl} target="_blank" rel="noreferrer">{shortId(m.settle_tx_id, 8)}</a> : shortId(m.settle_tx_id, 8)}
+            {settleUrl ? <a className="text-[#49EACB]" href={settleUrl} target="_blank" rel="noopener noreferrer">{shortId(m.settle_tx_id, 8)}</a> : shortId(m.settle_tx_id, 8)}
           </>
         ) : null}
       </p>
@@ -1068,8 +1064,8 @@ function MarketDetail({ id }) {
           <li key={b.id} className="text-sm text-gray-300 border border-white/10 rounded-xl px-3 py-2">
             <div className="flex items-center justify-between gap-3">
               <span>{b.side === 0 ? 'YES' : 'NO'}, {kas(b.stake_sompi)} KAS, {b.state}</span>
-              {b.deploy_tx_id && explorerTx(b.deploy_tx_id) ? (
-                <a className="text-[11px] text-[#49EACB]" href={explorerTx(b.deploy_tx_id)} target="_blank" rel="noreferrer">{shortId(b.deploy_tx_id, 6)}</a>
+              {b.deploy_tx_id && explorerTxUrl(b.deploy_tx_id, b.network ?? m.network ?? 'mainnet') ? (
+                <a className="text-[11px] text-[#49EACB]" href={explorerTxUrl(b.deploy_tx_id, b.network ?? m.network ?? 'mainnet')} target="_blank" rel="noopener noreferrer">{shortId(b.deploy_tx_id, 6)}</a>
               ) : null}
             </div>
             {MARKET_ACTIONS_OFFERED && fundingEnabled && m.state === 'frozen' && b.state === 'intent' && address && xonly && b.xonly_hex && b.xonly_hex.toLowerCase() === xonly.toLowerCase() && (

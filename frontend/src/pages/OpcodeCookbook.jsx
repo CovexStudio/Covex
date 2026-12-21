@@ -626,7 +626,7 @@ const COMPILER_LIMITS = [
   ['Bytes to a number', 'The cast int(bytes) is refused. OpBin2Num(byte[](b)) turns bytes into an int.'],
   ['Shifts and array writes', 'Shifts on ints and assigning into an array element are refused. Multiply or divide by a power of two, or build a fresh array.'],
   ['Hashes and signed data', 'blake2b and blake3 are functions. checkMsgSig(sig, hash, key) checks a signed message when sig is a datasig. OpBlake3 and OpCheckSigFromStack are not callable by name.'],
-  ['Proofs', 'g16.verify(vk, proof, input) takes 32 byte public inputs and emits opcode 0xa6. A compile is not a checked proof.'],
+  ['Historical proofs', 'The pinned compiler can emit opcode 0xa6. Kaspa discourages its use for security reasons. SilverScript 1.0.3 removed the proof functions.'],
 ];
 
 export default function OpcodeCookbook() {
@@ -669,7 +669,7 @@ export default function OpcodeCookbook() {
             <h2 id="closed-compiler-title" className="lx-h2">Closed on this compiler</h2>
             <p className="lx-body">
               This silverc rejects the tokens <code className="lx-inline">lockingBytecode</code> and{' '}
-              <code className="lx-inline">scriptPublicKey</code>. The field scriptPubKey compiles and the output script rule emits OpTxOutputSpk. The input script, the length opcodes, and the slice opcodes are rules. g16.verify compiles and emits opcode 0xa6. A compile is not a checked proof, and this page does not build one.
+              <code className="lx-inline">scriptPublicKey</code>. The field scriptPubKey compiles and the output script rule emits OpTxOutputSpk. The input script, the length opcodes, and the slice opcodes are rules. Keep existing proof contracts for inspection only. Do not rely on opcode 0xa6 for new funds.
             </p>
             <p className="lx-body">
               Two things older versions of this page called closed work today in SilverScript. A lock that renews itself is a covenant whose entry
@@ -684,7 +684,7 @@ export default function OpcodeCookbook() {
           <div className="lx-section-head">
             <p className="lx-kicker">Language</p>
             <h2 id="compiler-limits-title" className="lx-h2">Compiler limits</h2>
-            <p className="lx-section-lede">What the pinned silverc refuses today, each with a form that compiles. Checked on 14 December 2026.</p>
+            <p className="lx-section-lede">See which forms the current compiler rejects and how to rewrite them.</p>
           </div>
           <div className="lx-card">
             {COMPILER_LIMITS.map(([title, text]) => (

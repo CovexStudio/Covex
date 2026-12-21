@@ -2,6 +2,7 @@
 // One coin is one match. The same script can be published again as another coin.
 // Nothing here signs, fetches, or sends KAS.
 
+import { priceTextE8 } from './eventNumbers.js';
 import { blake2b } from '@noble/hashes/blake2b';
 import { gamesOfTable } from './gameTable.js';
 import { assertSchnorrVerifies } from './redeemer/verifySchnorr.js';
@@ -75,10 +76,8 @@ export function formatFeePercent(bps) {
 }
 
 export function formatUsdFromE8(e8) {
-  const n = Number(e8);
-  if (!Number.isSafeInteger(n) || n < 0) return '';
-  const text = (n / 1e8).toFixed(8).replace(/0+$/, '').replace(/\.$/, '');
-  return `$${text}`;
+  const text = priceTextE8(e8);
+  return text ? '$' + text : '';
 }
 
 /** Leave at least 1 percent, rounded up, so a positive coin is never emptied. */

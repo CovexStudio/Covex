@@ -23,7 +23,7 @@ import { Button } from './ui/Button';
 // Covenant Studio Integration
 import { useCovenantConfig } from '../lib/covenant-config/useCovenantConfig';
 import ResolutionSimulator from '../lib/covenant-config/ResolutionSimulator';
-import { explorerTxUrl } from '../lib/explorer';
+import { ExplorerLink } from './ExplorerLink.jsx';
 import { apiUrl } from '../lib/apiBase';
 import { signCovenantOwnership } from '../lib/ownership';
 import { TOPUPS_CLOSED_REASON, topupsAllowedFor } from '../lib/depositSafety.js';
@@ -507,6 +507,7 @@ export default function CovexTerminal({ covenant }) {
       sessionStorage.setItem('payment_broadcast_tx', JSON.stringify({
         tier: tier.name || tier.id,
         id: tier.id,
+        network: kaspaNetwork,
         address: connectedAddress,
         txid,
         broadcastAt: Date.now()
@@ -1070,10 +1071,10 @@ ${gameMeta.outcomeBranches}
                   broadcast successfully but reported no readable id leaves a synthetic local
                   correlation marker here, and linking that to an explorer is a dead link. */}
               {isRealTxId(paymentSuccess.txid) && (
-                <a href={explorerTxUrl(paymentSuccess.txid, kaspaNetwork)} target="_blank" rel="noreferrer"
+                <ExplorerLink kind="txid" value={paymentSuccess.txid} network={paymentSuccess.network ?? kaspaNetwork}
                   className="inline-flex items-center gap-1.5 mt-2.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-[11px] font-mono text-emerald-300 hover:text-emerald-200 hover:border-emerald-500/50 transition-colors light:bg-emerald-100 light:text-emerald-800 light:border-emerald-400/60 light:hover:text-emerald-900">
                   <ExternalLink size={12} /> View transaction: {String(paymentSuccess.txid).slice(0, 20)}…
-                </a>
+                </ExplorerLink>
               )}
             </div>
           </div>

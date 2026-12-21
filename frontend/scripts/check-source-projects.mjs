@@ -68,6 +68,12 @@ for(const engine of (process.env.BROWSERS||'chromium').split(' ')){
       assert.equal(await library.locator('[data-opcode-entry]').count(),256);
       assert.equal(await library.locator('[data-script-opcode]').count(),210);
       const search=library.locator('input[type=search]');
+      await search.fill('0xa6');
+      const proof = library.locator('[data-opcode-entry="a6"]');
+      await press(proof.getByRole('button', {name:'Proof opcode safety notice'}));
+      await proof.getByText(/Do not use it to secure new funds/).waitFor();
+      assert.equal(await proof.getByRole('button',{name:/Append|Insert/i}).count(),0);
+      assert.equal(await code.inputValue(),'OP_2 OP_3 OP_ADD OP_5 OP_EQUAL');
       await search.fill('0xff');
       const end=library.locator('[data-opcode-entry="ff"]');
       await press(end.getByRole('button'));

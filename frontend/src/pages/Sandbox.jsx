@@ -486,7 +486,8 @@ function useEditorViewport(work, editing, wide, language) {
       if (!field) return;
       const available = Math.min(wide ? window.innerHeight : (stage.clientHeight || window.innerHeight), (viewport?.height || window.innerHeight) - (wide ? 0 : stage.getBoundingClientRect().top));
       const footer = desk.querySelector('.bd-tools > summary');
-      const fixed = footer.getBoundingClientRect().bottom - desk.getBoundingClientRect().top - container.offsetHeight;
+      const fixed = footer.getBoundingClientRect().bottom + parseFloat(getComputedStyle(footer).marginBottom)
+        - desk.getBoundingClientRect().top - container.offsetHeight;
       // Results and constructor forms scroll below the source. Their content
       // must never resize the editor when a compile response arrives.
       const keys = terminal.querySelector('.desk-edit-keys')?.offsetHeight || 0;
@@ -582,7 +583,12 @@ export default function Sandbox({sourceProject=null}) {
   const resumeCatalog = useRef(null);
   // Keep the catalogue, including uninserted values and reviewed deadlines,
   // mounted when rotation moves it between the native dialog and sidebar.
-  const [dock] = useState(()=>typeof document==='undefined' ? null : document.createElement('section'));
+  const [dock] = useState(() => {
+    if (typeof document === 'undefined') return null;
+    const section = document.createElement('section');
+    section.style.display = 'contents';
+    return section;
+  });
   const work = useRef(null);
   const tools = useRef(null);
   const opcodes = useRef(null);
@@ -874,7 +880,6 @@ export default function Sandbox({sourceProject=null}) {
     const pending=resumeCatalog.current;
     resumeCatalog.current=null;
     if(!host || !dock || !editing) return;
-    dock.style.display='contents';
     host.appendChild(dock);
     if(pending){
       if(small && !host.open) host.showModal();

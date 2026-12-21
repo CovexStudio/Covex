@@ -3,6 +3,7 @@
 // scripts/gen-covenant-spec.mjs from the SilverScript source, recompiled on the pinned silverc and
 // matched to the registry) and from the chain (the listing row, the public Kaspa API). No line of
 // it is typed by hand: the only free text is the author's comments inside the source.
+import { ExplorerLink } from '../ExplorerLink.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   checkedListingSource, checkSource, listingFor, publishedSourceFile,
@@ -12,7 +13,7 @@ import { useInstanceEvidence } from './useInstanceEvidence.js';
 export { p2shOf };
 import { apiUrl } from '../../lib/apiBase';
 import { dropUnbackedOwnerClaim, durationOfDaa, extractSpec, humanName, kasOfSompi, noDash, summarize, visitorWords } from '../../lib/covenantSpec/extract.js';
-import { formatDaaDeadline, observeDaa, tickDaa } from '../../lib/daa.js';
+import { formatDaaDeadline, formatDaaTarget, observeDaa, tickDaa } from '../../lib/daa.js';
 import { ChainId } from '../ChainId.jsx';
 import { keyHex } from '../../lib/keyHex.js';
 import CompiledCode, { SILVERC_PIN } from './CompiledCode.jsx';
@@ -20,8 +21,6 @@ import { stripComments } from '../../lib/platform/stripComments.js';
 import './covenantDetails.css';
 import PublishedSource from './PublishedSource.jsx';
 
-const EXPLORER_TX = 'https://explorer.kaspa.org/txs/';
-const EXPLORER_ADDR = 'https://explorer.kaspa.org/addresses/';
 const KASPA_API = 'https://api.kaspa.org';
 
 // Translate human-facing descriptions only. Source text and identifiers
@@ -88,10 +87,13 @@ function useDaaNow() {
 /** "DAA score 123, about 26 Nov 2026, 14:05 UTC" with the same measured rate as every countdown (lib/daa.js). */
 export function daaUtc(v, now) {
   const n = Number(v);
-  if (!Number.isFinite(n) || !now?.daa) return `DAA score ${n.toLocaleString('en-US')}`;
+  if (!Number.isSafeInteger(n) || !Number.isSafeInteger(now?.daa) || now.daa <= 0 ||
+      !Number.isSafeInteger(now.at) || now.at > Date.now() || Date.now() - now.at >= 60000) {
+    return formatDaaTarget(v) || 'DAA unavailable';
+  }
   const cur = tickDaa(now.daa, now.at, Date.now()) || now.daa;
-  const r = formatDaaDeadline(n, cur, Date.now());
-  return r.utc ? `${r.daa}, ${n <= cur ? `passed, ${r.utc}` : r.utc}` : r.daa;
+  const r = formatDaaDeadline(v, cur, Date.now());
+  return r.utc ? `${r.daa}, ${n <= now.daa ? `passed, ${r.utc}` : r.utc}` : r.daa;
 }
 const isDeadlineName = (k) => /deadline|expir|_daa$|until|end_at|ends_at|close_at|timeout_at|lock_until/i.test(String(k));
 
@@ -193,8 +195,8 @@ function EventListingSection({ listing, keyValues }) {
         ['creator key', <span key="o" className="cd-mono cd-break">{listing.owner_pk_hex}<Copy text={listing.owner_pk_hex} /></span>, 'only this key can close the event or withdraw its fees'],
         enforced ? ['fee enforced by', neutralWords(listing.kind, 'Kaspa: this listing coin checks every game start and refuses a game that pays another fee vault or another fee')] : null,
         listing.listing_cid_hex ? ['listing covenant id', <span key="c" className="cd-mono cd-break">{listing.listing_cid_hex}<Copy text={listing.listing_cid_hex} /></span>] : null,
-        listing.listing_address ? ['listing coin', <a key="a" className="cd-mono cd-link cd-break" href={`${EXPLORER_ADDR}${listing.listing_address}`} target="_blank" rel="noreferrer">{listing.listing_address}</a>] : null,
-        listing.vault_address ? ['event fee vault', <a key="v" className="cd-mono cd-link cd-break" href={`${EXPLORER_ADDR}${listing.vault_address}`} target="_blank" rel="noreferrer">{listing.vault_address}</a>] : null,
+        listing.listing_address ? ['listing coin', <ExplorerLink key="a" className="cd-mono cd-link cd-break" kind="address" value={listing.listing_address} network={listing.network ?? 'mainnet'}>{listing.listing_address}</ExplorerLink>] : null,
+        listing.vault_address ? ['event fee vault', <ExplorerLink key="v" className="cd-mono cd-link cd-break" kind="address" value={listing.vault_address} network={listing.network ?? 'mainnet'}>{listing.vault_address}</ExplorerLink>] : null,
         third && src?.verified ? ['source sha256', <span key="s" className="cd-mono cd-break">{src.source_sha256}<Copy text={src.source_sha256} /></span>] : null,
         third && src?.verified ? ['compiled on', <span key="p" className="cd-mono">silverc {String(src.compiler_sha256).slice(0, 8)}</span>, 'the pinned compiler'] : null,
         third && src?.verified ? ['lock on chain', <span key="k" className="cd-mono cd-break">{src.script_public_key_hex}</span>, 'aa20 + blake2b(compiled script) + 87'] : null,

@@ -483,6 +483,7 @@ const Pricing = () => {
         sessionStorage.setItem('payment_broadcast_tx', JSON.stringify({
           tier: payingTier.name,
           id: payingTier.id,
+          network: 'mainnet',
           address: intent.beneficiary,
           txid: txid || 'pricing-dev-' + Date.now(),
           broadcastAt: Date.now(),
