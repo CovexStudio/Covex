@@ -105,11 +105,58 @@ for(const engine of (process.env.BROWSERS||'chromium').split(' ')){
         assert(framed[pos]>=view[pos]-1 && framed[pos]+framed[size]<=view[pos]+view[size]+1, 'Selection clipped '+pos);
       }
       await shot('framed');
+      const layers=()=>items.evaluateAll(list=>list.map(it=>[it.offsetLeft,it.offsetTop,it.offsetWidth,it.offsetHeight]));
+      const layerSnapshot=await layers();
+      await stage.press('-');
+      const adjusted=await selected.boundingBox();
+      assert(adjusted.width<framed.width,'Keyboard zoom should change scale');
+      await stage.press('=');
+      await stage.focus();
+      await page.keyboard.down('Space');
+      assert(await stage.evaluate(el=>el.classList.contains('is-panning')));
+      if(!touch){
+        await stage.evaluate(el=>el.scrollIntoView({block:'center'}));
+        const start=await stage.evaluate(el=>{
+          const rect=el.getBoundingClientRect();
+          const x=rect.x+rect.width/2, y=rect.y+rect.height/2;
+          const target=document.elementFromPoint(x,y);
+          return {x,y,hit:el.contains(target),target:target?.className,scroll:el.scrollLeft,remaining:el.scrollWidth-el.clientWidth-el.scrollLeft};
+        });
+        assert(start.hit,JSON.stringify(start));
+        const dx=start.remaining>=40?-35:35;
+        await page.mouse.move(start.x,start.y);
+        await page.mouse.down();
+        await page.mouse.move(start.x+dx,start.y-25,{steps:5});
+        await page.mouse.up();
+        if(start.scroll>=40||start.remaining>=40){
+          const end=await stage.evaluate(el=>el.scrollLeft);
+          assert(Math.abs(end-start.scroll+dx)<=2,JSON.stringify({start,end,dx}));
+        }
+      }
+      await page.keyboard.up('Space');
+      assert(!await stage.evaluate(el=>el.classList.contains('is-panning')));
+      assert.deepEqual(await layers(),layerSnapshot);
+      await shot('navigation');
       await stage.press('Shift+1');
       await button('Zoom to selection').waitFor();
       await stage.press('Shift+2');
       await press(button('Fit board'));
       await waitLayers(count+2);
+      if(!touch && width>=1200) {
+        const first=items.nth(count);
+        await first.click({modifiers:['Shift'],position:{x:1,y:1}});
+        const gap=page.getByRole('spinbutton',{name:'Layer gap'});
+        await gap.fill('24');
+        await press(button('Apply spacing'));
+        const moved=await layers();
+        const [a,b]=moved.slice(-2).sort((a,b)=>a[1]-b[1]);
+        assert.equal(b[1]-a[1]-a[3],24);
+        await shot('spacing');
+        await press(button('Undo').first());
+        assert.deepEqual(await layers(),layerSnapshot);
+        await stage.press('Escape');
+        await page.locator('.cvs-layer-name').first().click();
+      }
       await press(button('Fit height to text'));
       assert(await selected.evaluate(el=>el.offsetHeight>=el.querySelector('span').scrollHeight &&
         el.offsetTop+el.offsetHeight<=el.parentElement.clientHeight), 'Layer text does not fit');

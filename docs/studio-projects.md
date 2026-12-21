@@ -11,6 +11,12 @@ Develop the covenant in Build. Compile it, test successful and rejected spends, 
 Select an unlocked page layer in Design. Under **Show on**, choose all screens, widths up to 600 px, or widths above 600 px. Design keeps both sets editable. Use Preview to check what visitors will see. Layer visibility has no effect on a spending condition.
 
 
+## Position layers on the canvas
+
+Focus the board. Hold Space and drag to pan temporarily. Use plus and minus to zoom about the center. Shift 2 frames selected layers and Shift 1 fits the board. Browser zoom shortcuts are unchanged.
+
+Select at least two unlocked layers or complete groups. In Design under **Align**, set a pixel gap, choose **Across** or **Down** and select **Apply spacing**. Groups move as units. If the selection would cross the edge, Studio shifts it to fit. Locked, hidden, rotated or partially selected groups require manual placement. Undo reverses the arrangement in one step.
+
 ## Work on one project
 
 | Starting material | Where to work |

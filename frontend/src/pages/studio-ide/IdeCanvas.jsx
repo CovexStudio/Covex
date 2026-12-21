@@ -11,7 +11,7 @@ import { SHAPES, BLENDS, FILTERS, LOOKS, ANIMS, EASE_NAMES, animRule, animTiming
 import { exportSvg, svgToPng, download, b64, mimeOf } from './ideCanvasExport.js';
 import { isFontFile } from './ideStyle.js';
 import { useHexField } from './ideCanvasColor.js';
-import { resizeLayer, rotationFromDrag, sizePatch, resizedBoard } from './ideCanvasGeometry.js';
+import { spaceLayers, resizeLayer, rotationFromDrag, sizePatch, resizedBoard } from './ideCanvasGeometry.js';
 import { emptyHistory, recordEdit, replayEdit, rememberCanvas, resumeCanvas } from './ideCanvasHistory.js';
 import './ideCanvas.css';
 
@@ -40,6 +40,22 @@ function Num({ label, value, onChange, step = 1, min, max, unit, disabled }) {
     </label>
   );
 }
+function Spacing({board,ids,commit}) {
+  const [gap,change]=useState('16');
+  const [axis,direction]=useState('y');
+  const result=spaceLayers(board,ids,axis,/^\d{1,5}$/.test(gap)?Number(gap):NaN);
+  return <div className="cvs-spacing">
+    <label className="cvs-num"><span>Gap</span>
+      <input type="number" aria-label="Layer gap" min="0" step="1" inputMode="numeric"
+        value={gap} onChange={event=>change(event.target.value)}/><em>px</em>
+    </label>
+    <Seg label="Direction" value={axis} options={[['x','Across'],['y','Down']]} onChange={direction}/>
+    {result.error?<p className="cvs-fine" role="status">{result.error}</p>:
+      <button type="button" className="cvs-btn" disabled={result.items.every((it,i)=>it===board.items[i])}
+        onClick={()=>commit(result.items)}>Apply spacing</button>}
+  </div>;
+}
+
 function Color({ label, value, onChange, allowNone }) {
   const { reset, input, invalid } = useHexField(value, onChange);
   return (
@@ -157,6 +173,7 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
   const [zoom, setZoom] = useState('fit');
   const [rulers, setRulers] = useState(!phone);
   const [pan, setPan] = useState(false);
+  const [hand,setHand]=useState(false);
   const [focusBoard, setFocusBoard] = useState(false);
   const [libraryWidth, setLibraryWidth] = useState(218);
   const [propertiesWidth, setPropertiesWidth] = useState(282);
@@ -211,11 +228,12 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
     endGesture();
   }, [endGesture]);
   useEffect(() => {
-    const cancelHidden = () => { if (document.hidden) cancelGesture(); };
-    window.addEventListener('blur', cancelGesture);
+    const reset = () => { setHand(false); cancelGesture(); };
+    const cancelHidden = () => { if (document.hidden) reset(); };
+    window.addEventListener('blur', reset);
     document.addEventListener('visibilitychange', cancelHidden);
     return () => {
-      window.removeEventListener('blur', cancelGesture);
+      window.removeEventListener('blur', reset);
       document.removeEventListener('visibilitychange', cancelHidden);
     };
   }, [cancelGesture]);
@@ -266,6 +284,13 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
   useLayoutEffect(() => {
     const el = stageRef.current;
     if (!el || typeof zoom !== 'object') return;
+    if (zoom.anchor) {
+      const rect=el.querySelector('.cvs-board').getBoundingClientRect();
+      const view=el.getBoundingClientRect();
+      el.scrollLeft+=rect.left-view.left+zoom.anchor.x*zoom.scale-el.clientWidth/2;
+      el.scrollTop+=rect.top-view.top+zoom.anchor.y*zoom.scale-el.clientHeight/2;
+      return;
+    }
     const rects = [...el.querySelectorAll('.cvs-item.is-sel')].map(node => node.getBoundingClientRect());
     if (!rects.length) return;
     const view = el.getBoundingClientRect();
@@ -524,6 +549,18 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
       return;
     }
     const inStage = e.target === stageRef.current;
+    if(inStage && !isMod(e) && !e.altKey) {
+      if(k===' '){e.preventDefault();setHand(true);return;}
+      if(['+','=','-'].includes(k)){
+        e.preventDefault();
+        const el=stageRef.current;
+        const rect=el.querySelector('.cvs-board').getBoundingClientRect();
+        const view=el.getBoundingClientRect();
+        const next=Math.min(4,Math.max(0.05,scale*(k==='-'?0.8:1.25)));
+        setZoom({scale:next,anchor:{x:(view.left+el.clientWidth/2-rect.left)/scale,y:(view.top+el.clientHeight/2-rect.top)/scale}});
+        return;
+      }
+    }
     const historyKey = isMod(e) && (k === 'z' || k === 'y');
     if (!inStage && !historyKey && !e.target.closest('.cvs-layer-name')) return;
     if (e.shiftKey && !isMod(e) && !e.altKey) {
@@ -637,14 +674,14 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
 
   const stageView = (
     <div className="cvs-stage-wrap" style={{ '--board-aspect': board.h / board.w }}>
-      <div ref={stageRef} className={'cvs-stage' + (pan ? ' is-panning' : tool !== 'select' ? ' is-drawing' : '')}
+      <div ref={stageRef} className={'cvs-stage' + (pan || hand ? ' is-panning' : tool !== 'select' ? ' is-drawing' : '')}
         onPointerDownCapture={e => {
-          if ((!pan && e.button !== 1) || act.current) return;
+          if ((!pan && !hand && e.button !== 1) || act.current || e.button>1) return;
           e.preventDefault();
           e.stopPropagation();
           e.currentTarget.focus({ preventScroll: true });
           startGesture(e, { kind: 'pan', x: e.clientX, y: e.clientY, left: e.currentTarget.scrollLeft, top: e.currentTarget.scrollTop });
-        }} tabIndex={0} aria-label="Canvas. Arrows move, Alt and arrows resize, Delete removes. V T R O L choose a tool. Enter places a layer." onKeyUp={(e) => { if (e.key === 'Alt') setAltDown(false); }} onBlur={() => setAltDown(false)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={(e) => { if (e.pointerId === act.current?.pointer) cancelGesture(); }} onLostPointerCapture={(e) => { if (e.pointerId === act.current?.pointer) cancelGesture(); }}>
+        }} tabIndex={0} aria-label="Canvas. Hold Space and drag to pan. Plus and minus zoom. Arrows move, Alt and arrows resize, Delete removes. V T R O L choose a tool. Enter places a layer." onKeyUp={(e) => { if (e.key === 'Alt') setAltDown(false); if(e.key===' ')setHand(false); }} onBlur={() => {setHand(false);setAltDown(false);}} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={(e) => { if (e.pointerId === act.current?.pointer) cancelGesture(); }} onLostPointerCapture={(e) => { if (e.pointerId === act.current?.pointer) cancelGesture(); }}>
         <div className="cvs-scroll" style={{ padding: pad + 'px ' + gut + 'px ' + gut + 'px ' + pad + 'px' }}>
           <div className="cvs-board-box" style={{ width: board.w * scale, height: board.h * scale }}>
             {rulers ? <div className="cvs-ruler is-x" aria-hidden="true">{ticks(board.w).map((t) => <span key={t} style={{ left: t * scale }}>{t}</span>)}</div> : null}
@@ -955,6 +992,7 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
             <button type="button" className="cvs-mini-ic" aria-label="Distribute across" title="Even gaps across, 3 or more" disabled={chosen.length < 3} onClick={() => setItems(distribute(board.items, sel, 'x'))}>{I.dh}</button>
             <button type="button" className="cvs-mini-ic" aria-label="Distribute down" title="Even gaps down, 3 or more" disabled={chosen.length < 3} onClick={() => setItems(distribute(board.items, sel, 'y'))}>{I.dv}</button>
           </div>
+          {chosen.length>1 && <Spacing board={board} ids={sel} commit={setItems}/>}
         </div>
         <div className="cvs-sec">
           <p className="cvs-h5">Arrange</p>
@@ -1232,7 +1270,7 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
         {phone ? <button type="button" className="cvs-btn cvs-view" aria-expanded={viewOpen}
           onClick={() => setViewOpen(!viewOpen)}>View <span aria-hidden="true">{viewOpen ? '−' : '+'}</span></button> : null}
         {!phone || viewOpen ? <div className="cvs-view-options">
-        <button type="button" className="desk-inspector" aria-pressed={pan} title="Drag to pan the zoomed board"
+        <button type="button" className="desk-inspector" aria-pressed={pan} title="Drag to pan, or hold Space on the board. Use + and − to zoom."
           onClick={() => { setPan(!pan); setTool('select'); setPickMedia(''); }}>Pan</button>
         <button type="button" className="desk-inspector" aria-pressed={focusBoard} title="Expand the design workspace. Escape to exit."
           onClick={() => setFocusBoard(!focusBoard)}>{focusBoard ? 'Exit full screen' : 'Full screen'}</button>

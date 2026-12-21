@@ -70,3 +70,37 @@ export function resizedBoard(board, width, height, scaleLayers) {
     return copy;
   }) };
 }
+
+// Space complete, unrotated layer groups in board units. Preserve the selection
+// origin where possible and keep the far edge inside the board. A partial group,
+// a locked layer or an impossible fit must never silently change the layout.
+export function spaceLayers(board, ids, axis, gap) {
+  const size=axis==='x'?'w':'h';
+  if (!['x','y'].includes(axis)||!Number.isInteger(gap)||gap<0) return {error:'Use a whole pixel gap.'};
+  const selected=new Set(ids);
+  const groups=new Map();
+  for(const item of board.items){
+    if (!selected.has(item.id)) continue;
+    if (item.locked || item.hidden || item.r) return {error:'Choose visible, unlocked layers without rotation.'};
+    const key=item.group?'group:'+item.group:'layer:'+item.id;
+    if (!groups.has(key)) groups.set(key,[]);
+    groups.get(key).push(item);
+  }
+  if(board.items.some(item=>item.group && !selected.has(item.id) && groups.has('group:'+item.group))){
+    return {error:'Select the entire group to adjust spacing.'};
+  }
+  if(groups.size<2)return {error:'Select at least two separate layers or groups.'};
+  const rows=Array.from(groups.values(),items=>{
+    const start=Math.min(...items.map(item=>item[axis]));
+    return {items,start,length:Math.max(...items.map(item=>item[axis]+item[size]))-start};
+  }).sort((a,b)=>a.start-b.start);
+  const length=rows.reduce((n,row)=>n+row.length,0)+gap*(rows.length-1);
+  if (length>board[size])return {error:'These layers need more space. Reduce the gap or enlarge the board.'};
+  let at=Math.max(0,Math.min(rows[0].start,board[size]-length));
+  const move=new Map();
+  for(const row of rows){
+    for(const item of row.items)move.set(item,at-row.start);
+    at+=row.length+gap;
+  }
+  return {items:board.items.map(item=>move.get(item)?{...item,[axis]:item[axis]+move.get(item)}:item)};
+}

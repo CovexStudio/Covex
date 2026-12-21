@@ -347,3 +347,9 @@
   overflow-y: auto;
   scroll-padding-block: 8px;
 }
+.cvs-spacing {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;}
+.cvs-spacing .cvs-num {flex:1 0 100px;}
+.cvs-spacing .cvs-btn,.cvs-spacing .cvs-fine {flex:1 0 100%;}
+.cvs-spacing :is(.cvs-num,.cvs-btn,.cvs-seg button) {min-height:40px;}
+.cvs-root .cvs-stage.is-panning, .cvs-stage.is-panning .cvs-item {cursor:grab;}
+.cvs-stage.is-panning:active, .cvs-stage.is-panning:active .cvs-item {cursor:grabbing;}
