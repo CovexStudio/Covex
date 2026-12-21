@@ -2,6 +2,8 @@
 // Change the envelope only. Do not deserialize and reconstruct coin data, turn
 // role-specific state into an inner object or select one transaction in a sweep.
 import { SPEND_PACKAGE_LIMIT } from '../spendJson.js';
+import { createBase58check } from '@scure/base';
+import { sha256 } from '@noble/hashes/sha256';
 import { secp256k1 } from '@noble/curves/secp256k1';
 
 const record=v=>v!=null && typeof v==='object' && !Array.isArray(v);
@@ -43,6 +45,25 @@ function keySource(value) {
   return root==='m'&&children.every(child=>/^\+?\d+'?$/.test(child)&&Number(child.replace(/'$/,''))<2**31);
 }
 
+// The native extended-key map uses public attributes and a compressed
+// point for identity. Prefix aliases would overwrite an earlier entry.
+const base58check=createBase58check(sha256);
+function distinctExtendedKeys(map) {
+  const identities=new Set();
+  for(const key of Object.keys(map)){
+    if(key.length>112 || !/^[A-Za-z](pub|tub)/.test(key))return false;
+    try {
+      const body=base58check.decode(key);
+      if(body.length!==78)return false;
+      secp256k1.ProjectivePoint.fromHex(body.subarray(45));
+      const identity=body.subarray(4).join(',');
+      if(identities.has(identity))return false;
+      identities.add(identity);
+    }catch{return false;}
+  }
+  return true;
+}
+
 // serde_bytes_optional accepts explicit null but does not supply a default
 // for omitted fields. Check the original token types before adapting wrappers.
 export function nativeMetadataIssue({global,inputs,outputs}) {
@@ -54,7 +75,11 @@ export function nativeMetadataIssue({global,inputs,outputs}) {
     return 'A partial signature map is missing, malformed or contains duplicate public keys.';
   if([...inputs,...outputs].some(o=>!publicKeyMap(o.bip32Derivations,v=>v===null||keySource(v))))
     return 'A BIP32 derivation map is missing, malformed or contains duplicate public keys.';
-  if(record(global.xpubs)&&Object.values(global.xpubs).some(v=>!keySource(v)))
+  if(inputs.some(i=>![1,2,4,129,130,132].includes(i.sighashType)))
+    return 'An input has a missing or unsupported signature hash type.';
+  if(!record(global.xpubs)||!distinctExtendedKeys(global.xpubs))
+    return 'The extended public key map is missing, malformed or contains duplicate keys.';
+  if(Object.values(global.xpubs).some(v=>!keySource(v)))
     return 'An extended public key has incomplete derivation information.';
 }
 

@@ -24,3 +24,22 @@ export function exploreCardFace({ catalog } = {}) {
     accent: publishedAccent(catalog) || LOCK.accent,
   };
 }
+
+export const SHAPE_ART = Object.freeze({
+  price_line: 'needle',
+  price_guess: 'digits',
+  chess: 'board',
+  tictactoe: 'marks',
+  matched: 'pair',
+});
+
+/** Coin cover props win. A match list supplies the shape art. An unknown shape adds nothing. */
+export function cardCoverOf(blocks) {
+  const rows = Array.isArray(blocks) ? blocks : [];
+  const cover = rows.find((row) => row && row.type === 'CoinCover');
+  if (cover) return cover.props || {};
+  const match = rows.find((row) => row && row.type === 'MatchList');
+  const art = SHAPE_ART[match?.props?.shape] || '';
+  if (!art) return null;
+  return { art, layout: 'split' };
+}

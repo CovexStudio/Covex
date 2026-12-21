@@ -1,6 +1,16 @@
 # Covex performance and read capacity
 
-## What loads when you open Build
+## Initial load and freshness
+
+The homepage loads discovery cards directly. Secondary pages, play controls and event execution load when needed. A link can begin loading its route on pointer, keyboard or touch intent. The static route builder adds matching module hints for direct visits. Fragment navigation follows the mounted page, so a delayed download does not consume the scroll retry window.
+
+The Build shell and code editor start loading together on ordinary direct visits. Draft funding and Spend keep their own paths. Simulation, output and funding controls load separately from initial editing. Opening a tool never signs or submits a transaction.
+
+Run `node scripts/check-shell-budget.mjs dist` from the frontend after a production build. The current limit is ten direct assets and 480 KiB compressed, measured with gzip level 6. This excludes fonts, dynamically loaded files, API requests and later navigation. Use real browser measurements alongside the size check.
+
+Only anonymous catalogue reads are eligible for the site's short shared API cache. The status, readiness, balance, paid status and individual detail paths bypass it. Public listings remain informational. Always check actual inputs and reviewed transaction details before signing. Run `python3 scripts/check-api-freshness.py` from the repository root as an unprivileged user with Nginx installed. It exercises both site policies with a disposable loopback upstream.
+
+## Earlier Build measurements
 
 The [bundler](../frontend/vite.config.js) groups shared startup code from the library, wallet and component directories. The group only captures modules in the static entry graph. Opening an editor still loads its route code separately.
 

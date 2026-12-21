@@ -31,6 +31,15 @@ function eventTitle(pathname) {
   return k ? kindLabel(k) : '';
 }
 
+// Mount with the route content. A slow page import must not consume the
+// fragment retry budget while only the Suspense placeholder exists.
+export function RouteFragment() {
+  const { pathname, hash } = useLocation();
+  const legacyExplore = isLegacyExploreLink(pathname, hash);
+  useEffect(() => (legacyExplore ? undefined : followHash(hash)), [pathname, hash, legacyExplore]);
+  return null;
+}
+
 export default function RouteMeta() {
   const { pathname, hash, key } = useLocation();
   const navigationType = useNavigationType();
@@ -55,7 +64,7 @@ export default function RouteMeta() {
   //   - POP (back/forward). The browser's own history.scrollRestoration is 'auto'
   //     and restores the previous offset on a same-document pop, which is what a
   //     reader pressing Back actually wants. Forcing the top would fight it.
-  //   - Any navigation carrying a fragment. followHash below owns those, and it
+  //   - Any navigation carrying a fragment. RouteFragment owns those, and it
   //     retries across the lazy route's mount; scrolling to top underneath it would
   //     race that retry and sometimes win.
   //   - Nothing else. `key` is in the dependency list on purpose so a SAME-ROUTE
@@ -65,17 +74,6 @@ export default function RouteMeta() {
     if (shouldResetScroll({ navigationType, hash })) return scrollToTopSettled();
     return undefined;
   }, [pathname, hash, key, navigationType]);
-
-  // FRAGMENT LINKS, which nothing else in this app handled. The explorer's
-  // "Indexed" chip and the covenant page's "What indexed means" link both point at
-  // /about#indexed, and both landed the reader on the About hero about 4,700px
-  // above the section they named: a client-side navigation never triggers the
-  // browser's own fragment scroll, and on a hard load the fragment resolves before
-  // the lazily imported route has mounted the section. RouteMeta is already this
-  // shell's one useLocation consumer, so the handling lives here, once. followHash
-  // retries for a short budget (that is the lazy-mount half) and returns its own
-  // cancel, which is this effect's cleanup.
-  useEffect(() => (legacyExplore ? undefined : followHash(hash)), [pathname, hash, legacyExplore]);
 
   // /claim and /sandbox#claim open Build at the top. Build renders the claim section
   // first, right under the title, without the claim id, so the fragment has no target to scroll to.

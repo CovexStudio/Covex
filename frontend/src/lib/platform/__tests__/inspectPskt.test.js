@@ -1,3 +1,5 @@
+import { sha256 } from '@noble/hashes/sha256';
+import { createBase58check } from '@scure/base';
 import { expect, it } from 'vitest';
 import { inspectPskt } from '../inspectPskt.js';
 import { readSpendPlan } from '../spendImport.js';
@@ -203,4 +205,63 @@ it.each([
   'PSKT0','PSKTff',native('['+inner+']'),native('{"state":"Signer","payload":'+inner+'}'),
 ])('refuses malformed, ambiguous or noncanonical transaction fields %#',async text=>{
   await expect(read(text)).rejects.toThrow();
+});
+
+// Public attributes and the SEC1 generator. No signing material is needed.
+const base58check=createBase58check(sha256);
+const extended=(version='0488b21e',key=point)=>base58check.encode(Buffer.from(
+  version+'00'.repeat(9)+'c3'.repeat(32)+key,'hex'
+));
+it.each(['0488b21e','038f332e','043587cf','0390a241'])('preserves public extended key version %s without disclosure',async version=>{
+  const tx=editable();
+  const pub=extended(version);
+  tx.global.xpubs={[pub]:source};
+  const text=JSON.stringify(tx);
+  const r=await read(text);
+  expect(await r.envelope.file.text()).toBe(pack('['+text+']'));
+  expect(JSON.stringify(r.summary)).not.toContain(pub);
+});
+it.each([
+  ['checksum', [extended().slice(0,-1)+'A']],
+  ['point', [extended('0488b21e','02'+'ff'.repeat(32))]],
+  ['length', [extended('0488b21e',point.slice(2))]],
+  ['label', ['invalid']],
+  ['aliases', [extended(),extended('038f332e')]],
+])('keeps unsafe extended public key %s inspection-only',async(_,keys)=>{
+  const tx=editable();
+  tx.global.xpubs=Object.fromEntries(keys.map(key=>[key,source]));
+  const text=JSON.stringify(tx);
+  for(const [bytes,ext] of [[text,'pskt'],[native(text),'pskt'],[pack('['+text+']'),'pskb']]){
+    const r=await read(bytes,ext);
+    expect(await r.original.text()).toBe(bytes);
+    expect(r.envelope).toBeNull();
+    expect(r.summary[0].issues.join(' ')).toMatch(/extended public key/i);
+    for(const k of keys)expect(JSON.stringify(r.summary)).not.toContain(k);
+  }
+});
+it('allows exactly the six native signing flags for byte-preserving exchange without authorizing any',async()=>{
+  for(let flag=0;flag<256;flag++){
+    const tx=editable();
+    tx.inputs[0].sighashType=flag;
+    const r=await read(JSON.stringify(tx));
+    expect(!!r.envelope).toBe([1,2,4,129,130,132].includes(flag));
+    expect(r.summary[0].inputs[0].sighash).toBe(String(flag));
+  }
+});
+it('distinguishes a reported fallback from missing minimum times without changing it',async()=>{
+  const tx=editable();
+  const check=async expected=>{
+    const text=JSON.stringify(tx);
+    const r=await read(text);
+    expect(r.summary[0].fallbackAtRisk).toBe(expected);
+    expect(await r.envelope.file.text()).toBe(pack('['+text+']'));
+  };
+  await check(true);
+  tx.inputs[0].minTime=null;
+  await check(true);
+  tx.inputs[0].minTime=0;
+  await check(false);
+  tx.inputs[0].minTime=null;
+  tx.global.fallbackLockTime=0;
+  await check(false);
 });

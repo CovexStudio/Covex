@@ -7,14 +7,11 @@
 // view with the contract facts and the listed fee. Nothing here signs or sends KAS.
 import { ExplorerLink } from './ExplorerLink.jsx';
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { COIN_SENT_EVENT } from '../lib/coinActions.js';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { CoverArt } from '../lib/studioCover.jsx';
 import { apiUrl } from '../lib/apiBase';
-import { isNodeBusy, nodeCatchingUpMessage, pacedFetch } from '../lib/edgeReadPace.js';
 import { ChainId } from './ChainId.jsx';
-import { observeDaa } from '../lib/daa.js';
 import { useWallet } from './WalletContext';
 import { schnorrXonlyHexFromAddress } from '../lib/multiparty/kaspaAddress.js';
 import {
@@ -22,21 +19,15 @@ import {
 } from '../lib/covenantGames.js';
 import { newCommitPair, saveCommitSecret } from '../lib/commitReveal.js';
 import { CreateSign, TicPlayPanel, EventDepositPanel, FeeVaultClaim } from './GamePlay.jsx';
-import CovexGamePlay, { CovexCoverArt } from './CovexGamePlay.jsx';
+import CovexGamePlay from './CovexGamePlay.jsx';
 // Chess create lives with the board page and loads on demand, so chess.js stays out of the eager Explore bundle.
 // v9: kinds whose house listing is an EventListing v9; Kaspa checks the creator fee at every start.
 const FEE_ENFORCED = new Set(['tic_match', 'connect4', 'checkers', 'dead_switch']);
 const ChessOpenPanel = lazy(() => import('./ChessGamePage.jsx').then((m) => ({ default: m.ChessOpenPanel })));
 
-// NG worker kinds (Connect 4, checkers, dead man's switch) play through their own panel.
-export const NG_KINDS = new Set(['connect4', 'checkers', 'dead_switch']);
-export function Art({ game, compact }) {
-  return NG_KINDS.has(game.key) || game.art === 'ranges' || game.art === 'chessboard' ? <CovexCoverArt art={game.art} /> : <CoverArt art={game.art} compact={compact} />;
-}
-import './ExploreCovenantGames.css';
-import '../sites/exploreUniform.css';
-import SiteExploreCard from '../sites/SiteExploreCard.jsx';
-import RaffleExploreCard from '../sites/raffle/RaffleExploreCard.jsx'; // RAFFLE t70u
+import { Art, GameTemplateCard } from './ExploreGameCards.jsx';
+import { NG_KINDS, COVENANT_SITE_KINDS, useTemplates } from '../lib/useTemplates.js';
+export { Art, NG_KINDS, COVENANT_SITE_KINDS, GameTemplateCard, useTemplates };
 
 export const TOKENS = {
   '--tok-bg': '#05050A',
@@ -81,45 +72,6 @@ export function siteGames(body) {
     const moved = own.map((t) => t.moved_to).find((m) => typeof m === 'string' && SAME_SITE_PATH.test(m) && !m.includes('..'));
     return { ...g, listed: own.some((t) => t.listed !== false), movedTo: moved || '' };
   });
-}
-
-export function useTemplates() {
-  const [state, setState] = useState({ loading: true, body: null, error: '' });
-  const load = useCallback(async (signal) => {
-    try {
-      const res = await pacedFetch(apiUrl('/events/templates'), { signal, headers: { accept: 'application/json' } }, { priority: 0, timeoutMs: 12000 });
-      const body = await res.json().catch(() => null);
-      if (!res.ok || !body?.success) {
-        setState((s) => ({
-          loading: false,
-          body: s.body,
-          error: isNodeBusy(res.status)
-            ? nodeCatchingUpMessage(!!s.body)
-            : (s.body ? 'The game index did not answer. Showing the last reading.' : 'The game index did not answer.'),
-        }));
-        return;
-      }
-      if (body?.virtual_daa_score != null) observeDaa(body.virtual_daa_score, Date.now());
-      setState({ loading: false, body, error: '' });
-    } catch (err) {
-      if (err?.name === 'AbortError' && signal?.aborted) return;
-      setState((s) => ({ loading: false, body: s.body, error: nodeCatchingUpMessage(!!s.body) }));
-    }
-  }, []);
-  useEffect(() => {
-    const ctrl = new AbortController();
-    load(ctrl.signal);
-    const t = setInterval(() => load(ctrl.signal), 30000);
-    // A step was just sent from this browser: read the listing again soon, not in 30 seconds.
-    const soon = [];
-    const onSent = () => { for (const ms of [2500, 6000, 12000, 20000]) soon.push(setTimeout(() => load(ctrl.signal), ms)); };
-    if (typeof window !== 'undefined') window.addEventListener(COIN_SENT_EVENT, onSent);
-    return () => {
-      ctrl.abort(); clearInterval(t); soon.forEach(clearTimeout);
-      if (typeof window !== 'undefined') window.removeEventListener(COIN_SENT_EVENT, onSent);
-    };
-  }, [load]);
-  return state;
 }
 
 function GameRows({ title, rows, empty }) {
@@ -443,43 +395,6 @@ function GameSheet({ game, tab, setTab, onClose, daa, row }) {
   );
 }
 
-
-/** One registered, non-hidden template card in the main Explore grid, matching EventStudioCard's CoverFace. */
-export function GameTemplateCard({ game }) {
-  if (game.key === 'raffle') return <RaffleExploreCard body={game.body} tier={game.creator_tier} />;
-  if (COVENANT_SITE_KINDS.has(game.key)) return <SiteExploreCard game={game} />;
-  const open = (game.waiting || []).length;
-  const live = (game.active || []).length;
-  const counts = open + live ? `${open} open ${open === 1 ? 'table' : 'tables'}, ${live} in play` : '';
-  const status = counts ? `Two players, timed moves, ${counts}` : 'Two players, timed moves';
-  const to = game.key === 'chess' ? '/studio/games/chess' : `/studio/games/${game.key}`;
-  return (
-    <article
-      className="cs-site cs-xcard"
-      data-theme={game.key}
-      data-game={game.key}
-      data-template-card="1"
-      style={{ '--cs-accent': '#49EACB' }}
-    >
-      <Link className="cs-xcard-cover" to={to} aria-label={`${game.title}: Play now`} tabIndex={-1}>
-        <span className="cs-hero-bg" aria-hidden="true" />
-        <span className="cs-hero-grid" aria-hidden="true" />
-        <div className="cs-art"><Art game={game} compact /></div>
-        <span className="cs-xcard-shade" aria-hidden="true" />
-      </Link>
-      <div className="cs-xcard-body">
-        <h3 className="cs-xcard-title">{game.title}</h3>
-        <p className="cs-xcard-status">{status}</p>
-        <Link to={to} className="cs-btn cs-btn-solid cs-btn-wide cs-xcard-cta">
-          Play now
-        </Link>
-      </div>
-    </article>
-  );
-}
-
-/* * Kinds with a full site at /c/:kind ; chess keeps its own pages. */
-export const COVENANT_SITE_KINDS = new Set(['price_event', 'pool_event', 'guess_cent', 'tic_match', 'connect4', 'checkers', 'dead_switch']);
 
 /** One live covenant game coin as an Explore card, same grid as every other event. */
 export function GameInstanceCard({ game, row, onOpen }) {

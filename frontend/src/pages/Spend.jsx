@@ -224,9 +224,12 @@ export default function Spend() {
           {' '}Output total <strong>{inspection.summary[0].totals.outputsSompi} sompi</strong>.
           {' '}The difference of {inspection.summary[0].totals.differenceSompi} sompi is unverified.
         </p>}
+        {inspection.summary.some(plan=>plan.fallbackAtRisk)&&<p role="note">
+          This file declares a fallback lock time without input minimum times. The Kaspa 2.3.0 PSKT builder can use zero instead. Verify the final lock time before signing elsewhere.
+        </p>}
         {inspection.envelope ? <details>
           <summary>Change file wrapper</summary>
-          <p>Copies the inner JSON without rebuilding the transaction. Check the receiving tool's support before sharing. All original fields, including any witnesses, travel with the file.</p>
+          <p>Copies the inner JSON without rebuilding the transaction. Check lock time, input budgets and covenant bindings in the receiving tool. All original fields, including any witnesses, travel with the file.</p>
           <div className="sp-line">
             {inspection.envelope.file&&<button onClick={()=>download(inspection.envelope.file,'transaction.'+inspection.envelope.extension)}>
               {inspection.extension==='pskt'?'Wrap in PSKB':'Extract PSKT JSON'}

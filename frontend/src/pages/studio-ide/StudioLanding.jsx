@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import IdeNotice, { useIdeOpen } from './IdeNotice.jsx';
-import IdePicker from './IdePicker.jsx';
+const IdePicker = lazy(() => import('./IdePicker.jsx'));
 import { useWallet } from '../../components/WalletContext';
 import './ide.css';
 import './ideCraft.css';

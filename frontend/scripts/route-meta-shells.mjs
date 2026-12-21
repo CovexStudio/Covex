@@ -17,6 +17,37 @@ if (!parsed || parsed.origin !== origin || !['https:', 'http:'].includes(parsed.
 const cards = await import(pathToFileURL(join(here, '..', 'src', 'lib', 'shareCards.js')).href);
 const root = readFileSync(join(stage, 'index.html'), 'utf8');
 
+
+// Only preload the current page's public, hashed entry. A staging tree may
+// contain older bundles for open tabs. Read the current module's references
+// instead of choosing a filename from the directory or a user-supplied path.
+const routeEntries = new Map([
+  ['/about', 'About'], ['/developers', 'Developers'], ['/kaspa', 'WhatIsKaspa'],
+  ['/pricing', 'Pricing'], ['/privacy', 'Privacy'], ['/readme', 'Readme'],
+  ['/recover', 'Recover'], ['/risk', 'Risk'], ['/terms', 'Terms'],
+  ['/treasury', 'Treasury'], ['/whitepaper', 'Whitepaper'],
+  ['/build', 'StudioLanding'], ['/studio', 'StudioLanding'],
+]);
+const entry = root.match(/<script\b[^>]*\bsrc="\/(assets\/index-[\w-]+\.js)"/)?.[1];
+const references = new Set();
+if (entry && existsSync(join(stage, entry))) {
+  const bundle = readFileSync(join(stage, entry), 'utf8');
+  for (const match of bundle.matchAll(/(?:\.\/|assets\/)([A-Za-z]+-[\w-]+\.(?:js|css))["'`]/g)) {
+    references.add(match[1]);
+  }
+}
+function preloadRoute(html, path) {
+  const name = routeEntries.get(path);
+  if (!name) return html;
+  const hints = [];
+  for (const file of references) {
+    if (!file.startsWith(name + '-') || !existsSync(join(stage, 'assets', file))) continue;
+    const rel = file.endsWith('.js') ? 'rel="modulepreload"' : 'rel="preload" as="style"';
+    hints.push('<link data-route-entry ' + rel + ' crossorigin href="/assets/' + file + '" />');
+  }
+  return hints.length ? html.replace('</head>', hints.join('\n    ') + '\n  </head>') : html;
+}
+
 const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
 function setTag(html, attr, key, content) {
@@ -69,7 +100,7 @@ for (const { p } of cards.ROUTES) {
   }
   const file = join(dir, 'index.html');
   if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error('Refusing to overwrite a shell link');
-  writeFileSync(file, shellFor(cards.routeMetadata(p)));
+  writeFileSync(file, preloadRoute(shellFor(cards.routeMetadata(p)), p));
   written.push(p);
 }
 console.log('route-meta-shells: ' + written.length + ' fixed shells');

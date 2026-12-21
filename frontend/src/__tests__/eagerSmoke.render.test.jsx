@@ -327,6 +327,18 @@ const COVERAGE = [
     },
   },
   {
+    file: 'components/ExploreGameCards.jsx',
+    mode: 'ssr',
+    note: 'template cards render before gameplay, transactions and approval code load',
+    load: () => import('../components/ExploreGameCards.jsx'),
+    element: m => wrapAll(e(m.GameTemplateCard, { game: { key: 'chess', art: 'chessboard', title: 'Chess', waiting: [], active: [] } })),
+    check: html => {
+      expect(html).toContain('/studio/games/chess');
+      expect(html).toContain('cgp-chess-art');
+      expect(html).toContain('Play now');
+    },
+  },
+  {
     file: 'components/ExploreCovenantGames.jsx',
     mode: 'ssr',
     note: 'covenant game cards inside the Explore list; no chain coin, no card',
@@ -957,6 +969,13 @@ describe('coverage completeness: every eager component module has a smoke entry'
     expect(files.size).toBeGreaterThanOrEqual(20);
   });
 
+  it('renders discovery cards without loading event execution or gameplay', () => {
+    expect(eagerRel).toContain('components/ExploreGameCards.jsx');
+    for (const file of ['lib/eventBoard.js', 'components/GamePlay.jsx', 'components/CovexGamePlay.jsx']) {
+      expect(eagerRel).not.toContain(file);
+    }
+  });
+
   it('every eager component/page module is in the COVERAGE table', () => {
     // Component-shaped modules:.jsx/.tsx under components/ or pages/, plus
     // App.jsx. main.jsx is the browser bootstrap (createRoot at top level, no
@@ -979,6 +998,36 @@ describe('coverage completeness: every eager component module has a smoke entry'
     // or the explicitly-required lazy-route extra (StickyActionRail).
     const eager = new Set(eagerRel);
     const LAZY_EXTRAS = new Set([
+      'components/ExploreCovenantGames.jsx',
+      'components/ExplorerLink.jsx',
+      'components/SpendApproval.jsx',
+      'components/EventRoundImport.jsx',
+      'components/GamePlay.jsx',
+      'components/CovexGamePlay.jsx',
+      'components/startBoards/DrawReveal.jsx',
+      // Keep direct render coverage when splitting the secondary sections.
+      'pages/About.jsx',
+      'pages/Developers.jsx',
+      'pages/Pricing.jsx',
+      'pages/Privacy.jsx',
+      'pages/Readme.jsx',
+      'pages/Recover.jsx',
+      'pages/Risk.jsx',
+      'pages/Terms.jsx',
+      'pages/Treasury.jsx',
+      'pages/WhatIsKaspa.jsx',
+      'pages/Whitepaper.jsx',
+      'components/CopyButton.jsx',
+      'components/BlockDagViz.jsx',
+      'components/CosignRequestPanel.jsx',
+      'components/MultisigCosignPanel.jsx',
+      'components/TierTransparency.jsx',
+      'components/TierPaySheet.jsx',
+      'components/ToccataStatus.jsx',
+      'components/RenewalPrompt.jsx',
+      'components/TierStatusNotice.jsx',
+      'components/LearnShell.jsx',
+      'components/ui/Card.jsx',
       'components/GreenWord.jsx',
       'components/LocalLockReview.jsx',
       'components/ClaimSite.jsx',

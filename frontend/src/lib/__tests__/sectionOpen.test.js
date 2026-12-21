@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { eagerClosure, relFromSrc } from '../../__tests__/helpers/eagerGraphWalker.js';
 import { barePath, sectionOpeningLabel, sectionOpenPath } from '../sectionOpen.js';
 
 const ORIGIN = 'https://covex.studio';
@@ -70,17 +71,32 @@ describe('sectionOpenPath', () => {
 describe('section open wiring', () => {
   const app = readFileSync(fileURLToPath(new URL('../../App.jsx', import.meta.url)), 'utf8');
 
-  it('paints header sections from this file and does not defer the route change', () => {
-    expect(app).toContain("import Pricing from './pages/Pricing'");
-    expect(app).toContain("import About from './pages/About'");
-    expect(app).toContain("import Readme from './pages/Readme'");
-    expect(app).toContain("import WhatIsKaspaPage from './pages/WhatIsKaspa'");
-    expect(app).toContain("import Whitepaper from './pages/Whitepaper'");
+  it('warms each secondary route on intent and keeps its page out of discovery startup', () => {
+    const eager = new Set([...eagerClosure().files].map(relFromSrc));
+    expect(eager.has('pages/Explorer.jsx')).toBe(true);
+    for (const page of ['Pricing', 'About', 'Readme', 'WhatIsKaspa', 'Whitepaper', 'Treasury',
+      'Developers', 'Recover', 'Terms', 'Privacy', 'Risk']) {
+      const path = page === 'WhatIsKaspa' ? '/kaspa' : '/' + page.toLowerCase();
+      const component = page === 'WhatIsKaspa' ? 'WhatIsKaspaPage' : page;
+      expect(eager.has(`pages/${page}.jsx`)).toBe(false);
+      expect(app).toContain(`'${path}': () => import('./pages/${page}')`);
+      expect(app).toContain(`const ${component} = lazy(SECTION_LOADERS['${path}'])`);
+      expect(app).toContain(`<Route path="${path}" element={<${component} />} />`);
+      expect(sectionOpeningLabel(path)).not.toBe('this section');
+    }
+    expect(app).toContain('...SECTION_LOADERS');
+    for (const event of ['pointerover', 'focusin', 'touchstart']) {
+      expect(app).toContain(`addEventListener('${event}', warmFrom`);
+    }
+  });
+
+  it('changes routes without deferring the browser response and announces the destination while loading', () => {
+    expect(app).toContain('Loading {sectionOpeningLabel(location.pathname)}');
+    const routeBoundary = app.slice(app.indexOf('<Suspense key={location.pathname}'), app.indexOf('</Routes>') + 100);
+    expect(routeBoundary).toMatch(/<\/Routes>\s*<RouteFragment \/>\s*<\/Suspense>/);
+    expect(app).toContain('<ErrorBoundary resetKey={location.pathname}>');
     expect(app).not.toContain("import Atlas from './pages/Atlas'");
     expect(app).toContain("const OpcodeCookbook = lazy(() => import('./pages/OpcodeCookbook'))");
-    expect(app).toContain("import Treasury from './pages/Treasury'");
-    expect(app).toContain("import Developers from './pages/Developers'");
-    expect(app).toContain("import Recover from './pages/Recover'");
     expect(app).not.toContain("void import('./pages/Sandbox')");
     expect(app).toContain("'/build': warmBuild");
     expect(app).toContain("location.pathname === '/sandbox'");
@@ -89,6 +105,5 @@ describe('section open wiring', () => {
     expect(app).toContain('<BrowserRouter useTransitions={false}>');
     expect(app).not.toContain('flushSync');
     expect(app).not.toContain('startTransition');
-    expect(app).not.toContain("lazy(() => import('./pages/Pricing'))");
   });
 });

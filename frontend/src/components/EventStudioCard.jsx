@@ -1,9 +1,8 @@
 import { Link } from 'react-router-dom';
 import { eventCardStatus, eventCardTvl } from '../lib/eventOrder.js';
 import { servedEventPhoto } from '../lib/eventPhoto.js';
-import { exploreCardFace } from '../lib/exploreCardFace.js';
+import { cardCoverOf, exploreCardFace } from '../lib/exploreCardFace.js';
 import { creatorTierLabel } from './ExploreCardFacts.jsx';
-import { cardCoverOf } from '../lib/eventBoard.js';
 import { COVER_ARTS, CoverArt, coverCardTokens } from '../lib/studioCover.jsx';
 
 // Washes are the fallback when a card has no photograph. Every event uses the

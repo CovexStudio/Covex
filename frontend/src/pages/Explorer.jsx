@@ -738,7 +738,8 @@ import { fundingLabel } from '../lib/covenantFunding.js';
 import { normalizeSearchTerm, covenantIdCandidates, looksLikeCovenantId, isScriptAddress } from '../lib/covenantId.js';
 import { classifyDotk } from '../lib/dotkName.js';
 import { isExploreNoise } from '../lib/exploreNoise.js';
-import { GameTemplateCard, useTemplates } from '../components/ExploreCovenantGames.jsx'; // RAFFLE t70u
+import { useTemplates } from '../lib/useTemplates.js';
+import { GameTemplateCard } from '../components/ExploreGameCards.jsx'; // RAFFLE t70u
 import { isRemovedPage, useRemovedPages } from '../lib/removedPages.js';
 
 // Middle-truncate a long address/hash for a compact resolved-chip readout

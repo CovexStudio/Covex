@@ -3,9 +3,9 @@ import { StudioProjectsProvider } from './components/StudioProjects.jsx';
 import { useState, useEffect, useLayoutEffect, useRef, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Link, NavLink, Navigate, useLocation, useParams } from 'react-router-dom';
 import ShortSiteRedirect from './sites/ShortSiteRedirect.jsx';
-import { barePath, sectionOpenPath } from './lib/sectionOpen.js';
+import { barePath, sectionOpenPath, sectionOpeningLabel } from './lib/sectionOpen.js';
 import EventShareRedirect from './sites/EventShareRedirect.jsx';
-import RouteMeta from './components/RouteMeta';
+import RouteMeta, { RouteFragment } from './components/RouteMeta';
 import MintTitles from './components/MintTitles.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import {
@@ -72,23 +72,35 @@ import HouseCovenantGate from './components/HouseCovenantGate.jsx';
 import Explorer from './pages/Explorer';
 import { HostedSiteChromeProvider, useHostedSiteChrome, covenantPublicSitePath } from './lib/hostedSiteChrome.js';
 
-// Header, Learn, and footer sections are in this file so a press paints the
-// page in the same turn. Games, Build, and Studio stay split. That split is
-// what keeps the first load off the multi-megabyte builder.
-import WhatIsKaspaPage from './pages/WhatIsKaspa';
-import Pricing from './pages/Pricing';
-import Terms from './pages/Terms';
-import Privacy from './pages/Privacy';
-import Risk from './pages/Risk';
-import Whitepaper from './pages/Whitepaper';
+// Keep discovery in the initial graph. Direct visits and navigation intent
+// share the same route loaders, including dynamically imported styles.
+const SECTION_LOADERS = {
+  '/kaspa': () => import('./pages/WhatIsKaspa'),
+  '/pricing': () => import('./pages/Pricing'),
+  '/terms': () => import('./pages/Terms'),
+  '/privacy': () => import('./pages/Privacy'),
+  '/risk': () => import('./pages/Risk'),
+  '/whitepaper': () => import('./pages/Whitepaper'),
+  '/treasury': () => import('./pages/Treasury'),
+  '/developers': () => import('./pages/Developers'),
+  '/readme': () => import('./pages/Readme'),
+  '/about': () => import('./pages/About'),
+  '/recover': () => import('./pages/Recover'),
+};
+const WhatIsKaspaPage = lazy(SECTION_LOADERS['/kaspa']);
+const Pricing = lazy(SECTION_LOADERS['/pricing']);
+const Terms = lazy(SECTION_LOADERS['/terms']);
+const Privacy = lazy(SECTION_LOADERS['/privacy']);
+const Risk = lazy(SECTION_LOADERS['/risk']);
+const Whitepaper = lazy(SECTION_LOADERS['/whitepaper']);
+const Treasury = lazy(SECTION_LOADERS['/treasury']);
+const Developers = lazy(SECTION_LOADERS['/developers']);
+const Readme = lazy(SECTION_LOADERS['/readme']);
+const About = lazy(SECTION_LOADERS['/about']);
+const Recover = lazy(SECTION_LOADERS['/recover']);
 const OpcodeCookbook = lazy(() => import('./pages/OpcodeCookbook'));
 import LearnNav from './components/learn/LearnNav.jsx';
 import LearnMenu, { LEARN_ITEMS } from './components/LearnMenu.jsx';
-import Treasury from './pages/Treasury';
-import Developers from './pages/Developers';
-import Readme from './pages/Readme';
-import About from './pages/About';
-import Recover from './pages/Recover';
 import { buildClaimPath } from './lib/claim/publishHandoff.js';
 const CovenantInteractive = lazy(() => import('./pages/CovenantInteractive'));
 const AddressPortfolio = lazy(() => import('./pages/AddressPortfolio'));
@@ -148,11 +160,19 @@ const NotFound = lazy(() => import('./pages/NotFound'));
 // Load the editor on navigation intent. Home and read-only routes need neither compiler nor editor.
 const warmBuild = () => Promise.all([import('./pages/studio-ide/StudioLanding.jsx'), import('./pages/SourceDesk.jsx')]);
 const ROUTE_WARM = {
+  ...SECTION_LOADERS,
   '/build': warmBuild,
   '/sandbox': warmBuild,
   '/studio': () => import('./pages/studio-ide/StudioLanding.jsx'),
 };
 const warmedRoutes = new Set();
+// A direct Build visit has no prior hover. Start the two independent imports
+// together, but leave the editor out of draft funding and Spend deep links.
+if (typeof window !== 'undefined' && barePath(window.location.pathname)==='/build') {
+  const params=new URLSearchParams(window.location.search);
+  if(!params.has('draft') && params.get('mode')!=='spend') warmRoute('/build');
+}
+
 function warmRoute(path) {
   const key = barePath(path);
   const load = ROUTE_WARM[key];
@@ -573,7 +593,8 @@ function AppChrome() {
                   <div className="skeleton h-80 mt-4 rounded-xl" />
                 </div>
               ) : (
-              <div className="max-w-3xl mx-auto px-4 py-16 space-y-4" aria-hidden="true">
+              <div className="max-w-3xl mx-auto px-4 py-16 space-y-4" role="status">
+                <span className="sr-only">Loading {sectionOpeningLabel(location.pathname)}</span>
                 <div className="skeleton h-9 w-2/5 rounded-xl" />
                 <div className="skeleton h-4 w-3/4 rounded" />
                 <div className="skeleton h-64 w-full rounded-2xl" />
@@ -693,6 +714,7 @@ function AppChrome() {
               {/* Catch-all: any unknown path (incl. removed stubs) -> branded 404, never a blank page. */}
               <Route path="*" element={<NotFound />} />
             </Routes>
+            <RouteFragment />
             </Suspense>
             </RouteErrorBoundary>
             </main>

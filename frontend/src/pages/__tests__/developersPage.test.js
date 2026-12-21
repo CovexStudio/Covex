@@ -7,7 +7,7 @@ const APP = readFileSync(fileURLToPath(new URL('../../App.jsx', import.meta.url)
 
 describe('developer API page', () => {
   it('is a public Learn route that reuses the inventory module', () => {
-    expect(APP).toContain("import Developers from './pages/Developers'");
+    expect(APP).toContain("'/developers': () => import('./pages/Developers')");
     expect(APP).toContain('path="/developers"');
     expect(readFileSync(fileURLToPath(new URL('../../components/LearnMenu.jsx', import.meta.url)), 'utf8')).toContain("['Developer API', '/developers']");
     expect(SRC).toContain("from '../lib/developerApi.js'");

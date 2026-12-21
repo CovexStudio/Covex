@@ -24,6 +24,10 @@ The file digest covers the exact original bytes. Payloads, redeem scripts and fi
 
 Role wrappers and multiple records remain inspection-only. Quoted transaction integers, repeated inputs, incomplete output bindings, conflicting redeem scripts and malformed partial signature entries disable wrapper changes. The inspector checks signature encoding only. Two encodings of the same public key in a signature or derivation map can collapse into a single entry in a receiving SDK, so those maps also disable wrapper changes. Malformed files and ambiguous field spellings can be rejected outright.
 
+The inspector checks extended public key checksums, compressed points and duplicate identities across prefixes. Only signature hash bytes 1, 2, 4, 129, 130 and 132 are eligible for wrapper changes. No signing permission follows from a supported byte. The original remains available after successful inspection.
+
+A nonzero fallback lock time with no input minimum times needs special care. The [Kaspa 2.3.0 PSKT implementation](https://github.com/kaspanet/rusty-kaspa/tree/v2.3.0/wallet/pskt) can construct a transaction with lock time zero in this case. Verify the actual final transaction, including time, input budgets, extensions and covenant bindings, with the receiving tool before any authorization.
+
 These are structural checks. They do not authenticate extended public keys or guarantee that another tool will accept the file. Unknown extensions and large integer literals travel unchanged in the inner JSON. A receiving SDK may discard them. See the [inspection tests](../frontend/src/lib/platform/__tests__/inspectPskt.test.js).
 
 Standard PSKT files and signing requests cannot substitute for a full Co-sign file. The pinned SDK transaction adapter drops compute budgets and covenant bindings. The importer refuses these conversions before signing. Keep the original file and ask the sender for a lossless ordered plan or full Co-sign export. See [file compatibility](cosign.md#pskt-and-file-compatibility).

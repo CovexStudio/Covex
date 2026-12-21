@@ -36,15 +36,15 @@ import { readSandboxDraft, writeSandboxDraft } from '../lib/editorDraft';
 import ArgentPanel from '../components/ArgentPanel.jsx';
 import './studioCraft.css';
 import './buildTerminal.css';
-import BuildLockPanel from '../components/BuildLockPanel.jsx';
-import BuildCompileReview from '../components/BuildCompileReview.jsx';
-import BuildReviewPanel from '../components/BuildReviewPanel.jsx';
+const BuildLockPanel = lazy(() => import('../components/BuildLockPanel.jsx'));
+const BuildCompileReview = lazy(() => import('../components/BuildCompileReview.jsx'));
+const BuildReviewPanel = lazy(() => import('../components/BuildReviewPanel.jsx'));
 const Inspector=lazy(()=>Promise.all([import('./LogicInspector.jsx'),import('./logicStudio.css')]).then(([module])=>({default:module.CompiledInspector})));
 const SourceWorkspace = lazy(() => import('../components/SourceWorkspace.jsx'));
-import BuildCustomFund from '../components/BuildCustomFund.jsx';
-import BuildClaim from '../components/BuildClaim.jsx';
-import BuildTestBench from '../components/BuildTestBench.jsx';
-import CovenantSiteRail from '../components/CovenantSiteRail.jsx';
+const BuildCustomFund = lazy(() => import('../components/BuildCustomFund.jsx'));
+const BuildClaim = lazy(() => import('../components/BuildClaim.jsx'));
+const BuildTestBench = lazy(() => import('../components/BuildTestBench.jsx'));
+const CovenantSiteRail = lazy(() => import('../components/CovenantSiteRail.jsx'));
 import { decodeBuildShare } from '../lib/buildStory.js';
 import { EXECUTABLE_OPCODES, OPCODE_FAMILIES, opcodeFamily, writeOpcode } from '../lib/opcodeScript.js';
 import { opcodeCoverage } from '../lib/opcodeCoverage.js';
@@ -590,6 +590,8 @@ export default function Sandbox({sourceProject=null}) {
   });
   const work = useRef(null);
   const tools = useRef(null);
+  // Load on first use and keep mounted so closing tools retains an unfinished claim.
+  const [toolsUsed,setToolsUsed] = useState(false);
   const opcodes = useRef(null);
   const [small,narrow] = useState(()=>typeof window!=='undefined' && window.matchMedia?.('(max-width: 899px)').matches);
   useEffect(()=>{
@@ -968,7 +970,11 @@ export default function Sandbox({sourceProject=null}) {
       </header>
       {saveError&&<p role="alert" className="cv-project-problem">{saveError}</p>}
       {message&&<p role="status" className="cv-project-problem">{message}</p>}
-      {claimFirst && <div data-claim-first="1"><BuildClaim compiled={compiled} source={code} onLoad={loadClaimed} first /></div>}
+      {claimFirst && <div data-claim-first="1">
+        <Suspense fallback={<p role="status">Opening claim</p>}>
+          <BuildClaim compiled={compiled} source={code} onLoad={loadClaimed} first />
+        </Suspense>
+      </div>}
       <div ref={work} className="bd-work" data-reference={editing&&reference&&!small} style={{'--bd-width':width+'px'}}>
         <div className="bd-terminal" hidden={!editing}>
           <SourceTitle.Provider value={sourceName}>
@@ -1048,27 +1054,33 @@ export default function Sandbox({sourceProject=null}) {
           </Suspense>
         </div>}
         {ready && activeFile!=='script' && <div className="build-bench-slot" data-slot="cs30-bench" hidden={activeStage!=='test'}>
-          <BuildTestBench key={compiled.result.script_hex} source={code} compiled={compiled.result} />
+          <Suspense fallback={<p role="status">Opening simulation</p>}>
+            <BuildTestBench key={compiled.result.script_hex} source={code} compiled={compiled.result} />
+          </Suspense>
         </div>}
         {ready && !previewOnly && activeStage==='fund' && <section id="build-fund" aria-label="Funding review">
           {declaredResolution(code) && <p role="note">Oracle comments cannot require a signature or threshold. Verify the spending conditions in the exact redeem script before funding.</p>}
-          <BuildCustomFund compiled={compiled} source={code} sourceProject={project}/>
-          <BuildReviewPanel compiled={compiled.result.language==='silverscript'?compiled:null} source={code} />
+          <Suspense fallback={<p role="status">Opening funding review</p>}>
+            <BuildCustomFund compiled={compiled} source={code} sourceProject={project}/>
+            <BuildReviewPanel compiled={compiled.result.language==='silverscript'?compiled:null} source={code} />
+          </Suspense>
         </section>}
         {activeStage==='output' && <div id="build-lock-result" className="bd-output" data-testid="build-pane">
           {previewOnly ? <>
             <p role="note">Covex DSL preview only. These bytes cannot be funded. Oracle declarations do not enforce signatures or thresholds. Write explicit spending conditions in a redeem script before funding.</p>
             <code className="break-all" aria-label="Preview bytecode">{compiled.result.script_hex}</code>
           </> : <>
-            <BuildCompileReview compiled={compiled} source={code} />
-            <CovenantSiteRail source={code} artifact={compiled.result} deploy={compiled.deploy || null} />
-            {compiledReceiverBound(code) && <p role="note">This script commits to its successor. Check the exact destination script before signing.</p>}
-            <BuildLockPanel source={code} compiled={compiled} />
+            <Suspense fallback={<p role="status">Reading compiled output</p>}>
+              <BuildCompileReview compiled={compiled} source={code} />
+              <CovenantSiteRail source={code} artifact={compiled.result} deploy={compiled.deploy || null} />
+              {compiledReceiverBound(code) && <p role="note">This script commits to its successor. Check the exact destination script before signing.</p>}
+              <BuildLockPanel source={code} compiled={compiled} />
+            </Suspense>
           </>}
         </div>}
       </div>
       {!inlineNavigation && workspaceNavigation}
-      <details className="bd-tools" ref={tools}>
+      <details className="bd-tools" ref={tools} onToggle={e=>{ if(e.currentTarget.open) setToolsUsed(true); }}>
         <summary>Developer tools<ChevronDown size={14} aria-hidden="true"/>
           {editing&&<CursorPosition key={activeFile} work={work}/>}
         </summary>
@@ -1083,8 +1095,10 @@ export default function Sandbox({sourceProject=null}) {
             } catch {tell('Allow clipboard access to copy developer instructions.');}
           }}>Copy developer instructions</button>
         </div>
-        {!claimFirst && <div className="build-claim-slot" data-slot="cc-claim">
-          <BuildClaim compiled={compiled} source={code} onLoad={loadClaimed} />
+        {toolsUsed && !claimFirst && <div className="build-claim-slot" data-slot="cc-claim">
+          <Suspense fallback={<p role="status">Opening claim</p>}>
+            <BuildClaim compiled={compiled} source={code} onLoad={loadClaimed} />
+          </Suspense>
         </div>}
         <SilverReference />
         {legacyRule && <>

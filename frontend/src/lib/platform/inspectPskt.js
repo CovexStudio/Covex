@@ -124,6 +124,10 @@ function inspectPlan(plan,types) {
   }
   return {
     version:whole(global.version,32),transactionVersion:whole(global.txVersion,16),
+    // The v2.3.0 PSKT builder selects zero for a nonempty collection of
+    // absent input times. Report the risk without constructing a transaction.
+    fallbackAtRisk:global.version===2 && inputs.length>0 && inputs.every(i=>i.minTime==null)
+      && global.fallbackLockTime!=null && BigInt(whole(global.fallbackLockTime))>0n,
     fallbackLockTime:whole(global.fallbackLockTime),reportedId:hex(global.id,64),
     inputsModifiable:flag(global.inputsModifiable),outputsModifiable:flag(global.outputsModifiable),
     payload:fingerprint(types.global.payload),issues:[...issues],totals,inputs:incoming,outputs:outgoing,

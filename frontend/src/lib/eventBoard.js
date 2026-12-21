@@ -2,6 +2,8 @@
 // One coin is one match. The same script can be published again as another coin.
 // Nothing here signs, fetches, or sends KAS.
 
+import { SHAPE_ART } from './exploreCardFace.js';
+export { cardCoverOf } from './exploreCardFace.js';
 import { priceTextE8 } from './eventNumbers.js';
 import { blake2b } from '@noble/hashes/blake2b';
 import { gamesOfTable } from './gameTable.js';
@@ -15,25 +17,6 @@ export const FEE_BPS_MAX = 5000;
 export const KEEP_BPS_DEFAULT = 2500;
 
 export const EVENT_SHAPES = Object.freeze(['price_line', 'price_guess', 'chess', 'tictactoe', 'matched']);
-
-const SHAPE_ART = Object.freeze({
-  price_line: 'needle',
-  price_guess: 'digits',
-  chess: 'board',
-  tictactoe: 'marks',
-  matched: 'pair',
-});
-
-/** Coin cover props win. A match list supplies the shape art. An unknown shape adds nothing. */
-export function cardCoverOf(blocks) {
-  const rows = Array.isArray(blocks) ? blocks : [];
-  const cover = rows.find((row) => row && row.type === 'CoinCover');
-  if (cover) return cover.props || {};
-  const match = rows.find((row) => row && row.type === 'MatchList');
-  const art = SHAPE_ART[match?.props?.shape] || '';
-  if (!art) return null;
-  return { art, layout: 'split' };
-}
 
 const HASH = /^[0-9a-f]{64}$/;
 

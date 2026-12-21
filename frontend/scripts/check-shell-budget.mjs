@@ -21,8 +21,8 @@ for (const url of links) {
 }
 console.log(JSON.stringify({ directFiles: links.size, bytes, gzip }));
 if (!process.argv.includes('--measure')) {
-  assert(links.size <= 16, 'Check for fragmented startup modules in vite.config.js');
-  assert(gzip <= 700 * 1024, 'Check initial imports for code that can load later');
+  assert(links.size <= 10, 'Check for fragmented startup modules in vite.config.js');
+  assert(gzip <= 480 * 1024, 'Check initial imports for code that can load later');
   assert(![...links].some(url => /\/(?:vendor-chess|vendor-kaspa-wasm|Sandbox|LogicStudio|StudioIDE|lucide-react)-|\.wasm$/.test(url)),
     'A route or heavy dependency entered the startup path');
 }

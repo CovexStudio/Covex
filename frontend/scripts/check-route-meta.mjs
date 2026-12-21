@@ -41,6 +41,14 @@ try {
     const file = join(dir, p, 'index.html');
     const html = read(file);
     files.set(file, html);
+    const hints = [...html.matchAll(/<link data-route-entry .*?href="(\/assets\/[\w-]+\.(?:js|css))"/g)].map(m => m[1]);
+    if (p === '/' || p === '/explore') assert.deepEqual(hints, []);
+    if (['/about','/developers','/kaspa','/pricing','/privacy','/readme','/recover','/risk',
+         '/terms','/treasury','/whitepaper','/build'].includes(p)) {
+      assert.equal(hints.filter(h => h.endsWith('.js')).length, 1, p);
+      assert.ok(hints.every(h => existsSync(join(dir, h))), p);
+      assert.equal(new Set(hints).size, hints.length, p);
+    }
     assert.deepEqual(scripts(html), baseScripts, 'inline and module scripts must remain intact on ' + p);
     const title = shareTitleOf(config.route);
     assert.ok(html.includes('<title>' + title + '</title>'), p);
