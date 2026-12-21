@@ -82,12 +82,16 @@ for (const name of engines) {
           // Route metadata and CSS-generated separators must be checked rendered.
           if (!live) assert.deepEqual(await page.evaluate(() => {
             const bad = [];
-            const marks = /[•·●○◦⋅]|^(?:…|\.{3})$/u;
+            const marks = /[•·●○◦⋅∙◉◎⬤]|^(?:…|\.{3})$/u;
             for (const el of document.querySelectorAll('body *')) {
               if (el.closest('code,pre,textarea,script,style,svg,canvas,[contenteditable=true]') ||
                   !el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') continue;
               const direct = [...el.childNodes].filter(n => n.nodeType===3).map(n => n.textContent.trim());
-              if (direct.some(text => marks.test(text) || /^(Loading|Checking|Sending|Reading).*…$/.test(text)) ||
+              const style=getComputedStyle(el);
+              const dot=el.getAttribute('aria-hidden')==='true' && !el.childElementCount && !el.textContent.trim() &&
+                el.offsetWidth===el.offsetHeight && el.offsetHeight>1 && el.offsetHeight<13 &&
+                /dot|pulse|indicator/i.test(el.className) && /50%|9999px/.test(style.borderRadius);
+              if (dot || marks.test(el.getAttribute('placeholder')||'') || direct.some(text => marks.test(text) || /^(Loading|Checking|Sending|Reading).*…$/.test(text)) ||
                   ['::before','::after'].some(p => marks.test(getComputedStyle(el,p).content.replace(/"/g,''))) ||
                   (el.matches('li') && ['disc','circle'].includes(getComputedStyle(el).listStyleType)))
                 bad.push(el.tagName+'.'+el.className.toString().slice(0,40));
