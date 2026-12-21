@@ -24,13 +24,14 @@ const projects=names.map((name,i)=>{
     compiled:{PriceEvent:{source_sha256:'95417563d93413f88903bd0720282be4161e4d3735e89847513d301fde346225',
       state_len:105,state_fields:fields}}};
 });
-function bundle() {
+function bundle(openOnly=false,uncertain=false) {
   const instances=Object.fromEntries(projects.map(({id},i)=>{
-    const state_hex=bytesToHex(encodeState(fields,{phase:[0,0,1,0,3,4][i],receipt_template:'00'.repeat(32)}));
+    const state_hex=bytesToHex(encodeState(fields,{phase:openOnly?0:[0,0,1,0,3,4][i],receipt_template:'00'.repeat(32)}));
     return [id,{ok:true,project:id,instances:[{project_id:id,contract:'PriceEvent',covenant_id:id,state_hex,
       txid:id,index:0,value:String((i+1)*1e8),unspent:true}],
       children:{complete:true,checked_at:Math.floor(Date.now()/1000),coins:[],count:0,sompi:'0'}}];
   }));
+  if(uncertain)instances[projects[0].id].instances[0].state_hex='00';
   return {ok:true,projects,instances,removed:{success:true,removed:[]}};
 }
 try {
@@ -45,11 +46,11 @@ try {
           if (window===window.top && 'serviceWorker' in navigator) navigator.serviceWorker.register=async()=>({});
         });
         await page.routeWebSocket('**/*',ws=>ws.close());
-        let tip=900;
+        let tip=900, openOnly=false, uncertain=false;
         await page.route('**/*',r=>{
           const u=new URL(r.request().url());
           if (!['GET','HEAD','OPTIONS'].includes(r.request().method())) return r.abort();
-          if (u.pathname==='/api/explore/bundle') return r.fulfill({json:bundle()});
+          if (u.pathname==='/api/explore/bundle') return r.fulfill({json:bundle(openOnly,uncertain)});
           if (u.pathname==='/api/status') return r.fulfill({json:{network:'mainnet',node_connected:true,
             node_sync:{mainnet:{connected:true,stalled:false,last_ok_age_secs:0,tip_daa:tip}}}});
           if (u.pathname==='/api/paid-status') {
@@ -118,8 +119,45 @@ try {
         assert.deepEqual(await list(),[names[5],names[4],names[2]]);
         await status('Active').click();
         assert.deepEqual(await list(),[names[0],names[3],names[1]]);
+        openOnly=true;
+        const empty=page.locator('.ev-ended-empty');
+        const browse=empty.getByRole('button',{name:'View active events'});
+        const openEnded=async()=>{
+          await page.goto('about:blank');
+          await page.goto(origin+'/#events?view=ended',{waitUntil:'domcontentloaded'});
+          await ready();
+          await empty.waitFor();
+          assert.equal(await cards.count(),0);
+          assert.equal(await status('Ended').getAttribute('aria-pressed'),'true');
+        };
+        await openEnded();
+        assert.equal(await empty.locator('h2').innerText(),'No ended events yet');
+        await capture('empty');
+        await browse.scrollIntoViewIfNeeded();
+        assert(await browse.evaluate(el=>{
+          const rect=el.getBoundingClientRect();
+          return rect.width>=44&&rect.height>=48&&
+            el.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
+        }));
+        await search.fill('January');
+        assert.equal(await empty.count(),0);
+        assert.equal(await page.locator('.ev-dir-empty h2').innerText(),'No matching listings');
+        await page.getByLabel('Clear search').click();
+        await browse.focus();
+        await page.keyboard.press('Enter');
+        assert.equal(await empty.count(),0);
+        assert.equal(await status('Active').getAttribute('aria-pressed'),'true');
+        assert(await status('Active').evaluate(el=>document.activeElement===el));
+        assert.equal(await cards.count(),projects.length);
+        uncertain=true;
+        await openEnded();
+        assert.equal(await empty.locator('h2').innerText(),'No events marked as ended');
+        assert.equal(await empty.locator('p').innerText(),'Some event statuses are unavailable.');
+        await capture('unconfirmed');
+        await browse.click();
+        assert.equal(await cards.count(),projects.length);
         assert.deepEqual(errors,[]);
-        console.log(engine,width,'Active, Ended, paid order, search, history, saved and score boundary passed');
+        console.log(engine,width,'Active, Ended, paid order, search, history, saved, score boundary and both empty states passed');
         await page.close();
       }
     } finally {await browser.close();}

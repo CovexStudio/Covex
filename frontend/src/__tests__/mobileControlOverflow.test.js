@@ -63,7 +63,9 @@ describe('the explorer filter row survives a 320px phone', () => {
     expect(ROW).toMatch(/className="ev-search"/);
     expect(ROW).not.toMatch(/sm:max-w-md/);
     expect(directory).toContain('grid-template-columns:minmax(0,1fr) auto;');
-    expect(directory).toContain('grid-template-columns:minmax(0,1fr) auto 44px;');
+    expect(directory).toMatch(/@media\(max-width:720px\)\s*\{\s*\.ev-discovery \.ev-dir-controls\s*\{[^}]*grid-template-columns:minmax\(0,1fr\);/);
+    expect(directory).toMatch(/\.cx-pactions:has\(\.ev-bookmark\)\s*\{[^}]*grid-template-columns:minmax\(0,1fr\) auto max-content;/);
+    expect(directory).toMatch(/\.ev-dir-card \.ev-bookmark\s*\{[^}]*min-width:44px;height:44px;/);
     expect(directory).toMatch(/\.ev-search\s*\{[^}]*min-width:0/);
   });
 });
