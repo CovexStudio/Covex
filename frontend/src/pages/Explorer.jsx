@@ -1,6 +1,7 @@
 import { tierKeyFor } from '../lib/tierPalette.js';
 import { DiscoveryCard, DiscoveryTools, SavedFilter } from './DiscoveryTools.jsx';
 import { mainnetCreator } from '../lib/eventDiscovery.js';
+import { readNowDaaFromStatus, isNowDaaUsable } from '../lib/composer/nowDaa.js';
 import { useEventDiscovery } from '../lib/useEventDiscovery.js';
 import CreatorEventCard from '../sites/CreatorEventCard.jsx'; // Studio events in the one events list
 import { useCreatorEvents } from '../lib/platform/useCreatorEvents.js';
@@ -267,31 +268,43 @@ async function fetchJsonTimed(url, ms = 4000, priority = 1, signal) {
 
 
 function useMainnetTipDaa() {
-  const [tip, setTip] = useState(null);
+  const [reading, setReading] = useState(() => ({tipDaa:null, checkedAt:Date.now()}));
   useEffect(() => {
     let stop = false;
     const ctrl = new AbortController();
     let pending = false;
+    let expiry;
+    const invalidate = () => setReading({tipDaa:null, checkedAt:Date.now()});
     const pull = () => {
       if (pending || (typeof document !== 'undefined' && document.hidden)) return;
       pending = true;
       fetchJsonTimed(apiUrl('/status'), 4000, 1, ctrl.signal).then((d) => {
-        const n = Number(d?.node_sync?.mainnet?.tip_daa);
-        if (!stop && n > 0) setTip(n);
+        if (stop || document.hidden) return;
+        const now = Date.now();
+        const reading = readNowDaaFromStatus(d, 'mainnet', now);
+        clearTimeout(expiry);
+        if (!isNowDaaUsable(reading, now) || d.network !== 'mainnet' || d.node_connected !== true ||
+            d.node_sync.mainnet.last_ok_age_secs == null) {
+          invalidate();
+          return;
+        }
+        setReading({tipDaa:reading.nowDaa, checkedAt:now});
+        expiry = setTimeout(invalidate, Math.min(40_000, (reading.expiresAt ?? Infinity) - now));
       }).finally(() => { pending = false; });
     };
     pull();
     const timer = setInterval(pull, 20000);
-    const onVisibility = () => { if (!document.hidden) pull(); };
+    const onVisibility = () => { if (document.hidden) invalidate(); else pull(); };
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       stop = true;
       ctrl.abort();
+      clearTimeout(expiry);
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, []);
-  return tip;
+  return reading;
 }
 
 function useSignedQuotes(symbols) {
@@ -888,7 +901,7 @@ function FilteredEmptyState({ headline, body, onClear, secondary }) {
 
 
 export default function Explorer({ exploreOnly = false } = {}) {
-  const tipDaa = useMainnetTipDaa();
+  const {tipDaa, checkedAt} = useMainnetTipDaa();
   const { address } = useWallet();
 
 
@@ -908,9 +921,9 @@ export default function Explorer({ exploreOnly = false } = {}) {
       const top = section.getBoundingClientRect().top + window.scrollY;
       const next = Math.max(240, Math.ceil(viewport - top));
       const px = `${next}px`;
+      // Fill the first viewport. Let the headline and community link
+      // grow past it on short screens instead of covering the directory.
       if (section.style.minHeight !== px) section.style.minHeight = px;
-      if (section.style.height !== px) section.style.height = px;
-      if (section.style.maxHeight !== px) section.style.maxHeight = px;
     };
     const schedule = () => {
       cancelAnimationFrame(frame);
@@ -1797,7 +1810,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
     if (!showSpentHistory && PARTICIPATION_CLOSED.has(name)) return false;
     return true;
   });
-  const directory = useEventDiscovery(true, creatorEvents.rows, listedEvents);
+  const directory = useEventDiscovery(true, creatorEvents.rows, listedEvents, tipDaa, checkedAt);
   const browseDirectory = activeTab === 'explore';
   const publicEvents = browseDirectory ? directory.rows : listedEvents;
   // A matching listing title is not permission to subscribe to a price feed.

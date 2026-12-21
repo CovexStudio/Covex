@@ -93,7 +93,8 @@
 .ev-show-more {display:block;margin:20px auto;min-height:44px;padding:0 16px;color:#49eacb;cursor:pointer}
 .light .ev-show-more {color:#096555}
 .ev-dir-card .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pactions:has(.ev-bookmark) {
-  grid-template-columns:minmax(0,1fr) auto 44px;
+  /* Let the bookmark size its track when the page or text is enlarged. */
+  grid-template-columns:minmax(0,1fr) auto max-content;
 }
 .ev-dir-card .ev-bookmark {
   display:grid;place-items:center;min-width:44px;height:44px;padding:0;
@@ -142,3 +143,44 @@ html body .explorer-live-sites > .ev-dir-card > article.cs-xcard {
   margin:0!important;padding:0!important;
 }
 .explorer-live-sites > .ev-dir-card .cs-xcard-body {min-width:0;}
+
+.ev-listing-view,.ev-state-options {display:flex;align-items:center;}
+.ev-listing-view {gap:4px 18px;flex-wrap:wrap;}
+.ev-state-options {gap:2px;}
+.ev-discovery .ev-state-options button {
+  background:transparent;border:0;color:var(--ed-dim);padding-inline:12px;
+  min-height:44px;font-weight:550;
+}
+html body #explorer-results .ev-discovery .ev-state-options button[aria-pressed=true] {
+  background:color-mix(in srgb,var(--ed-mint) 11%,transparent);
+  color:var(--ed-mint)!important;font-weight:650;
+}
+.ev-discovery .ev-state-options button:hover,.ev-discovery .ev-other-matches {color:var(--ed-mint);}
+.ev-discovery .ev-other-matches {justify-self:start;}
+.ev-discovery .ev-ended-note {max-width:76ch;}
+.ev-event-phase {margin:0 0 8px;color:var(--ed-dim);font-size:14px;font-weight:550;}
+html body #explorer-results .ev-event-phase[data-ended=true] {color:var(--ed-mint)!important;}
+html body #explorer-results .ev-directory :is(.ev-count,.ev-ended-note) {color:var(--ed-dim)!important;}
+@media(max-width:720px) {
+  .ev-discovery .ev-dir-controls {grid-template-columns:minmax(0,1fr);justify-content:stretch;gap:8px;}
+  .ev-discovery .ev-search {width:100%;}
+  .ev-listing-view {justify-content:space-between;column-gap:8px;}
+  .ev-discovery .ev-state-options button {padding-inline:10px;}
+}
+@media(forced-colors:active) {
+  .ev-state-options button[aria-pressed=true] {text-decoration:underline;}
+}
+
+/* The compact landscape theme reduces the root font. The build scales
+   px to rem, so use the same physical units as the theme for a 44px floor.
+   Leave the hero's compact layout and larger text settings alone. */
+@media (min-width:640px) and (max-height:620px) {
+  #explorer-results .ev-discovery {font-size:max(.875rem,10.5pt);}
+  #explorer-results .ev-discovery #explorer-search {font-size:max(1rem,12pt);}
+  #explorer-results .ev-discovery :is(button,.ev-search-shell),
+  #explorer-results .ev-dir-card .cx-pactions :is(button,a) {
+    min-height:max(2.75rem,33pt);
+    min-width:max(2.75rem,33pt);
+  }
+  #explorer-results .ev-event-phase {font-size:max(.875rem,10.5pt);}
+}

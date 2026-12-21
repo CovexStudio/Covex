@@ -30,16 +30,22 @@ function Bookmark({active}) {
 
 export function DiscoveryTools({directory,ready,failed,children,lookup,home}) {
   const {edit,filters,saved,savedHere,rows,total,matches=rows.length,message,mutes,hiddenHere,display}=directory;
-  const {creator,query}=filters;
+  const {creator,query,ended=false}=filters;
   const filtered=!!(query.trim()||creator||filters.saved||hiddenHere);
   const Heading=home?'h2':'h1';
   return <section className="ev-directory ev-discovery" aria-label="Public listings">
     <Heading className="sr-only" data-title-plain>Explore listings</Heading>
     <div className="ev-dir-controls">
       {children}
-      {!lookup&&<p className="ev-count" role="status" aria-atomic="true" data-listed-count={ready&&!failed?total:undefined}>
-        {ready&&!failed?listingCount(total,matches,filtered,display.count):failed?'Count unavailable':'Loading listings'}
-      </p>}
+      {!lookup&&<div className="ev-listing-view">
+        <div role="group" aria-label="Event status" className="ev-state-options">
+          <button type="button" aria-pressed={!ended} onClick={()=>edit({ended:false})}>Active</button>
+          <button type="button" aria-pressed={ended} onClick={()=>edit({ended:true})}>Ended</button>
+        </div>
+        <p className="ev-count" role="status" aria-atomic="true" data-listed-count={ready&&!failed?total:undefined}>
+          {ready&&!failed?listingCount(total,matches,filtered,display.count):failed?'Count unavailable':'Loading listings'}
+        </p>
+      </div>}
     </div>
     {!lookup&&<>
       {creator&&<div className="ev-dir-info">
@@ -51,9 +57,17 @@ export function DiscoveryTools({directory,ready,failed,children,lookup,home}) {
       {filters.saved&&saved?.size>savedHere&&<p>Some saved listings are outside the current list.</p>}
       <span className="sr-only" role="status">{message}</span>
       {message && !/^(Saved|Removed)/.test(message)&&<p role="alert">{message}</p>}
+      {ended&&ready&&!failed&&rows.length>0&&<p className="ev-ended-note">
+        Open an event to check its claim or refund rules.
+      </p>}
+      {ready&&!failed&&directory.otherMatches>0&&(filters.saved||creator||query.trim())&&
+        <button type="button" className="ev-other-matches" onClick={()=>edit({ended:!ended})}>
+          {ended?'Show active matches':'Show ended matches'} ({display.count(directory.otherMatches)})
+        </button>}
       {ready&&!failed&&!rows.length&&<div className="ev-dir-empty">
-        <h2>{hiddenHere?'All matches are muted':filters.saved?'No saved listings match':query||creator?'No matching listings':'No listings yet'}</h2>
-        {query&&!filters.saved&&<p>Press Enter to look up an address, name or ID.</p>}
+        <h2>{hiddenHere?'All matches are muted':filters.saved?'No saved listings match':query||creator?'No matching listings':ended?'No confirmed ended events':directory.otherMatches?'No active events':'No listings yet'}</h2>
+        {ended&&directory.uncertain&&!filtered&&<p>Some events still need a fresh status check.</p>}
+        {query&&!filters.saved&&!directory.otherMatches&&<p>Press Enter to look up an address, name or ID.</p>}
       </div>}
     </>}
   </section>;
@@ -73,7 +87,9 @@ export function DiscoveryCard({directory,item,children}) {
   const id=item.project.id;
   const name=String(item.project.record?.name||id).slice(0,80);
   const active=!!saved?.has(id);
+  const phase=directory.phases?.get(id);
   return <div className="ev-dir-card">
+    {phase?.label&&<p className="ev-event-phase" data-ended={phase.ended}>{phase.label}</p>}
     {children(saved&&<button type="button" className="ev-bookmark" aria-pressed={active} aria-label={'Save '+name}
       title={active?'Remove from saved listings':'Save listing'} onClick={()=>toggle(id)}><Bookmark active={active}/></button>)}
   </div>;

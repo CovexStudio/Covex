@@ -23,11 +23,13 @@ export function eventFilters(hash='') {
   const query = params.get('q') || '';
   if (query.length > QUERY_LIMIT) return {query:'', creator:'', saved:false};
   return {query:query.replace(/[\r\n\t]/g,' '),
-    creator:mainnetCreator(params.get('by')),saved:false};
+    creator:mainnetCreator(params.get('by')),saved:false,
+    ...(params.get('view')==='ended'?{ended:true}:{})};
 }
-export function eventFilterLink({query,creator,saved}) {
+export function eventFilterLink({query,creator,saved,ended}) {
   if (saved) return null;
   const params = new URLSearchParams();
+  if (ended) params.set('view','ended');
   if (field(query).trim()) params.set('q',query.trim().slice(0,QUERY_LIMIT));
   if (mainnetCreator(creator)) params.set('by',creator);
   return '/explore' + (params.size ? '#events?' + params : '');

@@ -1,0 +1,127 @@
+// Isolated Explore lifecycle checks. All events, amounts and scores are fixtures.
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { preview } from 'vite';
+import { chromium, firefox, webkit } from 'playwright';
+import { bytesToHex, encodeState } from '../src/lib/platform/codec.js';
+
+const folder=process.env.COVEX_REPORTS;
+if (folder) await mkdir(folder,{recursive:true});
+const server=await preview({build:{outDir:resolve(process.env.FRONTEND_DIST || 'dist')},
+  preview:{host:'127.0.0.1',port:0,open:false}});
+const origin='http://127.0.0.1:'+server.httpServer.address().port;
+const fields=['receipt_template','phase','total_h','total_b','n_h','n_b','claimed','prop_side','prop_ts']
+  .map((name,i)=>({name,type:i?{kind:'int'}:{kind:'bytes',len:32}}));
+const names=['January round','Spring round','North round','Summer round','Lake round','Sunrise round'];
+const projects=names.map((name,i)=>{
+  const id=String(i+1).repeat(64),ctor_args=Array(20).fill(null);
+  const close=i===1||i===3?950:900;
+  ctor_args[2]={kind:'int',value:close,data:close};
+  return {id,created_at:1700000000+i,owner_address:'kaspa:owner-'+i,
+    record:{name,summary:'Isolated test event',roots:[{contract:'PriceEvent',covenant_id:id}],
+      contracts:[{name:'PriceEvent',ctor_args}]},
+    compiled:{PriceEvent:{source_sha256:'95417563d93413f88903bd0720282be4161e4d3735e89847513d301fde346225',
+      state_len:105,state_fields:fields}}};
+});
+function bundle() {
+  const instances=Object.fromEntries(projects.map(({id},i)=>{
+    const state_hex=bytesToHex(encodeState(fields,{phase:[0,0,1,0,3,4][i],receipt_template:'00'.repeat(32)}));
+    return [id,{ok:true,project:id,instances:[{project_id:id,contract:'PriceEvent',covenant_id:id,state_hex,
+      txid:id,index:0,value:String((i+1)*1e8),unspent:true}],
+      children:{complete:true,checked_at:Math.floor(Date.now()/1000),coins:[],count:0,sompi:'0'}}];
+  }));
+  return {ok:true,projects,instances,removed:{success:true,removed:[]}};
+}
+try {
+  for (const engine of (process.env.ENGINES||'chromium firefox webkit').split(' ')) {
+    const browser=await {chromium,firefox,webkit}[engine].launch({executablePath:engine==='webkit'?process.env.WEBKIT_EXECUTABLE_PATH:undefined});
+    try {
+      for (const width of (process.env.WIDTHS||'320 390 768 844 1440').split(' ').map(Number)) {
+        const page=await browser.newPage({viewport:{width,height:width===844?390:860},serviceWorkers:'block',reducedMotion:'reduce'});
+        const errors=[];
+        page.on('pageerror',e=>errors.push(e.name));
+        await page.addInitScript(()=>{
+          if (window===window.top && 'serviceWorker' in navigator) navigator.serviceWorker.register=async()=>({});
+        });
+        await page.routeWebSocket('**/*',ws=>ws.close());
+        let tip=900;
+        await page.route('**/*',r=>{
+          const u=new URL(r.request().url());
+          if (!['GET','HEAD','OPTIONS'].includes(r.request().method())) return r.abort();
+          if (u.pathname==='/api/explore/bundle') return r.fulfill({json:bundle()});
+          if (u.pathname==='/api/status') return r.fulfill({json:{network:'mainnet',node_connected:true,
+            node_sync:{mainnet:{connected:true,stalled:false,last_ok_age_secs:0,tip_daa:tip}}}});
+          if (u.pathname==='/api/paid-status') {
+            const paid=u.searchParams.get('address')===projects[0].owner_address;
+            return r.fulfill({json:paid?{status:'active',highest_tier:'PRO',expires_at:Math.floor(Date.now()/1000)+3600}:{status:'free'}});
+          }
+          if (u.pathname.startsWith('/api/')) return r.fulfill({json:{ok:true,covenants:[],ids:[],events:[],projects:[]}});
+          if (u.origin!==origin||u.pathname.startsWith('/dag/')) return r.abort();
+          return r.continue();
+        });
+        const cards=page.locator('.ev-dir-card'), search=page.locator('#explorer-search');
+        const status=name=>page.getByRole('group',{name:'Event status'}).getByRole('button',{name,exact:true});
+        const list=()=>cards.locator('h3').allTextContents();
+        const ready=async()=>{
+          await page.locator('.ev-count[data-listed-count]').waitFor();
+          await page.evaluate(()=>document.fonts.ready);
+          await search.evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+        };
+        const capture=async name=>{
+          await page.locator('.ev-directory').evaluate(el=>scrollTo({top:el.getBoundingClientRect().top+scrollY-70,behavior:'instant'}));
+          assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+          assert(await page.evaluate(()=>{
+            const link=document.querySelector('[data-community-hook]');
+            const results=document.querySelector('#explorer-results');
+            return link.getBoundingClientRect().bottom<=results.getBoundingClientRect().top+1;
+          }),engine+' '+width+' community link must clear the directory');
+          const targets=page.locator('.ev-state-options button, .ev-dir-card .cx-pactions :is(a,button)');
+          assert.equal(await targets.count(),2+3*await cards.count());
+          assert(await targets.evaluateAll(items=>items.every(el=>{
+            const {width,height}=el.getBoundingClientRect();
+            return width>=44 && height>=44;
+          })),engine+' '+width+' '+name+' action size');
+          if(folder) await page.screenshot({path:resolve(folder,engine+'-'+width+'-'+name+'.png')});
+        };
+        await page.goto(origin+'/',{waitUntil:'domcontentloaded'});
+        await ready();
+        assert.equal(await status('Active').getAttribute('aria-pressed'),'true');
+        assert.deepEqual(await list(),[names[3],names[1]]);
+        await capture('active');
+        await status('Ended').focus();
+        await page.keyboard.press('Space');
+        assert.deepEqual(await list(),[names[0],names[5],names[4],names[2]]);
+        assert.deepEqual(await cards.locator('.ev-event-phase').allTextContents(),
+          ['Awaiting closure','Refund phase','Payout phase','Awaiting result']);
+        await capture('ended');
+        await cards.first().locator('.ev-bookmark').click();
+        await search.fill('January');
+        await status('Active').click();
+        assert.equal(await cards.count(),0);
+        await page.locator('.ev-other-matches').click();
+        assert.equal(await search.inputValue(),'January');
+        assert.deepEqual(await list(),[names[0]]);
+        await cards.first().locator('.cx-pact-details').click();
+        await page.waitForURL('**/studio/c/*?details');
+        await page.goBack();
+        await ready();
+        assert.equal(await status('Ended').getAttribute('aria-pressed'),'true');
+        assert.equal(await search.inputValue(),'January');
+        await page.getByLabel('Clear search').click();
+        await search.focus();
+        await page.locator('.ev-saved').click();
+        assert.deepEqual(await list(),[names[0]]);
+        tip=899;
+        await page.goto(origin+'/explore#events?view=ended',{waitUntil:'domcontentloaded'});
+        await ready();
+        assert.deepEqual(await list(),[names[5],names[4],names[2]]);
+        await status('Active').click();
+        assert.deepEqual(await list(),[names[0],names[3],names[1]]);
+        assert.deepEqual(errors,[]);
+        console.log(engine,width,'Active, Ended, paid order, search, history, saved and score boundary passed');
+        await page.close();
+      }
+    } finally {await browser.close();}
+  }
+} finally {await server.close();}
