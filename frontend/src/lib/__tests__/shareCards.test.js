@@ -31,7 +31,23 @@ describe('share cards', () => {
   });
   it('the static head matches the home card', () => {
     const html = readFileSync(join(__dirname, '..', '..', '..', 'index.html'), 'utf8');
-    expect(html).toContain('%SITE_ORIGIN%' + CARDS.main.file);
+    expect(shareTitleOf(ROUTES.find(r => r.p === '/'))).toBe('Interactive Covenants on Kaspa');
+    expect(CARDS.main).toEqual({
+      file: '/og/v5/main.png',
+      alt: 'The teal Covex logo and wordmark over a dark view of the Kaspa blockDAG.',
+    });
+    for (const [prefix, attr] of [['og', 'property'], ['twitter', 'name']]) {
+      for (const [key, value] of Object.entries({
+        title: SHARE_TITLE,
+        image: '%SITE_ORIGIN%' + CARDS.main.file,
+        'image:alt': CARDS.main.alt,
+        description: DEFAULT_DESC,
+      })) {
+        const tag = `${attr}="${prefix}:${key}"`;
+        expect(html.split(tag)).toHaveLength(2);
+        expect(html).toContain(`${tag} content="${value}"`);
+      }
+    }
     expect(html).toContain(DEFAULT_DESC);
     expect(html).toContain('summary_large_image');
   });
