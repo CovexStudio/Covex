@@ -8,6 +8,7 @@ import { publicFiles, publishedBytes, fingerprint, creatorProof, collectFiles, a
 import { createRemixDraft } from '../../lib/platform/remixDraft.js';
 import { SOURCE_PAGE_SIZE, findInSource, sourceLocation } from '../../lib/platform/publishedSourceSearch.js';
 import { publishedSourceFile } from '../../lib/covenantSpec/publishedFile.js';
+import { stripComments } from '../../lib/platform/stripComments.js';
 import './publishedSource.css';
 
 const tabs=['Overview','Covenant source','Compiled script','Opcodes','Website / UI source','Visual logic','Transactions','Verification','Recovery'];
@@ -24,10 +25,10 @@ const check=(state)=>state===true?'Matched':state===false?'Mismatch':'Not verifi
 function facts(rows){
   return <dl className="psrc-facts">{rows.map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v??'Unavailable'}</dd></div>)}</dl>;
 }
-function Snippet({name,text,hash,original,plain=false}){
+export function Snippet({name,text,display,hash,original,plain=false}){
   const [msg,note]=useState(''),[page,move]=useState(0);
   const dlg=useRef(null);
-  const lines=useMemo(()=>text.split('\n'),[text]);
+  const lines=useMemo(()=>(display??text).split('\n'),[display,text]);
   const actual=useMemo(()=>fingerprint(text),[text]);
   const [expanded,expand]=useState(false);
   const [query,setQuery]=useState(''), [number,setNumber]=useState('');
@@ -114,7 +115,7 @@ function RemoteFile({project,file,source}){
     async function read(){
       if(source){
         const text=await publishedSourceFile(source.source_url,source.source_sha256,abort.signal);
-        return {text,name:source.file,hash:source.source_sha256};
+        return {text,display:stripComments(text),name:source.file,hash:source.source_sha256};
       }
       const bytes=await publishedBytes(project,file.path,abort.signal);
       const text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);
@@ -262,7 +263,7 @@ export default function PublishedSource({project,d,legacy}){
           {revisions.map((r,i)=><div key={i} className="psrc-step">{utcText(r.at)}<br/>{r.kind} {r.version??r.rev}<code>{r.digest}</code></div>)}
         </details>}
       </>}
-      {tab===1&&(source?<Snippet key={shortName} name={c.file} text={source} hash={c.sourceSha256}/>:
+      {tab===1&&(source?<Snippet key={shortName} name={c.file} text={source} display={stripComments(source)} hash={c.sourceSha256}/>:
         legacy?.contract?.source_url?<RemoteFile source={legacy.contract}/>:<p>The original covenant source is unavailable.</p>)}
       {(tab===2||tab===3)&&<div key={shortName}>{renderScript()}</div>}
       {tab===4&&(ev.why?<p>{ev.why}</p>:<>
