@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createEventDispatch } from '../eventDispatch.js';
+import { createEventDispatch, prepareKeylessSpend } from '../eventDispatch.js';
 import { createEventReviews } from '../eventReviews.js';
 import { readEventHoldings, rootLockMatch } from '../eventCoins.js';
 
@@ -76,4 +76,129 @@ it('matches only the exact accepted funding output regardless of index ordering'
   for (const change of [{is_accepted:false},{outputs:[other]},{outputs:[match,match]},{transaction_id:'ff'.repeat(32)}]) {
     expect(rootLockMatch({...tx,...change},root,'ab')).toBeNull();
   }
+});
+
+describe('keyless covenant spend validation and dispatch', () => {
+  const coinTxid = '11'.repeat(32);
+  const covenantId = '22'.repeat(32);
+  const p2shSpk = 'aa20' + '33'.repeat(32) + '87';
+  const walletXonly = '44'.repeat(32);
+  const otherXonly = '55'.repeat(32);
+  const walletSpk = '20' + walletXonly + 'ac';
+  const otherSpk = '20' + otherXonly + 'ac';
+  const projectCoins = [{ txid: coinTxid, index: 0, value: '1000000000', covenant_id: covenantId, unspent: true }];
+
+  const keylessBody = (overrides = {}) => ({
+    network: 'mainnet',
+    check_only: false,
+    transaction: {
+      version: 1,
+      inputs: [{
+        previousOutpoint: { transactionId: coinTxid, index: 0 },
+        signatureScript: '010203',
+        sequence: 0,
+        sigOpCount: 0,
+        computeBudget: 27,
+      }],
+      outputs: [{
+        amount: '995000000',
+        scriptPublicKey: { version: 0, scriptPublicKey: p2shSpk },
+        covenant: { authorizingInput: 0, covenantId },
+      }],
+      lockTime: 0,
+      subnetworkId: '00'.repeat(20),
+      payload: '4356583101',
+      ...overrides,
+    },
+  });
+
+  it('builds a review summary for a valid keyless covenant continuation', () => {
+    const res = prepareKeylessSpend(keylessBody(), projectCoins, walletXonly);
+    expect(res).not.toBeNull();
+    expect(res.summary.keyless).toBe(true);
+    expect(res.summary.fromWallet).toBe(0n);
+    expect(res.summary.networkFee).toBe(5000000n);
+    expect(res.summary.coinsSpent).toBe(1);
+    expect(res.summary.movesFunds).toBe(false);
+    expect(res.summary.outToWallets).toBe(0n);
+    expect(res.summary.sources).toEqual([{ point: coinTxid + ':0', amount: 1000000000n, covenant: covenantId }]);
+    expect(res.summary.rows).toHaveLength(1);
+    expect(res.summary.rows[0].to).toBe('a covenant coin');
+    expect(res.summary.rows[0].sompi).toBe(995000000n);
+  });
+
+  it('marks keyless wallet payouts as moving funds and distinguishes your wallet vs another wallet', () => {
+    const toMe = prepareKeylessSpend(keylessBody({
+      outputs: [{ amount: '995000000', scriptPublicKey: { version: 0, scriptPublicKey: walletSpk } }],
+    }), projectCoins, walletXonly);
+    expect(toMe.summary.movesFunds).toBe(true);
+    expect(toMe.summary.outToWallets).toBe(995000000n);
+    expect(toMe.summary.toOthers).toBe(0n);
+    expect(toMe.summary.rows[0].to).toBe('your wallet');
+
+    const toOther = prepareKeylessSpend(keylessBody({
+      outputs: [{ amount: '995000000', scriptPublicKey: { version: 0, scriptPublicKey: otherSpk } }],
+    }), projectCoins, walletXonly);
+    expect(toOther.summary.movesFunds).toBe(true);
+    expect(toOther.summary.toOthers).toBe(995000000n);
+    expect(toOther.summary.rows[0].to).toBe('another wallet');
+  });
+
+  it('rejects non-keyless, wallet-input, spent-coin, or malformed spends', () => {
+    // Wallet UTXO / unknown coin
+    expect(prepareKeylessSpend(keylessBody({
+      inputs: [
+        ...keylessBody().transaction.inputs,
+        { previousOutpoint: { transactionId: '99'.repeat(32), index: 0 }, signatureScript: '00', sequence: 0, sigOpCount: 0 },
+      ],
+    }), projectCoins)).toBeNull();
+    // Spent coin in project list
+    expect(prepareKeylessSpend(keylessBody(), [{ ...projectCoins[0], unspent: false }])).toBeNull();
+    // Non-zero sigOpCount
+    expect(prepareKeylessSpend(keylessBody({
+      inputs: [{ ...keylessBody().transaction.inputs[0], sigOpCount: 1 }],
+    }), projectCoins)).toBeNull();
+    // Duplicate input
+    expect(prepareKeylessSpend(keylessBody({
+      inputs: [keylessBody().transaction.inputs[0], keylessBody().transaction.inputs[0]],
+    }), projectCoins)).toBeNull();
+    // check_only: true on body
+    expect(prepareKeylessSpend({ ...keylessBody(), check_only: true }, projectCoins)).toBeNull();
+    // Wrong network
+    expect(prepareKeylessSpend({ ...keylessBody(), network: 'testnet' }, projectCoins)).toBeNull();
+    // Output exceeds input (negative fee)
+    expect(prepareKeylessSpend(keylessBody({
+      outputs: [{ amount: '1000000001', scriptPublicKey: { version: 0, scriptPublicKey: p2shSpk } }],
+    }), projectCoins)).toBeNull();
+    // Wrong version / subnetwork
+    expect(prepareKeylessSpend(keylessBody({ version: 2 }), projectCoins)).toBeNull();
+    expect(prepareKeylessSpend(keylessBody({ subnetworkId: '01'.repeat(20) }), projectCoins)).toBeNull();
+  });
+
+  it('tracks permits via hasPermit and submits a released keyless spend exactly once', async () => {
+    const submit = vi.fn(async (req) => (req.check_only ? { checked: true, may_submit: true } : { accepted: true, submitted: true, txid: 'aa'.repeat(32) }));
+    const dispatch = createEventDispatch({ submit });
+    const ac = new AbortController();
+    const body = keylessBody();
+
+    expect(dispatch.hasPermit(body, ac.signal)).toBe(false);
+    expect(prepareKeylessSpend(body, projectCoins)).not.toBeNull();
+
+    dispatch.release(body, ac.signal);
+    expect(dispatch.hasPermit(body, ac.signal)).toBe(true);
+    expect(dispatch.hasPermit({ ...body, check_only: true }, ac.signal)).toBe(false);
+
+    // Mutated body has no permit and is rejected
+    const mutated = keylessBody({
+      outputs: [{ amount: '994000000', scriptPublicKey: { version: 0, scriptPublicKey: otherSpk } }],
+    });
+    expect(dispatch.hasPermit(mutated, ac.signal)).toBe(false);
+    await expect(dispatch.send({ body: mutated, check_only: false }, ac.signal)).rejects.toThrow(/approval/);
+
+    // Exact approved keyless spend submits once, then cannot be replayed
+    const out = await dispatch.send({ body, check_only: false }, ac.signal);
+    expect(out.txid).toBe('aa'.repeat(32));
+    expect(dispatch.hasPermit(body, ac.signal)).toBe(false);
+    await expect(dispatch.send({ body, check_only: false }, ac.signal)).rejects.toThrow(/approval/);
+  });
 });

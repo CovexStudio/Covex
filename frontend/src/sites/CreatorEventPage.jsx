@@ -32,7 +32,7 @@ import { paramsFromSearch, withParams, frameQuery, sameParams, shareLink, shareI
 import { pageFromParam, paramFromPage, readPagesJson, PAGES_FILE, isUnknownSitePage } from '../lib/platform/sitePages.js';
 import { readTheme, themeVars, layoutOf, DETAIL_PARTS } from '../lib/platform/eventTheme.js';
 import { detailsHref } from '../components/details/DetailsSheet.jsx';
-import { createEventDispatch } from '../lib/platform/eventDispatch.js';
+import { createEventDispatch, prepareKeylessSpend } from '../lib/platform/eventDispatch.js';
 import { planFunding, reviewSpend } from '../lib/platform/spendIntent.js';
 import { partialSummary } from '../lib/platform/cosign.js';
 import { cleanPlan, chooseFunding, summarize, walletRequest, kas, isSessionOnlyPlan } from '../lib/platform/txSign.js';
@@ -173,7 +173,7 @@ function ReviewSheet({ review, onAnswer }) {
       <div className={`ps-sheet${summary.movesFunds ? ' ps-sheet-moves' : ''}`}>
         <SheetClose onClose={() => onAnswer(false)} label="Close and decline" />
         <p className="ps-context">Covex on Kaspa mainnet</p>
-        <h2 id="ps-sheet-title" className="ps-sheet-title">{step ? 'Review a public step' : summary.moveKey ? 'Approve a move key transaction' : summary.completed ? 'Review signed transaction' : summary.cosign ? 'A spend more than one person signs' : summary.movesFunds ? 'This step moves funds' : 'The event asks for a payment'}</h2>
+        <h2 id="ps-sheet-title" className="ps-sheet-title">{step ? 'Review a public step' : summary.moveKey ? 'Approve a move key transaction' : summary.completed ? 'Review signed transaction' : summary.cosign ? 'A spend more than one person signs' : summary.movesFunds ? 'This step moves funds' : summary.keyless ? 'Review a covenant transaction' : 'The event asks for a payment'}</h2>
         {summary.cosign ? <p className="ps-fine">It needs {summary.cosign.needed} signatures and has {summary.cosign.signed}. You add yours in Covex Wallet, then pass the link or file on. Nobody else can change it after you sign.</p> : null}
         {summary.movesFunds ? <p className="ps-moves" role="note"><strong>{kas(summary.outToWallets)}</strong> leaves the event's coins and goes to wallets. None of it comes from your wallet.</p> : null}
         {summary.resultStep ? <p className="ps-moves ps-result-step" role="note">{summary.resultStep}</p> : null}
@@ -186,8 +186,8 @@ function ReviewSheet({ review, onAnswer }) {
           <p className="ps-fine"><bdi>{project}</bdi>, <bdi>{step.label}</bdi></p>
           <p className="ps-fine">Anyone can submit this step. It spends {kas(step.value)} from the contract, including the fee. No wallet signature is required.</p>
           <div className="ps-proof"><span>Previous output</span><code>{step.outpoint}</code></div>
-        </> : summary.moveKey || summary.completed ? (
-          <p className="ps-fine"><bdi>{project}</bdi> {summary.completed ? 'has assembled the signatures. Allow it to submit this transaction once?' : 'requests a signature from its key on this device. Approving allows this transaction to be submitted once.'}</p>
+        </> : summary.moveKey || summary.completed || summary.keyless ? (
+          <p className="ps-fine"><bdi>{project}</bdi> {summary.completed ? 'has assembled the signatures. Allow it to submit this transaction once?' : summary.keyless ? 'asks to submit a keyless covenant transaction using only the event’s coins and no wallet signature. Allow it to submit this transaction once?' : 'requests a signature from its key on this device. Approving allows this transaction to be submitted once.'}</p>
         ) : <>
           <p className="ps-fine"><bdi>{project}</bdi> is requesting this transaction. Check each amount and destination before continuing to your wallet.</p>
           {review.address ? <div className="ps-proof"><span>Signing account</span><code>{review.address}</code></div> : null}
@@ -214,7 +214,7 @@ function ReviewSheet({ review, onAnswer }) {
         </dl>
         <div className="ps-sheet-actions">
           <button type="button" className="cs-btn cs-btn-ghost" onClick={() => onAnswer(false)}>Decline</button>
-          <button type="button" className="cs-btn" onClick={() => onAnswer(true)}>{step ? 'Submit step' : summary.moveKey ? 'Approve move' : summary.completed ? 'Allow submission' : 'Continue to Covex Wallet'}</button>
+          <button type="button" className="cs-btn" onClick={() => onAnswer(true)}>{step ? 'Submit step' : summary.moveKey ? 'Approve move' : summary.completed || summary.keyless ? 'Allow submission' : 'Continue to Covex Wallet'}</button>
         </div>
       </div>
     </div>
@@ -529,6 +529,21 @@ export default function CreatorEventPage() {
         return { body, genesis_covenant_id: req.genesisId, signed_by: req.needsWallet ? 'wallet' : 'session' };
       }),
       'tx.send': async ({ body, check_only: checkOnly }) => {
+        if (!checkOnly && !dispatch.hasPermit(body, reviews.signal())) {
+          await reviews.run(async signal => {
+            const holdings = readEventHoldings(await getInstancesFull(pid, { signal }), Date.now(), project);
+            const walletXonly = walletRef.current?.address ? (xonlyOfAddress(walletRef.current.address) || '') : '';
+            const prepared = holdings.complete ? prepareKeylessSpend(body, holdings.coins, walletXonly) : null;
+            if (!prepared) {
+              throw new Error('No current approval matches this transaction. Review it again before submitting.');
+            }
+            await dispatch.send({ body, check_only: true }, signal);
+            signal.throwIfAborted();
+            if (!(await ask(prepared.summary, signal))) throw new Error('Declined on the Covex page.');
+            signal.throwIfAborted();
+            dispatch.release(body, signal);
+          });
+        }
         const out = await dispatch.send({ body, check_only: checkOnly }, reviews.signal());
         const txid = checkOnly ? null : out.txid;
         // Latest coin tracking for every project: a CVX1 payload names the new coins, so the
