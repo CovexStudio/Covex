@@ -37,7 +37,9 @@ export function parseRemovedPages(body) {
     if (/^[0-9a-f]{8,64}$/.test(b) && typeof n?.note === 'string' && n.note.trim()) notes.push({ id: b, note: n.note.trim() });
   }
   // A server that says it could not read every coin (complete: false) gives a partial list.
-  return { removed, notes, complete: body.complete !== false && removed.size > 0 };
+  // authoritative: the server explicitly says it read every coin, Studio publishes included.
+  const authoritative = body.complete === true && body.studio_complete !== false && removed.size > 0;
+  return { removed, notes, complete: body.complete !== false && body.studio_complete !== false && removed.size > 0, authoritative };
 }
 
 function readStored() {
@@ -63,7 +65,9 @@ function writeStored(set) {
 export function mergeRemovedPages(fresh, known, floor = REMOVED_FLOOR) {
   const removed = new Set(floor);
   const knownSize = known ? known.size : 0;
-  const good = !!fresh && fresh.complete && fresh.removed.size >= knownSize;
+  // A fully read answer replaces `known` even when shorter: a Studio coin newly indexed as
+  // continuing leaves the list. Anything less is merged with `known` (node restart protection).
+  const good = !!fresh && fresh.complete && (fresh.authoritative === true || fresh.removed.size >= knownSize);
   if (fresh) for (const id of fresh.removed) removed.add(id);
   if (!good && known) for (const id of known) removed.add(id);
   const notes = (fresh ? fresh.notes : []).filter((n) => ![...removed].some((id) => id.startsWith(n.id)));

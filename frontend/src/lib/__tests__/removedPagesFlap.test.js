@@ -75,3 +75,30 @@ describe('removed pages stay removed when the node read fails ', () => {
     expect(looksUnread(null)).toBe(false);
   });
 });
+
+describe('a fully read server answer is authoritative', () => {
+  beforeEach(() => { resetRemovedPagesForTest(); localStorage.clear(); vi.restoreAllMocks(); });
+
+  it('a shorter complete + studio_complete answer replaces known; partial ones still merge', () => {
+    const known = new Set([A, B, C]);
+    const full = mergeRemovedPages(parseRemovedPages(body([A, B], { complete: true, studio_complete: true })), known, []);
+    expect(full.good).toBe(true);
+    expect(isRemovedPage(full.state, [C])).toBe(false);
+    for (const extra of [{ complete: false }, { complete: true, studio_complete: false }, {}]) {
+      const m = mergeRemovedPages(parseRemovedPages(body([A], extra)), known, []);
+      expect(m.good).toBe(false);
+      expect(isRemovedPage(m.state, [C])).toBe(true);
+    }
+    expect(mergeRemovedPages(parseRemovedPages(body([], { complete: true, studio_complete: true })), known, []).good).toBe(false);
+    expect(isRemovedPage(mergeRemovedPages(null, known, []).state, [C])).toBe(true);
+  });
+
+  it('a Studio event briefly in the stored list comes back once the server reads it as live', async () => {
+    localStorage.setItem('covex.removedPages.v2', JSON.stringify({ ids: [A, B, LIVE], at: 1 }));
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => body([A, B], { complete: true, studio_complete: true }) })));
+    const s = await fetchRemovedPages();
+    expect(isRemovedPage(s, [LIVE])).toBe(false);
+    expect(JSON.parse(localStorage.getItem('covex.removedPages.v2')).ids).not.toContain(LIVE);
+    vi.unstubAllGlobals();
+  });
+});
