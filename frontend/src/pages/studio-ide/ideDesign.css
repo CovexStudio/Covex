@@ -198,11 +198,16 @@
 .ide-font-sheet p { margin: 0 0 8px; line-height: 1.2; overflow-wrap: anywhere; color: #f1f5f8; }
 
 /* Checks */
+.ide-check-toggle { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.4; color: #dce6ef; cursor: pointer; }
+.ide-check-toggle input[type=checkbox] { margin-top: 2px; flex: none; accent-color: #49eacb; }
 .ide-checks-open { width: 100%; justify-content: flex-start; white-space: normal; text-align: left; height: auto; padding-top: 8px; padding-bottom: 8px; }
-.ide-checks-panel { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(200px, 260px) minmax(0, 1fr); }
-.ide-checks-side { min-height: 0; overflow: auto; border-right: 1px solid var(--ide-line); padding: 10px 12px; }
-.ide-checks-main { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
-.ide-checks-main > .ide-seg { margin: 8px 10px; align-self: flex-start; }
+.ide-checks-panel { flex: 1 1 auto; min-height: 0; height: 100%; overflow: hidden; display: grid; grid-template-columns: minmax(200px, 260px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.ide-checks-side { min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; border-right: 1px solid var(--ide-line); padding: 10px 12px 14px; }
+.ide-checks-main { min-height: 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column; }
+.ide-checks-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 10px 6px; min-width: 0; }
+.ide-checks-head .ide-seg-wrap { flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.ide-checks-head .ide-seg-wrap::-webkit-scrollbar { display: none; }
+.ide-checks-main > .ide-seg { margin: 8px 10px; align-self: flex-start; max-width: calc(100% - 20px); overflow-x: auto; }
 .ide-check-list { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 6px 6px; }
 .ide-check-row { width: 100%; display: grid; grid-template-columns: 50px 96px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; min-height: 30px; padding: 5px 8px; border: 0; border-radius: 7px; background: transparent; cursor: pointer; text-align: left; font-size: 12.5px; color: #cdd6df; }
 .ide-check-row:hover { background: rgba(255, 255, 255, 0.035); }
@@ -213,24 +218,25 @@
 .ide-check-area { font-size: 11.5px; color: var(--ide-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ide-check-text { min-width: 0; overflow-wrap: anywhere; }
 .ide-check-where { font: 11px/1.4 'JetBrains Mono', ui-monospace, monospace; color: var(--ide-faint); white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
-.ide-budget { display: flex; flex-direction: column; gap: 8px; }
-.ide-budget-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--ide-dim); flex-wrap: wrap; }
-.ide-budget-head strong { color: #fff; font-size: 14px; font-variant-numeric: tabular-nums; }
-.ide-meter { height: 6px; border-radius: 6px; background: rgba(150, 190, 220, 0.1); overflow: hidden; }
+.ide-budget { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ide-budget-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12px; line-height: 1.35; color: var(--ide-dim); flex-wrap: wrap; }
+.ide-budget-head strong { color: #fff; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.ide-meter { flex: none; height: 6px; border-radius: 6px; background: rgba(150, 190, 220, 0.1); overflow: hidden; }
 .ide-meter span { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #3fdcbd, #70c7ff); }
 .ide-meter span.is-high { background: linear-gradient(90deg, #ffc857, #ff6b7d); }
-.ide-budget-kinds { display: flex; flex-direction: column; }
-.ide-budget-kinds > div, .ide-budget-file { display: flex; justify-content: space-between; gap: 10px; min-height: 26px; align-items: center; font-size: 12px; color: #c3cdd7; border-bottom: 1px solid var(--ide-line); }
-.ide-budget-kinds > div span:last-child, .ide-budget-file span:last-child { font-variant-numeric: tabular-nums; color: var(--ide-dim); flex: none; }
-.ide-budget-file { width: 100%; background: transparent; border-width: 0 0 1px; border-style: solid; cursor: pointer; text-align: left; padding: 0; }
+.ide-budget-kinds { display: flex; flex-direction: column; min-width: 0; }
+.ide-budget-kinds > div, .ide-budget-file { display: flex; justify-content: space-between; gap: 10px; min-height: 24px; padding: 2px 0; align-items: center; font-size: 12px; line-height: 1.3; color: #c3cdd7; border-bottom: 1px solid var(--ide-line); min-width: 0; }
+.ide-budget-kinds > div span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ide-budget-kinds > div span:last-child, .ide-budget-file span:last-child { font-variant-numeric: tabular-nums; color: var(--ide-dim); flex: none; white-space: nowrap; }
+.ide-budget-file { width: 100%; background: transparent; border-width: 0 0 1px; border-style: solid; cursor: pointer; text-align: left; }
 .ide-budget-file span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; }
 .ide-budget-file:hover span:first-child { color: #fff; }
-.ide-budget-sub { margin: 8px 0 0; font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: #8798a9; font-weight: 700; }
+.ide-budget-sub { margin: 6px 0 0; font-size: 10.5px; line-height: 1.3; letter-spacing: 0.12em; text-transform: uppercase; color: #8798a9; font-weight: 700; }
 
 @media (max-width: 760px) {
-  .ide-checks-panel { grid-template-columns: minmax(0, 1fr); overflow: auto; }
+  .ide-checks-panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); overflow-y: auto; overflow-x: hidden; }
   .ide-checks-side { border-right: 0; border-bottom: 1px solid var(--ide-line); overflow: visible; }
-  .ide-checks-main { min-height: 260px; }
+  .ide-checks-main { min-height: 200px; overflow: visible; }
   .ide-check-list { overflow: visible; }
   .ide-check-row { grid-template-columns: 46px minmax(0, 1fr); }
   .ide-check-area { grid-column: 2; grid-row: 1; }

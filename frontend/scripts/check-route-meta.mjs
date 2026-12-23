@@ -51,7 +51,7 @@ try {
     }
     assert.deepEqual(scripts(html), baseScripts, 'inline and module scripts must remain intact on ' + p);
     const title = shareTitleOf(config.route);
-    assert.ok(html.includes('<title>' + title + '</title>'), p);
+    assert.ok(html.includes('<title>Covex</title>'), p);
     assert.ok(html.includes('property="og:title" content="' + title + '"'), p);
     assert.ok(html.includes('name="twitter:title" content="' + title + '"'), p);
     assert.ok(html.includes('name="robots" content="' + (config.index ? 'index, follow' : 'noindex, nofollow') + '"'), p);

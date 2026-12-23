@@ -66,7 +66,7 @@ function shellFor({ canonical, index, route }) {
   const card = cards.cardOf(route.card);
   const url = canonical && origin + (canonical === '/' ? '' : canonical);
   const image = origin + card.file;
-  html = html.replace(/<title>[^<]*<\/title>/, '<title>' + esc(title) + '</title>');
+  html = html.replace(/<title>[^<]*<\/title>/, '<title>Covex</title>');
   html = setTag(html, 'name', 'robots', index ? 'index, follow' : 'noindex, nofollow');
   html = setTag(html, 'name', 'description', desc);
   html = setTag(html, 'property', 'og:title', title);

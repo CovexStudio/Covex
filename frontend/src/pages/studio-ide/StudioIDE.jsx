@@ -9,7 +9,7 @@ import { isRemix } from '../../lib/platform/remixDraft.js';
 export { default as DraftFunding } from './DraftFunding.jsx';
 import { fundedIdentity, inheritedPage, verifiedRoot } from './fundedWorkspace.js';
 import LifecycleControls from './LifecycleControls.jsx';
-import { SCENES, staticLook } from './ideLifecycle.js';
+import { SCENES, staticLook, liveLocalLook } from './ideLifecycle.js';
 import { uiManifest, deployEvent, listProjects, getProject } from '../../lib/platform/api.js';
 import { clearHandoff } from '../../lib/genesisWorkspace.js';
 import { canonical, creatorProof } from '../../lib/platform/publication.js';
@@ -299,14 +299,19 @@ function Workspace({ cid }) {
     const title = plainName(entry?.project_name || entry?.contract);
     return Object.fromEntries(Object.entries(editable ? fundedPage(title, entry) : starterFiles(title)).map(([p, text]) => [p, { text }]));
   });
-  const [meta, setMeta] = useState(() => ({ steps: [], feeds: [], fee_vault: '', ...(localDraft?.meta || inherited?.meta || { name: entry?.project_name || '', summary: '', event_id: '' }) }));
+  const defaultKind = { enabled: false, slug: '', title: '', instance: '', action: 'Join', fields: [], phaseField: '', open: '0', live: '1', done: '2,3' };
+  const [meta, setMeta] = useState(() => ({
+    steps: [], feeds: [], fee_vault: '',
+    ...(localDraft?.meta || inherited?.meta || { name: entry?.project_name || '', summary: '', event_id: '' }),
+    kind: { ...defaultKind, ...((localDraft?.meta || inherited?.meta)?.kind || {}) },
+  }));
   // A published event opened signed out with no files in this browser shows its live site, never a blank starter.
   const noLocalFiles = !localDraft?.files;
   const [initial] = useState(() => ({ files, meta, generated:noLocalFiles && !inherited }));
   const [starterShown, setStarterShown] = useState(false);
   const metaRef = useRef(meta);
   metaRef.current = meta;
-  const putWs = (token, id, m) => putWorkspace(token, id, { ...m, steps: metaRef.current.steps || [], feeds: metaRef.current.feeds || [], fee_vault: metaRef.current.fee_vault || '' });
+  const putWs = (token, id, m) => putWorkspace(token, id, { ...m, steps: metaRef.current.steps || [], feeds: metaRef.current.feeds || [], fee_vault: metaRef.current.fee_vault || '', kind: metaRef.current.kind || defaultKind });
   const [incoming, setIncoming] = useState(null);
   const previewRequests = useMemo(() => previewApproval(setIncoming), []);
   const [tabs, setTabs] = useState(() => remix ? ['index.html', ...Object.keys(files).filter(p => p !== 'index.html').slice(0, 2)] : ['index.html', 'style.css', 'app.js']);
@@ -502,7 +507,24 @@ function Workspace({ cid }) {
         const root = roots.find((x) => x.covenant_id === cid) || roots.find((x) => x.covenant_id) || null;
         const con = root ? (r.contracts || []).find((c) => c.name === root.contract) : null;
         const rootCid = String(root?.covenant_id || '').toLowerCase();
-        setMeta((m) => ({ ...m, name: m.name || r.name || '', summary: m.summary || r.summary || '', event_id: m.event_id || full.id }));
+        setMeta((m) => ({
+          ...m,
+          name: m.name || r.name || '',
+          summary: m.summary || r.summary || '',
+          event_id: m.event_id || full.id,
+          kind: m.kind?.enabled ? m.kind : (r.kind ? {
+            enabled: true,
+            slug: r.kind.slug || '',
+            title: r.kind.title || '',
+            instance: r.kind.instance || '',
+            action: r.kind.action || 'Join',
+            fields: Array.isArray(r.kind.fields) ? r.kind.fields : [],
+            phaseField: r.kind.phases?.field || '',
+            open: Array.isArray(r.kind.phases?.open) ? r.kind.phases.open.join(',') : '0',
+            live: Array.isArray(r.kind.phases?.live) ? r.kind.phases.live.join(',') : '1',
+            done: Array.isArray(r.kind.phases?.done) ? r.kind.phases.done.join(',') : '2,3',
+          } : m.kind),
+        }));
         // The event's own files stay with its owner: Covex serves them only inside the event page frame,
         // so they open here from the Covex workspace once the owner signs in with Covex Wallet.
         if (!sessionRef.current) {
@@ -623,7 +645,7 @@ function Workspace({ cid }) {
             const ts = ['index.html', 'style.css', 'app.js'].filter((p) => next[p]);
             setTabs(ts.length ? ts : sortPaths(Object.keys(next)).slice(0, 3));
             setActive(next['app.js'] ? 'app.js' : Object.keys(next)[0]);
-            if (ws.meta) setMeta((m) => ({ ...m, name: ws.meta.name || m.name, summary: ws.meta.summary || m.summary, event_id: ws.meta.event_id || m.event_id, steps: Array.isArray(ws.meta.steps) ? ws.meta.steps : m.steps, feeds: Array.isArray(ws.meta.feeds) ? ws.meta.feeds : m.feeds, fee_vault: ws.meta.fee_vault ?? m.fee_vault }));
+            if (ws.meta) setMeta((m) => ({ ...m, name: ws.meta.name || m.name, summary: ws.meta.summary || m.summary, event_id: ws.meta.event_id || m.event_id, steps: Array.isArray(ws.meta.steps) ? ws.meta.steps : m.steps, feeds: Array.isArray(ws.meta.feeds) ? ws.meta.feeds : m.feeds, fee_vault: ws.meta.fee_vault ?? m.fee_vault, kind: ws.meta.kind ? { ...defaultKind, ...ws.meta.kind } : m.kind }));
           } else if (choice === 'conflict' || choice === 'upload') {
             if (choice === 'conflict') {
               const reviewed = filesRef.current;
@@ -819,11 +841,18 @@ function Workspace({ cid }) {
     openTab(COVER_FILE);
   };
   const removeFile = (p) => {
-    setFiles((f) => { const n = { ...f }; delete n[p]; return n; });
+    const next = { ...filesRef.current };
+    delete next[p];
+    filesRef.current = next;
+    setFiles(next);
+    dirtyRef.current = new Set(dirtyRef.current).add(p);
     setDirty((d) => new Set(d).add(p));
+    saveLocalFiles(cid, next, metaRef.current, me);
     closeTab(p);
     states.current.delete(p);
+    if (p === 'covex-canvas.json' && activity === 'canvas') setActivity('files');
     log('info', `Deleted ${p}.`);
+    if (sessionRef.current && view) setTimeout(() => { void flushRef.current?.(); }, 50);
   };
   // Jump to a line in a file (Search, Checks). The editor mounts lazily, so wait for its view.
   const jumpTo = (p, line = 1, col = 1, len = 0) => {
@@ -889,17 +918,27 @@ function Workspace({ cid }) {
             add[q] = isText(q) ? { text: new TextDecoder().decode(got[x]) } : { bytes: got[x] };
           }
           const n = Object.keys(add).length;
-          if (Object.keys({ ...files, ...add }).length > LIMITS.files) { setToast(`A project has up to ${LIMITS.files} files.`); continue; }
-          if (Object.keys(add).some(path => filesRef.current[path]) &&
-              !window.confirm('Replace existing files with matching names? Export a ZIP first to keep a copy.')) continue;
+          if (!n) { setToast(`${file.name} has no supported page files.`); continue; }
+          if (n > LIMITS.files) { setToast(`A project has up to ${LIMITS.files} files.`); continue; }
+          const prevPaths = Object.keys(filesRef.current);
+          if (prevPaths.length && !window.confirm('Replace the current project files with the files from this ZIP? Export a ZIP first to keep a copy.')) continue;
           states.current.clear();
-          setFiles((f) => ({ ...f, ...add }));
-          setDirty((d) => { const nd = new Set(d); Object.keys(add).forEach((k) => nd.add(k)); return nd; });
-          log('ok', `Imported ${n} file${n === 1 ? '' : 's'} from ${file.name}.`);
+          filesRef.current = add;
+          setFiles(add);
+          const allChanged = new Set([...prevPaths, ...Object.keys(add)]);
+          dirtyRef.current = new Set([...dirtyRef.current, ...allChanged]);
+          setDirty((d) => new Set([...d, ...allChanged]));
+          saveLocalFiles(cid, add, metaRef.current, me);
+          const nextTabs = ['index.html', 'style.css', 'app.js'].filter((k) => add[k]);
+          const firstTab = nextTabs[0] || Object.keys(add).find((k) => isText(k)) || '';
+          setTabs(nextTabs.length ? nextTabs : (firstTab ? [firstTab] : []));
+          if (firstTab) setActive(firstTab);
+          if (!add['covex-canvas.json'] && activity === 'canvas') setActivity('files');
+          log('ok', `Replaced project files with ${n} file${n === 1 ? '' : 's'} from ${file.name}.`);
           zipProblems.forEach((x) => log('error', `${file.name}: ${x}`));
           if (skipped.length) log('error', `Skipped ${skipped.length}, a name or file type Covex cannot carry: ${skipped.join(', ')}. Allowed: ${SITE_FILE_TYPES.join(', ')}.`);
           if (zipProblems.length || skipped.length) setToast(`${file.name}: ${zipProblems.length + skipped.length} file${zipProblems.length + skipped.length === 1 ? '' : 's'} left out. The console lists each one.`);
-          if (add['index.html']) openTab('index.html');
+          if (sessionRef.current && view) setTimeout(() => { void flushRef.current?.(); }, 50);
         } catch (e) { setToast(`${file.name}: ${e.message || e}`); }
         continue;
       }
@@ -998,7 +1037,7 @@ function Workspace({ cid }) {
 
   useEffect(() => {
     const frame = frameRef.current;
-    if (!editable || !frame || !view || scene) return undefined;
+    if (!editable || !frame || (!view && !localLive) || scene) return undefined;
     const wrap = (name, fn) => async (p) => {
       // Never retain message parameters, partial transactions or approval replies in terminal history.
       log('call', name);
@@ -1113,7 +1152,7 @@ function Workspace({ cid }) {
       pollMs: 5000,
     });
     return () => { handlersRef.current = {}; stopLive(); hub.stop(); stop(); bridgeStop.current = null; };
-  }, [editable, frameKey, view, scene, project, me, covexWallet, root, previewRoot, coin, facts, meta.event_id, log, wallet.activeWalletId, phone, previewRequests, prompts]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [editable, frameKey, view, localLive, liveLocalDoc, scene, project, me, covexWallet, root, previewRoot, coin, facts, meta.event_id, log, wallet.activeWalletId, phone, previewRequests, prompts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const el = previewBox.current;
@@ -1254,7 +1293,20 @@ function Workspace({ cid }) {
       const rec = buildRecord({
         name: meta.name, summary: meta.summary,
         contracts: [{ name: facts.contract, source: entry?.source || '', ctorArgs: entry?.constructor_args || [] }, ...extra.filter((x, i, a) => x.contract !== facts.contract && a.findIndex((y) => y.contract === x.contract) === i).map((x) => ({ name: x.contract, source: x.source, ctorArgs: x.ctorArgs }))],
-        roots: [root, ...extra.map((x) => x.root)], kind: null, feeVault: meta.fee_vault || '', steps: planSteps(), attesters: planAttesters(),
+        roots: [root, ...extra.map((x) => x.root)],
+        kind: meta.kind?.enabled ? {
+          enabled: true,
+          slug: String(meta.kind.slug || '').trim() || (String(meta.kind.title || meta.name || 'event').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'event') + '-' + cid.slice(0, 6),
+          title: String(meta.kind.title || meta.name || '').trim(),
+          instance: meta.kind.instance || facts.contract,
+          action: String(meta.kind.action || 'Join').trim() || 'Join',
+          fields: Array.isArray(meta.kind.fields) ? meta.kind.fields : [],
+          phaseField: meta.kind.phaseField || '',
+          open: meta.kind.open || '0',
+          live: meta.kind.live || '1',
+          done: meta.kind.done || '2,3',
+        } : null,
+        feeVault: meta.fee_vault || '', steps: planSteps(), attesters: planAttesters(),
         ui: uiManifest('index.html', bundle),
         cover: cover ? { sha256: cover.sha256, type: cover.type, size: cover.size } : null,
         card: coverVideo ? { video: coverVideo } : null,
@@ -1267,7 +1319,7 @@ function Workspace({ cid }) {
         const roots = [...(o.roots || [])];
         for (const n of rec.roots) if (!roots.some((r) => (r.covenant_id && r.covenant_id === n.covenant_id) || (r.txid === n.txid && Number(r.index || 0) === Number(n.index || 0)))) roots.push(n);
         Object.assign(rec, { contracts, roots });
-        const mine = { steps: !!(meta.steps || []).length, attesters: !!(meta.feeds || []).length, fee_vault: !!meta.fee_vault };
+        const mine = { steps: !!(meta.steps || []).length, attesters: !!(meta.feeds || []).length, fee_vault: !!meta.fee_vault, kind: !!meta.kind?.enabled };
         for (const k of ['steps', 'attesters', 'fee_vault', 'kind', 'card', 'listed']) if (!mine[k] && o[k] !== undefined && o[k] !== null) rec[k] = o[k];
         if (!cover && o.cover && old.cover?.review === 'passed') rec.cover = o.cover;
         if (coverVideo !== null) rec.card = cardWithVideo(o.card, coverVideo);
@@ -1352,7 +1404,19 @@ function Workspace({ cid }) {
   const toolStripRef = useRef(null);
   useEffect(() => { const el = toolStripRef.current?.querySelector('[aria-selected="true"]'); if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [activity, mTab, phone]);
   const screen = !liveOnly && files['index.html']?.text ? scene : '';
-  const lookDoc = useMemo(() => view && !screen ? '' : staticLook(files, screen), [files, view, screen]);
+  const [sdkCode, setSdkCode] = useState('');
+  useEffect(() => {
+    let live = true;
+    fetch('/site-sdk/v1.js').then((r) => (r.ok ? r.text() : '')).then((t) => { if (live && t) setSdkCode(t); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
+  const localLive = !!(editable && me && covexWallet && !view && !screen && !liveOnly && files[files[previewPage] ? previewPage : HOME]?.text);
+  const liveLocalDoc = useMemo(() => {
+    if (!localLive) return '';
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    return liveLocalLook(files, files[previewPage] ? previewPage : HOME, origin, sdkCode, cid);
+  }, [localLive, files, previewPage, sdkCode, cid]);
+  const lookDoc = useMemo(() => (view || localLive) && !screen ? '' : staticLook(files, screen), [files, view, localLive, screen]);
   const chooseScreen = id => {
     if (id && device === 'compare') pickDevice('desktop');
     setScene(id);
@@ -1548,6 +1612,44 @@ function Workspace({ cid }) {
             <label className="ide-field"><span>Summary</span><textarea className="ide-input ide-textarea" maxLength={280} value={meta.summary} onChange={(e) => setMeta({ ...meta, summary: e.target.value })} placeholder="One or two plain sentences" /><span className="ide-count">{meta.summary.length} of 280</span></label>
             <div className="ide-field"><span>Cover</span><IdeCover cover={cover} onCover={setCover} title={meta.name} files={files} onWriteCode={writeCoverCode} videos={fileList.filter((p) => /\.(mp4|webm)$/i.test(p))} video={coverVideo ?? existing?.record?.card?.video ?? ''} onVideo={setCoverVideo} cardMode={existing?.record?.card?.mode || ''} /></div>
             <ConnectedAccount />
+            <div className="ide-stack" data-testid="ide-instances-setting">
+              <h3 className="ide-h3">Instances people can join</h3>
+              <label className="ide-check-toggle">
+                <input
+                  type="checkbox"
+                  data-testid="ide-kind-enabled"
+                  checked={!!meta.kind?.enabled}
+                  onChange={(e) => setMeta({ ...meta, kind: { ...defaultKind, ...(meta.kind || {}), enabled: e.target.checked, instance: meta.kind?.instance || facts?.contract || entry?.contract || '' } })}
+                />
+                <span>Show its open coins as instances people can join</span>
+              </label>
+              {meta.kind?.enabled ? (
+                <div className="ide-stack">
+                  <label className="ide-field">
+                    <span>Instance title</span>
+                    <input className="ide-input" maxLength={80} value={meta.kind.title || ''} onChange={(e) => setMeta({ ...meta, kind: { ...defaultKind, ...meta.kind, title: e.target.value } })} placeholder={meta.name || 'Open instances'} />
+                  </label>
+                  <label className="ide-field">
+                    <span>Button label</span>
+                    <input className="ide-input" maxLength={32} value={meta.kind.action || ''} onChange={(e) => setMeta({ ...meta, kind: { ...defaultKind, ...meta.kind, action: e.target.value } })} placeholder="Join" />
+                  </label>
+                  <label className="ide-field">
+                    <span>Instance group id</span>
+                    <input className="ide-input" maxLength={40} value={meta.kind.slug || ''} onChange={(e) => setMeta({ ...meta, kind: { ...defaultKind, ...meta.kind, slug: e.target.value } })} placeholder="Generated from the name if left blank" />
+                  </label>
+                  {facts?.fields?.length ? (
+                    <label className="ide-field">
+                      <span>Phase state field (optional)</span>
+                      <select className="ide-input" value={meta.kind.phaseField || ''} onChange={(e) => setMeta({ ...meta, kind: { ...defaultKind, ...meta.kind, phaseField: e.target.value } })}>
+                        <option value="">No phase field</option>
+                        {facts.fields.map((f) => <option key={f.name} value={f.name}>{f.name}</option>)}
+                      </select>
+                    </label>
+                  ) : null}
+                  <p className="ide-fine">Open coins of this covenant appear in the event lobby so people can pick one and join.</p>
+                </div>
+              ) : <p className="ide-fine">Turn this on if people should see and join open coins of this covenant.</p>}
+            </div>
             <h3 className="ide-h3">Publication contents</h3>
             <dl className="ide-carry" data-testid="ide-carry">
               <div><dt>Contracts</dt><dd>{carried.contracts.join(', ') || 'None yet'}</dd></div>
@@ -1801,6 +1903,21 @@ function Workspace({ cid }) {
               <button type="button" className="ide-btn ide-btn-mint ide-btn-sm" disabled={sessionBusy} onClick={signIn}>{sessionBusy ? 'Waiting' : me ? 'Sign in' : 'Connect wallet'}</button>
             </div>
           </div>
+        ) : localLive && liveLocalDoc ? (
+          <div className={`ide-device is-${dev0.id}${canTurn && landscape ? ' is-turned' : ''}`} style={{ width: dev.w * scale, height: frameH * scale }}>
+            <iframe
+              key={`${frameKey}-${sdkCode ? 'sdk' : 'ext'}`}
+              ref={frameRef}
+              className="ide-frame"
+              title="Page preview"
+              srcDoc={liveLocalDoc}
+              sandbox="allow-scripts allow-forms allow-pointer-lock"
+              referrerPolicy="no-referrer"
+              allow={FRAME_ALLOW}
+              allowFullScreen
+              style={{ width: dev.w, height: frameH, transform: `scale(${scale})` }}
+            />
+          </div>
         ) : !view && lookDoc ? (
           <div className="ide-look">
             <div className={`ide-device is-${dev0.id}${canTurn && landscape ? ' is-turned' : ''}`} style={{ width: dev.w * scale, height: frameH * scale }}>
@@ -1854,7 +1971,7 @@ function Workspace({ cid }) {
       export: (_, o) => { exportZip(); return [o.note('Exporting the project as .zip.')]; },
       deploy: (_, o) => { go('publish'); return [o.note('Opened Publish. Review and approve publication separately in Covex Wallet.')]; },
     },
-    hasPreview: !!(!scene && view && rev > 0),
+    hasPreview: !!(!scene && ((view && rev > 0) || localLive)),
     localRepl: (code, mode) => runLocalJs(code, mode),
     pages: () => pageList(filesRef.current),
     openPage: (pg) => openPreview(pg),

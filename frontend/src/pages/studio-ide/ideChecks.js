@@ -236,4 +236,57 @@ export function budget(files) {
   return { total, kinds: Object.entries(by).sort((a, b) => b[1] - a[1]).map(([kind, bytes]) => ({ kind, bytes })), largest: list.slice(0, 6) };
 }
 
-export const CHECK_AREAS = ['Links', 'Accessibility', 'Contrast', 'Phones', 'Performance', 'Size'];
+export const CHECK_AREAS = ['Links', 'Accessibility', 'Contrast', 'Phones', 'Layout', 'Performance', 'Size'];
+
+export const LAYOUT_CHECK_WIDTHS = Object.freeze([
+  { id: 'phone', label: 'Phone', width: 390 },
+  { id: 'tablet', label: 'Tablet', width: 768 },
+  { id: 'desktop', label: 'Desktop', width: 1280 },
+]);
+
+export function widthCategory(width) {
+  const w = Number(width) || 0;
+  if (w <= 520) return 'Phone';
+  if (w <= 960) return 'Tablet';
+  return 'Desktop';
+}
+
+export function encodeFilesForLayout(files) {
+  const out = {};
+  const enc = new TextEncoder();
+  for (const [p, f] of Object.entries(files || {})) {
+    if (!f) continue;
+    out[p] = f.bytes instanceof Uint8Array ? f.bytes : enc.encode(typeof f.text === 'string' ? f.text : '');
+  }
+  return out;
+}
+
+export function formatLayoutFindings(result) {
+  const problems = Array.isArray(result?.problems) ? result.problems : [];
+  const seen = new Set();
+  const rows = [];
+  for (const p of problems) {
+    const bucket = widthCategory(p.width);
+    const kind = p.kind === 'overlap'
+      ? 'Overlapping elements'
+      : p.kind === 'clip'
+        ? 'Cut-off text'
+        : 'Horizontal overflow';
+    const detail = p.kind === 'overlap'
+      ? (p.a || 'An element') + ' overlaps ' + (p.b || 'another element')
+      : p.kind === 'clip'
+        ? (p.a || 'Text') + ' is cut off inside its box'
+        : (p.a || 'The page') + ' overflows sideways';
+    const key = [p.page || 'index.html', p.width, p.kind, detail].join('|');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    rows.push({
+      level: p.kind === 'overlap' || p.kind === 'clip' ? 'error' : 'warn',
+      area: 'Layout',
+      file: p.page && p.page !== 'card' ? p.page : 'index.html',
+      line: 1,
+      text: bucket + ' (' + p.width + ' px): ' + kind + ', ' + detail + '.',
+    });
+  }
+  return rows;
+}

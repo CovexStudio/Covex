@@ -1,4 +1,5 @@
 import { addressHint } from '../lib/addressHint.js';
+import { SITE_TAB_TITLE } from '../siteRules.js';
 import { receiveSpend, spendScope } from '../lib/spendTransfer.js';
 import RecoveryDownload from '../components/RecoveryDownload.jsx';
 import { kas } from '../lib/platform/txSign.js';
@@ -146,7 +147,7 @@ export default function CosignPage() {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    document.title = 'Co-sign a spend | Covex';
+    document.title = SITE_TAB_TITLE;
     const code = window.location.hash.slice(1);
     const token = window.history.state?.usr?.spendTransfer;
     if (!token && !code) return;

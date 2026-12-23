@@ -85,3 +85,87 @@ export function staticLook(files, scene = '') {
   const visibility = scene ? '<style>:where(body){font:16px/1.6 system-ui,sans-serif}:where(h2){line-height:1.3}[data-covex-screen]{display:none!important}[data-covex-screen="' + scene + '"]{display:block!important}</style>' : '';
   return '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; font-src data:; base-uri \'none\'; form-action \'none\'">' + visibility + out;
 }
+
+const LOCAL_MIME = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
+  webp: 'image/webp', svg: 'image/svg+xml', avif: 'image/avif',
+  woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf',
+  mp4: 'video/mp4', webm: 'video/webm', mp3: 'audio/mpeg', ogg: 'audio/ogg', wav: 'audio/wav',
+};
+
+function bytesToB64(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(s);
+}
+
+function resolveLocalPath(ref, fromPath, files) {
+  const r = String(ref || '').trim().split('#')[0].split('?')[0];
+  if (!r || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(r)) return '';
+  const parts = r.startsWith('/') ? [] : String(fromPath || '').split('/').slice(0, -1);
+  for (const seg of r.split('/')) {
+    if (!seg || seg === '.') continue;
+    if (seg === '..') parts.pop(); else parts.push(seg);
+  }
+  const p = parts.join('/');
+  return files && Object.prototype.hasOwnProperty.call(files, p) ? p : '';
+}
+
+function fileDataUrl(path, entry) {
+  const ext = String(path || '').split('.').pop().toLowerCase();
+  const mime = LOCAL_MIME[ext] || 'application/octet-stream';
+  const bytes = entry?.bytes instanceof Uint8Array
+    ? entry.bytes
+    : new TextEncoder().encode(typeof entry?.text === 'string' ? entry.text : '');
+  return 'data:' + mime + ';base64,' + bytesToB64(bytes);
+}
+
+function inlineLocalCssUrls(css, cssPath, files) {
+  return String(css).replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (m, _q, ref) => {
+    const p = resolveLocalPath(ref, cssPath, files);
+    return p ? 'url("' + fileDataUrl(p, files[p]) + '")' : m;
+  });
+}
+
+/** Build an isolated srcDoc document that runs the page scripts inside sandbox="allow-scripts allow-forms allow-pointer-lock". */
+export function liveLocalLook(files, page = 'index.html', origin = '', sdkCode = '', cid = '') {
+  const target = files?.[page]?.text != null ? page : 'index.html';
+  const html = files?.[target]?.text;
+  if (!html) return '';
+  const safeOrigin = /^https?:\/\//i.test(String(origin || '')) ? String(origin).replace(/\/+$/, '') : '';
+  let out = String(html).replace(/<meta\b[^>]*http-equiv[^>]*>/gi, '');
+  out = out.replace(/<link\b[^>]*rel=["']?stylesheet["']?[^>]*>/gi, (tag) => {
+    const href = tag.match(/href=["']?([^"'\s>]+)/i)?.[1] || '';
+    const p = resolveLocalPath(href, target, files);
+    const css = p && files[p]?.text;
+    if (css == null) return '';
+    return '<style>' + inlineLocalCssUrls(css, p, files).replace(/<\/style/gi, '<\\/style') + '</style>';
+  });
+  out = out.replace(/<script\b([^>]*)src=["']?([^"'\s>]+)["']?([^>]*)>\s*<\/script>/gi, (tag, pre, src, post) => {
+    const clean = String(src || '').trim().split('?')[0].split('#')[0];
+    if (clean === '/site-sdk/v1.js' || clean === 'site-sdk/v1.js') {
+      if (sdkCode) return '<script>' + String(sdkCode).replace(/<\/script/gi, '<\\/script') + '</script>';
+      if (safeOrigin) return '<script' + pre + 'src="' + safeOrigin + '/site-sdk/v1.js"' + post + '></script>';
+      return '';
+    }
+    const p = resolveLocalPath(src, target, files);
+    if (p && typeof files[p]?.text === 'string') {
+      const isMod = /\btype\s*=\s*["']?module["']?/i.test(pre + ' ' + post);
+      return '<script' + (isMod ? ' type="module"' : '') + '>' + files[p].text.replace(/<\/script/gi, '<\\/script') + '</script>';
+    }
+    return '';
+  });
+  out = out.replace(/(<(?:img|source)\b[^>]*\bsrc=["'])([^"']+)(["'])/gi, (m, pre, src, post) => {
+    const p = resolveLocalPath(src, target, files);
+    return p ? pre + fileDataUrl(p, files[p]) + post : m;
+  });
+  const hashBoot = cid
+    ? '<script>try{if(!location.hash)location.hash="#covenant=' + String(cid).replace(/[^0-9a-f]/gi, '') + '";}catch(e){}</script>'
+    : '';
+  const scriptSrc = safeOrigin ? "'unsafe-inline' " + safeOrigin : "'unsafe-inline'";
+  const csp = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src " + scriptSrc + "; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'\">";
+  if (/<head\b[^>]*>/i.test(out)) return out.replace(/<head\b[^>]*>/i, (tag) => tag + csp + hashBoot);
+  return '<!doctype html>' + csp + hashBoot + out;
+}
