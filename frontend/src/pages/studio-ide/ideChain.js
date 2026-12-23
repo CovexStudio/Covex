@@ -70,6 +70,8 @@ export async function readWorkspaceCoin(cid, address, draft, signal) {
   const claim = await currentCoin(cid, signal);
   signal.throwIfAborted();
   const target = claim?.address || address;
+  // No known address yet (no coin record and the contract not compiled) is a real answer, not a failed read.
+  if (!target) return { tip: await reading, coin: null, coins: [], checked: true, address: '' };
   const coins = await addressCoins(target, signal);
   const observed = bindCurrentCoin(claim, coins);
   // A stale record can be inspected. It cannot authorize a live step.

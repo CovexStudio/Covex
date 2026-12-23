@@ -2098,7 +2098,8 @@ function Workspace({ cid }) {
     id !== 'publish' && id !== 'canvas' && (primaryTools.includes(id) || moreTools || activity === id || guideAt === id));
   const originText = root ? 'Output verified' : coin?.unspent === false ? 'Output spent' :
     chainRead?.status === 'unavailable' ? 'Check unavailable' :
-    entry.submission === 'accepted' ? 'Awaiting indexing' : 'Checking funding';
+    entry.submission === 'accepted' ? 'Awaiting indexing' :
+    chainRead?.value?.checked === true && !coin && chainRead.value.address ? 'No open output found' : 'Checking funding';
   return createPortal(
     <div id="workspace-main" tabIndex={-1} className="ide-root studio-desk" data-layout={mode} data-wrap={wrap ? 'on' : 'off'} data-testid="studio-ide" data-phone={phone ? '1' : '0'} style={{ '--ide-side-w': `${sideW / 16}rem`, '--ide-preview-w': `${previewW / 16}rem`, '--ide-bottom-h': `${bottomH / 16}rem` }}>
       <header className="ide-top">
