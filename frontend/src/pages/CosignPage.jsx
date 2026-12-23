@@ -13,8 +13,8 @@ import { useSpendApproval } from '../lib/useSpendApproval.js';
 import { SpendFeedback } from '../components/SpendApproval.jsx';
 import { boundedApproval } from '../lib/signingRequest.js';
 import { submitCovenantSpend } from '../lib/submitCovenantSpend.js';
-import { getProject } from '../lib/platform/api.js';
-import { p2pkSpkHex } from '../lib/platform/codec.js';
+import { getProject, postHintSoon } from '../lib/platform/api.js';
+import { decodeCvx1, p2pkSpkHex } from '../lib/platform/codec.js';
 import { xonlyOfAddress } from '../lib/claim/claimModel.js';
 import { openPartial, partialSummary, signMine, statusOf, storyOf } from '../lib/platform/cosign.js';
 import { cosignBody, inspectCosign, remainingRequest, signingCoverage, verifyCosignCoins } from '../lib/platform/cosignReview.js';
@@ -26,6 +26,15 @@ import { sighashWords } from '../wallet/core/sighash.js';
 import './cosignPage.css';
 
 const openWallet = () => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('covex:open-wallet-drawer')); };
+
+export function reportCosignHint(r, body, out, { checkOnly = false, postHint = postHintSoon } = {}) {
+  if (checkOnly || !out?.txid) return false;
+  const pid = r?.u?.meta?.project_id || r?.meta?.project_id || '';
+  const ph = String(body?.transaction?.payload || '');
+  if (!pid || !decodeCvx1(ph)) return false;
+  Promise.resolve(postHint({ project_id: pid, txid: out.txid, payload_hex: ph })).catch(() => {});
+  return true;
+}
 
 function expiryWords(ms) {
   const left = Number(ms) - Date.now();
@@ -248,6 +257,7 @@ export default function CosignPage() {
         commit('Submitting to Kaspa. Keep this page open.');
       }
       const out = await submitCovenantSpend(body, { signal });
+      reportCosignHint(r, body, out, { checkOnly });
       return checkOnly ? { message: 'The engine accepted this spend. Nothing was sent.' }
         : { txid: out.txid, message: 'Kaspa accepted the transaction. Confirmation is pending.' };
     });

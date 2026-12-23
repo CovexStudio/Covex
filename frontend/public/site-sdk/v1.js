@@ -1005,7 +1005,7 @@
       cosign: function (partial, opts) { return call('tx.cosign', opts && opts.host ? { partial: partial, host: true } : { partial: partial }); },
       /* Spends waiting on Covex for the connected wallet in this event: [{ id, entry, note,
          slots, signed, expires_ms, link }]. Open one with cosign({ slot: id }). */
-      waiting: function () { return call('tx.waiting'); },
+      waiting: function () { return call('tx.waiting').then(function (r) { return Array.isArray(r) ? r : (r && Array.isArray(r.spends) ? r.spends : []); }); },
       status: function (partial, other) { return call('tx.status', other ? { partial: partial, other: other } : { partial: partial }); },
       complete: function (partial, checkOnly) { return call('tx.complete', { partial: partial, check_only: !!checkOnly }); }
     }),

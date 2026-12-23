@@ -261,4 +261,14 @@ describe('long requests travel in pieces', () => {
     expect(METHODS['session.publicKey']({ label: 'move' })).toBe('');
     expect(METHODS['tx.partial']({ plan: { inputs: [], outputs: [] }, host: 'yes' })).not.toBe('');
   });
+
+  it('Covex.tx.waiting() unwraps { spends } into the documented array', async () => {
+    const row = { id: 'ab'.repeat(32), entry: 'release', signed: 1, slots: 2, expires_ms: 123456, link: 'https://covex.studio/cosign#slot.' + 'ab'.repeat(32) };
+    const { Covex } = pair({ 'tx.waiting': async () => ({ spends: [row] }) });
+    const list = await Covex.tx.waiting();
+    expect(Array.isArray(list)).toBe(true);
+    expect(list).toEqual([row]);
+    const { Covex: emptyCovex } = pair({ 'tx.waiting': async () => ({ spends: [] }) });
+    expect(await emptyCovex.tx.waiting()).toEqual([]);
+  });
 });
