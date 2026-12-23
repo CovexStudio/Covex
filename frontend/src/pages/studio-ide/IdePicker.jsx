@@ -9,6 +9,7 @@ import { pickerId, kas } from './projectRows.js';
 import { useObservedRead } from '../../components/useObservedRead.js';
 import { readWorkspaceCoin } from './ideChain.js';
 import { readDraft } from './ideApi.js';
+import { pruneOldStudioDrafts, clearOldLocalDrafts } from '../../lib/storageQuota.js';
 import { readArchive, changeArchive, selectProjects } from './projectGallery.js';
 import ProjectPreview from './ProjectPreview.jsx';
 
@@ -135,6 +136,19 @@ function Collection({owner,network,rows,status,retry}) {
     return {...row,draft,edited,at:Math.max(row.at||0,edited)};
   }),[rows,owner,draftEdits]);
   const [notice,announce] = useState('');
+  useEffect(() => {
+    pruneOldStudioDrafts(globalThis.localStorage);
+  }, []);
+  function clearOldDrafts() {
+    const { removedCount, freedChars } = clearOldLocalDrafts(globalThis.localStorage);
+    if (removedCount > 0) {
+      setDraftEdits(new Map());
+      const kb = Math.max(1, Math.round(freedChars / 1024));
+      announce(`Cleared ${removedCount} old local ${removedCount === 1 ? 'draft' : 'drafts'} (freed ~${kb} KB of browser storage).`);
+    } else {
+      announce('No old local drafts to clear.');
+    }
+  }
   function archive(id,value) {
     const next = changeArchive(owner,network,id,value);
     if (!next) return announce('Browser storage is unavailable. The project list is unchanged.');
@@ -164,6 +178,7 @@ function Collection({owner,network,rows,status,retry}) {
         <option value="">All statuses</option>{kinds.map(k=><option key={k}>{k}</option>)}</select>}
       <select aria-label="Sort projects" value={sort} onChange={e=>{order(e.target.value);go(0);}}>
         <option value="at">Recent activity</option><option value="created">Newest first</option><option value="name">Name A to Z</option></select>
+      <button type="button" className="ide-btn" onClick={clearOldDrafts}>Clear old local drafts</button>
     </div>}
     <div role="status">
       {notice && <p>{notice}</p>}

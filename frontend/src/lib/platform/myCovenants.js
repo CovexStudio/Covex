@@ -1,3 +1,5 @@
+import { setItemWithEviction } from '../storageQuota.js';
+
 const KEY = 'covex:my-covenants';
 const HEX64 = /^[0-9a-f]{64}$/;
 const local = () => { try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; } };
@@ -47,7 +49,8 @@ export function saveMine(entry, storage = local()) {
     if (!Array.isArray(rows) || rows.some(c => !HEX64.test(keyOf(c)))) return false;
   } catch { return false; }
   const rest = listMine(storage).filter((c) => keyOf(c) !== keyOf(e));
-  try { storage.setItem(KEY, JSON.stringify([e, ...rest])); return true; } catch { return false; }
+  const protectIds = [e.covenant_id, e.txid, e.draft_id].filter(Boolean);
+  return setItemWithEviction(storage, KEY, JSON.stringify([e, ...rest]), { protectIds }).ok;
 }
 
 export function forgetMine(key, storage = local(), owner) {

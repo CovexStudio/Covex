@@ -3,6 +3,7 @@ import { verifyMessageSignature } from '../../wallet/core/signMessage.js';
 import { schnorrXonlyHexFromAddress } from '../../lib/multiparty/kaspaAddress.js';
 import { apiUrl } from '../../lib/apiBase.js';
 import { toBase64 } from '../../lib/platform/bundle.js';
+import { setItemWithEviction } from '../../lib/storageQuota.js';
 
 const TOKEN_KEY = 'covex:studio-session';
 const DRAFT_KEY = 'covex:studio-draft:';
@@ -144,7 +145,8 @@ export function readDraft(cid, owner) {
 export function writeDraft(cid, draft) {
   const s = store();
   if (!s) return false;
-  try { s.setItem(DRAFT_KEY + cid, JSON.stringify({ ...draft, at: Date.now() })); return true; } catch { return false; }
+  const payload = JSON.stringify({ ...draft, at: Date.now() });
+  return setItemWithEviction(s, DRAFT_KEY + cid, payload, { protectKeys: [DRAFT_KEY + cid], protectIds: [cid] }).ok;
 }
 
 // Keep legacy text files readable. Binary assets are separate so a refreshed

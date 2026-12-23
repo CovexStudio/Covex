@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { useWallet } from '../../components/WalletContext';
 import { readMine, saveMine, listMine } from '../../lib/platform/myCovenants.js';
+import { pruneOldStudioDrafts } from '../../lib/storageQuota.js';
 import { checkBundle, toBase64, pathOk, typeOk, LIMITS, readZipReport, fileLimit, limitText, videoBytesOk, magicProblem, SITE_FILE_TYPES } from '../../lib/platform/bundle.js';
 import { readDraftCovenant, saveDraftCovenant } from '../../lib/platform/studioDrafts.js';
 import { isRemix } from '../../lib/platform/remixDraft.js';
@@ -270,6 +271,10 @@ function Workspace({ cid }) {
   const remix = Boolean(entry?.draft_id && isRemix(entry.draft_id));
   const navigate = useNavigate();
   const editable = !!fundedIdentity(entry) && (!entry.owner || me === entry.owner);
+
+  useEffect(() => {
+    pruneOldStudioDrafts(globalThis.localStorage, { protectIds: cid ? [cid] : [] });
+  }, [cid]);
 
   useEffect(() => {
     if (entry?.submission && me && me === entry.owner && wallet.appNetwork === 'mainnet' && !wallet.networkMismatch) clearHandoff(entry);

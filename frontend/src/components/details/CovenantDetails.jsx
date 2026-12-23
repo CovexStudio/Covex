@@ -287,8 +287,8 @@ function SourceBlock({ c, focusLine }) {
     if (!focusLine || !text) return;
     document.getElementById(`cd-l-${c.source_sha256.slice(0, 8)}-${focusLine}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [focusLine, text, c.source_sha256]);
-  // Preserve the published file exactly. Only inline, unpublished annotations are stripped.
-  const shown = text ? (c.inline != null ? stripComments(text) : text) : '';
+  // Never display source comments on Details (hash verification still runs on the exact published bytes above).
+  const shown = text ? stripComments(text) : '';
   const [dl, setDl] = useState('');
   useEffect(() => {
     if (!shown) { setDl(null); return undefined; }

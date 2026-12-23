@@ -5,6 +5,7 @@ import { compileFacts } from './claim/genesisPlan.js';
 import { handoffFrom, saveHandoff } from './claim/publishHandoff.js';
 import { p2shAddressOf } from './claim/claimModel.js';
 import { artifactFrom, listMine, readMine, saveMine, studioPathOf } from './platform/myCovenants.js';
+import { setItemWithEviction } from './storageQuota.js';
 
 const id = /^[0-9a-f]{64}$/;
 const key = txid => 'covex.mainnet.editor.v1:' + txid;
@@ -67,7 +68,8 @@ export function reserveWorkspace({ snapshot, receipt, plan, owner }, storage = g
     script_hash:plan.scriptHash, address:p2shAddressOf(plan.scriptHash), submission:'unresolved',
   };
   const text = JSON.stringify(entry);
-  storage.setItem(key(txid), text);
+  const saved = setItemWithEviction(storage, key(txid), text, { protectIds: [txid, binding, snapshot.draft_id].filter(Boolean) });
+  if (!saved.ok) throw new Error('Save the project and check device storage before funding.');
   if (storage.getItem(key(txid)) !== text) throw new Error('Save the project and check device storage before funding.');
   return entry;
 }

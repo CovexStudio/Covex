@@ -3,6 +3,8 @@
 // previewed against a simulated coin and tested before anything is paid. Deploy to Covex then funds
 // the first coin and signs the publish, which is still the one publish path. Drafts live in this
 // browser; the site files are saved like any workspace.
+import { setItemWithEviction } from '../storageQuota.js';
+
 const KEY = 'covex:studio-drafts';
 const HEX64 = /^[0-9a-f]{64}$/;
 const local = () => { try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; } };
@@ -29,7 +31,7 @@ export function saveDraftCovenant(d, storage = local()) {
     saved_at: Date.now(),
   };
   if (!e.source) return false;
-  try { storage.setItem(KEY, JSON.stringify([e, ...readAll(storage).filter((x) => x.id !== id)].slice(0, 50))); return true; } catch { return false; }
+  return setItemWithEviction(storage, KEY, JSON.stringify([e, ...readAll(storage).filter((x) => x.id !== id)].slice(0, 50)), { protectIds: [id, e.funded_as].filter(Boolean) }).ok;
 }
 
 /** The draft as a My covenants entry with no coin: the editor reads it like any other entry. */

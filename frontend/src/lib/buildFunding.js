@@ -1,4 +1,5 @@
 import { assertDraftCurrent, reserveWorkspace, acceptWorkspace } from './genesisWorkspace.js';
+import { setItemWithEviction } from './storageQuota.js';
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex } from '@noble/hashes/utils';
 import { pendingChain } from '../wallet/core/pendingChain.js';
@@ -116,11 +117,12 @@ export async function fundGenesis({ plan, address, name, sign, signal, current, 
     const txid = transactionIdFor(check);
     const receipt = { txid, amount:String(plan.amountSompi), binding:plan.covenantId };
     const persist = () => {
+      const protectIds = [receipt.txid, receipt.binding, workspace?.draft_id].filter(Boolean);
       if (workspace) reserveWorkspace({ snapshot:workspace, receipt, plan, owner:address }, storage);
-      storage.setItem(key, JSON.stringify(receipt));
+      if (!setItemWithEviction(storage, key, JSON.stringify(receipt), { protectIds }).ok) throw new Error('Could not retain the funding receipt. Nothing was sent.');
       if (draftKey) {
         marker = receipt.binding || receipt.txid;
-        storage.setItem(draftKey, marker);
+        if (!setItemWithEviction(storage, draftKey, marker, { protectKeys: [key], protectIds }).ok) throw new Error('Could not retain the funding receipt. Nothing was sent.');
       }
       if (fundingReceipt(address, plan.scriptHash, storage)?.txid !== txid) throw new Error('Could not retain the funding receipt. Nothing was sent.');
     };

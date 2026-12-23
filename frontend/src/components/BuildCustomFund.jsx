@@ -35,6 +35,7 @@ export default function BuildCustomFund({ compiled, source = '', sourceProject, 
 function FundingSession({ wallet, result, source, sourceProject, draftId, resumeOnly, onFunded }) {
   const navigate = useNavigate();
   const opened = useRef(false);
+  const recordedTx = useRef('');
   const snapshot = () => fundingWorkspace({ result, source, sourceProject, draftId });
   const { address, signTransactionInputs } = wallet;
   const signMessage = wallet.signClaimMessage || wallet.signMessage;
@@ -140,6 +141,8 @@ function FundingSession({ wallet, result, source, sourceProject, draftId, resume
   // The deploy record trails the broadcast while the node and index catch up. It is retried with a
   // growing wait and its state shows on the page, with a way to try again.
   const recordNow = ({ txid, redeemHex }) => {
+    if (!txid || !redeemHex || recordedTx.current === txid) return;
+    recordedTx.current = txid;
     setRec({ state: 'busy', txid, redeemHex, msg: 'Recording the deploy with Covex while Kaspa confirms it.' });
     recordGenesisDeploy({ genesisTxId: txid, outpointIndex: 0, redeemHex, onTry: ({ attempt }) => setRec((r) => ({ ...r, msg: `Recording the deploy with Covex while Kaspa confirms it (try ${attempt}).` })) })
       .then((r) => setRec((x) => ({ ...x, state: r.ok ? 'done' : 'error', msg: r.ok ? 'Covex recorded the deploy.' : `Covex has not recorded the deploy yet: ${r.error || `answer ${r.status}`}. This does not change the confirmed transaction.` })))
@@ -191,6 +194,9 @@ function FundingSession({ wallet, result, source, sourceProject, draftId, resume
     const { stage, receipt, opened:workspace } = await fundGenesis({ plan:run.plan, workspace:run.workspace,
       address, name, signal, current, onStage:say, sign:signTransactionInputs });
     current();
+    if (stage === 'submitted' && receipt?.binding && run.plan?.redeemHex) {
+      recordNow({ txid: receipt.txid, redeemHex: run.plan.redeemHex });
+    }
     if (stage === 'submitted' && workspace) enterStudio(receipt, workspace);
     else say(stage, { receipt });
   });
@@ -201,6 +207,9 @@ function FundingSession({ wallet, result, source, sourceProject, draftId, resume
     say('confirming', { msg:'Checking the first coin on the public Kaspa index' });
     await boundedApproval(() => checkGenesis(receipt, facts.p2shHex), 15000, 'The index did not respond. Do not send it again.', signal);
     current();
+    if (receipt?.binding && facts.redeemHex) {
+      recordNow({ txid: receipt.txid, redeemHex: facts.redeemHex });
+    }
     const workspace = acceptWorkspace({ receipt, hash:facts.p2shHex.slice(4, 68), owner:address, confirmed:true, legacySnapshot:snapshot() });
     enterStudio(receipt, workspace);
   });
