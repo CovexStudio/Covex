@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -89,6 +89,7 @@ function shellFor({ canonical, index, route }) {
 // wallet pages and redirect-only shells are owned by their deployment steps.
 const withRoot = process.argv.includes('--with-root');
 const written = [];
+const writtenFiles = new Set([resolve(join(stage, 'index.html'))]);
 for (const { p } of cards.ROUTES) {
   if (p === '/' ? !withRoot : p.endsWith('/')) continue;
   let dir = stage;
@@ -102,5 +103,39 @@ for (const { p } of cards.ROUTES) {
   if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error('Refusing to overwrite a shell link');
   writeFileSync(file, preloadRoute(shellFor(cards.routeMetadata(p)), p));
   written.push(p);
+  writtenFiles.add(resolve(file));
 }
-console.log('route-meta-shells: ' + written.length + ' fixed shells');
+
+// Also keep any other pre-existing Covex SPA route shells in the staged release
+// (e.g. legacy prerendered route dirs preserved across releases) synced to the
+// freshly built Vite entry JS/CSS block, without touching _wallet/, tools/, or
+// independent event shells that do not load /assets/index-*.js.
+const assetBlockRe = /([ \t]*<script type="module" crossorigin src="\/assets\/index-[\w-]+\.js"><\/script>[\s\S]*?)(?=[ \t]*<\/head>)/;
+const rootAssetBlock = root.match(assetBlockRe)?.[1];
+const skipTopDirs = new Set(['_wallet', 'assets', 'tools', 'site-sdk', 'og', 'fonts']);
+let syncedExtra = 0;
+if (rootAssetBlock) {
+  const walk = (dir, depth = 0) => {
+    for (const ent of readdirSync(dir, { withFileTypes: true })) {
+      if (ent.isSymbolicLink()) continue;
+      if (depth === 0 && ent.isDirectory() && skipTopDirs.has(ent.name)) continue;
+      const full = join(dir, ent.name);
+      if (ent.isDirectory()) {
+        walk(full, depth + 1);
+      } else if (ent.isFile() && ent.name === 'index.html') {
+        const abs = resolve(full);
+        if (writtenFiles.has(abs)) continue;
+        const html = readFileSync(full, 'utf8');
+        if (!assetBlockRe.test(html)) continue;
+        const updated = html.replace(assetBlockRe, () => rootAssetBlock);
+        if (updated !== html) {
+          writeFileSync(full, updated);
+          syncedExtra += 1;
+        }
+      }
+    }
+  };
+  walk(stage, 0);
+}
+
+console.log('route-meta-shells: ' + written.length + ' fixed shells' + (syncedExtra ? ', ' + syncedExtra + ' synced extra shells' : ''));

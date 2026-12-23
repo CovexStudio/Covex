@@ -12,7 +12,7 @@
     "build:cold-tool": "node tools/cold-recovery/build-cold-tool.mjs",
     "prebuild": "node scripts/generate-release.mjs && node scripts/generate-atlas-data.mjs && node scripts/check-sandbox.mjs && node tools/cold-recovery/build-cold-tool.mjs",
     "build": "node scripts/gen-covenant-spec.mjs && vite build",
-    "postbuild": "node tools/package-recovery.mjs",
+    "postbuild": "node tools/package-recovery.mjs && node scripts/route-meta-shells.mjs dist --with-root",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
