@@ -202,3 +202,21 @@ describe('keyless covenant spend validation and dispatch', () => {
     await expect(dispatch.send({ body, check_only: false }, ac.signal)).rejects.toThrow(/approval/);
   });
 });
+
+describe('keyless permit released inside reviews.run', () => {
+  it('a permit released with the page signal is accepted by send; a run child signal is not', async () => {
+    const submit = vi.fn(async (req) => (req.check_only ? { checked: true } : { txid: 'ab'.repeat(32) }));
+    const reviews = createEventReviews(() => {}, { host: null });
+    reviews.start();
+    const body = tx();
+    const good = createEventDispatch({ submit });
+    await reviews.run(async () => { good.release(body, reviews.signal()); });
+    expect(good.hasPermit(body, reviews.signal())).toBe(true);
+    expect((await good.send({ body }, reviews.signal())).txid).toBe('ab'.repeat(32));
+    const bad = createEventDispatch({ submit });
+    await reviews.run(async signal => { bad.release(body, signal); });
+    expect(bad.hasPermit(body, reviews.signal())).toBe(false);
+    await expect(bad.send({ body }, reviews.signal())).rejects.toThrow(/approval/);
+    reviews.close();
+  });
+});

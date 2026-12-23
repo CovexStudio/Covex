@@ -541,7 +541,8 @@ export default function CreatorEventPage() {
             signal.throwIfAborted();
             if (!(await ask(prepared.summary, signal))) throw new Error('Declined on the Covex page.');
             signal.throwIfAborted();
-            dispatch.release(body, signal);
+            signal.throwIfAborted();
+            dispatch.release(body, reviews.signal());
           });
         }
         const out = await dispatch.send({ body, check_only: checkOnly }, reviews.signal());
