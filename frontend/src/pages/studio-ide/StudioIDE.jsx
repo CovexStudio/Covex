@@ -1009,6 +1009,21 @@ function Workspace({ cid }) {
     return r;
   };
 
+  const liveOnly = !session && !view && noLocalFiles && !starterShown && !!entry?.published && !!meta.event_id;
+  const screen = !liveOnly && files['index.html']?.text ? scene : '';
+  const [sdkCode, setSdkCode] = useState('');
+  useEffect(() => {
+    let live = true;
+    fetch('/site-sdk/v1.js').then((r) => (r.ok ? r.text() : '')).then((t) => { if (live && t) setSdkCode(t); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
+  const localLive = !!(editable && me && covexWallet && !view && !screen && !liveOnly && files[files[previewPage] ? previewPage : HOME]?.text);
+  const liveLocalDoc = useMemo(() => {
+    if (!localLive) return '';
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    return liveLocalLook(files, files[previewPage] ? previewPage : HOME, origin, sdkCode, cid);
+  }, [localLive, files, previewPage, sdkCode, cid]);
+  const lookDoc = useMemo(() => (view || localLive) && !screen ? '' : staticLook(files, screen), [files, view, localLive, screen]);
   const simulatedScope = !!(!root || sim.coin || sim.daa || sim.wallet !== undefined || scene);
   useLayoutEffect(() => previewRequests.start({
     address: me, network: wallet.appNetwork, mismatch: wallet.networkMismatch, covex: covexWallet,
@@ -1393,8 +1408,6 @@ function Workspace({ cid }) {
 
   const endGuide = () => { setGuide(-1); try { localStorage.setItem('covex:studio-guide', 'done'); } catch { void 0; } };
 
-  // Before sign in the preview shows the page's HTML and CSS with scripts off, so a creator sees it at once.
-  const liveOnly = !session && !view && noLocalFiles && !starterShown && !!entry?.published && !!meta.event_id;
   // Opening a file (the SilverScript or a starter file) shows it in the editor; the preview keeps the live site.
   const firstActive = useRef(active);
   const [fileOpened, setFileOpened] = useState(false);
@@ -1403,20 +1416,6 @@ function Workspace({ cid }) {
   // Phones: the Tools strip scrolls sideways; the open tool always scrolls into view, so it is never cut at the edge.
   const toolStripRef = useRef(null);
   useEffect(() => { const el = toolStripRef.current?.querySelector('[aria-selected="true"]'); if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [activity, mTab, phone]);
-  const screen = !liveOnly && files['index.html']?.text ? scene : '';
-  const [sdkCode, setSdkCode] = useState('');
-  useEffect(() => {
-    let live = true;
-    fetch('/site-sdk/v1.js').then((r) => (r.ok ? r.text() : '')).then((t) => { if (live && t) setSdkCode(t); }).catch(() => {});
-    return () => { live = false; };
-  }, []);
-  const localLive = !!(editable && me && covexWallet && !view && !screen && !liveOnly && files[files[previewPage] ? previewPage : HOME]?.text);
-  const liveLocalDoc = useMemo(() => {
-    if (!localLive) return '';
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    return liveLocalLook(files, files[previewPage] ? previewPage : HOME, origin, sdkCode, cid);
-  }, [localLive, files, previewPage, sdkCode, cid]);
-  const lookDoc = useMemo(() => (view || localLive) && !screen ? '' : staticLook(files, screen), [files, view, localLive, screen]);
   const chooseScreen = id => {
     if (id && device === 'compare') pickDevice('desktop');
     setScene(id);
