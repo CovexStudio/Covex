@@ -29,7 +29,7 @@ export default function ConnectedAccount({ className = '' }) {
       <div className="cx-account-addr"><ChainId value={address} kind="address" /></div>
       {key ? <div className="cx-account-addr" data-testid="connected-account-key"><span className="cx-account-k">Signing key</span><ChainId value={key} /></div> : null}
       <button type="button" className="cx-account-btn" onClick={switchAccount} data-testid="connected-account-switch">Switch wallet or account</button>
-      <p className="cx-account-help">Covex Wallet keeps several wallets. Pick one under Wallets in its Tools tab, then connect again here.</p>
+      <p className="cx-account-help">Covex Wallet keeps several wallets. Pick one under Wallets in its Settings tab, then connect again here.</p>
     </div>
   );
 }

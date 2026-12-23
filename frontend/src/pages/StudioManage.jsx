@@ -66,7 +66,7 @@ function WalletCard() {
           </dl>
           <div className="me-wallet-foot">
             <button type="button" className="me-btn me-btn-ghost" onClick={switchAccount} data-testid="connected-account-switch">Switch wallet or account</button>
-            <p className="me-help">Covex Wallet keeps several wallets. Pick one under Wallets in its Tools tab, then connect again here.</p>
+            <p className="me-help">Covex Wallet keeps several wallets. Pick one under Wallets in its Settings tab, then connect again here.</p>
           </div>
         </details>
       )}
