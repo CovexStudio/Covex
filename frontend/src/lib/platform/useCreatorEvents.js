@@ -160,16 +160,16 @@ export function useCreatorEvents() {
         // Coins at the event's own contract addresses that the registry does not follow (a stateless
         // fee vault), attributed to this event only, so the card shows the same locked figure as the
         // Details "Locked now" (see eventAddressCoins.js).
-        if (rows.length && alive && !controller.signal.aborted) {
+        if (read.length && alive && !controller.signal.aborted) {
           const fetchJson = async (path, signal) => {
             const r = await fetch(apiUrl(path), { signal, headers: { accept: 'application/json' }, cache: 'no-store' });
             if (!r.ok) throw new Error(String(r.status));
             return r.json();
           };
-          const projects = rows.map((r) => r.project);
+          const projects = read.map((r) => r.project);
           const atById = await readAddressTargets(projects, fetchJson, controller.signal);
           if (!alive || controller.signal.aborted) return;
-          for (const r of rows) {
+          for (const r of read) {
             if (r.coinsUnread) continue;
             const own = ownAddressCoins(r.project, atById.get(r.project?.id), r.instances, projects);
             if (own === null) { r.coinsUnread = true; continue; }
