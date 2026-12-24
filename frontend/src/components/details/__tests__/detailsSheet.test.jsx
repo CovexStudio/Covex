@@ -43,8 +43,10 @@ describe('the control is built into every event shell', () => {
     expect(strip(SRC('components/ChessGamePage.jsx'))).toMatch(/<SiteBackBar details=\{data\.row \? <CovenantDetails kind="chess"/);
     expect(strip(SRC('pages/StudioGames.jsx'))).toMatch(/<SiteBackBar details=\{game \? \(kind === 'chess' \? <CovenantDetails kind="chess"/);
     expect(strip(SRC('sites/ClaimedSite.jsx'))).toMatch(/<SiteBackBar details=\{!error && data && claim \? <Details claim=\{claim\} spec=\{spec\} evidence=\{evidence\} liveAddress=\{liveAddress\} \/> : null\}/);
+    // CC-111: creator events have no strip; Details sits in the compact floating icon control.
     const ev = strip(SRC('sites/CreatorEventPage.jsx'));
-    expect(ev).toMatch(/<SiteBackBar[\s\S]{0,240}?details=\{<EventDetails project=\{project\} embedded /);
+    expect(ev).not.toMatch(/<SiteBackBar/);
+    expect(ev).toMatch(/<DetailsSheet icon hideTrigger=\{ownDetails\}>\{project \? <EventDetails project=\{project\} embedded /);
   });
   it('the old Details tab is no longer drawn in the tab bar, its links open the sheet', () => {
     const site = strip(SRC('sites/CovenantSite.jsx'));

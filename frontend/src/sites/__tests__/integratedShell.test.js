@@ -6,16 +6,15 @@ const SRC = readFileSync(join(process.cwd(), 'src/sites/CreatorEventPage.jsx'), 
 const CSS = readFileSync(join(process.cwd(), 'src/sites/eventShell.css'), 'utf8');
 
 describe('integrated event shell (CC-51 SHELL.md gates)', () => {
-  it('draws the Covex row with Back and Details on every event, integrated or plain', () => {
-    const at = SRC.indexOf('<SiteBackBar');
-    expect(at).toBeGreaterThan(0);
-    const before = SRC.slice(Math.max(0, at - 80), at);
-    expect(before).not.toMatch(/integrated\s*\?|&&\s*$/);
-    expect(SRC).toMatch(/<SiteBackBar[\s\S]{0,240}?details=\{<EventDetails project=\{project\} embedded /);
-    expect(SRC).toContain('by its creator');
+  it('draws no platform strip above the event, only the compact Details icon unless the event has its own', () => {
+    expect(SRC).not.toContain('<SiteBackBar');
+    expect(SRC).not.toContain('by its creator');
+    expect(SRC).toMatch(/<DetailsSheet icon hideTrigger=\{ownDetails\}>\{project \? <EventDetails project=\{project\} embedded /);
+    expect(SRC).toContain("'page.chrome': async ({ details }) => { setOwnDetails(details === true); return true; }");
+    expect(SRC).toContain("'page.explore': async () => { window.location.assign('/'); return true; }");
   });
-  it('hides only the plain strip and cover block in integrated mode', () => {
-    expect(SRC).toMatch(/integrated \|\| \(live && !left && !layoutKnown\) \? null : <div className="ps-trust"/);
+  it('hides only the cover block in integrated mode', () => {
+    expect(SRC).not.toContain('ps-trust');
     expect(SRC).toMatch(/cover && !integrated/);
   });
   it('themes informational Details and keeps payment and permission reviews under Covex control', () => {
@@ -23,7 +22,8 @@ describe('integrated event shell (CC-51 SHELL.md gates)', () => {
     expect(CSS).toMatch(/body\[data-ev-theme\] \.cxd-sheet/);
     expect(CSS).not.toMatch(/body\[data-ev-theme\][^{]*\.ps-(?:sheet|row|totals)/);
   });
-  it('keeps the row controls at 44 px', () => {
-    expect(CSS).toMatch(/data-layout="integrated"\] \.cxd-btn \{[^}]*height: 44px/);
+  it('keeps the floating Details icon at 44 px', () => {
+    const sheet = readFileSync(join(process.cwd(), 'src/components/details/detailsSheet.css'), 'utf8');
+    expect(sheet).toMatch(/\.ps-details-float \.cxd-btn-icon \{[^}]*width: 44px;[^}]*height: 44px;/);
   });
 });

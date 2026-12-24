@@ -1150,6 +1150,8 @@ function Workspace({ cid }) {
       'page.route': async () => ({ page: previewPageRef.current, params: routeRef.current }),
       'page.link': async ({ page: pg, params }) => ({ url: meta.event_id ? shareLink(window.location.origin, meta.event_id, '', pg === undefined || pg === null ? paramFromPage(previewPageRef.current) : pageFromParam(pg), params) : '' }),
       'page.back': async () => { log('info', 'On the event page this goes back one step.'); return true; },
+      'page.explore': async () => { log('info', 'On the event page this goes back to Explore.'); return true; },
+      'page.chrome': async () => true,
       'page.details': async (p) => { setToast(`On the event page this opens Details${p?.part ? ` on ${p.part}` : ''}.`); return true; },
       'page.layout': async ({ layout: l, theme: t }) => {
         const r = readTheme(t || '');

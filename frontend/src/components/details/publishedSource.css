@@ -78,3 +78,9 @@ dialog.psrc .psrc-code{max-height:max(36dvh,calc(96dvh - 315px))}
   .psrc .psrc-find input{font-size:16px}
   .psrc .psrc-find>div:nth-child(2){flex-grow:1}
 }
+/* CC-111: the Inspect section holds eight tools in one sideways scrolling row of 44 px chips. */
+.psrc .psrc-tabs-inspect{display:flex;flex-wrap:nowrap;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 0 8px;border-block:0;margin:4px 0 14px}
+.psrc .psrc-tabs-inspect::-webkit-scrollbar{display:none}
+.psrc .psrc-tabs-inspect button{flex:0 0 auto;min-height:44px;padding:6px 14px;border:1px solid var(--p-line);border-radius:999px;white-space:nowrap}
+.psrc .psrc-tabs-inspect button[aria-selected=true]{box-shadow:none;border-color:var(--p-accent)}
+.psrc[data-psrc-view="inspect"]>.psrc-actions{justify-content:flex-end;margin-bottom:6px}

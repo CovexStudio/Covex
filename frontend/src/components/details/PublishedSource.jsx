@@ -157,9 +157,14 @@ function checkRows(d,project,contract,legacy){
   ];
 }
 
-export default function PublishedSource({project,d,legacy}){
-  const [tab,go]=useState(0),[choice,choose]=useState(0),[file,setFile]=useState('');
+export default function PublishedSource({project,d,legacy,view='full'}){
+  // CC-111: on event Details, 'overview' shows only the Inspect overview content inside Overview, and
+  // 'inspect' holds Source, Script, Opcodes, Website, Logic, Activity, Verify and Recovery with the
+  // Covenant X-Ray and Remix triggers, in the Inspect section. Other panels keep the full inspector.
+  const overviewOnly=view==='overview', inspectOnly=view==='inspect';
+  const [tabState,go]=useState(inspectOnly?1:0),[choice,choose]=useState(0),[file,setFile]=useState('');
   const [remix,open]=useState(false),[busy,wait]=useState(false),[message,note]=useState(''),[matched,confirmFiles]=useState(false);
+  const tab=overviewOnly?0:tabState;
   const scope=useId(),nav=useRef(null),job=useRef(null);
   useEffect(()=>()=>{job.current?.abort();job.current=null;},[]);
   const ev=useMemo(()=>{
@@ -224,12 +229,13 @@ export default function PublishedSource({project,d,legacy}){
     if(!listing||listing.cut)return <p>The opcode list is incomplete. Inspect the original bytes.</p>;
     return <Snippet name="opcodes.txt" text={listingText(listing)}/>;
   };
-  return <section className="psrc" data-testid="public-source" aria-label="Published code and verification">
-    <div className="psrc-actions">
-      <strong className="psrc-title"><FileCode2/> Inspect</strong>
+  const shownTabs=tabs.map((name,i)=>[name,i]).filter(([,i])=>!inspectOnly||i!==0);
+  return <section className="psrc" data-testid="public-source" data-psrc-view={view} aria-label={overviewOnly?'Published code and verification':inspectOnly?'Inspect tools':'Published code and verification'}>
+    {overviewOnly?null:<div className="psrc-actions">
+      {inspectOnly?null:<strong className="psrc-title"><FileCode2/> Inspect</strong>}
       <button onClick={()=>select(5)} aria-label="Covenant X-Ray"><ScanLine/><span>Covenant X-Ray</span></button>
       {project&&<button className="psrc-accent" aria-expanded={remix} onClick={()=>open(!remix)}><GitFork/>Remix</button>}
-    </div>
+    </div>}
     {remix&&<div className="psrc-box">
       <strong>Independent Studio draft</strong>
       {problem?<p>{problem}</p>:<>
@@ -239,12 +245,13 @@ export default function PublishedSource({project,d,legacy}){
         <button className="psrc-accent" disabled={busy} onClick={()=>filesFor('remix')}>Create local draft</button>
       </>}
     </div>}
-    <div className="psrc-tabs" role="tablist" aria-label="Event inspector" ref={nav} onKeyDown={e=>{
-      const to={ArrowLeft:(tab+tabs.length-1)%tabs.length,ArrowRight:(tab+1)%tabs.length,Home:0,End:tabs.length-1}[e.key];
+    {overviewOnly?null:<div className={"psrc-tabs"+(inspectOnly?" psrc-tabs-inspect":"")} role="tablist" aria-label="Event inspector" ref={nav} onKeyDown={e=>{
+      const order=shownTabs.map(([,i])=>i), at=Math.max(0,order.indexOf(tab));
+      const to={ArrowLeft:order[(at+order.length-1)%order.length],ArrowRight:order[(at+1)%order.length],Home:order[0],End:order[order.length-1]}[e.key];
       if(to!==undefined){e.preventDefault();select(to,true);}
     }}>
-      {tabs.map((name,i)=><button role="tab" aria-label={name} title={name} aria-selected={tab===i} id={scope+'-tab'+i} aria-controls={scope+'-content'} tabIndex={tab===i?0:-1} key={i} onClick={()=>select(i)}>{compactTabs[i]}</button>)}
-    </div>
+      {shownTabs.map(([name,i])=><button role="tab" aria-label={name} title={name} aria-selected={tab===i} id={scope+'-tab'+i} aria-controls={scope+'-content'} tabIndex={tab===i?0:-1} key={i} onClick={()=>select(i)}>{compactTabs[i]}</button>)}
+    </div>}
     {busy&&<button onClick={()=>job.current?.abort()}>Cancel check</button>}
     {message&&<p role="status">{message}</p>}
     <div key={tab} role="tabpanel" id={scope+'-content'} aria-labelledby={scope+'-tab'+tab} className="psrc-pane">

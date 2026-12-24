@@ -32,7 +32,7 @@ import { historyHandlers } from '../lib/platform/siteHistory.js';
 import { paramsFromSearch, withParams, frameQuery, sameParams, shareLink, shareImageUrl } from '../lib/platform/siteRoute.js';
 import { pageFromParam, paramFromPage, readPagesJson, PAGES_FILE, isUnknownSitePage } from '../lib/platform/sitePages.js';
 import { readTheme, themeVars, layoutOf, DETAIL_PARTS } from '../lib/platform/eventTheme.js';
-import { detailsHref } from '../components/details/DetailsSheet.jsx';
+
 import { createEventDispatch, prepareKeylessSpend } from '../lib/platform/eventDispatch.js';
 import { planFunding, reviewSpend } from '../lib/platform/spendIntent.js';
 import { partialSummary } from '../lib/platform/cosign.js';
@@ -56,9 +56,7 @@ import { addSignatures } from '../lib/platform/partialSpend.js';
 import { spendStory } from '../lib/platform/spendStory.js';
 import { setPageTitleOverride, clearPageTitleOverride } from '../lib/pageTitle.js';
 import EventDetails from '../components/details/EventDetails.jsx';
-import SiteBackBar from './SiteBackBar.jsx';
-import { lookupCreatorPlacements } from '../lib/eventOrder.js'; // MAX tier events drop "by its creator"
-import { pacedFetch } from '../lib/edgeReadPace.js';
+import DetailsSheet, { detailsHref } from '../components/details/DetailsSheet.jsx';
 import LeaveSheet, { openOutside, AskSheet } from './LeaveSheet.jsx';
 import SheetClose from './SheetClose.jsx';
 import { createDataHub, dataHandlers } from '../lib/platform/siteData.js';
@@ -267,7 +265,7 @@ function DeviceKeys({ projectId }) {
 // Details) sits just under the site header.
 function showEventTop() {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
-  const anchor = document.querySelector('.ps-page .cs-backbar') || document.querySelector('iframe.ps-frame');
+  const anchor = document.querySelector('.ps-page .ps-event-stage') || document.querySelector('iframe.ps-frame');
   if (!anchor) return;
   const header = document.querySelector('.site-header');
   let offset = 0;
@@ -288,10 +286,6 @@ export default function CreatorEventPage() {
   const walletRef = useRef(wallet);
   useLayoutEffect(() => { walletRef.current = wallet; }, [wallet]);
   const [project, setProject] = useState(null);
-  // events whose creator holds a live MAX tier do not show "by its creator" in the
-  // back bar. The tier is the same live paid window Explore stamps on the card (paid-status of the
-  // event's owner address). Until that read answers, or if it fails, the phrase stays as it is.
-  const [creatorTier, setCreatorTier] = useState('');
   const [error, setError] = useState('');
   const [height, setHeight] = useState(720);
   const [sheet, setSheet] = useState(null);
@@ -354,7 +348,6 @@ export default function CreatorEventPage() {
     return { version: u.version, entry: u.entry || 'index.html', review: u.review };
   }, [project]);
   const [refreshId, refreshHoldings] = useState(0);
-  const [copied, setCopied] = useState(false);
   const readHoldings = useCallback(async signal => {
     const data = await getInstancesFull(project.id, { signal });
     return { data, refreshId, holdings: readEventHoldings(data, Date.now(), project) };
@@ -372,11 +365,13 @@ export default function CreatorEventPage() {
   // Until the site says which layout it wants, Covex draws neither the plain strip nor the cover,
   // so an integrated site never flashes the plain look. A site that says nothing is plain.
   const [layoutKnown, setLayoutKnown] = useState(false);
+  // CC-111: true once the site kit reports that the event draws its own visible Details trigger.
+  const [ownDetails, setOwnDetails] = useState(false);
   const bridgeRef = useRef(null);
   const shareUrl = () => shareLink(window.location.origin, project.id, covenantId, pageFromParam(searchRef.current.get('page')), paramsFromSearch(searchRef.current));
   const share = () => {
     const url = shareUrl();
-    navigator.clipboard?.writeText(url).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1400); }).catch(() => {});
+    navigator.clipboard?.writeText(url).catch(() => {});
     return url;
   };
   const pageInfo = useCallback(() => {
@@ -689,6 +684,10 @@ export default function CreatorEventPage() {
       'page.route': async () => ({ page: pageFromParam(searchRef.current.get('page')) || 'index.html', params: paramsFromSearch(searchRef.current) }),
       'page.link': async ({ page: pg, params }) => ({ url: shareLink(window.location.origin, project.id, covenantId, pg === undefined || pg === null ? pageFromParam(searchRef.current.get('page')) : pageFromParam(pg), params) }),
       'page.back': async () => { window.history.back(); return true; },
+      // Covex.backToExplore(): leaves the event for Explore.
+      'page.explore': async () => { window.location.assign('/'); return true; },
+      // The site kit reports whether the event draws its own visible Details trigger.
+      'page.chrome': async ({ details }) => { setOwnDetails(details === true); return true; },
       'page.details': async (p) => { openDetails(p?.part); return true; },
       'page.layout': async ({ layout: l, theme: t }) => {
         const r = readTheme(t || '');
@@ -779,25 +778,6 @@ export default function CreatorEventPage() {
 
   const answer = yes => sheet?.answer(yes);
 
-  const ownerAddress = String(project?.owner_address || '');
-  useEffect(() => {
-    setCreatorTier('');
-    if (!ownerAddress) return undefined;
-    const controller = new AbortController();
-    let stopped = false;
-    lookupCreatorPlacements([ownerAddress], (addr) => pacedFetch(
-      apiUrl(`/paid-status?address=${encodeURIComponent(addr)}&network=mainnet`),
-      { signal: controller.signal },
-      { priority: 1, timeoutMs: 4000 },
-    ).then((paid) => (paid && paid.ok ? paid.json() : null)).catch((e) => {
-      if (controller.signal.aborted || e?.name === 'AbortError') throw e;
-      return null;
-    }))
-      .then((found) => { if (!stopped) setCreatorTier(String(found[ownerAddress]?.creator_tier || 'FREE')); })
-      .catch(() => {});
-    return () => { stopped = true; controller.abort(); };
-  }, [ownerAddress]);
-  const maxTier = creatorTier === 'MAX';
 
   if (error) return <main className="ps-page"><div className="ps-wrap">
     <h1 className="ps-h1">{error === 'missing' ? 'Event not found' : 'Could not load the event'}</h1>
@@ -823,19 +803,15 @@ export default function CreatorEventPage() {
   const style = vars ? { ...vars, '--cs-bg': vars['--ev-bg'], '--cs-text': vars['--ev-text'], '--cs-accent': vars['--ev-accent'] } : undefined;
   return (
     <main className="ps-page" data-event-id={project.id} data-layout={integrated ? 'integrated' : 'plain'} style={style}>
-      {/* Covex writes Details from the stored deploy and the chain, outside the creator's frame, and
-          always draws its control at the top right of the back row . */}
-      <SiteBackBar details={<EventDetails project={project} embedded runSteps={<OpenSteps project={project} reviews={reviews} />} deviceKeys={<><DeviceKeys projectId={project.id} /><ChatKeys projectId={project.id} /></>} />} label={integrated ? <span className="ps-int-by"><span className="ps-int-name">{project.record.name}</span> {maxTier ? null : <span className="ps-int-who">by its creator</span>}</span> : null} />
-      {integrated || (live && !left && !layoutKnown) ? null : <div className="ps-trust" role="note">
-        <div className="ps-trust-main">
-          <span className="ps-trust-name">{project.record.name}</span>
-          <span className="ps-trust-by">{maxTier ? 'Written and deployed on Kaspa, listed on Covex.' : 'Written and deployed by its creator, not by Covex.'}</span>
-        </div>
-        <div className="ps-trust-meta">
-          {locked !== null ? <span className="ps-trust-tvl">{kasText(locked)} locked</span> : null}
-          <button type="button" className="cs-btn cs-btn-ghost cs-btn-sm" onClick={share}>{copied ? 'Copied' : 'Copy link'}</button>
-        </div>
-      </div>}
+      {/* Covex writes Details from the stored deploy and the chain, outside the creator's frame.
+          There is no platform strip above the event: the event's own design starts right under the
+          Covex header. The event opens Details and goes back to Explore through the site kit
+          (Covex.openDetails, Covex.backToExplore). Until an event draws its own Details trigger,
+          one compact 44 px Details icon floats at the top right of the event. */}
+      <div className="ps-event-stage">
+      <div className="ps-details-float" data-own-details={ownDetails ? '1' : '0'}>
+        <DetailsSheet icon hideTrigger={ownDetails}>{project ? <EventDetails project={project} embedded runSteps={<OpenSteps project={project} reviews={reviews} />} deviceKeys={<><DeviceKeys projectId={project.id} /><ChatKeys projectId={project.id} /></>} /> : null}</DetailsSheet>
+      </div>
       <CoinNote ids={[key, ...(project?.record?.roots || []).map((r) => r?.covenant_id)]} />
       {cover && !integrated && (layoutKnown || !live || left) ? <EventCover url={cover} svg={isSvgCover(project.cover)} row={coverRow} /> : null}
       {!live ? (
@@ -865,6 +841,7 @@ export default function CreatorEventPage() {
           />
         )
       ) : null}
+      </div>
       {toast ? <div className="ps-toast" role="status"><span className="ps-toast-from">From the event:</span> {toast}</div> : null}
       {review ? createPortal(<ReviewSheet review={review} onAnswer={answer} />, document.body) : null}
       {chatAsk ? createPortal(<ChatSheet ask={chatAsk} onAnswer={answer} />, document.body) : null}

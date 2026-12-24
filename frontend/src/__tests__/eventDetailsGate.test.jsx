@@ -25,11 +25,11 @@ describe('every event page has a Details section', () => {
   it('CreatorEventPage renders EventDetails in the Covex Details sheet, outside the frame and with no condition', () => {
     const page = strip(SRC('sites/CreatorEventPage.jsx'));
     expect(page).toMatch(/import EventDetails from '\.\.\/components\/details\/EventDetails\.jsx'/);
-    const at = page.indexOf('<SiteBackBar details={<EventDetails project={project} embedded ');
+    // CC-111: no platform strip above the event; the Details sheet is held by the compact icon control.
+    const at = page.indexOf('<DetailsSheet icon hideTrigger={ownDetails}>{project ? <EventDetails project={project} embedded ');
     expect(at).toBeGreaterThan(0);
-    // A direct child of <main> (six spaces in), so no condition and not the frame decides it.
-    const line = page.slice(page.lastIndexOf('\n', at) + 1, page.indexOf('\n', at));
-    expect(line.startsWith('      <SiteBackBar details={<EventDetails ')).toBe(true);
+    expect(page).not.toContain('<SiteBackBar');
+    expect(page).not.toContain('ps-trust');
     expect(page.slice(page.lastIndexOf('return (', at), at)).toMatch(/<main className="ps-page"/);
     // The bridge the creator's code talks to has no way to touch it.
     expect(page).not.toMatch(/'ui\.(details|hide)/);

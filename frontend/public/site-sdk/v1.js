@@ -287,8 +287,47 @@
     var m = document.querySelector && document.querySelector('meta[name="' + name + '"]');
     return m ? String(m.getAttribute('content') || '') : undefined;
   }
+  // CC-111: tell the Covex page whether this event draws its own visible Details trigger, so the
+  // compact Covex Details icon steps aside instead of overlapping it.
+  var lastChrome = null;
+  function visibleDetailsTrigger() {
+    if (!hasDom || !document.querySelectorAll) return false;
+    if (/^\s*(own|site|event)\s*$/i.test(meta('covex:details') || '')) return true;
+    var els = document.querySelectorAll('[data-covex="details"]');
+    for (var i = 0; i < els.length; i += 1) {
+      var el = els[i];
+      var r = el.getBoundingClientRect ? el.getBoundingClientRect() : { width: 0, height: 0 };
+      if (r.width < 8 || r.height < 8) continue;
+      var cs = window.getComputedStyle ? window.getComputedStyle(el) : null;
+      if (cs && (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) === 0)) continue;
+      return true;
+    }
+    return false;
+  }
+  function reportChrome() {
+    var own = visibleDetailsTrigger();
+    if (own === lastChrome) return;
+    lastChrome = own;
+    call('page.chrome', { details: own }).catch(function () {});
+  }
+  function watchChrome() {
+    if (!hasDom) return;
+    reportChrome();
+    [400, 1200, 3000].forEach(function (ms) { setTimeout(reportChrome, ms); });
+    if (typeof MutationObserver === 'function' && document.documentElement) {
+      var queued = false;
+      var mo = new MutationObserver(function () {
+        if (queued) return;
+        queued = true;
+        setTimeout(function () { queued = false; reportChrome(); }, 250);
+      });
+      mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'hidden', 'data-covex'] });
+    }
+    window.addEventListener('resize', reportChrome);
+  }
   function boot() {
     markCurrent();
+    watchChrome();
     var layout = meta('covex:layout');
     var theme = meta('covex:theme');
     var params = {};
@@ -967,6 +1006,9 @@
         return function () { node.removeEventListener('click', go); };
       }
     }),
+    // CC-111: open the Covex Details sheet, or go back to Explore, from the event's own header.
+    openDetails: function (part) { return call('page.details', part ? { part: String(part) } : {}); },
+    backToExplore: function () { return call('page.explore', {}); },
     page: Object.freeze({
       info: function () { return call('page.info'); },
       on: function (name, fn) {

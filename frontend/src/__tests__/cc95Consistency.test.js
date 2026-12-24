@@ -53,6 +53,8 @@ describe('consistency: claim fragment', () => {
 describe('consistency: MAX trust line', () => {
   it('a MAX creator event does not say "by its creator" in the trust line', () => {
     const page = fs.readFileSync(path.resolve(__dirname, '..', 'sites/CreatorEventPage.jsx'), 'utf8');
-    expect(page).toContain("maxTier ? 'Written and deployed on Kaspa, listed on Covex.'");
+    // CC-111: the trust line and the strip are gone from creator event pages.
+    expect(page).not.toContain('by its creator');
+    expect(page).not.toContain('ps-trust');
   });
 });

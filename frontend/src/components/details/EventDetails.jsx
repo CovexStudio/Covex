@@ -470,6 +470,7 @@ const SECTIONS = [
   ['settlement', 'Settlement and protections'],
   ['identity', 'Identity'],
   ['source', 'Source code'],
+  ['inspect', 'Inspect'],
 ];
 // Older links and the site kit name the four former tabs; each maps to the section that holds it now.
 const PART_TO_SECTION = { code: 'source', rules: 'how', steps: 'how', coins: 'value', history: 'identity' };
@@ -714,7 +715,7 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
           </nav>
 
           <Section id="overview" title="Overview">
-            <PublishedSource key={project.id+':'+project.revision+':'+d.ui.version} project={project} d={d} />
+            <PublishedSource key={project.id+':'+project.revision+':'+d.ui.version} project={project} d={d} view="overview" />
             <Rows rows={[
               d.name ? ['Event', d.name] : null,
               ['Status', d.listed ? 'Listed on Explore' : 'Not listed on Explore'],
@@ -768,6 +769,11 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
             <Picker d={d} pick={pick} setPick={setPick} />
             {d.contracts.filter((c) => d.contracts.length < 2 || c.name === pick).map((c) => <SourceView key={c.name} c={c} focus={focus?.c === c.name ? focus : null} open />)}
             <CodeGroup project={project} d={d} pick={pick} setPick={setPick} hidePicker compiledCollapsed />
+          </Section>
+
+          <Section id="inspect" title="Inspect">
+            {/* Source, Script, Opcodes, Website, Logic, Activity, Verify and Recovery, with Covenant X-Ray and Remix. */}
+            <PublishedSource key={'inspect:'+project.id+':'+project.revision+':'+d.ui.version} project={project} d={d} view="inspect" />
           </Section>
           <div className="ed-end" ref={endEl} aria-hidden="true" />
         </div>

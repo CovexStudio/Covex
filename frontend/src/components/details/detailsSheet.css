@@ -138,3 +138,29 @@
 .cxc-hex summary { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; }
 .cxc-hex summary::before { content: ''; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform 0.15s; }
 .cxc-hex[open] summary::before { transform: rotate(45deg); }
+
+/* CC-111: the shared strip above event sites is gone. Until an event opens Details from its own
+   design, one compact 44 px Details icon floats at the top right of the event, never a full width bar. */
+.ps-event-stage { position: relative; }
+.ps-details-float {
+  position: absolute;
+  top: 10px;
+  right: max(10px, env(safe-area-inset-right));
+  z-index: 30;
+  width: 44px;
+  height: 44px;
+  pointer-events: none;
+}
+.ps-details-float .cxd-btn-icon {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  margin: 0;
+  justify-content: center;
+  border-radius: 50%;
+  color: #f3f5f8;
+  background: rgba(8, 10, 15, 0.72);
+  border-color: rgba(255, 255, 255, 0.2);
+}

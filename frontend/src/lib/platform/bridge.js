@@ -134,6 +134,9 @@ export const METHODS = Object.freeze({
   'page.link': (p) => { const r = cleanParams(isObj(p) ? p.params : null); return isObj(p) && r.ok && (p.page === undefined || p.page === null || str(p.page, 120)) ? '' : (r.problem || 'page and params'); },
   'page.route': () => '',
   'page.back': () => '',
+  // CC-111: the event's own Back to Explore control, and the site kit's report of its own Details trigger.
+  'page.explore': () => '',
+  'page.chrome': (p) => (isObj(p) && typeof p.details === 'boolean' ? '' : 'details true or false'),
   'history.list': (p) => (p === undefined || (isObj(p) && (p.limit === undefined || (uint(p.limit) && p.limit >= 1 && p.limit <= 200)) && (p.before === undefined || (str(p.before, 80) && /^\d+-[0-9a-f]{64}$/.test(p.before))) && (p.address === undefined || str(p.address, 99)) && (p.kind === undefined || HISTORY_KINDS.includes(p.kind))) ? '' : 'limit 1 to 200, before from a previous answer, address, kind start, move or end'),
   'history.stats': () => '',
   'history.leaderboard': (p) => (p === undefined || (isObj(p) && (p.by === undefined || BOARD_MEASURES.includes(p.by)) && (p.limit === undefined || (uint(p.limit) && p.limit >= 1 && p.limit <= 100)) && (p.since === undefined || uint(p.since)) && (p.until === undefined || uint(p.until))) ? '' : 'by received, deposited, moves or spent, limit 1 to 100, since and until in milliseconds'),

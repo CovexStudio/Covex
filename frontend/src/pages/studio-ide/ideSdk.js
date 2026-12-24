@@ -153,6 +153,8 @@ export const SDK = [
     { name: 'Covex.page.share()', ret: '{ url, image }', info: 'Copies the share address of the event (link previews show its card) and returns it with the image address.' },
     { name: 'Covex.page.shareCard()', ret: '{ url, image }', info: 'The share address and share image address, without copying.' },
     { name: 'Covex.page.details(part)', ret: 'ok', info: 'Opens the automatic Details sheet. part: code, rules, steps, coins or history.' },
+    { name: 'Covex.openDetails(part)', ret: 'ok', info: 'Opens the Covex Details sheet from a control in your own header. part: code, rules, steps, coins or history. A visible data-covex="details" control, or <meta name="covex:details" content="own">, tells Covex your page has its own Details trigger.' },
+    { name: 'Covex.backToExplore()', ret: 'ok', info: 'Goes back to Explore from a control in your own header.' },
     { name: 'Covex.page.theme(vars)', ret: '{ theme, fell_back, problems }', info: 'Changes the event theme live: bg, surface, text, muted, accent, line, font (sans, serif, mono), radius 0 to 28.' },
     { name: 'Covex.page.slots()', ret: 'void', info: 'Fills data-covex slots added after load: name, locked, share, details, byline, cover.' },
     { name: '<meta name="covex:layout" content="integrated">', ret: 'meta', info: 'One Covex row in your theme above your page, with no strip or cover block around it.' },

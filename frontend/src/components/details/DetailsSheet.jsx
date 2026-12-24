@@ -62,7 +62,7 @@ function headerBottom() {
   return Math.max(0, Math.round(h.getBoundingClientRect().bottom));
 }
 
-export default function DetailsSheet({ children, title = 'Details' }) {
+export default function DetailsSheet({ children, title = 'Details', icon = false, hideTrigger = false }) {
   const [open, setOpen] = useState(() => (typeof window !== 'undefined' ? wantsDetails(window.location.search, window.location.hash) : false));
   const [top, setTop] = useState(0);
   const btn = useRef(null);
@@ -125,19 +125,21 @@ export default function DetailsSheet({ children, title = 'Details' }) {
   const portal = detailsShadowRoot();
   return (
     <>
-      <button
+      {hideTrigger ? null : <button
         ref={btn}
         type="button"
-        className={`cxd-btn${open ? ' cxd-btn-on' : ''}`}
+        aria-label={icon ? 'Details' : undefined}
+        title={icon ? 'Details' : undefined}
+        className={`cxd-btn${icon ? ' cxd-btn-icon' : ''}${open ? ' cxd-btn-on' : ''}`}
         data-covex-details-control="1"
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls="covex-details-sheet"
         onClick={() => set(!open)}
       >
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-        <span>Details</span>
-      </button>
+        <svg viewBox="0 0 24 24" width={icon ? 20 : 16} height={icon ? 20 : 16} aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        {icon ? null : <span>Details</span>}
+      </button>}
       {sheet && portal ? createPortal(sheet, portal) : null}
     </>
   );
