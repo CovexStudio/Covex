@@ -86,3 +86,43 @@
 
 /* Phones: Add covenant is a full 44 px tap target. */
 @media (max-width: 640px) { .studio-library .studio-access { min-height: 44px; } }
+
+/* P5 (2026-12-24): signed out Studio gate with a dimmed workspace preview. */
+.studio-library .library-gate { max-width: none; display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: clamp(24px, 4vw, 64px); align-items: center; }
+.studio-library .library-empty-copy { min-width: 0; }
+.studio-ghost {
+  pointer-events: none; user-select: none; min-width: 0; opacity: .62;
+  border: 1px solid #1e3036; border-radius: 16px; background: #0a1217;
+  box-shadow: 0 30px 70px -40px rgba(0, 0, 0, .9); overflow: hidden;
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.studio-ghost-line { display: block; height: 7px; border-radius: 4px; flex: none; }
+.studio-ghost-grow { flex: 1; }
+.studio-ghost small { display: block; font: 600 10px/1 Inter, system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #6f858f; margin-bottom: 10px; }
+.studio-ghost-bar { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 14px; border-bottom: 1px solid #1a2a30; background: #0c161b; }
+.studio-ghost-main { display: grid; grid-template-columns: 26% minmax(0, 1fr) 32%; min-height: 230px; }
+.studio-ghost-files, .studio-ghost-code, .studio-ghost-preview { padding: 14px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.studio-ghost-files { border-right: 1px solid #1a2a30; background: #0b1419; }
+.studio-ghost-preview { border-left: 1px solid #1a2a30; background: #0b1419; }
+.studio-ghost-file, .studio-ghost-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.studio-ghost-file i { width: 9px; height: 11px; border-radius: 2px; border: 1px solid #3b5159; flex: none; }
+.studio-ghost-row b { width: 12px; flex: none; font: 500 9px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: #4d626b; text-align: right; }
+.studio-ghost-hero { display: block; height: 74px; border-radius: 9px; background: linear-gradient(135deg, #123a36, #0f2228); border: 1px solid #1d3a3a; margin-bottom: 2px; }
+.studio-ghost-btn { display: block; width: 58px; height: 18px; border-radius: 6px; background: #2d8f80; margin-top: 4px; }
+.studio-ghost-term { padding: 12px 14px; border-top: 1px solid #1a2a30; background: #080f13; display: grid; gap: 8px; }
+.studio-ghost-term small { margin-bottom: 2px; }
+@media (max-width: 899px) {
+  .studio-library .library-gate { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .studio-ghost-main { min-height: 190px; }
+}
+@media (max-width: 480px) {
+  .studio-ghost-main { grid-template-columns: minmax(0, 1fr) 40%; }
+  .studio-ghost-files { display: none; }
+}
+
+/* Phones: Add covenant and the notice dismiss are full 44 px tap targets. */
+@media (max-width: 767px), (pointer: coarse) {
+  .studio-library .studio-access { min-height: 44px; }
+  .ide-root .ide-notice .ide-notice-x { position: relative; }
+  .ide-root .ide-notice .ide-notice-x::after { content: ""; position: absolute; inset: min(0px, calc((100% - 44px) / 2)); }
+}

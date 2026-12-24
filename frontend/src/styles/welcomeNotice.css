@@ -88,3 +88,23 @@ html body .welcome-notice.welcome-notice-closing .welcome-notice-card { opacity:
 @media (prefers-reduced-motion: reduce) {
   html body .welcome-notice, .welcome-notice-card { transition: none; }
 }
+
+/* P7 (2026-12-24): Terms and Risk Disclosure links get a 44 px tall touch area on touch
+   screens. The text keeps its size; only the invisible hit area grows. */
+@media (max-width: 767px), (pointer: coarse) {
+  html body .welcome-notice .welcome-notice-text a {
+    position: relative;
+    display: inline-block;
+    padding: 0;
+    margin: 0;
+  }
+  html body .welcome-notice .welcome-notice-text a::after {
+    content: "";
+    position: absolute;
+    left: -4px;
+    right: -4px;
+    top: 50%;
+    height: 44px;
+    transform: translateY(-50%);
+  }
+}

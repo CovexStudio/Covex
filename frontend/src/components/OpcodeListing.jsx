@@ -35,13 +35,13 @@ function CopyButton({ label, value }) {
   );
 }
 
-export default function OpcodeListing({ hex, entryNames = [] }) {
+export default function OpcodeListing({ hex, entryNames = [], defaultOpen = true }) {
   const listing = useMemo(() => listOpcodes(hex), [hex]);
   const labels = useMemo(() => (listing ? entryBranchLabels(listing.rows, entryNames) : new Map()), [listing, entryNames]);
   if (!listing || !listing.rows.length) return null;
   const width = Math.max(4, listing.bytes.toString(16).length);
   return (
-    <details className="opl" open data-opcode-listing>
+    <details className="opl" open={defaultOpen ? true : undefined} data-opcode-listing>
       <summary className="opl-summary">
         <span className="opl-title">Opcodes</span>
         <span className="opl-count" data-opcode-count-header>{listing.bytes} {listing.bytes === 1 ? 'byte' : 'bytes'}, {listing.opcodes} {listing.opcodes === 1 ? 'opcode' : 'opcodes'}, {listing.pushes} {listing.pushes === 1 ? 'push' : 'pushes'}</span>

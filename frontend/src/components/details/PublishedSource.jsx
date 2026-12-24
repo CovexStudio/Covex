@@ -227,7 +227,7 @@ export default function PublishedSource({project,d,legacy}){
   return <section className="psrc" data-testid="public-source" aria-label="Published code and verification">
     <div className="psrc-actions">
       <strong className="psrc-title"><FileCode2/> Inspect</strong>
-      <button onClick={()=>select(5)} aria-label="Covenant X-Ray"><ScanLine/><span><span className="psrc-wide">Covenant </span>X-Ray</span></button>
+      <button onClick={()=>select(5)} aria-label="Covenant X-Ray"><ScanLine/><span>Covenant X-Ray</span></button>
       {project&&<button className="psrc-accent" aria-expanded={remix} onClick={()=>open(!remix)}><GitFork/>Remix</button>}
     </div>
     {remix&&<div className="psrc-box">

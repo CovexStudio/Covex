@@ -123,7 +123,7 @@ export function CoverVideo({ src, fit = 'contain', pos = '50% 50%' }) {
  * A creator's own card, sealed. html is the card file's text (from the server, or Studio's draft
  * for the preview). The frame takes no pointer events; moving it elsewhere replaces it with art.
  */
-export function CardCodeFrame({ html: rawHtml, data, id, title, files = null }) {
+export function CardCodeFrame({ html: rawHtml, data, id, title, files = null, eager = false }) {
   // Studio's preview before publish: files the card loads from {{site}}/ are put inside it.
   const html = useMemo(() => (files && rawHtml ? inlineSiteFiles(rawHtml, files).html : rawHtml), [rawHtml, files]);
   const reduced = useReducedMotion();
@@ -158,7 +158,7 @@ export function CardCodeFrame({ html: rawHtml, data, id, title, files = null }) 
     if (loads.current > 1) { setGone(true); return; }
     if (!reduced) ref.current?.contentWindow?.postMessage({ type: 'COVEX_CREATOR_DOCUMENT', html: doc }, '*');
   };
-  const common = { ref, className: 'cxc-frame', title: `${title}, card`, tabIndex: -1, 'aria-hidden': 'true', referrerPolicy: 'no-referrer', allow: '', loading: 'lazy', onLoad };
+  const common = { ref, className: 'cxc-frame', title: `${title}, card`, tabIndex: -1, 'aria-hidden': 'true', referrerPolicy: 'no-referrer', allow: '', loading: eager ? 'eager' : 'lazy', onLoad };
   return reduced
     ? <iframe key={`still-${doc.length}`} {...common} sandbox="" srcDoc={doc} data-card-frame="still" />
     : <iframe key={`run-${doc.length}`} {...common} sandbox="allow-scripts" src={CARD_FRAME_SRC} data-card-frame="sealed" />;
@@ -214,8 +214,10 @@ export function PlatformActions({ to, label, onClick, detailsTo }) {
  * The card. `preview` (Studio) gives a draft card, a cover image source and custom code text
  * without anything stored yet.
  */
-export default function CreatorEventCard({ row, preview = null, bookmark }) {
+export default function CreatorEventCard({ row, preview = null, bookmark, eager = false }) {
+  // A replaced listing (a newer version took its place) or one whose title says Superseded shows a compact badge.
   const p = row.project;
+  const replaced = !preview && (!!row.replaced || /\((superseded|replaced)\)\s*$/i.test(String(p.record?.name || '')));
   const f = eventCardFacts(row);
   const title = p.record?.name || p.record?.kind?.title || 'Event';
   const card = preview ? preview.card : storedCard(p.record);
@@ -247,11 +249,12 @@ export default function CreatorEventCard({ row, preview = null, bookmark }) {
       <article className="cs-site cs-xcard cxc-card cxc-code" data-theme="creator-event" data-event-id={p.id} data-card-style="code" data-card-hover={card.hover} data-card-button={card.button} style={vars}>
         <Link to={to} onClick={onPreviewClick} className="cxc-hit" aria-label={`${title}: ${label}`}>
           {/* Static tokens are filled when the frame opens. Retire a stale frame, including its initial balance. */}
-          <CardCodeFrame key={cardFrameKey(html, data)} html={html} data={data} id={p.id} title={title} files={preview?.files || null} />
+          <CardCodeFrame key={cardFrameKey(html, data)} html={html} data={data} id={p.id} title={title} files={preview?.files || null} eager={eager} />
         </Link>
         <div className="cxc-platform">
           <div className="cx-card-head cxc-code-head" data-platform-meta="1">
             <span className="cx-pmeta-tier" data-event-tier={tierKey}>{tier}</span>
+            {replaced ? <span className="cx-pmeta-replaced" data-event-replaced="1">Replaced</span> : null}
             {bookmark ? <span className="cx-card-save">{bookmark}</span> : null}
           </div>
           <div className="cx-card-foot">
@@ -269,7 +272,7 @@ export default function CreatorEventCard({ row, preview = null, bookmark }) {
         <span className="cs-hero-bg" aria-hidden="true" />
         <span className="cs-hero-grid" aria-hidden="true" />
         {svgCover ? <MovingCover url={img} row={row} id={p.id} style={imgStyle} fill={fit === 'contain'} />
-          : img ? <>{fit === 'contain' ? <img className="cx-ev-fill" src={img} alt="" aria-hidden="true" decoding="async" /> : null}<img className="cx-ev-cover" src={img} alt="" decoding="async" style={imgStyle} /></> : <span className="cs-art"><EventArt id={p.id} /></span>}
+          : img ? <>{fit === 'contain' ? <img className="cx-ev-fill" src={img} alt="" aria-hidden="true" decoding="async" loading={eager ? "eager" : "lazy"} /> : null}<img className="cx-ev-cover" src={img} alt="" decoding="async" loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined} style={imgStyle} /></> : <span className="cs-art"><EventArt id={p.id} /></span>}
         {video ? <CoverVideo src={video} fit={fit} pos={imgStyle.objectPosition} /> : null}
         {/* Owner 2026-12-09 (covers v7): the shade only softens Covex's own art. A creator's card image or
             video shows whole, with nothing dimming its lower part. */}
@@ -288,6 +291,7 @@ export default function CreatorEventCard({ row, preview = null, bookmark }) {
         <div className="cx-card-head" data-platform-meta="1">
           <h3 className="cs-xcard-title">{title}</h3>
           <span className="cx-pmeta-tier" data-event-tier={tierKey}>{tier}</span>
+          {replaced ? <span className="cx-pmeta-replaced" data-event-replaced="1">Replaced</span> : null}
           {bookmark ? <span className="cx-card-save">{bookmark}</span> : null}
         </div>
         <div className="cx-card-foot">

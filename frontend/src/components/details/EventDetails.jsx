@@ -200,13 +200,13 @@ function CtorItems({ a, owner }) {
   );
 }
 
-function CodeGroup({ project, d, pick, setPick }) {
+function CodeGroup({ project, d, pick, setPick, hidePicker = false, compiledCollapsed = false }) {
   const checks = useMemo(() => scriptChecks(project), [project]);
   const roots = useRootChecks(project);
   return (
     <div className="ed-group">
       <p className="ed-lede">{d.contracts.length === 1 ? 'One contract' : `${d.contracts.length} contracts`}. Each source below was compiled on the pinned SilverScript compiler at deploy, and Kaspa only accepts spends that follow the compiled script.</p>
-      <Picker d={d} pick={pick} setPick={setPick} />
+      {hidePicker ? null : <Picker d={d} pick={pick} setPick={setPick} />}
       {d.contracts.filter((c) => d.contracts.length < 2 || c.name === pick).map((c) => {
         const ck = checks[c.name] || {};
         const rec = (project.record.contracts || []).find((x) => x.name === c.name);
@@ -233,7 +233,7 @@ function CodeGroup({ project, d, pick, setPick }) {
               const s = roots[`${r.contract}:${r.txid}:${r.index}`];
               return <Check key={r.txid + r.index} ok={s ? s.ok : null} yes={`The accepted output (transaction ${r.txid.slice(0, 10)}, output ${r.index}) matched this script${r.stateHex ? ' with its starting state' : ''}.`} no={`The funding output (transaction ${r.txid.slice(0, 10)}) differs from the recorded lock or covenant ID.`} wait={s ? 'The public index could not confirm this exact funding output.' : 'Reading the root coin on Kaspa.'} />;
             })}
-            <CompiledCode hex={c.scriptHex} name={c.name} compiler={c.compilerSha256 || undefined} hash={c.scriptHash} hashLabel="Script hash" entryNames={c.entries.map((e) => e.name)} />
+            <CompiledCode hex={c.scriptHex} name={c.name} compiler={c.compilerSha256 || undefined} hash={c.scriptHash} hashLabel="Script hash" entryNames={c.entries.map((e) => e.name)} collapsed={compiledCollapsed} hashOneLine={compiledCollapsed} />
             <Recompile key={project.id+':'+project.revision+':'+c.name} c={c} rec={rec} expect={c.scriptHash ? `aa20${c.scriptHash}87` : ''} />
             {c.ctor.length ? (
               <details className="ed-sub">
@@ -604,7 +604,9 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
     const sc = scrollerOf(root);
     const top = sc.getBoundingClientRect ? sc.getBoundingClientRect().top : 0;
     let cur = secs[0];
-    for (const sct of secs) if (sct.getBoundingClientRect().top - top <= 24) cur = sct;
+    const navSpy = tocEl.current;
+    const pinH = navSpy && getComputedStyle(navSpy).position === 'sticky' ? navSpy.getBoundingClientRect().height + 12 : 24;
+    for (const sct of secs) if (sct.getBoundingClientRect().top - top <= pinH) cur = sct;
     if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2) cur = secs[secs.length - 1];
     const id = cur.getAttribute('data-details-section');
     if (id !== activeRef.current) setActive(id);
@@ -618,7 +620,10 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
     const sc = scrollerOf(el);
     const scTop = sc.getBoundingClientRect ? sc.getBoundingClientRect().top : 0;
     const head = el.querySelector('.ed-sec-title') || el;
-    const target = Math.max(0, sc.scrollTop + head.getBoundingClientRect().top - scTop - 14);
+    // On phones the section chips stay pinned at the top of the sheet, so stop below them.
+    const navNow = tocEl.current;
+    const pinned = navNow && getComputedStyle(navNow).position === 'sticky' ? navNow.getBoundingClientRect().height + 4 : 0;
+    const target = Math.max(0, sc.scrollTop + head.getBoundingClientRect().top - scTop - 14 - pinned);
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     lockUntil.current = Date.now() + (reduce ? 100 : 1200);
     setActive(id);
@@ -759,8 +764,10 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
           </Section>
 
           <Section id="source" title="Source code">
-            <CodeGroup project={project} d={d} pick={pick} setPick={setPick} />
-            {d.contracts.map((c) => <SourceView key={c.name} c={c} focus={focus?.c === c.name ? focus : null} open={d.contracts.length === 1} />)}
+            {/* Readable SilverScript first (comments stripped), then hashes and checks; script hex and opcodes stay collapsed below. */}
+            <Picker d={d} pick={pick} setPick={setPick} />
+            {d.contracts.filter((c) => d.contracts.length < 2 || c.name === pick).map((c) => <SourceView key={c.name} c={c} focus={focus?.c === c.name ? focus : null} open />)}
+            <CodeGroup project={project} d={d} pick={pick} setPick={setPick} hidePicker compiledCollapsed />
           </Section>
           <div className="ed-end" ref={endEl} aria-hidden="true" />
         </div>

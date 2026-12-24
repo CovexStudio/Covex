@@ -525,6 +525,26 @@ const Pricing = () => {
   // tier that is OFF SALE: its euro price is shown, its KAS amount is not, and its button is
   // disabled, because "some amount" sent to the treasury is a payment credited to nobody.
   const pricesKnown = tierQuote && tierQuote !== 'unavailable';
+  const [planInView, setPlanInView] = useState('FREE');
+  const jumpToPlan = useCallback((id) => {
+    const el = document.querySelector(`[data-cx-tier="${id}"]`);
+    if (!el) return;
+    const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const top = el.getBoundingClientRect().top + window.scrollY - 124;
+    window.scrollTo({ top: Math.max(0, top), behavior: reduce ? 'auto' : 'smooth' });
+    setPlanInView(id);
+  }, []);
+  useEffect(() => {
+    if (typeof IntersectionObserver !== 'function') return undefined;
+    const cards = [...document.querySelectorAll('[data-cx-tier]')];
+    if (!cards.length) return undefined;
+    const io = new IntersectionObserver((entries) => {
+      const hit = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+      if (hit) setPlanInView(hit.target.getAttribute('data-cx-tier'));
+    }, { rootMargin: '-130px 0px -55% 0px', threshold: 0 });
+    cards.forEach((c) => io.observe(c));
+    return () => io.disconnect();
+  }, []);
   const tiers = useMemo(
     () =>
       TIERS.map((t) => {
@@ -772,6 +792,20 @@ const Pricing = () => {
       {/* Price cards and the policy ledger form one comparison surface. */}
       <section className="pricing-board relative z-10 mb-14" aria-labelledby="tier-options-title">
         <h2 id="tier-options-title" className="sr-only">Choose a tier</h2>
+        {/* P6 (2026-12-24): phones get a sticky plan switcher above the stacked plan cards. */}
+        <nav className="cxu-plan-switch" aria-label="Jump to a plan" data-testid="pricing-plan-switch">
+          {tiers.map((tier) => (
+            <button
+              key={tier.id}
+              type="button"
+              className="cxu-plan-switch-btn"
+              aria-current={planInView === tier.id ? 'true' : undefined}
+              onClick={() => jumpToPlan(tier.id)}
+            >
+              {tier.name}
+            </button>
+          ))}
+        </nav>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 xl:gap-5">
           {tiers.map((tier) => {
           // Price-driven, not id-driven: a tier that costs something must show its price and a

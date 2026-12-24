@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import OpcodeListing from '../OpcodeListing.jsx';
 import { listOpcodes, listingText } from '../../lib/opcodeListing.js';
+import { ChainId } from '../ChainId.jsx';
 
 export const SILVERC_PIN = '1548bbdd442ae3bc0c554dcc224384c738ae0fa40fe679b09bd5ac443fa65a2f';
 
@@ -14,7 +15,7 @@ function save(name, text) {
   window.setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
-export default function CompiledCode({ hex, name = 'script', compiler = SILVERC_PIN, hash = '', hashLabel = 'Code hash', note = '', entryNames = [] }) {
+export default function CompiledCode({ hex, name = 'script', compiler = SILVERC_PIN, hash = '', hashLabel = 'Code hash', note = '', entryNames = [], collapsed = false, hashOneLine = false }) {
   const h = String(hex || '').toLowerCase();
   const listing = useMemo(() => listOpcodes(h), [h]);
   if (!h || !listing) return null;
@@ -24,7 +25,7 @@ export default function CompiledCode({ hex, name = 'script', compiler = SILVERC_
       <dl className="cxc-facts">
         <div><dt>Size</dt><dd>{listing.bytes.toLocaleString('en-US')} bytes, {listing.opcodes.toLocaleString('en-US')} opcodes</dd></div>
         <div><dt>Compiler</dt><dd className="cxc-mono">silverc {String(compiler || SILVERC_PIN).slice(0, 8)}</dd></div>
-        {hash ? <div><dt>{hashLabel}</dt><dd className="cxc-mono cxc-break">{hash}</dd></div> : null}
+        {hash ? <div><dt>{hashLabel}</dt><dd className={hashOneLine ? 'cxc-mono cxc-hash-one' : 'cxc-mono cxc-break'}>{hashOneLine ? <ChainId value={hash} kind="script" label={hashLabel} /> : hash}</dd></div> : null}
       </dl>
       {note ? <p className="cxc-note">{note}</p> : null}
       <div className="cxc-acts">
@@ -35,7 +36,7 @@ export default function CompiledCode({ hex, name = 'script', compiler = SILVERC_
         <summary>Script hex</summary>
         <pre className="cxc-pre">{h}</pre>
       </details>
-      <OpcodeListing hex={h} entryNames={entryNames} />
+      <OpcodeListing hex={h} entryNames={entryNames} defaultOpen={!collapsed} />
     </div>
   );
 }

@@ -2086,7 +2086,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
                     <div className={EVENT_GRID}>
                       {searchCardHits.map((item, i) => {
                         if (item.kind === 'event_template') return <GameTemplateCard key={`template-${item.game.key}-${item.game.title}`} game={item.game} />;
-                        if (item.kind === 'creator_event') return <CreatorEventCard key={`event-${item.project.id}`} row={item} />;
+                        if (item.kind === 'creator_event') return <CreatorEventCard key={`event-${item.project.id}`} row={item} eager={i < 6} />;
                         const c = item.covenant;
                         return (
                           <CovenantCard
@@ -2221,10 +2221,10 @@ export default function Explorer({ exploreOnly = false } = {}) {
                                   if (item.kind === 'creator_event') {
                                     if (browseDirectory) return (
                                       <DiscoveryCard key={item.project.id} item={item} directory={directory}>
-                                        {bookmark => <CreatorEventCard row={item} bookmark={bookmark} />}
+                                        {bookmark => <CreatorEventCard row={item} bookmark={bookmark} eager={i < 6} />}
                                       </DiscoveryCard>
                                     );
-                                    return <CreatorEventCard key={`event-${item.project.id}`} row={item} />;
+                                    return <CreatorEventCard key={`event-${item.project.id}`} row={item} eager={i < 6} />;
                                   }
                                   if (item.kind === 'covenant') {
                                     const c = item.covenant;

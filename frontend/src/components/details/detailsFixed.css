@@ -93,3 +93,61 @@ svg { display: inline-block; vertical-align: middle; }
 .ed-ln { color: #8b95a1; }
 .ed-hl-com { color: #9aa6b2; }
 .opl .opl-off, html .opl .opl-off { color: #8b95a1 !important; }
+
+/* P2 (2026-12-24): phones get one sideways scrolling row of 44 px section chips, pinned under the
+   Details header. The row runs edge to edge inside the sheet body (14 px side padding on phones). */
+@media (max-width: 767px) {
+  .cxd-body .ed-toc {
+    position: sticky;
+    top: -14px;
+    z-index: 6;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    gap: 8px;
+    margin: -14px -14px 6px;
+    padding: 8px 16px;
+    background: #07090e;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+    -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 32px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 32px), transparent 100%);
+  }
+  .cxd-body .ed-toc.fade-l {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 32px), transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 32px), transparent 100%);
+  }
+  .cxd-body .ed-toc:not(.fade-r) {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .cxd-body .ed-toc.fade-l:not(.fade-r) {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 100%);
+  }
+  .cxd-body .ed-toc .ed-toc-link {
+    min-height: 44px;
+    height: 44px;
+    padding: 0 15px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.03);
+    color: #b4bec9;
+    font-size: 0.88rem;
+  }
+  .cxd-body .ed-toc .ed-toc-link.is-on {
+    color: #071013;
+    background: #49eacb;
+    border-color: #49eacb;
+    font-weight: 700;
+  }
+  .cxd-body .ed-sec { scroll-margin-top: 64px; }
+}
+
+/* P2: readable SilverScript first in Source code, hashes and checks after it. */
+.ed-srcbox { margin-top: 2px; }
+.ed-srcbox .ed-code { font-size: 0.86rem; }
+.ed-srcbox > summary { flex-wrap: wrap; row-gap: 2px; padding-top: 8px; padding-bottom: 8px; }
+.ed-srcbox > summary .ed-mono { white-space: nowrap; }
+.ed-srcbox > summary .ed-dim { min-width: 0; }
+.cxc-hash-one { min-width: 0; max-width: 100%; }
+.cxc-hash-one .cvx-id { max-width: 100%; }
