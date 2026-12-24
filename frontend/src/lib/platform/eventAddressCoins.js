@@ -90,10 +90,35 @@ export function extraAddressCount(own, known) { return extra(own, known, 'count'
 /** Reads the address outputs of every target, one request per distinct address. */
 export async function readAddressTargets(projects, fetchJson, signal) {
   const byAddress = new Map();
-  const read = (address) => {
-    if (!byAddress.has(address)) {
-      byAddress.set(address, Promise.resolve().then(() => fetchJson('/address/' + encodeURIComponent(address) + '/utxos', signal)).then(addressOutputs).catch(() => null));
+  // The site API allows about 10 requests a second per visitor (burst 20), and Explore already
+  // loads the bundle, covers and other reads, so address reads go two at a time, and a 429 is
+  // retried after a pause instead of turning cards into "Balance unavailable".
+  const queue = [];
+  let active = 0;
+  const pump = () => {
+    while (active < 2 && queue.length) {
+      const job = queue.shift();
+      active += 1;
+      job().finally(() => { active -= 1; pump(); });
     }
+  };
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  const once = (address) => new Promise((resolve) => {
+    queue.push(async () => {
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        if (signal?.aborted) return resolve(null);
+        try { return resolve(addressOutputs(await fetchJson('/address/' + encodeURIComponent(address) + '/utxos', signal))); }
+        catch (e) {
+          if (String(e?.message) !== '429' || attempt === 3) return resolve(null);
+          await pause(1200 * (attempt + 1));
+        }
+      }
+      resolve(null);
+    });
+    pump();
+  });
+  const read = (address) => {
+    if (!byAddress.has(address)) byAddress.set(address, once(address));
     return byAddress.get(address);
   };
   const result = new Map();
