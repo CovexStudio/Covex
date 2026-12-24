@@ -188,3 +188,10 @@ html body .ide-root .ide-nowrap-row > :is(button, a.ide-btn) { flex: 0 0 auto; }
   .ide-root.ide-build {--bd-edge:10px;}
   .ide-root.ide-build .bd-heading {font-size:21px;padding-block:4px;}
 }
+
+/* Phones: the Studio link and the header buttons are full 44 px tap targets. */
+@media (max-width: 899px) {
+  .ide-root .ide-top .ide-studio { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; }
+  .ide-root .ide-top .ide-hbtn, .ide-root .ide-top .ide-hcmd { min-height: 44px; height: 44px; }
+  .ide-root .ide-top .ide-hbtn.is-icon { width: 44px; }
+}

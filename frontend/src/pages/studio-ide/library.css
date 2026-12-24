@@ -83,3 +83,6 @@
 @media(max-width:580px){.studio-library {width:calc(100% - 28px);margin-top:22px}.studio-library .project-list {margin-top:18px}}
 .studio-library .project-info :is(h2,.initial-amount) {min-width:0;max-width:100%;width:100%;white-space:normal;overflow-wrap:anywhere!important;word-break:break-word!important}
 @media (max-width:520px){.studio-library .library-tools select{flex-basis:100%}}
+
+/* Phones: Add covenant is a full 44 px tap target. */
+@media (max-width: 640px) { .studio-library .studio-access { min-height: 44px; } }

@@ -342,8 +342,16 @@
           : waitsForReview ? 'The event review expired. Check the current event before trying again.' : 'No answer from the Covex page.';
         reject(new Error(message));
       }, waitsForWallet ? 600000 : waitsForReview ? 210000 : 30000);
-      try { post(id, method, params === undefined ? {} : params); }
-      catch (e) { clearTimeout(pending[id].timer); delete pending[id]; reject(e); }
+      var send = function () { try { post(id, method, params === undefined ? {} : params); }
+        catch (e) { clearTimeout(pending[id].timer); delete pending[id]; reject(e); } };
+      var opensReview = waitsForReview || waitsForWallet || method === 'wallet.connect';
+      var fsDoc = hasDom ? document : null;
+      if (opensReview && fsDoc && (fsDoc.fullscreenElement || fsDoc.webkitFullscreenElement)) {
+        var exitFs = fsDoc.exitFullscreen || fsDoc.webkitExitFullscreen;
+        var left = null;
+        try { left = exitFs ? exitFs.call(fsDoc) : null; } catch (e) { left = null; }
+        if (left && typeof left.then === 'function') left.then(send, send); else send();
+      } else send();
     });
   }
   // ---- Runtime additions (gap audit 2026-12-10, G3 and G11) ----------------------------------
@@ -902,7 +910,7 @@
     apply: function (root) { i18nApply(root); }
   });
 
-  window.Covex = Object.freeze({
+  var covexApi = Object.freeze({
     version: 1,
     call: call,
     on: function (fn) { listeners.push(fn); },
@@ -1200,4 +1208,70 @@
       resize: function (height) { return call('ui.resize', { height: Math.round(height) }); }
     })
   });
+
+  // Older game pages add a marker and wrap wallet calls on window.Covex (full screen focus mode
+  // leaves full screen before a wallet review). The API object and its parts stay frozen. This view
+  // lets such a page keep its own extra properties. Assigning to an API member is accepted but does
+  // not replace it, so no API function can be swapped for another.
+  var PATCHABLE = { tx: 1, wallet: 1 };
+  function patchView(target) {
+    if (typeof Proxy !== 'function' || !target || typeof target !== 'object') return target;
+    // The view sits on an extensible copy, so a page can read API objects and list keys freely.
+    var frozenTarget = target;
+    target = typeof frozenTarget === 'function' ? function () { return frozenTarget.apply(this, arguments); } : {};
+    Object.getOwnPropertyNames(frozenTarget).forEach(function (k) {
+      if (typeof frozenTarget === 'function' && (k === 'length' || k === 'name' || k === 'prototype' || k === 'caller' || k === 'arguments')) return;
+      try { Object.defineProperty(target, k, { value: frozenTarget[k], writable: true, enumerable: Object.prototype.propertyIsEnumerable.call(frozenTarget, k), configurable: true }); } catch (e) { /* ignore */ }
+    });
+    Object.getOwnPropertySymbols(frozenTarget).forEach(function (k) {
+      try { Object.defineProperty(target, k, { value: frozenTarget[k], writable: true, enumerable: false, configurable: true }); } catch (e) { /* ignore */ }
+    });
+    var extras = {};
+    var views = [];
+    function viewOf(k, v) {
+      if (!v || typeof v !== 'object') return v;
+      for (var i = 0; i < views.length; i++) if (views[i].k === k && views[i].v === v) return views[i].p;
+      var p = patchView(v);
+      views.push({ k: k, v: v, p: p });
+      return p;
+    }
+    return new Proxy(target, {
+      get: function (t, k) {
+        if (typeof k === 'string' && Object.prototype.hasOwnProperty.call(extras, k)) return extras[k];
+        var v = Reflect.get(t, k, t);
+        if (typeof k === 'string' && v && typeof v === 'object' && PATCHABLE[k]) return viewOf(k, v);
+        return v;
+      },
+      set: function (t, k, v) {
+        if (typeof k === 'string' && !Object.prototype.hasOwnProperty.call(target, k)) extras[k] = v;
+        return true;
+      },
+      defineProperty: function (t, k, d) {
+        if (typeof k === 'string' && !Object.prototype.hasOwnProperty.call(target, k) && 'value' in d) extras[k] = d.value;
+        return true;
+      },
+      deleteProperty: function (t, k) {
+        if (typeof k === 'string') delete extras[k];
+        return true;
+      },
+      has: function (t, k) { return (typeof k === 'string' && Object.prototype.hasOwnProperty.call(extras, k)) || Reflect.has(t, k); },
+      ownKeys: function (t) {
+        var keys = Reflect.ownKeys(t);
+        Object.keys(extras).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); });
+        return keys;
+      },
+      getOwnPropertyDescriptor: function (t, k) {
+        if (typeof k === 'string' && Object.prototype.hasOwnProperty.call(extras, k) && !Object.prototype.hasOwnProperty.call(target, k)) return { value: extras[k], writable: true, enumerable: true, configurable: true };
+        var d = Reflect.getOwnPropertyDescriptor(t, k);
+        if (d && 'value' in d) {
+          d.configurable = true;
+          d.writable = true;
+          if (typeof k === 'string' && d.value && typeof d.value === 'object' && PATCHABLE[k]) d.value = viewOf(k, d.value);
+        }
+        return d;
+      }
+    });
+  }
+  window.Covex = patchView(covexApi);
 })();
+
