@@ -86,6 +86,7 @@
 .ide-root .ide-notice { margin: 0 12px 6px; padding: 3px 4px 3px 12px; border-radius: 9px; min-height: 30px; }
 .ide-root .ide-notice-text { font-size: 12px; line-height: 1.35; }
 .ide-root .ide-notice .ide-notice-x { width: 26px; height: 26px; min-height: 26px; }
+@media (max-width: 767px) { .ide-root .ide-notice .ide-notice-x { width: 44px; height: 44px; min-height: 44px; } }
 
 /* Workspace controls share the header's quiet family: no ring on every button, one outline per group. */
 .ide-root .ide-seg-btn, .ide-root .ide-btab, .ide-root .ide-icon-btn, .ide-root .ide-tab-x { box-shadow: none; }

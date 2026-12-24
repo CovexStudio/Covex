@@ -13,13 +13,13 @@ const PRODUCT_RULES = [
     key: 'expiry',
     label: 'Expiry and continuity',
     title: 'Existing live events stay online if a paid plan ends.',
-    body: 'Paid plans run for 30 days with manual renewal and no automatic billing. If your plan ends while your wallet holds more than 5 MB, your existing live events stay online and participants can always play, claim, and settle. New publishes and growing uploads pause until you renew or bring usage under your limit; shrinking edits on existing events remain allowed.',
+    body: 'Paid plans renew manually, with no automatic billing. If your plan ends while your wallet holds more than 5 MB, your existing live events stay online and participants can always play, claim, and settle. New publishes and growing uploads pause until you renew or bring usage under your limit; shrinking edits on existing events remain allowed.',
   },
   {
     key: 'tools',
     label: 'Studio tools',
     title: 'Every Studio tool stays free on every tier.',
-    body: 'Compile, test, and fund any covenant in Build, then design and publish its interface in Studio on any plan. Paid tiers unlock reusable storage and Explore placement only, never a game type, contract type, or Studio tool.',
+    body: 'Compile, test, and fund any covenant in Build, then design and publish its interface in Studio on any plan. Paid tiers add reusable storage and Explore placement only, never a game type, contract type, or Studio tool.',
   },
   {
     key: 'placement',
@@ -68,8 +68,8 @@ export default function TierTransparency({ paidStatus = null, validitySecs = nul
             <p>
               <span className="font-semibold text-white light:text-slate-900">Billing window. </span>
               {span
-                ? `Paid plans run for ${span} from payment confirmation with manual renewal only.`
-                : 'Paid plans run for 30 days from payment confirmation with manual renewal only.'}
+                ? `Paid plans run for ${span} from payment confirmation, then lapse. Manual renewal only.`
+                : 'Paid plans run for a stated validity period from payment confirmation, then lapse. Manual renewal only.'}
             </p>
             <p>
               One payment buys one period. Paid storage replaces the 5 MB Free allowance during the active term, with no rollover. No payment method is stored and nothing charges automatically.

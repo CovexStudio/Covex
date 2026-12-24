@@ -147,13 +147,14 @@ function recommendStoragePlan(totalBytes) {
   return { plan: null, overMaxBytes: totalBytes - 500_000_000 };
 }
 
-function FindMyPlan({ walletStorage, tiersById, onSelectTier }) {
+function FindMyPlan({ walletStorage, walletConnected = false, tiersById, onSelectTier }) {
   const fileInputRef = useRef(null);
   const [newMb, setNewMb] = useState('4');
   const [existingMb, setExistingMb] = useState('0');
   const [measuredCount, setMeasuredCount] = useState(0);
   const [measuredBytes, setMeasuredBytes] = useState(null);
   const [dragActive, setDragActive] = useState(false);
+  const walletSynced = Boolean(walletStorage && typeof walletStorage.used_bytes === 'number');
 
   useEffect(() => {
     if (walletStorage && typeof walletStorage.used_bytes === 'number') {
@@ -245,7 +246,16 @@ function FindMyPlan({ walletStorage, tiersById, onSelectTier }) {
             />
           </label>
           <label className="cxu-finder-field">
-            <span>Already stored in wallet (MB)</span>
+            <span className="cxu-finder-label-row">
+              <span>Already stored in wallet (MB)</span>
+              <span className="cxu-finder-sync" data-sync={walletSynced ? 'wallet' : walletConnected ? 'pending' : 'off'}>
+                {walletSynced
+                  ? `Synced from connected wallet: ${Number((walletStorage.used_bytes / 1_000_000).toFixed(3))} MB live`
+                  : walletConnected
+                    ? 'Reading your wallet storage'
+                    : 'Connect wallet to auto-fill'}
+              </span>
+            </span>
             <input
               type="text"
               inputMode="decimal"
@@ -815,6 +825,7 @@ const Pricing = () => {
 
         <FindMyPlan
           walletStorage={walletStorage}
+          walletConnected={Boolean(address)}
           tiersById={Object.fromEntries(tiers.map((t) => [t.id, t]))}
           onSelectTier={handlePay}
         />

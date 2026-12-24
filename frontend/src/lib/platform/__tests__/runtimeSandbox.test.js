@@ -18,8 +18,9 @@ describe('G4 site files', () => {
     for (const t of ['wasm', 'glb', 'gltf', 'bin', 'avif', 'woff', 'woff2', 'ttf', 'otf', 'm4a', 'ogg', 'opus', 'flac', 'csv', 'json', 'glsl', 'vert', 'frag', 'wgsl', 'ktx2', 'webmanifest']) expect(SITE_FILE_TYPES).toContain(t);
     for (const t of ['exe', 'php', 'sh', 'html5', 'svgz']) expect(SITE_FILE_TYPES).not.toContain(t);
   });
-  it('limits by kind: 4 MB code, 12 MB media, 24 MB video, 40 MB and 1000 files a site', () => {
-    expect(LIMITS).toMatchObject({ total: 40 * 1048576, file: 4 * 1048576, media: 12 * 1048576, video: 24 * 1048576, files: 1000 });
+  // 2026-12-24 storage upgrade: same numbers as platform.rs (16 MB code, 100 MB media, 250 MB video, 500 MB a site).
+  it('limits by kind: 16 MB code, 100 MB media, 250 MB video, 500 MB and 1000 files a site', () => {
+    expect(LIMITS).toMatchObject({ total: 500_000_000, file: 16 * 1048576, media: 100 * 1048576, video: 250 * 1048576, files: 1000 });
     expect(fileLimit('a.js')).toBe(LIMITS.file);
     expect(fileLimit('m/x.glb')).toBe(LIMITS.media);
     expect(fileLimit('s/x.m4a')).toBe(LIMITS.media);

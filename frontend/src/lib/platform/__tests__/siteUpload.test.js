@@ -50,15 +50,15 @@ describe('site upload: files and zip read the same way as a folder', () => {
     await expect(readZip(zip(site, { badCrc: true }))).rejects.toThrow(/checksum/);
     await expect(readZip(zip(site, { encrypted: true }))).rejects.toThrow(/encrypted/);
     await expect(readZip(enc.encode('not a zip at all, just text'))).rejects.toThrow(/not a zip/);
-    const big = new Uint8Array(4 * 1024 * 1024 + 1);
-    await expect(readZip(zip([['index.html', big]]))).rejects.toThrow(/4 MB/);
+    const big = new Uint8Array(16 * 1024 * 1024 + 1);
+    await expect(readZip(zip([['index.html', big]]))).rejects.toThrow(/16 MB/);
   });
   it('stops a small zip that would unpack past its declared size', async () => {
     const z = zip([['index.html', new Uint8Array(5 * 1024 * 1024)]]);
     // Lie about the size in the central directory: the unpacked stream is still capped.
     const dv = new DataView(z.buffer); const cd = dv.getUint32(z.length - 6, true);
     dv.setUint32(cd + 24, 100, true);
-    await expect(readZip(z)).rejects.toThrow(/more than 4 MB|larger than 4 MB|checksum/);
+    await expect(readZip(z)).rejects.toThrow(/more than 16 MB|larger than 16 MB|checksum/);
   });
   it('tidies Windows separators', () => {
     expect(Object.keys(tidyPaths([['s\\index.html', new Uint8Array(1)], ['s\\a.js', new Uint8Array(1)]]))).toEqual(['index.html', 'a.js']);

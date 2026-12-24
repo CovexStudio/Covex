@@ -641,7 +641,7 @@ const COVERAGE = [
     note: 'eager module, rendered through the real providers',
     load: () => import('../components/TierTransparency.jsx'),
     element: (m) => wrapAll(e(m.default, {})),
-    check: (html) => expect(html).toContain('Every tier gets the same tools.'),
+    check: (html) => expect(html).toContain('How reusable storage and expiry work.'),
   },
   {
     file: 'components/TierPaySheet.jsx',

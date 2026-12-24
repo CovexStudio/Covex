@@ -103,7 +103,7 @@ export function createPendingChain({ now = Date.now, ttl = 90000, storage = null
     const spent = spentBy(tx);
     if (!spent.length) return send();
     if (locks?.request) {
-      await locks.request(JOURNAL, { ifAvailable: true }, lock => {
+      await locks.request(JOURNAL, { ifAvailable: true }, async lock => {
         if (!lock) throw new Error('Another tab is reserving coins. Check your wallet before retrying.');
         reserve(id, spent);
       });

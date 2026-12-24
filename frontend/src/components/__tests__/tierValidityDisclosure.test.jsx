@@ -231,10 +231,10 @@ describe('the window length follows validity_secs and is not written into the fr
 
   it('TierTransparency states the period on both surfaces that render it', () => {
     const html = renderToStaticMarkup(<TierTransparency validitySecs={VALIDITY_SECS} />);
-    expect(html).toMatch(/Placement period/i);
+    expect(html).toMatch(/Billing window/i);
     expect(html).toContain('30 days');
-    expect(html).toMatch(/then lapses/i);
-    expect(html).toMatch(/earlier deployment credits stay valid/i);
+    expect(html).toMatch(/then lapse/i);
+    expect(html).toMatch(/manual renewal only/i);
   });
 
   it('TierTransparency states no period it cannot source', () => {

@@ -27,6 +27,6 @@ describe('video in a site', () => {
     const fake = checkBundle({ 'index.html': html, 'assets/a.mp4': new Uint8Array(1000) });
     expect(JSON.stringify(fake)).toMatch(/not a real MP4/);
     const huge = checkBundle({ 'index.html': html, 'assets/a.mp4': mp4(LIMITS.video + 1) });
-    expect(JSON.stringify(huge)).toMatch(/larger than 24 MB/);
+    expect(JSON.stringify(huge)).toMatch(/larger than 250 MB/);
   });
 });

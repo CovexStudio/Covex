@@ -70,6 +70,9 @@ html body .welcome-notice .welcome-notice-dismiss:focus-visible { outline: 2px s
   .welcome-notice-card { width: 100%; padding: 6px 4px 6px 14px; border-radius: 12px; gap: 4px 8px; }
   html body .welcome-notice .welcome-notice-text { flex: 1 1 auto; font-size: 13px; }
 }
+@media (max-width: 359px) {
+  .welcome-notice-card { padding-top: 12px; padding-bottom: 12px; }
+}
 
 /* Dismiss glides closed: the wrapper height is fixed to its current size, then goes to 0 while the card fades. */
 html body .welcome-notice.welcome-notice-closing {

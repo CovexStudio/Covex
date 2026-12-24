@@ -13,6 +13,7 @@
   padding:0 var(--bd-edge);background:#0d141bd9;border-top:none;line-height:1.45;
 }
 .ide-root.ide-build .ide-notice-x {width:36px;height:36px;}
+@media (max-width: 767px) { .ide-root.ide-build .ide-notice-x, .ide-root .ide-notice .ide-notice-x {width:44px;height:44px;min-height:44px;} }
 #build-desk.source-ide {
   --bd-height:max(170px,calc(100dvh - 332px));
   padding:clamp(9px,1.8vh,22px) var(--bd-edge,16px) 0;color:var(--desk-ink);
