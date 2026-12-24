@@ -10,8 +10,13 @@ export async function publicationRoot(entry, expected, owner, compile = compileS
     throw new Error('Review the funded covenant and connect its owner before publishing.');
   }
   const facts = await compile(entry.source, entry.constructor_args);
-  if (!facts.scriptHex || facts.scriptHex !== expected.scriptHex || facts.contract !== expected.contract ||
-      facts.stateOffset !== expected.stateOffset || facts.stateLen !== expected.stateLen ||
+  // Studio reads a covenant claimed in Build from its saved script alone (the artifact has no ABI),
+  // so those facts carry no state span (0, 0). A span the saved facts do not record is not a
+  // mismatch: the fresh compile of the saved source supplies it. The script bytes, contract and
+  // script hash must still match exactly, and a recorded span must still be the compiled one.
+  const spanRecorded = !!(expected.stateOffset || expected.stateLen);
+  const sameSpan = !spanRecorded || (facts.stateOffset === expected.stateOffset && facts.stateLen === expected.stateLen);
+  if (!facts.scriptHex || facts.scriptHex !== expected.scriptHex || facts.contract !== expected.contract || !sameSpan ||
       (entry.script_hash && facts.spk !== 'aa20' + entry.script_hash + '87')) {
     throw new Error('The saved source and constructor no longer reproduce the funded script. Check the original project in Build.');
   }

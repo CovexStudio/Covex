@@ -82,3 +82,51 @@ it('protects an older cloud project even when the response arrives after local a
   expect(workspaceChoice({}, local, true)).toBe('upload');
   expect(workspaceChoice({ ...remote, 'asset.txt': '' }, local, false)).toBe('conflict');
 });
+
+// Rally Fund (abcd1ad8…2071), claimed in Build by Wallet 3 and opened in Studio from the claim.
+const rally = (await import('./claimedRally.fixture.json')).default;
+
+async function claimedRally() {
+  const { mineFromClaim } = await import('../../../lib/claim/claimedWorkspace.js');
+  const { compileSource } = await import('../ideChain.js');
+  const body = { ok: true, covenant_id: rally.claim.covenant_id, latest_script_hex: rally.claim.latest_script_hex, claim: rally.record, coins: [rally.record.latest_coin] };
+  const me = rally.record.claimer_address;
+  const store = new Map();
+  vi.stubGlobal('localStorage', { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) });
+  const claimed = mineFromClaim(body, { me, cid: rally.claim.covenant_id });
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => rally.compile })));
+  // Studio compiles the workspace with its saved artifact; publication compiles the source afresh.
+  const studioFacts = await compileSource(claimed.source, claimed.constructor_args, claimed.artifact);
+  const cid = claimed.covenant_id;
+  const observe = async () => ({ checked: true,
+    coin: { observed: true, covenant_id: cid, daa_score: '626979896', unspent: true, tx_id: claimed.txid, index: 0, value_sompi: '100000000', redeem_hex: rally.record.latest_script_hex },
+    coins: [{ txid: claimed.txid, index: 0, amount: '100000000', daa: '626979896', script: studioFacts.spk, covenant_id: cid }] });
+  return { claimed, me, studioFacts, observe, compileSource };
+}
+
+it('publishes a covenant claimed in Build whose saved script carries no state span', async () => {
+  const { claimed, me, studioFacts, observe, compileSource } = await claimedRally();
+  expect(claimed).toMatchObject({ claimed: true, owner: me, contract: 'RallyHub' });
+  expect(claimed.artifact.abi).toBeNull();
+  // The saved script is the funded script, but the artifact has no ABI, so Studio records no span.
+  const fresh = await compileSource(claimed.source, claimed.constructor_args);
+  expect(studioFacts.scriptHex).toBe(fresh.scriptHex);
+  expect([studioFacts.stateOffset, studioFacts.stateLen]).toEqual([0, 0]);
+  expect([fresh.stateOffset, fresh.stateLen]).toEqual([1, 75]);
+  await expect(publicationRoot(claimed, studioFacts, me, compileSource, observe)).resolves.toEqual({
+    contract: 'RallyHub', txid: claimed.txid, index: 0, covenant_id: claimed.covenant_id,
+  });
+});
+
+it('still refuses a claimed covenant whose source no longer compiles to the funded script', async () => {
+  const { claimed, me, studioFacts, observe, compileSource } = await claimedRally();
+  const fresh = await compileSource(claimed.source, claimed.constructor_args);
+  const flip = fresh.scriptHex.slice(0, -2) + (fresh.scriptHex.endsWith('00') ? '01' : '00');
+  await expect(publicationRoot(claimed, studioFacts, me, async () => ({ ...fresh, scriptHex: flip }), observe)).rejects.toThrow(/no longer reproduce/);
+  await expect(publicationRoot(claimed, studioFacts, me, async () => ({ ...fresh, contract: 'Other' }), observe)).rejects.toThrow(/no longer reproduce/);
+  await expect(publicationRoot(claimed, studioFacts, 'kaspa:someone-else', compileSource, observe)).rejects.toThrow();
+  // A span the saved facts do record must still be the compiled one.
+  await expect(publicationRoot(claimed, { ...fresh, stateLen: fresh.stateLen + 1 }, me, compileSource, observe)).rejects.toThrow(/no longer reproduce/);
+  await expect(publicationRoot(claimed, { ...fresh, stateOffset: 0 }, me, compileSource, observe)).rejects.toThrow(/no longer reproduce/);
+  await expect(publicationRoot({ ...claimed, script_hash: 'f'.repeat(64) }, studioFacts, me, compileSource, observe)).rejects.toThrow(/no longer reproduce/);
+});
