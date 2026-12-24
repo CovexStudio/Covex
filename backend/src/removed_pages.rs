@@ -359,14 +359,75 @@ pub async fn studio_spent_now(chain: &dyn ChessChain, projects: &BTreeMap<String
         live.get(&key).copied().flatten()
     };
     let mut spent = studio_spent_projects(projects, coins, &live_of);
+    let extra = if failed == 0 { Vec::new() } else { merge_studio(&spent, &memory::studio(), coins, &live_of) };
+    // A Studio event whose followed coins are all spent can still hold KAS in live child coins
+    // (a lobby continuation, an open table, a ticket stub). Such an event is never spent.
+    let mut kids: BTreeMap<String, Option<bool>> = BTreeMap::new();
+    for (pid, _) in spent.iter().chain(extra.iter()) {
+        if !kids.contains_key(pid) {
+            let holds = children_hold_kas(chain, projects, pid).await;
+            kids.insert(pid.clone(), holds);
+        }
+    }
+    let child_failed = kids.values().filter(|v| v.is_none()).count();
+    spent = keep_spent_without_children(spent, &kids);
+    let failed = failed + child_failed;
     if failed == 0 {
         memory::set_studio(&spent);
         return StudioSpent { spent, failed, kept: 0 };
     }
-    let extra = merge_studio(&spent, &memory::studio(), coins, &live_of);
+    let extra = keep_spent_without_children(extra, &kids);
     let kept = extra.len();
     spent.extend(extra);
     StudioSpent { spent, failed, kept }
+}
+
+/// Whether event `pid` still holds KAS in live child coins: Some(true) yes, Some(false) proven no,
+/// None when the child coins could not be read (then the event is not treated as spent).
+async fn children_hold_kas(chain: &dyn ChessChain, projects: &BTreeMap<String, Value>, pid: &str) -> Option<bool> {
+    let p = projects.get(pid).or_else(|| projects.values().find(|p| low(p["id"].as_str().unwrap_or("")) == pid))?;
+    let view = ChainAsPlatform(chain);
+    let a = crate::child_coins::read(&view, p).await?;
+    let v = a.to_json();
+    if children_answer_holds(&v) {
+        return Some(true);
+    }
+    // No child coin seen yet, but the event history is still being read: not proven empty.
+    if v["complete"].as_bool() == Some(false) {
+        return None;
+    }
+    Some(false)
+}
+
+/// `children` as the instances route reports it: holds KAS when count > 0 or sompi > 0.
+pub fn children_answer_holds(children: &Value) -> bool {
+    let count = children["count"].as_u64().unwrap_or(0);
+    let sompi = children["sompi"].as_str().and_then(|s| s.parse::<u64>().ok()).or_else(|| children["sompi"].as_u64()).unwrap_or(0);
+    count > 0 || sompi > 0
+}
+
+/// Keeps only the spent projects proven to have no live child coins holding KAS. A project whose
+/// child coins hold KAS, or could not be read, is not spent.
+pub fn keep_spent_without_children(
+    spent: Vec<(String, Vec<String>)>,
+    kids: &BTreeMap<String, Option<bool>>,
+) -> Vec<(String, Vec<String>)> {
+    spent.into_iter().filter(|(pid, _)| kids.get(pid).copied().flatten() == Some(false)).collect()
+}
+
+/// The child coin reader speaks PlatformChain; the removed pages reader speaks ChessChain. Both
+/// read the same node utxo set.
+struct ChainAsPlatform<'a>(&'a dyn ChessChain);
+
+impl crate::platform::PlatformChain for ChainAsPlatform<'_> {
+    fn utxos<'a>(&'a self, address: &'a str) -> crate::platform::BoxFut<'a, Result<Vec<crate::platform::Coin>, String>> {
+        Box::pin(async move {
+            self.0.utxos(address).await.map(|v| v.into_iter().map(|u| crate::platform::Coin { tx_id: u.tx_id, index: u.index, amount: u.amount }).collect())
+        })
+    }
+    fn covenant_ids<'a>(&'a self, address: &'a str) -> crate::platform::BoxFut<'a, Option<std::collections::HashMap<(String, u32), String>>> {
+        Box::pin(async move { self.0.covenant_ids(address).await })
+    }
 }
 
 /// Remembered spent projects that still hold: no coin reads unspent now, and every coin that could
@@ -607,6 +668,49 @@ mod tests {
         assert!(merge_studio(&[], &last, &coins2, &|_| None).is_empty());
         // already in the current list: not doubled
         assert!(merge_studio(&last, &last, &coins, &|_| None).is_empty());
+    }
+
+    #[test]
+    fn studio_event_with_spent_genesis_and_live_child_coins_is_not_spent() {
+        // Drift Isles shape: the only followed coin (the genesis coin) is spent, and the transaction
+        // that spent it made two live child coins of 1 KAS each.
+        let pid = "5c".repeat(32);
+        let genesis = "e8".repeat(32);
+        let mut coins = coins_of(&pid, &[&genesis]);
+        for c in coins.values_mut() {
+            c["unspent"] = json!(false);
+        }
+        // coins.json records the genesis coin as spent, and the node agrees
+        let ids = coin_ids_if_all_spent(&pid, &coins, &|c| {
+            assert_eq!(c["unspent"], json!(false));
+            Some(false)
+        })
+        .expect("every followed coin is spent");
+        let candidates = vec![(pid.clone(), ids.clone())];
+
+        // live child coins hold KAS: children.count 2, children.sompi 200000000
+        let children = json!({ "count": 2, "sompi": "200000000", "complete": true, "coins": [
+            { "txid": "e5".repeat(32), "index": 0, "value": 100000000 },
+            { "txid": "e5".repeat(32), "index": 1, "value": 100000000 }
+        ]});
+        assert!(children_answer_holds(&children));
+        let kids: BTreeMap<String, Option<bool>> = [(pid.clone(), Some(children_answer_holds(&children)))].into();
+        assert!(keep_spent_without_children(candidates.clone(), &kids).is_empty(), "live child coins keep the event");
+
+        // child coins could not be read: not treated as spent either
+        let unknown: BTreeMap<String, Option<bool>> = [(pid.clone(), None)].into();
+        assert!(keep_spent_without_children(candidates.clone(), &unknown).is_empty());
+        let missing: BTreeMap<String, Option<bool>> = BTreeMap::new();
+        assert!(keep_spent_without_children(candidates.clone(), &missing).is_empty());
+
+        // no live child coins left: the event is spent and removed
+        let empty = json!({ "count": 0, "sompi": "0", "complete": true, "coins": [] });
+        assert!(!children_answer_holds(&empty));
+        let none_live: BTreeMap<String, Option<bool>> = [(pid.clone(), Some(children_answer_holds(&empty)))].into();
+        assert_eq!(keep_spent_without_children(candidates, &none_live), vec![(pid.clone(), ids)]);
+
+        // sompi alone (count missing) still counts as holding KAS
+        assert!(children_answer_holds(&json!({ "sompi": "1" })));
     }
 
     #[test]
