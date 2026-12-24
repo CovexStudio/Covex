@@ -319,5 +319,6 @@
 
 /* Phones and tablets: the canvas Page and Cover switch and the Layers and Board switch are 44 px tap targets. */
 @media (max-width: 899px) {
+  .ide-root.studio-desk .cvs-root .cvs-bar > .cvs-seg button,
   .ide-root.studio-desk .cvs-root button { min-height: 44px; }
 }
