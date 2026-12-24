@@ -928,3 +928,59 @@ html.light .cx-storage-alert {
 html.light .cx-storage-link {
   color: #0f766e;
 }
+
+/* ---- Pricing fixes (owner flag 2026-12-24): Find my plan padding and mint button ink ----
+   covex-instrument.css paints every section inside .pricing-board with padding 0 and
+   overflow hidden, which collapsed the Storage calculator card onto its rounded corners.
+   The same sheet forces white text on every instrument-page button, which overrode the
+   dark ink on the calculator's mint buttons. Both are restored here with higher specificity. */
+html body .pricing-board section.cxu-finder,
+html.dark body .instrument-page .pricing-board section.cxu-finder,
+html.light body .instrument-page .pricing-board section.cxu-finder {
+  padding: 20px !important;
+}
+@media (min-width: 768px) {
+  html body .pricing-board section.cxu-finder,
+  html.dark body .instrument-page .pricing-board section.cxu-finder,
+  html.light body .instrument-page .pricing-board section.cxu-finder {
+    padding: 28px !important;
+  }
+}
+
+/* Explore placement card: match the calculator's 20px mobile and 28px desktop inset. */
+html body .pricing-board .cxu-placement-preview {
+  padding: 20px;
+}
+@media (min-width: 768px) {
+  html body .pricing-board .cxu-placement-preview {
+    padding: 28px;
+  }
+}
+
+/* Tier cards: the dense-page mobile rule shrinks .p-6 to 16px; keep at least 20px on phones. */
+@media (max-width: 640px) {
+  html body .pricing-board .pricing-tier-card > .p-6 {
+    padding: 20px !important;
+  }
+  html body .pricing-board .pricing-tier-card > .p-6.pb-4 {
+    padding-bottom: 16px !important;
+  }
+  html body .pricing-board .pricing-tier-card > .mt-auto.p-6.pt-0 {
+    padding-top: 0 !important;
+  }
+}
+
+/* Mint calculator buttons always carry dark obsidian ink, in every state. */
+html body .cxu-finder button.cxu-finder-btn:not(.cxu-finder-btn-ghost),
+html body .cxu-finder button.cxu-finder-btn:not(.cxu-finder-btn-ghost):hover,
+html body .cxu-finder button.cxu-finder-btn:not(.cxu-finder-btn-ghost):focus,
+html body .cxu-finder button.cxu-finder-btn:not(.cxu-finder-btn-ghost):focus-visible,
+html body .cxu-finder button.cxu-finder-btn:not(.cxu-finder-btn-ghost):active,
+html.dark body .instrument-page .cxu-finder button.cxu-finder-btn:not(.cxu-finder-btn-ghost),
+html.dark body .instrument-page .cxu-finder button.cxu-finder-btn:not(.cxu-finder-btn-ghost):hover,
+html.dark body .instrument-page .cxu-finder button.cxu-finder-btn:not(.cxu-finder-btn-ghost):focus,
+html.dark body .instrument-page .cxu-finder button.cxu-finder-btn:not(.cxu-finder-btn-ghost):focus-visible,
+html.dark body .instrument-page .cxu-finder button.cxu-finder-btn:not(.cxu-finder-btn-ghost):active {
+  color: #071013 !important;
+  font-weight: 700 !important;
+}
