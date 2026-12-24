@@ -201,12 +201,11 @@ export function PlatformMeta({ tier, tierKey, kas, slot = false }) {
   );
 }
 
-export function PlatformActions({ to, label, onClick, detailsTo, bookmark }) {
+export function PlatformActions({ to, label, onClick, detailsTo }) {
   return (
     <div className="cx-pactions" data-platform-actions="1">
-      <Link to={to} onClick={onClick} className="cs-btn cs-btn-solid cs-xcard-cta cx-pact-main" data-covex-action="1">{label}</Link>
       <Link to={detailsTo} onClick={onClick} className="cs-btn cx-pact-details">Details</Link>
-      {bookmark}
+      <Link to={to} onClick={onClick} className="cs-btn cs-btn-solid cs-xcard-cta cx-pact-main" data-covex-action="1">{label}</Link>
     </div>
   );
 }
@@ -218,8 +217,6 @@ export function PlatformActions({ to, label, onClick, detailsTo, bookmark }) {
 export default function CreatorEventCard({ row, preview = null, bookmark }) {
   const p = row.project;
   const f = eventCardFacts(row);
-  // the line under the title is the creator's own words; Covex adds no figures.
-  const line = String(p.record?.summary || '').trim();
   const title = p.record?.name || p.record?.kind?.title || 'Event';
   const card = preview ? preview.card : storedCard(p.record);
   const img = preview ? (preview.coverSrc || '') : coverUrl(p);
@@ -254,8 +251,14 @@ export default function CreatorEventCard({ row, preview = null, bookmark }) {
         </Link>
         <div className="cxc-platform">
           {row.listNote ? <p className="cx-ev-listnote cxc-listnote" data-event-list-note="1">{row.listNote}</p> : null}
-          <PlatformMeta tier={tier} tierKey={tierKey} kas={kas} />
-          <PlatformActions to={to} label={label} onClick={onPreviewClick} detailsTo={detailsTo} bookmark={bookmark} />
+          <div className="cx-card-head cxc-code-head" data-platform-meta="1">
+            <span className="cx-pmeta-tier" data-event-tier={tierKey}>{tier}</span>
+            {bookmark ? <span className="cx-card-save">{bookmark}</span> : null}
+          </div>
+          <div className="cx-card-foot">
+            <span className="cx-pmeta-tvl">{kas}</span>
+            <PlatformActions to={to} label={label} onClick={onPreviewClick} detailsTo={detailsTo} />
+          </div>
         </div>
       </article>
     );
@@ -282,11 +285,17 @@ export default function CreatorEventCard({ row, preview = null, bookmark }) {
         )}
       </Link>
       <div className="cs-xcard-body">
-        <h3 className="cs-xcard-title">{title}</h3>
-        {line ? <p className="cs-xcard-status">{line}</p> : null}
+        {/* Owner 2026-12-24: event details belong on the Details page, not on the Explore card. */}
+        <div className="cx-card-head" data-platform-meta="1">
+          <h3 className="cs-xcard-title">{title}</h3>
+          <span className="cx-pmeta-tier" data-event-tier={tierKey}>{tier}</span>
+          {bookmark ? <span className="cx-card-save">{bookmark}</span> : null}
+        </div>
         {row.listNote ? <p className="cx-ev-listnote" data-event-list-note="1">{row.listNote}</p> : null}
-        <PlatformMeta tier={tier} tierKey={tierKey} kas={kas} />
-        <PlatformActions to={to} label={label} onClick={onPreviewClick} detailsTo={detailsTo} bookmark={bookmark} />
+        <div className="cx-card-foot">
+          <span className="cx-pmeta-tvl">{kas}</span>
+          <PlatformActions to={to} label={label} onClick={onPreviewClick} detailsTo={detailsTo} />
+        </div>
       </div>
     </article>
   );

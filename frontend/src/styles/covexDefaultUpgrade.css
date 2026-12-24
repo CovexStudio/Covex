@@ -565,3 +565,128 @@ html.light body .cs-site.cs-site.cs-site.cs-site.cs-xcard:not(.cxc-card) {
     transform: none !important;
   }
 }
+
+
+/* ==========================================================================
+   8. CLEAN EXPLORE CARDS (owner 2026-12-24): no description on the card.
+   Row 1: title, tier badge, bookmark. Footer: TVL left, Details + Open right.
+   ========================================================================== */
+html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 32px;
+}
+html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-head .cs-xcard-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  -webkit-line-clamp: 2;
+}
+html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-head .cx-pmeta-tier { flex: 0 0 auto; }
+html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-save {
+  margin-left: auto;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+}
+html body .ev-dir-card .cx-card-save .ev-bookmark {
+  min-width: 36px;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  border-radius: 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  box-shadow: none;
+  color: #b4c2cf;
+}
+html.dark body .ev-dir-card .cx-card-save .ev-bookmark {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+html.dark body .ev-dir-card .cx-card-save .ev-bookmark:hover {
+  background: rgba(18, 42, 40, 0.92);
+  border-color: rgba(73, 234, 203, 0.34);
+  color: #49eacb;
+}
+html.dark body .ev-dir-card .cx-card-save .ev-bookmark[aria-pressed="true"] {
+  background: rgba(15, 52, 48, 0.94);
+  border-color: rgba(73, 234, 203, 0.5);
+  color: #49eacb;
+}
+
+html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 12px;
+  min-width: 0;
+}
+html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pmeta-tvl { flex: 0 1 auto; min-width: 0; }
+html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pactions {
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pactions .cx-pact-main {
+  width: auto;
+  min-width: 96px;
+  padding: 0 20px;
+  white-space: nowrap;
+}
+html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pactions .cx-pact-details {
+  min-width: 0;
+  padding: 0 16px;
+}
+html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-body { padding-top: 13px; }
+html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-ev-listnote { margin-top: 10px; }
+
+/* code cards: tier and bookmark on one row, TVL and buttons on the footer row */
+html body .cs-site.cs-site.cs-site.cs-site.cs-site.cxc-code .cxc-code-head { margin-bottom: 2px; }
+
+@media (max-width: 420px) {
+  html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pactions .cx-pact-main { min-width: 88px; padding: 0 16px; }
+  html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pactions .cx-pact-details { padding: 0 13px; }
+}
+@media (max-width: 339px) {
+  html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot { gap: 6px; }
+  html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pactions { gap: 6px; }
+  html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pactions .cx-pact-main { min-width: 76px; padding: 0 12px; }
+  html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pactions .cx-pact-details { padding: 0 11px; }
+}
+
+/* Footer TVL readout: small TVL label before the accurate KAS value. */
+html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pmeta-tvl {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0 !important;
+  min-height: 0;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #f4f7fa !important;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 14.5px;
+  font-weight: 680;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pmeta-tvl::before {
+  content: "TVL";
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #8b99a8;
+}
+@media (max-width: 339px) {
+  html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pmeta-tvl { font-size: 13px; gap: 4px; }
+}

@@ -13,13 +13,15 @@ const render = (r) => renderToStaticMarkup(h(MemoryRouter, null, h(CreatorEventC
 const SRC = (p) => readFileSync(resolve(__dirname, '..', p), 'utf8');
 
 describe('creator designed Explore cards', () => {
-  it('without a design: the platform tier and locked KAS row, the creator line, one action and Details', () => {
+  it('without a design: the platform tier and locked KAS row, no description on the card, one action and Details', () => {
     const html = render(row({ kind: { action: 'Join' } }));
     expect(html).not.toContain('cx-xbadge');
     expect(html).toContain('data-platform-meta="1"');
     expect(html).toMatch(/cx-pmeta-tier[^>]*>Pro</);
     expect(html).toMatch(/cx-pmeta-tvl[^>]*>3 KAS</);
-    expect(html).toContain('Swim at night.');
+    // Owner 2026-12-24: the event description lives on the Details page, not on the Explore card.
+    expect(html).not.toContain('Swim at night.');
+    expect(html).not.toContain('cs-xcard-status');
     expect((html.match(/data-covex-action="1"/g) || []).length).toBe(1);
     expect(html).toContain('>Join</a>');
     expect(html).toContain('>Details</a>');
