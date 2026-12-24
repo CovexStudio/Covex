@@ -153,24 +153,53 @@ pub fn koracle_message(r: &KoracleRound) -> String {
 /// signature, and price_s, conf_s, ts_s and round_s (when named) are the
 /// decimal bytes the contract rebuilds the message from.
 pub fn check_koracle_round(r: &KoracleRound, args: &[SilverscriptArg]) -> Result<Value, String> {
-    let key_hex = r.pubkey.as_deref().map(str::trim).filter(|k| !k.is_empty()).unwrap_or(KORACLE_PUBKEY_HEX);
-    let key = parse_even_hex(key_hex, "The Koracle key is 32 bytes of hex.")?;
+    let named = r.pubkey.as_deref().map(str::trim).filter(|k| !k.is_empty());
+    let candidates: Vec<String> = match named {
+        // A named key must be one Koracle publishes as active or in grace
+        // (koracle-keys:v1), or the built-in key kept through 5 January 2027.
+        Some(k) => {
+            let k = k.to_ascii_lowercase();
+            if !crate::koracle_keys::is_accepted(&k) {
+                return Err("The Koracle key is not an active or grace-period Koracle key.".to_string());
+            }
+            vec![k]
+        }
+        None => crate::koracle_keys::accepted_pubkeys(),
+    };
     let sig = parse_even_hex(&r.signature, "The Koracle signature is 64 bytes of hex.")?;
-    if key.len() != 32 {
-        return Err("The Koracle key is 32 bytes of hex.".to_string());
-    }
     if sig.len() != 64 {
         return Err("The Koracle signature is 64 bytes of hex.".to_string());
     }
     let message = koracle_message(r);
     let digest = blake2b_simd::Params::new().hash_length(32).hash(message.as_bytes());
-    let pk = XOnlyPublicKey::from_slice(&key).map_err(|_| "The Koracle key is not a valid x-only key.".to_string())?;
     let msg = Message::from_digest_slice(digest.as_bytes()).map_err(|_| "The round digest is not 32 bytes.".to_string())?;
     let parsed = secp256k1::schnorr::Signature::from_slice(&sig)
         .map_err(|_| "The Koracle signature is not a 64-byte BIP340 signature.".to_string())?;
-    secp256k1::SECP256K1
-        .verify_schnorr(&parsed, &msg, &pk)
-        .map_err(|_| "The Koracle signature does not match this round.".to_string())?;
+    let mut key: Option<Vec<u8>> = None;
+    let mut key_error: Option<String> = None;
+    for cand in &candidates {
+        let bytes = match parse_even_hex(cand, "The Koracle key is 32 bytes of hex.") {
+            Ok(b) if b.len() == 32 => b,
+            _ => {
+                key_error.get_or_insert("The Koracle key is 32 bytes of hex.".to_string());
+                continue;
+            }
+        };
+        let pk = match XOnlyPublicKey::from_slice(&bytes) {
+            Ok(pk) => pk,
+            Err(_) => {
+                key_error.get_or_insert("The Koracle key is not a valid x-only key.".to_string());
+                continue;
+            }
+        };
+        if secp256k1::SECP256K1.verify_schnorr(&parsed, &msg, &pk).is_ok() {
+            key = Some(bytes);
+            break;
+        }
+    }
+    let Some(key) = key else {
+        return Err(key_error.unwrap_or_else(|| "The Koracle signature does not match this round.".to_string()));
+    };
     let mut carried = false;
     for arg in args {
         let t = arg.type_name.trim();
@@ -1660,5 +1689,58 @@ mod kx2_tests {
         args[4] = arg("rs", "sig", SIG.into());
         let body = prepare_compiled(&request(args, None));
         assert_eq!(body["success"], false);
+    }
+}
+
+/// Koracle key list (koracle-keys:v1): a round verifies under any accepted
+/// Koracle key, and a named key must itself be accepted.
+#[cfg(test)]
+mod koracle_keys_round_tests {
+    use super::*;
+
+    // Archiver design vector, signed by 579fc9cd...83f2ac.
+    const SIG: &str = "9c317bea2cb1c806ca1973c6aebd41bc7d607dd2ec7fbce06449da9f43367ff4807211e6572b6316718bbd5eefe63d36ebd0ea325c7d9452e996968df5fa074d";
+
+    fn round(pubkey: Option<&str>) -> KoracleRound {
+        KoracleRound { price_e8: 2822000, conf_e8: 2943, ts: 1795446605, round: 4296, signature: SIG.into(), pubkey: pubkey.map(str::to_string) }
+    }
+
+    fn args() -> Vec<SilverscriptArg> {
+        let d = |n: u64| hex_of(n.to_string().as_bytes());
+        vec![
+            SilverscriptArg { name: "price_s".into(), type_name: "bytes".into(), value: d(2822000) },
+            SilverscriptArg { name: "conf_s".into(), type_name: "bytes".into(), value: d(2943) },
+            SilverscriptArg { name: "ts_s".into(), type_name: "bytes".into(), value: d(1795446605) },
+            SilverscriptArg { name: "round_s".into(), type_name: "bytes".into(), value: d(4296) },
+            SilverscriptArg { name: "rs".into(), type_name: "datasig".into(), value: SIG.into() },
+        ]
+    }
+
+    #[test]
+    fn round_verifies_with_no_named_key_against_the_accepted_keys() {
+        let body = check_koracle_round(&round(None), &args()).unwrap();
+        assert_eq!(body["verified"], true);
+        assert_eq!(body["pubkey"], KORACLE_PUBKEY_HEX);
+    }
+
+    #[test]
+    fn round_verifies_with_the_published_key_named_in_any_case() {
+        let body = check_koracle_round(&round(Some(&KORACLE_PUBKEY_HEX.to_uppercase())), &args()).unwrap();
+        assert_eq!(body["pubkey"], KORACLE_PUBKEY_HEX);
+    }
+
+    #[test]
+    fn a_named_key_koracle_does_not_publish_is_refused() {
+        let err = check_koracle_round(&round(Some(&"11".repeat(32))), &args()).unwrap_err();
+        assert!(err.contains("not an active or grace-period Koracle key"), "{err}");
+    }
+
+    #[test]
+    fn a_changed_round_is_still_refused() {
+        let mut r = round(None);
+        r.price_e8 += 1;
+        let mut a = args();
+        a[0].value = hex_of((2822001u64).to_string().as_bytes());
+        assert!(check_koracle_round(&r, &a).is_err());
     }
 }

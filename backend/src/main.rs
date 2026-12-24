@@ -24,6 +24,7 @@ mod bound_submit;
 mod covenant_node_submit;
 mod chess_table;
 mod koracle_archive;
+mod koracle_keys;
 mod chess_tables;
 mod chess_mirror;
 mod chess_moves;
@@ -604,6 +605,9 @@ async fn main() {
     // set COVEX_BALANCE_REFRESH=1 to enable. See backend/src/balance_refresher.rs for the audit
     // that motivated it.
     let _balance_refresher = balance_refresher::spawn(db.clone(), client.clone(), network.clone());
+
+    // --- Background: Koracle published signing keys (koracle-keys:v1), cached ---
+    koracle_keys::spawn_refresher();
 
     // --- Background: third-party cross-check ---
     // Compares our verified funded count against a public third-party covenant index every 3
