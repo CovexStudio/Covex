@@ -44,6 +44,7 @@ export const getInstancesFull = (key, o, contract) => req(`/platform/projects/${
   return r;
 });
 export const listKinds = (o) => req('/platform/kinds', o).then((r) => r.kinds || []);
+export const getWalletStorage = (address, network = 'mainnet', o) => req(`/platform/storage?address=${encodeURIComponent(address)}&network=${encodeURIComponent(network)}`, o);
 export const getAttestations = (key, label, o, prefix) => req(`/platform/projects/${encodeURIComponent(key)}/attestations/${encodeURIComponent(label)}${prefix ? `?prefix=${encodeURIComponent(prefix)}` : ''}`, o);
 export const getHistory = (key, o) => req(`/platform/projects/${encodeURIComponent(key)}/history`, o).then((r) => r.history || []);
 export const getCoin = (cid, o) => req(`/platform/coins/${encodeURIComponent(cid)}`, o);

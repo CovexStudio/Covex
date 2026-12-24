@@ -9,7 +9,7 @@ const SRC = readFileSync(fileURLToPath(new URL('../Pricing.jsx', import.meta.url
 describe('pricing resource links', () => {
   it('paints one Pricing title word in Kaspa green', () => {
     expect(SRC).toContain('text-[12px] font-bold uppercase tracking-[0.22em] text-kaspa-green mb-4">Pricing</p>');
-    expect(SRC).toContain('h-display text-white light:text-slate-900 mb-5">Build freely. Pay for <span className="text-kaspa-green light:text-teal-700">placement</span>.</h1>');
+    expect(SRC).toContain('h-display text-white light:text-slate-900 mb-5">Reusable storage and <span className="text-kaspa-green light:text-teal-700">placement</span>.</h1>');
   });
 
   it('leaves Learn about Kaspa and Treasury in the footer, not under the price cards', () => {
@@ -17,6 +17,6 @@ describe('pricing resource links', () => {
     expect(SRC).not.toContain('Learn about Kaspa');
     expect(SRC).not.toContain('Treasury and ranking transparency');
     expect(SRC).not.toContain('Top of Explore');
-    expect(SRC).toContain("MAX: 'Above PRO on Explore.'");
+    expect(SRC).toContain("MAX: 'Above PRO on Explore. 30 days, manual renewal.'");
   });
 });

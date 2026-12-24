@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { useWallet } from '../../components/WalletContext';
 import { readMine, saveMine, listMine } from '../../lib/platform/myCovenants.js';
 import { pruneOldStudioDrafts } from '../../lib/storageQuota.js';
+import WalletStorageMeter from '../../components/WalletStorageMeter.jsx';
 import { checkBundle, toBase64, pathOk, typeOk, LIMITS, readZipReport, fileLimit, limitText, videoBytesOk, magicProblem, SITE_FILE_TYPES } from '../../lib/platform/bundle.js';
 import { readDraftCovenant, saveDraftCovenant } from '../../lib/platform/studioDrafts.js';
 import { isRemix } from '../../lib/platform/remixDraft.js';
@@ -415,6 +416,17 @@ function Workspace({ cid }) {
   // The cover video: null keeps what the stored event has, '' removes it, a path sets it.
   const [coverVideo, setCoverVideo] = useState(null);
   const [publish, setPublish] = useState({ busy: false, progress: '', err: '', done: null });
+  const [quotaBlocked, setQuotaBlocked] = useState(false);
+  const pendingDraftBytes = useMemo(() => {
+    const enc = new TextEncoder();
+    let total = 0;
+    for (const v of Object.values(files || {})) {
+      if (v instanceof Uint8Array) total += v.byteLength;
+      else if (typeof v === 'string') total += enc.encode(v).byteLength;
+    }
+    if (coverFile?.bytes?.byteLength) total += coverFile.bytes.byteLength;
+    return total;
+  }, [files, coverFile]);
   const [guide, setGuide] = useState(-1);
   useEffect(() => { if (guide >= 0) setSideOpen(true); }, [guide]);
   const [mTab, setMTab] = useState(() => (startCanvas ? 'side' : 'code'));
@@ -1694,7 +1706,14 @@ function Workspace({ cid }) {
                 <Link className="ide-btn ide-btn-mint" to={eventPath(publish.done.id, cid)}>Open the event</Link>
               </div>
             ) : null}
-            <button type="button" className="ide-btn ide-btn-mint ide-btn-lg" disabled={publish.busy || !Object.values(ready).every(Boolean)} onClick={doPublish}>
+            <WalletStorageMeter
+              address={me || ''}
+              pendingBytes={pendingDraftBytes}
+              existingProjectId={meta.event_id || existing?.id || null}
+              refreshKey={publish.done ? 1 : 0}
+              onQuotaState={(st) => setQuotaBlocked(Boolean(st?.blocked))}
+            />
+            <button type="button" className="ide-btn ide-btn-mint ide-btn-lg" disabled={publish.busy || quotaBlocked || !Object.values(ready).every(Boolean)} onClick={doPublish}>
               {publish.busy ? publish.progress || 'Publishing' : meta.event_id ? 'Publish update' : 'Publish event'}
             </button>
             {!ready.wallet ? <button type="button" className="ide-btn" onClick={openWallet}>Connect Covex Wallet</button> : null}

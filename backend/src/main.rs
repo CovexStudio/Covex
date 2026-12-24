@@ -85,6 +85,7 @@ mod parimutuel_script;
 mod payer_resolver;
 mod payment_verifier;
 mod tier_intent;
+mod wallet_storage;
 mod placement;
 #[cfg(covex_private_sources)]
 #[allow(dead_code)]
@@ -809,7 +810,7 @@ fn app_router(db: db::Db, client: Arc<kaspa_wrpc_client::KaspaRpcClient>) -> Rou
         .merge(explore_bundle::routes().layer(Extension(db.clone())).layer(Extension(client.clone())))
         .merge(genesis_record::routes().layer(Extension(db.clone())).layer(Extension(client.clone()))) // items 4 and 5
         .merge(covenant_claim::routes().layer(Extension(db.clone())).layer(Extension(client.clone()))) // claim
-        .merge(platform::routes().layer(Extension(client.clone()))) // creator platform
+        .merge(platform::routes().layer(Extension(db.clone())).layer(Extension(client.clone()))) // creator platform
         .merge(studio_ws::routes())
         .merge(site_live::routes().layer(Extension(client.clone())))
         .merge(site_data::routes())

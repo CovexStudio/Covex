@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- this module intentionally co-exports its component(s) with related constants/hooks/helpers (tierPaymentRequest, the single URI/memo builder). That only affects dev Fast Refresh granularity, never the production build or tests; splitting these into separate files is not warranted here. */
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext';
 import { requireAcceptance } from '../lib/legalGate';
@@ -31,6 +31,8 @@ import {
 // truth (src/config/mainnet-treasury.address) that the backend payment verifier is gated against:
 // a backend watching any other address refuses to boot. See deploy/TREASURY-ADDRESS-MISMATCH.md.
 import { MAINNET_TREASURY_ADDRESS } from '../config/treasury.js';
+import { getWalletStorage } from '../lib/platform/api.js';
+import { formatDecimalBytes } from '../components/WalletStorageMeter.jsx';
 
 // PRICES ARE NOT IN THIS FILE. They are operational data served by GET /api/tiers, which the
 // backend reads from a pricing file it re-reads whenever it changes (backend/src/pricing.rs).
@@ -49,21 +51,28 @@ const API_TIER_NAME = { FREE: 'EXPLORER', BUILDER: 'BUILDER', PRO: 'PRO', MAX: '
 // wording, so every surface renders a figure the same way; re-exported here for existing callers.
 export { formatKasPrice };
 
+const STORAGE_PLANS = [
+  { id: 'FREE', name: 'Free', bytes: 5_000_000, label: '5 MB' },
+  { id: 'BUILDER', name: 'Builder', bytes: 25_000_000, label: '25 MB' },
+  { id: 'PRO', name: 'PRO', bytes: 125_000_000, label: '125 MB' },
+  { id: 'MAX', name: 'MAX', bytes: 500_000_000, label: '500 MB' },
+];
+
 const TIERS = [
   {
     id: 'FREE',
     name: 'Free',
-    desc: 'Write, test and publish a covenant and its event interface. No tier caps the amount you lock.',
+    storageBytes: 5_000_000,
+    storageLabel: '5 MB reusable storage per wallet',
+    termLabel: 'No expiry',
+    desc: 'Build, test, and publish any supported event type with a permanent 5 MB wallet pool.',
     features: [
-      'Write, compile and test SilverScript',
-      'Every Studio tool',
-      'Publish your event with one signature',
-      'No tier limit on funding',
-      'Take part in any event',
+      '5 MB reusable storage per wallet',
+      'Unlimited live events',
+      'Standard Explore placement',
+      'Every Studio tool included on every tier',
     ],
-    missing: [
-      'Placement above Free on Explore',
-    ],
+    missing: [],
     ctaAction: 'pay',
     accent: TIER_PALETTE_COLOR.FREE,
     variant: 'outline',
@@ -71,11 +80,15 @@ const TIERS = [
   {
     id: 'BUILDER',
     name: 'Builder',
-    desc: 'Lists above Free. Within Builder, a larger lock ranks first.',
-    inherits: 'Everything in Free',
+    storageBytes: 25_000_000,
+    storageLabel: '25 MB reusable storage per wallet',
+    termLabel: '30 days, manual renewal',
+    desc: '25 MB reusable storage and Explore placement above Free.',
     features: [
-      'Above Free on Explore',
-      'Within Builder, more locked KAS ranks higher',
+      '25 MB reusable storage per wallet',
+      'Unlimited live events',
+      'Lists above Free on Explore',
+      'Every Studio tool included on every tier',
     ],
     missing: [],
     ctaAction: 'pay',
@@ -85,11 +98,15 @@ const TIERS = [
   {
     id: 'PRO',
     name: 'PRO',
-    desc: 'Lists above Builder. Within PRO, a larger lock ranks first.',
-    inherits: 'Everything in Builder',
+    storageBytes: 125_000_000,
+    storageLabel: '125 MB reusable storage per wallet',
+    termLabel: '30 days, manual renewal',
+    desc: '125 MB reusable storage and Explore placement above Builder and Free.',
     features: [
-      'Above Builder on Explore',
-      'Within PRO, more locked KAS ranks higher',
+      '125 MB reusable storage per wallet',
+      'Unlimited live events',
+      'Lists above Builder and Free on Explore',
+      'Every Studio tool included on every tier',
     ],
     missing: [],
     ctaAction: 'pay',
@@ -99,11 +116,15 @@ const TIERS = [
   {
     id: 'MAX',
     name: 'MAX',
-    desc: 'Lists above every other tier. Within MAX, a larger lock ranks first.',
-    inherits: 'Everything in PRO',
+    storageBytes: 500_000_000,
+    storageLabel: '500 MB reusable storage per wallet',
+    termLabel: '30 days, manual renewal',
+    desc: '500 MB reusable storage and the highest Explore placement band.',
     features: [
-      'Above PRO, Builder and Free',
-      'Within MAX, more locked KAS ranks higher',
+      '500 MB reusable storage per wallet',
+      'Unlimited live events',
+      'Highest Explore placement above PRO, Builder and Free',
+      'Every Studio tool included on every tier',
     ],
     missing: [],
     ctaAction: 'pay',
@@ -112,14 +133,169 @@ const TIERS = [
   },
 ];
 
-// One-line tagline per tier for the simplified price cards. The shared editorial
-// ledger below the grid carries the complete product and mainnet boundaries.
 const TAGLINES = {
-  FREE: 'Build, test and publish.',
-  BUILDER: 'Above Free on Explore.',
-  PRO: 'Above Builder on Explore.',
-  MAX: 'Above PRO on Explore.',
+  FREE: 'Permanent 5 MB wallet pool. No expiry.',
+  BUILDER: 'Above Free on Explore. 30 days, manual renewal.',
+  PRO: 'Above Builder on Explore. 30 days, manual renewal.',
+  MAX: 'Above PRO on Explore. 30 days, manual renewal.',
 };
+
+function recommendStoragePlan(totalBytes) {
+  for (const p of STORAGE_PLANS) {
+    if (totalBytes <= p.bytes) return { plan: p, overMaxBytes: 0 };
+  }
+  return { plan: null, overMaxBytes: totalBytes - 500_000_000 };
+}
+
+function FindMyPlan({ walletStorage, tiersById, onSelectTier }) {
+  const fileInputRef = useRef(null);
+  const [newMb, setNewMb] = useState('4');
+  const [existingMb, setExistingMb] = useState('0');
+  const [measuredCount, setMeasuredCount] = useState(0);
+  const [measuredBytes, setMeasuredBytes] = useState(null);
+  const [dragActive, setDragActive] = useState(false);
+
+  useEffect(() => {
+    if (walletStorage && typeof walletStorage.used_bytes === 'number') {
+      const mb = walletStorage.used_bytes / 1_000_000;
+      setExistingMb(mb === 0 ? '0' : Number(mb.toFixed(3)).toString());
+    }
+  }, [walletStorage]);
+
+  const measureFiles = useCallback((fileList) => {
+    const arr = Array.from(fileList || []);
+    if (!arr.length) return;
+    const total = arr.reduce((sum, f) => sum + (Number(f.size) || 0), 0);
+    setMeasuredCount(arr.length);
+    setMeasuredBytes(total);
+    setNewMb(Number((total / 1_000_000).toFixed(4)).toString());
+  }, []);
+
+  const parsedNew = measuredBytes !== null ? measuredBytes : Math.max(0, Math.round((parseFloat(newMb) || 0) * 1_000_000));
+  const parsedExisting = Math.max(0, Math.round((parseFloat(existingMb) || 0) * 1_000_000));
+  const totalBytes = parsedNew + parsedExisting;
+  const { plan, overMaxBytes } = recommendStoragePlan(totalBytes);
+  const matchedTier = plan ? tiersById[plan.id] : null;
+
+  return (
+    <section className="cxu-finder" aria-labelledby="find-plan-title">
+      <div className="cxu-finder-head">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#49EACB] light:text-teal-700">Storage calculator</p>
+          <h2 id="find-plan-title" className="mt-1 text-[20px] font-bold tracking-[-0.02em] text-white light:text-slate-900">Find my plan</h2>
+        </div>
+        <p className="text-[13px] text-gray-400 light:text-slate-600">Measure unpacked event files locally in your browser. Nothing is uploaded.</p>
+      </div>
+
+      <div className="cxu-finder-grid">
+        <div
+          className={`cxu-dropzone${dragActive ? ' is-drag' : ''}`}
+          onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
+          onDragLeave={() => setDragActive(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragActive(false);
+            measureFiles(e.dataTransfer?.files);
+          }}
+        >
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            className="sr-only"
+            onChange={(e) => measureFiles(e.target.files)}
+          />
+          <p className="text-[14px] font-semibold text-white light:text-slate-900">
+            {measuredCount > 0
+              ? `Measured ${measuredCount} file${measuredCount === 1 ? '' : 's'} (${formatDecimalBytes(measuredBytes)})`
+              : 'Drop event files here or select them from your device'}
+          </p>
+          <p className="mt-1 text-[12px] text-gray-400 light:text-slate-600">
+            1 MB equals 1,000,000 bytes. Files stay on your device.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="cxu-finder-btn"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              Measure event files
+            </button>
+            {measuredCount > 0 ? (
+              <button
+                type="button"
+                className="cxu-finder-btn cxu-finder-btn-ghost"
+                onClick={() => { setMeasuredCount(0); setMeasuredBytes(null); setNewMb('4'); }}
+              >
+                Reset
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="cxu-finder-inputs">
+          <label className="cxu-finder-field">
+            <span>New event size (MB)</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={newMb}
+              onChange={(e) => { setMeasuredBytes(null); setMeasuredCount(0); setNewMb(e.target.value); }}
+              aria-label="New event size in MB"
+            />
+          </label>
+          <label className="cxu-finder-field">
+            <span>Already stored in wallet (MB)</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={existingMb}
+              onChange={(e) => setExistingMb(e.target.value)}
+              aria-label="Already stored in wallet in MB"
+            />
+          </label>
+
+          <div className="cxu-finder-result" aria-live="polite">
+            {plan ? (
+              <>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span className="text-[12px] uppercase tracking-[0.14em] text-gray-400 light:text-slate-600">Recommended plan</span>
+                  <span className="text-[13px] font-semibold text-[#49EACB] light:text-teal-700">
+                    {formatDecimalBytes(totalBytes)} total
+                  </span>
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <strong className="text-[18px] font-bold text-white light:text-slate-900">{plan.name}</strong>
+                    <span className="ml-2 text-[13px] text-gray-300 light:text-slate-600">
+                      {plan.label} reusable storage ({formatDecimalBytes(plan.bytes - totalBytes)} left)
+                    </span>
+                  </div>
+                  {matchedTier && matchedTier.price !== null ? (
+                    <button
+                      type="button"
+                      className="cxu-finder-btn"
+                      onClick={() => onSelectTier(matchedTier)}
+                    >
+                      {matchedTier.price === 0 ? 'Start free' : `Choose ${plan.name}`}
+                    </button>
+                  ) : null}
+                </div>
+              </>
+            ) : (
+              <div>
+                <strong className="text-[15px] font-bold text-amber-300 light:text-amber-700">Exceeds the 500 MB MAX wallet limit</strong>
+                <p className="mt-1 text-[13px] text-gray-300 light:text-slate-600">
+                  Trim at least {formatDecimalBytes(overMaxBytes)} ({overMaxBytes.toLocaleString()} bytes) by compressing media or removing unused assets before publishing.
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
 
 const MAINNET_TREASURY = MAINNET_TREASURY_ADDRESS;
 
@@ -310,6 +486,16 @@ const Pricing = () => {
   // Since 2026-09-06 the body also carries the currency the tiers are PRICED in (EUR), the
   // exchange rate the KAS figures were made at, and the instant the quote stops being
   // honoured. lib/tierQuote.js reads all of it; nothing about money is parsed anywhere else.
+  const [walletStorage, setWalletStorage] = useState(null);
+  useEffect(() => {
+    if (!address) { setWalletStorage(null); return; }
+    let cancelled = false;
+    getWalletStorage(address, 'mainnet')
+      .then((d) => { if (!cancelled && d && d.ok) setWalletStorage(d); })
+      .catch(() => { if (!cancelled) setWalletStorage(null); });
+    return () => { cancelled = true; };
+  }, [address]);
+
   const [tierQuote, setTierQuote] = useState(null);
   useEffect(() => {
     let cancelled = false;
@@ -544,9 +730,9 @@ const Pricing = () => {
     <div className="relative z-10 max-w-6xl mx-auto px-4 pt-16 pb-16 sm:px-6">
       <header className="relative isolate z-10 mb-12 max-w-3xl">
         <p className="text-[12px] font-bold uppercase tracking-[0.22em] text-kaspa-green mb-4">Pricing</p>
-        <h1 className="relative z-10 h-display text-white light:text-slate-900 mb-5">Build freely. Pay for <span className="text-kaspa-green light:text-teal-700">placement</span>.</h1>
+        <h1 className="relative z-10 h-display text-white light:text-slate-900 mb-5">Reusable storage and <span className="text-kaspa-green light:text-teal-700">placement</span>.</h1>
         <p className="relative z-10 lede text-gray-300 light:text-slate-600 max-w-2xl">
-          Covex charges no fee to build, test or publish. Funding a covenant still requires KAS and a network fee. Paid placement ranks your listed events above lower tiers on Explore
+          Create any event type on any plan with every Studio tool included. Keep up to 5 MB live permanently on Free, or upgrade for up to 500 MB of reusable wallet storage and higher Explore placement
           {validitySpan ? ` for ${validitySpan}.` : '.'}
         </p>
       </header>
@@ -599,7 +785,8 @@ const Pricing = () => {
                   <span className="cxu-tier-pill" data-tier={tier.id}>{tier.name}</span>
                 </div>
                 <TierPriceHero tier={tier} validitySpan={validitySpan} />
-                <p className="mt-4 min-h-[2.75rem] text-[13.5px] leading-relaxed text-gray-300 light:text-slate-600">{TAGLINES[tier.id]}</p>
+                <p className="cxu-storage-highlight mt-3">{tier.storageLabel}</p>
+                <p className="mt-2 min-h-[2.5rem] text-[13px] leading-relaxed text-gray-300 light:text-slate-600">{TAGLINES[tier.id]}</p>
               </CardHeader>
               <div className="px-6 sm:px-7 pb-5 space-y-2.5 flex-1">
                 {tier.inherits && (
@@ -625,6 +812,12 @@ const Pricing = () => {
           );
           })}
         </div>
+
+        <FindMyPlan
+          walletStorage={walletStorage}
+          tiersById={Object.fromEntries(tiers.map((t) => [t.id, t]))}
+          onSelectTier={handlePay}
+        />
 
         <div className="cxu-placement-preview" aria-label="Explore placement order">
           <div className="flex flex-wrap items-baseline justify-between gap-2">

@@ -102,7 +102,7 @@ pub fn set_context(treasury: &str, network: &str) {
     let _ = CONTEXT.set((treasury.to_string(), network.to_string()));
 }
 
-fn context() -> (String, String) {
+pub fn context() -> (String, String) {
     CONTEXT.get().cloned().unwrap_or_else(|| {
         (crate::dev_wallets::TREASURY_ADDRESS_MAINNET.to_string(), "mainnet".to_string())
     })
@@ -305,6 +305,109 @@ pub async fn latest_payment(db: &Db, id: &str, since: i64) -> Result<(Option<Tag
 /// a tag never expires.
 pub fn not_before_tag(created_daa: i64, block_daa: u64) -> bool {
     block_daa as i64 + DAA_SLACK as i64 >= created_daa
+}
+
+/// A verified payment tag match carrying the exact tier recorded on the order.
+/// Honoring `tag.tier` prevents a price change (such as old 100 KAS PRO vs new 100 KAS Builder)
+/// from crediting a late payment to the wrong tier.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MatchedTag {
+    pub intent_id: String,
+    pub beneficiary: String,
+    pub tier: String,
+    pub base_sompi: u64,
+}
+
+/// Read-only lookup of a permanent amount tag by `(network, amount_sompi)` without recording a payment.
+/// Used by the verifier before payer attribution so legacy orders (e.g. old 50 KAS BUILDER or
+/// old 100 KAS PRO tags) are recognized by their recorded order tier even after prices change.
+pub async fn lookup_tag_order(
+    db: &Db,
+    network: &str,
+    amount_sompi: u64,
+    block_daa: u64,
+) -> Option<MatchedTag> {
+    if ensure(db).await.is_err() {
+        return None;
+    }
+    let r: Option<Row> = sqlx::query_as(&format!(
+        "SELECT {COLS} FROM app.tier_tags WHERE network = $1 AND amount_sompi = $2"
+    ))
+    .bind(network)
+    .bind(amount_sompi as i64)
+    .fetch_optional(db)
+    .await
+    .ok()?;
+    let tag = from_row(r?);
+    if !matches!(tag.tier.as_str(), "BUILDER" | "PRO" | "MAX")
+        || !not_before_tag(tag.created_daa, block_daa)
+    {
+        return None;
+    }
+    Some(MatchedTag {
+        intent_id: tag.intent_id,
+        beneficiary: tag.beneficiary,
+        tier: tag.tier,
+        base_sompi: tag.base_sompi.max(0) as u64,
+    })
+}
+
+/// Match and record a payment against its permanent `app.tier_tags` order, returning the
+/// order's recorded `tier` and `beneficiary`. Idempotent on `tx_id`.
+#[allow(clippy::too_many_arguments)]
+pub async fn match_tag_order(
+    db: &Db,
+    network: &str,
+    tx_id: &str,
+    amount_sompi: u64,
+    block_daa: u64,
+    payer: &str,
+    confirmations: u64,
+) -> Option<MatchedTag> {
+    if ensure(db).await.is_err() {
+        return None;
+    }
+    let known: Option<(String, String, String, i64)> = sqlx::query_as(
+        "UPDATE app.tier_tag_payments p SET confirmations = GREATEST(p.confirmations, $2)          FROM app.tier_tags t WHERE p.tx_id = $1 AND t.intent_id = p.intent_id          RETURNING t.intent_id, t.beneficiary, t.tier, t.base_sompi",
+    )
+    .bind(tx_id)
+    .bind(confirmations as i64)
+    .fetch_optional(db)
+    .await
+    .ok()
+    .flatten();
+    if let Some((intent_id, beneficiary, tier, base_sompi)) = known {
+        return Some(MatchedTag {
+            intent_id,
+            beneficiary,
+            tier,
+            base_sompi: base_sompi.max(0) as u64,
+        });
+    }
+    let tag = lookup_tag_order(db, network, amount_sompi, block_daa).await?;
+    let res = sqlx::query(
+        "INSERT INTO app.tier_tag_payments (tx_id, intent_id, payer, amount_sompi, block_daa, confirmations, seen_at)          VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (tx_id) DO NOTHING",
+    )
+    .bind(tx_id)
+    .bind(&tag.intent_id)
+    .bind(payer)
+    .bind(amount_sompi as i64)
+    .bind(block_daa as i64)
+    .bind(confirmations as i64)
+    .bind(now_unix())
+    .execute(db)
+    .await
+    .ok()?;
+    if res.rows_affected() == 1 {
+        tracing::info!(
+            "Tier tag {} matched payment {}: crediting {} for recorded order tier {}",
+            &tag.intent_id[..8.min(tag.intent_id.len())],
+            &tx_id[..16.min(tx_id.len())],
+            &tag.beneficiary[..24.min(tag.beneficiary.len())],
+            tag.tier
+        );
+    }
+    Some(tag)
 }
 
 /// THE ATTRIBUTION STEP the verifier runs for every tier sized treasury output.

@@ -44,16 +44,18 @@ pub const MAX_ROOTS: usize = 64;
 pub const MAX_FIELDS: usize = 8;
 // Runtime stream (G4): heavy multi-page sites. Text and code files up to 4 MB, media, models,
 // WebAssembly and other binary data up to 12 MB, video up to 24 MB, 40 MB a site, 1000 files.
-pub const BUNDLE_MAX_TOTAL: usize = 40 * 1024 * 1024;
-pub const BUNDLE_MAX_FILE: usize = 4 * 1024 * 1024;
+/// Per-site cap aligned with the MAX tier wallet allowance (500 MB decimal);
+/// actual per-wallet tier quotas (5 / 25 / 125 / 500 MB) are enforced by wallet_storage.
+pub const BUNDLE_MAX_TOTAL: usize = 500_000_000;
+pub const BUNDLE_MAX_FILE: usize = 16 * 1024 * 1024;
 /// Audio, images, fonts, 3D models, WebAssembly and binary data files.
-pub const BUNDLE_MAX_MEDIA: usize = 12 * 1024 * 1024;
+pub const BUNDLE_MAX_MEDIA: usize = 100 * 1024 * 1024;
 /// A video file in a site (mp4 or webm) may be larger than any other file.
-pub const BUNDLE_MAX_VIDEO: usize = 24 * 1024 * 1024;
+pub const BUNDLE_MAX_VIDEO: usize = 250 * 1024 * 1024;
 /// Every stored version of one event's site together (old versions stay inert on disk).
 pub const SITE_VERSIONS_MAX_BYTES: usize = 2 * 1024 * 1024 * 1024;
 /// Signed sizes of all uploads held in memory at once (begin to finish).
-pub const UPLOADS_MAX_BYTES: usize = 160 * 1024 * 1024;
+pub const UPLOADS_MAX_BYTES: usize = 600_000_000;
 
 /// The size limit of one file in a site: video files get the largest, then media and binary data,
 /// then text and code.
@@ -1465,7 +1467,150 @@ pub fn creator_hidden_now(p: &Value) -> bool {
         && crate::creator_hide::outside_money(p["owner_address"].as_str().unwrap_or(""), &items).is_empty()
 }
 
-async fn publish_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Json(b): Json<PublishBody>) -> Response {
+// ---- Per-wallet reusable storage quota helpers ----------------------------------------------
+
+fn platform_network() -> String {
+    std::env::var("KASPA_NETWORK").unwrap_or_else(|_| "mainnet".to_string())
+}
+
+async fn resolve_wallet_tier(
+    db: &crate::db::Db,
+    address: &str,
+    network: &str,
+) -> (Option<String>, &'static str, Option<i64>) {
+    match crate::db::get_paid_tier_status(db, address, network).await {
+        Ok(crate::db::PaidTierStatus::Active { tier, expires_at, .. }) => {
+            (Some(tier), "active", Some(expires_at))
+        }
+        Ok(crate::db::PaidTierStatus::Lapsed { expired_at, .. }) => {
+            (None, "lapsed", Some(expired_at))
+        }
+        _ => (None, "free", None),
+    }
+}
+
+fn wallet_reserved_bytes(owner_address: &str, exclude_project: Option<&str>) -> u64 {
+    let owner_low = owner_address.trim().to_ascii_lowercase();
+    if owner_low.is_empty() {
+        return 0;
+    }
+    let t = now();
+    let u = uploads().lock().unwrap_or_else(|e| e.into_inner());
+    u.values()
+        .filter(|x| {
+            t - x.created < UPLOAD_TTL_SECS
+                && x.signer.trim().to_ascii_lowercase() == owner_low
+                && exclude_project.is_none_or(|pid| x.project != pid)
+        })
+        .map(|x| x.meta.values().map(|(n, _)| *n as u64).sum::<u64>())
+        .fold(0u64, u64::saturating_add)
+}
+
+fn quota_error_response(e: crate::wallet_storage::QuotaExceeded) -> Response {
+    (StatusCode::PAYLOAD_TOO_LARGE, Json(e.to_json())).into_response()
+}
+
+#[derive(Deserialize)]
+struct StorageQuery {
+    address: String,
+    network: Option<String>,
+}
+
+async fn storage_handler(
+    Extension(db): Extension<crate::db::Db>,
+    Extension(client): Extension<Arc<KaspaRpcClient>>,
+    Query(q): Query<StorageQuery>,
+) -> Response {
+    let addr = q.address.trim();
+    if addr.is_empty() {
+        return bad(StatusCode::BAD_REQUEST, "bad_address", "address is required.");
+    }
+    let network = q.network.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(String::from).unwrap_or_else(platform_network);
+    let owner_xonly = xonly_of_address(addr);
+    let (tier, paid_status, expires_at) = resolve_wallet_tier(&db, addr, &network).await;
+    let spent_ids = crate::removed_pages::spent_studio_project_ids(&crate::chess_tables::NodeChain(client)).await;
+    let projects = load_arc("projects");
+    let reserved = wallet_reserved_bytes(addr, None);
+    let summary = crate::wallet_storage::summarize_wallet(
+        &projects,
+        &dir(),
+        addr,
+        owner_xonly.as_deref(),
+        tier.as_deref(),
+        &spent_ids,
+        reserved,
+    );
+    Json(crate::wallet_storage::summary_to_json(
+        addr,
+        &network,
+        paid_status,
+        expires_at,
+        &summary,
+    ))
+    .into_response()
+}
+
+async fn publish_handler(
+    Extension(db): Extension<crate::db::Db>,
+    Extension(client): Extension<Arc<KaspaRpcClient>>,
+    Json(b): Json<PublishBody>,
+) -> Response {
+    // Enforce per-wallet reusable storage quota on publish/edit before storing.
+    if let Ok(rec) = normalize_record(&b.record) {
+        let owner_addr = b.signer_address.trim();
+        let owner_xonly = xonly_of_address(owner_addr);
+        let network = platform_network();
+        let (tier, _, _) = resolve_wallet_tier(&db, owner_addr, &network).await;
+        let spent_ids = crate::removed_pages::spent_studio_project_ids(&crate::chess_tables::NodeChain(client.clone())).await;
+        let projects = load_arc("projects");
+        let target_id = b.project_id.as_deref().map(hex_clean).unwrap_or_else(|| {
+            let first = &rec["roots"][0];
+            owner_xonly
+                .as_deref()
+                .map(|ox| project_id(ox, first["txid"].as_str().unwrap_or(""), first["index"].as_u64().unwrap_or(0)))
+                .unwrap_or_else(|| "new".into())
+        });
+        let mut proposed: Vec<crate::wallet_storage::AssetRef> = Vec::new();
+        // Keep existing live site assets if updating an existing project (site files upload via site/begin).
+        if let Some(prev) = projects.get(&target_id) {
+            let (site_refs, _) = crate::wallet_storage::live_site_assets(prev, &target_id, &dir());
+            proposed.extend(site_refs);
+        }
+        // Account for declared cover size (if new or existing)
+        if let Some(cov_size) = rec["cover"]["size"].as_u64().filter(|&n| n > 0) {
+            let sha = rec["cover"]["sha256"].as_str().unwrap_or("").to_ascii_lowercase();
+            let key = if sha.len() == 64 { sha } else { format!("cover:{target_id}") };
+            proposed.push(crate::wallet_storage::AssetRef { key, size: cov_size });
+        } else if let Some(prev) = projects.get(&target_id) {
+            if let (Some(c), _) = crate::wallet_storage::live_cover_asset(prev, &target_id) {
+                proposed.push(c);
+            }
+        }
+        // Account for declared custom card code size
+        if let Some(card_size) = rec["card"]["code"]["size"].as_u64().filter(|&n| n > 0) {
+            let sha = rec["card"]["code"]["sha256"].as_str().unwrap_or("").to_ascii_lowercase();
+            let key = if sha.len() == 64 { sha } else { format!("card:{target_id}") };
+            proposed.push(crate::wallet_storage::AssetRef { key, size: card_size });
+        } else if let Some(prev) = projects.get(&target_id) {
+            if let (Some(c), _) = crate::wallet_storage::live_card_asset(prev, &target_id) {
+                proposed.push(c);
+            }
+        }
+        let reserved = wallet_reserved_bytes(owner_addr, Some(&target_id));
+        if let Err(e) = crate::wallet_storage::check_quota_for_update(
+            &projects,
+            &dir(),
+            owner_addr,
+            owner_xonly.as_deref(),
+            tier.as_deref(),
+            &spent_ids,
+            &target_id,
+            proposed,
+            reserved,
+        ) {
+            return quota_error_response(e);
+        }
+    }
     publish(&NodeReader(client), b).await
 }
 
@@ -1996,14 +2141,22 @@ pub fn decode_files(files: &BTreeMap<String, String>) -> Result<BTreeMap<String,
         out.insert(p.clone(), b);
     }
     if total > BUNDLE_MAX_TOTAL {
-        return Err(format!("The site is larger than {} MB.", BUNDLE_MAX_TOTAL / (1024 * 1024)));
+        return Err(format!("The site is larger than {} MB.", BUNDLE_MAX_TOTAL / 1_000_000));
     }
     Ok(out)
 }
 
 /// Keeps one reviewed site version. The caller has already checked the owner's signature over
 /// the manifest digest of exactly these files.
-async fn store_site_version(id: &str, entry: &str, files: &BTreeMap<String, Vec<u8>>, _signer: &str, signature: &str) -> Response {
+async fn store_site_version(
+    id: &str,
+    entry: &str,
+    files: &BTreeMap<String, Vec<u8>>,
+    _signer: &str,
+    signature: &str,
+    wallet_tier: Option<&str>,
+    spent_ids: &std::collections::HashSet<String>,
+) -> Response {
     let flags = match review_bundle(files, entry) {
         Ok(f) => f,
         Err(e) => return bad(StatusCode::BAD_REQUEST, "review", e),
@@ -2014,6 +2167,34 @@ async fn store_site_version(id: &str, entry: &str, files: &BTreeMap<String, Vec<
     let Some(mut p) = map.get(id).cloned() else { return bad(StatusCode::NOT_FOUND, "no_project", "No event with this id.") };
     if p["record"]["ui"]["digest"].as_str() != Some(digest.as_str()) || p["ui"]["review"].as_str() != Some("pending") {
         return bad(StatusCode::CONFLICT, "not_deployed", "These files are not the UI of the event's latest deploy.");
+    }
+    let owner_addr = p["owner_address"].as_str().unwrap_or("");
+    if !owner_addr.is_empty() {
+        let mut proposed: Vec<crate::wallet_storage::AssetRef> = files
+            .iter()
+            .filter(|(_, b)| !b.is_empty())
+            .map(|(_, b)| crate::wallet_storage::AssetRef { key: sha256_hex(b), size: b.len() as u64 })
+            .collect();
+        if let (Some(c), _) = crate::wallet_storage::live_cover_asset(&p, id) {
+            proposed.push(c);
+        }
+        if let (Some(c), _) = crate::wallet_storage::live_card_asset(&p, id) {
+            proposed.push(c);
+        }
+        let reserved = wallet_reserved_bytes(owner_addr, Some(id));
+        if let Err(e) = crate::wallet_storage::check_quota_for_update(
+            &map,
+            &dir(),
+            owner_addr,
+            p["owner_xonly"].as_str(),
+            wallet_tier,
+            spent_ids,
+            id,
+            proposed,
+            reserved,
+        ) {
+            return quota_error_response(e);
+        }
     }
     let versions = p["site"]["versions"].as_array().cloned().unwrap_or_default();
     if versions.len() >= 200 {
@@ -2062,7 +2243,7 @@ async fn store_site_version(id: &str, entry: &str, files: &BTreeMap<String, Vec<
 // (every file must match its signed size and hash). Nothing is kept until finish passes review.
 
 pub const CHUNK_MAX: usize = 512 * 1024;
-const UPLOAD_TTL_SECS: i64 = 1800;
+const UPLOAD_TTL_SECS: i64 = 7200;
 const UPLOADS_MAX: usize = 8;
 
 pub struct Upload {
@@ -2115,7 +2296,7 @@ pub fn check_meta(entry: &str, raw: &Value) -> Result<BTreeMap<String, (usize, S
         out.insert(p.clone(), (n, h));
     }
     if total > BUNDLE_MAX_TOTAL {
-        return Err(format!("The site is larger than {} MB.", BUNDLE_MAX_TOTAL / (1024 * 1024)));
+        return Err(format!("The site is larger than {} MB.", BUNDLE_MAX_TOTAL / 1_000_000));
     }
     if !out.contains_key(entry) || !entry.ends_with(".html") {
         return Err("The entry must be an .html file in the bundle.".into());
@@ -2141,7 +2322,12 @@ pub fn upload_allowed(p: &Value, digest: &str) -> Result<(), String> {
     Ok(())
 }
 
-async fn upload_begin_handler(Path(id): Path<String>, Json(b): Json<BeginBody>) -> Response {
+async fn upload_begin_handler(
+    Extension(db): Extension<crate::db::Db>,
+    Extension(client): Extension<Arc<KaspaRpcClient>>,
+    Path(id): Path<String>,
+    Json(b): Json<BeginBody>,
+) -> Response {
     let id = hex_clean(&id);
     let entry = b.entry.trim().to_string();
     let meta = match check_meta(&entry, &b.files) {
@@ -2149,14 +2335,53 @@ async fn upload_begin_handler(Path(id): Path<String>, Json(b): Json<BeginBody>) 
         Err(e) => return bad(StatusCode::BAD_REQUEST, "bad_bundle", e),
     };
     let digest = manifest_digest_meta(&entry, &meta);
-    let signature = {
+    let (signature, owner_addr, owner_xonly, existing_cover, existing_card) = {
         let map = load("projects");
         let Some(p) = map.get(&id) else { return bad(StatusCode::NOT_FOUND, "no_project", "No event with this id.") };
         if let Err(e) = upload_allowed(p, &digest) {
             return bad(StatusCode::CONFLICT, "not_deployed", e);
         }
-        p["signature"].as_str().unwrap_or("").to_string()
+        let (cov, _) = crate::wallet_storage::live_cover_asset(p, &id);
+        let (crd, _) = crate::wallet_storage::live_card_asset(p, &id);
+        (
+            p["signature"].as_str().unwrap_or("").to_string(),
+            p["owner_address"].as_str().unwrap_or("").to_string(),
+            p["owner_xonly"].as_str().map(String::from),
+            cov,
+            crd,
+        )
     };
+    if !owner_addr.is_empty() {
+        let network = platform_network();
+        let (tier, _, _) = resolve_wallet_tier(&db, &owner_addr, &network).await;
+        let spent_ids = crate::removed_pages::spent_studio_project_ids(&crate::chess_tables::NodeChain(client)).await;
+        let projects = load_arc("projects");
+        let mut proposed: Vec<crate::wallet_storage::AssetRef> = meta
+            .iter()
+            .filter(|(_, (n, _))| *n > 0)
+            .map(|(_, (n, h))| crate::wallet_storage::AssetRef { key: h.clone(), size: *n as u64 })
+            .collect();
+        if let Some(c) = existing_cover {
+            proposed.push(c);
+        }
+        if let Some(c) = existing_card {
+            proposed.push(c);
+        }
+        let reserved = wallet_reserved_bytes(&owner_addr, Some(&id));
+        if let Err(e) = crate::wallet_storage::check_quota_for_update(
+            &projects,
+            &dir(),
+            &owner_addr,
+            owner_xonly.as_deref(),
+            tier.as_deref(),
+            &spent_ids,
+            &id,
+            proposed,
+            reserved,
+        ) {
+            return quota_error_response(e);
+        }
+    }
     let t = now();
     let up = sha256_hex(format!("upload:{id}:{digest}:{t}:{}", uuid::Uuid::new_v4()).as_bytes());
     let mut u = uploads().lock().unwrap_or_else(|e| e.into_inner());
@@ -2166,7 +2391,7 @@ async fn upload_begin_handler(Path(id): Path<String>, Json(b): Json<BeginBody>) 
     if u.len() >= UPLOADS_MAX || held + wants > UPLOADS_MAX_BYTES {
         return bad(StatusCode::TOO_MANY_REQUESTS, "busy", "Too many uploads are open right now. Try again in a few minutes.");
     }
-    u.insert(up.clone(), Upload { project: id, entry, meta, signer: String::new(), signature, created: t, got: BTreeMap::new() });
+    u.insert(up.clone(), Upload { project: id, entry, meta, signer: owner_addr, signature, created: t, got: BTreeMap::new() });
     Json(json!({ "ok": true, "upload": up, "digest": digest, "chunk_max": CHUNK_MAX, "expires_in": UPLOAD_TTL_SECS })).into_response()
 }
 
@@ -2220,7 +2445,11 @@ async fn upload_chunk_handler(Path(up): Path<String>, Json(b): Json<ChunkBody>) 
     }
 }
 
-async fn upload_finish_handler(Path(up): Path<String>) -> Response {
+async fn upload_finish_handler(
+    Extension(db): Extension<crate::db::Db>,
+    Extension(client): Extension<Arc<KaspaRpcClient>>,
+    Path(up): Path<String>,
+) -> Response {
     let taken = {
         let mut u = uploads().lock().unwrap_or_else(|e| e.into_inner());
         u.remove(&hex_clean(&up))
@@ -2230,7 +2459,23 @@ async fn upload_finish_handler(Path(up): Path<String>) -> Response {
         Ok(f) => f,
         Err(e) => return bad(StatusCode::BAD_REQUEST, "incomplete", e),
     };
-    store_site_version(&x.project, &x.entry, &files, &x.signer, &x.signature).await
+    let network = platform_network();
+    let owner_addr = if !x.signer.is_empty() {
+        x.signer.clone()
+    } else {
+        load_arc("projects")
+            .get(&x.project)
+            .and_then(|p| p["owner_address"].as_str())
+            .unwrap_or("")
+            .to_string()
+    };
+    let (tier, _, _) = if owner_addr.is_empty() {
+        (None, "free", None)
+    } else {
+        resolve_wallet_tier(&db, &owner_addr, &network).await
+    };
+    let spent_ids = crate::removed_pages::spent_studio_project_ids(&crate::chess_tables::NodeChain(client)).await;
+    store_site_version(&x.project, &x.entry, &files, &x.signer, &x.signature, tier.as_deref(), &spent_ids).await
 }
 
 /// Retired: a site is never posted on its own. It is part of an event deploy.
@@ -2694,16 +2939,55 @@ struct CoverBody {
 
 /// The card image follows the deploy like the UI: it must be the exact bytes the signed record
 /// names, and it passes the automated review or the card shows Covex's own art instead.
-async fn cover_upload_handler(Path(id): Path<String>, Json(b): Json<CoverBody>) -> Response {
+async fn cover_upload_handler(
+    Extension(db): Extension<crate::db::Db>,
+    Extension(client): Extension<Arc<KaspaRpcClient>>,
+    Path(id): Path<String>,
+    Json(b): Json<CoverBody>,
+) -> Response {
     let id = hex_clean(&id);
     let Some(bytes) = b64_decode(b.data.trim()) else { return bad(StatusCode::BAD_REQUEST, "bad_cover", "The image is not base64.") };
     let digest = sha256_hex(&bytes);
     let reviewed = review_cover(&b.kind, &bytes);
+    let owner_hint = load_arc("projects")
+        .get(&id)
+        .and_then(|p| p["owner_address"].as_str())
+        .unwrap_or("")
+        .to_string();
+    let network = platform_network();
+    let (tier, _, _) = if owner_hint.is_empty() {
+        (None, "free", None)
+    } else {
+        resolve_wallet_tier(&db, &owner_hint, &network).await
+    };
+    let spent_ids = crate::removed_pages::spent_studio_project_ids(&crate::chess_tables::NodeChain(client)).await;
     let _g = lock().lock().await;
     let mut map = load("projects");
     let Some(mut p) = map.get(&id).cloned() else { return bad(StatusCode::NOT_FOUND, "no_project", "No event with this id.") };
     if p["record"]["cover"]["sha256"].as_str() != Some(digest.as_str()) || p["cover"]["review"].as_str() != Some("pending") {
         return bad(StatusCode::CONFLICT, "not_deployed", "This image is not the card image of the event's latest deploy.");
+    }
+    let owner_addr = p["owner_address"].as_str().unwrap_or("");
+    if !owner_addr.is_empty() && reviewed.is_ok() {
+        let (mut proposed, _) = crate::wallet_storage::live_site_assets(&p, &id, &dir());
+        proposed.push(crate::wallet_storage::AssetRef { key: digest.clone(), size: bytes.len() as u64 });
+        if let (Some(c), _) = crate::wallet_storage::live_card_asset(&p, &id) {
+            proposed.push(c);
+        }
+        let reserved = wallet_reserved_bytes(owner_addr, Some(&id));
+        if let Err(e) = crate::wallet_storage::check_quota_for_update(
+            &map,
+            &dir(),
+            owner_addr,
+            p["owner_xonly"].as_str(),
+            tier.as_deref(),
+            &spent_ids,
+            &id,
+            proposed,
+            reserved,
+        ) {
+            return quota_error_response(e);
+        }
     }
     match reviewed {
         Ok((t, w, h)) => {
@@ -3088,16 +3372,55 @@ struct CardCodeBody {
     data: String,
 }
 
-async fn card_code_upload_handler(Path(id): Path<String>, Json(b): Json<CardCodeBody>) -> Response {
+async fn card_code_upload_handler(
+    Extension(db): Extension<crate::db::Db>,
+    Extension(client): Extension<Arc<KaspaRpcClient>>,
+    Path(id): Path<String>,
+    Json(b): Json<CardCodeBody>,
+) -> Response {
     let id = hex_clean(&id);
     let Some(bytes) = b64_decode(b.data.trim()) else { return bad(StatusCode::BAD_REQUEST, "bad_card", "The card file is not base64.") };
     let digest = sha256_hex(&bytes);
     let reviewed = review_card_code(&bytes);
+    let owner_hint = load_arc("projects")
+        .get(&id)
+        .and_then(|p| p["owner_address"].as_str())
+        .unwrap_or("")
+        .to_string();
+    let network = platform_network();
+    let (tier, _, _) = if owner_hint.is_empty() {
+        (None, "free", None)
+    } else {
+        resolve_wallet_tier(&db, &owner_hint, &network).await
+    };
+    let spent_ids = crate::removed_pages::spent_studio_project_ids(&crate::chess_tables::NodeChain(client)).await;
     let _g = lock().lock().await;
     let mut map = load("projects");
     let Some(mut p) = map.get(&id).cloned() else { return bad(StatusCode::NOT_FOUND, "no_project", "No event with this id.") };
     if p["record"]["card"]["code"]["sha256"].as_str() != Some(digest.as_str()) || p["card_code"]["review"].as_str() != Some("pending") {
         return bad(StatusCode::CONFLICT, "not_deployed", "This file is not the custom card of the event's latest deploy.");
+    }
+    let owner_addr = p["owner_address"].as_str().unwrap_or("");
+    if !owner_addr.is_empty() && reviewed.is_ok() {
+        let (mut proposed, _) = crate::wallet_storage::live_site_assets(&p, &id, &dir());
+        if let (Some(c), _) = crate::wallet_storage::live_cover_asset(&p, &id) {
+            proposed.push(c);
+        }
+        proposed.push(crate::wallet_storage::AssetRef { key: digest.clone(), size: bytes.len() as u64 });
+        let reserved = wallet_reserved_bytes(owner_addr, Some(&id));
+        if let Err(e) = crate::wallet_storage::check_quota_for_update(
+            &map,
+            &dir(),
+            owner_addr,
+            p["owner_xonly"].as_str(),
+            tier.as_deref(),
+            &spent_ids,
+            &id,
+            proposed,
+            reserved,
+        ) {
+            return quota_error_response(e);
+        }
     }
     match reviewed {
         Ok(()) => {
@@ -3809,6 +4132,7 @@ pub async fn instances_value(client: Arc<KaspaRpcClient>, id: String, want: Opti
 pub fn routes() -> Router {
     Router::new()
         .route("/platform/challenge", get(challenge_handler))
+        .route("/platform/storage", get(storage_handler))
         .route("/platform/digest", post(digest_handler))
         .route("/platform/projects", get(list_handler).post(publish_handler))
         .route("/platform/projects/:key", get(one_handler))
@@ -3909,11 +4233,11 @@ mod tests {
         assert_eq!(content_type("assets/a.mp4"), Some("video/mp4"));
         assert_eq!(content_type("assets/a.WEBM"), Some("video/webm"));
         assert_eq!(content_type("assets/a.mov"), None);
-        assert_eq!(file_limit("assets/a.mp4"), 24 * 1024 * 1024);
-        assert_eq!(file_limit("assets/a.png"), 12 * 1024 * 1024);
-        assert_eq!(file_limit("assets/engine.wasm"), 12 * 1024 * 1024);
-        assert_eq!(file_limit("app.js"), 4 * 1024 * 1024);
-        assert_eq!(file_limit_text("a.webm"), "24 MB");
+        assert_eq!(file_limit("assets/a.mp4"), BUNDLE_MAX_VIDEO);
+        assert_eq!(file_limit("assets/a.png"), BUNDLE_MAX_MEDIA);
+        assert_eq!(file_limit("assets/engine.wasm"), BUNDLE_MAX_MEDIA);
+        assert_eq!(file_limit("app.js"), BUNDLE_MAX_FILE);
+        assert_eq!(file_limit_text("a.webm"), "250 MB");
     }
 
     #[test]
@@ -4006,14 +4330,14 @@ mod tests {
         let h = "ab".repeat(32);
         let ok = json!({ "index.html": { "size": 10, "sha256": h }, "assets/v.mp4": { "size": 10 * 1024 * 1024, "sha256": h } });
         assert!(check_meta("index.html", &ok).is_ok());
-        let big_video = json!({ "index.html": { "size": 10, "sha256": h }, "assets/v.mp4": { "size": 25 * 1024 * 1024, "sha256": h } });
-        assert!(check_meta("index.html", &big_video).unwrap_err().contains("24 MB"));
-        let big_image = json!({ "index.html": { "size": 10, "sha256": h }, "assets/v.png": { "size": 13 * 1024 * 1024, "sha256": h } });
-        assert!(check_meta("index.html", &big_image).unwrap_err().contains("12 MB"));
-        let big_js = json!({ "index.html": { "size": 10, "sha256": h }, "app.js": { "size": 5 * 1024 * 1024, "sha256": h } });
-        assert!(check_meta("index.html", &big_js).unwrap_err().contains("4 MB"));
-        let too_much = json!({ "index.html": { "size": 10, "sha256": h }, "assets/a.mp4": { "size": 20 * 1024 * 1024, "sha256": h }, "assets/b.mp4": { "size": 21 * 1024 * 1024, "sha256": h } });
-        assert!(check_meta("index.html", &too_much).unwrap_err().contains("40 MB"));
+        let big_video = json!({ "index.html": { "size": 10, "sha256": h }, "assets/v.mp4": { "size": BUNDLE_MAX_VIDEO + 1, "sha256": h } });
+        assert!(check_meta("index.html", &big_video).unwrap_err().contains("250 MB"));
+        let big_image = json!({ "index.html": { "size": 10, "sha256": h }, "assets/v.png": { "size": BUNDLE_MAX_MEDIA + 1, "sha256": h } });
+        assert!(check_meta("index.html", &big_image).unwrap_err().contains("100 MB"));
+        let big_js = json!({ "index.html": { "size": 10, "sha256": h }, "app.js": { "size": BUNDLE_MAX_FILE + 1, "sha256": h } });
+        assert!(check_meta("index.html", &big_js).unwrap_err().contains("16 MB"));
+        let too_much = json!({ "index.html": { "size": 10, "sha256": h }, "assets/a.mp4": { "size": 200 * 1024 * 1024, "sha256": h }, "assets/b.mp4": { "size": 200 * 1024 * 1024, "sha256": h }, "assets/c.mp4": { "size": 200 * 1024 * 1024, "sha256": h } });
+        assert!(check_meta("index.html", &too_much).unwrap_err().contains("500 MB"));
     }
 
     #[test]

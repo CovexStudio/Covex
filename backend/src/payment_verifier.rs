@@ -127,6 +127,34 @@ pub fn classify_tier_upgrade(
     Ok(tier)
 }
 
+/// Same fail-closed upgrade check as `classify_tier_upgrade`, but for a payment that matched an
+/// immutable `app.tier_tags` order: honors the order's recorded tier (e.g. an old 100 KAS PRO
+/// tag after Builder moved to 100 KAS) while enforcing the exact same payer, treasury, and
+/// confirmation checks.
+pub fn classify_tagged_tier_upgrade(
+    order_tier: &str,
+    confirmations: u64,
+    from_address: &str,
+    treasury_address: &str,
+) -> Result<&'static str, TierRejection> {
+    if from_address.is_empty() {
+        return Err(TierRejection::UnknownPayer);
+    }
+    if from_address == treasury_address {
+        return Err(TierRejection::TreasuryCreditingItself);
+    }
+    let canon = match order_tier {
+        "BUILDER" => "BUILDER",
+        "PRO" => "PRO",
+        "MAX" => "MAX",
+        _ => return Err(TierRejection::BelowTheSmallestTier),
+    };
+    if !is_payment_final(confirmations) {
+        return Err(TierRejection::NotYetFinal);
+    }
+    Ok(canon)
+}
+
 fn now_unix() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::SystemTime::UNIX_EPOCH)
@@ -215,6 +243,42 @@ pub async fn credit_observed_payment(
     network: &str,
     outpoint_index: i32,
 ) -> CreditOutcome {
+    credit_observed_payment_with_order(
+        db,
+        table,
+        tx_id,
+        from_address,
+        treasury_address,
+        amount_sompi,
+        confirmations,
+        tier,
+        None,
+        covenant_id,
+        covenant_upgrade,
+        network,
+        outpoint_index,
+    )
+    .await
+}
+
+/// Credit a verified payment, optionally honoring a matched `app.tier_tags` order tier
+/// (so old tagged orders at prior prices still credit their recorded tier).
+#[allow(clippy::too_many_arguments)]
+pub async fn credit_observed_payment_with_order(
+    db: &db::Db,
+    table: &CreditTable,
+    tx_id: &str,
+    from_address: &str,
+    treasury_address: &str,
+    amount_sompi: u64,
+    confirmations: u64,
+    tier: &str,
+    tagged_order_tier: Option<&str>,
+    covenant_id: Option<&str>,
+    covenant_upgrade: Option<(&str, &str, &str)>,
+    network: &str,
+    outpoint_index: i32,
+) -> CreditOutcome {
     // IDEMPOTENCE LIVES HERE, not only in the caller. The loop has its own settled cache and
     // its own confirmed check, and both are performance work: they stop this function being
     // called at all for a payment already handled. This check is the CORRECTNESS half, and it
@@ -258,13 +322,22 @@ pub async fn credit_observed_payment(
     // The upgrade authorization runs through the single fail-closed core (amount maps to a
     // tier, payment is final, payer is a real address and not the treasury); `tier` here
     // already equals the amount-derived tier, from the same table.
-    if let Err(why) = classify_tier_upgrade(
-        table,
-        amount_sompi,
-        confirmations,
-        from_address,
-        treasury_address,
-    ) {
+    let auth = match tagged_order_tier {
+        Some(order_tier) => classify_tagged_tier_upgrade(
+            order_tier,
+            confirmations,
+            from_address,
+            treasury_address,
+        ),
+        None => classify_tier_upgrade(
+            table,
+            amount_sompi,
+            confirmations,
+            from_address,
+            treasury_address,
+        ),
+    };
+    if let Err(why) = auth {
         info!(
             "Payment Verifier: payment {} recorded and NOT credited ({})",
             &tx_id[..16.min(tx_id.len())],
@@ -443,7 +516,19 @@ pub async fn run_payment_verifier(
                     )
                     .await;
 
-                    if let Some(tier) = table.tier_for_amount(amount_sompi) {
+                    let tag_order = crate::tier_intent::lookup_tag_order(
+                        &db,
+                        &network,
+                        amount_sompi,
+                        block_daa,
+                    )
+                    .await;
+                    let resolved_tier: Option<String> = match &tag_order {
+                        Some(t) => Some(t.tier.clone()),
+                        None => table.tier_for_amount(amount_sompi).map(|s| s.to_string()),
+                    };
+                    if let Some(tier_owned) = resolved_tier {
+                        let tier: &str = tier_owned.as_str();
                         let confirmations = confirmations_for(current_daa, block_daa);
                         let seen_key = format!("{tx_id}:{out_index}");
 
@@ -542,41 +627,63 @@ pub async fn run_payment_verifier(
                             }
                         };
 
-                        // PAY FOR ANY ADDRESS (tier_intent.rs). First a payment note in the tx
-                        // payload naming a valid
-                        // address for exactly the tier this amount buys; then a permanent amount
-                        // tag. Neither: the sender, as always.
+                        // PAY FOR ANY ADDRESS (tier_intent.rs).
+                        // 1. If this exact sompi amount matches a permanent app.tier_tags order,
+                        //    honor the order's recorded tier and beneficiary (protects old 100 KAS
+                        //    PRO tags from colliding with new 100 KAS Builder).
+                        // 2. Otherwise check the tx payload note for the current-price tier; if a
+                        //    valid note names a DIFFERENT tier than the amount-derived tier, do not
+                        //    silently credit the wrong tier.
                         let payload = tx_payloads.get(&tx_id).cloned().flatten();
-                        let noted = match payload.as_deref() {
-                            Some(hex) => crate::tier_intent::beneficiary_from_note(
-                                &db,
-                                &network,
-                                &tx_id,
-                                hex,
-                                amount_sompi,
-                                block_daa,
-                                tier,
-                                &from_address,
-                                confirmations,
-                            )
-                            .await,
-                            None => None,
-                        };
-                        let tagged = match noted {
-                            Some(b) => Some(b),
-                            None => crate::tier_intent::beneficiary_for(
+                        let (from_address, matched_order_tier) = if tag_order.is_some() {
+                            match crate::tier_intent::match_tag_order(
                                 &db,
                                 &network,
                                 &tx_id,
                                 amount_sompi,
                                 block_daa,
-                                tier,
                                 &from_address,
                                 confirmations,
                             )
-                            .await,
+                            .await
+                            {
+                                Some(m) => (m.beneficiary, Some(m.tier)),
+                                None => (from_address, None),
+                            }
+                        } else {
+                            if let Some(hex) = payload.as_deref() {
+                                let (t_addr, _) = crate::tier_intent::context();
+                                if let Some((note_tier, _)) =
+                                    crate::tier_intent::parse_tier_note(hex, &t_addr)
+                                {
+                                    if note_tier != tier {
+                                        warn!(
+                                            "Payment Verifier: conflicting note tier {} vs amount tier {} on {}; skipping automatic credit",
+                                            note_tier,
+                                            tier,
+                                            &tx_id[..16.min(tx_id.len())]
+                                        );
+                                        continue;
+                                    }
+                                }
+                            }
+                            let noted = match payload.as_deref() {
+                                Some(hex) => crate::tier_intent::beneficiary_from_note(
+                                    &db,
+                                    &network,
+                                    &tx_id,
+                                    hex,
+                                    amount_sompi,
+                                    block_daa,
+                                    tier,
+                                    &from_address,
+                                    confirmations,
+                                )
+                                .await,
+                                None => None,
+                            };
+                            (noted.unwrap_or(from_address), None)
                         };
-                        let from_address = tagged.unwrap_or(from_address);
 
                         // MATCH payment to covenant by payer == creator_addr
                         let matched_covenant =
@@ -612,7 +719,7 @@ pub async fn run_payment_verifier(
                         // an argument; everything it changes is in the database afterwards.
                         // The loop keeps only what a test cannot supply: the node, the caches,
                         // the backoff, and the spawned UI regeneration below.
-                        let outcome = credit_observed_payment(
+                        let outcome = credit_observed_payment_with_order(
                             &db,
                             &table,
                             &tx_id,
@@ -621,6 +728,7 @@ pub async fn run_payment_verifier(
                             amount_sompi,
                             confirmations,
                             tier,
+                            matched_order_tier.as_deref(),
                             covenant_id.as_deref(),
                             covenant_upgrade
                                 .as_ref()
@@ -928,6 +1036,41 @@ mod tests {
     }
 
     // ── tier_from_amount: accept the tier amount, reject underpay ─────────────────
+
+    #[test]
+    #[test]
+    fn tagged_order_honors_old_pro_100_kas_and_old_builder_50_kas_under_new_prices() {
+        let treasury = "kaspa:pz5s23pwq579m8g5u74kfpata42da6du6qpkks0ueg407nqa4a0ryr8myctq7";
+        let payer = "kaspa:qre5hxvcfskg5k3yukvz0n35frcz0m5fj74529cl9fc8sf4hz532cgxa5ue2q";
+        // Old 100 KAS PRO tag must still authorize PRO even when new Builder is 100 KAS.
+        assert_eq!(
+            classify_tagged_tier_upgrade("PRO", MIN_CONFIRMATIONS, payer, treasury),
+            Ok("PRO")
+        );
+        // Old 50 KAS BUILDER tag must still authorize BUILDER even when new Builder is 100 KAS.
+        assert_eq!(
+            classify_tagged_tier_upgrade("BUILDER", MIN_CONFIRMATIONS, payer, treasury),
+            Ok("BUILDER")
+        );
+        // Old 250 KAS MAX tag must still authorize MAX even when new MAX is 500 KAS.
+        assert_eq!(
+            classify_tagged_tier_upgrade("MAX", MIN_CONFIRMATIONS, payer, treasury),
+            Ok("MAX")
+        );
+        // Pending confirmations, treasury self-credit, and unknown tier still fail closed.
+        assert_eq!(
+            classify_tagged_tier_upgrade("PRO", MIN_CONFIRMATIONS - 1, payer, treasury),
+            Err(TierRejection::NotYetFinal)
+        );
+        assert_eq!(
+            classify_tagged_tier_upgrade("PRO", MIN_CONFIRMATIONS, treasury, treasury),
+            Err(TierRejection::TreasuryCreditingItself)
+        );
+        assert_eq!(
+            classify_tagged_tier_upgrade("EXPLORER", MIN_CONFIRMATIONS, payer, treasury),
+            Err(TierRejection::BelowTheSmallestTier)
+        );
+    }
 
     #[test]
     fn tier_from_amount_accepts_exact_tier_amounts() {

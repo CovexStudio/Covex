@@ -5,7 +5,7 @@ import { sha256Hex } from './codec.js';
 // Runtime stream (gap audit 2026-12-10, G4). Same numbers as platform.rs: text and code files up to
 // 4 MB, media, fonts, models, WebAssembly and binary data up to 12 MB, video up to 24 MB, 40 MB and
 // 1000 files a site.
-export const LIMITS = Object.freeze({ total: 40 * 1024 * 1024, file: 4 * 1024 * 1024, media: 12 * 1024 * 1024, video: 24 * 1024 * 1024, files: 1000 });
+export const LIMITS = Object.freeze({ total: 500_000_000, file: 16 * 1024 * 1024, media: 100 * 1024 * 1024, video: 250 * 1024 * 1024, files: 1000 });
 const TEXT_TYPES = ['html', 'css', 'js', 'mjs', 'json', 'svg', 'txt', 'gltf', 'csv', 'glsl', 'vert', 'frag', 'wgsl', 'xml', 'md', 'tsv', 'map', 'webmanifest'];
 const MEDIA_TYPES = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', 'ico', 'ktx2', 'hdr', 'woff', 'woff2', 'ttf', 'otf', 'mp3', 'ogg', 'oga', 'opus', 'wav', 'm4a', 'aac', 'flac', 'wasm', 'glb', 'bin', 'data'];
 const TYPES = [...TEXT_TYPES, ...MEDIA_TYPES, 'mp4', 'webm'];
@@ -113,7 +113,7 @@ export function checkBundle(files, entry) {
       if (/(?:src|href|action|formaction|poster|data)\s*=\s*["']?\s*(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(withoutOutsideLinks(t.replace(/data:image\//gi, 'data-image/')))) problems.push(`${p}: sources must point inside the bundle. Only links (<a href>) may go to an outside page; they open through the Covex page.`);
     }
   }
-  if (total > LIMITS.total) problems.push(`The event files are larger than ${LIMITS.total / 1048576} MB.`);
+  if (total > LIMITS.total) problems.push(`The event files are larger than ${LIMITS.total / 1_000_000} MB.`);
   return problems;
 }
 
@@ -210,7 +210,7 @@ export async function readZipReport(input) {
     try { data = method === 0 ? raw.slice() : await inflateRaw(raw, fileLimit(name)); } catch (e) { problems.push(`${name}: ${String(e.message || e)}`); continue; }
     if (data.length !== usize || crc32(data) !== crc) { problems.push(`${name}: the checksum does not match.`); continue; }
     total += data.length;
-    if (total > LIMITS.total && !over) { over = true; problems.push(`The event files are larger than ${LIMITS.total / 1048576} MB.`); }
+    if (total > LIMITS.total && !over) { over = true; problems.push(`The event files are larger than ${LIMITS.total / 1_000_000} MB.`); }
     if (!over) entries.push([name, data]);
   }
   return { files: tidyPaths(entries), problems };
