@@ -594,8 +594,9 @@ const Pricing = () => {
               style={{ '--cx-tier': tier.accent || 'rgba(245, 247, 250, 0.5)' }}
             >
               <CardHeader className="p-6 pb-4 sm:p-7 sm:pb-4">
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center justify-between gap-2.5">
                   <CardTitle className="text-[22px]">{tier.name}</CardTitle>
+                  <span className="cxu-tier-pill" data-tier={tier.id}>{tier.name}</span>
                 </div>
                 <TierPriceHero tier={tier} validitySpan={validitySpan} />
                 <p className="mt-4 min-h-[2.75rem] text-[13.5px] leading-relaxed text-gray-300 light:text-slate-600">{TAGLINES[tier.id]}</p>
@@ -623,6 +624,29 @@ const Pricing = () => {
             </Card>
           );
           })}
+        </div>
+
+        <div className="cxu-placement-preview" aria-label="Explore placement order">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-white light:text-slate-900">Explore placement order</h2>
+            <p className="text-[13px] text-gray-400 light:text-slate-600">Listings rank from MAX to Free, then by locked KAS within each tier.</p>
+          </div>
+          <div className="cxu-placement-grid">
+            {[
+              { id: 'MAX', rank: 'Priority 1', note: 'Highest Explore band' },
+              { id: 'PRO', rank: 'Priority 2', note: 'Above Builder and Free' },
+              { id: 'BUILDER', rank: 'Priority 3', note: 'Above Free listings' },
+              { id: 'FREE', rank: 'Priority 4', note: 'Standard listing order' },
+            ].map((item) => (
+              <div key={item.id} className="cxu-placement-row" data-tier={item.id}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="cxu-tier-pill" data-tier={item.id}>{item.id}</span>
+                  <span className="text-[12px] font-medium text-gray-400 light:text-slate-600">{item.rank}</span>
+                </div>
+                <p className="text-[13px] text-gray-300 light:text-slate-700">{item.note}</p>
+              </div>
+            ))}
+          </div>
         </div>
 
         <TierTransparency className="mt-5" validitySecs={tierView.validitySecs} tierQuote={pricesKnown ? tierQuote : null} />

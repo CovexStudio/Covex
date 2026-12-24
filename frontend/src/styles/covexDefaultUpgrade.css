@@ -1,0 +1,567 @@
+/* Covex default pages, cards, and cover framing upgrade.
+   Loaded last in main.jsx. Scoped to Covex chrome and default pages so sealed
+   creator event sites retain their own styling. */
+
+:root {
+  --cxu-surface-top: rgba(17, 23, 31, 0.90);
+  --cxu-surface-bot: rgba(10, 14, 20, 0.95);
+  --cxu-surface-solid: #0f141b;
+  --cxu-border: rgba(255, 255, 255, 0.10);
+  --cxu-border-hover: rgba(73, 234, 203, 0.44);
+  --cxu-inset-rim: rgba(255, 255, 255, 0.07);
+  --cxu-ink: #f4f7fa;
+  --cxu-ink-muted: #9aa7b4;
+  --cxu-kaspa: #49eacb;
+  --cxu-kaspa-hi: #6ff2db;
+  --cxu-kaspa-ink: #041714;
+  --cxu-radius-card: 22px;
+  --cxu-radius-cover: 14px;
+  --cxu-radius-btn: 12px;
+}
+
+/* ==========================================================================
+   1. HEADER & DEFAULT CHROME POLISH
+   ========================================================================== */
+html.dark body nav.site-header {
+  background: linear-gradient(180deg, rgba(8, 12, 17, 0.84), rgba(8, 12, 17, 0.72));
+  -webkit-backdrop-filter: blur(20px) saturate(1.25);
+  backdrop-filter: blur(20px) saturate(1.25);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+html.dark body .covex-welcome-notice {
+  background: linear-gradient(180deg, rgba(16, 22, 30, 0.84), rgba(10, 14, 20, 0.88));
+  border-color: rgba(255, 255, 255, 0.10);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* ==========================================================================
+   2. EXPLORE TOOLBAR & DIRECTORY CONTROLS
+   ========================================================================== */
+html body #explorer-results {
+  max-width: 1400px;
+  margin-inline: auto;
+}
+
+html.dark body #explorer-results .ev-discovery .ev-search-shell {
+  height: 46px;
+  border-radius: 13px;
+  background: linear-gradient(180deg, rgba(17, 23, 31, 0.90), rgba(11, 15, 21, 0.94));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 4px 14px rgba(0, 0, 0, 0.22);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+html.dark body #explorer-results .ev-discovery .ev-search-shell:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+html.dark body #explorer-results .ev-discovery .ev-search-shell:focus-within {
+  border: 1.5px solid var(--cxu-kaspa);
+  box-shadow: 0 0 0 3px rgba(73, 234, 203, 0.14), 0 6px 18px rgba(0, 0, 0, 0.28);
+  padding-inline: 14px 2px;
+}
+
+html.dark body #explorer-results .ev-discovery .ev-state-options {
+  padding: 3px;
+  border-radius: 13px;
+  background: rgba(13, 18, 25, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  gap: 3px;
+}
+
+html.dark body #explorer-results .ev-discovery .ev-state-options button {
+  min-height: 38px;
+  padding-inline: 15px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 560;
+  color: #a9b6c4;
+  transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+
+html.dark body #explorer-results .ev-discovery .ev-state-options button:hover {
+  color: #f4f7fa;
+}
+
+html.dark body #explorer-results .ev-discovery .ev-state-options button[aria-pressed="true"] {
+  background: linear-gradient(180deg, rgba(73, 234, 203, 0.20), rgba(73, 234, 203, 0.11));
+  color: #7df5de !important;
+  box-shadow: inset 0 0 0 1px rgba(73, 234, 203, 0.34);
+  font-weight: 650;
+}
+
+html.dark body #explorer-results .ev-discovery .ev-count {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(15, 21, 29, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: #c8d4df !important;
+  font-size: 13px;
+  font-weight: 560;
+  letter-spacing: -0.01em;
+}
+
+/* ==========================================================================
+   3. DEFAULT EXPLORE CARDS & PERFECT FRAMED COVERS
+   ========================================================================== */
+html.dark body .explorer-live-sites > .ev-dir-card > article.cs-site.cs-xcard,
+html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard:not(.cxc-card) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  border-radius: var(--cxu-radius-card);
+  background:
+    radial-gradient(ellipse 68% 36% at 18% 0%, rgba(73, 234, 203, 0.06), transparent 72%),
+    linear-gradient(168deg, var(--cxu-surface-top), var(--cxu-surface-bot)) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(1.18);
+  backdrop-filter: blur(16px) saturate(1.18);
+  border: 1px solid var(--cxu-border) !important;
+  box-shadow:
+    0 12px 28px -10px rgba(0, 0, 0, 0.56),
+    inset 0 1px 0 var(--cxu-inset-rim);
+  overflow: hidden;
+  transition: border-color 180ms ease, box-shadow 200ms ease, transform 180ms ease;
+}
+
+html.dark body .ev-dir-card:hover > article.cs-site.cs-xcard:not(.cxc-card),
+html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard:not(.cxc-card):hover {
+  border-color: var(--cxu-border-hover) !important;
+  box-shadow:
+    0 18px 38px -12px rgba(0, 0, 0, 0.68),
+    0 0 0 1px rgba(73, 234, 203, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.10);
+}
+
+/* Framed artwork cover window: inset with subtle hairline ring, never cropped,
+   never stretched, sharp on both dark and light artwork. */
+html body .cs-site.cs-site.cs-site.cs-site.cs-xcard:not(.cxc-code) .cs-xcard-cover {
+  position: relative;
+  display: block;
+  margin: 10px 10px 0;
+  border-radius: var(--cxu-radius-cover);
+  aspect-ratio: 16 / 10;
+  height: auto;
+  overflow: hidden;
+  background: #090d12;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.10),
+    0 8px 20px -6px rgba(0, 0, 0, 0.45);
+  isolation: isolate;
+}
+
+html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-cover .cx-ev-cover,
+html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-cover .cx-vector {
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) {
+  html body .ev-dir-card:hover .cs-xcard-cover img.cx-ev-cover {
+    transform: scale(1.022);
+  }
+}
+
+/* Card body layout */
+html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  padding: 15px 16px 16px;
+  gap: 0;
+  background: transparent !important;
+  border-top: 0 !important;
+  min-width: 0;
+}
+
+html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-title {
+  margin: 0;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 19px;
+  font-weight: 680;
+  line-height: 1.24;
+  letter-spacing: -0.028em;
+  color: var(--cxu-ink) !important;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-wrap: pretty;
+}
+
+html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-status {
+  margin: 6px 0 0 !important;
+  font-size: 13.5px;
+  line-height: 1.5;
+  letter-spacing: -0.008em;
+  color: var(--cxu-ink-muted) !important;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-wrap: pretty;
+}
+
+/* Platform metadata bar: crisp tier pill + TVL readout */
+html.dark body .ev-dir-card .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta,
+html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: auto 0 13px;
+  padding-top: 13px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+/* Tier badge pills: distinct, refined, honesty-safe hues matching tierPalette.js */
+html.dark body .ev-dir-card .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta .cx-pmeta-tier,
+html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta .cx-pmeta-tier {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 5px;
+  height: 25px;
+  padding: 0 9px !important;
+  border-radius: 7px;
+  font-size: 10.5px;
+  font-weight: 760;
+  line-height: 1;
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #cbd5e1 !important;
+  background: rgba(148, 163, 184, 0.11) !important;
+  box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.28) !important;
+}
+
+/* Tasteful geometric icon per tier via CSS mask (preserves exact DOM text for tests) */
+html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta .cx-pmeta-tier::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  background-color: currentColor;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  /* Default / FREE: crisp leaf/spark glyph */
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z'/%3E%3Cpath d='M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z'/%3E%3Cpath d='M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12'/%3E%3C/svg%3E");
+}
+
+html.dark body .ev-dir-card .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta .cx-pmeta-tier[data-event-tier="MAX"],
+html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta .cx-pmeta-tier[data-event-tier="MAX"] {
+  color: #f5d0fe !important;
+  background: linear-gradient(120deg, rgba(217, 70, 239, 0.22), rgba(168, 85, 247, 0.12)) !important;
+  box-shadow: inset 0 0 0 1px rgba(232, 121, 249, 0.44) !important;
+}
+
+html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta .cx-pmeta-tier[data-event-tier="MAX"]::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M3 18h18l-1.5-10-4.5 4-3-6-3 6-4.5-4L3 18zm1 2h16v2H4v-2z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M3 18h18l-1.5-10-4.5 4-3-6-3 6-4.5-4L3 18zm1 2h16v2H4v-2z'/%3E%3C/svg%3E");
+}
+
+html.dark body .ev-dir-card .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta .cx-pmeta-tier[data-event-tier="PRO"],
+html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta .cx-pmeta-tier[data-event-tier="PRO"] {
+  color: #fecdd3 !important;
+  background: linear-gradient(120deg, rgba(244, 63, 94, 0.22), rgba(225, 29, 72, 0.10)) !important;
+  box-shadow: inset 0 0 0 1px rgba(251, 113, 133, 0.44) !important;
+}
+
+html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta .cx-pmeta-tier[data-event-tier="PRO"]::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M6 3h12l4 6-10 12L2 9l4-6z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M6 3h12l4 6-10 12L2 9l4-6z'/%3E%3C/svg%3E");
+}
+
+html.dark body .ev-dir-card .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta .cx-pmeta-tier[data-event-tier="BUILDER"],
+html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta .cx-pmeta-tier[data-event-tier="BUILDER"] {
+  color: #bfdbfe !important;
+  background: linear-gradient(120deg, rgba(59, 130, 246, 0.22), rgba(37, 99, 235, 0.10)) !important;
+  box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.44) !important;
+}
+
+html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta .cx-pmeta-tier[data-event-tier="BUILDER"]::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='4 17 10 11 4 5'/%3E%3Cline x1='12' y1='19' x2='20' y2='19'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='4 17 10 11 4 5'/%3E%3Cline x1='12' y1='19' x2='20' y2='19'/%3E%3C/svg%3E");
+}
+
+/* TVL readout: crisp uppercase TVL prefix + bright tabular-nums value */
+html.dark body .ev-dir-card .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta .cx-pmeta-tvl,
+html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta .cx-pmeta-tvl {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #f4f7fa !important;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 14.5px;
+  font-weight: 680;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pmeta .cx-pmeta-tvl::before {
+  content: "TVL";
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #8b99a8;
+}
+
+/* Action buttons row: Kaspa green primary CTA + tactile slate Details + Bookmark */
+html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pactions {
+  gap: 8px;
+  align-items: stretch;
+}
+
+html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard:not(.cxc-card) .cx-pactions .cx-pact-main {
+  min-height: 44px;
+  border-radius: var(--cxu-radius-btn);
+  background: linear-gradient(180deg, var(--cxu-kaspa-hi) 0%, var(--cxu-kaspa) 100%) !important;
+  color: var(--cxu-kaspa-ink) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  font-size: 14px;
+  font-weight: 720;
+  letter-spacing: -0.015em;
+  box-shadow:
+    0 6px 18px -6px rgba(73, 234, 203, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.52),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.14);
+  transition: filter 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+}
+
+html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard:not(.cxc-card) .cx-pactions .cx-pact-main,
+html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard:not(.cxc-card) .cx-pactions .cx-pact-main * {
+  color: var(--cxu-kaspa-ink) !important;
+}
+
+html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard:not(.cxc-card) .cx-pactions .cx-pact-main:hover {
+  filter: brightness(1.06);
+  box-shadow:
+    0 8px 22px -6px rgba(73, 234, 203, 0.58),
+    inset 0 1px 0 rgba(255, 255, 255, 0.62);
+}
+
+html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pactions .cx-pact-details {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--cxu-radius-btn);
+  background: linear-gradient(180deg, rgba(35, 43, 53, 0.92), rgba(22, 28, 36, 0.96)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  color: #edf2f7 !important;
+  font-size: 13.5px;
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: border-color 150ms ease, background 150ms ease, color 150ms ease;
+}
+
+html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pactions .cx-pact-details:hover {
+  border-color: rgba(255, 255, 255, 0.30) !important;
+  background: linear-gradient(180deg, rgba(44, 54, 66, 0.95), rgba(28, 36, 46, 0.98)) !important;
+  color: #ffffff !important;
+}
+
+html.dark body .ev-dir-card .ev-bookmark {
+  border-radius: var(--cxu-radius-btn);
+  background: linear-gradient(180deg, rgba(31, 39, 49, 0.90), rgba(19, 25, 33, 0.95));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #b4c2cf;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+html.dark body .ev-dir-card .ev-bookmark:hover {
+  border-color: rgba(73, 234, 203, 0.42);
+  color: var(--cxu-kaspa);
+  background: rgba(18, 42, 40, 0.92);
+}
+
+html.dark body .ev-dir-card .ev-bookmark[aria-pressed="true"] {
+  border-color: rgba(73, 234, 203, 0.55);
+  color: var(--cxu-kaspa);
+  background: rgba(15, 52, 48, 0.94);
+}
+
+/* ==========================================================================
+   4. HOME HERO CTA POLISH
+   ========================================================================== */
+html.dark body .covex-first-screen a[href="/build"],
+html.dark body .covex-first-screen a[href="/sandbox"] {
+  background: linear-gradient(180deg, var(--cxu-kaspa-hi) 0%, var(--cxu-kaspa) 100%);
+  color: var(--cxu-kaspa-ink);
+  box-shadow:
+    0 10px 28px -8px rgba(73, 234, 203, 0.46),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  transition: transform 160ms ease, filter 160ms ease, box-shadow 180ms ease;
+}
+
+html.dark body .covex-first-screen a[href="/build"]:hover,
+html.dark body .covex-first-screen a[href="/sandbox"]:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+  box-shadow:
+    0 14px 34px -8px rgba(73, 234, 203, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+/* ==========================================================================
+   5. PRICING PAGE TIER CARDS & EXPLORE PLACEMENT PREVIEW
+   ========================================================================== */
+html.dark body .pricing-tier-card {
+  border-radius: var(--cxu-radius-card);
+  background:
+    radial-gradient(ellipse 80% 42% at 50% 0%, color-mix(in srgb, var(--cx-tier, #49eacb) 10%, transparent), transparent 75%),
+    linear-gradient(170deg, rgba(18, 24, 33, 0.88), rgba(10, 14, 20, 0.94)) !important;
+  border: 1px solid color-mix(in srgb, var(--cx-tier, #94a3b8) 24%, rgba(255, 255, 255, 0.09)) !important;
+  box-shadow:
+    0 14px 32px -12px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+html.dark body .pricing-tier-card[data-cx-tier="MAX"] {
+  background:
+    radial-gradient(ellipse 88% 48% at 50% 0%, rgba(217, 70, 239, 0.18), transparent 75%),
+    linear-gradient(170deg, rgba(22, 24, 36, 0.92), rgba(12, 14, 22, 0.96)) !important;
+  border-color: rgba(217, 70, 239, 0.46) !important;
+  box-shadow:
+    0 18px 40px -12px rgba(0, 0, 0, 0.65),
+    0 0 0 1px rgba(217, 70, 239, 0.18),
+    inset 0 1px 0 rgba(245, 208, 254, 0.16);
+}
+
+html.dark body .pricing-tier-card[data-cx-tier="PRO"] {
+  border-color: rgba(244, 63, 94, 0.34) !important;
+}
+
+html.dark body .pricing-tier-card[data-cx-tier="BUILDER"] {
+  border-color: rgba(59, 130, 246, 0.34) !important;
+}
+
+html.dark body .pricing-tier-card:hover {
+  border-color: color-mix(in srgb, var(--cx-tier, #49eacb) 60%, rgba(255, 255, 255, 0.14)) !important;
+  transform: translateY(-2px);
+}
+
+.cxu-tier-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-size: 10.5px;
+  font-weight: 760;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.cxu-tier-pill[data-tier="FREE"] {
+  color: #cbd5e1;
+  background: rgba(148, 163, 184, 0.12);
+  border: 1px solid rgba(148, 163, 184, 0.30);
+}
+
+.cxu-tier-pill[data-tier="BUILDER"] {
+  color: #bfdbfe;
+  background: rgba(59, 130, 246, 0.18);
+  border: 1px solid rgba(96, 165, 250, 0.42);
+}
+
+.cxu-tier-pill[data-tier="PRO"] {
+  color: #fecdd3;
+  background: rgba(244, 63, 94, 0.18);
+  border: 1px solid rgba(251, 113, 133, 0.42);
+}
+
+.cxu-tier-pill[data-tier="MAX"] {
+  color: #f5d0fe;
+  background: linear-gradient(120deg, rgba(217, 70, 239, 0.24), rgba(168, 85, 247, 0.14));
+  border: 1px solid rgba(232, 121, 249, 0.48);
+}
+
+.cxu-placement-preview {
+  margin-top: 32px;
+  padding: 22px;
+  border-radius: var(--cxu-radius-card);
+  background: linear-gradient(170deg, rgba(16, 22, 30, 0.84), rgba(9, 13, 18, 0.90));
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+.cxu-placement-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+@media (max-width: 960px) {
+  .cxu-placement-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .cxu-placement-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.cxu-placement-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 15px;
+  background: rgba(11, 15, 22, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.cxu-placement-row[data-tier="MAX"] {
+  border-color: rgba(217, 70, 239, 0.36);
+}
+
+/* ==========================================================================
+   6. MOBILE & COMPACT VIEWPORT REFINEMENTS (320px - 640px)
+   ========================================================================== */
+@media (max-width: 420px) {
+  html body .cs-site.cs-site.cs-site.cs-site.cs-xcard:not(.cxc-code) .cs-xcard-cover {
+    margin: 8px 8px 0;
+    border-radius: 12px;
+  }
+  html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-body {
+    padding: 13px 13px 14px;
+  }
+  html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-title {
+    font-size: 18px;
+  }
+  html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-pactions .cx-pact-details {
+    padding: 0 13px;
+  }
+}
+
+/* ==========================================================================
+   7. LIGHT THEME SUPPORT
+   ========================================================================== */
+html.light body .cs-site.cs-site.cs-site.cs-site.cs-xcard:not(.cxc-card) {
+  border-radius: var(--cxu-radius-card);
+  border: 1px solid rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 10px 24px -10px rgba(15, 23, 42, 0.12);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html body .ev-dir-card:hover .cs-xcard-cover img.cx-ev-cover,
+  html.dark body .pricing-tier-card:hover,
+  html.dark body .covex-first-screen a[href="/build"]:hover {
+    transform: none !important;
+  }
+}

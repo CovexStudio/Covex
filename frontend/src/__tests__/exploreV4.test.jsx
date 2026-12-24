@@ -24,13 +24,13 @@ describe("Build progress shows a refused compile", () => {
 
 describe("Explore first glance", () => {
   const ex = read("../pages/Explorer.jsx");
-  it("has no totals in the hero and puts four covers in a row at desktop", () => {
+  it("has no totals in the hero and puts three spacious covers in a row at desktop", () => {
     expect(ex).not.toContain("<HeroStats");
     const hero = ex.slice(ex.indexOf("covex-first-screen relative"), ex.indexOf("id=\"explorer-results\""));
     expect(hero.length).toBeGreaterThan(500);
     expect(hero).not.toContain("Locked now");
     expect(hero).not.toContain("Funded locks");
-    expect(ex).toContain("xl:grid-cols-4 explorer-live-sites");
+    expect(ex).toContain("lg:grid-cols-3 explorer-live-sites");
     expect(ex).toContain("covex-hook-title");
   });
   it("the Kaspa mark eats only fiat, drawn as vectors", () => {

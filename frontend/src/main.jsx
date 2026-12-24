@@ -18,6 +18,7 @@ import './styles/overlapShell.css' // t275u: header fit, footer padding, event f
 import './styles/designCalm.css'
 import './styles/consistency.css' // one surface, heading and row style
 import './styles/phaseOne.css'
+import './styles/covexDefaultUpgrade.css'
 import App from './App.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import { restoreReturnPathOnBoot } from './lib/returnPath.js';

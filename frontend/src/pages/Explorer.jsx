@@ -2139,7 +2139,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
         {activeTab === 'explore' && (
           <>
             {listBusy && (
-              <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 min-[56rem]:grid-cols-3 xl:grid-cols-4" role="status" aria-busy="true">
+              <div className="grid grid-cols-1 items-stretch gap-5 lg:gap-6 sm:grid-cols-2 lg:grid-cols-3" role="status" aria-busy="true">
                 <span className="sr-only">Loading events</span>
                 {Array.from({ length: 6 }).map((_, i) => (
                   <CovenantCardSkeleton key={i} face="event" />
@@ -2213,7 +2213,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
                     {(interactiveStandard.length > 0 || interactiveFeatured.length > 0 || publicEvents.length > 0) ? (
                       <div>
                             {(publicEvents.length > 0 || !showSpentHistory) ? (
-                              <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 min-[56rem]:grid-cols-3 xl:grid-cols-4 explorer-live-sites" data-live-sites="1">
+                              <div className="grid grid-cols-1 items-stretch gap-5 lg:gap-6 sm:grid-cols-2 lg:grid-cols-3 explorer-live-sites" data-live-sites="1">
                                 {publicEvents.map((item, i) => {
                                   if (item.kind === 'event_template' && !showSpentHistory) {
                                     return <GameTemplateCard key={`template-${item.game.key}`} game={item.game} />;
