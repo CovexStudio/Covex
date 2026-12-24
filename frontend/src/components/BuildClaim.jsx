@@ -11,6 +11,7 @@ import { ChainId } from './ChainId.jsx';
 import { getClaim } from '../lib/claim/claimApi.js';
 import { buildStateFromClaim } from '../lib/claim/claimToBuild.js';
 import { readHandoff, saveHandoff, clearBuildEdit } from '../lib/claim/publishHandoff.js';
+import { rememberClaimedInBuild } from '../lib/claim/claimedWorkspace.js';
 import './buildClaim.css';
 
 const ClaimForm = lazy(() => import('./ClaimForm.jsx'));
@@ -53,10 +54,15 @@ export default function BuildClaim({ compiled = null, source = '', onLoad, first
         }
         throw new Error(got.error);
       }
-      saveHandoff(got.handoff);
+      // The handoff names the wallet that claimed it, so Studio opens it only for that wallet.
+      const claimer = String(body?.claim?.claimer_address || claim?.claimer_address || '').trim();
+      const handoff = got.handoff.claimed && claimer ? { ...got.handoff, claimer_address: claimer } : got.handoff;
+      saveHandoff(handoff);
+      // Keep the claimed, funded covenant on this device, so Open Studio finds its workspace.
+      rememberClaimedInBuild(body?.ok === false ? { claim } : body, claim);
       clearBuildEdit();
       onLoad?.({ source: got.source, values: got.values });
-      setState({ stage: 'done', error: '', handoff: got.handoff, contract: got.contract, retryQuery: '' });
+      setState({ stage: 'done', error: '', handoff, contract: got.contract, retryQuery: '' });
     } catch (e) {
       setState((s) => ({ ...s, stage: 'error', error: String(e?.message || e).slice(0, 400) }));
     }

@@ -3,6 +3,8 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { useWallet } from '../../components/WalletContext';
 import { readMine, saveMine, listMine } from '../../lib/platform/myCovenants.js';
+import { getClaim } from '../../lib/claim/claimApi.js';
+import { hydrateClaimedWorkspace } from '../../lib/claim/claimedWorkspace.js';
 import { pruneOldStudioDrafts } from '../../lib/storageQuota.js';
 import WalletStorageMeter, { draftStorageBytes } from '../../components/WalletStorageMeter.jsx';
 import { checkBundle, toBase64, pathOk, typeOk, LIMITS, readZipReport, fileLimit, limitText, videoBytesOk, magicProblem, SITE_FILE_TYPES } from '../../lib/platform/bundle.js';
@@ -505,6 +507,13 @@ function Workspace({ cid }) {
     if (liveLookup !== 'pending') return undefined;
     let live = true;
     (async () => {
+      // A covenant claimed in Build, opened in a browser with no saved copy of it (Open Studio right
+      // after the claim, a fresh browser, or a direct visit): open it for the wallet that claimed it.
+      try {
+        const claimed = await hydrateClaimedWorkspace(cid, me, { fetchClaim: getClaim });
+        if (!live) return;
+        if (claimed) { setEntry(claimed); setLiveLookup('done'); return; }
+      } catch { /* not a claimed covenant of this wallet: look among published events */ }
       try {
         const list = await listProjects(me ? {owner:me} : {}).catch(() => []);
         const hit = list.find((p) => p.id === cid) || list.find((p) => (p.record?.roots || []).some((r) => r.covenant_id === cid));
