@@ -17,6 +17,36 @@ export function formatDecimalBytes(bytes) {
  * Shows current used / quota, projected total after publishing the current draft,
  * and an exact-byte over-limit notice that keeps the local draft intact.
  */
+/**
+ * Exact byte size of one Studio file entry. Studio keeps text files as { text },
+ * binary assets as { bytes } (Uint8Array), and upload bundles as raw bytes or strings.
+ */
+export function entryByteLength(v) {
+  if (v == null) return 0;
+  if (typeof v === 'string') return new TextEncoder().encode(v).byteLength;
+  if (v instanceof ArrayBuffer) return v.byteLength;
+  if (ArrayBuffer.isView(v)) return v.byteLength;
+  if (typeof Blob !== 'undefined' && v instanceof Blob) return v.size;
+  if (typeof v === 'object') {
+    if (v.bytes != null && v.bytes !== v) return entryByteLength(v.bytes);
+    if (typeof v.text === 'string') return new TextEncoder().encode(v.text).byteLength;
+    if (Number.isFinite(Number(v.size)) && Number(v.size) > 0) return Number(v.size);
+  }
+  return 0;
+}
+
+/**
+ * Bytes the current Studio draft would store: every site file plus the chosen cover.
+ * Never throws on missing files or a missing cover.
+ */
+export function draftStorageBytes(files, cover = null) {
+  let total = 0;
+  const values = files && typeof files === 'object' ? Object.values(files) : [];
+  for (const v of values) total += entryByteLength(v);
+  if (cover && !cover.removed && !cover.problem) total += entryByteLength(cover);
+  return total;
+}
+
 export default function WalletStorageMeter({
   address = '',
   pendingBytes = 0,

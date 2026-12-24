@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { useWallet } from '../../components/WalletContext';
 import { readMine, saveMine, listMine } from '../../lib/platform/myCovenants.js';
 import { pruneOldStudioDrafts } from '../../lib/storageQuota.js';
-import WalletStorageMeter from '../../components/WalletStorageMeter.jsx';
+import WalletStorageMeter, { draftStorageBytes } from '../../components/WalletStorageMeter.jsx';
 import { checkBundle, toBase64, pathOk, typeOk, LIMITS, readZipReport, fileLimit, limitText, videoBytesOk, magicProblem, SITE_FILE_TYPES } from '../../lib/platform/bundle.js';
 import { readDraftCovenant, saveDraftCovenant } from '../../lib/platform/studioDrafts.js';
 import { isRemix } from '../../lib/platform/remixDraft.js';
@@ -417,16 +417,8 @@ function Workspace({ cid }) {
   const [coverVideo, setCoverVideo] = useState(null);
   const [publish, setPublish] = useState({ busy: false, progress: '', err: '', done: null });
   const [quotaBlocked, setQuotaBlocked] = useState(false);
-  const pendingDraftBytes = useMemo(() => {
-    const enc = new TextEncoder();
-    let total = 0;
-    for (const v of Object.values(files || {})) {
-      if (v instanceof Uint8Array) total += v.byteLength;
-      else if (typeof v === 'string') total += enc.encode(v).byteLength;
-    }
-    if (coverFile?.bytes?.byteLength) total += coverFile.bytes.byteLength;
-    return total;
-  }, [files, coverFile]);
+  // Site files ({ text } or { bytes }) plus the chosen cover, in exact bytes.
+  const pendingDraftBytes = useMemo(() => draftStorageBytes(files, cover), [files, cover]);
   const [guide, setGuide] = useState(-1);
   useEffect(() => { if (guide >= 0) setSideOpen(true); }, [guide]);
   const [mTab, setMTab] = useState(() => (startCanvas ? 'side' : 'code'));

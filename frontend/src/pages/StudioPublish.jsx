@@ -24,7 +24,7 @@ import { ownerHistory, publicationHints } from '../lib/platform/publicationHints
 import { xonlyOfAddress } from '../lib/claim/claimModel.js';
 import { renderCover, renderCoverSvg, sampleCoverValues, svgCoverProblem, svgViewBox, loadSvgCover, isSvgCover, SVG_COVER_TYPE } from '../lib/platform/movingCover.js';
 import VectorCover from '../lib/platform/VectorCover.jsx';
-import WalletStorageMeter from '../components/WalletStorageMeter.jsx';
+import WalletStorageMeter, { draftStorageBytes } from '../components/WalletStorageMeter.jsx';
 import { readMine, factsBody } from '../lib/platform/myCovenants.js';
 import { ExplorerLink } from '../components/ExplorerLink.jsx';
 import '../sites/projectSite.css';
@@ -845,9 +845,9 @@ export default function StudioPublish() {
             <div className="sp-actions">
               <button type="button" className="cs-btn cs-btn-ghost" data-testid="sp-run-checks" disabled={busy === 'test'} onClick={runChecks}>{busy === 'test' ? 'Checking' : 'Run the checks'}</button>
               <WalletStorageMeter
-                address={address || ''}
-                pendingBytes={(site?.files ? Object.values(site.files).reduce((a, b) => a + (b?.byteLength || (typeof b === 'string' ? b.length : 0)), 0) : 0) + (cover?.bytes?.byteLength || 0)}
-                existingProjectId={existing?.id || null}
+                address={me || ''}
+                pendingBytes={draftStorageBytes(site?.files, cover)}
+                existingProjectId={projectId || null}
               />
               <button type="button" className="cs-btn" aria-describedby={hints.conflict?'sp-conflict':reason && !checks?.list ? 'sp-reason' : undefined} disabled={busy === 'deploy' || !allReady || !checks?.ok} onClick={deploy}>{busy === 'deploy' ? (site.progress || 'Waiting for the wallet') : 'Publish update'}</button>
             </div>
