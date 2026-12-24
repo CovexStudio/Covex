@@ -1,5 +1,8 @@
 import { explorerTxUrl, explorerAddressUrl } from '../../lib/explorer.js';
 import { readEventHoldings, addressOutputs, rootLockMatch } from '../../lib/platform/eventCoins.js';
+import { addressTargets, ownAddressCoins, extraAddressSompi, extraAddressCount } from '../../lib/platform/eventAddressCoins.js';
+import { listProjects } from '../../lib/platform/api.js';
+import { eventListNote } from '../../lib/platform/creatorEvents.js';
 import { inRequestWindow } from '../../lib/approvalWindow.js';
 import { readChainTip } from '../../lib/composer/nowDaa.js';
 import { useObservedRead } from '../useObservedRead.js';
@@ -308,14 +311,14 @@ function RulesGroup({ d, onLine, pick, setPick }) {
     </div>
   );
 }
+const readListed = (signal) => listProjects({}, { signal }).catch(() => null);
 function useAddressCoins(project) {
   const targets = useMemo(() => {
-    const companions = new Set((project?.record?.contracts || []).filter(x => x?.companion_of).map(x => x.name));
-    return Object.entries(project?.compiled || {}).filter(([name, c]) => c?.address && !companions.has(name));
+    return addressTargets(project);
   }, [project]);
   const read = useCallback(async signal => {
     const byAddress = new Map();
-    return Object.fromEntries(await Promise.all(targets.map(async ([name, {address}]) => {
+    return Object.fromEntries(await Promise.all(targets.map(async ([name, address]) => {
       if (!byAddress.has(address)) byAddress.set(address,
         readJson('/address/' + encodeURIComponent(address) + '/utxos', signal).then(addressOutputs).catch(() => null));
       return [name, await byAddress.get(address)];
@@ -373,7 +376,7 @@ export function withChildren(d, children) {
 function CoinsGroup({ d, tip, deviceKeys, at, fixed }) {
   return (
     <>
-      {fixed === null ? <p className="ed-lede">The full balance is unavailable. Check the funding outputs below.</p> : <p className="ed-lede">{kasText(BigInt(d.lockedSompi) + fixed)} sits in this event's contracts right now{coinCountText(d.coins.length, addressOnlyCount(at, d.coins))}.{tip?.daa ? ` Read at ${daaText(tip.daa, tip)}.` : ''}</p>}
+      {fixed === null ? <p className="ed-lede">The full balance is unavailable. Check the funding outputs below.</p> : <p className="ed-lede">{kasText(BigInt(d.lockedSompi) + fixed)} sits in this event's contracts right now{coinCountText(d.coins.length, extraAddressCount(at, d.coins))}.{tip?.daa ? ` Read at ${daaText(tip.daa, tip)}.` : ''}</p>}
       <article className="ed-card">
         <header className="ed-card-head"><h4 className="ed-h4">Root coins</h4></header>
         <p className="ed-dim">The coins the creator funded at deploy. Every later coin of the event descends from one of them.</p>
@@ -406,7 +409,7 @@ function CoinsGroup({ d, tip, deviceKeys, at, fixed }) {
         <header className="ed-card-head"><h4 className="ed-h4">Coins at each contract's own address</h4></header>
         <p className="ed-dim">A contract that keeps no state has one address, so every coin it holds sits there.</p>
         {d.contracts.filter((c) => !c.companionOf).map((c) => {
-          const list = at[c.name];
+          const list = at ? at[c.name] : undefined;
           return (
             <section key={c.name} className="ed-entry">
               <div className="ed-entry-head"><span className="ed-entry-name">{c.name}</span><span className="ed-mono">{list === undefined ? 'Reading' : list === null ? 'Not answering' : `${list.length} ${list.length === 1 ? 'coin' : 'coins'}, ${kasText(list.reduce((n, u) => n + BigInt(u.amount), 0n))}`}</span></div>
@@ -638,9 +641,18 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
   }, [openSignal]);
   const d0 = useMemo(() => buildEventDetails(project, { instances, tip, history }), [project, instances, tip, history]);
   const d = useMemo(() => withChildren(d0, children), [d0, children]);
-  const at = useAddressCoins(open ? project : null);
-  const complete = d.contracts.length > 0 && d.contracts.every(c => c.companionOf || (c.address && Array.isArray(at[c.name])));
-  const fixed = holdings && complete ? addressOnlySompi(at, d.coins) : null;
+  const atAll = useAddressCoins(open ? project : null);
+  // Other listed events, so a coin at an address two events share is never counted for both, and so
+  // a replaced event can say so here (Explore cards carry no such paragraph).
+  const listed = useObservedRead(readListed, active, 60000)?.value;
+  const at = useMemo(() => ownAddressCoins(project, atAll, holdings?.instances, listed), [project, atAll, holdings, listed]);
+  const complete = d.contracts.length > 0 && at !== null;
+  const fixed = holdings && complete ? extraAddressSompi(at, d.coins) : null;
+  const replacedNote = useMemo(() => {
+    if (!Array.isArray(listed) || !project?.id) return '';
+    const sompi = (d.coins || []).reduce((n, c) => { try { return n + BigInt(c.value ?? 0); } catch { return n; } }, 0n);
+    return eventListNote({ project, sompi: sompi.toString() }, listed, false);
+  }, [listed, project, d.coins]);
   const locked = fixed === null ? null : BigInt(d.lockedSompi) + fixed;
   const [pickState, setPick] = useState('');
   const pick = d.contracts.some((c) => c.name === pickState) ? pickState : (d.contracts[0]?.name || '');
@@ -704,6 +716,7 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
               ['Contracts', d.contracts.map((c) => c.name).join(', ')],
               ['Locked now', locked === null ? 'Awaiting complete data' : kasText(locked)],
             ]} />
+            {replacedNote ? <p className="ed-lede" data-details-replaced="1">{replacedNote}</p> : null}
             {text ? <p className="ed-overview-text" data-details-overview="1">{text}</p> : null}
           </Section>
 

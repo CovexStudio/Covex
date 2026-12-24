@@ -96,7 +96,7 @@ const COVERAGE = [
     })),
     check: (html) => {
       expect(html).toContain('Explore listings');
-      expect(html).toContain('0 listings');
+      expect(html).toContain('0 live events');
       expect(html).not.toContain('<select');
       expect(html).toContain('data-listed-count="0"');
       expect(html).not.toMatch(/Search all listings|Saved · 0|Regional display|Copy filter link/);

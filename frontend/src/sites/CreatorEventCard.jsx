@@ -250,7 +250,6 @@ export default function CreatorEventCard({ row, preview = null, bookmark }) {
           <CardCodeFrame key={cardFrameKey(html, data)} html={html} data={data} id={p.id} title={title} files={preview?.files || null} />
         </Link>
         <div className="cxc-platform">
-          {row.listNote ? <p className="cx-ev-listnote cxc-listnote" data-event-list-note="1">{row.listNote}</p> : null}
           <div className="cx-card-head cxc-code-head" data-platform-meta="1">
             <span className="cx-pmeta-tier" data-event-tier={tierKey}>{tier}</span>
             {bookmark ? <span className="cx-card-save">{bookmark}</span> : null}
@@ -291,7 +290,6 @@ export default function CreatorEventCard({ row, preview = null, bookmark }) {
           <span className="cx-pmeta-tier" data-event-tier={tierKey}>{tier}</span>
           {bookmark ? <span className="cx-card-save">{bookmark}</span> : null}
         </div>
-        {row.listNote ? <p className="cx-ev-listnote" data-event-list-note="1">{row.listNote}</p> : null}
         <div className="cx-card-foot">
           <span className="cx-pmeta-tvl">{kas}</span>
           <PlatformActions to={to} label={label} onClick={onPreviewClick} detailsTo={detailsTo} />

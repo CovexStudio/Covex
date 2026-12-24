@@ -7,13 +7,20 @@ import { readEventHoldings } from './eventCoins.js';
 import { snapshotStatus } from '../discoveryObservation.js';
 import { listProjects, getInstancesFull, coverUrl, getExploreBundle, getExploreCovers, setCoverData } from './api.js';
 import { isSvgCover, prefetchCovers, primeSvgCover } from './movingCover.js';
-import { childSompi, withChildSompi } from './childCoins.js';
+import { childSompi, childRows, withChildSompi } from './childCoins.js';
+import { readAddressTargets, ownAddressCoins, extraAddressSompi } from './eventAddressCoins.js';
+import { apiUrl } from '../apiBase.js';
 import { creatorEventRow, eventListNote, isListedStudioEvent } from './creatorEvents.js';
 import { fetchRemovedPages, isRemovedPage, acceptRemovedPagesBody } from '../removedPages.js';
 
 /** True when an instance read lists followed coins and none of them is unspent . */
 export function looksUnread(got) {
   const ins = (got && Array.isArray(got.instances)) ? got.instances : [];
+  // An event whose followed coins are all spent can still hold KAS in live child coins (Drift Isles:
+  // its root is spent and two live coins descend from it). That read is a real answer, not a node
+  // that could not read, so it is not retried or replaced by an older cached read.
+  const kids = got && got.children;
+  if (kids && kids.complete === true && Array.isArray(kids.coins) && kids.coins.length > 0) return false;
   return ins.length > 0 && !ins.some((i) => i && i.unspent === true);
 }
 
@@ -147,8 +154,33 @@ export function useCreatorEvents() {
           // The number of child coins, so the card's coins figure counts them too.
           const kids = got && got.children && Number(got.children.count);
           if (kids > 0) row.child_coins = kids;
+          row.childRows = childRows(got);
           return row;
         }));
+        // Coins at the event's own contract addresses that the registry does not follow (a stateless
+        // fee vault), attributed to this event only, so the card shows the same locked figure as the
+        // Details "Locked now" (see eventAddressCoins.js).
+        if (rows.length && alive && !controller.signal.aborted) {
+          const fetchJson = async (path, signal) => {
+            const r = await fetch(apiUrl(path), { signal, headers: { accept: 'application/json' }, cache: 'no-store' });
+            if (!r.ok) throw new Error(String(r.status));
+            return r.json();
+          };
+          const projects = rows.map((r) => r.project);
+          const atById = await readAddressTargets(projects, fetchJson, controller.signal);
+          if (!alive || controller.signal.aborted) return;
+          for (const r of rows) {
+            if (r.coinsUnread) continue;
+            const own = ownAddressCoins(r.project, atById.get(r.project?.id), r.instances, projects);
+            if (own === null) { r.coinsUnread = true; continue; }
+            const extra = extraAddressSompi(own, [...(Array.isArray(r.instances) ? r.instances : []), ...(r.childRows || [])]);
+            if (extra > 0n) {
+              const sompi = BigInt(r.sompi || 0) + extra;
+              r.sompi = Number(sompi);
+              r.tvl_kas = Number(sompi) / 1e8;
+            }
+          }
+        }
         // a Studio event whose coins are all spent shows no cover and no event anywhere. The
         // server decides from the node's unspent set (GET /explore/removed-pages) and never removes an
         // event when the node cannot be read, so a live event is not lost because of a read error.

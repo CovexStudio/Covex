@@ -1,4 +1,5 @@
 import { readEventHoldings, addressOutputs, registryInstances } from '../lib/platform/eventCoins.js';
+import { descendantInstances } from '../lib/platform/descendantCoins.js';
 import { submitCovenantSpend } from '../lib/submitCovenantSpend.js';
 import { resultStepText } from '../lib/resolutionStep.js';
 import { walletSignEntries } from '../lib/p2shSignInputs.js';
@@ -469,8 +470,18 @@ export default function CreatorEventPage() {
       'chain.tx': async ({ txid }) => readTx(txid),
       'registry.project': async () => project,
       'registry.companions': async () => companionsOf(project),
-      'registry.instances': async ({contract} = {}) => registryInstances(
-        await getInstancesFull(pid, undefined, contract), project, contract),
+      'registry.instances': async ({contract} = {}) => {
+        const rows = registryInstances(await getInstancesFull(pid, undefined, contract), project, contract);
+        // Live descendant coins of this event's contracts that the registry reports only as child
+        // coins (no contract, no state) are added with their contract and state (descendantCoins.js).
+        if (!contract) return rows;
+        try {
+          const full = await getInstancesFull(pid);
+          const extra = await descendantInstances(full, project, contract, readTx);
+          const seen = new Set(rows.map((c) => String(c.txid || '').toLowerCase() + ':' + Number(c.index)));
+          return [...rows, ...extra.filter((c) => !seen.has(c.txid + ':' + c.index))];
+        } catch { return rows; }
+      },
       'wallet.address': async () => me(),
       'session.key': async ({ label, create = true }) => {
         const have = await sessionKey(store, pid, label);

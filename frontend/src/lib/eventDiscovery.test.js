@@ -32,12 +32,12 @@ it('always preserves placement, including saved filters and old shared links',()
   }
 });
 it('counts all eligible projects independently of the visible window',()=>{
-  expect(listingCount(0,0,false)).toBe('0 listings');
-  expect(listingCount(1,1,false)).toBe('1 listing');
-  expect(listingCount(11,3,true)).toBe('3 of 11 listings');
-  expect(listingCount(1,0,true)).toBe('0 of 1 listing');
-  expect(listingCount(243,243,false)).toBe('243 listings');
-  expect(listingCount(243,0,true)).toBe('0 of 243 listings');
+  expect(listingCount(0,0,false)).toBe('0 live events');
+  expect(listingCount(1,1,false)).toBe('1 live event');
+  expect(listingCount(11,3,true)).toBe('3 of 11 live events');
+  expect(listingCount(1,0,true)).toBe('0 of 1 live event');
+  expect(listingCount(243,243,false)).toBe('243 live events');
+  expect(listingCount(243,0,true)).toBe('0 of 243 live events');
 });
 it('links only user-selected public filters in a fragment, excluding saved results, routes and private state',()=>{
   const filters=filter({query:'日 & chess',creator});
