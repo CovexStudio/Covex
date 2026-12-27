@@ -1,10 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { alertsDue, reminderLog, requestAlerts } from '../lib/activityReminders.js';
+import { useEffect, useState } from 'react';
+import { alertsDue } from '../lib/activityReminders.js';
 
-export default function ReviewAlerts({rows,cutoff,lead,display,onDismiss}) {
-  const [log] = useState(()=>reminderLog());
-  const [permission,setPermission] = useState('off');
-  const asking = useRef(false);
+export default function ReviewAlerts({rows,cutoff,lead,display,onDismiss,alerts}) {
+  const {log,permission,setPermission,toggle} = alerts;
   const [,refresh] = useState(0);
   const active = log.active(alertsDue(rows,cutoff,lead),cutoff);
   useEffect(()=>{
@@ -22,18 +20,7 @@ export default function ReviewAlerts({rows,cutoff,lead,display,onDismiss}) {
       }
     });
     return ()=>{cancelled=true;};
-  },[active,log,permission]);
-  async function toggle() {
-    if (permission==='granted') return setPermission('off');
-    if (asking.current) return;
-    asking.current = true;
-    setPermission('asking');
-    try {
-      setPermission(await requestAlerts());
-    } finally {
-      asking.current = false;
-    }
-  }
+  },[active,log,permission,setPermission]);
   if (!lead) return null;
   return <>
     <div role="status" aria-atomic="true">

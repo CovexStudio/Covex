@@ -28,13 +28,15 @@ function example() {
   return {...item,expires_ms:Date.now()+240000};
 }
 
-test('P4a P4b P5a isolated wallet switch, expiry, reminder denial, duplicate replay and archive',async({page})=>{
+async function openActivity(page) {
   const item=example();
   const summary={id:item.id,signers:[signer]};
+  let reviewLists=0;
   await page.setViewportSize({width:320,height:780});
   await page.route('**/api/platform/pending**', route=>{
     const url=new URL(route.request().url());
     const rows=url.searchParams.get('signer')===signer?[summary,summary]:[];
+    if (rows.length && !url.pathname.endsWith(item.id)) reviewLists++;
     return route.fulfill({json:url.pathname.endsWith(item.id)?{ok:true,spend:item}:{ok:true,spends:rows,now_ms:Date.now()}});
   });
   await page.addInitScript({content:`(()=>{
@@ -65,6 +67,62 @@ test('P4a P4b P5a isolated wallet switch, expiry, reminder denial, duplicate rep
     localStorage.setItem('covex:studio-drafts',JSON.stringify([{id:'${contract}',source:'Device draft'}]));
   })();`});
   await page.goto(site+'/activity');
+  return {item, lists:()=>reviewLists};
+}
+
+test('P5a · granting alerts without writable storage keeps reminders private and suppresses repeat notifications',async({page})=>{
+  const {lists}=await openActivity(page);
+  const home=page.locator('.activity-center');
+  const dismiss=home.getByRole('button',{name:/Dismiss reminder/});
+  await expect(dismiss).toHaveCount(1);
+  await page.evaluate(()=>{
+    const write=Storage.prototype.setItem;
+    window.deniedWrites=0;
+    Storage.prototype.setItem=function(key,value){
+      if (key==='covex.review-alerts.v1') {
+        window.deniedWrites++;
+        throw new DOMException('Storage blocked','SecurityError');
+      }
+      return write.call(this,key,value);
+    };
+    window.Notification.permission='granted';
+    window.Notification=new Proxy(window.Notification,{
+      construct(target,args){
+        window.message=args;
+        return Reflect.construct(target,args);
+      }
+    });
+  });
+  const enable=home.getByRole('button',{name:/Enable browser alerts/});
+  const stop=home.getByRole('button',{name:/Turn off browser alerts/});
+  const refresh=home.getByRole('button',{name:'Refresh',exact:true});
+  async function replay() {
+    await expect(refresh).toBeEnabled();
+    const before=lists();
+    await refresh.click();
+    await expect.poll(lists).toBe(before+1);
+    await expect(refresh).toBeEnabled();
+    await expect(stop).toBeVisible();
+  }
+  await enable.click();
+  await expect.poll(()=>page.evaluate(()=>window.calls)).toEqual(['notification']);
+  expect(await page.evaluate(()=>window.message)).toEqual(['Covex',{
+    body:'Open My activity to review a pending request.',tag:'covex-review',
+  }]);
+  await replay();
+  await expect(dismiss).toHaveCount(1);
+  await dismiss.click();
+  await expect(dismiss).toHaveCount(0);
+  await replay();
+  await expect(dismiss).toHaveCount(0);
+  expect(await page.evaluate(()=>window.deniedWrites)).toBe(2);
+  expect(await page.evaluate(()=>window.calls)).toEqual(['notification']);
+  await stop.click();
+  await expect(enable).toBeVisible();
+});
+
+test('P4a P4b P5a isolated wallet switch, expiry, reminder denial, duplicate replay and archive',async({page})=>{
+  const {item,lists}=await openActivity(page);
   const home=page.locator('.activity-center');
   const button = name=>home.getByRole('button',{name});
   const review = home.getByRole('link',{name:'Review spend'});
@@ -81,6 +139,20 @@ test('P4a P4b P5a isolated wallet switch, expiry, reminder denial, duplicate rep
   await expect(home.getByText(/Permission denied/)).toBeVisible();
   await expect(alerts).toBeFocused({timeout:1000});
   expect(await page.evaluate(()=>window.calls)).toEqual(['permission']);
+  // Two fresh snapshots after permission denial must keep one reminder,
+  // even when both snapshots also contain a repeated list entry.
+  const refresh=home.getByRole('button',{name:'Refresh',exact:true});
+  for (let replay=0; replay<2; replay++){
+    await expect(refresh).toBeEnabled();
+    const before=lists();
+    await refresh.click();
+    await expect.poll(lists).toBe(before+1);
+    await expect(refresh).toBeEnabled();
+    await expect(button(/Dismiss reminder/)).toHaveCount(1);
+    await expect(review).toHaveAttribute('href','/cosign#slot.'+item.id);
+    await expect(home.getByText(/Permission denied/)).toBeVisible();
+    expect(await page.evaluate(()=>window.calls)).toEqual(['permission']);
+  }
   await button(/Dismiss reminder/).press('Enter');
   await expect(button(/Dismiss reminder/)).toHaveCount(0);
   await expect(review).toBeVisible();

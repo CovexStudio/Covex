@@ -5,6 +5,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext.jsx';
 import { Activity, ArrowRight, FileText, ListChecks, RefreshCw, Wallet } from '../lib/routeIcons.js';
 import ReviewAlerts from './ReviewAlerts.jsx';
+import { reminderLog, requestAlerts } from '../lib/activityReminders.js';
 import ActivityLibrary from './ActivityLibrary.jsx';
 import DeviceReceipts from './DeviceReceipts.jsx';
 import { localDesigns } from '../lib/platform/studioDraftProject.js';
@@ -99,7 +100,7 @@ function Drafts({drafts,display,address}) {
     {logic===1&&<p>Choose Restore in Logic Studio to reopen your saved rules.</p>}
   </section>;
 }
-function ReviewRows({data,display}) {
+function ReviewRows({data,display,alerts}) {
   const links=useRef(new Map());
   const [cutoff,setCutoff]=useState(()=>Date.now());
   const remind=display.options.lead;
@@ -121,7 +122,7 @@ function ReviewRows({data,display}) {
     {rows.length>0&&<p className="ac-reminder">{remind?
       'On-page reminder set for '+display.count(remind)+' minutes before expiry.':
       'For an on-page expiry alert, open Display & reminders.'}</p>}
-    <ReviewAlerts onDismiss={id=>links.current.get(id)?.focus()} rows={rows} cutoff={cutoff} lead={remind} display={display}/>
+    <ReviewAlerts alerts={alerts} onDismiss={id=>links.current.get(id)?.focus()} rows={rows} cutoff={cutoff} lead={remind} display={display}/>
     {rows.map(x=><div className="ac-line" key={x.id}>
       <div>
         <h3>{x.optional?'Optional signature':'Co-signature requested'}</h3>
@@ -147,11 +148,29 @@ function ReviewRows({data,display}) {
 }
 
 function Attention({account,part,display}) {
+  // A refresh unmounts the rows while the next response is pending.
+  // Keep the permission choice and in-memory dismissal log for this
+  // account view, including when browser storage is unavailable.
+  const [log] = useState(()=>reminderLog());
+  const [permission,setPermission] = useState('off');
+  const asking = useRef(false);
+  async function toggle() {
+    if (permission==='granted') return setPermission('off');
+    if (asking.current) return;
+    asking.current = true;
+    setPermission('asking');
+    try {
+      setPermission(await requestAlerts());
+    } finally {
+      asking.current = false;
+    }
+  }
+  const alerts = {log,permission,setPermission,toggle};
   return <section className="ac-card">
     <h2><ListChecks size={20} aria-hidden="true"/>For review</h2>
     {!account.signer?<p>This address has no Schnorr key to match against requests.</p>:<>
       <p>This check covers up to {display.count(REVIEW_LIMIT)} recent spends naming this key. Anyone can name a signer. Review the amounts and recipients before deciding.</p>
-      {!part||part.failed?<Loading part={part} what="Signature requests"/>:<ReviewRows key={display.options.lead} data={part.data} display={display}/>}
+      {!part||part.failed?<Loading part={part} what="Signature requests"/>:<ReviewRows alerts={alerts} data={part.data} display={display}/>}
       <Go to="/cosign">Open co-signing</Go>
     </>}
   </section>;
@@ -233,7 +252,7 @@ function Snapshot({account,network,display}) {
     <div className={connected ? "ac-grid" : "ac-grid ac-guest"}>
       <div className="ac-stack ac-main">
         {connected&&<DeviceReceipts display={display} address={account.address}/>}
-        {connected?<><Attention display={display} account={account} part={parts.reviews}/><Recent display={display} part={parts.events}/></>:
+        {connected?<><Attention key={display.options.lead} display={display} account={account} part={parts.reviews}/><Recent display={display} part={parts.events}/></>:
           <section className="ac-card ac-welcome">
             <Wallet size={26} aria-hidden="true"/>
             <h2>{account.state==='disconnected'?'See your wallet activity':'Check your wallet connection'}</h2>
