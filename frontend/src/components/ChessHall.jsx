@@ -8,7 +8,7 @@ import { Chessboard } from 'react-chessboard';
 import { useWallet } from '../components/WalletContext';
 import { toast } from '../components/ToastContext';
 import { Button } from '../components/ui/Button';
-import { apiUrl } from '../lib/apiBase';
+import useHallClock from './useHallClock.js';
 import { fundingKeyXonly } from '../lib/redeemer/intendedDeployRedeem';
 import { fetchChessLobby, fetchChessTable, postChessTable } from '../lib/chessEvent/tableSync';
 import { siteUrl } from '../lib/siteOrigin.js';
@@ -144,7 +144,7 @@ export function ChessHallProvider({ children, tableId = '' }) {
   } = useWallet();
   const me = normAddr(address);
   const [params, setParams] = useSearchParams();
-  const [daa, setDaa] = useState(null);
+  const { daa, clockNotice, requireDaa } = useHallClock(4000);
   const [stake, setStake] = useState(() => {
     const q = new URLSearchParams(window.location.search).get('stake');
     return q && Number(q) > 0 ? String(q) : '1';
@@ -182,7 +182,7 @@ export function ChessHallProvider({ children, tableId = '' }) {
       : null;
   const orientation = myColor === 'b' ? 'black' : 'white';
   const isHost = !!(match && me && (sameAddr(match.owner, me) || sameAddr(match.host, me)));
-  const canMove = !!match && match.status === 'live' && !!myColor && !game.isGameOver() && game.turn() === myColor;
+  const canMove = daa != null && !!match && match.status === 'live' && !!myColor && !game.isGameOver() && game.turn() === myColor;
 
   const last = match?.moves?.length ? match.moves[match.moves.length - 1] : null;
   const legalMoves = useMemo(() => {
@@ -208,20 +208,6 @@ export function ChessHallProvider({ children, tableId = '' }) {
     return styles;
   }, [last, selected, legalMoves]);
   const [lobby, setLobby] = useState([]);
-
-  useEffect(() => {
-    let stop = false;
-    const tick = async () => {
-      try {
-        const d = await fetch(apiUrl('/status')).then((r) => r.json());
-        const n = Number(d?.node_sync?.mainnet?.tip_daa);
-        if (!stop && Number.isFinite(n) && n > 0) setDaa(n);
-      } catch { /* keep */ }
-    };
-    tick();
-    const id = setInterval(tick, 4000);
-    return () => { stop = true; clearInterval(id); };
-  }, []);
 
   const upsert = (row) => {
     if (!row?.hostTx) return;
@@ -324,12 +310,15 @@ export function ChessHallProvider({ children, tableId = '' }) {
       ...(plan.buyerIndexes || []),
       ...(plan.p2shCheckSigIndex == null ? [] : [plan.p2shCheckSigIndex]),
     ])];
+    requireDaa();
     const signed = await signTransactionInputs(walletTxJson(plan), indexes);
+    requireDaa();
     const signatures = signaturesFromWallet(signed, plan);
     return broadcastTransaction(restTransaction(plan, signatures), { accountAddress: indexes.length ? payerAddr : undefined });
   }
 
   async function payer(action) {
+    requireDaa();
     if (!hostedWalletUsesFullTab(globalThis.window) && typeof prepareWalletWindow === 'function' && !prepareWalletWindow()) {
       toast.error('Allow pop-ups for covex.studio, then press the button again.');
       return;
@@ -361,7 +350,7 @@ export function ChessHallProvider({ children, tableId = '' }) {
     try {
       const payerAddr = await payer('open a table');
       const utxos = await fetchAddressUtxos(payerAddr, 'mainnet');
-      const now = daa || 0;
+      const now = requireDaa();
       const whiteKey = hexToBytes(fundingKeyXonly(payerAddr));
       const secret = random32();
       const plan = planFundSeeking({
@@ -444,7 +433,7 @@ export function ChessHallProvider({ children, tableId = '' }) {
         redeemHex: match.redeemHex,
         blackKey,
         nonce,
-        nowDaa: daa || 0,
+        nowDaa: requireDaa(),
       });
       toast.info('Approve the matching lock in your wallet.');
       const id = await submitPlan(plan, payerAddr);
@@ -461,7 +450,7 @@ export function ChessHallProvider({ children, tableId = '' }) {
         deployTx: id,
         status: 'color',
         stateHex: bytesToHex(plan.state),
-        deadlineDaa: (daa || 0) + CLOCK_DAA,
+        deadlineDaa: daa + CLOCK_DAA,
       };
       upsert(row);
       await publishTable(row);
@@ -494,7 +483,7 @@ export function ChessHallProvider({ children, tableId = '' }) {
         covenant: coin,
         redeemHex: match.redeemHex,
         secret: secretHex,
-        nowDaa: daa || 0,
+        nowDaa: requireDaa(),
       });
       toast.info('Approve the color reveal in your wallet.');
       const id = await submitPlan(plan, payerAddr);
@@ -545,7 +534,7 @@ export function ChessHallProvider({ children, tableId = '' }) {
         covenant: coin,
         redeemHex: match.redeemHex,
         uci: `${from}${to}${promotion || ''}`,
-        nowDaa: daa || 0,
+        nowDaa: requireDaa(),
       });
       setNextLock(plan.address);
       toast.info('Approve the signature in your wallet.');
@@ -553,7 +542,9 @@ export function ChessHallProvider({ children, tableId = '' }) {
         ...(plan.buyerIndexes || []),
         ...(plan.p2shCheckSigIndex == null ? [] : [plan.p2shCheckSigIndex]),
       ])];
+      requireDaa();
       const signed = await signTransactionInputs(walletTxJson(plan), indexes);
+      requireDaa();
       const signatures = signaturesFromWallet(signed, plan);
       if (!signatures.length) throw new Error('The wallet did not return a signature.');
       const row = rowAfterSignedPly(match, plan, { from, to, promotion: promotion || '' });
@@ -608,7 +599,7 @@ export function ChessHallProvider({ children, tableId = '' }) {
         covenant: coin,
         redeemHex: match.redeemHex,
         kind,
-        nowDaa: daa || 0,
+        nowDaa: requireDaa(),
         winnerKey,
       });
       toast.info('Approve the release in your wallet.');
@@ -676,13 +667,13 @@ export function ChessHallProvider({ children, tableId = '' }) {
   const canTimeout = match?.status === 'live' && daa != null && state
     && (state.turn === 'w' ? daa >= Number(state.lastDaa) + state.whiteLeft : daa >= Number(state.lastDaa) + state.blackLeft);
   const outcome = state ? positionOutcome(state) : { kind: 'play' };
-  const canClaimWin = match?.status === 'live' && (game.isCheckmate() || outcome.kind === 'mate');
-  const canClaimDraw = match?.status === 'live' && myColor && (game.isDraw() || outcome.kind === 'draw');
+  const canClaimWin = daa != null && match?.status === 'live' && (game.isCheckmate() || outcome.kind === 'mate');
+  const canClaimDraw = daa != null && match?.status === 'live' && myColor && (game.isDraw() || outcome.kind === 'draw');
 
   const value = {
     MIN_STAKE, CLOCK_DAA, LIGHT, DARK, CHESS_PIECES,
     me, hostTx, match, game, myColor, orientation, isHost, canMove,
-    selected, setSelected, promo, setPromo, lobby, stake, setStake, clockMin, setClockMin, clockMode, setClockMode, clockDaaRaw, setClockDaaRaw, clockDaa, clockMinutes, busy, daa,
+    selected, setSelected, promo, setPromo, lobby, stake, setStake, clockMin, setClockMin, clockMode, setClockMode, clockDaaRaw, setClockDaaRaw, clockDaa, clockMinutes, busy, daa, clockNotice,
     legalMoves, legalTargets, squareStyles, last,
     lockedTotal, seatKas, feeKas, winKas, whiteLeft, blackLeft,
     canTimeout, canClaimWin, canClaimDraw, outcome, nextLock,
@@ -870,6 +861,7 @@ export function ChessHallLobby() {
   };
   return (
         <div id="chess-tables" className="cvx-chess-side space-y-5">
+          {hall.clockNotice && <p role="status" className="text-sm text-[#c8c8cc]">{hall.clockNotice}</p>}
           {!hostTx ? (
             <div className="space-y-3">
               <p className="text-lg font-semibold text-[#f7f8fa]">Open a table</p>

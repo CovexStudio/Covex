@@ -32,7 +32,9 @@ Stage the executable from the release target directory as `bin/toccata-meter` be
 
 ## Review the multi-input and replay engines
 
-Obtain the separately built `toccata-joined` and `toccata-replay2` from trusted build records. Verify their provenance, response formats and digests independently before executing either. The source-built `toccata-exec` supports unsigned `joined-inputs` examples. A successful unsigned example cannot establish support for `joined-sighash`, `joined-spend` or `replay2`. Run the [isolated engine tests](testing.md) with the actual candidate binaries. Stop if provenance is missing, any required test was skipped or a verdict differs.
+Build the native tools from one reviewed revision in a clean workspace. From the repository root run `cargo build --manifest-path backend/toccata-engine/Cargo.toml --locked --release --bins --example toccata-inspect`. Retain the source revision, locked dependency graph, toolchain, build log and independently verified digest of each result. The inspector lives under `target/release/examples/`. Do not reuse a binary from a previous installation on the strength of its filename.
+
+The backend writes private frames to standard input. It uses `joined-sighash-stdin` and `joined-spend-stdin` for multi-input checks, `replay2-stdin` for version 1 and `genesis-deploy` for the genesis operation. The version 0 authoring lab uses a separate `author-v0-stdin` format. A successful unsigned example alone cannot establish compatibility. Run the [isolated engine tests](testing.md) with the actual candidate binaries. Stop on missing provenance, skipped required tests, unsupported modes, inconsistent costs or differing verdicts. Never retry a private request with positional arguments.
 
 Stage the reviewed files as `bin/toccata-joined` and `bin/toccata-replay2`. Use absolute service paths in `COVEX_TOCCATA_JOINED` and `COVEX_TOCCATA_REPLAY2` or leave both unset for discovery beside the reviewed `COVEX_TOCCATA_EXEC`.
 

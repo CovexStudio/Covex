@@ -13,6 +13,11 @@ describe('raffle polish', () => {
     expect(s).not.toMatch(/paid everything/);
     expect(s).toMatch(/\{draw\.utc \? `, \$\{draw\.utc\}` : ''\}/);
   });
+  it('asks buyers to reconcile overlapping purchases before another decision', () => {
+    const s = SRC('RaffleSite.jsx');
+    expect(s).toContain('refresh the raffle and check your tickets and transaction history');
+    expect(s).not.toMatch(/just try again|sign again to enter/i);
+  });
   it('countdown tiles are solid dark and summary labels stay on one line', () => {
     const css = SRC('raffle.css');
     expect(css).toMatch(/\.rf-cd-cell \{ background: #0b0c16;/);

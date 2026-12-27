@@ -588,6 +588,7 @@ pub(crate) fn rpc_transaction_from_rest(t: &RestTransaction) -> Result<RpcTransa
         let sig_op_count = match &inp.sig_op_count {
             Some(s) => u8::try_from(u64_of(s, "sigOpCount")?)
                 .map_err(|_| format!("input {i} sigOpCount does not fit in u8"))?,
+            None if version == 1 => 0,
             None => 1,
         };
         inputs.push(RpcTransactionInput {
@@ -1203,38 +1204,32 @@ pub(crate) fn v1_fields_from_rest(t: &RestTransaction) -> Result<RestV1Fields, S
         Some(v) => u64_of(v, "version")?,
         None => 0,
     };
+    if version != 1 || !(1..=16).contains(&t.inputs.len()) || !(1..=16).contains(&t.outputs.len()) {
+        return Err(
+            "Covenant replay requires version 1 and one to sixteen inputs and outputs.".into(),
+        );
+    }
     let mut budgets = Vec::with_capacity(t.inputs.len());
     for (i, inp) in t.inputs.iter().enumerate() {
-        match &inp.compute_budget {
-            Some(raw) => {
-                let b = u64_of(raw, "computeBudget")?;
-                let b = u16::try_from(b)
-                    .map_err(|_| format!("input {i} computeBudget does not fit in u16"))?;
-                if version < 1 {
-                    return Err(format!(
-                        "input {i} carries a computeBudget on a version 0 transaction"
-                    ));
-                }
-                budgets.push(Some(b));
-            }
-            None if version >= 1 => {
-                return Err(format!(
+        let raw = inp.compute_budget.as_ref().ok_or_else(|| {
+            format!(
                 "input {i} has no computeBudget. A version 1 input must commit its compute budget."
-            ))
-            }
-            None => budgets.push(None),
+            )
+        })?;
+        let b = u16::try_from(u64_of(raw, "computeBudget")?)
+            .map_err(|_| format!("input {i} computeBudget does not fit in u16"))?;
+        let sigops = inp
+            .sig_op_count
+            .as_ref()
+            .map(|v| u64_of(v, "sigOpCount"))
+            .transpose()?
+            .unwrap_or(0);
+        if sigops != 0 {
+            return Err(format!(
+                "input {i} has sigOpCount {sigops}. A version 1 input must use 0."
+            ));
         }
-        if version >= 1 {
-            let sigops = match &inp.sig_op_count {
-                Some(v) => u64_of(v, "sigOpCount")?,
-                None => 0,
-            };
-            if sigops != 0 {
-                return Err(format!(
-                    "input {i} has sigOpCount {sigops}. A version 1 input must use 0."
-                ));
-            }
-        }
+        budgets.push(Some(b));
     }
     let mut bindings = Vec::with_capacity(t.outputs.len());
     for (o, out) in t.outputs.iter().enumerate() {
@@ -1339,6 +1334,14 @@ pub(crate) async fn engine_verdict_for_v1(
 ) -> crate::covenant_node_submit::EngineAcceptance {
     use crate::covenant_node_submit::EngineAcceptance;
     let n = signable.tx.inputs.len();
+    if signable.tx.version != 1
+        || !(1..=16).contains(&n)
+        || !(1..=16).contains(&signable.tx.outputs.len())
+    {
+        return EngineAcceptance::Rejected(
+            "Unsupported version or input and output counts.".into(),
+        );
+    }
     for i in 0..n {
         let verdict =
             crate::toccata_oracle::engine_replay_v1_spend_async(signable, extras, i).await;
@@ -2275,6 +2278,117 @@ mod tests {
 
     // ── the broadcast relay ──
 
+    fn example_v1() -> Value {
+        let mut tx = rest_body()["transaction"].take();
+        tx["version"] = json!(1);
+        tx["inputs"][0]["computeBudget"] = json!(1);
+        tx["inputs"][0]["sigOpCount"] = json!(0);
+        tx["inputs"][0]["signatureScript"] = json!("");
+        tx
+    }
+
+    #[test]
+    fn rest_shape_v1_preserves_absent_or_zero_sigops_and_rejects_nonzero() {
+        let mut raw = example_v1();
+        let parse = |v: &Value| serde_json::from_value::<RestTransaction>(v.clone()).unwrap();
+        let explicit = rpc_transaction_from_rest(&parse(&raw)).unwrap();
+        assert_eq!(explicit.inputs[0].sig_op_count, 0);
+        raw["inputs"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("sigOpCount");
+        let omitted = parse(&raw);
+        assert!(v1_fields_from_rest(&omitted).is_ok());
+        assert_eq!(
+            rpc_transaction_from_rest(&omitted).unwrap().inputs[0].sig_op_count,
+            0
+        );
+        for invalid in [json!(1), json!("255"), json!(256)] {
+            raw["inputs"][0]["sigOpCount"] = invalid;
+            assert!(v1_fields_from_rest(&parse(&raw)).is_err());
+        }
+    }
+
+    #[test]
+    fn replay_boundary_requires_the_exact_version_and_complete_vectors() {
+        let mut tx = example_v1();
+        let valid = |raw: Value| v1_fields_from_rest(&serde_json::from_value(raw).unwrap()).is_ok();
+        assert!(valid(tx.clone()));
+        for version in [json!(2), json!(0), Value::Null] {
+            tx["version"] = version;
+            assert!(!valid(tx.clone()));
+        }
+        let mut tx = example_v1();
+        tx["inputs"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("computeBudget");
+        assert!(!valid(tx.clone()));
+        tx.as_object_mut().unwrap().remove("version");
+        assert!(!valid(tx));
+        for key in ["inputs", "outputs"] {
+            let mut tx = example_v1();
+            tx[key] = json!([]);
+            assert!(!valid(tx));
+        }
+    }
+
+    #[tokio::test]
+    async fn replay_boundary_empty_inputs_cannot_produce_a_verdict() {
+        let mut tx = example_v1();
+        tx["inputs"] = json!([]);
+        // The REST parser already rejects this. Exercise the lower-level
+        // engine decision directly for callers that supply a constructed tx.
+        assert!(signable_from_rest(&serde_json::from_value(tx).unwrap(), vec![]).is_err());
+        let entry = UtxoEntry::new(
+            4_828_500,
+            ScriptPublicKey::from_vec(0, vec![0x51]),
+            474_165_565,
+            false,
+        );
+        let mut signable =
+            signable_from_rest(&serde_json::from_value(example_v1()).unwrap(), vec![entry])
+                .unwrap();
+        signable.tx.inputs.clear();
+        signable.entries.clear();
+        let verdict = engine_verdict_for_v1(&signable, &Default::default()).await;
+        assert!(matches!(
+            verdict,
+            crate::covenant_node_submit::EngineAcceptance::Rejected(_)
+        ));
+    }
+
+    #[test]
+    fn replay_boundary_rejects_missing_budgets_and_unsupported_tags_before_starting_a_process() {
+        use crate::toccata_oracle::{replay_blob_v2, V1ReplayExtras};
+        let entry = UtxoEntry::new(
+            4_828_500,
+            ScriptPublicKey::from_vec(0, vec![0x51]),
+            474_165_565,
+            false,
+        );
+        let mut tx =
+            signable_from_rest(&serde_json::from_value(example_v1()).unwrap(), vec![entry])
+                .unwrap();
+        let mut extra = V1ReplayExtras {
+            budgets: vec![Some(1)],
+            coin_covenant_ids: vec![None],
+            bindings: vec![None],
+        };
+        assert!(replay_blob_v2(&tx, &extra, 0).is_ok());
+        extra.budgets[0] = None;
+        assert!(replay_blob_v2(&tx, &extra, 0).is_err());
+        extra.budgets[0] = Some(1);
+        extra.bindings[0] = Some((1, [1; 32]));
+        assert!(replay_blob_v2(&tx, &extra, 0).is_err());
+        extra.bindings[0] = None;
+        tx.tx.inputs[0].sig_op_count = 1;
+        assert!(replay_blob_v2(&tx, &extra, 0).is_err());
+        tx.tx.inputs[0].sig_op_count = 0;
+        tx.tx.version = 2;
+        assert!(replay_blob_v2(&tx, &extra, 0).is_err());
+    }
+
     #[test]
     fn rest_shape_converts_field_for_field() {
         let req = request(rest_body());
@@ -2698,7 +2812,7 @@ mod wallet_v1_roundtrip2_tests {
         for i in 0..signable.tx.inputs.len() {
             let blob = to::replay_blob_v2(&signable, &extras, i).unwrap();
             if let crate::toccata_oracle::ToccataExecOutcome::Finished(o) =
-                to::run_replay2_exec(&[&hex::encode(blob)])
+                to::run_replay2_exec(&blob, extras.budgets[i].unwrap()).await
             {
                 units.push(format!(
                     "in{i} budget={:?} {}{}",
@@ -2752,29 +2866,82 @@ mod wallet_v1_roundtrip2_tests {
         axum::serve(l, app).await.unwrap();
     }
 
-    /// WV3: run every case file in $WV3_CASES through the same gate (check_only, synthetic coins).
+    fn replay_fixture(label: &str, second_script: &str, expect: &str) -> Value {
+        let input = |index: u32| {
+            json!({
+                "previousOutpoint":{"transactionId":"31".repeat(32),"index":index},
+                "signatureScript":"", "sequence":0,"computeBudget":1
+            })
+        };
+        // Two invented coins. 3 KAS in, 2.999 KAS out and 100,000 sompi fee.
+        json!({
+            "label":label,"expect":expect,
+            "body":{"checkOnly":true,"transaction":{
+                "version":1,"inputs":[input(0),input(1)],
+                "outputs":[{"amount":"299900000","scriptPublicKey":{"version":0,"scriptPublicKey":"51"}}]
+            }},
+            "coins":[{"value":100000000,"spk_hex":"51"},{"value":200000000,"spk_hex":second_script}]
+        })
+    }
+
+    fn matches_replay_expectation(want: &str, verdict: &EngineAcceptance) -> bool {
+        matches!(
+            (want, verdict),
+            ("accept", EngineAcceptance::Accepted)
+                | ("refuse" | "reject", EngineAcceptance::Rejected(_))
+        )
+    }
+
+    #[test]
+    fn wv3_unavailable_or_missing_is_never_an_expected_denial() {
+        for value in [
+            EngineAcceptance::Missing,
+            EngineAcceptance::Unavailable("unreadable".into()),
+        ] {
+            for want in ["accept", "refuse", "reject"] {
+                assert!(!matches_replay_expectation(want, &value));
+            }
+        }
+        let denied = EngineAcceptance::Rejected("input 1".into());
+        assert!(!matches_replay_expectation("typo", &denied));
+        assert!(!matches_replay_expectation("accept", &denied));
+        assert!(!matches_replay_expectation(
+            "refuse",
+            &EngineAcceptance::Accepted
+        ));
+    }
+
+    /// Always exercise both verdicts. Additional cases use synthetic coins
+    /// and the same check-only path. No node or wallet is involved.
     #[tokio::test]
     async fn wv3_case_runner() {
-        let Ok(dir) = std::env::var("WV3_CASES") else {
-            eprintln!("skipped: WV3_CASES unset");
-            return;
-        };
-        if to::replay2_binary().is_none() {
-            eprintln!("skipped: replay2 absent");
-            return;
+        let mut cases = vec![
+            replay_fixture("both inputs accepted", "51", "accept"),
+            replay_fixture("second input denied", "00", "refuse"),
+        ];
+        let directory = std::env::var_os("WV3_CASES").map(std::path::PathBuf::from);
+        if let Some(dir) = &directory {
+            let mut files = std::fs::read_dir(dir)
+                .unwrap()
+                .map(|e| e.unwrap().path())
+                .filter(|p| p.extension().is_some_and(|x| x == "json"))
+                .collect::<Vec<_>>();
+            assert!(!files.is_empty(), "WV3_CASES contains no JSON fixtures");
+            files.sort();
+            for path in files {
+                cases.push(serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap());
+            }
         }
-        let mut files: Vec<_> = std::fs::read_dir(&dir)
-            .unwrap()
-            .filter_map(|e| e.ok().map(|e| e.path()))
-            .filter(|p| p.extension().map(|x| x == "json").unwrap_or(false))
-            .collect();
-        files.sort();
+        assert!(
+            to::replay2_binary().is_some(),
+            "Install the reviewed version 1 replay engine for the check-only integration cases"
+        );
         let mut out = String::new();
-        for f in files {
-            let c: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
-            let label = c["label"].as_str().unwrap_or("?").to_string();
-            let want = c["expect"].as_str().unwrap_or("accept") == "accept";
-            let coins: Vec<(u64, Vec<u8>, Option<[u8; 32]>)> = c["coins"]
+        let mut failures = 0;
+        for (index, c) in cases.into_iter().enumerate() {
+            let label = c["label"].as_str().expect("missing fixture name");
+            let want = c["expect"].as_str().expect("missing expected verdict");
+            let coins = c["coins"]
                 .as_array()
                 .unwrap()
                 .iter()
@@ -2782,33 +2949,49 @@ mod wallet_v1_roundtrip2_tests {
                     (
                         k["value"].as_u64().unwrap(),
                         hex::decode(k["spk_hex"].as_str().unwrap()).unwrap(),
-                        k["covenant_id"].as_str().map(|h| xonly(h)),
+                        k["covenant_id"].as_str().map(xonly),
                     )
                 })
-                .collect();
-            let (engine, units) =
-                match serde_json::from_value::<CovenantBroadcastRequest>(c["body"].clone()) {
-                    Err(e) => (format!("BodyRejected({e})"), String::new()),
-                    Ok(_) => {
-                        let r = gate(&c["body"], &coins).await;
-                        (format!("{:?}", r.0), r.2.join("; "))
+                .collect::<Vec<_>>();
+            let (pass, engine, units) = match serde_json::from_value::<CovenantBroadcastRequest>(
+                c["body"].clone(),
+            ) {
+                Err(_) => (
+                    want == "malformed",
+                    "BodyRejected".to_string(),
+                    String::new(),
+                ),
+                Ok(_) => {
+                    let r = gate(&c["body"], &coins).await;
+                    if index < 2 {
+                        assert_eq!(r.2.len(), 2, "Both synthetic inputs must be executed");
+                        assert!(r.2[0].ends_with("script_units_used=0"));
+                        if index == 1 {
+                            assert!(
+                                matches!(&r.0,EngineAcceptance::Rejected(reason) if reason=="input 1: EvalFalse")
+                            );
+                        }
                     }
-                };
-            let ok = engine == "Accepted";
-            let pass = ok == want;
+                    (
+                        matches_replay_expectation(want, &r.0),
+                        format!("{:?}", r.0),
+                        r.2.join("; "),
+                    )
+                }
+            };
+            failures += usize::from(!pass);
             let line = format!(
-                "WV3 {} | {} | expect={} | engine={} | units=[{}]",
-                if pass { "PASS" } else { "FAIL" },
-                label,
-                if want { "accept" } else { "refuse" },
-                engine,
-                units
+                "WV3 {} | {label} | expect={want} | engine={engine} | units=[{units}]",
+                if pass { "PASS" } else { "FAIL" }
             );
             println!("{line}");
             out.push_str(&line);
             out.push('\n');
         }
-        std::fs::write(format!("{dir}/results.txt"), out).unwrap();
+        if let Some(dir) = directory {
+            std::fs::write(dir.join("results.txt"), out).unwrap();
+        }
+        assert_eq!(failures, 0, "unexpected WV3 outcomes");
     }
 
     #[tokio::test]

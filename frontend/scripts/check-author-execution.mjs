@@ -30,9 +30,9 @@ const digest = file => createHash('sha256').update(readFileSync(file)).digest('h
 assert.equal(digest(compiler), compilerIndex.silverc, 'Pinned silverc digest mismatch.');
 console.log('silverc', digest(compiler), 'replay2', digest(vm));
 
-function run(bin, args) {
+function run(bin, args, input) {
   const result = spawnSync('/usr/bin/prlimit', ['--cpu=3', '--core=0', '--as=536870912', '--fsize=4194304', '--', bin, ...args],
-    { cwd: dir, env: { PATH: '/usr/bin:/bin', HOME: dir }, encoding: 'utf8', timeout: 5000, maxBuffer: 65536 });
+    { input, cwd: dir, env: { PATH: '/usr/bin:/bin', HOME: dir }, encoding: 'utf8', timeout: 5000, maxBuffer: 65536 });
   assert(!result.error && [0, 1].includes(result.status), 'Local tool unavailable or resource bounds exceeded.');
   return result;
 }
@@ -114,19 +114,23 @@ function replay({redeem, selector}, sigOps, {
     assert(Number.isInteger(item) && item >= 0 && item <= 16);
     return Uint8Array.of(item ? 80 + item : 0);
   }));
+  assert(version === 0 || version === 1);
   const wire = Buffer.concat([
     le(version, 2), le(lockTime, 8), ...data(payload), le(count, 2),
     ...inputs.flatMap((i,slot) => [
       bytes(i.transactionId), le(i.index, 4), le(sequence, 8), le(i.sigOpCount, 1),
-      ...(version ? [le(1, 1), le(1000, 2)] : [le(0, 1)]),
+      ...(version ? [le(1, 1), le(1000, 2)] : []),
       ...data(slot === inputIndex ? script : extraUnlock),
-      le(value, 8), le(0, 2), ...data(bytes(i.prevSpkHex)), le(blockScore, 8), le(coinbase, 1), le(0, 1),
+      le(value, 8), le(0, 2), ...data(bytes(i.prevSpkHex)), le(blockScore, 8), le(coinbase, 1), ...(version ? [le(0, 1)] : []),
     ]),
     le(outputs.length, 2),
-    ...outputs.flatMap(o => [le(o.valueSompi, 8), le(0, 2), ...data(bytes(o.scriptHex)), le(0, 1)]),
+    ...outputs.flatMap(o => [le(o.valueSompi, 8), le(0, 2), ...data(bytes(o.scriptHex)), ...(version ? [le(0, 1)] : [])]),
     le(inputIndex, 2),
   ]);
-  return run(vm, ['replay2', hex(wire)]);
+  const result = run(vm, [version ? 'replay2-stdin' : 'author-v0-stdin'], wire);
+  if (result.status === 0) assert.match(result.stdout, /^script_units_used=(?:0|[1-9]\d*)\n$/);
+  else assert.equal(result.stdout, '');
+  return result;
 }
 
 const [a, b, c, other] = keys.map((_, n) => sign(n));

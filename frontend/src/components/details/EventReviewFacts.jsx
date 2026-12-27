@@ -1,27 +1,7 @@
 import { useMemo } from 'react';
 import { buildEventDetails } from '../../lib/platform/eventDetails.js';
 import { kasText } from '../../lib/platform/kindView.js';
-
-// These are clues in the published entries, never a promise that a specific
-// output may be spent. Eligibility is checked against the actual transaction.
-export function participationTerms(details) {
-  const contracts = details?.contracts || [];
-  const entries = contracts.flatMap(c => c.entries);
-  const unreadable = !contracts.length || contracts.some(c => !c.source.trim() || !c.entries.length);
-  const refunds = entries.filter(e => /refund/i.test(e.name));
-  const refund = unreadable
-    ? 'Source unavailable or incomplete. A refund route cannot be verified.'
-    : refunds.length
-      ? 'A refund entry is named in the published rules. Check its signer, deadline and destination before relying on it.'
-      : 'No refund branch identified in the published entry names. Do not rely on a refund.';
-  const count = details?.attesters?.length || 0;
-  const external = count
-    ? `This event declares ${count} signed data source${count === 1 ? '' : 's'}. Settlement may depend on the signer responding.`
-    : contracts.some(c => c.resolution) || entries.some(e => /oracle|attest|referee/i.test(e.who + ' ' + e.name))
-      ? 'Settlement may require an external result. Check the signer and timing in Details.'
-      : 'External dependencies have not been independently ruled out.';
-  return { refund, external };
-}
+import { participationTerms } from './participationTerms.js';
 
 export default function EventReviewFacts({ project, summary }) {
   const { refund, external } = useMemo(() => {

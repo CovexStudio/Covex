@@ -146,7 +146,7 @@ function BuyPanel({ row, f, me, runner, onBought }) {
       ) : (
         <button type="button" className="rf-btn rf-btn-gold rf-btn-wide" onClick={openWallet}>Connect Covex Wallet</button>
       )}
-      <p className="rf-fine">Your wallet shows the transaction, the covenant on Kaspa checks it, and nothing is sent until you tap Send. If someone buys at the same moment, just try again.</p>
+      <p className="rf-fine">Your wallet shows the transaction, the covenant on Kaspa checks it, and nothing is sent until you tap Send. If purchases overlap, refresh the raffle and check your tickets and transaction history before continuing.</p>
     </section>
   );
 }

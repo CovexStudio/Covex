@@ -6,6 +6,7 @@ import tailwind from '@tailwindcss/vite';
 import { chromium, firefox, webkit } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';
+import { checkActivityReceipt } from './check-spend-activity.mjs';
 
 // Include the same cascade that ships in the application, including mobile
 // wrapping rules. Missing the final phase stylesheet can mask or invent faults.
@@ -46,19 +47,23 @@ const request = walletRequest(plan,funding,xonly);
 window.partial = JSON.stringify(buildPartial({ plan, request, funding, madeBy:xonly, walletAddress:address }));
 window.posted = [];
 window.signatures = 0;
+let previousAnswer;
 const wallet = { address, activeWalletId:'Covex', appNetwork:'mainnet',
   async signTransactionInputs(txJsonString, signInputs) {
     window.signatures++;
     return new Promise((resolve, reject) => {
       window.rejectRequest = () => reject(new Error('Signature declined'));
+      window.returnPreviousAnswer = () => resolve(previousAnswer);
       window.approve = () => {
         const { signedJson } = signPsktWithKey({ privateKey, txJsonString, options:{signInputs} });
         verifyPlanSignatures({ txJsonString, signInputs, address, answer:signedJson });
+        previousAnswer = signedJson;
         resolve(signedJson);
       };
     });
   }
 };
+window.fixtureCoins = [...planRows(plan), nodeRow(walletCoin.txid, 0, p2pkLock(xonly), walletCoin.amount)];
 window.readCount = 0;
 const readProject = { id:'1'.repeat(64), owner_xonly:'99'.repeat(32), listed_now:true, record:{ name:'Local coin check' } };
 window.fetch = async (url, opts = {}) => {
@@ -78,7 +83,7 @@ window.fetch = async (url, opts = {}) => {
   }
   if (url.endsWith('/utxos')) {
     window.coinChecks = (window.coinChecks || 0) + 1;
-    const rows = [...planRows(plan), nodeRow(walletCoin.txid, 0, p2pkLock(xonly), walletCoin.amount)];
+    const rows = window.fixtureCoins;
     return Response.json(rows.filter(row => url.includes(encodeURIComponent(row.address)) && !(window.coinMissing && row.address === address) && !(window.lockMissing && row.address !== address)));
   }
   if (url.includes('/platform/pending?')) return Response.json({spends:[]});
@@ -98,10 +103,23 @@ window.fetch = async (url, opts = {}) => {
   if (!url.endsWith('/covenant/broadcast')) throw new Error('Unexpected request in test');
   const body = JSON.parse(opts.body);
   window.posted.push(body.check_only === true ? 'check' : 'send');
-  if (body.check_only) return Response.json({ checked:true, may_submit:true, accepted:false, submitted:false });
+  const {check_only: checkOnly, ...intent} = body;
+  if (checkOnly) {
+    if (window.denyCheck) return Response.json({ checked:true, may_submit:false, accepted:false,
+      submitted:false, error:'The previous output is unavailable.' }, {status:200});
+    window.checked = JSON.stringify(intent);
+    return Response.json({ checked:true, may_submit:true, accepted:false, submitted:false });
+  }
+  window.matchesCheck = window.checked === JSON.stringify(intent);
   window.txid = transactionIdFor(body);
   window.submitted = body.transaction;
-  if (window.uncertain) throw new Error('Lost network response');
+  if (window.uncertain) {
+    await window.recordAcceptance({ address, signer:xonly, id:window.txid,
+      inputs:body.transaction.inputs.map(({previousOutpoint:p})=>({
+        previous_outpoint_hash:p.transactionId, previous_outpoint_index:p.index })),
+    });
+    throw new Error('Lost network response');
+  }
   return Response.json({ submitted:true, accepted:true, transaction_id:transactionIdFor(body) });
 };
 const root = createRoot(document.getElementById('root'));
@@ -139,8 +157,11 @@ for (const name of (process.argv.length > 2 ? process.argv.slice(2) : ['chromium
   const browser = await engines[name].launch({ executablePath: name === 'webkit' ? process.env.WEBKIT_EXECUTABLE_PATH : undefined });
   try {
     for (const [path, width] of [['/studio/wallet-reads', 375], ['/studio/manage', 320], ['/cosign', 390], ['/studio/manage', 1440]]) {
-      const page = await browser.newPage({ viewport:{ width, height:width < 400 ? 640 : 900 }, hasTouch: width < 400 });
+      const page = await browser.newPage({ serviceWorkers:'block', viewport:{ width, height:width < 400 ? 640 : 900 }, hasTouch: width < 400 });
       const issues = [];
+      const accepted = [];
+      await page.exposeFunction('recordAcceptance', record => { accepted.push(record); });
+      await page.context().routeWebSocket('**/*', socket => socket.close());
       page.setDefaultTimeout(6000);
       page.on('pageerror', e => { issues.push(e.message); console.error(e.message.slice(0,120)); });
       page.on('popup', () => issues.push('Unexpected handoff'));
@@ -207,6 +228,7 @@ for (const name of (process.argv.length > 2 ? process.argv.slice(2) : ['chromium
           await dialog.setFiles({ name:'reply.json', mimeType:'application/json', buffer:Buffer.from(contents) });
         };
         const originalFile = await page.evaluate(()=>window.partial);
+        const originalCoins = await page.evaluate(()=>window.fixtureCoins);
         await open(originalFile);
         await exchange();
         await page.getByText('Wallet input 2, Schnorr ALL.', { exact:true }).waitFor();
@@ -230,6 +252,7 @@ for (const name of (process.argv.length > 2 ? process.argv.slice(2) : ['chromium
         // Reopening the sender's file under a different ephemeral wallet
         // must not send a signature request or upload the reply.
         await page.reload();
+        await page.evaluate(coins=>{ window.fixtureCoins = coins; }, originalCoins);
         await open(originalFile);
         await exchange();
         await importReply(JSON.stringify({ ...JSON.parse(reply), id:'0'.repeat(64) }));
@@ -239,6 +262,24 @@ for (const name of (process.argv.length > 2 ? process.argv.slice(2) : ['chromium
         await page.getByRole('button',{name:'Send to Kaspa',exact:true}).waitFor();
         assert.equal(await page.evaluate(() => !window.signatures && !window.coinChecks && !window.posted.length), true);
         assert.equal(page.url(),original);
+        // Replay the complete imported file. A refusal must remain a visible
+        // check result, with neither a paid receipt nor a second request.
+        await page.evaluate(()=>{ window.denyCheck = true; });
+        await click('Check without sending');
+        await page.getByRole('alert').filter({hasText:'The previous output is unavailable.'}).waitFor();
+        assert.equal(await page.locator('.cv-spend-status').count(),0);
+        assert.equal(await page.getByText(/accepted|pending confirmation/i).count(),0);
+        assert.deepEqual(await page.evaluate(()=>window.posted),['check']);
+        assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('covex.mainnet.outpoints.v2') || '[]')),[]);
+        await shot('check-refused');
+        await page.evaluate(()=>{ window.denyCheck = false; });
+        await click('Check without sending');
+        await page.getByText(/The engine accepted this spend. Nothing was sent/).waitFor();
+        assert.deepEqual(await page.evaluate(()=>window.posted),['check','check']);
+        assert.equal(await page.evaluate(()=>window.signatures),0);
+        assert.equal(await page.getByRole('alert').count(),0);
+        assert.equal(await page.locator('.cv-spend-status').count(),0);
+        console.log(name, 'A5a · HTTP 200 refusal on a complete imported file, reason visible, zero sends or paid receipts');
         await page.reload();
         await open(await page.evaluate(()=>window.partial));
       } else if (width === 1440) {
@@ -327,14 +368,46 @@ for (const name of (process.argv.length > 2 ? process.argv.slice(2) : ['chromium
         assert.equal(await page.evaluate(()=>window.signatures),0);
         await page.evaluate(() => { window.coinMissing = false; });
       }
+      const revised = width === 1440;
+      if (revised) await page.getByLabel('Output 1 goes to').fill('2a'.repeat(32));
       await click('Retry Sign');
       await click(approve);
       await page.waitForFunction(()=>window.signatures === 1);
       await click('Cancel');
-      await page.evaluate(()=>window.approve());
+      if (revised) {
+        const amount = page.getByLabel('Output 1 KAS');
+        assert.equal(await amount.inputValue(),'0.68');
+        await amount.fill('0.67999999');
+        await click('Retry Sign');
+        await dialog.waitFor();
+        await page.evaluate(()=>window.approve()); // Late answer to the withdrawn prompt.
+        assert.equal(await page.evaluate(()=>window.signatures),1);
+        assert.deepEqual(await page.evaluate(()=>window.posted),[]);
+        assert.match(await dialog.locator('summary').first().innerText(),/^0\.67999999 KAS to /);
+        await dialog.getByRole('note').getByText(/Output 1 changed from 0\.68 KAS to 0\.67999999 KAS/).waitFor();
+        const notice = dialog.getByRole('note');
+        assert.equal(await dialog.getAttribute('aria-describedby'), await notice.getAttribute('id'));
+        await shot('revised');
+        await page.setViewportSize({width:320,height:568});
+        assert(await notice.evaluate(el=>el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1));
+        await shot('revised-small');
+        await page.setViewportSize(originalSize);
+        await click(approve);
+        await page.waitForFunction(()=>window.signatures === 2);
+        // Also challenge the new prompt with the old wallet answer.
+        await page.evaluate(()=>window.returnPreviousAnswer());
+        await page.getByRole('alert').filter({hasText:'Wallet returned a different transaction.'}).waitFor();
+        assert.deepEqual(await page.evaluate(()=>window.posted),[]);
+        assert.equal(await page.locator('.cv-spend-status').count(),0);
+        await amount.fill('0.68');
+        await page.getByLabel('Output 1 goes to').fill('me');
+        console.log(name, 'D1a · one-sompi change disclosed, late and reused approvals cannot submit');
+      } else {
+        await page.evaluate(()=>window.approve());
+      }
       await click('Retry Sign');
       await click(approve);
-      await page.waitForFunction(()=>window.signatures === 2);
+      await page.waitForFunction(n=>window.signatures === n, revised ? 3 : 2);
       await page.evaluate(()=>window.rejectRequest());
       await page.getByText('Signature declined').waitFor();
       await shot('rejected');
@@ -342,31 +415,46 @@ for (const name of (process.argv.length > 2 ? process.argv.slice(2) : ['chromium
       if (width === 1440) {
         await click(start);
         await click(approve);
-        await page.waitForFunction(()=>window.signatures === 3);
+        await page.waitForFunction(()=>window.signatures === 4);
         await page.evaluate(() => window.renderSession({ activeWalletId:'CovexWeb' }));
         await page.getByRole('button',{name:start,exact:true,disabled:false}).waitFor();
         await page.evaluate(() => { window.renderSession(); window.approve(); });
         await page.waitForFunction(() => document.querySelector('fieldset')?.disabled === false);
         assert.deepEqual(await page.evaluate(()=>window.posted),[]);
+        await page.getByLabel('Output 1 KAS').fill('0.67999999');
         await click('Check, nothing is sent');
+        await dialog.waitFor();
+        assert.equal(await dialog.getByText(/Output 1 changed/).count(),0);
         await click('Sign for check');
-        await page.waitForFunction(()=>window.signatures === 4);
+        await page.waitForFunction(()=>window.signatures === 5);
         await page.evaluate(()=>window.approve());
         await page.getByText(/The engine accepted/).waitFor();
         assert.deepEqual(await page.evaluate(()=>window.posted),['check']);
+        await page.getByLabel('Output 1 KAS').fill('0.68');
       }
       await click(start);
       await click(approve);
-      await page.waitForFunction(count=>window.signatures === count,width === 1440 ? 5 : 3);
+      await page.waitForFunction(count=>window.signatures === count,width === 1440 ? 6 : 3);
       await page.evaluate(lose=>{ window.uncertain = lose;window.approve(); },width===320);
       if (path === '/cosign') {
+        await click('Check without sending');
+        await page.getByText(/The engine accepted this spend. Nothing was sent/).waitFor();
+        assert.deepEqual(await page.evaluate(()=>window.posted),['check']);
+        assert.equal(await page.locator('.cv-spend-status').count(),0);
         const beforeSend = await page.evaluate(() => window.coinChecks);
         await click('Send to Kaspa');
+        await dialog.waitFor();
+        assert.deepEqual(await page.evaluate(()=>window.posted),['check']);
         await dialog.getByRole('button',{name:'Send to Kaspa'}).click();
         await page.waitForFunction(n => window.coinChecks >= n+2, beforeSend);
       }
       await page.getByRole('button',{name:'Check confirmation'}).waitFor();
       await page.getByText(width===320 ? /Submission is uncertain/ : /Confirmation is pending/).waitFor();
+      if (path === '/cosign') {
+        assert.deepEqual(await page.evaluate(()=>window.posted),['check','send']);
+        assert.equal(await page.evaluate(()=>window.matchesCheck),true);
+        console.log(name, 'D1b · complete co-sign check sent nothing, separate approval dispatched identical bytes once');
+      }
       const status = page.locator('.cv-spend-status');
       // Both a lost reply and explicit acceptance lock the original review.
       // Another wallet must neither see that receipt nor clear it on return.
@@ -403,6 +491,13 @@ for (const name of (process.argv.length > 2 ? process.argv.slice(2) : ['chromium
       assert.equal(await page.getByRole('button',{name:'Retry Sign'}).count(),0);
       assert.equal(await page.evaluate(()=>window.posted.filter(x=>x==='send').length),1);
       assert.equal(page.url(),original);
+      if (width === 320) {
+        assert.equal(accepted.length,1);
+        if (process.env.COVEX_TEST_SITE_DIST) {
+          await checkActivityReceipt(page,process.env.COVEX_TEST_SITE_DIST,accepted[0],issues);
+          assert.equal(accepted.length,1);
+        } else console.log('A5b Activity reload omitted. Set COVEX_TEST_SITE_DIST to a built preview.');
+      }
       assert.deepEqual(issues,[]);
       console.log(name,path,width,'passed');
       await page.close();

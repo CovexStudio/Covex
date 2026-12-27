@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   NOW_DAA_ENDPOINT,
   NOW_DAA_REFRESH_MS,
@@ -47,7 +47,7 @@ describe('nowDaa: reading the existing /api/status node_sync shape', () => {
       network: 'mainnet', node_connected: true, submit_ready: true,
       runtime_pair: { schema:'covex.runtime-pair.v1', matched:true, reason:'matched', observed_at:100, expires_at:500 },
       ...payload({ submit_policy:'covex.chain-observation.v1', submit_ready:true, chain_ready:true,
-        last_ok_age_secs:2, behind_daa:78, tip_unchanged_secs:2 }, 'mainnet'),
+        last_ok_age_secs:2, behind_daa:78, tip_unchanged_secs:2, scanned_unchanged_secs:3 }, 'mainnet'),
     };
     const read = raw => readNowDaaFromStatus(raw, 'mainnet', 170000);
     const good = read(paired);
@@ -113,6 +113,59 @@ describe('nowDaa: reading the existing /api/status node_sync shape', () => {
       expect(r.state, `tip_daa=${String(tip)}`).toBe('unavailable');
       expect(r).not.toHaveProperty('nowDaa');
     }
+  });
+});
+
+describe('chain observation expiry under a healthy HTTP response', () => {
+  const at = 1_800_000_000_000;
+  const sample = (changes = {}) => ({
+    network:'mainnet', node_connected:true, submit_ready:true,
+    runtime_pair:{schema:'covex.runtime-pair.v1', matched:true, reason:'matched', observed_at:at/1000, expires_at:at/1000+300},
+    ...payload({ submit_policy:'covex.chain-observation.v1', submit_ready:true, chain_ready:true,
+      last_ok_age_secs:2, tip_daa:5501, scanned_daa:3500, behind_daa:2001,
+      tip_unchanged_secs:2, scanned_unchanged_secs:2, ...changes }, 'mainnet'),
+  });
+  const read = changes => readNowDaaFromStatus(sample(changes), 'mainnet', at);
+
+  it.each([
+    { scanned_unchanged_secs:301 }, { scanned_unchanged_secs:-1 }, { scanned_unchanged_secs:null },
+    { scanned_unchanged_secs:undefined }, { scanned_unchanged_secs:0.1 }, { scanned_unchanged_secs:true },
+    { stall_reason:'node_tip_frozen' }, { last_error:'untrusted source' },
+    { stall_reason:undefined }, { last_error:undefined },
+  ])('refuses incomplete or contradictory chain evidence %j', changes => {
+    const bad = read(changes);
+    expect(bad.state).toBe('unavailable');
+    expect(bad.reason).toContain('2 seconds');
+    expect(bad.reason).not.toContain('untrusted source');
+  });
+
+  it.each([
+    [{ tip_unchanged_secs:600 }, 1],
+    [{ scanned_unchanged_secs:300 }, 1],
+    [{ scanned_unchanged_secs:299 }, 2],
+    [{ tip_unchanged_secs:598, scanned_unchanged_secs:299 }, 2],
+    [{ scanned_unchanged_secs:900, scanned_daa:3501, behind_daa:2000 }, 90],
+  ])('expires at the first overdue second for %j', (changes, seconds) => {
+    const data = read(changes);
+    expect(isNowDaaUsable(data, at + seconds * 1000 - 1)).toBe(true);
+    expect(isNowDaaUsable(data, at + seconds * 1000)).toBe(false);
+  });
+
+  it('counts transport delay against the remaining scan window', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValueOnce(at).mockReturnValue(at + 1200);
+    try {
+      const reading = await fetchNowDaa('mainnet', { now: () => at + 1200,
+        fetchImpl:async () => ({ ok:true, json:async () => sample({scanned_unchanged_secs:300}) }) });
+      expect(reading.state).toBe('unavailable');
+    } finally { clock.mockRestore(); }
+  });
+
+  it('retains older inspection feeds but rejects an overdue or unexplained index lag', () => {
+    const legacy = changes => readNowDaaFromStatus(payload(changes), NET, at);
+    expect(legacy({}).state).toBe('live');
+    expect(legacy({behind_daa:2001,scanned_unchanged_secs:301}).state).toBe('unavailable');
+    expect(legacy({behind_daa:2001}).state).toBe('unavailable');
+    expect(legacy({behind_daa:2000,scanned_unchanged_secs:301}).state).toBe('live');
   });
 });
 

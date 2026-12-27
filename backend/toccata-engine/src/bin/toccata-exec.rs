@@ -42,6 +42,8 @@
 //! `sim-satisfier <redeem-hex> <32-byte-secret-hex>` prints the witness prefix
 //! `execute_p2sh` checks for that pair. It does not spend and it is not an API mode.
 
+#[path = "toccata-exec/genesis.rs"]
+mod genesis;
 #[path = "toccata-exec/joined.rs"]
 mod joined;
 
@@ -598,6 +600,19 @@ fn main() {
         eprintln!("usage: toccata-exec standalone <script-hex> | p2sh <redeem-hex> <satisfier-hex> | singlesig <redeem-hex> <secret-hex> | hashlock <redeem-hex> <secret-hex> <preimage-hex> | timelock <redeem-hex> <secret-hex> <lock-time-le64-hex> | csv <redeem-hex> <secret-hex> <sequence-le64-hex> | htlc <redeem-hex> <secret-hex> <lock-time-le64-hex> <branch-byte> <preimage-hex> | channel <redeem-hex> <p1-secret-hex> <p2-secret-hex> <lock-time-le64-hex> <branch-byte> | deadman <redeem-hex> <secret-hex> <lock-time-le64-hex> <branch-byte> | binary <redeem-hex> <secret-hex> <sequence-le64-hex> <branch-byte> <preimage-hex> | witness <redeem-hex> <lock-le64-hex> <seq-le64-hex> <sigop-byte-hex> (sig:<32-byte-secret-hex>|push:<data-hex>)... | keep <redeem-hex> <secret-hex> <fee-le64-hex> <shape-byte> | whitelist <redeem-hex> <secret-hex> <fee-le64-hex> <recipient-32-hex> <shape-byte>");
         std::process::exit(2);
     });
+    if mode == "genesis-deploy" {
+        if args.next().is_some() {
+            std::process::exit(2);
+        }
+        match genesis::read(std::io::stdin().lock()) {
+            Ok(body) => println!("{body}"),
+            Err(reason) => {
+                eprintln!("{reason}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     if mode == "utxo-record" {
         let url = args.next().unwrap_or_default();
         let address = args.next().unwrap_or_default();

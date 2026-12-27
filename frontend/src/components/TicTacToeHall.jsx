@@ -4,7 +4,7 @@ import { TttHallContext, useTttHall } from './tttHallContext.js';
 import { useWallet } from '../components/WalletContext';
 import { toast } from '../components/ToastContext';
 import { Button } from '../components/ui/Button';
-import { apiUrl } from '../lib/apiBase';
+import useHallClock from './useHallClock.js';
 import { fundingKeyXonly } from '../lib/redeemer/intendedDeployRedeem';
 import { siteUrl } from '../lib/siteOrigin.js';
 import EventChrome from '../components/EventChrome.jsx';
@@ -64,7 +64,7 @@ export function TttHallProvider({ children, tableId = '' }) {
   } = useWallet();
   const me = normAddr(address);
   const [params, setParams] = useSearchParams();
-  const [daa, setDaa] = useState(null);
+  const { daa, clockNotice, requireDaa } = useHallClock(4000);
   const [stake, setStake] = useState('1');
   const [busy, setBusy] = useState(false);
   const [matches, setMatches] = useState(loadMatches);
@@ -94,35 +94,13 @@ export function TttHallProvider({ children, tableId = '' }) {
   const ticking = state && daa != null ? clocksAfterMove(state, daa) : null;
   const xLeft = ticking ? ticking.xLeft : (state ? state.xLeft : CLOCK_DAA);
   const oLeft = ticking ? ticking.oLeft : (state ? state.oLeft : CLOCK_DAA);
-  const canMark = !!match && match.status === 'live' && !!myMark && outcome.kind === 'play' && state?.turn === myMark;
+  const canMark = daa != null && !!match && match.status === 'live' && !!myMark && outcome.kind === 'play' && state?.turn === myMark;
   const cells = legalCells(state || { phase: 0, board: [] });
-  const canClaim = !!match && match.status === 'live' && state && (
+  const canClaim = daa != null && !!match && match.status === 'live' && state && (
     outcome.kind === 'win' || (daa != null && (state.turn === 'x' ? xLeft <= 0 : oLeft <= 0))
   );
 
   const [lobby, setLobby] = useState([]);
-
-  useEffect(() => {
-    let stop = false;
-    let issued = 0;
-    let applied = 0;
-    const tick = async () => {
-      const request = ++issued;
-      try {
-        const response = await fetch(apiUrl('/status'), { cache: 'no-store' });
-        if (!response.ok) return;
-        const d = await response.json();
-        const n = Number(d?.node_sync?.mainnet?.tip_daa);
-        if (!stop && request > applied && Number.isSafeInteger(n) && n > 0) {
-          applied = request;
-          setDaa(n);
-        }
-      } catch { /* keep */ }
-    };
-    tick();
-    const id = setInterval(tick, 4000);
-    return () => { stop = true; clearInterval(id); };
-  }, []);
 
   const upsert = (row) => {
     if (!row?.hostTx) return;
@@ -171,6 +149,7 @@ export function TttHallProvider({ children, tableId = '' }) {
 
   async function submitPlan(plan, payerAddr) {
     function assertCurrent() {
+      requireDaa();
       const view = currentView.current;
       if (!view || view.hostTx !== hostTx || view.deployTx !== deployTx || view.stateHex !== stateHex
         || ((me || view.me) && !sameAddr(view.me, payerAddr))) {
@@ -189,6 +168,7 @@ export function TttHallProvider({ children, tableId = '' }) {
   }
 
   async function payer(action) {
+    requireDaa();
     return payerFromClick({
       address,
       canSignCovenant,
@@ -212,7 +192,7 @@ export function TttHallProvider({ children, tableId = '' }) {
     try {
       const payerAddr = await payer('open a grid table');
       const utxos = await fetchAddressUtxos(payerAddr, 'mainnet');
-      const now = daa || 0;
+      const now = requireDaa();
       const xKey = hexToBytes(fundingKeyXonly(payerAddr));
       let plan;
       if (house) {
@@ -293,7 +273,7 @@ export function TttHallProvider({ children, tableId = '' }) {
         },
         redeemHex: match.redeemHex,
         oKey: hexToBytes(fundingKeyXonly(payerAddr)),
-        nowDaa: daa || 0,
+        nowDaa: requireDaa(),
       });
       toast.info('Approve the join spend in your wallet.');
       const id = await submitPlan(plan, payerAddr);
@@ -330,7 +310,7 @@ export function TttHallProvider({ children, tableId = '' }) {
         covenant,
         redeemHex: match.redeemHex,
         cell,
-        nowDaa: daa || 0,
+        nowDaa: requireDaa(),
       });
       toast.info('Approve the hop in your wallet.');
       const id = await submitPlan(plan, payerAddr);
@@ -368,7 +348,7 @@ export function TttHallProvider({ children, tableId = '' }) {
         fromAddress: payerAddr,
         covenant,
         redeemHex: match.redeemHex,
-        nowDaa: daa || 0,
+        nowDaa: requireDaa(),
       });
       toast.info('Approve the claim in your wallet.');
       const id = await submitPlan(plan, payerAddr);
@@ -428,7 +408,7 @@ export function TttHallProvider({ children, tableId = '' }) {
   const value = {
     MIN_STAKE_KAS, CLOCK_DAA, FEE_BPS, CELL,
     me, hostTx, match, state, myMark, isHost, canMark, canClaim, cells, outcome,
-    xLeft, oLeft, daa, stake, setStake, busy, lobby, stats, tvlKas,
+    xLeft, oLeft, daa, clockNotice, stake, setStake, busy, lobby, stats, tvlKas,
     lockedTotal, seatKas, feeKas, winKas, pinned,
     create, join, mark, claim, copyTable, setParams, clockLabel, kas,
   };
@@ -513,6 +493,7 @@ export function TttHallLobby() {
         <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#86868b]">Live on this device</p>
         <p className="mt-1 font-mono text-2xl font-semibold text-[#f7f8fa]">{Number(stats.played || 0)} games</p>
         <p className="mt-1 text-sm text-[#c8c8cc]">{kas(tvlKas)} locked in open tables, DAA {daa != null ? daa.toLocaleString() : '…'}</p>
+        {hall.clockNotice && <p role="status" className="mt-1 text-sm text-[#c8c8cc]">{hall.clockNotice}</p>}
         <p className="mt-2 text-sm text-[#c8c8cc]">{CLOCK_DAA.toLocaleString()} DAA a side, 2% house fee</p>
       </div>
 

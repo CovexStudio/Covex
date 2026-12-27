@@ -13,8 +13,9 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = Path("backend/toccata-engine")
-LOCK = "1e5670e616e606d7d75143d29dfaeb0323fe8cd9e1547ffd4efb3c4527eeec8e"
-REFERENCE = "a8b7a56644823b4cdfe59e3d16483ac8721b750fddc733c12cb1aafda45984f7"
+LOCK = "96507a14b573801fcf3a362b53c9eba6c6326a3807a3b5f330e8967fd67740d9"
+REFERENCE = "957522b507d4fb08845209a80f8add4f5834dd43a793aa219d66da97eee931d2"
+REFERENCE_TRANSITIVE = "a8b7a56644823b4cdfe59e3d16483ac8721b750fddc733c12cb1aafda45984f7"
 REV = "2607c4629fe3eddad4e957247c6955358fc96e04"
 
 
@@ -37,9 +38,18 @@ def prepare_reference(folder):
     """Adapt only the second, disposable build to the released post-fork API."""
     require(digest(folder / "Cargo.lock") == LOCK, "Review the historical engine lock")
     replace(folder / "Cargo.toml", 'tag = "v2.0.1"', 'tag = "v2.3.0"', 4)
+    # Resolve the original reference graph first. Its RPC types already
+    # depend on workflow-serializer 0.19.0. Requesting the new direct pin
+    # during resolution also changes unrelated Windows dependencies.
+    manifest = folder / "Cargo.toml"
+    replace(manifest, 'workflow-serializer = "=0.18.0"\n', "")
     subprocess.run(["cargo", "update", "--offline", "-p", "js-sys", "-p", "wasm-bindgen",
                     "-p", "web-sys", "-p", "wasm-bindgen-futures"], cwd=folder, check=True)
     lock = folder / "Cargo.lock"
+    require(digest(lock) == REFERENCE_TRANSITIVE, "Reference graph changed before serializer promotion")
+    replace(manifest, 'secp256k1 = "0.29.0"\n',
+            'secp256k1 = "0.29.0"\nworkflow-serializer = "=0.19.0"\n')
+    replace(lock, ' "serde_json",\n "tokio",\n]', ' "serde_json",\n "tokio",\n "workflow-serializer",\n]')
     require(digest(lock) == REFERENCE and f"tag=v2.3.0#{REV}" in lock.read_text(),
             "Reference dependencies changed. Recheck the locked graph before running.")
     library = folder / "src/lib.rs"
@@ -75,8 +85,22 @@ def check(folder, expected):
     print(result.stdout, flush=True)
     result.check_returncode()
     tests = sorted(re.findall(r"^test (\S+) \.\.\. ok$", result.stdout, re.M))
-    require(len(tests) >= 52 and len(set(tests)) == len(tests), "Missing or duplicate test cases")
-    for test in ("tests::disabled_and_invalid_stay_closed",
+    require(len(tests) >= 75 and len(set(tests)) == len(tests), "Missing or duplicate test cases")
+    for test in ("genesis::tests::matches_prior_unsigned_versions_and_keeps_change_unbound",
+                 "genesis::tests::compares_exact_sompi_and_independent_outpoint_binding",
+                 "genesis::tests::rejects_invalid_money_script_and_unverified_wallet_witnesses",
+                 "private_genesis_rejects_positional_truncated_and_ambiguous_frames",
+                 "bounded_private_errors_never_expose_field_contents_or_partial_hashes",
+                 "every_input_executes_with_the_requested_lock_and_shared_outputs",
+                 "stdin_requires_complete_counted_fields_and_exact_eof",
+                 "exact_cost_and_budget_boundary",
+                 "requires_exact_record_and_stdin_only",
+                 "selected_script_has_an_independent_verdict_and_inputs_must_be_distinct",
+                 "rejects_future_scripts_and_impossible_sums_before_execution",
+                 "malformed_records_and_pushes_are_not_script_verdicts",
+                 "rejection_tags_preserve_no_native_error_payloads",
+                 "legacy_labs_have_a_distinct_mode_and_reject_mixed_wire_formats",
+                 "tests::disabled_and_invalid_stay_closed",
                  "covenant_encode::a_version_0_rpc_input_keeps_the_sigop_count",
                  "covenant_encode::plain_version_zero_preserves_sigops_without_any_binding",
                  "covenant_encode::bound_outputs_require_version_one_for_every_non_simulated_outpoint"):

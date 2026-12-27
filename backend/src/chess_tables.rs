@@ -1125,6 +1125,14 @@ pub fn check_open(
     Ok((redeem, back, warnings))
 }
 
+fn opening_plan_guidance(ok: bool) -> &'static str {
+    if ok {
+        "Local funding preview only. Review the bound output, fee and change. The preview bytes cannot be submitted through /broadcast. No transaction was sent."
+    } else {
+        "Funding preview unavailable. Check the funding input and try again. No transaction was sent."
+    }
+}
+
 async fn prepare_open_handler(
     Extension(db): Extension<Db>,
     Extension(client): Extension<Arc<KaspaRpcClient>>,
@@ -1212,7 +1220,7 @@ async fn prepare_open_handler(
             "plan": plan,
             "listing_spawn": listing_spawn,
             "listing_id_hex": listing.as_ref().map(|l| l.listing_id_hex.clone()),
-            "next": "Sign the plan sighash with the opener key, send the same request with pubkey_hex and signature_hex, broadcast wire_hex through POST /broadcast, then POST /chess/table/{template_hash}/games with the genesis transaction id and redeem_hex.",
+            "next": opening_plan_guidance(ok),
         })),
     )
 }
@@ -1838,6 +1846,22 @@ pub fn game_json(v: GameView) -> Value {
         "last_observed_at": v.lobs,
         "cursor": v.seq,
     })
+}
+
+#[cfg(test)]
+mod plan_tests {
+    use super::opening_plan_guidance;
+
+    #[test]
+    fn opening_preview_never_instructs_a_legacy_wire_broadcast() {
+        let ok = opening_plan_guidance(true);
+        assert!(ok.contains("cannot be submitted through /broadcast"));
+        assert!(opening_plan_guidance(false).contains("unavailable"));
+        for guidance in [ok, opening_plan_guidance(false)] {
+            assert!(guidance.contains("No transaction was sent"));
+            assert!(!guidance.contains("POST") && !guidance.contains("wire_hex"));
+        }
+    }
 }
 
 #[cfg(all(test, covex_private_sources))]

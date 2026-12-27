@@ -101,6 +101,7 @@ function DesignEditor({ initial, phone, owner, network }) {
   const [mode,show] = useState('Design');
   const [active,select] = useState(index);
   const [scene,setScene] = useState('');
+  const [screenRevision,setScreenRevision] = useState(0);
   const [page,setPage] = useState(index);
   const [width,setWidth] = useState('');
   const [notice,announce] = useState('');
@@ -301,11 +302,12 @@ function DesignEditor({ initial, phone, owner, network }) {
             <option value="844">Landscape · 844</option><option value="768">Tablet · 768</option><option value="1440">Desktop · 1440</option>
           </select>
           <span>Static preview · scripts and network off</span>
-          <LifecycleControls scene={scene} setScene={setScene} html={files[page]?.text||''} save={text=>change(page,{text})}/>
+          <LifecycleControls scene={scene} setScene={setScene} html={files[page]?.text||''}
+            save={text=>{ change(page,{text}); setScreenRevision(n=>n+1); }}/>
         </div>
         <LocalRehearsal design={design} scene={scene} setScene={setScene} update={update} findings={preview.findings}/>
         <div className="local-stage">
-        <iframe style={width?{width:Number(width)}:undefined} title="Local design preview" className="local-preview" sandbox="" referrerPolicy="no-referrer"
+        <iframe key={screenRevision} style={width?{width:Number(width)}:undefined} title="Local design preview" className="local-preview" sandbox="" referrerPolicy="no-referrer"
           srcDoc={preview.srcDoc}/>
         </div>
       </>}

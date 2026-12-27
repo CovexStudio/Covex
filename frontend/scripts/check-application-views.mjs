@@ -240,12 +240,13 @@ for (const engine of (process.env.BROWSERS||'chromium').split(' ')) {
     await snapshot(editShot);
     assert.ok(dialogFit.overflow<=1 && dialogFit.form>0 && dialogFit.fields.length===3 &&
       dialogFit.fields.every(size=>Math.abs(dialogFit.form-size)<=1),'All fields must fit the screen editor at full width');
-    // Save navigates the sandbox to a new document. Entering it during that
-    // navigation can leave Firefox inspecting a discarded execution context.
-    // Observe the new document's load from outside, then verify its visible
-    // content inside. Both checks share the original timeout.
+    // A saved screen must replace the old sandbox. Firefox can retain the
+    // discarded document context when navigating an opaque iframe in place.
+    // Check the fresh load and the visible heading within the same deadline.
     const navigation=await page.evaluateHandle(({selector,heading})=>{
-      const state={loaded:null};
+      const previous=document.querySelector(selector);
+      if(!previous || previous.srcdoc.includes(heading))throw Error('Missing initial screen or stale test fixture');
+      const state={previous,loaded:null};
       function observe(event){
         const frame=event.target;
         if(frame!==document.querySelector(selector)||!frame.srcdoc.includes(heading))return;
@@ -258,6 +259,8 @@ for (const engine of (process.env.BROWSERS||'chromium').split(' ')) {
     await button('Save screen').click();
     const sceneDeadline=performance.now()+viewTimeout;
     await page.waitForFunction(state=>state.loaded?.isConnected,navigation);
+    assert.ok(await navigation.evaluate(state=>!state.previous.isConnected && state.previous!==state.loaded),
+      'Saving the screen must retire the previous preview frame');
     await navigation.dispose();
     await page.frameLocator(sceneFrame).getByText('Waiting on indexing').waitFor({timeout:Math.max(1,Math.floor(sceneDeadline-performance.now()))});
     assert.equal(await page.locator(sceneFrame).getAttribute('sandbox'),'');

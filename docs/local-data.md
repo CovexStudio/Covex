@@ -22,6 +22,6 @@ Use a separate browser profile on shared devices. Filtering the project list by 
 
 ## Keep the right copy
 
-A design export helps reproduce the interface. A recovery kit must also match the original locking script, network, exact previous outputs, branch, authorized signers and any required private evidence. Keep private recovery material separate from public project files. Use the [offline guide](https://github.com/CovexStudio/covex-recovery/blob/main/docs/offline-kit.md) and [interruption guide](wallet-resume.md) before clearing a profile.
+A design export helps reproduce the interface. A recovery kit must also match the original locking script, network, exact previous outputs, branch, authorized signers and any required private evidence. Keep private recovery material separate from public project files. Use the [20261226 offline guide](https://github.com/CovexStudio/covex-recovery/blob/87a30df9a3fa4f94fc79910e40655104879ad42e/docs/offline-kit.md) and [interruption guide](wallet-resume.md) before clearing a profile.
 
 For support, share a minimal reproduction with synthetic values. Crop screenshots, remove account names and addresses, clear URL queries and fragments, and withhold vaults, credentials, private files and signed transactions. Use a private channel for sensitive operational reports. A public issue is visible to anyone.

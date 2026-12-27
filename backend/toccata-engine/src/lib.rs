@@ -1960,8 +1960,32 @@ pub fn measured_replay(blob: &[u8]) -> Result<ReplayUsage, String> {
     replay(blob, ReplayScope::Preview)
 }
 
+/// Maximum transport size for a complete version 1 replay, in bytes.
+pub const REPLAY_V1_LIMIT: usize = 2 * 1024 * 1024;
+
+/// Run legacy authoring fixtures using the v0 layout of execute_replay.
+/// The extended v1 layout has its own entry point and is never inferred.
+pub fn author_replay_v0(blob: &[u8]) -> Result<ReplayUsage, String> {
+    if blob.len() > REPLAY_V1_LIMIT || !blob.starts_with(&[0, 0]) {
+        return Err("replay requires a bounded version 0 record".into());
+    }
+    replay(blob, ReplayScope::General)
+}
+
+/// Decode the little-endian record emitted by the backend's replay_blob_v2.
+/// A v1 input has a mandatory budget after the zero sigop byte and an
+/// optional covenant id after coinbase. Each output has an optional binding.
+/// Only the selected script is executed. The caller must check every input.
+pub fn execute_replay_v1(blob: &[u8]) -> Result<ReplayUsage, String> {
+    if blob.len() > REPLAY_V1_LIMIT {
+        return Err("replay frame too large".into());
+    }
+    replay(blob, ReplayScope::Covenant)
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum ReplayScope {
+    Covenant,
     General,
     Preview,
 }
@@ -1969,6 +1993,10 @@ enum ReplayScope {
 fn replay(blob: &[u8], scope: ReplayScope) -> Result<ReplayUsage, String> {
     let mut cur = ReplayCursor { raw: blob, at: 0 };
     let version = cur.u16("version")?;
+    let v1 = scope == ReplayScope::Covenant;
+    if v1 && version != 1 {
+        return Err("replay requires transaction version 1".into());
+    }
     if scope == ReplayScope::Preview && version != 0 {
         return Err("meter requires a version 0 transaction".to_string());
     }
@@ -1985,6 +2013,8 @@ fn replay(blob: &[u8], scope: ReplayScope) -> Result<ReplayUsage, String> {
     if input_count == 0 || input_count > 16 {
         return Err("replay needs 1 to 16 inputs".to_string());
     }
+    let mut available = 0u64;
+    let mut outpoints = std::collections::HashSet::new();
     let mut inputs = Vec::with_capacity(input_count);
     let mut entries = Vec::with_capacity(input_count);
     for _ in 0..input_count {
@@ -1993,13 +2023,29 @@ fn replay(blob: &[u8], scope: ReplayScope) -> Result<ReplayUsage, String> {
         let index = cur.u32("outpoint index")?;
         let sequence = cur.u64("sequence")?;
         let sigop = cur.u8("sigop")?;
+        let budget = if v1 {
+            if sigop != 0 || cur.u8("budget flag")? != 1 || !outpoints.insert((txid, index)) {
+                return Err("replay requires a distinct outpoint, a budget and zero sigops".into());
+            }
+            Some(cur.u16("compute budget")?)
+        } else {
+            None
+        };
         let sig_len = cur.u32("signature script length")? as usize;
-        if sig_len > 100_000 {
+        if sig_len > (if v1 { 250_000 } else { 100_000 }) {
             return Err("replay signature script is too large".to_string());
         }
         let sig_script = cur.vec(sig_len, "signature script")?;
         let amount = cur.u64("utxo amount")?;
         let spk_version = cur.u16("utxo script version")?;
+        if v1 {
+            if spk_version != 0 || amount == 0 {
+                return Err("replay requires a positive coin with a supported script".into());
+            }
+            available = available.checked_add(amount)
+                .filter(|total| *total <= kaspa_consensus_core::constants::MAX_SOMPI)
+                .ok_or("replay input sum exceeds the sompi range")?;
+        }
         if scope == ReplayScope::Preview && spk_version != 0 {
             return Err("meter requires a version 0 utxo script".to_string());
         }
@@ -2013,21 +2059,22 @@ fn replay(blob: &[u8], scope: ReplayScope) -> Result<ReplayUsage, String> {
         if coinbase > 1 {
             return Err("coinbase must be 0 or 1".to_string());
         }
-        inputs.push(TransactionInput::new(
-            TransactionOutpoint {
-                transaction_id: TransactionId::from_bytes(txid),
-                index,
-            },
-            sig_script,
-            sequence,
-            sigop,
-        ));
+        let outpoint = TransactionOutpoint { transaction_id: TransactionId::from_bytes(txid), index };
+        inputs.push(match budget {
+            Some(value) => TransactionInput::new_with_compute_budget(outpoint, sig_script, sequence, value),
+            None => TransactionInput::new(outpoint, sig_script, sequence, sigop),
+        });
+        let covenant_id = if v1 && cur.present("coin covenant flag")? {
+            Some(cur.covenant_id()?)
+        } else {
+            None
+        };
         entries.push(UtxoEntry::new(
             amount,
             ScriptPublicKey::from_vec(spk_version, spk),
             daa,
             coinbase == 1,
-            None,
+            covenant_id,
         ));
     }
     let output_count = cur.u16("output count")? as usize;
@@ -2041,6 +2088,12 @@ fn replay(blob: &[u8], scope: ReplayScope) -> Result<ReplayUsage, String> {
     for _ in 0..output_count {
         let value = cur.u64("output value")?;
         let spk_version = cur.u16("output script version")?;
+        if v1 {
+            if spk_version != 0 || value == 0 {
+                return Err("replay requires a positive output with a supported script".into());
+            }
+            available = available.checked_sub(value).ok_or("replay outputs exceed inputs")?;
+        }
         if scope == ReplayScope::Preview && spk_version != 0 {
             return Err("meter requires a version 0 output script".to_string());
         }
@@ -2049,10 +2102,19 @@ fn replay(blob: &[u8], scope: ReplayScope) -> Result<ReplayUsage, String> {
             return Err("replay output script is too large".to_string());
         }
         let spk = cur.vec(spk_len, "output script")?;
+        let covenant = if v1 && cur.present("binding flag")? {
+            let authorizing_input = cur.u16("authorizing input")?;
+            if usize::from(authorizing_input) >= input_count {
+                return Err("replay output binding names a missing input".into());
+            }
+            Some(CovenantBinding { authorizing_input, covenant_id: cur.covenant_id()? })
+        } else {
+            None
+        };
         outputs.push(TransactionOutput {
             value,
             script_public_key: ScriptPublicKey::from_vec(spk_version, spk),
-            covenant: None,
+            covenant,
         });
     }
     let execute_index = cur.u16("execute index")? as usize;
@@ -2069,6 +2131,14 @@ fn replay(blob: &[u8], scope: ReplayScope) -> Result<ReplayUsage, String> {
     let cache = Cache::new(16);
     let reused = SigHashReusedValuesUnsync::new();
     let ctx = EngineCtx::new(&cache).with_reused(&reused);
+    let covenants;
+    let ctx = if v1 {
+        covenants = CovenantsContext::from_tx(&populated)
+            .map_err(|_| "invalid covenant context".to_string())?;
+        ctx.with_covenants_ctx(&covenants)
+    } else {
+        ctx
+    };
     let mut vm = TxScriptEngine::from_transaction_input_with_script_units_limit(
         &populated,
         &populated.tx.inputs[execute_index],
@@ -2092,6 +2162,20 @@ struct ReplayCursor<'a> {
 }
 
 impl<'a> ReplayCursor<'a> {
+    fn present(&mut self, name: &str) -> Result<bool, String> {
+        match self.u8(name)? {
+            0 => Ok(false),
+            1 => Ok(true),
+            _ => Err(format!("replay invalid {name}")),
+        }
+    }
+
+    fn covenant_id(&mut self) -> Result<Hash, String> {
+        let mut bytes = [0; 32];
+        bytes.copy_from_slice(self.take(32, "covenant id")?);
+        Ok(Hash::from_bytes(bytes))
+    }
+
     fn take(&mut self, n: usize, what: &str) -> Result<&'a [u8], String> {
         let end = self.at.checked_add(n).ok_or_else(|| format!("replay blob truncated at {what}"))?;
         if end > self.raw.len() {

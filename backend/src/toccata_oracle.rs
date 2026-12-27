@@ -4,6 +4,7 @@
 //! `COVEX_TOCCATA_PREFLIGHT` is read here and is off when absent. This file
 //! does not set it.
 
+pub(crate) mod private_io;
 use std::io::Read;
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
@@ -64,66 +65,164 @@ pub fn meter_binary() -> Option<std::path::PathBuf> {
     (path.is_absolute() && path.is_file()).then_some(path)
 }
 
-/// The version 1 replay engine. The live toccata-exec has modes whose source
-/// is not on the server, so replay2 ships as its own binary beside it:
-/// COVEX_TOCCATA_REPLAY2 when set, else `toccata-replay2` in the directory of
-/// COVEX_TOCCATA_EXEC. No binary means no verdict (Unavailable), never an accept.
+fn installed(key: &str, filename: &str) -> Option<std::path::PathBuf> {
+    let path = match std::env::var_os(key) {
+        Some(bin) => std::path::PathBuf::from(bin),
+        None => std::path::PathBuf::from(std::env::var_os("COVEX_TOCCATA_EXEC")?)
+            .parent()?
+            .join(filename),
+    };
+    (path.is_absolute() && path.is_file()).then_some(path)
+}
+
+/// Standalone v1 engine built from the same package as the meter.
 pub fn replay2_binary() -> Option<std::path::PathBuf> {
-    if let Ok(bin) = std::env::var("COVEX_TOCCATA_REPLAY2") {
-        let bin = bin.trim();
-        if !bin.is_empty() {
-            return Some(std::path::PathBuf::from(bin));
-        }
-    }
-    let exec = std::env::var("COVEX_TOCCATA_EXEC").ok()?;
-    let exec = exec.trim();
-    if exec.is_empty() {
-        return None;
-    }
-    let dir = std::path::Path::new(exec).parent()?;
-    let path = dir.join("toccata-replay2");
-    path.is_file().then_some(path)
+    installed("COVEX_TOCCATA_REPLAY2", "toccata-replay2")
 }
 
-pub fn run_replay2_exec(hex_args: &[&str]) -> ToccataExecOutcome {
-    match replay2_binary() {
-        Some(bin) => run_engine_command(Command::new(bin), "replay2", hex_args),
-        None => ToccataExecOutcome::FailedToStart(
-            "the version 1 replay engine (toccata-replay2) is not installed".to_string(),
-        ),
-    }
-}
-
-/// The multi-coin engine with signatures and a lock time. The live
-/// toccata-exec has a joined-inputs mode whose source is not on the server, so
-/// this ships as its own binary beside it: COVEX_TOCCATA_JOINED when set, else
-/// `toccata-joined` in the directory of COVEX_TOCCATA_EXEC. No binary means no
-/// verdict, never an accept.
 pub fn joined_binary() -> Option<std::path::PathBuf> {
-    if let Ok(bin) = std::env::var("COVEX_TOCCATA_JOINED") {
-        let bin = bin.trim();
-        if !bin.is_empty() {
-            return Some(std::path::PathBuf::from(bin));
-        }
-    }
-    let exec = std::env::var("COVEX_TOCCATA_EXEC").ok()?;
-    let exec = exec.trim();
-    if exec.is_empty() {
-        return None;
-    }
-    let dir = std::path::Path::new(exec).parent()?;
-    let path = dir.join("toccata-joined");
-    path.is_file().then_some(path)
+    installed("COVEX_TOCCATA_JOINED", "toccata-joined")
 }
 
-/// Run `toccata-joined <mode> <hex args...>`. Nothing is broadcast.
-pub fn run_joined_exec(mode: &str, hex_args: &[&str]) -> ToccataExecOutcome {
-    match joined_binary() {
-        Some(bin) => run_engine_command(Command::new(bin), mode, hex_args),
-        None => ToccataExecOutcome::FailedToStart(
-            "the multi-coin signature engine (toccata-joined) is not installed".to_string(),
-        ),
+fn verified_usage(bytes: &[u8], budget: u16) -> bool {
+    let Some(value) = bytes
+        .strip_prefix(b"script_units_used=")
+        .and_then(|v| v.strip_suffix(b"\n"))
+    else {
+        return false;
+    };
+    if value.is_empty()
+        || value.len() > 20
+        || !value.iter().all(u8::is_ascii_digit)
+        || (value.len() > 1 && value[0] == b'0')
+    {
+        return false;
     }
+    let max = FREE_SCRIPT_UNITS_PER_INPUT + u64::from(budget) * SCRIPT_UNITS_PER_BUDGET_UNIT;
+    std::str::from_utf8(value)
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .is_some_and(|cost| cost <= max)
+}
+
+pub(crate) async fn replay2_at(
+    binary: &std::path::Path,
+    wire: &[u8],
+    budget: u16,
+) -> ToccataExecOutcome {
+    let outcome = private_io::invoke(binary, "replay2-stdin", wire).await;
+    if let ToccataExecOutcome::Finished(out) = &outcome {
+        if out.status.success() {
+            if !out.stderr.is_empty() || !verified_usage(&out.stdout, budget) {
+                return private_io::unavailable();
+            }
+        } else {
+            let category = out
+                .stderr
+                .strip_suffix(b"\n")
+                .and_then(|b| std::str::from_utf8(b).ok());
+            if !out.stdout.is_empty() || !category.is_some_and(crate::scenario::verified_replay_tag)
+            {
+                return private_io::unavailable();
+            }
+        }
+    }
+    outcome
+}
+
+pub(crate) async fn run_replay2_exec(wire: &[u8], budget: u16) -> ToccataExecOutcome {
+    match replay2_binary() {
+        Some(bin) => replay2_at(&bin, wire, budget).await,
+        None => private_io::unavailable(),
+    }
+}
+
+fn joined_frame(args: &[&str]) -> Option<(usize, Vec<u8>)> {
+    let count = args.first()?;
+    if count.len() != 2 {
+        return None;
+    }
+    let n = usize::from(u8::from_str_radix(count, 16).ok()?);
+    if !(2..=8).contains(&n) {
+        return None;
+    }
+    let split = 2 + 4 * n;
+    let tail = args.len().checked_sub(split)?;
+    if !(2..=16).contains(&tail) || tail % 2 != 0 {
+        return None;
+    }
+    let mut size = 3usize;
+    for field in args {
+        size = size.checked_add(field.len() + 1)?;
+        if size > private_io::MAX_FRAME
+            || field.len() % 2 != 0
+            || !field.bytes().all(|c| c.is_ascii_hexdigit())
+        {
+            return None;
+        }
+    }
+    let mut wire = Vec::with_capacity(size);
+    for (i, field) in args.iter().enumerate() {
+        if i == split {
+            wire.extend_from_slice(format!("{:02x}\n", tail / 2).as_bytes());
+        }
+        wire.extend_from_slice(field.as_bytes());
+        wire.push(b'\n');
+    }
+    Some((n, wire))
+}
+
+fn joined_reply(mode: &str, n: usize, stdout: &[u8]) -> bool {
+    match mode {
+        "joined-spend" => stdout == b"ok\n",
+        "joined-sighash" => {
+            (2..=8).contains(&n)
+                && stdout.len() == 65 * n
+                && stdout.chunks_exact(65).all(|row| {
+                    row[64] == b'\n'
+                        && row[..64]
+                            .iter()
+                            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c))
+                })
+        }
+        _ => false,
+    }
+}
+
+pub fn run_joined_exec(mode: &str, args: &[&str]) -> ToccataExecOutcome {
+    let command = match mode {
+        "joined-sighash" => "joined-sighash-stdin",
+        "joined-spend" => "joined-spend-stdin",
+        _ => return private_io::unavailable(),
+    };
+    let (Some(bin), Some((n, wire))) = (joined_binary(), joined_frame(args)) else {
+        return private_io::unavailable();
+    };
+    let mut result = private_io::run(&bin, command, &wire);
+    if let ToccataExecOutcome::Finished(out) = &mut result {
+        if out.status.success() {
+            if !out.stderr.is_empty() || !joined_reply(mode, n, &out.stdout) {
+                return private_io::unavailable();
+            }
+        } else {
+            // Only a known script rejection from the framed interface is a
+            // verdict. Never surface process diagnostics or request values.
+            let known = (0..n).any(|i| {
+                [
+                    "EvalFalse",
+                    "VerifyError",
+                    "UnsatisfiedLockTime",
+                    "Rejected",
+                ]
+                .iter()
+                .any(|tag| out.stderr == format!("input {i}: {tag}\n").as_bytes())
+            });
+            if !known || !out.stdout.is_empty() {
+                return private_io::unavailable();
+            }
+        }
+    }
+    result
 }
 
 fn run_engine_command(mut cmd: Command, mode: &str, hex_args: &[&str]) -> ToccataExecOutcome {
@@ -1641,7 +1740,7 @@ pub fn spend_broadcast_block(verdict: &Preflight) -> Option<String> {
     }
 }
 
-// ── Kaspa version 1 replay (toccata-exec mode replay2) ────────────────────────
+// ── Kaspa version 1 replay (toccata-replay2 via standard input) ────────────────────────
 //
 // The vendored consensus types predate version 1, so the fields the node uses
 // for a version 1 spend ride beside the SignableTransaction: the compute budget
@@ -1657,8 +1756,8 @@ pub struct V1ReplayExtras {
     pub bindings: Vec<Option<(u16, [u8; 32])>>,
 }
 
-/// Blob for toccata-exec replay2. Layout documented in the engine's
-/// `execute_replay_v2`.
+/// Private frame for toccata-replay2. Layout documented in the engine's
+/// `execute_replay_v1`.
 pub fn replay_blob_v2(
     signable: &kaspa_consensus_core::tx::SignableTransaction,
     extras: &V1ReplayExtras,
@@ -1677,6 +1776,19 @@ pub fn replay_blob_v2(
     }
     if extras.bindings.len() != tx.outputs.len() {
         return Err("version 1 output data does not match the outputs".to_string());
+    }
+    if tx.version != 1
+        || !(1..=16).contains(&tx.inputs.len())
+        || !(1..=16).contains(&tx.outputs.len())
+        || tx.inputs.iter().any(|i| i.sig_op_count != 0)
+        || extras.budgets.iter().any(Option::is_none)
+        || extras
+            .bindings
+            .iter()
+            .flatten()
+            .any(|(i, _)| usize::from(*i) >= tx.inputs.len())
+    {
+        return Err("unsupported transaction shape or incomplete version 1 fields".into());
     }
     let mut out = Vec::new();
     push_u16(&mut out, tx.version);
@@ -1749,7 +1861,8 @@ pub fn replay_blob_v2(
     Ok(out)
 }
 
-fn replay_v2_verdict(
+/// Replay exactly one input. All input verdicts are required for an overall decision.
+pub async fn engine_replay_v1_spend_async(
     signable: &kaspa_consensus_core::tx::SignableTransaction,
     extras: &V1ReplayExtras,
     execute_index: usize,
@@ -1758,26 +1871,10 @@ fn replay_v2_verdict(
         Ok(blob) => blob,
         Err(err) => return Preflight::Unavailable(err),
     };
-    let encoded = hex::encode(blob);
-    preflight_from_outcome(run_replay2_exec(&[&encoded]))
-}
-
-/// Engine replay of one input of a version 1 spend with its compute budgets,
-/// coin covenant ids and output bindings. Does not read the preflight flag;
-/// a missing or failed oracle is not an accept.
-pub async fn engine_replay_v1_spend_async(
-    signable: &kaspa_consensus_core::tx::SignableTransaction,
-    extras: &V1ReplayExtras,
-    execute_index: usize,
-) -> Preflight {
-    let owned = signable.clone();
-    let extras = extras.clone();
-    match tokio::task::spawn_blocking(move || replay_v2_verdict(&owned, &extras, execute_index))
-        .await
-    {
-        Ok(verdict) => verdict,
-        Err(_) => Preflight::Unavailable("The execution oracle did not finish.".to_string()),
-    }
+    let Some(budget) = extras.budgets[execute_index] else {
+        return Preflight::Unavailable("Missing input budget.".into());
+    };
+    preflight_from_outcome(run_replay2_exec(&blob, budget).await)
 }
 
 // ── Compute budget for prepared version 1 inputs ──────────────────────────────
@@ -1998,5 +2095,101 @@ pub fn assert_v2(
         V2Replay::Accepted => panic!("{what}: toccata-exec accepted"),
         V2Replay::Rejected(e) => panic!("{what}: toccata-exec rejected: {e}"),
         V2Replay::Unavailable(e) => panic!("{what}: toccata-exec unavailable: {e}"),
+    }
+}
+
+#[cfg(test)]
+mod framed_tests {
+    use super::*;
+    #[test]
+    fn exact_usage_is_required_and_must_fit_the_selected_input() {
+        assert!(verified_usage(b"script_units_used=0\n", 0));
+        assert!(verified_usage(b"script_units_used=9999\n", 0));
+        assert!(!verified_usage(b"script_units_used=10000\n", 0));
+        assert!(verified_usage(b"script_units_used=10032\n", 1));
+        for reply in [
+            "",
+            "ok\n",
+            "script_units_used=01\n",
+            "script_units_used=-1\n",
+            "script_units_used=+1\n",
+            "script_units_used=\n",
+            "script_units_used=19999",
+            "script_units_used=20000\n",
+            "script_units_used=18446744073709551616\n",
+            "script_units_used=1\r\n",
+            "script_units_used=1\n\n",
+        ] {
+            assert!(!verified_usage(reply.as_bytes(), 1));
+        }
+    }
+
+    #[test]
+    fn joined_frames_cover_each_input_and_explicitly_count_outputs() {
+        let mut fields = [
+            "02",
+            "0000000000000000",
+            "51",
+            "",
+            "0100000000000000",
+            "ab",
+            "52",
+            "",
+            "0200000000000000",
+            "cd",
+            "0300000000000000",
+            "53",
+        ];
+        let (count, wire) = joined_frame(&fields).unwrap();
+        assert_eq!(count, 2);
+        let mut expected = fields.to_vec();
+        expected.insert(10, "01");
+        assert_eq!(wire, format!("{}\n", expected.join("\n")).as_bytes());
+        assert!(joined_frame(&fields[..11]).is_none());
+        for malformed in ["gg", "5", "\n\n", "00\r\n00"] {
+            fields[3] = malformed;
+            assert!(joined_frame(&fields).is_none());
+        }
+        let one = format!("{}\n", "f".repeat(64));
+        let both = one.repeat(2);
+        assert!(joined_reply("joined-sighash", 2, both.as_bytes()));
+        assert!(joined_reply("joined-spend", 2, b"ok\n"));
+        for malformed in ["", "ok\n", &one, &both.to_uppercase(), &one.repeat(3)] {
+            assert!(!joined_reply("joined-sighash", 2, malformed.as_bytes()));
+        }
+        for malformed in ["", "ok", "ok\r\n", "ok\nextra", &both] {
+            assert!(!joined_reply("joined-spend", 2, malformed.as_bytes()));
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn stale_or_malformed_helper_never_supplies_a_verdict() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("oracle-verdict-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let executable = dir.join("fixture");
+        for (program, known) in [
+            ("exit 0", false),
+            ("echo ok", false),
+            ("echo script_units_used=10000", false),
+            ("echo script_units_used=100; echo detail >&2", false),
+            ("echo EvalFalse >&2; exit 1", true),
+            ("echo script_units_used=9", true),
+            ("echo 'EvalFalse(data)' >&2; exit 1", false),
+            ("echo 'replay malformed' >&2; exit 1", false),
+            ("echo EvalFalse >&2; exit 2", false),
+        ] {
+            std::fs::write(&executable, format!("#!/bin/sh\nread -r word\n{program}\n")).unwrap();
+            std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+            let result = replay2_at(&executable, b"synthetic\n", 0).await;
+            assert_eq!(
+                matches!(result, ToccataExecOutcome::Finished(_)),
+                known,
+                "{program}"
+            );
+        }
+        std::fs::remove_file(executable).unwrap();
+        std::fs::remove_dir(dir).unwrap();
     }
 }

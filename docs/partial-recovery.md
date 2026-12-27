@@ -6,11 +6,15 @@ Use this utility when you have a Covex **Co-sign v1 JSON file**, independently c
 
 The tool cannot restore a lost key, discover UTXOs, execute arbitrary contracts, contact a wallet or broadcast. It accepts public data and signatures only. Do not select files containing private keys, recovery phrases, session secrets or private contract arguments. A finished signed transaction can move funds in someone else's hands. Protect each file, including partial copies.
 
-[Download and verify the dated ZIP](https://github.com/CovexStudio/covex-recovery/blob/main/docs/offline-kit.md) and select `partial-recovery.html`. A Co-sign request and a public Logic Studio project are different files.
+Save [covex-recovery-20261226.zip](https://github.com/CovexStudio/covex-recovery/blob/87a30df9a3fa4f94fc79910e40655104879ad42e/releases/20261226/covex-recovery-20261226.zip?raw=true) from the same revision as the [verification guide](https://github.com/CovexStudio/covex-recovery/blob/87a30df9a3fa4f94fc79910e40655104879ad42e/docs/offline-kit.md). Check the ZIP and the extracted files against an independently trusted copy of [SHA256SUMS](https://github.com/CovexStudio/covex-recovery/blob/87a30df9a3fa4f94fc79910e40655104879ad42e/releases/20261226/SHA256SUMS). If any file differs or you cannot verify the reference, leave the readers closed.
+
+Open `partial-recovery.html` for a Co-sign request. A public Logic Studio project uses `project-recovery.html`.
 
 ### Compatibility with older copies
 
-The current reader requires a fresh `covex.unspent.v1` observation. The original Co-sign v1 file remains valid with new independent evidence. Keep old evidence for reference. It cannot establish current ownership or unspent status. Use the dated checker and matching manifest from a separately verified release.
+The **20261226 Co-sign reader** requires a fresh `covex.unspent.v1` observation. The original Co-sign v1 request still works with new independent evidence. The earlier readers accept records without an observation time or unspent status. Keep those copies for reference and check every original outpoint again before preparing a payment.
+
+The Logic project reader relies on your own check of the previous output. For either reader, confirm that each input remains unspent with a trusted node before signing or submitting. If an input has been spent, stop. Verify any successor independently and prepare a new request for the current output.
 
 The **20261220** and **20261221** archives share the earlier Co-sign reader. It accepts earlier Co-sign v1 documents as well as interleaved fee inputs. When fee coins appear between contract coins, the unsigned document includes a sorted `contract_inputs` array of zero-based contract positions. The reader checks the actual previous locks and signature positions before showing which inputs are fee coins. Older R2 readers reject this layout and public payloads. Keep historical copies unchanged and verify the dated reader before switching.
 

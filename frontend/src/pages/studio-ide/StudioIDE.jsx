@@ -363,6 +363,8 @@ function Workspace({ cid }) {
   const [autoReload, setAutoReload] = useState(true);
   const [frameKey, setFrameKey] = useState(0);
   const [scene, setScene] = useState('');
+  // Give each saved static screen a fresh opaque sandbox without restarting the live preview.
+  const [screenRevision, setScreenRevision] = useState(0);
   useEffect(() => { if (!files['index.html']?.text) setScene(''); }, [files]);
   const canvasMemory = useRef(null);
   const rememberDesign = useCallback(state => { canvasMemory.current = state; }, []);
@@ -1912,7 +1914,11 @@ function Workspace({ cid }) {
       </div>
       {!liveOnly && files['index.html']?.text ? (
         <LifecycleControls scene={screen} setScene={chooseScreen} html={files['index.html'].text}
-          save={html => { replaceIn('index.html', html); setToast('Updated index.html. Check the screen in preview.'); }} />
+          save={html => {
+            replaceIn('index.html', html);
+            setScreenRevision(n => n + 1);
+            setToast('Updated index.html. Check the screen in preview.');
+          }} />
       ) : null}
       {!screen && view && rev > 0 ? (
         <div className="ide-urlbar">
@@ -1930,7 +1936,7 @@ function Workspace({ cid }) {
       <div className="ide-preview-box" ref={previewBox}>
         {screen ? (
           <div className="ide-device" style={{ width: dev.w * scale, height: frameH * scale }}>
-            <iframe className="ide-frame" key={frameKey} title={SCENES[screen][0] + ' design preview'} srcDoc={lookDoc}
+            <iframe className="ide-frame" key={`${frameKey}:${screenRevision}`} title={SCENES[screen][0] + ' design preview'} srcDoc={lookDoc}
               sandbox="" referrerPolicy="no-referrer" style={{ width: dev.w, height: frameH, transform: `scale(${scale})` }} />
           </div>
         ) : view && rev > 0 && device === 'compare' ? (

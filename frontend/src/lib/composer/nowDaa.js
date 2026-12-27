@@ -41,6 +41,13 @@ export const NOW_DAA_REFRESH_MS = 30_000;
 // never trust a reading the server itself would no longer stand behind.
 export const NOW_DAA_MAX_AGE_MS = 120_000;
 
+// Match backend/src/node_status.rs and deploy/release_set.py. The scan clock
+// only limits a lagging index. Both clocks are reported as whole seconds.
+const MAX_LAG_DAA = 20_000;
+const WATCH_SCAN_AFTER_DAA = 2_000;
+const MAX_TIP_IDLE_SEC = 600;
+const MAX_SCAN_IDLE_SEC = 300;
+
 // The before-first-fetch reading. Distinct from 'unavailable' so the UI can
 // say "waiting" instead of "failed", but every consumer treats it exactly as
 // fail-closed (validation blocked).
@@ -73,6 +80,7 @@ export function readNowDaaFromStatus(payload, network, fetchedAtMs) {
   const recent = age === null ? '' : ' Last successful node read ' + age + ' seconds ago.';
   const behind = e.behind_daa === undefined ? 0 : safeUint(e.behind_daa);
   const frozen = e.tip_unchanged_secs === undefined ? 0 : safeUint(e.tip_unchanged_secs);
+  const scanIdle = safeUint(e.scanned_unchanged_secs);
   if (e.stalled !== false) {
     return unavailable(network, `the ${network} node reading is stalled (${e.stall_reason || 'no recent updates'}).${recent}`);
   }
@@ -80,13 +88,15 @@ export function readNowDaaFromStatus(payload, network, fetchedAtMs) {
   // progress. A cached or mixed response cannot turn either refusal into a
   // live reading. Older read-only feeds do not have these fields.
   let pairDeadline;
-  if (payload.runtime_pair !== undefined || payload.submit_ready !== undefined || e.chain_ready !== undefined) {
+  if (payload.runtime_pair !== undefined || payload.submit_ready !== undefined ||
+      e.chain_ready !== undefined || e.submit_policy !== undefined) {
     const pair = payload.runtime_pair;
     const observed = pair?.observed_at;
     const expires = pair?.expires_at;
     const scanned = safeUint(e.scanned_daa);
     const tip = safeUint(e.tip_daa);
-    if (network !== 'mainnet' || payload.submit_ready !== true ||
+    if (network !== 'mainnet' || payload.network !== network || payload.node_connected !== true ||
+        payload.submit_ready !== true || scanIdle === null || e.stall_reason !== '' || e.last_error !== '' ||
         e.submit_policy !== 'covex.chain-observation.v1' || e.submit_ready !== true || e.chain_ready !== true ||
         pair?.schema !== 'covex.runtime-pair.v1' || pair.matched !== true || pair.reason !== 'matched' ||
         !Number.isSafeInteger(observed) || observed <= 0 || !Number.isSafeInteger(expires) ||
@@ -100,8 +110,9 @@ export function readNowDaaFromStatus(payload, network, fetchedAtMs) {
     if (pairDeadline < fetchedAtMs) return unavailable(network, 'The node verification expired.' + recent);
   }
   if ((e.submit_ready !== undefined && e.submit_ready !== true) ||
-      (e.submit_policy !== undefined && (e.submit_policy !== 'covex.chain-observation.v1' || e.submit_ready !== true)) ||
-      behind === null || behind > 20_000 || frozen === null || frozen > 600) {
+      (e.last_error !== undefined && e.last_error !== '') || (e.stall_reason !== undefined && e.stall_reason !== '') ||
+      behind === null || behind > MAX_LAG_DAA || frozen === null || frozen > MAX_TIP_IDLE_SEC ||
+      (behind > WATCH_SCAN_AFTER_DAA && (scanIdle === null || scanIdle > MAX_SCAN_IDLE_SEC))) {
     return unavailable(network, 'Waiting for the node and indexer to catch up.' + recent);
   }
   const tip = safeUint(e.tip_daa);
@@ -112,9 +123,14 @@ export function readNowDaaFromStatus(payload, network, fetchedAtMs) {
   if (sourceAge === null || sourceAge * 1000 >= NOW_DAA_MAX_AGE_MS) {
     return unavailable(network, 'The node reading is stale. Refresh to check the chain again.' + recent);
   }
-  const expiresAt = Math.min(fetchedAtMs + NOW_DAA_MAX_AGE_MS - sourceAge * 1000, pairDeadline ?? Infinity);
+  // A sample exactly at 600 or 300 remains valid for that second only.
+  // Never reuse it until a later polling interval beyond either limit.
+  const maxAge = fetchedAtMs + NOW_DAA_MAX_AGE_MS;
+  const expiresAt = Math.min(maxAge - sourceAge * 1000, pairDeadline ?? Infinity,
+    fetchedAtMs + (MAX_TIP_IDLE_SEC + 1 - frozen) * 1000 - 1,
+    behind > WATCH_SCAN_AFTER_DAA ? fetchedAtMs + (MAX_SCAN_IDLE_SEC + 1 - scanIdle) * 1000 - 1 : Infinity);
   return Object.freeze({ state: 'live', nowDaa: tip, network, fetchedAtMs,
-    ...(sourceAge || pairDeadline !== undefined ? { expiresAt } : {}) });
+    ...(expiresAt < maxAge || pairDeadline !== undefined ? { expiresAt } : {}) });
 }
 
 /** May this reading feed validation right now? Live AND within the staleness

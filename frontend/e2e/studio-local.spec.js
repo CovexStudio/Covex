@@ -1,3 +1,9 @@
+import { schnorr } from '@noble/curves/secp256k1';
+import { encodeKaspaAddress } from '../src/lib/multiparty/kaspaAddress.js';
+import { canonical, fingerprint } from '../src/lib/platform/publication.js';
+import { signMessageWithKey } from '../src/wallet/core/signMessage.js';
+import { PAGE_MESSAGES, PROVIDER_EVENTS } from '../src/wallet/ext/messages.js';
+import { createCovexProvider } from '../src/wallet/ext/providerShape.js';
 import { readFile } from 'node:fs/promises';
 import { test, expect, site } from './isolated.js';
 
@@ -507,4 +513,88 @@ test('O1a C2 · opening shared source never overwrites a draft or sends new sour
   await expect(page.getByRole('alert').filter({hasText:'source link'})).toBeVisible();
   await expect(copy).toHaveCount(0);
   expect(await old()).toBe(original);
+});
+
+test('C1b · a connected non-owner can inspect a verified publication and edit only its public copy', async ({page}) => {
+  // A throwaway fixture authenticates the public record. The separate viewer
+  // has a read-only provider, with no signing or transaction capability.
+  const ownerKey = schnorr.utils.randomPrivateKey();
+  const owner = schnorr.getPublicKey(ownerKey);
+  const viewer = schnorr.getPublicKey(schnorr.utils.randomPrivateKey());
+  const address = encodeKaspaAddress(viewer);
+  const id = 'ab'.repeat(32), cid = 'bc'.repeat(32);
+  const html = '<!doctype html>\n<title>Public fixture</title>';
+  const source = 'contract Published {}';
+  const file = {size:Buffer.byteLength(html),sha256:fingerprint(html)};
+  const hash = fingerprint('index.html\nindex.html ' + file.size + ' ' + file.sha256 + '\n');
+  const record = {
+    name:'Public design', contracts:[{name:'Published',source}],
+    roots:[{contract:'Published',covenant_id:cid}],
+    ui:{digest:hash,entry:'index.html',files:{'index.html':file}},
+  };
+  const digest = fingerprint(canonical(record));
+  const message = ['Covex creator platform','purpose: project','target: '+id,'digest: '+digest,'nonce: fixture'].join('\n');
+  const project = {
+    id,record,digest,owner_address:encodeKaspaAddress(owner),owner_xonly:Buffer.from(owner).toString('hex'),
+    signed_message:message,signature:signMessageWithKey(message,ownerKey),
+    compiled:{Published:{source_sha256:fingerprint(source)}},ui:{version:2,digest:hash,review:'passed'},
+  };
+  const savedOwner = {covenant_id:cid,txid:'ad'.repeat(32),index:0,owner:project.owner_address,
+    contract:'Private contract',source:'Private marker',network:'mainnet'};
+  const reads = [];
+  let corrupt = true;
+  await page.route(site+'/api/platform/projects**', route => {
+    const req = route.request();
+    expect(req.method()).toBe('GET');
+    const path = new URL(req.url()).pathname.slice('/api/platform/projects'.length);
+    reads.push(path);
+    if (!path) return route.fulfill({json:{ok:true,projects:[{id,record}]}});
+    if (path === '/'+id) return route.fulfill({json:{ok:true,project}});
+    if (path === '/'+id+'/source/2/index.html') return route.fulfill({body:corrupt ? html.replace('fixture','changed') : html});
+    return route.fallback();
+  });
+  await page.addInitScript({content:`(()=>{
+    if (location.origin!=='${site}' || window!==window.top) return;
+    const PAGE_MESSAGES=${JSON.stringify(PAGE_MESSAGES)},PROVIDER_EVENTS=${JSON.stringify(PROVIDER_EVENTS)};
+    window.calls=[];
+    window.covex=(${createCovexProvider.toString()})(async type=>{
+      switch(type){
+        case PAGE_MESSAGES.REQUEST_ACCOUNTS:case PAGE_MESSAGES.GET_ACCOUNTS:return ['${address}'];
+        case PAGE_MESSAGES.GET_NETWORK:return 'mainnet';
+        case PAGE_MESSAGES.GET_PUBLIC_KEY:return '${Buffer.from(viewer).toString('hex')}';
+        case PAGE_MESSAGES.GET_BALANCE:return {available:'0'};
+        default:window.calls.push(type);throw Error('Read-only test provider');
+      }
+    });
+    localStorage.setItem('covex_connected_wallet_at',String(Date.now()));
+    localStorage.setItem('covex_connected_wallet','Covex');
+    localStorage.setItem('covex_terms_accepted','1');
+    localStorage.setItem('covex:my-covenants',JSON.stringify([${JSON.stringify(savedOwner)}]));
+  })();`});
+  await page.goto(site+'/studio/w/'+cid);
+  await expect(page.locator('.wallet-account-trigger').first()).toHaveAttribute('title',new RegExp('^'+address));
+  await action(page,'Inspect published design').click();
+  await page.getByText('Published source',{exact:true}).click();
+  await expect(page.locator('pre').filter({hasText:source})).toBeVisible();
+  await expect(page.locator('body')).not.toContainText(/Private marker|Private contract/);
+  await expect(page.getByTestId('ide-canvas')).toHaveCount(0);
+  await expect(page.locator('.studio-restore').getByRole('button')).toHaveCount(1);
+  const copy = action(page,'Copy public design');
+  await copy.click();
+  await expect(page.locator('.studio-restore [role="status"]').last()).toContainText('does not match the published SHA-256');
+  await expect(page).toHaveURL(site+'/studio/w/'+cid);
+  corrupt = false;
+  await copy.click();
+  await expect(page).toHaveURL(/\/studio\/w\/local-[a-f0-9]{32}$/);
+  await expect(page.getByLabel('Project name')).toHaveValue('Copy of Public design');
+  const projectCopy = await download(page);
+  expect(projectCopy.source.source).toBe(source);
+  expect(projectCopy.files.find(f=>f.path==='index.html').data).toBe(html);
+  expect(JSON.stringify(projectCopy)).not.toContain('Private marker');
+  expect(JSON.stringify(projectCopy)).not.toContain(project.owner_address);
+  await tab(page,'Code');
+  await write(page,'index.html','<title>Local edit</title>');
+  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('covex:my-covenants')))).toEqual([savedOwner]);
+  expect(await page.evaluate(()=>window.calls)).toEqual([]);
+  expect(reads.filter(path=>path.endsWith('/source/2/index.html'))).toHaveLength(2);
 });

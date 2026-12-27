@@ -4,7 +4,7 @@ import { normalizeNetworkId } from '../../lib/kaspaNetworkIds.js';
 import { fetchNowDaa, NOW_DAA_PENDING, NOW_DAA_REFRESH_MS, NOW_DAA_MAX_AGE_MS } from '../../lib/composer/nowDaa.js';
 
 /** One poller for a mounted workspace. Never carry a tip across a network switch or suspension. */
-export function watchCurrentDaa(setReading, expectedNetwork) {
+export function watchCurrentDaa(setReading, expectedNetwork, refreshMs = NOW_DAA_REFRESH_MS) {
   let seq = 0;
   let active;
   let disconnected = window.navigator?.onLine === false;
@@ -66,7 +66,7 @@ export function watchCurrentDaa(setReading, expectedNetwork) {
     [window, 'focus', resume], [document, 'visibilitychange', resume],
   ];
   for (const [target, name, fn] of events) target.addEventListener(name, fn);
-  const timer = setInterval(load, NOW_DAA_REFRESH_MS);
+  const timer = setInterval(load, refreshMs);
   if (disconnected) offline(); else load();
   return () => {
     seq += 1;
@@ -78,12 +78,12 @@ export function watchCurrentDaa(setReading, expectedNetwork) {
   };
 }
 
-export default function useNowDaa(enabled = true, expectedNetwork = null) {
+export default function useNowDaa(enabled = true, expectedNetwork = null, refreshMs = NOW_DAA_REFRESH_MS) {
   const net = normalizeNetworkId(expectedNetwork);
   const [reading, setReading] = useState(NOW_DAA_PENDING);
   useEffect(() => {
-    if (enabled) return watchCurrentDaa(setReading, net);
-  }, [enabled, net]);
+    if (enabled) return watchCurrentDaa(setReading, net, refreshMs);
+  }, [enabled, net, refreshMs]);
   if (!enabled || (net && net !== reading.network && reading.state === 'live')) return NOW_DAA_PENDING;
   return reading;
 }

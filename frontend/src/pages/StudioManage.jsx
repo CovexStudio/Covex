@@ -14,7 +14,7 @@ import { useSpendApproval } from '../lib/useSpendApproval.js';
 import { SpendFeedback } from '../components/SpendApproval.jsx';
 import { boundedApproval } from '../lib/signingRequest.js';
 import { submitCovenantSpend } from '../lib/submitCovenantSpend.js';
-import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext';
 import { ChainId } from '../components/ChainId.jsx';
@@ -150,7 +150,10 @@ export function SpendForm({ project, coin, me, wallet, onDone, contract: given =
   const [form, setForm] = useState({});
   const [budget, setBudget] = useState('40');
   const [outs, setOuts] = useState(() => [{ to: 'me', kas: BigInt(coin.value) > 2000000n ? kas(BigInt(coin.value) - 2000000n).split(' ')[0] : '' }]);
-  const state = useSpendApproval([me.address, wallet.activeWalletId, wallet.appNetwork, wallet.networkMismatch?.wallet, coin.txid, coin.index].join('/'), wallet);
+  const identity = [me.address, wallet.activeWalletId, wallet.appNetwork, wallet.networkMismatch?.wallet, coin.txid, coin.index].join('/');
+  const state = useSpendApproval(identity, wallet);
+  const previousOutputs = useRef([]);
+  useLayoutEffect(() => { previousOutputs.current = []; }, [identity, entry]);
   const e = contract.entries[entry];
 
   const build = useCallback(() => {
@@ -196,8 +199,17 @@ export function SpendForm({ project, coin, me, wallet, onDone, contract: given =
     const purpose = keyless
       ? (send ? 'Submitting spends the coin without a wallet signature.' : 'The engine will check this spend without signing or sending.')
       : (send ? 'After wallet approval Covex will submit this spend.' : 'Only the engine will check this signature. Nothing will be sent to Kaspa.');
+    // Compare explicit recipients only. Keep no signatures, automatic change or
+    // history from another account, network, coin or contract entry.
+    signal.throwIfAborted();
+    const outputs = summary.rows.slice(0, plan.outputs.length);
+    const amountChanges = outputs.flatMap(({ spk, sompi, n }, index) => {
+      const prior = previousOutputs.current[index];
+      return prior?.spk === spk && prior.sompi !== sompi ? [{ n, before: prior.sompi, after: sompi }] : [];
+    });
+    previousOutputs.current = outputs.map(({ spk, sompi }) => ({ spk, sompi }));
     await review({
-      ...summary,
+      ...summary, amountChanges,
       walletInputs: funding.fromWallet + funding.change,
       toWallet: summary.rows.filter(row => row.spk === p2pkSpkHex(me.xonly)).reduce((n, row) => n + row.sompi, 0n),
     }, action, me.address, `The ${entry} entry spends ${kas(coin.value)} from ${coin.contract || 'the contract'}. ${purpose}`);

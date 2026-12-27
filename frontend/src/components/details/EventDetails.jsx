@@ -40,7 +40,7 @@ function plainPayLine(p, contract, d) {
 }
 import './eventDetails.css';
 import PublishedSource from './PublishedSource.jsx';
-import { participationTerms } from './EventReviewFacts.jsx';
+import { participationTerms } from './participationTerms.js';
 
 // Owner rule: visitors never read the word template. Kaspa's builtin names contain it, so the code view
 // shows it as code (the legacy Details panel does the same). the code view, Copy

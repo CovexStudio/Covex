@@ -100,3 +100,20 @@ it('shows full wallet cost, returned value, refund limits and declared external 
   expect(review).toContain('signed data source');
   expect(review).toContain('Wallet fees');
 });
+
+it('treats a refund name as a hint only and rejects misleading substrings', () => {
+  function inspect(name) {
+    const project = detailsFixture();
+    project.record.name = 'Guaranteed refund';
+    project.compiled.Lock.entries = { [name]: { params: [] } };
+    return renderToStaticMarkup(h(EventDetails,{project,defaultOpen:true}));
+  }
+  for (const misleading of ['noRefund','nonrefundable','disableRefund','refundDisabled','refund_fee']) {
+    const html = inspect(misleading);
+    expect(html, misleading).toContain('No refund branch identified');
+    expect(html, misleading).not.toMatch(/<button[^>]*>Refund/i);
+  }
+  for (const name of ['refund','Refund']) {
+    expect(inspect(name)).toContain('A published entry is named “refund”. Its name alone does not establish a right to a refund.');
+  }
+});

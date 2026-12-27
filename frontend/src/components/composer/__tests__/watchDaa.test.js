@@ -30,8 +30,8 @@ describe('DAA reads used for action availability', () => {
     vi.stubGlobal('window', new EventTarget());
     vi.stubGlobal('fetch', vi.fn((url, opts) => new Promise(resolve => requests.push({ ...opts, url, resolve }))));
   });
-  const start = (expected) => {
-    stop = watchCurrentDaa((v) => { reads.push(v); latest = v; }, expected);
+  const start = (expected, refreshMs) => {
+    stop = watchCurrentDaa((v) => { reads.push(v); latest = v; }, expected, refreshMs);
   };
   afterEach(() => {
     stop?.();
@@ -39,6 +39,21 @@ describe('DAA reads used for action availability', () => {
     expect(vi.getTimerCount()).toBe(0);
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+  it.each([4000, 15000])('invalidates an old table or draw reading on the next %i ms poll', async refreshMs => {
+    start('mainnet', refreshMs);
+    requests[0].resolve(reply('mainnet', 210));
+    await vi.advanceTimersByTimeAsync(refreshMs - 1);
+    expect(daaReached(latest, 210)).toBe(true);
+    expect(requests).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(requests).toHaveLength(2);
+    requests[1].resolve({ ok:true, json:async () => ({network:'mainnet', node_connected:true, node_sync:{mainnet:{
+      connected:true, tip_daa:211, stalled:false, behind_daa:2001, scanned_unchanged_secs:301, last_ok_age_secs:2,
+    }}}) });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(daaReached(latest, 210)).toBeNull();
+    expect(latest.reason).toContain('2 seconds ago');
   });
   it('stays unavailable through offline focus and timer ticks until a new connection sample', async () => {
     start();

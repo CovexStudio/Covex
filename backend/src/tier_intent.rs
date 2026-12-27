@@ -1588,6 +1588,142 @@ mod intent_db_tests {
     }
 
     #[sqlx::test(migrations = false)]
+    async fn d3_duplicate_placement_moves_rank_once_then_restores_the_original_funds_order(
+        po: sqlx::postgres::PgPoolOptions,
+        co: sqlx::postgres::PgConnectOptions,
+    ) {
+        let pool = pool(po, co).await;
+        let (beneficiary, payer) = (addr(81), addr(82));
+        let (funding, other) = ("a1".repeat(32), "a2".repeat(32));
+        // Two existing contracts. The payer owns the larger one. Placement
+        // belongs only to the smaller contract's designated beneficiary.
+        for (id, owner, sompi, redeem) in [
+            (&funding, &beneficiary, 100_000_001_u64, 0x51_u8),
+            (&other, &payer, 200_000_002_u64, 0x52_u8),
+        ] {
+            let address = crate::chain_reads::p2sh_address(&[redeem]);
+            let script = hex::encode([redeem]);
+            crate::db::insert_p2sh_covenant(
+                &pool, id, NET, &address, &script, "fixture", sompi, 3, owner,
+            )
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO covenants (tx_id,address,creator_addr,network,script_hex,
+                  amount_kaspa,deploy_amount_sompi,current_balance_kas,balance_checked_at)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$6,$8)",
+            )
+            .bind(id)
+            .bind(&address)
+            .bind(owner)
+            .bind(NET)
+            .bind(&script)
+            .bind(sompi as f64 / 100_000_000.0)
+            .bind(sompi as i64)
+            .bind(now_unix())
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        async fn order(pool: &sqlx::PgPool) -> Vec<String> {
+            crate::db::get_all_covenants(pool, Some(NET))
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|r| r.tx_id)
+                .collect()
+        }
+        // Capture every coin field including spent markers and the original
+        // balance, lock, owner, network and exact nonzero outpoint index.
+        async fn funds(pool: &sqlx::PgPool) -> Vec<String> {
+            sqlx::query_scalar(
+                "SELECT jsonb_build_array(to_jsonb(p),to_jsonb(c) - 'tier_rank')::text
+                 FROM p2sh_covenants p JOIN covenants c USING (tx_id) ORDER BY tx_id",
+            )
+            .fetch_all(pool)
+            .await
+            .unwrap()
+        }
+        let original = funds(&pool).await;
+        assert_eq!(original.len(), 2);
+        let free = vec![other.clone(), funding.clone()];
+        assert_eq!(order(&pool).await, free);
+        let table = credit_table(&pool).await;
+        let (tier, base) = table.all().into_iter().find(|(t, _)| *t == "PRO").unwrap();
+        let intent = create_intent(&pool, &beneficiary, tier, base, DAA, now_unix())
+            .await
+            .unwrap();
+        let amount = intent.amount_sompi as u64;
+        let tx = "a3".repeat(32);
+        let tagged = match_tag_order(&pool, NET, &tx, amount, DAA, &payer, MIN_CONFIRMATIONS)
+            .await
+            .unwrap();
+        assert_eq!(tagged.beneficiary, beneficiary);
+        let deliver = || {
+            crate::payment_verifier::credit_observed_payment_with_order(
+                &pool,
+                &table,
+                &tx,
+                &tagged.beneficiary,
+                TREASURY,
+                amount,
+                MIN_CONFIRMATIONS,
+                tier,
+                Some(&tagged.tier),
+                None,
+                None,
+                NET,
+                0,
+            )
+        };
+        let reconcile = || crate::db::reconcile_placement_with_paid_window(&pool);
+        assert_eq!(deliver().await, CreditOutcome::Credited);
+        assert_eq!(reconcile().await.unwrap().restored, 1);
+        assert_eq!(order(&pool).await, [funding.clone(), other.clone()]);
+        assert_eq!(deliver().await, CreditOutcome::AlreadySettled);
+        assert!(reconcile().await.unwrap().is_noop());
+        assert_eq!(order(&pool).await, [funding, other]);
+        assert_eq!(funds(&pool).await, original);
+        let receipt = payment_status(&pool, &tx).await.unwrap();
+        assert_eq!(receipt["beneficiary"], beneficiary);
+        assert_eq!(receipt["payer"], payer);
+        assert_eq!(receipt["amount_sompi_exact"], amount.to_string());
+        assert_eq!(receipt["status"], "confirmed");
+        assert_eq!(tier_of(&pool, &payer).await, None);
+
+        let expired = now_unix() - crate::db::PAID_TIER_VALIDITY_SECS - 90;
+        sqlx::query("UPDATE accounts SET paid_at=$1,expires_at=$2 WHERE address=$3")
+            .bind(expired)
+            .bind(now_unix() - 90)
+            .bind(&beneficiary)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE payments SET timestamp=$1 WHERE tx_id=$2")
+            .bind(expired)
+            .bind(&tx)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(reconcile().await.unwrap().demoted, 1);
+        assert_eq!(deliver().await, CreditOutcome::AlreadySettled);
+        assert!(reconcile().await.unwrap().is_noop());
+        assert_eq!(order(&pool).await, free);
+        assert_eq!(funds(&pool).await, original);
+        assert_eq!(tier_of(&pool, &beneficiary).await, None);
+        assert_eq!(
+            payment_status(&pool, &tx).await.unwrap()["status"],
+            "confirmed"
+        );
+        let events: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM events WHERE event_type='tier_upgraded'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(events, 1);
+    }
+
+    #[sqlx::test(migrations = false)]
     async fn d3_receipt_marker_cannot_replace_the_actual_credit(
         po: sqlx::postgres::PgPoolOptions,
         co: sqlx::postgres::PgConnectOptions,

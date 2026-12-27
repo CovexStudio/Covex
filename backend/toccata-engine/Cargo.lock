@@ -797,6 +797,7 @@ dependencies = [
  "secp256k1",
  "serde_json",
  "tokio",
+ "workflow-serializer",
 ]
 
 [[package]]
