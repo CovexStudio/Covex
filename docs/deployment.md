@@ -52,6 +52,8 @@ Build the site in a fresh checkout without a mounted registry or generated coven
 
 The pins JSON maps each exact repository name to its full commit hash. The checks JSON maps each name to its verified `head`, boolean `protected_checks_satisfied` and `reviews_satisfied`, a list of `required` workflow names, and a `checks` object keyed by workflow name. Each check needs a numeric GitHub run `id`, a matching `sha` and the actual `conclusion`. Authenticate the run details independently. Keep the approved inventory digest in a separate review record.
 
+Before staging a switch, run the [paired read comparison](capacity.md#compare-release-reads) on the reviewed API binaries. Stop on any nonzero exit. Preserve the reports, their digests and the comparison in the private release record.
+
 Record the independently reviewed workflow requirements in a private JSON file outside staging. For each of the same three repository names include exactly `head` and `required`. Use the full reviewed SHA and the distinct workflow names from branch protections and rulesets. Verify job-level requirements in GitHub as well. Use an empty list only after confirming that no workflow is required. The built-in authoring and wallet workflow checks still apply. Use one result per workflow. Multiple jobs of a single run belong to that workflow.
 
 Set `COVEX_CI_POLICY_FILE` to the absolute path and `COVEX_CI_POLICY_SHA256` to the digest from the separate review record. Authenticate this export independently of the results. Recheck protections under the lock. A changed head or requirement needs a fresh review. Never infer the required workflow list from the runs that happened to finish.

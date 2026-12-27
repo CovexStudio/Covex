@@ -21,7 +21,7 @@ jobs:
           node-version: 22.22.0
           package-manager-cache: false
       - run: npm ci --ignore-scripts --no-fund --no-audit
-      - run: cd .. && python3 -B -m unittest -v scripts.test_protocol_review
+      - run: cd .. && python3 -B -m unittest -v scripts.test_protocol_review scripts.capacity.test_compare_reads
       - run: node --test e2e/fixtures/moneyGuard.test.mjs
       - run: cd .. && bash scripts/check-doc-links.selftest.sh && bash scripts/check-doc-links.sh
       - run: node scripts/author-matrix.mjs | cmp - ../docs/opcode-authoring.json
