@@ -12,6 +12,8 @@ describe('public roadmap', () => {
     const copy = html.replace(/<[^>]+>/g, '');
     expect(copy).toContain('Return to My activity to review transactions');
     expect(copy).toContain('is still research. Open the grant example in Studio.');
+    expect(copy).toContain('local preview shows the layout with scripts off');
+    expect(copy).toContain('Rehearse participant actions with simulated responses');
     expect(html).toContain('fictional credits');
     expect(html).toContain(roadmap.reviewed);
     expect(roadmap.tracks).toHaveLength(6);

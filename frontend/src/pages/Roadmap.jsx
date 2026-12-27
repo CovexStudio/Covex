@@ -244,7 +244,8 @@ export default function Roadmap() {
             </p>
             <p className={copy}>
               In <Link to="/studio" className={link}>Studio</Link>, start with a blank page or use your own HTML, CSS and JavaScript.
-              Preview the event as a participant and export the project to open on another device. Funding and publishing come later.
+              The local preview shows the layout with scripts off. Rehearse participant actions with simulated responses,
+              then export the project to open on another device. Funding and publishing come later.
             </p>
           </section>
           <section aria-labelledby="activity">

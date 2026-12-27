@@ -124,6 +124,7 @@
     "backend/src/studio_ws.rs",
     "backend/src/testnet_post.rs",
     "backend/src/tier_intent.rs",
+    "backend/src/toccata_oracle/private_io.rs",
     "backend/src/toccata_oracle.rs",
     "backend/src/ui_generator.rs",
     "backend/src/wallet_covenant_fixture.rs",
@@ -1082,6 +1083,7 @@
         "backend/src/http_integration.rs",
         "backend/src/main.rs",
         "backend/src/removed_pages.rs",
+        "backend/src/tier_intent.rs",
         "backend/src/zkmarket.rs"
       ],
       "dead": false,
@@ -4573,6 +4575,7 @@
         "backend/src/http_integration.rs",
         "backend/src/parimutuel.rs",
         "backend/src/removed_pages.rs",
+        "backend/src/tier_intent.rs",
         "backend/src/zkmarket.rs"
       ],
       "dead": false,

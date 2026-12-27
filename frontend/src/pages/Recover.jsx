@@ -60,6 +60,12 @@ const normNetwork = (n) => (n === 'mainnet-1' ? 'mainnet' : (n || 'mainnet'));
 // any non-mainnet value on a legacy row is shown verbatim - honest history, never relabeled.
 const networkLabel = (n) => (isMainnet(n) ? 'Kaspa' : String(n || ''));
 
+function unavailableBalanceReason(address, network) {
+  if (!address) return 'This kit has no P2SH address.';
+  if (!network) return 'This kit does not specify a network.';
+  return `This page cannot check balances on ${networkLabel(network)}.`;
+}
+
 // Default per-network fee in sompi (the SOLE output value is utxo.amount - fee, derived in buildUnsignedSpend).
 const DEFAULT_FEE_SOMPI = 2000n;
 
@@ -567,10 +573,10 @@ function PaymentClaim({kit, payments, choose, utxoStatus, initialBranch}) {
     if (paymentError) return paymentError;
     if (!selectedCoin) {
       if (coins.length) return 'Choose a payment and verify its transaction, output number and amount.';
-      if (utxoStatus && utxoStatus.loading) return 'Still reading this address from a public Kaspa node. The claim unlocks as soon as a spendable coin is found.';
-      if (utxoStatus && utxoStatus.error) return 'No public Kaspa node could be reached, so the coin this spend would consume is unknown. Nothing is signed on a guess: retry, or use the standalone cold-recovery tool, which talks to whichever node you point it at.';
-      if (utxoStatus && !utxoStatus.available) return `There is no public node this page can read for ${networkLabel(kit.network) || 'this network'}, so it cannot see the coin to spend. Use the standalone cold-recovery tool below, which reads from whichever node you give it.`;
-      return 'No spendable coin was found at this address. The covenant is either already settled or not yet funded, so there is nothing to redeem here.';
+      if (utxoStatus && utxoStatus.loading) return 'This page is checking for unspent outputs.';
+      if (utxoStatus && utxoStatus.error) return 'This page could not verify the unspent outputs. Refresh the outputs or check the funding transaction with a current node.';
+      if (utxoStatus && !utxoStatus.available) return unavailableBalanceReason(kit.address, kit.network);
+      return 'No spendable coin was found at this address. Check the network and funding output against your records.';
     }
     if (!utxoAmount) return 'The public node returned an amount for this coin that this page cannot use as an exact positive sompi value. It will not sign for a rounded or guessed amount on a money path, so use the standalone cold-recovery tool below and give it the amount yourself.';
     if (!dest) return 'Enter the destination address that should receive the funds. The signature commits it, so it has to be set before anything is signed.';
@@ -1491,7 +1497,7 @@ function WalletRecover() {
                 <div className="flex items-center gap-2.5 mb-0.5">
                   <span className="label-xs text-kaspa-green">{kindLabel}</span>
                 </div>
-                <CopyRow label="P2SH address (where the funds are locked)" value={kit.address} />
+                <CopyRow label="P2SH address from the kit" value={kit.address} />
                 <CopyRow label="Redeem script (hex)" value={kit.redeem_script_hex} />
                 {kit.script_hash && <CopyRow label="Stored field, not the 32-byte lock hash" value={kit.script_hash} />}
                 {kit.oracle_pubkey && <CopyRow label="Bound resolver x-only pubkey" value={kit.oracle_pubkey} />}
@@ -1522,7 +1528,7 @@ function WalletRecover() {
               {bal.available ? (
                 <div className="rounded-2xl border border-kaspa-green/25 bg-kaspa-green/[0.05] p-5">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 label-xs text-gray-400 light:text-slate-600 mb-2.5">
-                    <span className="inline-flex items-center gap-2"><Coins size={13} className="text-kaspa-green shrink-0" /> Funds locked here</span>
+                    <span className="inline-flex items-center gap-2"><Coins size={13} className="text-kaspa-green shrink-0" /> Address balance</span>
                     <span className="sm:ml-auto normal-case tracking-normal text-[10px] text-gray-500">Read from the Covex node, or a public node if it is down</span>
                   </div>
                   <button type="button" className="mt-2 min-h-11 rounded-xl border border-white/15 px-3 text-sm light:border-slate-300 disabled:opacity-60"
@@ -1572,9 +1578,8 @@ function WalletRecover() {
                     <Coins size={13} className="text-gray-500 shrink-0" /> Balance check unavailable
                   </div>
                   <p className="max-w-[76ch] text-sm text-gray-300 light:text-slate-600 leading-relaxed">
-                    {kit.address
-                      ? <>There is no public node this page can read for {networkLabel(kit.network) || 'this kit’s network'}, so it cannot show you the balance or the coins. Nothing is wrong with your covenant: the redeem script above is still exactly what settles it. Check the address on the explorer link above, or use the standalone cold-recovery tool, which reads from whichever node you point it at.</>
-                      : 'This kit carries no P2SH address, so there is no address to read a balance for. The redeem script above is still exactly what settles the covenant.'}
+                    {unavailableBalanceReason(kit.address, kit.network)}{' '}
+                    Verify the address, network and redeem script against the original funding output. Check for unspent outputs with a node on that network.
                   </p>
                 </div>
               )}

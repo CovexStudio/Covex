@@ -145,6 +145,7 @@ Sources scanned:
 - backend/src/studio_ws.rs
 - backend/src/testnet_post.rs
 - backend/src/tier_intent.rs
+- backend/src/toccata_oracle/private_io.rs
 - backend/src/toccata_oracle.rs
 - backend/src/ui_generator.rs
 - backend/src/wallet_covenant_fixture.rs

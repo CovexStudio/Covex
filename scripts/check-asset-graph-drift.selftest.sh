@@ -168,9 +168,21 @@ echo "ok   [regeneration of another build supplied]: red, exit 2, cannot verify"
 # briefly mounts got its idle-mounted frame in before the new document committed was a race,
 # and two runs of an unchanged tree disagreed. The measurement now records the document the
 # visitor ENDS on and keeps the abandoned one in observed; this arm is what proves it.
-pages="/,/covenant/:id#creator-page,/tool"
+pages="/,/covenant/:id#creator-page,/tool,/build,/roadmap,/pricing"
 node "$NGEN" --target local --only "$pages" --out "$NTMP/run-a.json" > "$TMP/run-a.log" 2>&1 || fail "stability run A refused: $(tail -3 "$TMP/run-a.log")"
 node "$NGEN" --target local --only "$pages" --out "$NTMP/run-b.json" > "$TMP/run-b.log" 2>&1 || fail "stability run B refused: $(tail -3 "$TMP/run-b.log")"
+# Two early samples can agree while missing the same delayed request.
+node -e '
+  for (const input of process.argv.slice(1)) {
+    const pages = JSON.parse(require("node:fs").readFileSync(input)).observed.pages;
+    for (const path of ["/build", "/roadmap", "/pricing"]) {
+      const requests = pages[path]?.distinct_requests || [];
+      if (!requests.some(line => /^GET fetch https?:\/\/[^/]+\/dag\/\?theme=/.test(line))) {
+        throw Error("Missing first DAG relay check for " + path);
+      }
+    }
+  }
+' "$NTMP/run-a.json" "$NTMP/run-b.json" || fail "stability run missed a scheduled relay check"
 if ! node "$NCOMPARE" diff-canonical "$NTMP/run-a.json" "$NTMP/run-b.json" > "$TMP/stability.diff"; then
   echo "CANNOT VERIFY: two measurements of an unchanged tree disagree; the instrument is unstable:"
   cat "$TMP/stability.diff"

@@ -134,7 +134,7 @@ Columns are in declaration order. `console` is `displayed` (a planned panel read
 ### covenants
 
 - Created in `backend/migrations/0001_schema.sql:50`. Row volume: LARGE (every indexed P2SH / covenant across all networks; tens of thousands+, the hot read table).
-- Referenced by: `backend/src/db.rs`, `backend/src/explore_allowlist.rs`, `backend/src/genesis_record.rs`, `backend/src/http_integration.rs`, `backend/src/main.rs`, `backend/src/removed_pages.rs`, `backend/src/zkmarket.rs`.
+- Referenced by: `backend/src/db.rs`, `backend/src/explore_allowlist.rs`, `backend/src/genesis_record.rs`, `backend/src/http_integration.rs`, `backend/src/main.rs`, `backend/src/removed_pages.rs`, `backend/src/tier_intent.rs`, `backend/src/zkmarket.rs`.
 - Phase 1 console role grant: SELECT on the table.
 
 | column | type | nullable | default | key | class | public via | console | panels | rule |
@@ -426,7 +426,7 @@ Columns are in declaration order. `console` is `displayed` (a planned panel read
 ### p2sh_covenants
 
 - Created in `backend/migrations/0001_schema.sql:235`. Row volume: MODERATE.
-- Referenced by: `backend/src/db.rs`, `backend/src/explore_allowlist.rs`, `backend/src/http_integration.rs`, `backend/src/parimutuel.rs`, `backend/src/removed_pages.rs`, `backend/src/zkmarket.rs`.
+- Referenced by: `backend/src/db.rs`, `backend/src/explore_allowlist.rs`, `backend/src/http_integration.rs`, `backend/src/parimutuel.rs`, `backend/src/removed_pages.rs`, `backend/src/tier_intent.rs`, `backend/src/zkmarket.rs`.
 - Phase 1 console role grant: column-level SELECT (tx_id, network, p2sh_address, redeem_script_hex, redeem_kind, amount_sompi, outpoint_index, spent_tx_id, created_at), excluding owner_addr.
 
 | column | type | nullable | default | key | class | public via | console | panels | rule |
@@ -842,6 +842,7 @@ backend/src/console_role_tests.rs applies deploy/pg-console-role.sql (generated 
 - `backend/src/studio_ws.rs`
 - `backend/src/testnet_post.rs`
 - `backend/src/tier_intent.rs`
+- `backend/src/toccata_oracle/private_io.rs`
 - `backend/src/toccata_oracle.rs`
 - `backend/src/ui_generator.rs`
 - `backend/src/wallet_covenant_fixture.rs`

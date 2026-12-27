@@ -209,12 +209,19 @@ must() { # <name> <cmd...>  - one graded demand
   fi
 }
 
-out_has()    { printf '%s' "$OUT" | grep -q "$1"; }
+# Under pipefail, a successful early grep -q can close the pipe while
+# printf is still writing a long diagnostic. Give grep the complete log.
+out_has()    { grep -q -- "$1" <<<"$OUT"; }
 status_has() { grep -q "$1" "$BIN_DIR/last-deploy.txt" 2>/dev/null; }
 live_has()   { grep -q "$1" "$BIN_DIR/covex-backend" 2>/dev/null; }
 absent()     { [ ! -f "$1" ]; }
 exited_red() { [ "$RC" -ne 0 ]; }
 exited_ok()  { [ "$RC" -eq 0 ]; }
+
+# A rollback near the start of a long diagnostic must still be counted.
+OUT="ROLLING BACK"$'\n'"$(printf '%0524288d' 1)"
+must "long output: finds rollback" out_has "ROLLING BACK"
+OUT=""
 
 # ---- 1. the happy path must stay green ---------------------------------------------------------
 new_sandbox happy; seed_live

@@ -856,7 +856,16 @@ async function measurePage(browser, spec, ctx) {
         await sleep(500);
         continue;
       }
-      if (sinceReq > 1500 && sinceMut > 1000) break;
+      // A mounted DAG frame schedules its first relay check four seconds
+      // later. A quiet shell can settle before that, while a busy shell
+      // observes the fetch. Wait for the real top-level request in both
+      // cases. Keep the existing document cap and post-request quiet period.
+      if (sinceReq > 1500 && sinceMut > 1000) {
+        const probing = await page.evaluate(() => !!document.querySelector('iframe.dag-frame'))
+          .catch(() => true);
+        if (!probing || requests.some(r => r.frame === 'top' && r.type === 'fetch' &&
+          r.method === 'GET' && r.url.startsWith(new URL('/dag/?', baseUrl).href))) break;
+      }
       await sleep(250);
     }
     // FINAL RECONCILIATION. The per-tick check can miss a replacement whose whole transition
